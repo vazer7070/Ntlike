@@ -164,6 +164,10 @@ public class ComponentPlannerTests
         Assert.Contains(@"$parent = 'C:\NTLike\Mount\Install\Windows\Web\Screen'", script, StringComparison.Ordinal);
         Assert.Contains(@"$pattern = '^img10.\.jpg$'", script, StringComparison.Ordinal);
         Assert.Contains("'*S-1-5-32-544'", script, StringComparison.Ordinal);
+        var tolerant = script.IndexOf("$ErrorActionPreference = 'Continue'", StringComparison.Ordinal);
+        var icacls = script.IndexOf("& icacls.exe", StringComparison.Ordinal);
+        var strict = script.LastIndexOf("$ErrorActionPreference = 'Stop'", StringComparison.Ordinal);
+        Assert.True(tolerant > 0 && tolerant < icacls && icacls < strict, "icacls doit s'exécuter sans erreur bloquante, puis le mode strict être rétabli.");
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);
         Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.RemovePathsDanger && i.Severity == IssueSeverity.Warning);

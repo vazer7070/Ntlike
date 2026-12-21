@@ -463,8 +463,11 @@ public static class ComponentPlanner
             "}",
             "foreach ($item in $items) {",
             "    $path = $item.FullName",
-            "    & icacls.exe $path /setowner '*S-1-5-32-544' /T /C /Q | Out-Null",
-            "    & icacls.exe $path /grant '*S-1-5-32-544:F' /T /C /Q | Out-Null",
+            "    # Sortie d'erreur d'icacls ignorée sans erreur bloquante (Windows PowerShell 5.1 avec sortie redirigée).",
+            "    $ErrorActionPreference = 'Continue'",
+            "    & icacls.exe $path /setowner '*S-1-5-32-544' /T /C /Q 2>&1 | Out-Null",
+            "    & icacls.exe $path /grant '*S-1-5-32-544:F' /T /C /Q 2>&1 | Out-Null",
+            "    $ErrorActionPreference = 'Stop'",
             "    Remove-Item -LiteralPath $path -Recurse -Force",
             "    Write-Output ('Supprimé : ' + $path)",
             "}",
@@ -535,7 +538,8 @@ public static class ComponentPlanner
                     IssueSeverity.Warning,
                     ComponentIssueCodes.NetFx3NotAFeature,
                     $"Build {build} : .NET Framework 3.5 n'est plus une fonctionnalité facultative à partir de la build {NetFx3LastFeatureBuild + 1} (à confirmer) ; "
-                        + "l'activation est tentée sans interrompre le plan en cas d'échec.",
+                        + "l'activation est tentée sans interrompre le plan en cas d'échec. Sur ces builds, .NET Framework 3.5 s'installe après le déploiement "
+                        + "(programme d'installation autonome, à confirmer).",
                     path);
                 failure = FailurePolicy.Continue;
             }
