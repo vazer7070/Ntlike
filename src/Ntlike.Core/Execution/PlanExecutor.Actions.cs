@@ -245,7 +245,16 @@ public sealed partial class PlanExecutor
 
         private void WriteFile(WriteTextFileAction action)
         {
-            TextFileEncodings.EnsureEncodable(action.Content, action.Encoding, action.Path);
+            try
+            {
+                TextFileEncodings.EnsureEncodable(action.Content, action.Encoding, action.Path);
+            }
+            catch (InvalidDataException) when (action.Sensitive)
+            {
+                // Le message détaillé citerait un caractère du secret.
+                throw new ExecutionActionException(SensitiveEncodingError(action));
+            }
+
             if (!action.Overwrite && Files.FileExists(action.Path))
             {
                 Note($"Fichier existant conservé : {action.Path}");
@@ -258,12 +267,23 @@ public sealed partial class PlanExecutor
                 Files.CreateDirectory(parent);
             }
 
-            Files.WriteAllText(action.Path, action.Content, action.Encoding);
+            try
+            {
+                Files.WriteAllText(action.Path, action.Content, action.Encoding);
+            }
+            catch (InvalidDataException) when (action.Sensitive)
+            {
+                throw new ExecutionActionException(SensitiveEncodingError(action));
+            }
+
             Log(
                 ExecutionLogLevel.Info,
                 $"Fichier écrit : {action.Path} ({TextFileEncodings.DisplayName(action.Encoding)}, "
                 + (action.Sensitive ? "contenu sensible non journalisé" : ActionText.Count(action.Content.Length, "caractère", "caractères")) + ").");
         }
+
+        private static string SensitiveEncodingError(WriteTextFileAction action) =>
+            $"{ActionText.Title(action)} : le contenu sensible n'est pas représentable en {TextFileEncodings.DisplayName(action.Encoding)}.";
 
         private void Copy(CopyAction action)
         {
@@ -479,7 +499,7 @@ public sealed partial class PlanExecutor
                 token.ThrowIfCancellationRequested();
                 var command = new RunProcessAction(_owner._tools.DismPath, DismPatternMatcher.RemoveArguments(action, match.Name, _plan.Layout))
                 {
-                    Description = $"{ItemVerb(action)} {match.Name}",
+                    Description = $"{ActionText.ItemVerb(action)} {match.Name}",
                     SuccessExitCodes = DismCommand.SuccessCodes,
                     OutputKind = ProcessOutputKind.Dism,
                 };
@@ -499,16 +519,6 @@ public sealed partial class PlanExecutor
                 $"{ActionText.Title(action)} : {matches.Count - failures}/{matches.Count} réussi{(matches.Count - failures > 1 ? "s" : string.Empty)}.");
         }
 
-        private static string ItemVerb(DismPatternAction action) => action switch
-        {
-            RemoveProvisionedAppxAction => "Supprimer l'application provisionnée",
-            RemoveCapabilitiesAction => "Supprimer la capacité",
-            DisableFeaturesAction { RemovePayload: true } => "Désactiver la fonctionnalité (et supprimer sa charge utile)",
-            DisableFeaturesAction => "Désactiver la fonctionnalité",
-            RemovePackagesAction => "Supprimer le paquet",
-            RemoveDriversAction => "Supprimer le pilote",
-            _ => "Traiter",
-        };
 
         /// <summary>Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>).</summary>
         internal static string SanitizeFileName(string value)

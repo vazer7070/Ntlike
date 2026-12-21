@@ -87,6 +87,18 @@ internal static class ActionText
         return lines;
     }
 
+    /// <summary>Verbe de la commande appliquée à chaque élément d'une action DISM dynamique.</summary>
+    public static string ItemVerb(DismPatternAction action) => action switch
+    {
+        RemoveProvisionedAppxAction => "Supprimer l'application provisionnée",
+        RemoveCapabilitiesAction => "Supprimer la capacité",
+        DisableFeaturesAction { RemovePayload: true } => "Désactiver la fonctionnalité (et supprimer sa charge utile)",
+        DisableFeaturesAction => "Désactiver la fonctionnalité",
+        RemovePackagesAction => "Supprimer le paquet",
+        RemoveDriversAction => "Supprimer le pilote",
+        _ => "Traiter",
+    };
+
     /// <summary>Ligne de commande complète (programme quoté si nécessaire, puis arguments).</summary>
     public static string CommandLineText(RunProcessAction action)
     {
