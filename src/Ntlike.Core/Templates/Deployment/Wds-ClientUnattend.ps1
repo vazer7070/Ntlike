@@ -57,7 +57,11 @@ if (-not (Test-Path -LiteralPath $AnswerFile -PathType Leaf)) {
     throw ('Fichier de réponses du client WDS introuvable : ' + $AnswerFile)
 }
 
-$content = [System.IO.File]::ReadAllText($AnswerFile)
+$content = [string](Get-Content -LiteralPath $AnswerFile -Raw -Encoding UTF8)
+if ([string]::IsNullOrWhiteSpace($content)) {
+    throw ('Fichier de réponses du client WDS vide : ' + $AnswerFile)
+}
+
 if (Test-NtlikeAnswerFileSecrets -Content $content) {
     throw 'Le fichier de réponses du client WDS contient des identifiants ou des mots de passe : ils seraient lisibles sans authentification (CVE-2026-0386). NTLike refuse de le publier.'
 }

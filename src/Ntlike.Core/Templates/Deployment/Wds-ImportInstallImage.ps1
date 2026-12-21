@@ -96,7 +96,7 @@ if (-not [string]::IsNullOrWhiteSpace($UnattendFile)) {
         throw ('Fichier de réponses introuvable : ' + $UnattendFile)
     }
 
-    if (Test-NtlikeAnswerFileSecrets -Content ([System.IO.File]::ReadAllText($UnattendFile))) {
+    if (Test-NtlikeAnswerFileSecrets -Content (Get-Content -LiteralPath $UnattendFile -Raw -Encoding UTF8)) {
         throw 'Le fichier de réponses contient des mots de passe ou des identifiants : WDS le placerait sous REMINST, lisible par tout utilisateur du domaine. Retirez-les (jonction et comptes par la post-installation) ou n''associez pas de fichier.'
     }
 }

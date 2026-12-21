@@ -266,7 +266,12 @@ internal static partial class WdsPlanner
         var fromMedia = false;
         if (!string.IsNullOrWhiteSpace(wds.BootImagePath))
         {
-            source = WinPath.Normalize(context.ExpandTokens(wds.BootImagePath.Trim()));
+            source = DeploymentSupport.ExpandPath(context, wds.BootImagePath, "NTL-WDS-011", "Deployment.Wds.BootImagePath");
+            if (source is null)
+            {
+                return null;
+            }
+
             if (!string.Equals(WinPath.GetExtension(source), ".wim", StringComparison.OrdinalIgnoreCase))
             {
                 DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-011", $"Image de démarrage WDS invalide (fichier .wim attendu) : {source}.", "Deployment.Wds.BootImagePath");

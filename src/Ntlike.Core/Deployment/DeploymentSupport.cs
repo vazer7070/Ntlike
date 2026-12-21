@@ -49,6 +49,23 @@ internal static partial class DeploymentSupport
         }
     }
 
+    /// <summary>
+    /// Chemin saisi dans le preset, jetons remplacés et normalisé ; null (erreur <paramref name="issueCode"/> consignée)
+    /// si un jeton n'est pas disponible à cette étape (ex. <c>{mount}</c> hors d'une image montée).
+    /// </summary>
+    public static string? ExpandPath(PlanContext context, string value, string issueCode, string path)
+    {
+        try
+        {
+            return WinPath.Normalize(context.ExpandTokens(value.Trim()));
+        }
+        catch (InvalidOperationException ex)
+        {
+            IssueOnce(context, IssueSeverity.Error, issueCode, $"Chemin « {value.Trim()} » inutilisable à cette étape : {ex.Message}", path);
+            return null;
+        }
+    }
+
     /// <summary>Architecture des images traitées (première édition connue, sinon cible courante, sinon amd64).</summary>
     public static ImageArchitecture Architecture(PlanContext context)
     {
@@ -118,7 +135,12 @@ internal static partial class DeploymentSupport
         var preset = context.Preset;
         if (!string.IsNullOrWhiteSpace(preset.Unattend.CustomAnswerFile) && scenario != UnattendScenario.WdsClient)
         {
-            var path = WinPath.Normalize(context.ExpandTokens(preset.Unattend.CustomAnswerFile.Trim()));
+            var path = ExpandPath(context, preset.Unattend.CustomAnswerFile, issueCode, "Unattend.CustomAnswerFile");
+            if (path is null)
+            {
+                return null;
+            }
+
             if (context.Inputs.IsAvailable)
             {
                 if (!context.Inputs.FileExists(path))

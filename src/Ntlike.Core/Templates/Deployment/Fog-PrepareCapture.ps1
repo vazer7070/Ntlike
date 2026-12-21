@@ -283,8 +283,13 @@ function Invoke-NtlikeSysprep {
 if (-not (Test-NtlikeAdministrator)) {
     throw 'Exécutez ce script dans une console PowerShell ouverte en tant qu''administrateur.'
 }
-if (-not $SkipSysprep -and -not (Test-Path -LiteralPath $AnswerFile)) {
-    throw ('Fichier de réponses introuvable : ' + $AnswerFile)
+if (-not $SkipSysprep) {
+    if (-not (Test-Path -LiteralPath $AnswerFile -PathType Leaf)) {
+        throw ('Fichier de réponses introuvable : ' + $AnswerFile)
+    }
+
+    # Chemin complet : sysprep ne connaît pas le dossier courant de PowerShell.
+    $AnswerFile = (Resolve-Path -LiteralPath $AnswerFile).ProviderPath
 }
 $systemDrive = $env:SystemDrive.TrimEnd('\') + '\'
 if ($AnswerFileIsSensitive -and $PSScriptRoot.StartsWith($systemDrive, [StringComparison]::OrdinalIgnoreCase)) {

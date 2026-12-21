@@ -50,6 +50,9 @@ function Invoke-NtlikeOnWdsServer {
                 throw ('Fichier introuvable : ' + $source)
             }
 
+            # Chemin complet : les méthodes .NET ne connaissent pas le dossier courant de PowerShell.
+            $source = (Resolve-Path -LiteralPath $source).ProviderPath
+            $Settings[$key] = $source
             if (-not $remote -and -not $source.StartsWith('\\')) {
                 continue
             }

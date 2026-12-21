@@ -320,7 +320,11 @@ internal static class FogArtifactsPlanner
                 return null;
             }
 
-            source = WinPath.Normalize(context.ExpandTokens(item.Source.Trim()));
+            source = DeploymentSupport.ExpandPath(context, item.Source, "NTL-FOG-025", "PostSetup.Software");
+            if (source is null)
+            {
+                return null;
+            }
         }
         else if (item.Kind != SoftwareKind.Command)
         {
@@ -374,9 +378,7 @@ internal static class FogArtifactsPlanner
             Description = "Script d'installation du snapin",
         });
         var zip = WinPath.Combine(root, unique + ".zip");
-        actions.Add(new PowerShellAction(
-            "$ErrorActionPreference = 'Stop'\r\n"
-            + "Compress-Archive -Path " + ScriptText.PsQuote(WinPath.Combine(directory, "*")) + " -DestinationPath " + ScriptText.PsQuote(zip) + " -Force\r\n")
+        actions.Add(new PowerShellAction(SnapinZipScript(directory, zip))
         {
             Description = $"Paquet zip du snapin « {item.Name} »",
         });
@@ -402,6 +404,20 @@ internal static class FogArtifactsPlanner
             Actions = actions,
         };
         return (step, entry);
+    }
+
+    /// <summary>
+    /// Script PowerShell 5.1 qui crée le paquet zip du snapin (contenu du dossier, fichiers cachés compris). Chemins
+    /// littéraux : <c>Compress-Archive -Path</c> interpréterait les crochets comme des caractères génériques.
+    /// </summary>
+    internal static string SnapinZipScript(string directory, string zip)
+    {
+        var q = ScriptText.PsQuote;
+        return "$ErrorActionPreference = 'Stop'\r\n"
+            + "Add-Type -AssemblyName System.IO.Compression.FileSystem\r\n"
+            + "$ntlZip = " + q(zip) + "\r\n"
+            + "if (Test-Path -LiteralPath $ntlZip) { Remove-Item -LiteralPath $ntlZip -Force }\r\n"
+            + "[System.IO.Compression.ZipFile]::CreateFromDirectory(" + q(directory) + ", $ntlZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)\r\n";
     }
 
     /// <summary>Script cmd (ASCII, CRLF) lancé par le client FOG dans le dossier extrait du paquet.</summary>
