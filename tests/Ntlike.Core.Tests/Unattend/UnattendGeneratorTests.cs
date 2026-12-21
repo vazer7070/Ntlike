@@ -471,6 +471,20 @@ public sealed class UnattendGeneratorTests
         Assert.DoesNotContain(command, c => char.IsControl(c) || c > '\u007f');
     }
 
+    [Theory]
+    [InlineData(UnattendGenerator.EnableAdministratorCommand)]
+    [InlineData(UnattendGenerator.RecoveryAttributesCommand)]
+    public void Generated_powershell_commands_are_windows_powershell_51(string command)
+    {
+        const string prefix = "powershell.exe -NoProfile -NonInteractive -Command \"";
+        Assert.StartsWith(prefix, command, StringComparison.Ordinal);
+        Assert.EndsWith("\"", command, StringComparison.Ordinal);
+
+        var script = command[prefix.Length..^1];
+        Assert.DoesNotContain('"', script);
+        ScriptChecks.AssertPowerShell51(script);
+    }
+
     [Fact]
     public void First_logon_commands_keep_their_attributes()
     {
