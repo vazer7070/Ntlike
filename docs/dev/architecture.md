@@ -12,7 +12,7 @@ et intégration au déploiement (FOG, WDS, kit réseau WinPE). Interface en fran
 | `Ntlike.Platform.Windows` | `net10.0` | API Windows protégées par `OperatingSystem.IsWindows()` : DPAPI, localisation de l'ADK, élévation. |
 | `Ntlike.Cli` | `net10.0` (exe `ntlike`) | Ligne de commande Spectre.Console.Cli. |
 | `Ntlike.App` | `net10.0` | ViewModels (CommunityToolkit.Mvvm) et services d'interface abstraits ; testé sous Linux. |
-| `Ntlike.Gui` | `net10.0-windows` (exe `NTLike`) | Vues WPF, thème, implémentations WPF des services. Compile sous Linux (`EnableWindowsTargeting`), s'exécute sous Windows. |
+| `Ntlike.Gui` | `net10.0-windows` (exe `NTLikeGui`) | Vues WPF, thème, implémentations WPF des services. Compile sous Linux (`EnableWindowsTargeting`), s'exécute sous Windows. |
 | `tests/*` | `net10.0` | xUnit. Aucun test ne doit exiger Windows, DISM ou les droits d'administrateur. |
 
 Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli → Core + Platform.Windows`.

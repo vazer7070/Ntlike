@@ -13,6 +13,9 @@ env:
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  # Les scripts PowerShell générés sont analysés et exécutés par les tests : pwsh doit être présent.
+  NTLIKE_REQUIRE_PWSH: "1"
+  POWERSHELL_TELEMETRY_OPTOUT: "1"
 
 jobs:
   linux:
@@ -28,7 +31,7 @@ jobs:
       - name: Build
         run: dotnet build Ntlike.sln -c Release --no-restore -warnaserror
       - name: Test
-        run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFileName=tests.trx" --results-directory TestResults
+        run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -49,11 +52,20 @@ jobs:
       - name: Build
         run: dotnet build Ntlike.sln -c Release --no-restore -warnaserror
       - name: Test
-        run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFileName=tests.trx" --results-directory TestResults
-      - name: Publish GUI (NTLike.exe)
+        run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
+      - name: Publish GUI (NTLikeGui.exe)
         run: dotnet publish src/Ntlike.Gui/Ntlike.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/win-x64
+      - name: Check published executables
+        shell: pwsh
+        run: |
+          foreach ($name in 'NTLikeGui.exe', 'ntlike.exe') {
+            $file = Get-Item -LiteralPath (Join-Path 'publish/win-x64' $name) -ErrorAction Stop
+            '{0} : {1:N1} Mo' -f $file.Name, ($file.Length / 1MB)
+          }
+          & publish/win-x64/ntlike.exe version
+          if ($LASTEXITCODE -ne 0) { throw "ntlike.exe version a échoué (code $LASTEXITCODE)." }
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:

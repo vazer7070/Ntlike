@@ -5,7 +5,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Ntlike.Gui</RootNamespace>
-    <AssemblyName>NTLike</AssemblyName>
+    <!-- Distinct de « ntlike » (ligne de commande) : Windows ignore la casse et les deux exécutables partagent le même dossier. -->
+    <AssemblyName>NTLikeGui</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Description>Interface graphique de NTLike.</Description>
   </PropertyGroup>

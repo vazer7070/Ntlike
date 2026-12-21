@@ -13,16 +13,30 @@ internal sealed record PowerShellRun(int ExitCode, string StandardOutput, string
 /// </summary>
 internal static class PowerShellRunner
 {
+    /// <summary>
+    /// Lance le script demandé après avoir forcé la sortie en UTF-8 : sous Windows, la sortie redirigée de <c>pwsh</c> suit
+    /// sinon la page de codes OEM de la console (437, 850…) et les accents ne sont pas relus correctement.
+    /// </summary>
+    private const string Utf8Launcher = """
+        param([Parameter(Mandatory = $true)][string]$Path)
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        & $Path
+        exit $LASTEXITCODE
+        """;
+
     private static readonly Lazy<string?> Pwsh = new(Find);
 
-    /// <summary>Écrit le script (UTF-8 avec BOM) dans un dossier temporaire et l'exécute.</summary>
+    /// <summary>
+    /// Écrit le script (UTF-8 avec BOM) dans un dossier temporaire et l'exécute. Sans <c>exit</c> explicite, le code de sortie
+    /// est 0 (1 après une erreur bloquante), quels que soient les programmes lancés par le script.
+    /// </summary>
     public static PowerShellRun Run(string script, IReadOnlyDictionary<string, string>? environment = null)
     {
         var directory = Directory.CreateTempSubdirectory("ntlike-pwsh-");
         try
         {
             var path = Path.Combine(directory.FullName, "script.ps1");
-            File.WriteAllText(path, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            File.WriteAllText(path, script + "\r\nexit 0\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             return RunFile(path, environment);
         }
         finally
@@ -35,7 +49,22 @@ internal static class PowerShellRunner
     public static PowerShellRun RunFile(string path, IReadOnlyDictionary<string, string>? environment = null)
     {
         var pwsh = Pwsh.Value ?? throw new InvalidOperationException("pwsh est introuvable.");
-        var start = new ProcessStartInfo(pwsh, ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", path])
+        var launcherDirectory = Directory.CreateTempSubdirectory("ntlike-pwsh-launcher-");
+        try
+        {
+            var launcher = Path.Combine(launcherDirectory.FullName, "launcher.ps1");
+            File.WriteAllText(launcher, Utf8Launcher, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            return Start(pwsh, launcher, path, environment);
+        }
+        finally
+        {
+            launcherDirectory.Delete(recursive: true);
+        }
+    }
+
+    private static PowerShellRun Start(string pwsh, string launcher, string path, IReadOnlyDictionary<string, string>? environment)
+    {
+        var start = new ProcessStartInfo(pwsh, ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", launcher, path])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
