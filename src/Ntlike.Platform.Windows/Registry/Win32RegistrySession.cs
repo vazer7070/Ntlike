@@ -170,6 +170,7 @@ internal sealed class Win32RegistrySession : IDisposable
         }
     }
 
+    /// <summary>Restaure l'état précédent des privilèges et ferme le jeton du processus.</summary>
     public void Dispose()
     {
         if (_disposed)

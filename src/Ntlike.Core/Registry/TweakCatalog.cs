@@ -143,8 +143,10 @@ public enum TweakApplicability
 /// <summary>Résultat de <see cref="TweakEntry.Resolve"/>.</summary>
 public sealed class TweakResolution
 {
+    /// <summary>Réglage résolu.</summary>
     public required TweakEntry Entry { get; init; }
 
+    /// <summary>Applicabilité à la build et à l'édition ciblées.</summary>
     public TweakApplicability Applicability { get; init; }
 
     /// <summary>Opérations à écrire (chemins en ligne) ; vide si le réglage ne s'applique pas.</summary>
@@ -156,6 +158,7 @@ public sealed class TweakResolution
     /// <summary>L'édition n'a pas pu être déterminée : variante sûre appliquée ou restriction non vérifiée.</summary>
     public bool EditionUnknown { get; init; }
 
+    /// <summary>Vrai si le réglage s'applique (opérations à écrire).</summary>
     public bool IsApplicable => Applicability == TweakApplicability.Applicable;
 }
 
@@ -247,6 +250,7 @@ public sealed partial class TweakCatalog
     public TweakEntry? Find(string? id) =>
         id is not null && _byId.TryGetValue(id.Trim(), out var entry) ? entry : null;
 
+    /// <summary>Vrai si l'identifiant désigne un réglage du catalogue (insensible à la casse).</summary>
     public bool Contains(string? id) => Find(id) is not null;
 
     /// <summary>Charge un catalogue JSON (<c>{ "schemaVersion": 1, "tweaks": [ … ] }</c>) et le valide.</summary>

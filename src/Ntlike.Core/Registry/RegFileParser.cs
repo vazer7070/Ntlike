@@ -21,23 +21,29 @@ public enum RegFileFormat
 /// <summary>Diagnostic d'analyse d'un fichier .reg (ligne physique, à partir de 1).</summary>
 public sealed record RegFileDiagnostic(IssueSeverity Severity, int Line, string Message)
 {
+    /// <summary>Message précédé du numéro de ligne (ex. <c>Ligne 4 : …</c>).</summary>
     public override string ToString() => $"Ligne {Line} : {Message}";
 }
 
 /// <summary>Résultat de <see cref="RegFileParser.Parse(string)"/>.</summary>
 public sealed class RegFileParseResult
 {
+    /// <summary>Format détecté d'après l'en-tête.</summary>
     public RegFileFormat Format { get; init; }
 
     /// <summary>Opérations dans l'ordre du fichier, clés telles qu'écrites (ex. <c>HKEY_LOCAL_MACHINE\SOFTWARE\…</c>).</summary>
     public IReadOnlyList<RegistryOperation> Operations { get; init; } = [];
 
+    /// <summary>Erreurs et avertissements, dans l'ordre des lignes.</summary>
     public IReadOnlyList<RegFileDiagnostic> Diagnostics { get; init; } = [];
 
+    /// <summary>Vrai si au moins un diagnostic est une erreur (le fichier ne doit pas être appliqué).</summary>
     public bool HasErrors => Diagnostics.Any(d => d.Severity == IssueSeverity.Error);
 
+    /// <summary>Diagnostics de gravité « erreur ».</summary>
     public IEnumerable<RegFileDiagnostic> Errors => Diagnostics.Where(d => d.Severity == IssueSeverity.Error);
 
+    /// <summary>Diagnostics de gravité « avertissement ».</summary>
     public IEnumerable<RegFileDiagnostic> Warnings => Diagnostics.Where(d => d.Severity == IssueSeverity.Warning);
 }
 
@@ -57,8 +63,10 @@ public sealed class RegFileParseResult
 /// </remarks>
 public static class RegFileParser
 {
+    /// <summary>En-tête des fichiers .reg Unicode (regedit 5).</summary>
     public const string Regedit5Header = "Windows Registry Editor Version 5.00";
 
+    /// <summary>En-tête des fichiers .reg ANSI (regedit 4).</summary>
     public const string Regedit4Header = "REGEDIT4";
 
     private const int MaxDiagnostics = 200;

@@ -28,6 +28,7 @@ public sealed class RegistryKeyTranslation
     /// <summary>Clé en ligne normalisée (racine courte, séparateurs <c>\</c>), ex. <c>HKLM\SOFTWARE\Policies</c> ; null si invalide.</summary>
     public string? NormalizedKey { get; init; }
 
+    /// <summary>Destination de la clé : ruche hors ligne, classes de l'utilisateur à la première ouverture de session, ou non prise en charge.</summary>
     public RegistryKeyDestination Destination { get; init; }
 
     /// <summary>Ruche à charger (destination <see cref="RegistryKeyDestination.OfflineHive"/>).</summary>
@@ -45,6 +46,7 @@ public sealed class RegistryKeyTranslation
     /// <summary>Problème associé : erreur si la clé n'est pas utilisable, information pour un <c>ControlSet00N</c> explicite.</summary>
     public ValidationIssue? Issue { get; init; }
 
+    /// <summary>Vrai si la clé peut être appliquée (ruche hors ligne ou première ouverture de session).</summary>
     public bool IsSupported => Destination != RegistryKeyDestination.Unsupported;
 }
 
@@ -60,8 +62,10 @@ public sealed class RegistryTranslation
     /// <summary>Ruches à charger, dans l'ordre de <see cref="OfflineHiveKind"/>.</summary>
     public List<OfflineHiveKind> Hives { get; } = new();
 
+    /// <summary>Problèmes rencontrés (erreurs et informations), dans l'ordre des opérations.</summary>
     public List<ValidationIssue> Issues { get; } = new();
 
+    /// <summary>Vrai si au moins un problème est une erreur.</summary>
     public bool HasErrors => Issues.Any(i => i.Severity == IssueSeverity.Error);
 }
 

@@ -21,6 +21,7 @@ internal sealed class NativeRegistryOperation
     /// <summary>Opération d'origine.</summary>
     public RegistryOperation Source { get; }
 
+    /// <summary>Nature de l'opération.</summary>
     public RegistryOperationKind Kind => Source.Kind;
 
     /// <summary>Clé complète d'origine (pour les messages).</summary>

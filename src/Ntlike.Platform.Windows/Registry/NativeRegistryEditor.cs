@@ -21,6 +21,8 @@ public sealed class NativeRegistryEditor : IRegistryEditor
 {
     private static readonly Lock Gate = new();
 
+    /// <inheritdoc />
+    /// <remarks>Vrai sous Windows uniquement ; les privilèges (élévation) ne sont vérifiés qu'à l'écriture.</remarks>
     public bool IsAvailable => OperatingSystem.IsWindows();
 
     /// <inheritdoc />

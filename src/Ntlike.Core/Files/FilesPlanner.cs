@@ -43,6 +43,12 @@ public static class FilesPlanner
     public static IReadOnlyDictionary<string, string> OemFolderTargets { get; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["$$"] = "Windows", ["$1"] = string.Empty };
 
+    /// <summary>
+    /// Étapes de copie pour l'édition installée ciblée (aucune pour les autres images) : <c>files</c> (fichiers et dossiers
+    /// de <c>Settings.Files</c>), <c>oem-folder</c> (fusion de <c>$OEM$</c>), <c>start-layout</c> (disposition du menu
+    /// Démarrer) et <c>oem-logo</c> ; seules les étapes ayant au moins une action sont produites. Les problèmes sont
+    /// signalés dans <see cref="PlanContext.Issues"/> (codes <c>NTL-FILE-*</c>).
+    /// </summary>
     public static IEnumerable<PlanStep> CopyFiles(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

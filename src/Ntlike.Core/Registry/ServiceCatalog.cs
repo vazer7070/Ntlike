@@ -69,6 +69,7 @@ public sealed partial class ServiceCatalog
     /// <summary>Catalogue intégré (chargé et validé au premier accès).</summary>
     public static ServiceCatalog Default => DefaultCatalog.Value;
 
+    /// <summary>Entrées du catalogue, dans l'ordre du fichier.</summary>
     public IReadOnlyList<ServiceEntry> Entries { get; }
 
     /// <summary>Service par nom de clé (ex. <c>DiagTrack</c>), ou null.</summary>
