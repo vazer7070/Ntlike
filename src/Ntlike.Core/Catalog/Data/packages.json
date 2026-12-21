@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    { "id": "package-servicing-stack", "identityPattern": "Package_for_ServicingStack*", "samples": ["Package_for_ServicingStack_3081~31bf3856ad364e35~amd64~~20348.3081.1.1"], "name": "Pile de maintenance (SSU)", "description": "Mise à jour de la pile de maintenance, requise par toutes les mises à jour suivantes.", "category": "Maintenance", "risk": "dangerous", "protected": true, "notes": "Permanente : ne peut pas être désinstallée ; la forcer rendrait l'image impossible à mettre à jour." },
+    { "id": "package-foundation", "identityPattern": "Microsoft-Windows-Foundation-Package~*", "samples": ["Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.14393.0"], "name": "Paquet de fondation de Windows", "description": "Paquet de base du système d'exploitation.", "category": "Maintenance", "risk": "dangerous", "protected": true, "notes": "Socle du magasin de composants : sa suppression détruit l'image." },
+    { "id": "package-cumulative-update", "identityPattern": "Package_for_RollupFix~*", "samples": ["Package_for_RollupFix~31bf3856ad364e35~amd64~~17134.345.1.5"], "name": "Mise à jour cumulative (LCU)", "description": "Dernière mise à jour cumulative installée.", "category": "Maintenance", "risk": "dangerous", "notes": "Sa suppression retire tous les correctifs de sécurité intégrés et peut bloquer les mises à jour suivantes." },
+    { "id": "package-kb-update", "identityPattern": "Package_for_KB*", "samples": ["Package_for_KB979309~31bf3856ad364e35~amd64~~6.0.1.0"], "name": "Mise à jour individuelle (KB)", "description": "Correctif publié sous un numéro KB.", "category": "Maintenance", "risk": "risky", "notes": "Retire un correctif : à réserver au dépannage." },
+    { "id": "package-windows-media-player", "identityPattern": "*Windows-MediaPlayer*", "name": "Paquets du Lecteur Windows Media", "description": "Paquets du Lecteur Windows Media hérité.", "category": "Multimédia", "risk": "caution", "notes": "Préférer la capacité Media.WindowsMediaPlayer ou la fonctionnalité WindowsMediaPlayer. Motif utilisé par Windows Desktop Optimization Tool." }
+  ]
+}
