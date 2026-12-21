@@ -1,0 +1,486 @@
+using Ntlike.Core.Components;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Components;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Tests.Updates;
+
+public class UpdatePlannerTests
+{
+    private const string Target = "windows11.0-kb5048667-x64_d0ef2f1b9f68a4dc4b5c8b1ce7dd1dfdc7b2d9e8.msu";
+    private const string Checkpoint = "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu";
+    private const string DotNet = "windows11.0-kb5049624-x64-ndp481_8b0e1b5b6c0c4c1d2a1f6e6f0b9d0a3c2c1e7a4b.msu";
+    private const string Ssu = "SSU-26100.2592-x64.cab";
+    private const string LanguagePack = "Microsoft-Windows-Client-Language-Pack_x64_fr-fr.cab";
+    private const string FeatureOnDemand = "Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package~31bf3856ad364e35~amd64~~.cab";
+
+    private static string AddPackage(string path, string mount = "Install") => $@"/Image:""C:\NTLike\Mount\{mount}"" /Add-Package /PackagePath:""{path}""";
+
+    private static Preset Updates(params UpdatePackage[] packages)
+    {
+        var preset = new Preset();
+        preset.Updates.Packages = packages.ToList();
+        return preset;
+    }
+
+    private static InMemoryPlanInputs Files(params string[] paths)
+    {
+        var inputs = new InMemoryPlanInputs();
+        foreach (var path in paths)
+        {
+            inputs.AddText(path, "x");
+        }
+
+        return inputs;
+    }
+
+    /// <summary>
+    /// Contexte de test : l'édition est connue (architecture x64, <paramref name="build"/>) sauf si <paramref name="build"/>
+    /// est null ; boot.wim n'a pas de build propre, comme dans <see cref="PlanBuilder"/>.
+    /// </summary>
+    private static PlanContext Context(
+        Preset preset,
+        IPlanInputs? inputs,
+        ImageTargetKind kind = ImageTargetKind.Install,
+        int? build = 26100,
+        BuildRequest? request = null,
+        int index = 1)
+    {
+        request ??= TestContexts.IsoRequest(index);
+        if (build is { } known && request.KnownImages.Count == 0)
+        {
+            request.KnownImages = [TestContexts.Windows11Pro(index, known)];
+        }
+
+        var ownBuild = kind is ImageTargetKind.Install or ImageTargetKind.WinRE ? build : null;
+        return TestContexts.Create(preset, request, kind, index: index, build: ownBuild, inputs: inputs);
+    }
+
+    private static string Name(PlanStep step) => step.Id.Split(':')[1];
+
+    [Fact]
+    public void Install_24H2_CheckpointAndTargetAloneInTheirFolder_AddsTheTargetInPlace()
+    {
+        var context = Context(
+            Updates(new UpdatePackage { Path = @"D:\Updates\LCU" }),
+            Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target));
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.Equal("updates-cu", Name(step));
+        Assert.Equal(PlanPhase.Updates, step.Phase);
+        Assert.True(step.IsLongRunning);
+        Assert.Contains("avec 1 point de contrôle", step.Title, StringComparison.Ordinal);
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\" + Target)], new[] { step }.DismArguments());
+        Assert.DoesNotContain(context.Issues, i => i.Severity != IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void Install_24H2_CumulativeGroupMixedWithOtherPackages_IsStagedInADedicatedFolder()
+    {
+        var context = Context(
+            Updates(new UpdatePackage { Path = @"D:\Updates" }),
+            Files(@"D:\Updates\" + Target, @"D:\Updates\" + Checkpoint, @"D:\Updates\" + DotNet, @"D:\Updates\WSUSSCAN.cab"));
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.Equal(["updates-cu", "updates-dotnet"], steps.Select(Name));
+        var staging = Assert.IsType<PowerShellAction>(steps[0].Actions[0]);
+        Assert.Contains(@"$destination = 'C:\NTLike\Temp\Updates\CU-KB5048667-x64'", staging.Script, StringComparison.Ordinal);
+        var checkpointLine = staging.Script.IndexOf(Checkpoint, StringComparison.Ordinal);
+        var targetLine = staging.Script.IndexOf(Target, StringComparison.Ordinal);
+        Assert.True(checkpointLine > 0 && checkpointLine < targetLine, "Le point de contrôle doit précéder la cible.");
+        Assert.DoesNotContain("WSUSSCAN", staging.Script, StringComparison.OrdinalIgnoreCase);
+        ScriptChecks.AssertPowerShell51(staging.Script);
+        Assert.Equal(
+            [AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target), AddPackage(@"D:\Updates\" + DotNet)],
+            steps.DismArguments());
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.CheckpointStaging && i.Severity == IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void Install_Pre24H2_SeveralCumulatives_AreAddedInAscendingOrderWithAWarning()
+    {
+        var older = "windows11.0-kb5046633-x64_aaaa.msu";
+        var newer = "windows11.0-kb5048685-x64_bbbb.msu";
+        var context = Context(
+            Updates(new UpdatePackage { Path = @"D:\Updates\" + newer }, new UpdatePackage { Path = @"D:\Updates\" + older }),
+            Files(@"D:\Updates\" + newer, @"D:\Updates\" + older),
+            build: 22631);
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.Equal([AddPackage(@"D:\Updates\" + older), AddPackage(@"D:\Updates\" + newer)], new[] { step }.DismArguments());
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.MultipleCumulative && i.Severity == IssueSeverity.Warning);
+        Assert.DoesNotContain(step.Actions, a => a is PowerShellAction);
+    }
+
+    [Fact]
+    public void Install_FullSequence_FollowsTheMicrosoftOrder()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = @"D:\Updates\" + Ssu },
+            new UpdatePackage { Path = @"D:\LOF\" + LanguagePack },
+            new UpdatePackage { Path = @"D:\LOF\" + FeatureOnDemand },
+            new UpdatePackage { Path = @"D:\Updates\" + Target },
+            new UpdatePackage { Path = @"D:\Updates\contoso-hotfix.cab" },
+            new UpdatePackage { Path = @"D:\Updates\" + DotNet });
+        preset.Features.AddCapabilities = ["Language.Basic~~~fr-FR~0.0.1.0"];
+        preset.Features.CapabilitySource = @"D:\LOF";
+        preset.Updates.StartComponentCleanup = true;
+        var context = Context(
+            preset,
+            Files(@"D:\Updates\" + Ssu, @"D:\LOF\" + LanguagePack, @"D:\LOF\" + FeatureOnDemand, @"D:\Updates\" + Target, @"D:\Updates\contoso-hotfix.cab", @"D:\Updates\" + DotNet));
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+        var features = ComponentPlanner.EnableFeatures(context).ToList();
+        var cleanup = UpdatePlanner.Cleanup(context).ToList();
+
+        PlanAssert.WellFormed(steps);
+        Assert.Equal(["updates-ssu", "updates-cu-ssu", "updates-lp", "updates-fod", "capabilities-add", "updates-cu", "updates-other", "updates-dotnet"], steps.Select(Name));
+        Assert.All(steps, s => Assert.Equal(PlanPhase.Updates, s.Phase));
+        var staged = AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target);
+        Assert.Equal([staged], new[] { steps[1] }.DismArguments());
+        Assert.Equal([staged], new[] { steps[5] }.DismArguments());
+        Assert.Equal(
+            [AddPackage(@"D:\Updates\" + Ssu), AddPackage(@"D:\LOF\" + LanguagePack), AddPackage(@"D:\LOF\" + FeatureOnDemand)],
+            steps.Where(s => Name(s) is "updates-ssu" or "updates-lp" or "updates-fod").DismArguments());
+        Assert.Contains(@"/Add-Capability /CapabilityName:""Language.Basic~~~fr-FR~0.0.1.0""", steps[4].CommandLines().Single(), StringComparison.Ordinal);
+        Assert.Empty(features);
+        var cleanupStep = Assert.Single(cleanup);
+        Assert.Equal(PlanPhase.Cleanup, cleanupStep.Phase);
+        var cleanupAction = Assert.IsType<RunProcessAction>(Assert.Single(cleanupStep.Actions));
+        Assert.True(cleanupAction.AllowFailure);
+        Assert.Equal(@"/Image:""C:\NTLike\Mount\Install"" /Cleanup-Image /StartComponentCleanup", new[] { cleanupStep }.DismArguments().Single());
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.UnknownKind && i.Path == "updates.packages[4]");
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.CapabilitiesBeforeCumulative);
+        Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Install_NetFx3Enabled_DefersDotNetAfterTheFeatureAndCleansUpBeforeIt()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\LCU\" + Target }, new UpdatePackage { Path = @"D:\Updates\NET\" + DotNet });
+        preset.Features.EnableFeatures = ["NetFx3"];
+        preset.Updates.StartComponentCleanup = true;
+        preset.Updates.ResetBase = true;
+        var context = Context(preset, Files(@"D:\Updates\LCU\" + Target, @"D:\Updates\NET\" + DotNet));
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+        var features = ComponentPlanner.EnableFeatures(context).ToList();
+
+        Assert.Equal(["updates-cu", "updates-cleanup"], steps.Select(Name));
+        Assert.Equal(@"/Image:""C:\NTLike\Mount\Install"" /Cleanup-Image /StartComponentCleanup /ResetBase", new[] { steps[1] }.DismArguments().Single());
+        Assert.Equal(["feature-enable", "updates-cu-netfx3", "updates-dotnet"], features.Select(Name));
+        Assert.Equal(
+            [AddPackage(@"D:\Updates\LCU\" + Target), AddPackage(@"D:\Updates\NET\" + DotNet)],
+            features.Skip(1).DismArguments());
+        Assert.All(features.Skip(1), s => Assert.Equal(PlanPhase.Updates, s.Phase));
+        Assert.Empty(UpdatePlanner.Cleanup(context));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.DotNetDeferred);
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.CumulativeReapplied && i.Message.Contains("KB5048667", StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.EarlyCleanup);
+        Assert.Single(context.Issues, i => i.Code == UpdateIssueCodes.ResetBase && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void Install_CleanupWithoutUpdates_StillRunsLate()
+    {
+        var preset = new Preset();
+        preset.Updates.StartComponentCleanup = true;
+        var context = Context(preset, inputs: null);
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Equal("updates-cleanup", Name(Assert.Single(UpdatePlanner.Cleanup(context))));
+    }
+
+    [Fact]
+    public void WinRE_GetsOnlyTheServicingStackOfTheTargetCumulative_ThenSafeOS()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = @"D:\Updates\LCU", Targets = ImageTargets.Install | ImageTargets.WinRE },
+            new UpdatePackage { Path = @"D:\Updates\SafeOS\windows11.0-kb5050575-x64_aaaa.cab", Targets = ImageTargets.WinRE },
+            new UpdatePackage { Path = @"D:\Updates\NET\" + DotNet, Targets = ImageTargets.All });
+        preset.Updates.StartComponentCleanup = true;
+        var inputs = Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target, @"D:\Updates\SafeOS\windows11.0-kb5050575-x64_aaaa.cab", @"D:\Updates\NET\" + DotNet);
+        var context = Context(preset, inputs, ImageTargetKind.WinRE);
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.Equal(["updates-cu-ssu", "updates-safeos", "updates-cleanup"], steps.Select(Name));
+        var cumulative = Assert.IsType<RunProcessAction>(Assert.Single(steps[0].Actions));
+        Assert.Equal(AddPackage(@"D:\Updates\LCU\" + Target, "WinRE"), new[] { steps[0] }.DismArguments().Single());
+        Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFound, cumulative.SuccessExitCodes);
+        Assert.Equal(-2147024770, UpdatePlanner.CombinedPackageModuleNotFound);
+        Assert.Equal(FailurePolicy.Continue, steps[0].OnFailure);
+        Assert.Equal([AddPackage(@"D:\Updates\SafeOS\windows11.0-kb5050575-x64_aaaa.cab", "WinRE")], new[] { steps[1] }.DismArguments());
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Message.Contains(Checkpoint, StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info && i.Message.StartsWith("WinRE", StringComparison.Ordinal));
+        Assert.Empty(UpdatePlanner.Cleanup(context));
+    }
+
+    [Fact]
+    public void BootImage_AddsTheCumulativeTwiceAroundOrderedWinPEComponents()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = @"D:\Updates\LCU", Targets = ImageTargets.Boot },
+            new UpdatePackage { Path = @"D:\WinPE_OCs", Targets = ImageTargets.Boot });
+        preset.Updates.StartComponentCleanup = true;
+        var inputs = Files(
+            @"D:\Updates\LCU\" + Checkpoint,
+            @"D:\Updates\LCU\" + Target,
+            @"D:\WinPE_OCs\WinPE-PowerShell.cab",
+            @"D:\WinPE_OCs\WinPE-Scripting.cab",
+            @"D:\WinPE_OCs\WinPE-WMI.cab",
+            @"D:\WinPE_OCs\WinPE-NetFx.cab",
+            @"D:\WinPE_OCs\fr-fr\lp.cab",
+            @"D:\WinPE_OCs\fr-fr\WinPE-WMI_fr-fr.cab");
+        var context = Context(preset, inputs, ImageTargetKind.BootWinPE);
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.Equal(["updates-cu-ssu", "updates-winpe", "updates-cu", "updates-cleanup"], steps.Select(Name));
+        var firstPass = Assert.IsType<RunProcessAction>(Assert.Single(steps[0].Actions));
+        Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFound, firstPass.SuccessExitCodes);
+        Assert.Equal(FailurePolicy.Continue, steps[0].OnFailure);
+        var secondPass = Assert.IsType<RunProcessAction>(Assert.Single(steps[2].Actions));
+        Assert.DoesNotContain(UpdatePlanner.CombinedPackageModuleNotFound, secondPass.SuccessExitCodes);
+        Assert.Equal(FailurePolicy.Abort, steps[2].OnFailure);
+        Assert.Equal(AddPackage(@"D:\Updates\LCU\" + Target, "Boot"), new[] { steps[2] }.DismArguments().Single());
+        Assert.Equal(
+            [
+                AddPackage(@"D:\WinPE_OCs\WinPE-WMI.cab", "Boot"),
+                AddPackage(@"D:\WinPE_OCs\WinPE-NetFx.cab", "Boot"),
+                AddPackage(@"D:\WinPE_OCs\WinPE-Scripting.cab", "Boot"),
+                AddPackage(@"D:\WinPE_OCs\WinPE-PowerShell.cab", "Boot"),
+                AddPackage(@"D:\WinPE_OCs\fr-fr\lp.cab", "Boot"),
+                AddPackage(@"D:\WinPE_OCs\fr-fr\WinPE-WMI_fr-fr.cab", "Boot"),
+            ],
+            new[] { steps[1] }.DismArguments());
+    }
+
+    [Fact]
+    public void BootImage_IgnoresInstallOnlyPackages()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + DotNet, Targets = ImageTargets.All });
+        var context = Context(preset, Files(@"D:\Updates\" + DotNet), ImageTargetKind.BootSetup);
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void SetupDynamicUpdate_IsExpandedIntoTheMediaOnce()
+    {
+        const string cab = @"D:\Updates\SetupDU\windows11.0-kb5050576-x64_bbbb.cab";
+        var preset = Updates(new UpdatePackage { Path = cab });
+        var request = TestContexts.IsoRequest(6, 1);
+        request.KnownImages = [TestContexts.Windows11Pro(6, 26100), TestContexts.Windows11Pro(1, 26100)];
+        var first = Context(preset, Files(cab), request: request, index: 6);
+        var second = Context(preset, Files(cab), request: request, index: 1);
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(first));
+
+        Assert.Equal("setup-du", Name(step));
+        Assert.Equal(PlanPhase.Media, step.Phase);
+        var expand = Assert.IsType<RunProcessAction>(Assert.Single(step.Actions));
+        Assert.Equal("expand.exe", expand.FileName);
+        Assert.Equal($@"""{cab}"" -F:* ""C:\NTLike\Media\sources""", expand.Arguments);
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(second));
+    }
+
+    [Fact]
+    public void SetupDynamicUpdate_WithoutMedia_IsSkippedWithAWarning()
+    {
+        const string cab = @"D:\Updates\setupdu.cab";
+        var context = Context(Updates(new UpdatePackage { Path = cab }), Files(cab), request: TestContexts.WimRequest());
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.SetupUpdateWithoutMedia && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void ManualOrder_AddsEachFileIndividuallyInTheGivenOrder()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\LCU" }, new UpdatePackage { Path = @"D:\Updates\NET\" + DotNet, Order = 1 });
+        var context = Context(preset, Files(@"D:\Updates\LCU\" + Target, @"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\NET\" + DotNet));
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.All(steps, s => Assert.Equal("updates-manual", Name(s)));
+        Assert.Equal(
+            [AddPackage(@"D:\Updates\NET\" + DotNet), AddPackage(@"D:\Updates\LCU\" + Checkpoint), AddPackage(@"D:\Updates\LCU\" + Target)],
+            steps.DismArguments());
+        Assert.DoesNotContain(steps.Actions(), a => a is PowerShellAction);
+    }
+
+    [Fact]
+    public void ManualOrder_WithNetFx3_ReappliesTheLatestCumulativeAfterTheFeature()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = @"D:\Updates\LCU\" + Checkpoint, Order = 1 },
+            new UpdatePackage { Path = @"D:\Updates\LCU\" + Target, Order = 2 },
+            new UpdatePackage { Path = @"D:\Updates\NET\" + DotNet, Order = 3 });
+        preset.Features.EnableFeatures = ["NetFx3"];
+        var context = Context(preset, Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target, @"D:\Updates\NET\" + DotNet));
+
+        var integrated = UpdatePlanner.IntegrateUpdates(context).ToList();
+        var features = ComponentPlanner.EnableFeatures(context).ToList();
+
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\" + Checkpoint), AddPackage(@"D:\Updates\LCU\" + Target)], integrated.DismArguments());
+        Assert.Equal(["feature-enable", "updates-cu-netfx3", "updates-dotnet"], features.Select(Name));
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\" + Target), AddPackage(@"D:\Updates\NET\" + DotNet)], features.Skip(1).DismArguments());
+    }
+
+    [Fact]
+    public void CheckpointProcedure_StagesWhenTheFolderHoldsOtherPackagesInSubfolders()
+    {
+        var context = Context(
+            Updates(new UpdatePackage { Path = @"D:\Updates\LCU\" + Checkpoint }, new UpdatePackage { Path = @"D:\Updates\LCU\" + Target }),
+            Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target, @"D:\Updates\LCU\Extras\contoso-hotfix.cab"));
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.IsType<PowerShellAction>(step.Actions[0]);
+        Assert.Equal([AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target)], new[] { step }.DismArguments());
+    }
+
+    [Fact]
+    public void ManualOrder_WithoutAutoOrder_KeepsThePresetOrder()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + DotNet }, new UpdatePackage { Path = @"D:\Updates\" + Ssu });
+        preset.Updates.AutoOrder = false;
+        var context = Context(preset, Files(@"D:\Updates\" + DotNet, @"D:\Updates\" + Ssu));
+
+        Assert.Equal(
+            [AddPackage(@"D:\Updates\" + DotNet), AddPackage(@"D:\Updates\" + Ssu)],
+            UpdatePlanner.IntegrateUpdates(context).DismArguments());
+    }
+
+    [Fact]
+    public void WithoutInputs_FoldersArePassedAsIs_AndFilesAreClassifiedByName()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates" }, new UpdatePackage { Path = @"D:\Single\" + Target });
+        var context = Context(preset, inputs: null, build: null);
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.Equal(["updates-cu", "updates-folder"], steps.Select(Name));
+        Assert.Equal([AddPackage(@"D:\Single\" + Target), AddPackage(@"D:\Updates")], steps.DismArguments());
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.FolderAddedAsIs && i.Path == "updates.packages[0].path");
+    }
+
+    [Fact]
+    public void WithoutInputs_A24H2CumulativeIsStaged()
+    {
+        var context = Context(Updates(new UpdatePackage { Path = @"D:\Updates\" + Target }), inputs: null, build: 26100);
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.IsType<PowerShellAction>(step.Actions[0]);
+        Assert.Equal(AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target), new[] { step }.DismArguments().Single());
+    }
+
+    [Fact]
+    public void ResolutionErrors_AreReportedWithTheirPresetPath()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = " " },
+            new UpdatePackage { Path = @"D:\Missing\" + Target },
+            new UpdatePackage { Path = @"D:\Tools\setup.exe" },
+            new UpdatePackage { Path = @"D:\Empty" },
+            new UpdatePackage { Path = @"{media}\Updates\" + Target },
+            new UpdatePackage { Path = @"D:\Tools\" + Target, Kind = UpdateKind.SetupDynamicUpdate },
+            new UpdatePackage { Path = @"D:\Disabled\" + Target, Enabled = false });
+        var context = Context(preset, Files(@"D:\Tools\setup.exe", @"D:\Empty\readme.txt", @"D:\Tools\" + Target), request: TestContexts.WimRequest());
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.PathEmpty, Severity: IssueSeverity.Error, Path: "updates.packages[0].path" });
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.NotFound, Severity: IssueSeverity.Error, Path: "updates.packages[1].path" });
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.UnsupportedExtension, Severity: IssueSeverity.Error, Path: "updates.packages[2].path" });
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.EmptyFolder, Severity: IssueSeverity.Warning, Path: "updates.packages[3].path" });
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.NotFound, Path: "updates.packages[4].path" } && i.Message.Contains("{media}", StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.UnsupportedExtension, Path: "updates.packages[5]" });
+        Assert.DoesNotContain(context.Issues, i => i.Path is not null && i.Path.StartsWith("updates.packages[6]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ArchitectureMismatch_SkipsThePackage()
+    {
+        const string arm = @"D:\Updates\windows11.0-kb5048667-arm64_aaaa.msu";
+        var context = Context(Updates(new UpdatePackage { Path = arm }), Files(arm));
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.ArchitectureMismatch && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void PackageThatAppliesToNoTargetedImage_IsReported()
+    {
+        const string safeOs = @"D:\Updates\safeos.cab";
+        var context = Context(Updates(new UpdatePackage { Path = safeOs }), Files(safeOs));
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        var warning = Assert.Single(context.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Warning);
+        Assert.Contains("WinRE", warning.Message, StringComparison.Ordinal);
+        Assert.Equal("updates.packages[0].targets", warning.Path);
+    }
+
+    [Fact]
+    public void PackagesTargetingOtherImages_AreSilentlyIgnored()
+    {
+        var context = Context(Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.Boot }), Files(@"D:\Updates\" + Target));
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
+    public void AmbiguousCumulativeTarget_IsReported()
+    {
+        var context = Context(
+            Updates(new UpdatePackage { Path = @"D:\Updates\LCU" }),
+            Files(@"D:\Updates\LCU\cumulative-a.msu", @"D:\Updates\LCU\cumulative-b.msu"));
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\cumulative-b.msu")], new[] { step }.DismArguments());
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.AmbiguousTarget && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void Planner_ReturnsNothingWithoutTarget()
+    {
+        var context = TestContexts.Create(Updates(new UpdatePackage { Path = @"D:\Updates\" + Target }), kind: null);
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        Assert.Empty(UpdatePlanner.Cleanup(context));
+    }
+
+    [Fact]
+    public void PlanBuilder_ServicesInstallWinREAndBootImagesWithUniqueSteps()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.All });
+        preset.BootImage.Enabled = true;
+        preset.BootImage.ServiceWinRE = true;
+        var request = TestContexts.IsoRequest(1);
+        request.KnownImages = [TestContexts.Windows11Pro(1, 26100)];
+
+        var plan = new PlanBuilder().Build(preset, request);
+
+        var updateSteps = plan.Steps.Where(s => s.Id.Contains(":updates-", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            ["install#1:updates-cu", "winre#1:updates-cu-ssu", "boot#1:updates-cu-ssu", "boot#1:updates-cu", "boot#2:updates-cu-ssu", "boot#2:updates-cu"],
+            updateSteps.Select(s => s.Id[..s.Id.LastIndexOf(':')]));
+        Assert.Equal(updateSteps.Count, updateSteps.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            [
+                @"/Image:""C:\NTLike\Mount\Install"" /Add-Package /PackagePath:""C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target + @"""",
+                AddPackage(@"D:\Updates\" + Target, "WinRE"),
+            ],
+            updateSteps.Take(2).DismArguments());
+    }
+}

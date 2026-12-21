@@ -1,0 +1,62 @@
+namespace Ntlike.Core.Updates;
+
+/// <summary>
+/// Codes des problèmes signalés pendant la planification des mises à jour (plage NTL-UPD-0xx ; la validation du preset
+/// utilise NTL-UPD-1xx).
+/// </summary>
+public static class UpdateIssueCodes
+{
+    /// <summary>Paquet sans chemin (erreur).</summary>
+    public const string PathEmpty = "NTL-UPD-001";
+
+    /// <summary>Fichier ou dossier introuvable, ou chemin <c>{media}</c> sans support (erreur).</summary>
+    public const string NotFound = "NTL-UPD-002";
+
+    /// <summary>Extension non prise en charge : .msu ou .cab attendu (erreur pour un fichier vérifié, avertissement sinon).</summary>
+    public const string UnsupportedExtension = "NTL-UPD-003";
+
+    /// <summary>Dossier sans aucun .msu ni .cab (avertissement).</summary>
+    public const string EmptyFolder = "NTL-UPD-004";
+
+    /// <summary>Paquet non applicable à une image ciblée, donc ignoré pour elle (information ou avertissement).</summary>
+    public const string NotApplicable = "NTL-UPD-005";
+
+    /// <summary>Architecture du paquet différente de celle de l'image : paquet ignoré (avertissement).</summary>
+    public const string ArchitectureMismatch = "NTL-UPD-006";
+
+    /// <summary>Type du paquet non reconnu : traité comme « autre » (avertissement).</summary>
+    public const string UnknownKind = "NTL-UPD-007";
+
+    /// <summary>Plusieurs mises à jour cumulatives pour une build antérieure à Windows 11 24H2 (avertissement).</summary>
+    public const string MultipleCumulative = "NTL-UPD-008";
+
+    /// <summary>Dossier non parcouru (entrées non lisibles) : ajouté tel quel à DISM (information).</summary>
+    public const string FolderAddedAsIs = "NTL-UPD-009";
+
+    /// <summary>Mise à jour dynamique du programme d'installation sans support (avertissement).</summary>
+    public const string SetupUpdateWithoutMedia = "NTL-UPD-010";
+
+    /// <summary><c>/ResetBase</c> : mises à jour intégrées non désinstallables (avertissement).</summary>
+    public const string ResetBase = "NTL-UPD-011";
+
+    /// <summary>Nettoyage du magasin avancé avant l'activation des fonctionnalités (information).</summary>
+    public const string EarlyCleanup = "NTL-UPD-012";
+
+    /// <summary>Mises à jour .NET reportées après l'activation de NetFx3 (information).</summary>
+    public const string DotNetDeferred = "NTL-UPD-013";
+
+    /// <summary>WinRE : la mise à jour cumulative n'est ajoutée que pour sa pile de maintenance (information).</summary>
+    public const string WinRECumulative = "NTL-UPD-014";
+
+    /// <summary>Capacités ajoutées avant la mise à jour cumulative (information).</summary>
+    public const string CapabilitiesBeforeCumulative = "NTL-UPD-015";
+
+    /// <summary>Mise à jour cumulative cible ambiguë (numéros KB absents ou identiques) (avertissement).</summary>
+    public const string AmbiguousTarget = "NTL-UPD-016";
+
+    /// <summary>Mise à jour cumulative et points de contrôle copiés dans un dossier dédié (information).</summary>
+    public const string CheckpointStaging = "NTL-UPD-017";
+
+    /// <summary>Mise à jour cumulative appliquée de nouveau après l'activation de .NET Framework 3.5 (information).</summary>
+    public const string CumulativeReapplied = "NTL-UPD-018";
+}

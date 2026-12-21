@@ -96,6 +96,58 @@ public sealed class UpdatePackage
     public int? Order { get; set; }
 
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Type du paquet. <see cref="UpdateKind.Auto"/> (par défaut) : détection d'après le nom du fichier (KB, <c>ssu-</c>,
+    /// <c>ndp</c>, <c>-package~</c>…) puis le nom des dossiers (<c>SSU</c>, <c>LCU</c>, <c>SafeOS</c>, <c>SetupDU</c>…).
+    /// </summary>
+    public UpdateKind Kind { get; set; } = UpdateKind.Auto;
+
+    /// <summary>
+    /// Pour un dossier parcouru à la planification : inclut aussi les .msu/.cab des sous-dossiers. Un dossier qui ne peut pas
+    /// être parcouru est passé tel quel à DISM, qui n'explore ses sous-dossiers que si sa racine contient des paquets.
+    /// </summary>
+    public bool Recurse { get; set; } = true;
+}
+
+/// <summary>Type d'un paquet de mise à jour : détermine son ordre d'intégration et les images concernées.</summary>
+public enum UpdateKind
+{
+    /// <summary>Déterminé automatiquement d'après le nom du fichier et de ses dossiers.</summary>
+    Auto,
+
+    /// <summary>Pile de maintenance (SSU), .cab ou .msu, intégrée en premier.</summary>
+    ServicingStack,
+
+    /// <summary>
+    /// Mise à jour cumulative (LCU, .msu combiné pile de maintenance + cumulative). À partir de Windows 11 24H2, la plus
+    /// récente est la cible et les autres sont traitées comme ses points de contrôle.
+    /// </summary>
+    Cumulative,
+
+    /// <summary>Mise à jour cumulative de point de contrôle (Windows 11 24H2 et ultérieur), prérequis de la cumulative cible.</summary>
+    Checkpoint,
+
+    /// <summary>Mise à jour cumulative de .NET Framework (install.wim uniquement).</summary>
+    DotNet,
+
+    /// <summary>Mise à jour dynamique « Safe OS » (WinRE uniquement).</summary>
+    SafeOS,
+
+    /// <summary>Mise à jour dynamique du programme d'installation : .cab développé dans <c>sources</c> du support.</summary>
+    SetupDynamicUpdate,
+
+    /// <summary>Module linguistique du système (<c>Microsoft-Windows-Client-Language-Pack_x64_fr-fr.cab</c>), install.wim uniquement.</summary>
+    LanguagePack,
+
+    /// <summary>Fonctionnalité à la demande au format .cab (<c>…-Package~31bf3856ad364e35~amd64~~.cab</c>), install.wim uniquement.</summary>
+    FeatureOnDemand,
+
+    /// <summary>Composant facultatif ou langue de Windows PE (<c>WinPE-*.cab</c>, <c>lp.cab</c>), pour WinRE et boot.wim.</summary>
+    WinPEComponent,
+
+    /// <summary>Autre paquet, intégré après la mise à jour cumulative.</summary>
+    Other,
 }
 
 /// <summary>Pilotes.</summary>
@@ -111,6 +163,9 @@ public sealed class DriverOptions
 
     /// <summary>Pilotes tiers à supprimer : motifs sur le nom publié (<c>oem*.inf</c>) ou le nom de fichier d'origine.</summary>
     public List<string> RemoveDrivers { get; set; } = new();
+
+    /// <summary>Images dans lesquelles les pilotes de <see cref="RemoveDrivers"/> sont supprimés (par défaut install.wim).</summary>
+    public ImageTargets RemoveDriverTargets { get; set; } = ImageTargets.Install;
 }
 
 /// <summary>Source de pilotes à intégrer.</summary>
