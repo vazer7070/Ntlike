@@ -231,8 +231,8 @@ Un paquet de type `SetupDynamicUpdate` (.cab uniquement) est développé une seu
 
 Sans `IPlanInputs` disponible (planification sur un autre ordinateur), les fichiers sont classés d'après leur nom, et un
 dossier est passé tel quel à DISM (`updates-folder`, `NTL-UPD-009`) : DISM intègre les paquets de sa racine et, seulement
-s'il en contient, ceux de ses sous-dossiers, dans son propre ordre. Une mise à jour cumulative 24H2 non vérifiable est
-copiée dans le dossier dédié par précaution.
+s'il en contient, ceux de ses sous-dossiers, dans son propre ordre ; un tel dossier n'est pas appliqué de nouveau après
+NetFx3. Une mise à jour cumulative 24H2 non vérifiable est copiée dans le dossier dédié par précaution.
 
 ## Pilotes
 
