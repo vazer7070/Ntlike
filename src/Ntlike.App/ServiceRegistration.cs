@@ -15,7 +15,7 @@ public static class ServiceRegistration
     /// <summary>
     /// Enregistre les services applicatifs et toutes les pages (<see cref="PageViewModel"/> concrètes de cet assembly).
     /// L'hôte (WPF ou tests) doit enregistrer <see cref="IDialogService"/>, <see cref="IUiDispatcher"/>, <see cref="IClipboardService"/>,
-    /// <see cref="IToolLocator"/> et les <c>ISecretProtector</c> disponibles. La messagerie entre ViewModels passe par
+    /// <see cref="IToolLocator"/>, <c>IRegistryEditor</c> et les <c>ISecretProtector</c> disponibles. La messagerie entre ViewModels passe par
     /// <see cref="IMessenger"/> (par défaut <see cref="WeakReferenceMessenger.Default"/>, remplaçable dans les tests).
     /// </summary>
     public static IServiceCollection AddNtlikeApp(this IServiceCollection services)

@@ -3,8 +3,10 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Platform.Windows;
+using Ntlike.Platform.Windows.Registry;
 
 namespace Ntlike.Cli;
 
@@ -18,6 +20,7 @@ public static class CliServices
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
+        services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
         return services;
     }

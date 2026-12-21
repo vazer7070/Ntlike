@@ -6,9 +6,11 @@ using Ntlike.App;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Platform.Windows;
+using Ntlike.Platform.Windows.Registry;
 
 namespace Ntlike.Gui;
 
@@ -28,6 +30,7 @@ public partial class App : Application
         services.AddSingleton<IClipboardService, WpfClipboardService>();
         services.AddSingleton<IToolLocator, WindowsToolLocator>();
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
+        services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddNtlikeApp();
         Services = services.BuildServiceProvider();
 

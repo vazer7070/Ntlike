@@ -1,0 +1,175 @@
+namespace Ntlike.Core.Registry;
+
+/// <summary>
+/// Écriture native dans des ruches chargées sous HKLM (ruches hors ligne montées par <c>reg load</c>).
+/// Implémentation Windows : <c>Ntlike.Platform.Windows.Registry.NativeRegistryEditor</c> (privilèges de sauvegarde et de
+/// restauration, <c>REG_OPTION_BACKUP_RESTORE</c>). <see cref="InMemoryRegistryEditor"/> sert aux tests et à la simulation.
+/// Les clés sont complètes (<c>HKLM\NTLIKE_SOFTWARE\…</c>) et ne contiennent plus <see cref="OfflineHives.ControlSetToken"/>.
+/// </summary>
+public interface IRegistryEditor
+{
+    /// <summary>Vrai si l'éditeur peut être utilisé sur ce système.</summary>
+    bool IsAvailable { get; }
+
+    /// <summary>Lit une valeur DWORD ; null si la clé ou la valeur est absente.</summary>
+    uint? ReadDword(string key, string name);
+
+    /// <summary>Lit une valeur texte (REG_SZ, REG_EXPAND_SZ non développée) ; null si absente.</summary>
+    string? ReadString(string key, string name);
+
+    /// <summary>
+    /// Applique les opérations dans l'ordre (supprimer une clé ou une valeur absente n'est pas une erreur).
+    /// Retourne les avertissements (ex. vérification échouée) ; lève une exception en cas d'échec d'écriture.
+    /// </summary>
+    IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify);
+}
+
+/// <summary>Résolution du jeton <see cref="OfflineHives.ControlSetToken"/> commune à l'exécuteur et aux tests.</summary>
+public static class ControlSetResolver
+{
+    /// <summary>
+    /// Copie des opérations où <c>{ControlSet}</c> est remplacé par <c>ControlSet00N</c> (N lu par <paramref name="readCurrent"/>
+    /// dans la clé <c>Select</c> de la même ruche ; 1 si absent).
+    /// </summary>
+    public static IReadOnlyList<RegistryOperation> Resolve(IEnumerable<RegistryOperation> operations, Func<string, uint?> readCurrent)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentNullException.ThrowIfNull(readCurrent);
+        var cache = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<RegistryOperation>();
+        foreach (var operation in operations)
+        {
+            var selectKey = OfflineHives.SelectKeyFor(operation.Key);
+            if (selectKey is null)
+            {
+                result.Add(operation);
+                continue;
+            }
+
+            if (!cache.TryGetValue(selectKey, out var current))
+            {
+                current = readCurrent(selectKey) is { } value and > 0 ? value : 1u;
+                cache[selectKey] = current;
+            }
+
+            result.Add(new RegistryOperation
+            {
+                Kind = operation.Kind,
+                Key = OfflineHives.ResolveControlSet(operation.Key, current),
+                Name = operation.Name,
+                Type = operation.Type,
+                Data = operation.Data,
+                Comment = operation.Comment,
+            });
+        }
+
+        return result;
+    }
+}
+
+/// <summary>Registre en mémoire (tests, simulation). Clés et noms insensibles à la casse.</summary>
+public sealed class InMemoryRegistryEditor : IRegistryEditor
+{
+    private readonly Dictionary<string, Dictionary<string, (RegistryValueType Type, string? Data)>> _keys =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsAvailable => true;
+
+    /// <summary>Clés existantes.</summary>
+    public IReadOnlyCollection<string> Keys => _keys.Keys;
+
+    /// <summary>Opérations appliquées, dans l'ordre.</summary>
+    public List<RegistryOperation> Applied { get; } = new();
+
+    public void Set(string key, string? name, RegistryValueType type, string? data)
+    {
+        EnsureKey(key)[name ?? string.Empty] = (type, data);
+    }
+
+    public bool TryGet(string key, string? name, out RegistryValueType type, out string? data)
+    {
+        if (_keys.TryGetValue(Normalize(key), out var values) && values.TryGetValue(name ?? string.Empty, out var value))
+        {
+            (type, data) = value;
+            return true;
+        }
+
+        type = RegistryValueType.None;
+        data = null;
+        return false;
+    }
+
+    public uint? ReadDword(string key, string name) =>
+        TryGet(key, name, out var type, out var data) && type == RegistryValueType.DWord && data is not null
+            ? ParseDword(data)
+            : null;
+
+    public string? ReadString(string key, string name) =>
+        TryGet(key, name, out var type, out var data) && type is RegistryValueType.String or RegistryValueType.ExpandString ? data : null;
+
+    public IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        foreach (var operation in operations)
+        {
+            if (operation.Key.Contains(OfflineHives.ControlSetToken, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Jeton {OfflineHives.ControlSetToken} non résolu : {operation.Key}");
+            }
+
+            Applied.Add(operation);
+            switch (operation.Kind)
+            {
+                case RegistryOperationKind.SetValue:
+                    Set(operation.Key, operation.Name, operation.Type, operation.Data);
+                    break;
+                case RegistryOperationKind.CreateKey:
+                    EnsureKey(operation.Key);
+                    break;
+                case RegistryOperationKind.DeleteValue:
+                    if (_keys.TryGetValue(Normalize(operation.Key), out var values))
+                    {
+                        values.Remove(operation.Name ?? string.Empty);
+                    }
+
+                    break;
+                case RegistryOperationKind.DeleteKey:
+                    var prefix = Normalize(operation.Key);
+                    foreach (var key in _keys.Keys.Where(k => k.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+                                                              || k.StartsWith(prefix + "\\", StringComparison.OrdinalIgnoreCase)).ToList())
+                    {
+                        _keys.Remove(key);
+                    }
+
+                    break;
+            }
+        }
+
+        return [];
+    }
+
+    private Dictionary<string, (RegistryValueType, string?)> EnsureKey(string key)
+    {
+        var normalized = Normalize(key);
+        if (!_keys.TryGetValue(normalized, out var values))
+        {
+            values = new Dictionary<string, (RegistryValueType, string?)>(StringComparer.OrdinalIgnoreCase);
+            _keys[normalized] = values;
+        }
+
+        return values;
+    }
+
+    private static string Normalize(string key) => key.Replace('/', '\\').TrimEnd('\\');
+
+    private static uint? ParseDword(string data)
+    {
+        var text = data.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            return uint.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var hex) ? hex : null;
+        }
+
+        return uint.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+}

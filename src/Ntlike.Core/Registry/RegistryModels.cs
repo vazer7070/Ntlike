@@ -71,7 +71,10 @@ public enum OfflineHiveKind
     /// <summary><c>Windows\System32\config\SOFTWARE</c> → HKLM\SOFTWARE.</summary>
     Software,
 
-    /// <summary><c>Windows\System32\config\SYSTEM</c> → HKLM\SYSTEM (ControlSet001 hors ligne).</summary>
+    /// <summary>
+    /// <c>Windows\System32\config\SYSTEM</c> → HKLM\SYSTEM. Hors ligne, <c>CurrentControlSet</c> n'existe pas :
+    /// utiliser <see cref="OfflineHives.ControlSetToken"/> (résolu à l'exécution d'après <c>Select\Current</c>).
+    /// </summary>
     System,
 
     /// <summary><c>Windows\System32\config\DEFAULT</c> → HKU\.DEFAULT.</summary>
@@ -94,6 +97,34 @@ public static class OfflineHives
 {
     /// <summary>Préfixe des clés de montage sous HKLM (évite toute collision avec le système hôte).</summary>
     public const string MountPrefix = "NTLIKE_";
+
+    /// <summary>
+    /// Jeton remplaçant <c>CurrentControlSet</c> dans les clés de la ruche SYSTEM hors ligne
+    /// (<c>HKLM\NTLIKE_SYSTEM\{ControlSet}\Services\…</c>). Résolu à l'exécution en <c>ControlSet00N</c>, N étant la
+    /// valeur DWORD <c>Current</c> de <c>…\Select</c> : une image vierge utilise ControlSet001, une image capturée peut différer.
+    /// </summary>
+    public const string ControlSetToken = "{ControlSet}";
+
+    /// <summary>Remplace <see cref="ControlSetToken"/> par <c>ControlSet00N</c>.</summary>
+    public static string ResolveControlSet(string key, uint currentControlSet)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key.Replace(
+            ControlSetToken,
+            "ControlSet" + currentControlSet.ToString("D3", System.Globalization.CultureInfo.InvariantCulture),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Pour une clé contenant <see cref="ControlSetToken"/>, clé <c>Select</c> de la même ruche (ex.
+    /// <c>HKLM\NTLIKE_SYSTEM\Select</c>), dont la valeur DWORD <c>Current</c> donne le jeu de contrôle. Null sinon.
+    /// </summary>
+    public static string? SelectKeyFor(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var index = key.IndexOf(@"\" + ControlSetToken, StringComparison.OrdinalIgnoreCase);
+        return index < 0 ? null : key[..index] + @"\Select";
+    }
 
     /// <summary>Chemin du fichier de ruche relatif à la racine de l'image.</summary>
     public static string RelativeHivePath(OfflineHiveKind kind) => kind switch

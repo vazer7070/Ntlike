@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
 
 namespace Ntlike.App.Tests.Infrastructure;
 
@@ -20,6 +21,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton(Clipboard);
         services.AddSingleton<IClipboardService>(Clipboard);
         services.AddSingleton<IToolLocator>(DefaultToolLocator.Instance);
+        services.AddSingleton<IRegistryEditor, InMemoryRegistryEditor>();
         services.AddNtlikeApp();
 
         // Les réglages ne doivent pas toucher %APPDATA% pendant les tests.

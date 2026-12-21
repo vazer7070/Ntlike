@@ -38,6 +38,7 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 | `WriteTextFileAction(Path, Content)` | Écrit un fichier. `Encoding` : `Utf8`, `Utf8Bom`, `Utf16LeBom`, `Ascii`. `Sensitive=true` masque le contenu dans les journaux, le rendu texte et l'export (sauf option explicite). |
 | `CopyAction`, `CreateDirectoryAction`, `DeletePathAction` | Fichiers et dossiers (chemins absolus de l'hôte au moment de l'exécution). |
 | `MessageAction` | Information ou avertissement affiché pendant l'exécution. |
+| `ApplyRegistryAction(Operations)` | Écriture **native** dans des ruches hors ligne déjà chargées (clés traduites `HKLM\NTLIKE_*\…`), depuis le processus NTLike avec SeBackup/SeRestore : clés TrustedInstaller modifiables, pas de blocage UCPD (qui filtre reg.exe/powershell.exe). Jeton `{ControlSet}` résolu à l'exécution. Exécuteur : `IRegistryEditor` ; export PowerShell : fichier .reg + `reg import`. **Moyen préféré** pour modifier une image hors ligne. |
 | `RemoveProvisionedAppxAction`, `RemoveCapabilitiesAction`, `DisableFeaturesAction`, `RemovePackagesAction`, `RemoveDriversAction` | **Actions dynamiques** : motifs à jokers (`*`, `?`, insensibles à la casse) résolus à l'exécution contre l'image montée (liste DISM), puis une commande DISM par élément trouvé. Les presets ne dépendent donc pas des numéros de version. |
 
 ### Étapes, portées et nettoyage (`Planning/PlanModel.cs`)
@@ -58,7 +59,8 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 - `ExpandTokens(value)` : `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}`.
 - `Contributions` (par édition) : un module peut ajouter des **crochets de post-installation** (`SetupCompleteHooks`,
   script PowerShell exécuté par SetupComplete en tant que SYSTEM) et des commandes unattend (`WinPECommands`,
-  `SpecializeCommands`, `FirstLogonCommands`). L'ordre du `PlanBuilder` garantit que Domain et Deployment contribuent
+  `SpecializeCommands`, `FirstLogonCommands`) et des scripts par utilisateur (`UserFirstLogonHooks`, première
+  ouverture de session de chaque utilisateur, sans élévation). L'ordre du `PlanBuilder` garantit que Domain et Deployment contribuent
   **avant** PostSetup et Unattend. `LastEditionContributions` sert au fichier de réponses du support.
 - `AddIssue` / `Warn` : problèmes de planification (codes `NTL-<DOMAINE>-NNN`, voir plus bas).
 - `ResolveSecret(secret, "objet")` : obtient la valeur d'un `SecretValue` (erreur de plan si indisponible).
@@ -75,8 +77,15 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 - DISM : **toujours** via `DismArgs.*` puis `DismCommand.Create(ctx, args, description, servicing)` qui ajoute
   `/English /LogPath:"…"` et `/ScratchDir:"…"` (commandes de maintenance). Codes de succès 0 et 3010.
 - reg.exe : `RegCommands.Load/Unload/Import`. Les ruches hors ligne sont montées sous `HKLM\NTLIKE_*`
-  (`OfflineHives`) : `SOFTWARE`, `SYSTEM` (→ `ControlSet001`), `DEFAULT`, `NTUSER.DAT` du profil par défaut.
+  (`OfflineHives`) : `SOFTWARE`, `SYSTEM`, `DEFAULT`, `NTUSER.DAT` du profil par défaut.
   Tout chargement de ruche est suivi d'un déchargement dans `Finally` (avec tentatives).
+- Hors ligne, `CurrentControlSet` n'existe pas : écrire `HKLM\NTLIKE_SYSTEM\{ControlSet}\…`
+  (`OfflineHives.ControlSetToken`), résolu à l'exécution en `ControlSet00N` d'après `Select\Current`
+  (`ControlSetResolver`). Ne jamais coder `ControlSet001` en dur.
+- Écritures : `ApplyRegistryAction` (natif). `RegFileWriter.Write(operations)` produit un .reg (UTF‑16 LE BOM) pour
+  l'export PowerShell, les fichiers de la charge utile et `reg import` lorsque c'est indispensable.
+- `HKCU\Software\Classes` n'est pas dans NTUSER.DAT (UsrClass.dat, créé à la première connexion) : passer par
+  `Contributions.UserFirstLogonHooks`. Les clés `HKCR` machine correspondent à `SOFTWARE\Classes`.
 
 ### Scripts générés
 - **Windows PowerShell 5.1** uniquement (pas de `??`, `?.`, opérateur ternaire, `&&`/`||` de pipeline, `-Parallel`,
@@ -120,13 +129,13 @@ compatible (nouvelle propriété avec valeur par défaut, nouvelle méthode) et 
 | Module | Fichiers possédés (Core sauf mention) | Section du preset |
 |---|---|---|
 | A — DISM et images | `Dism/DismService.cs`, `Dism/ImagePlanner.cs`, `Dism/Parsing/**`, `Dism/DismErrors.cs` | `Output` (+ `Settings` régionaux via DISM) |
-| B — Registre, services, fichiers | `Registry/**` (sauf `RegCommands.cs`, `RegistryModels.cs` : ajouts seulement), `Files/**`, `Catalog/Data/tweaks.json`, `services.json` | `Registry`, `Services`, `Settings` (fichiers, OEM, associations) |
+| B — Registre, services, fichiers | `Registry/**` (sauf `RegCommands.cs`, `RegistryModels.cs`, `IRegistryEditor.cs`, `RegFileWriter.cs` : corrections et ajouts seulement), `Files/**`, `Catalog/Data/tweaks.json`, `services.json`, `Ntlike.Platform.Windows/Registry/**` | `Registry`, `Services`, `Settings` (fichiers, OEM, menu Démarrer) |
 | C — Unattend et domaine | `Unattend/**`, `Domain/**`, `Catalog/Data/locales.json`, `timezones.json`, `product-keys.json` | `Unattend`, `Domain` |
 | D — Composants, pilotes, mises à jour | `Components/**`, `Drivers/**`, `Updates/**`, `Catalog/Data/appx.json`, `capabilities.json`, `features.json`, `packages.json` | `Components`, `Features`, `Drivers`, `Updates` |
 | E — Exécution | `Execution/**` (remplace `ExecutionStubs.cs`) | — |
 | F — Déploiement | `Deployment/**` (FOG, WDS, kit réseau) | `Deployment`, `BootImage` (parties déploiement) |
 | G — Post-installation | `PostSetup/**`, `Catalog/Data/software.json` | `PostSetup` |
-| H — Support et plateforme | `Media/**`, `Ntlike.Platform.Windows/**` | `Output` (ISO) |
+| H — Support et plateforme | `Media/**`, `Ntlike.Platform.Windows/**` (sauf `Registry/**`) | `Output` (ISO) |
 | I — Presets | `Presets/PresetSerializer.cs`, `Presets/PresetValidator.cs`, `Presets/Samples/**`, `samples/**` | toutes (validation) |
 
 Tests : `tests/Ntlike.Core.Tests/<Module>/…` pour chaque module.

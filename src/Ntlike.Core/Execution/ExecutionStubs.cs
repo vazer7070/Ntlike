@@ -1,3 +1,4 @@
+using Ntlike.Core.Registry;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 
@@ -36,7 +37,8 @@ public sealed class PhysicalFileSystem : IFileSystem
 /// <summary>Exécute un <see cref="BuildPlan"/> (portées, retours arrière, actions dynamiques DISM, simulation).</summary>
 public sealed class PlanExecutor
 {
-    public PlanExecutor(IProcessRunner runner, IFileSystem fileSystem, IDismService dism, IToolLocator? tools = null)
+    /// <param name="registry">Écriture native du registre pour <see cref="ApplyRegistryAction"/> (obligatoire hors simulation si le plan en contient).</param>
+    public PlanExecutor(IProcessRunner runner, IFileSystem fileSystem, IDismService dism, IToolLocator? tools = null, IRegistryEditor? registry = null)
     {
     }
 

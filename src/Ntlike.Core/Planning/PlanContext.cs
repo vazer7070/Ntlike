@@ -83,6 +83,13 @@ public sealed class PlanContributions
 
     public List<UnattendCommand> FirstLogonCommands { get; } = new();
 
+    /// <summary>
+    /// Scripts PowerShell exécutés à la première ouverture de session de <b>chaque</b> utilisateur (mécanisme Active Setup
+    /// rendu par le module Post-installation) : réglages HKCU absents du profil par défaut (ex. <c>HKCU\Software\Classes</c>,
+    /// stocké dans UsrClass.dat créé à la première connexion). S'exécutent sans élévation, dans le contexte de l'utilisateur.
+    /// </summary>
+    public List<PostSetupHook> UserFirstLogonHooks { get; } = new();
+
     /// <summary>Indique qu'un redémarrage est requis à la fin de la post-installation (ex. jonction au domaine).</summary>
     public bool RebootRequired { get; set; }
 
@@ -93,6 +100,7 @@ public sealed class PlanContributions
         copy.WinPECommands.AddRange(WinPECommands);
         copy.SpecializeCommands.AddRange(SpecializeCommands);
         copy.FirstLogonCommands.AddRange(FirstLogonCommands);
+        copy.UserFirstLogonHooks.AddRange(UserFirstLogonHooks);
         return copy;
     }
 }

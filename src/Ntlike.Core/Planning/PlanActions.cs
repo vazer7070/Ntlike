@@ -1,3 +1,5 @@
+using Ntlike.Core.Registry;
+
 namespace Ntlike.Core.Planning;
 
 /// <summary>
@@ -142,3 +144,18 @@ public sealed record RemovePackagesAction(string ImagePath, IReadOnlyList<string
 /// <summary>Supprime les pilotes tiers dont le nom publié ou le nom de fichier d'origine correspond.</summary>
 public sealed record RemoveDriversAction(string ImagePath, IReadOnlyList<string> Patterns)
     : DismPatternAction(ImagePath, Patterns);
+
+/// <summary>
+/// Applique des opérations de registre directement par l'API Windows, depuis le processus NTLike, avec les privilèges
+/// SeBackupPrivilege et SeRestorePrivilege (ouverture <c>REG_OPTION_BACKUP_RESTORE</c>) : les clés protégées
+/// (propriétaire TrustedInstaller) sont modifiables et UCPD (qui bloque reg.exe, powershell.exe…) ne s'applique pas.
+/// Les clés sont <b>déjà traduites</b> vers les ruches montées (<c>HKLM\NTLIKE_SOFTWARE\…</c>) ; le jeton
+/// <see cref="OfflineHives.ControlSetToken"/> est résolu à l'exécution d'après <c>Select\Current</c>.
+/// Les ruches doivent être chargées par une étape précédente (ou la même) et déchargées dans <c>Finally</c>.
+/// L'export PowerShell utilise un fichier .reg et reg.exe, sans ces garanties.
+/// </summary>
+public sealed record ApplyRegistryAction(IReadOnlyList<RegistryOperation> Operations) : PlanAction
+{
+    /// <summary>Relit chaque valeur écrite et signale un écart.</summary>
+    public bool Verify { get; init; } = true;
+}
