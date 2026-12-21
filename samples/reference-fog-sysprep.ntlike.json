@@ -1,0 +1,58 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Référence FOG (capture sysprep)",
+  "description": "Image de référence installée depuis le support puis capturée par FOG : client FOG en https (activé après SetupComplete), kit de capture (sysprep et tâche de capture par l'API), jetons lus dans des variables d'environnement, chiffrement automatique du disque désactivé. Les postes déployés sont joints au domaine par le client FOG.",
+  "author": "NTLike",
+  "registry": {
+    "tweaks": [
+      "system.prevent-device-encryption",
+      "privacy.disable-telemetry",
+      "consumer.disable-consumer-features",
+      "consumer.disable-content-delivery",
+      "oobe.disable-privacy-experience"
+    ]
+  },
+  "unattend": {
+    "enabled": true,
+    "computerNameMode": "random",
+    "localAccounts": [
+      {
+        "name": "Technicien",
+        "displayName": "Technicien de déploiement",
+        "password": { "storage": "prompt", "data": "Mot de passe du compte Technicien" },
+        "isAdministrator": true
+      }
+    ],
+    "writeToMedia": true,
+    "hidePasswords": true
+  },
+  "domain": {
+    "mode": "fogClient"
+  },
+  "output": {
+    "compression": "maximum",
+    "createIso": true,
+    "isoPath": "{output}\\Reference-FOG.iso",
+    "isoLabel": "W11_REF_FOG"
+  },
+  "deployment": {
+    "fog": {
+      "enabled": true,
+      "serverUrl": "https://fog.contoso.local/fog",
+      "apiToken": { "storage": "environment", "data": "NTLIKE_FOG_API_TOKEN" },
+      "userToken": { "storage": "environment", "data": "NTLIKE_FOG_USER_TOKEN" },
+      "installClient": true,
+      "clientServerAddress": "fog.contoso.local",
+      "clientHttps": true,
+      "delayClientUntilSetupComplete": true,
+      "imageName": "W11-Ref-NTLike",
+      "imagePath": "W11RefNTLike",
+      "osId": 10,
+      "imageTypeId": 1,
+      "partitionTypeId": 1,
+      "storageGroupId": 1,
+      "generateCaptureKit": true
+    }
+  }
+}

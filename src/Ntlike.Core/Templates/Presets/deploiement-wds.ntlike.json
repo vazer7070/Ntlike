@@ -1,0 +1,51 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Déploiement WDS",
+  "description": "Image importée dans WDS avec un fichier de réponses sans secret ; démarrage PXE sur le WinPE du kit de déploiement réseau (le boot.wim du support Windows 11 est refusé par WDS). Pas de mode « mains libres ». Le compte de lecture du partage est demandé à la construction.",
+  "author": "NTLike",
+  "registry": {
+    "tweaks": [
+      "privacy.disable-telemetry",
+      "consumer.disable-consumer-features",
+      "shell.show-file-extensions"
+    ]
+  },
+  "unattend": {
+    "enabled": true,
+    "computerNameMode": "random",
+    "writeToMedia": false,
+    "embedInImage": false,
+    "hidePasswords": true
+  },
+  "output": {
+    "compression": "maximum",
+    "createIso": false
+  },
+  "deployment": {
+    "wds": {
+      "enabled": true,
+      "server": "wds01.contoso.local",
+      "useRemoting": true,
+      "imageGroup": "NTLike",
+      "installImageName": "Windows 11 Pro NTLike",
+      "installImageDescription": "Image personnalisée par NTLike",
+      "attachUnattend": true,
+      "importBootImage": true,
+      "bootImageName": "NTLike WinPE x64",
+      "configureClientUnattend": false,
+      "allowHandsFreeOverride": false,
+      "runImport": false
+    },
+    "network": {
+      "enabled": true,
+      "sharePath": "\\\\wds01.contoso.local\\NTLikeDeploy$",
+      "shareUser": "CONTOSO\\svc-ntlike-deploy",
+      "sharePassword": { "storage": "prompt", "data": "Mot de passe du compte de lecture du partage" },
+      "diskLayout": "uefiGpt",
+      "diskId": 0,
+      "driversByModel": true,
+      "autoReboot": true
+    }
+  }
+}

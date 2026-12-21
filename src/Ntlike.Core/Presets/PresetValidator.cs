@@ -1,3 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text.Json;
+using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
@@ -13,17 +17,166 @@ public sealed class PresetValidationContext
 
     /// <summary>Vrai si la cible est une édition serveur.</summary>
     public bool? TargetIsServer { get; init; }
+
+    /// <summary>Retourne vrai si l'identifiant de fuseau horaire Windows est connu (null = format seul vérifié).</summary>
+    public Func<string, bool>? IsKnownTimeZone { get; init; }
+
+    /// <summary>Retourne vrai si la langue ou les paramètres régionaux (ex. <c>fr-FR</c>) sont connus (null = format seul vérifié).</summary>
+    public Func<string, bool>? IsKnownLocale { get; init; }
 }
 
 /// <summary>
-/// Validation d'un preset (incohérences, risques, champs manquants), messages en français.
-/// MODULE : Presets. Stub du squelette : à implémenter.
+/// Validation d'un preset : cohérence entre sections, formats (noms, langues, fuseaux, clés), chemins, secrets et risques
+/// connus (déploiement FOG/WDS, jonction au domaine). Pure : ne lit ni le disque ni le réseau.
 /// </summary>
-public static class PresetValidator
+/// <remarks>
+/// Codes <c>NTL-PRESET-0xx</c> (général) et <c>NTL-&lt;DOMAINE&gt;-1xx</c> (sections), messages en français ; la liste
+/// complète figure dans <c>docs/presets.md</c>. Une erreur rend le plan non exécutable ; un avertissement signale un
+/// risque ou un réglage probablement involontaire ; une information explique un comportement.
+/// </remarks>
+public static partial class PresetValidator
 {
+    private static readonly PresetValidationContext EmptyContext = new();
+
+    /// <summary>Valide le preset. Ne modifie pas le preset ; l'ordre des problèmes suit l'ordre des sections.</summary>
     public static IReadOnlyList<ValidationIssue> Validate(Preset preset, PresetValidationContext? context = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        return [];
+        var checker = new Checker(preset, context ?? EmptyContext);
+        checker.Run();
+        return checker.Issues;
+    }
+
+    private sealed partial class Checker(Preset preset, PresetValidationContext context)
+    {
+        private const int MaxShownLength = 60;
+
+        private readonly List<ValidationIssue> _issues = [];
+
+        public IReadOnlyList<ValidationIssue> Issues => _issues;
+
+        private Preset P { get; } = preset;
+
+        private PresetValidationContext Context { get; } = context;
+
+        private UnattendOptions? U => P.Unattend;
+
+        private DeploymentOptions? Deploy => P.Deployment;
+
+        private FogOptions? Fog => Deploy?.Fog;
+
+        private WdsOptions? Wds => Deploy?.Wds;
+
+        private NetworkDeployOptions? Network => Deploy?.Network;
+
+        private bool FogEnabled => Fog?.Enabled == true;
+
+        private bool WdsEnabled => Wds?.Enabled == true;
+
+        private bool NetworkEnabled => Network?.Enabled == true;
+
+        private bool UnattendEnabled => U?.Enabled == true;
+
+        /// <summary>Un fichier personnalisé remplace le fichier généré (utilisé tel quel).</summary>
+        private bool UsesCustomAnswerFile => UnattendEnabled && Has(U!.CustomAnswerFile);
+
+        /// <summary>Un fichier de réponses est produit et utilisé quelque part (support, image, WDS, kit réseau, kit de capture FOG).</summary>
+        private bool AnswerFileProduced =>
+            UnattendEnabled
+            && (U!.EmbedInImage
+                || U.WriteToMedia
+                || (WdsEnabled && Wds!.AttachUnattend)
+                || NetworkEnabled
+                || (FogEnabled && Fog!.GenerateCaptureKit));
+
+        /// <summary>Le fichier de réponses produit est généré par NTLike (contributions injectées).</summary>
+        private bool GeneratedAnswerFile => AnswerFileProduced && !UsesCustomAnswerFile;
+
+        private bool ProcessesBootWinPE => (P.BootImage is { Enabled: true, ProcessWinPE: true }) || NetworkEnabled;
+
+        private bool ProcessesBootSetup => P.BootImage is { Enabled: true, ProcessSetup: true };
+
+        private bool ProcessesWinRE => P.BootImage is { Enabled: true, ServiceWinRE: true };
+
+        private int? Build => Context.TargetBuild;
+
+        public void Run()
+        {
+            CheckGeneral();
+            CheckComponents();
+            CheckUpdatesAndDrivers();
+            CheckRegistry();
+            CheckServices();
+            CheckSettings();
+            CheckUnattend();
+            CheckDomain();
+            CheckPostSetup();
+            CheckOutput();
+            CheckFog();
+            CheckWds();
+            CheckNetworkKit();
+        }
+
+        private void Add(IssueSeverity severity, string code, string? path, string message) =>
+            _issues.Add(new ValidationIssue(severity, code, message) { Path = path });
+
+        private void Error(string code, string? path, string message) => Add(IssueSeverity.Error, code, path, message);
+
+        private void Warning(string code, string? path, string message) => Add(IssueSeverity.Warning, code, path, message);
+
+        private void Info(string code, string? path, string message) => Add(IssueSeverity.Info, code, path, message);
+
+        private static bool Has([NotNullWhen(true)] string? value) => !string.IsNullOrWhiteSpace(value);
+
+        private static bool IsSet([NotNullWhen(true)] SecretValue? secret) => secret is not null && !secret.IsEmpty;
+
+        private static string Show(string? value)
+        {
+            var text = value ?? string.Empty;
+            return "« " + (text.Length <= MaxShownLength ? text : text[..MaxShownLength] + "…") + " »";
+        }
+
+        private static string Index(string path, int index) => PresetPath.Index(path, index);
+
+        /// <summary>Éléments non null d'une liste avec leur index (une liste null ne produit rien : signalée par ailleurs).</summary>
+        private static IEnumerable<(int Index, T Item)> Items<T>(List<T>? list)
+            where T : class
+        {
+            if (list is null)
+            {
+                yield break;
+            }
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i] is { } item)
+                {
+                    yield return (i, item);
+                }
+            }
+        }
+
+        /// <summary>Signale les entrées vides et les doublons (casse ignorée) d'une liste de textes.</summary>
+        private void CheckStringList(List<string>? list, string path, string emptyCode, string duplicateCode, string what)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (i, item) in Items(list))
+            {
+                if (!Has(item))
+                {
+                    Error(emptyCode, Index(path, i), $"Entrée vide dans la liste {what}.");
+                }
+                else if (!seen.Add(item.Trim()))
+                {
+                    Warning(duplicateCode, Index(path, i), $"{Show(item)} figure plusieurs fois dans la liste {what}.");
+                }
+            }
+        }
+
+        private static string FormatList(IEnumerable<string> values) => string.Join(", ", values);
+
+        private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+        private static string CamelCase(string name) => JsonNamingPolicy.CamelCase.ConvertName(name);
     }
 }

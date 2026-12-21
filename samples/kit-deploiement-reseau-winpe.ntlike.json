@@ -1,0 +1,73 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Kit de déploiement réseau WinPE",
+  "description": "WinPE démarré depuis le menu iPXE de FOG qui applique l'image depuis un partage, injecte les pilotes du modèle détecté et redémarre. Les postes reçoivent un nom tiré du numéro de série et sont joints au domaine après l'installation (identifiants lus dans des variables d'environnement). Le disque 0 est effacé.",
+  "author": "NTLike",
+  "registry": {
+    "tweaks": [
+      "privacy.disable-telemetry",
+      "consumer.disable-consumer-features",
+      "consumer.disable-content-delivery",
+      "update.disable-auto-reboot"
+    ]
+  },
+  "unattend": {
+    "enabled": true,
+    "computerNameMode": "pattern",
+    "computerName": "PC-{SERIAL:8}",
+    "localAccounts": [
+      {
+        "name": "Support",
+        "displayName": "Support informatique",
+        "password": { "storage": "environment", "data": "NTLIKE_SUPPORT_PASSWORD" },
+        "isAdministrator": true
+      }
+    ],
+    "writeToMedia": false,
+    "hidePasswords": true
+  },
+  "domain": {
+    "mode": "postSetup",
+    "domain": "corp.contoso.local",
+    "organizationalUnit": "OU=Postes,DC=corp,DC=contoso,DC=local",
+    "username": "svc-ntlike-join",
+    "password": { "storage": "environment", "data": "NTLIKE_JOIN_PASSWORD" },
+    "retryCount": 10,
+    "retryDelaySeconds": 30,
+    "rebootAfterJoin": true,
+    "localAdministrators": [
+      "CORP\\Support-Postes"
+    ]
+  },
+  "postSetup": {
+    "waitForNetwork": true,
+    "networkTimeoutSeconds": 300,
+    "cleanupAnswerFiles": true
+  },
+  "output": {
+    "compression": "maximum",
+    "createIso": false
+  },
+  "deployment": {
+    "fog": {
+      "enabled": true,
+      "serverUrl": "https://fog.contoso.local/fog",
+      "installClient": false,
+      "generateCaptureKit": false,
+      "generateIpxeMenu": true
+    },
+    "network": {
+      "enabled": true,
+      "sharePath": "\\\\deploy01.contoso.local\\NTLikeDeploy$",
+      "shareUser": "CONTOSO\\svc-ntlike-deploy",
+      "sharePassword": { "storage": "environment", "data": "NTLIKE_SHARE_PASSWORD" },
+      "diskLayout": "uefiGptWithRecovery",
+      "diskId": 0,
+      "driversByModel": true,
+      "autoReboot": true,
+      "imageFileName": "Images\\install.wim",
+      "imageIndex": 1
+    }
+  }
+}
