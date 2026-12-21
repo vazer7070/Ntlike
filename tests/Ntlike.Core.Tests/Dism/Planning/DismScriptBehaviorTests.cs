@@ -1,0 +1,433 @@
+using Ntlike.Core.Catalog;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using static Ntlike.Core.Tests.Dism.Planning.DismPlanKit;
+
+namespace Ntlike.Core.Tests.Dism.Planning;
+
+/// <summary>
+/// Exécution réelle (pwsh, faux dism.exe) des fonctions communes et des modèles de scripts DISM. Ignoré sous Windows
+/// et quand pwsh est absent. PowerShell 7 n'est pas Windows PowerShell 5.1 : ces tests vérifient la logique, la
+/// syntaxe 5.1 est contrôlée par <see cref="DismScriptTests"/>.
+/// </summary>
+public class DismScriptBehaviorTests
+{
+    private static readonly string Summary = DismSamples.Crlf(DismSamples.Read("get-imageinfo-summary.txt"));
+
+    private static Dictionary<string, object?> Vars(params (string Name, object? Value)[] values) =>
+        values.ToDictionary(v => v.Name, v => v.Value);
+
+    [Fact]
+    public void FormatFunctions_FollowDismConventions()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = ps.Run("""
+            Write-Output ('R:' + (Format-NtlikeDismOption -Name 'MountDir' -Value 'C:\Mount\'))
+            Write-Output ('R:' + (Format-NtlikeDismOption -Name 'ImageFile' -Value 'C:\Images\install.wim'))
+            Write-Output ('R:' + (Format-NtlikeExitCode -Code -1052638937))
+            Write-Output ('R:' + (Format-NtlikeExitCode -Code 87))
+            Write-Output ('R:' + (Format-NtlikeExitCode -Code 70000))
+            """);
+
+        run.AssertSucceeded();
+        Assert.Equal([@"/MountDir:""C:\Mount\\""", @"/ImageFile:""C:\Images\install.wim""", "0xC1420127", "87", "0x00011170"], run.Results);
+    }
+
+    // Les codes de sortie Unix tiennent sur 8 bits : 3010 (redémarrage requis) n'est pas simulable ici ; son
+    // acceptation est vérifiée sur le texte de Common.ps1 (DismScriptTests).
+    [Fact]
+    public void InvokeDism_AddsEnglishAndLogPath()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = ps.Run("""
+            Invoke-NtlikeDism -Arguments '/Get-ImageInfo /ImageFile:"C:\Images\install.wim"' | Out-Null
+            Write-Output 'R:ok'
+            """);
+
+        run.AssertSucceeded();
+        Assert.Equal(["ok"], run.Results);
+        Assert.Equal(["/Get-ImageInfo", @"/ImageFile:C:\Images\install.wim", "/English", "/LogPath:" + ps.DismLog], Assert.Single(run.Calls));
+    }
+
+    [Fact]
+    public void InvokeDism_FailureReportsCodeLogAndOutput()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.SetDismOutput("Error: 87\r\n\r\nThe parameter is incorrect.\r\n");
+        var run = ps.Run("""
+            $null = Invoke-NtlikeDism -Arguments '/Get-ImageInfo /ImageFile:"C:\x.wim"' -Capture
+            Write-Output 'R:not reached'
+            """, dismExitCode: 87);
+
+        Assert.Empty(run.Results);
+        Assert.Equal(@"DISM a échoué (code 87) : dism.exe /Get-ImageInfo /ImageFile:""C:\x.wim"". Journal DISM : " + ps.DismLog, run.Failure);
+        Assert.Contains("The parameter is incorrect.", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImageIndexes_AreParsedAndVerified()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.SetDismOutput(Summary);
+        var run = ps.Run("""
+            Write-Output ('R:' + ((Get-NtlikeImageIndexes -ImageFile 'C:\x.wim') -join ','))
+            Assert-NtlikeImageIndexes -ImageFile 'C:\x.wim' -Expected @(6, 1)
+            Write-Output 'R:match'
+            Assert-NtlikeImageIndexes -ImageFile 'C:\x.wim' -Expected @(1, 2)
+            Write-Output 'R:not reached'
+            """);
+
+        Assert.Equal(["1,6", "match"], run.Results);
+        Assert.Equal(
+            @"Éditions inattendues dans C:\x.wim : 1, 6 (attendu : 1, 2). Relancez la planification avec les informations à jour de l'image.",
+            run.Failure);
+        Assert.All(run.Calls, c => Assert.Equal(["/Get-ImageInfo", @"/ImageFile:C:\x.wim"], c.Take(2)));
+    }
+
+    [Fact]
+    public void ImageIndexes_WithoutEditionIsAnError()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.SetDismOutput("The operation completed successfully.\r\n");
+        var run = ps.Run("$null = Get-NtlikeImageIndexes -ImageFile 'C:\\x.wim'");
+
+        Assert.Equal(@"Aucune édition trouvée dans C:\x.wim.", run.Failure);
+    }
+
+    [Fact]
+    public void ExportImages_ExportsInAscendingOrderWithNamesAndSwmPattern()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var destination = ps.PathOf("out", "export.wim");
+        var run = ps.Run(
+            """
+            Export-NtlikeImages -Source 'C:\Images\install.swm' -SwmPattern 'C:\Images\install*.swm' -Destination $NtlDestination -Compression 'max' -Indexes @(6, 1) -Names $NtlNames
+            Write-Output 'R:ok'
+            """,
+            variables: Vars(("NtlDestination", destination), ("NtlNames", new Dictionary<int, string> { [6] = "Pro d'entreprise" })));
+
+        run.AssertSucceeded();
+        Assert.Equal(2, run.Calls.Count);
+        string[] tail = ["/Compress:max", "/CheckIntegrity", "/English", "/LogPath:" + ps.DismLog];
+        Assert.Equal(
+            ["/Export-Image", @"/SourceImageFile:C:\Images\install.swm", @"/SWMFile:C:\Images\install*.swm", "/SourceIndex:1", "/DestinationImageFile:" + destination, .. tail],
+            run.Calls[0]);
+        Assert.Equal(
+            ["/Export-Image", @"/SourceImageFile:C:\Images\install.swm", @"/SWMFile:C:\Images\install*.swm", "/SourceIndex:6", "/DestinationImageFile:" + destination, "/DestinationName:Pro d'entreprise", .. tail],
+            run.Calls[1]);
+        Assert.True(File.Exists(destination));
+    }
+
+    [Fact]
+    public void ConvertInstallImage_ExportsEveryEditionThenReplacesDestination()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.SetDismOutput(Summary);
+        var destination = ps.PathOf("Output", "install.wim");
+        var work = ps.PathOf("Temp", "install-convert.wim");
+        var run = ps.Run(
+            """
+            Convert-NtlikeInstallImage -Source 'C:\Images\install.esd' -Destination $NtlDestination -WorkFile $NtlWorkFile
+            Write-Output 'R:ok'
+            """,
+            variables: Vars(("NtlDestination", destination), ("NtlWorkFile", work)));
+
+        run.AssertSucceeded();
+        Assert.Equal(4, run.Calls.Count);
+        Assert.Equal(["/Get-ImageInfo", @"/ImageFile:C:\Images\install.esd"], run.Calls[0].Take(2));
+        Assert.Contains("/SourceIndex:1", run.Calls[1]);
+        Assert.Contains("/SourceIndex:6", run.Calls[2]);
+        Assert.All(run.Calls.Skip(1).Take(2), c => Assert.Contains("/Compress:max", c));
+        Assert.Equal(["/Get-ImageInfo", "/ImageFile:" + work], run.Calls[3].Take(2));
+        Assert.True(File.Exists(destination));
+        Assert.False(File.Exists(work));
+    }
+
+    [Fact]
+    public void MoveFile_ReplacesDestinationAndRemovesBackup()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var source = ps.CreateFile("nouveau", "Temp", "export.wim");
+        var destination = ps.CreateFile("ancien", "sources", "install.wim");
+        var run = ps.Run(
+            """
+            Move-NtlikeFile -Source $NtlSource -Destination $NtlDestination
+            Write-Output 'R:ok'
+            Move-NtlikeFile -Source $NtlSource -Destination $NtlDestination
+            """,
+            variables: Vars(("NtlSource", source), ("NtlDestination", destination)));
+
+        Assert.Equal(["ok"], run.Results);
+        Assert.Equal("Fichier introuvable : " + source, run.Failure);
+        Assert.Equal("nouveau", File.ReadAllText(destination));
+        Assert.False(File.Exists(source));
+        Assert.False(File.Exists(destination + ".ntlike-old"));
+    }
+
+    [Fact]
+    public void MountDirectory_MustBeLocalEmptyAndNtfs()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.CreateFile("x", "busy", "file.txt");
+        var run = ps.Run(
+            """
+            foreach ($path in @('\\serveur\partage\Mount', $NtlBusy, $NtlEmpty)) {
+                try {
+                    Assert-NtlikeMountDirectory -Path $path
+                    Write-Output 'R:ok'
+                }
+                catch {
+                    Write-Output ('R:' + $_.Exception.Message)
+                }
+            }
+            """,
+            variables: Vars(("NtlBusy", ps.PathOf("busy")), ("NtlEmpty", ps.PathOf("mount"))));
+
+        run.AssertSucceeded();
+        Assert.Equal(3, run.Results.Count);
+        Assert.StartsWith("Le dossier de montage doit être sur un volume local NTFS, pas sur un partage réseau", run.Results[0], StringComparison.Ordinal);
+        Assert.StartsWith("Le dossier de montage n'est pas vide : " + ps.PathOf("busy"), run.Results[1], StringComparison.Ordinal);
+
+        // Les systèmes de fichiers de test ne sont pas NTFS : le dossier vide est créé puis refusé.
+        Assert.StartsWith("Le dossier de montage doit être sur un volume NTFS (", run.Results[2], StringComparison.Ordinal);
+        Assert.True(Directory.Exists(ps.PathOf("mount")));
+    }
+
+    [Fact]
+    public void RebuildBootImage_KeepsSetupBootable()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var boot = ps.CreateFile("original", "sources", "boot.wim");
+        var work = ps.PathOf("Temp", "boot-export.wim");
+        ps.SetDismOutput(DismSamples.Crlf(DismSamples.Read("get-imageinfo-boot-setup.txt")));
+        var run = ps.Run(
+            EmbeddedTemplates.ReadText("Dism/RebuildBootImage.ps1") + "\nWrite-Output 'R:ok'",
+            variables: Vars(("NtlBootWim", boot), ("NtlWorkFile", work)));
+
+        run.AssertSucceeded();
+        var export = Assert.Single(run.Calls, c => c[0] == "/Export-Image");
+        Assert.Equal(["/Export-Image", "/SourceImageFile:" + boot, "/SourceIndex:2", "/DestinationImageFile:" + work, "/Compress:max", "/Bootable", "/CheckIntegrity"], export.Take(7));
+        Assert.Contains(run.Calls, c => c.SequenceEqual(["/Get-ImageInfo", "/ImageFile:" + boot, "/Index:2", "/English", "/LogPath:" + ps.DismLog]));
+        Assert.Equal(string.Empty, File.ReadAllText(boot));
+        Assert.False(File.Exists(work));
+    }
+
+    private static Dictionary<string, object?> MediaVariables(PowerShellHarness ps) => Vars(
+        ("NtlSources", ps.PathOf("sources")),
+        ("NtlWim", ps.PathOf("sources", "install.wim")),
+        ("NtlEsd", ps.PathOf("sources", "install.esd")),
+        ("NtlSwm", ps.PathOf("sources", "install.swm")),
+        ("NtlSwmPattern", ps.PathOf("sources", "install*.swm")),
+        ("NtlSwmFilter", "install*.swm"),
+        ("NtlWorkFile", ps.PathOf("Temp", "install-convert.wim")));
+
+    private static PowerShellRun PrepareMedia(PowerShellHarness ps) =>
+        ps.Run(EmbeddedTemplates.ReadText("Dism/PrepareMedia.ps1") + "\nWrite-Output 'R:ok'", variables: MediaVariables(ps));
+
+    [Fact]
+    public void PrepareMedia_KeepsInstallWim()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.CreateFile("wim", "sources", "install.wim");
+
+        var run = PrepareMedia(ps);
+
+        run.AssertSucceeded();
+        Assert.Empty(run.Calls);
+        Assert.Equal("wim", File.ReadAllText(ps.PathOf("sources", "install.wim")));
+    }
+
+    [Fact]
+    public void PrepareMedia_ConvertsInstallEsdThenRemovesIt()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.CreateFile("esd", "sources", "install.esd");
+        ps.SetDismOutput(Summary);
+
+        var run = PrepareMedia(ps);
+
+        run.AssertSucceeded();
+        Assert.Equal(["/Get-ImageInfo", "/ImageFile:" + ps.PathOf("sources", "install.esd")], run.Calls[0].Take(2));
+        Assert.True(File.Exists(ps.PathOf("sources", "install.wim")));
+        Assert.False(File.Exists(ps.PathOf("sources", "install.esd")));
+        Assert.False(File.Exists(ps.PathOf("Temp", "install-convert.wim")));
+    }
+
+    [Fact]
+    public void PrepareMedia_ConvertsSplitImageThenRemovesItsParts()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.CreateFile("1", "sources", "install.swm");
+        ps.CreateFile("2", "sources", "install2.swm");
+        ps.CreateFile("autre", "sources", "other.swm");
+        ps.SetDismOutput(Summary);
+
+        var run = PrepareMedia(ps);
+
+        run.AssertSucceeded();
+        Assert.All(run.Calls.Where(c => c[0] == "/Export-Image"), c => Assert.Contains("/SWMFile:" + ps.PathOf("sources", "install*.swm"), c));
+        Assert.True(File.Exists(ps.PathOf("sources", "install.wim")));
+        Assert.False(File.Exists(ps.PathOf("sources", "install.swm")));
+        Assert.False(File.Exists(ps.PathOf("sources", "install2.swm")));
+        Assert.True(File.Exists(ps.PathOf("sources", "other.swm")));
+    }
+
+    [Fact]
+    public void PrepareMedia_RejectsMissingOrAmbiguousImages()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        Directory.CreateDirectory(ps.PathOf("sources"));
+        var missing = PrepareMedia(ps);
+        ps.CreateFile("wim", "sources", "install.wim");
+        ps.CreateFile("esd", "sources", "install.esd");
+        var ambiguous = PrepareMedia(ps);
+
+        Assert.Equal($"Aucune image d'installation (install.wim, install.esd ou install.swm) dans {ps.PathOf("sources")}.", missing.Failure);
+        Assert.Equal($"Plusieurs images d'installation dans {ps.PathOf("sources")} (install.wim, install.esd) : n'en conservez qu'une.", ambiguous.Failure);
+        Assert.Empty(ambiguous.Calls);
+    }
+
+    [Fact]
+    public void WinReCopyOut_RequiresWinReAndCopiesItBeforeCheckingTheMountDirectory()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var winre = ps.PathOf("Mount", "Install", "Windows", "System32", "Recovery", "Winre.wim");
+        var variables = Vars(
+            ("NtlWinRe", winre),
+            ("NtlWorkDir", ps.PathOf("Temp", "winre")),
+            ("NtlWorkCopy", ps.PathOf("Temp", "winre", "winre.wim")),
+            ("NtlMountDir", ps.PathOf("Mount", "WinRE")));
+        var body = EmbeddedTemplates.ReadText("Dism/WinReCopyOut.ps1") + "\nWrite-Output 'R:ok'";
+
+        var missing = ps.Run(body, variables: variables);
+        ps.CreateFile("winre", "Mount", "Install", "Windows", "System32", "Recovery", "Winre.wim");
+        var copied = ps.Run(body, variables: variables);
+
+        Assert.StartsWith("Winre.wim introuvable dans l'image montée (" + winre + ")", missing.Failure, StringComparison.Ordinal);
+        Assert.Equal("winre", File.ReadAllText(ps.PathOf("Temp", "winre", "winre.wim")));
+        Assert.StartsWith("Le dossier de montage doit être sur un volume NTFS", copied.Failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WinReCopyBack_ReplacesWinReAndRemovesWorkDirectory()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var export = ps.CreateFile("réduit", "Temp", "winre", "winre-export.wim");
+        ps.CreateFile("copie", "Temp", "winre", "winre.wim");
+        var winre = ps.CreateFile("original", "Mount", "Install", "Windows", "System32", "Recovery", "Winre.wim");
+        var variables = Vars(("NtlExport", export), ("NtlWinRe", winre), ("NtlWorkDir", ps.PathOf("Temp", "winre")));
+        var body = EmbeddedTemplates.ReadText("Dism/WinReCopyBack.ps1") + "\nWrite-Output 'R:ok'";
+
+        var run = ps.Run(body, variables: variables);
+        var again = ps.Run(body, variables: variables);
+
+        run.AssertSucceeded();
+        Assert.Equal("réduit", File.ReadAllText(winre));
+        Assert.False(Directory.Exists(ps.PathOf("Temp", "winre")));
+        Assert.Equal("Export de Winre.wim introuvable : " + export, again.Failure);
+    }
+
+    [Fact]
+    public void RenameScript_CompilesWimgapiHelperBeforeTouchingTheImage()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        var preset = new Preset { Name = "Test" };
+        preset.Output.Renames.Add(new EditionRename { Index = 1, Name = "Une" });
+        var request = Request(SourceKind.Iso, @"D:\ISO\Win11.iso", 1);
+        var (steps, _) = Build(preset, request);
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(steps.Step("install.rename").Actions)).Script;
+
+        using var ps = new PowerShellHarness();
+        var run = ps.RunScript(script);
+
+        // Add-Type a compilé Ntlike.WimInformation ; le script s'arrête ensuite sur le fichier image absent.
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains(@"Fichier image introuvable : C:\NTLike\Media\sources\install.wim", run.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("error CS", run.Error + run.Output, StringComparison.OrdinalIgnoreCase);
+    }
+}

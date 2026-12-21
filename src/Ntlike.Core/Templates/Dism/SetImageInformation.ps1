@@ -2,7 +2,13 @@
 # DISPLAYDESCRIPTION, via wimgapi.dll (DISM ne sait modifier que NAME, lors d'un export).
 # Variables : $NtlImageFile, $NtlWimTemp, $NtlChanges (tables Index, Name, Description), $NtlWimInformationSource.
 if (-not ('Ntlike.WimInformation' -as [type])) {
-    Add-Type -TypeDefinition $NtlWimInformationSource -ReferencedAssemblies 'System.Xml' | Out-Null
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        # PowerShell 7 référence déjà les bibliothèques du framework (System.Xml n'y est qu'une façade).
+        Add-Type -TypeDefinition $NtlWimInformationSource | Out-Null
+    }
+    else {
+        Add-Type -TypeDefinition $NtlWimInformationSource -ReferencedAssemblies 'System.Xml' | Out-Null
+    }
 }
 
 Assert-NtlikeImageFile -Path $NtlImageFile
