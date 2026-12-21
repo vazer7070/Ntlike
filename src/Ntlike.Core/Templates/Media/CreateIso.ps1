@@ -89,7 +89,7 @@ namespace Ntlike.Media
             $streams += $stream
             $stream.Open()
             $stream.Type = 1                       # adTypeBinary
-            $stream.LoadFromFile($entry[0])
+            $stream.LoadFromFile((Get-NtlikeFullPath $entry[0]))
             $options = New-Object -ComObject IMAPI2FS.BootOptions
             $options.AssignBootImage($stream.psobject.BaseObject)
             $options.Manufacturer = 'Microsoft'
@@ -125,6 +125,8 @@ namespace Ntlike.Media
 }
 
 if (-not (Test-Path -LiteralPath $NtlMedia -PathType Container)) { throw "Dossier du support introuvable : $NtlMedia" }
+$NtlMedia = Get-NtlikeFullPath $NtlMedia
+$NtlIsoPath = Get-NtlikeFullPath $NtlIsoPath
 
 # Fichiers d'amorçage : premier candidat complet (certificat 2023 si ses fichiers sont présents, voir l'étape précédente).
 $NtlCandidate = Select-NtlikeBootCandidate -Candidates $NtlCandidates

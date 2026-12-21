@@ -2,7 +2,9 @@
 # Variables : $NtlIsoPath (ISO source), $NtlMedia (destination), $NtlStagingIso (copie locale de repli).
 
 if (-not (Test-Path -LiteralPath $NtlIsoPath -PathType Leaf)) { throw "ISO source introuvable : $NtlIsoPath" }
-$NtlIso = (Resolve-Path -LiteralPath $NtlIsoPath).ProviderPath
+$NtlIso = Get-NtlikeFullPath $NtlIsoPath
+$NtlMedia = Get-NtlikeFullPath $NtlMedia
+$NtlStagingIso = Get-NtlikeFullPath $NtlStagingIso
 Assert-NtlikeMediaNotMounted -Path $NtlMedia
 
 $NtlMountedImage = $null

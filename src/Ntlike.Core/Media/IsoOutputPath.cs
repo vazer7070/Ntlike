@@ -34,7 +34,7 @@ public static class IsoOutputPath
 
     /// <summary>
     /// Nom de fichier Windows sûr : caractères interdits (<c>&lt;&gt;:"/\|?*</c>, contrôles) remplacés par « _ »,
-    /// espaces multiples réduits, points et espaces de fin retirés, noms réservés (CON, NUL…) suffixés,
+    /// espaces multiples réduits, points et espaces de fin retirés, noms réservés (CON, NUL…) suffixés par « _ »,
     /// 100 caractères au plus ; « ntlike » si rien ne subsiste.
     /// </summary>
     public static string SanitizeFileName(string? name)
@@ -62,7 +62,8 @@ public static class IsoOutputPath
             return "ntlike";
         }
 
-        return ReservedNames.Contains(StemOf(result)) ? result + "_" : result;
+        var stem = StemOf(result);
+        return ReservedNames.Contains(stem) ? stem + "_" + result[stem.Length..] : result;
     }
 
     /// <summary>Résout le chemin de l'ISO de sortie pour le contexte de planification.</summary>
@@ -143,10 +144,11 @@ public static class IsoOutputPath
         return null;
     }
 
+    /// <summary>Partie du nom avant le premier point (« CON » pour « CON.iso »).</summary>
     private static string StemOf(string name)
     {
         var dot = name.IndexOf('.');
-        return (dot >= 0 ? name[..dot] : name).TrimEnd(' ');
+        return dot >= 0 ? name[..dot] : name;
     }
 
     private static string? FirstNonEmpty(params string?[] values) =>

@@ -48,20 +48,22 @@ function Invoke-NtlikeProcess {
 }
 
 function Get-NtlikeFullPath {
-    # Chemin absolu normalisé, sans séparateur final (sauf racine de lecteur « X:\ »).
+    # Chemin absolu du fournisseur de fichiers (sans caractères génériques), sans séparateur final sauf pour une
+    # racine (« X:\ »). Les chemins transmis aux API .NET passent par cette fonction.
     param([Parameter(Mandatory = $true)][string]$Path)
-    $full = [System.IO.Path]::GetFullPath($Path)
-    if ($full.Length -gt 3) { $full = $full.TrimEnd('\') }
-    return $full
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    $trimmed = $full.TrimEnd([char[]]@('\', '/'))
+    if ($trimmed.Length -eq 0 -or $trimmed -match '^[A-Za-z]:$') { return $full }
+    return $trimmed
 }
 
 function Test-NtlikePathUnder {
     # Vrai si $Path est $Root ou un de ses sous-dossiers (comparaison insensible à la casse).
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Root)
-    $p = (Get-NtlikeFullPath $Path).TrimEnd('\')
-    $r = (Get-NtlikeFullPath $Root).TrimEnd('\')
+    $p = (Get-NtlikeFullPath $Path).TrimEnd([char[]]@('\', '/'))
+    $r = (Get-NtlikeFullPath $Root).TrimEnd([char[]]@('\', '/'))
     if ([string]::Equals($p, $r, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
-    return $p.StartsWith($r + '\', [System.StringComparison]::OrdinalIgnoreCase)
+    return $p.StartsWith($r + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 function Get-NtlikeFreeDriveLetter {
@@ -103,7 +105,7 @@ function Copy-NtlikeMediaTree {
     param([Parameter(Mandatory = $true)][string]$Source, [Parameter(Mandatory = $true)][string]$Destination)
     $from = Get-NtlikeFullPath $Source
     $to = Get-NtlikeFullPath $Destination
-    if ($to.Length -le 3) { throw "Destination de copie refusée (racine de lecteur) : $Destination" }
+    if ($to.TrimEnd([char[]]@('\', '/')).Length -le 2) { throw "Destination de copie refusée (racine de lecteur) : $Destination" }
     if ((Test-NtlikePathUnder -Path $to -Root $from) -or (Test-NtlikePathUnder -Path $from -Root $to)) {
         throw "La source et la destination de la copie se recouvrent : $from -> $to"
     }

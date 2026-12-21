@@ -26,6 +26,8 @@ function Get-NtlikeEfiLoaderName {
     return $Default
 }
 
+$NtlMedia = Get-NtlikeFullPath $NtlMedia
+$NtlBootMount = Get-NtlikeFullPath $NtlBootMount
 $NtlBootFiles = Join-Path $NtlBootMount 'Windows\Boot'
 $NtlEfiEx = Join-Path $NtlBootFiles 'EFI_EX'
 $NtlDvdEx = Join-Path $NtlBootFiles 'DVD_EX\EFI\en-US'
