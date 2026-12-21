@@ -69,8 +69,8 @@ public static partial class PresetValidator
                         "NTL-DOM-117",
                         "domain.mode",
                         "Le client FOG joint le poste avec les paramètres Active Directory de l'hôte dans FOG ; les identifiants ne sont remis qu'à un "
-                        + "hôte approuvé (déploiement FOG récent ou validation par un administrateur). Pour une installation par WDS ou clé USB, "
-                        + "préférez la jonction par fichier de réponses ou hors ligne.");
+                        + "hôte approuvé (déploiement FOG récent ou validation par un administrateur dans FOG). Un poste installé sans FOG (WDS, "
+                        + "clé USB) devra donc être approuvé dans FOG, sinon choisissez une autre méthode de jonction.");
                     break;
             }
 

@@ -51,7 +51,9 @@ public sealed class PresetLoadResult
 /// <remarks>
 /// <para>Chargement : contrôle de syntaxe (erreurs avec ligne et colonne), refus des propriétés en double, version de schéma
 /// (absente = 1, plus récente que <see cref="Preset.CurrentSchemaVersion"/> = erreur), migrations
-/// (<see cref="PresetMigrator"/>), propriétés inconnues signalées sans être perdues de vue, désérialisation.</para>
+/// (<see cref="PresetMigrator"/>), propriétés inconnues signalées par un avertissement puis ignorées (elles ne sont donc pas
+/// réécrites à l'enregistrement), désérialisation. La propriété <c>$schema</c> (référence au schéma pour les éditeurs) est
+/// acceptée et ignorée.</para>
 /// <para>Les secrets (<see cref="SecretValue"/>) sont lus et écrits tels quels, y compris en clair : c'est
 /// <see cref="PresetValidator"/> qui le signale. Les erreurs bloquantes lèvent <see cref="PresetFormatException"/>.</para>
 /// </remarks>

@@ -356,7 +356,8 @@ public static partial class PresetValidator
                             "NTL-WDS-108",
                             "domain.mode",
                             "Le fichier de réponses associé à l'image WDS (ImageUnattend.xml) est lisible par tout utilisateur authentifié du domaine "
-                            + "sur le partage REMINST : il ne doit pas contenir le mot de passe de jonction. Utilisez la jonction hors ligne ou après installation.");
+                            + "sur le partage REMINST : il ne doit pas contenir le mot de passe de jonction. Joignez les postes par le client FOG ou après "
+                            + "installation (compte limité à la jonction), ou désactivez « attachUnattend ».");
                     }
 
                     if (HasUnattendPasswords)
