@@ -16,10 +16,16 @@ public static class PlanTextRenderer
     /// <summary>Texte de l'aperçu.</summary>
     /// <param name="plan">Plan à décrire.</param>
     /// <param name="includeCommands">Détaille les actions (lignes de commande, scripts, opérations de registre, motifs).</param>
-    public static string Render(BuildPlan plan, bool includeCommands = true)
+    public static string Render(BuildPlan plan, bool includeCommands = true) => Render(plan, includeCommands, SecretMasker.Default);
+
+    /// <summary>Texte de l'aperçu, avec le masqueur indiqué (valeurs secrètes connues, voir <see cref="RecordingSecretResolver"/>).</summary>
+    /// <param name="plan">Plan à décrire.</param>
+    /// <param name="includeCommands">Détaille les actions (lignes de commande, scripts, opérations de registre, motifs).</param>
+    /// <param name="masker">Masqueur des secrets (par ex. <c>new SecretMasker(recorder.Values)</c>).</param>
+    public static string Render(BuildPlan plan, bool includeCommands, SecretMasker masker)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        var masker = SecretMasker.Default;
+        ArgumentNullException.ThrowIfNull(masker);
         var sb = new StringBuilder();
         var longSteps = plan.Steps.Count(s => s.IsLongRunning);
         sb.AppendLine("Plan : " + masker.Apply(plan.Title));
@@ -44,20 +50,28 @@ public static class PlanTextRenderer
     /// Titre d'une action sur une ligne (description du planificateur, sinon résumé généré), secrets masqués : à utiliser
     /// par les interfaces pour afficher l'action en cours (<see cref="IExecutionObserver.ActionStarted"/>).
     /// </summary>
-    public static string DescribeAction(PlanAction action)
+    public static string DescribeAction(PlanAction action) => DescribeAction(action, SecretMasker.Default);
+
+    /// <summary>Titre d'une action sur une ligne, secrets masqués par <paramref name="masker"/> (valeurs connues comprises).</summary>
+    public static string DescribeAction(PlanAction action, SecretMasker masker)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return SecretMasker.Default.Apply(ActionText.Title(action));
+        ArgumentNullException.ThrowIfNull(masker);
+        return masker.Apply(ActionText.Title(action));
     }
 
     /// <summary>
     /// Détails d'une action (ligne de commande, options, script, opérations de registre, motifs DISM), secrets masqués ;
     /// le contenu d'un fichier sensible n'est jamais restitué.
     /// </summary>
-    public static IReadOnlyList<string> DescribeActionDetails(PlanAction action)
+    public static IReadOnlyList<string> DescribeActionDetails(PlanAction action) => DescribeActionDetails(action, SecretMasker.Default);
+
+    /// <summary>Détails d'une action, secrets masqués par <paramref name="masker"/> (valeurs connues comprises).</summary>
+    public static IReadOnlyList<string> DescribeActionDetails(PlanAction action, SecretMasker masker)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return ActionText.Details(action, SecretMasker.Default);
+        ArgumentNullException.ThrowIfNull(masker);
+        return ActionText.Details(action, masker);
     }
 
     /// <summary>Libellé français d'une phase.</summary>

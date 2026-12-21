@@ -186,6 +186,26 @@ public sealed class PlanTextRendererTests
     }
 
     [Fact]
+    public void Known_secret_values_are_masked_with_a_custom_masker()
+    {
+        const string secret = "Secr3t-Positionnel";
+        var process = new RunProcessAction("net.exe", $@"use \\srv\deploy {secret}");
+        var message = new MessageAction($"Connecté avec {secret}");
+        var plan = TestPlans.Plan(TestPlans.Step("share", process, message));
+        var masker = new SecretMasker([secret]);
+
+        Assert.Contains(secret, PlanTextRenderer.Render(plan));
+        var text = PlanTextRenderer.Render(plan, includeCommands: true, masker);
+        Assert.DoesNotContain(secret, text);
+        Assert.Contains(@"> net.exe use \\srv\deploy ********", text);
+        Assert.Equal("Connecté avec ********", PlanTextRenderer.DescribeAction(message, masker));
+        Assert.Equal([@"> net.exe use \\srv\deploy ********"], PlanTextRenderer.DescribeActionDetails(process, masker));
+        Assert.Throws<ArgumentNullException>(() => PlanTextRenderer.Render(plan, true, null!));
+        Assert.Throws<ArgumentNullException>(() => PlanTextRenderer.DescribeAction(message, null!));
+        Assert.Throws<ArgumentNullException>(() => PlanTextRenderer.DescribeActionDetails(process, null!));
+    }
+
+    [Fact]
     public void Every_phase_and_severity_has_a_french_label()
     {
         var phases = Enum.GetValues<PlanPhase>();
