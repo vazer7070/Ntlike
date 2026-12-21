@@ -891,10 +891,10 @@ public static partial class ImagePlanner
 
     private static PlanStep RenameStep(PlanContext context, string image, IReadOnlyList<EditionRename> changes)
     {
-        var source = Template("WimInformation.cs.txt");
+        var source = Template("WimInformation.txt");
         if (source.Split('\n').Any(l => l.StartsWith("'@", StringComparison.Ordinal)))
         {
-            throw new InvalidOperationException("Le modèle WimInformation.cs.txt ne peut pas être inclus dans une chaîne PowerShell.");
+            throw new InvalidOperationException("Le modèle WimInformation.txt ne peut pas être inclus dans une chaîne PowerShell.");
         }
 
         var literal = "@(" + string.Join(", ", changes.Select(c =>
@@ -1246,9 +1246,10 @@ public static partial class ImagePlanner
     // Divers
     // ===================================================================================================
 
+    /// <summary>Ajoute un problème sauf s'il existe déjà (même code, message et chemin) : les planificateurs par édition sont appelés plusieurs fois.</summary>
     private static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null)
     {
-        if (!context.Issues.Any(i => i.Code == code && i.Message == message))
+        if (!context.Issues.Any(i => i.Code == code && i.Message == message && i.Path == path))
         {
             context.AddIssue(severity, code, message, path);
         }
