@@ -39,6 +39,10 @@ internal static class DomainIssueCodes
     public const string CredentialDomainInvalid = "NTL-DOM-030";
     public const string RequestOdj = "NTL-DOM-031";
     public const string WorkgroupPostSetup = "NTL-DOM-032";
+    public const string BlobInputsUnavailable = "NTL-DOM-033";
+    public const string BlobEncoding = "NTL-DOM-034";
+    public const string RebootNotRequested = "NTL-DOM-035";
+    public const string ModeUnknown = "NTL-DOM-036";
 }
 
 /// <summary>Compte ou groupe du domaine (<c>DOMAINE\Nom</c>, <c>nom@domaine</c> ou <c>Nom</c>).</summary>
