@@ -89,7 +89,8 @@ public static class DriverPlanner
                     context,
                     IssueSeverity.Error,
                     DriverIssueCodes.RemovePatternTooBroad,
-                    $"Motif de pilote à supprimer {PlanningSupport.Quote(pattern)} refusé : sans partie fixe, il désignerait tous les pilotes tiers ; utilisez par exemple « oem*.inf ».",
+                    $"Motif de pilote à supprimer {PlanningSupport.Quote(pattern)} refusé : sans partie fixe, il est trop large pour être volontaire ; "
+                        + "indiquez un nom (ex. « contoso*.inf »), ou « oem*.inf » pour supprimer délibérément tous les pilotes tiers.",
                     $"drivers.removeDrivers[{i}]");
                 continue;
             }
