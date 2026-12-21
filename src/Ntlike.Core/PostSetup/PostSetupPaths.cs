@@ -1,0 +1,79 @@
+using Ntlike.Core.Planning;
+
+namespace Ntlike.Core.PostSetup;
+
+/// <summary>
+/// Noms et emplacements des fichiers produits par le module Post-installation, dans l'image (chemins relatifs à la
+/// racine de l'image montée) et sur le poste déployé.
+/// </summary>
+public static class PostSetupPaths
+{
+    /// <summary>Repère écrit dans le SetupComplete.cmd de NTLike (permet de le reconnaître et de le remplacer).</summary>
+    public const string SetupCompleteMarker = "NTLIKE-SETUPCOMPLETE";
+
+    public const string SetupCompleteFileName = "SetupComplete.cmd";
+
+    /// <summary>
+    /// Nom donné au SetupComplete.cmd préexistant (OEM, MDT…) avant l'écriture de celui de NTLike, qui l'exécute dans un cmd.exe
+    /// distinct (pas de <c>call</c> : un <c>exit</c> sans <c>/b</c> y fermerait aussi le script de NTLike).
+    /// </summary>
+    public const string OemSetupCompleteFileName = "SetupComplete.oem.cmd";
+
+    /// <summary>Sauvegarde d'un <see cref="OemSetupCompleteFileName"/> remplacé (situation anormale signalée à la construction).</summary>
+    public const string OemSetupCompleteBackupFileName = "SetupComplete.oem.old.cmd";
+
+    /// <summary>Script principal (SetupComplete, SYSTEM).</summary>
+    public const string PostSetupScriptName = "PostSetup.ps1";
+
+    /// <summary>Script de la première ouverture de session.</summary>
+    public const string FirstLogonScriptName = "FirstLogon.ps1";
+
+    /// <summary>Script exécuté par Active Setup à la première ouverture de session de chaque utilisateur.</summary>
+    public const string UserFirstLogonScriptName = "UserFirstLogon.ps1";
+
+    /// <summary>Script de la tâche planifiée de report (<see cref="DeferredTaskFullName"/>).</summary>
+    public const string DeferredScriptName = "Deferred.ps1";
+
+    /// <summary>Sous-dossier de <c>Scripts</c> des scripts personnalisés (<c>NN-nom.ps1|.cmd</c>).</summary>
+    public const string CustomScriptsFolder = "Custom";
+
+    /// <summary>Sous-dossier de <c>Scripts</c> des extraits contenant un secret (accès SYSTEM et Administrateurs, supprimé après usage).</summary>
+    public const string SecretsFolder = "Secrets";
+
+    /// <summary>Sous-dossier de <c>Scripts</c> des extraits sensibles par utilisateur (lisibles par tous les utilisateurs).</summary>
+    public const string UserHooksFolder = "UserHooks";
+
+    /// <summary>Tâche planifiée SYSTEM qui reprend les éléments reportés.</summary>
+    public const string DeferredTaskFullName = @"\NTLike\PostSetupDeferred";
+
+    /// <summary>Valeur RunOnce de la machine (repli de FirstLogon.ps1) ; « ! » : supprimée après l'exécution.</summary>
+    public const string RunOnceValueName = "!NTLikeFirstLogon";
+
+    /// <summary>Ordre de la commande FirstLogonCommands contribuée (après les commandes du preset).</summary>
+    public const int FirstLogonCommandOrder = 1000;
+
+    /// <summary>Dossier des journaux par défaut, sous forme <c>.cmd</c>.</summary>
+    public const string DefaultLogDirectory = @"%SystemRoot%\Logs\NTLike";
+
+    /// <summary>Témoin d'exécution de FirstLogon.ps1 sur le poste.</summary>
+    public const string FirstLogonMarkerOnTarget = @"%ProgramData%\NTLike\State\FirstLogon.done";
+
+    /// <summary>État des éléments reportés sur le poste.</summary>
+    public const string DeferredStateOnTarget = PayloadConventions.RootCmdExpression + @"\State\Deferred.json";
+
+    /// <summary>Journaux des scripts exécutés dans le contexte de l'utilisateur.</summary>
+    public const string UserLogDirectoryOnTarget = @"%LOCALAPPDATA%\NTLike";
+
+    /// <summary><c>Windows\Setup\Scripts\SetupComplete.cmd</c>.</summary>
+    public static string SetupCompleteInImage => PayloadConventions.SetupScriptsInImage + @"\" + SetupCompleteFileName;
+
+    /// <summary><c>Windows\Setup\Scripts\SetupComplete.oem.cmd</c>.</summary>
+    public static string OemSetupCompleteInImage => PayloadConventions.SetupScriptsInImage + @"\" + OemSetupCompleteFileName;
+
+    /// <summary>Chemin dans l'image d'un script généré (ex. <c>Windows\Setup\NTLike\Scripts\PostSetup.ps1</c>).</summary>
+    public static string ScriptInImage(string fileName) => PayloadConventions.InImage(PayloadConventions.ScriptsFolder, fileName);
+
+    /// <summary>Chemin sur le poste, avec <c>%SystemRoot%</c>, d'un script généré.</summary>
+    public static string ScriptOnTarget(string fileName) =>
+        PayloadConventions.RootCmdExpression + @"\" + PayloadConventions.ScriptsFolder + @"\" + fileName;
+}

@@ -1,0 +1,813 @@
+﻿# =============================================================================
+# Bibliothèque NTLike de post-installation : fonctions communes (Windows PowerShell 5.1).
+#
+# Variables définies par l'en-tête généré avant cette bibliothèque :
+#   $NtlikeRoot                 racine de la charge utile sur le poste (%SystemRoot%\Setup\NTLike)
+#   $NtlikeLogDir               dossier des journaux (PostSetupOptions.LogDirectory)
+#   $script:NtlikeContext       'System' (SetupComplete), 'FirstLogon', 'User' (Active Setup) ou 'Deferred'
+#   $script:NtlikeScriptName    nom du script (PostSetup, FirstLogon, UserFirstLogon, Deferred)
+#   $script:NtlikePresetName    nom du preset
+#   $script:NtlikeBuildStamp    horodatage de génération (aaaaMMjj-HHmmss, UTC)
+#
+# Contrat des extraits (voir PayloadConventions) : Write-NtlikeLog, Wait-NtlikeNetwork,
+# Invoke-NtlikeProcess, Request-NtlikeReboot. Un extrait signale un échec en levant une
+# exception et n'appelle jamais exit.
+# =============================================================================
+
+$script:NtlikeUtf8Bom = New-Object System.Text.UTF8Encoding($true)
+$script:NtlikeLogFile = $null
+$script:NtlikeTranscriptPath = $null
+$script:NtlikeTranscriptActive = $false
+$script:NtlikeSensitiveDepth = 0
+$script:NtlikeAborted = $false
+$script:NtlikeRebootRequested = $false
+$script:NtlikeRebootReasons = New-Object System.Collections.Generic.List[string]
+$script:NtlikeSteps = New-Object System.Collections.Generic.List[object]
+$script:NtlikeCurrentStep = $null
+$script:NtlikeWarningCount = 0
+$script:NtlikeErrorCount = 0
+$script:NtlikeStartTime = Get-Date
+$script:NtlikeProcessIndex = 0
+$script:NtlikeNetworkAvailable = $null
+
+function Write-NtlikeLog {
+    <#
+    .SYNOPSIS
+        Écrit une ligne horodatée dans le journal NTLike (fichier UTF-8 avec BOM) et sur la console.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true, Position = 0)]
+        [AllowEmptyString()]
+        [string]$Message,
+
+        [ValidateSet('Info', 'Warning', 'Error')]
+        [string]$Level = 'Info'
+    )
+
+    switch ($Level) {
+        'Warning' { $tag = 'AVERTISSEMENT'; $script:NtlikeWarningCount++ }
+        'Error' { $tag = 'ERREUR'; $script:NtlikeErrorCount++ }
+        default { $tag = 'INFO' }
+    }
+
+    $prefix = '{0} [{1}] ' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $tag
+    $builder = New-Object System.Text.StringBuilder
+    foreach ($line in ($Message -split "`r?`n")) {
+        [void]$builder.Append($prefix).Append($line).Append("`r`n")
+    }
+
+    $text = $builder.ToString()
+    if ($script:NtlikeLogFile) {
+        try { [System.IO.File]::AppendAllText($script:NtlikeLogFile, $text, $script:NtlikeUtf8Bom) } catch { }
+    }
+
+    try { [Console]::Out.Write($text) } catch { }
+}
+
+function Write-NtlikeOutputRecord {
+    # Journalise un enregistrement des flux PowerShell (sortie, erreur, avertissement, information...).
+    param($Record)
+
+    if ($null -eq $Record) { return }
+    if ($Record -is [System.Management.Automation.ErrorRecord]) {
+        Write-NtlikeLog -Message ('    ' + $Record.ToString()) -Level Warning
+        return
+    }
+
+    if ($Record -is [System.Management.Automation.WarningRecord]) {
+        Write-NtlikeLog -Message ('    ' + $Record.Message) -Level Warning
+        return
+    }
+
+    if ($Record -is [System.Management.Automation.InformationRecord]) {
+        $text = [string]$Record.MessageData
+    }
+    elseif (($Record -is [System.Management.Automation.VerboseRecord]) -or ($Record -is [System.Management.Automation.DebugRecord])) {
+        $text = $Record.Message
+    }
+    else {
+        $text = ($Record | Out-String).TrimEnd()
+    }
+
+    foreach ($line in ($text -split "`r?`n")) {
+        if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line) }
+    }
+}
+
+function Enable-NtlikeTls12 {
+    # Windows PowerShell 5.1 (.NET Framework) : ajoute TLS 1.2 aux protocoles autorisés.
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    }
+    catch {
+        Write-NtlikeLog -Message ('Impossible d''activer TLS 1.2 : {0}' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Test-NtlikeElevated {
+    # Vrai si le processus courant dispose des droits d'administrateur effectifs (jeton élevé ou SYSTEM).
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Get-NtlikeCurrentUser {
+    try { return [Security.Principal.WindowsIdentity]::GetCurrent().Name } catch { return [string]$env:USERNAME }
+}
+
+function Get-NtlikePowerShellPath {
+    # Windows PowerShell 5.1 en 64 bits (Sysnative n'existe que pour un processus 32 bits).
+    $sysnative = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+    if (Test-Path -LiteralPath $sysnative -PathType Leaf) { return $sysnative }
+    return (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')
+}
+
+function Start-NtlikeSession {
+    # Prépare le journal (avec repli si le dossier n'est pas accessible en écriture) et la transcription.
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name,
+
+        [string[]]$FallbackLogDirectories
+    )
+
+    $script:NtlikeStartTime = Get-Date
+    $candidates = @($NtlikeLogDir) + @($FallbackLogDirectories)
+    foreach ($candidate in $candidates) {
+        if (-not $candidate) { continue }
+        try {
+            if (-not (Test-Path -LiteralPath $candidate -PathType Container)) {
+                $null = New-Item -ItemType Directory -Path $candidate -Force
+            }
+
+            $file = Join-Path $candidate ($Name + '.log')
+            [System.IO.File]::AppendAllText($file, '', $script:NtlikeUtf8Bom)
+            $script:NtlikeLogDir = $candidate
+            $script:NtlikeLogFile = $file
+            break
+        }
+        catch {
+            continue
+        }
+    }
+
+    if ($script:NtlikeLogFile) {
+        $transcript = Join-Path $script:NtlikeLogDir ('{0}.transcript-{1}.log' -f $Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        try {
+            $null = Start-Transcript -Path $transcript -Force
+            $script:NtlikeTranscriptPath = $transcript
+            $script:NtlikeTranscriptActive = $true
+        }
+        catch {
+            $script:NtlikeTranscriptActive = $false
+        }
+    }
+
+    $elevated = 'non'
+    if (Test-NtlikeElevated) { $elevated = 'oui' }
+    Write-NtlikeLog -Message ('===== NTLike {0} : début (preset « {1} », génération {2}) =====' -f $Name, $script:NtlikePresetName, $script:NtlikeBuildStamp)
+    Write-NtlikeLog -Message ('Contexte {0}, compte {1}, élevé : {2}, PowerShell {3}, ordinateur {4}.' -f $script:NtlikeContext, (Get-NtlikeCurrentUser), $elevated, $PSVersionTable.PSVersion, $env:COMPUTERNAME)
+    if ($script:NtlikeLogFile) {
+        Write-NtlikeLog -Message ('Journal : {0}' -f $script:NtlikeLogFile)
+    }
+    else {
+        Write-NtlikeLog -Message 'Aucun dossier de journaux accessible en écriture : journalisation sur la console uniquement.' -Level Warning
+    }
+
+    Enable-NtlikeTls12
+}
+
+function Suspend-NtlikeTranscript {
+    if ($script:NtlikeTranscriptActive) {
+        try { $null = Stop-Transcript } catch { }
+        $script:NtlikeTranscriptActive = $false
+    }
+}
+
+function Resume-NtlikeTranscript {
+    if ((-not $script:NtlikeTranscriptActive) -and $script:NtlikeTranscriptPath) {
+        try {
+            $null = Start-Transcript -Path $script:NtlikeTranscriptPath -Append
+            $script:NtlikeTranscriptActive = $true
+        }
+        catch { }
+    }
+}
+
+function Get-NtlikeStatusLabel {
+    param([string]$Status)
+    switch ($Status) {
+        'Succeeded' { return 'réussie' }
+        'Failed' { return 'échec' }
+        'Skipped' { return 'ignorée' }
+        'Deferred' { return 'reportée' }
+        default { return $Status }
+    }
+}
+
+function Set-NtlikeStepStatus {
+    # Change l'état de l'étape en cours (ex. « Deferred » quand un logiciel est reporté).
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Succeeded', 'Failed', 'Skipped', 'Deferred')]
+        [string]$Status,
+
+        [string]$Message
+    )
+
+    if ($script:NtlikeCurrentStep) {
+        $script:NtlikeCurrentStep.Status = $Status
+        if ($Message) { $script:NtlikeCurrentStep.Message = $Message }
+    }
+}
+
+function Invoke-NtlikeStep {
+    <#
+    .SYNOPSIS
+        Exécute une étape dans son propre try/catch, la journalise et applique ContinueOnError.
+    .DESCRIPTION
+        Le code est fourni par -ScriptBlock, -ScriptText (compilé à l'exécution : une erreur de syntaxe
+        n'échoue que cette étape) ou -ScriptFile (fichier .ps1 lu puis compilé de la même façon : exécuté
+        avec « & fichier.ps1 », il aurait sa propre portée de script et les variables $script: de cette
+        bibliothèque, comme la demande de redémarrage, y seraient perdues).
+        Après l'échec d'une étape bloquante (-ContinueOnError $false), les étapes suivantes sont ignorées,
+        sauf celles marquées -Always (nettoyage, redémarrage). -Sensitive suspend la transcription, ne
+        journalise ni la sortie ni le message d'erreur, et masque les arguments des processus lancés.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name,
+
+        [scriptblock]$ScriptBlock,
+
+        [string]$ScriptText,
+
+        [string]$ScriptFile,
+
+        [bool]$ContinueOnError = $true,
+
+        [switch]$Always,
+
+        [switch]$Sensitive,
+
+        [switch]$RemoveScriptFile
+    )
+
+    $step = New-Object psobject -Property ([ordered]@{
+        Name = $Name
+        Status = 'Pending'
+        Message = $null
+        Seconds = 0
+        Sensitive = [bool]$Sensitive
+    })
+    $script:NtlikeSteps.Add($step)
+
+    if ($script:NtlikeAborted -and (-not $Always)) {
+        $step.Status = 'Skipped'
+        $step.Message = 'étape bloquante en échec auparavant'
+        Write-NtlikeLog -Message ('Étape ignorée (arrêt après un échec bloquant) : {0}' -f $Name) -Level Warning
+        return
+    }
+
+    $previousStep = $script:NtlikeCurrentStep
+    $script:NtlikeCurrentStep = $step
+    $started = Get-Date
+    Write-NtlikeLog -Message ('>>> {0}' -f $Name)
+    if ($Sensitive) {
+        if ($script:NtlikeSensitiveDepth -eq 0) { Suspend-NtlikeTranscript }
+        $script:NtlikeSensitiveDepth++
+    }
+
+    try {
+        $block = $ScriptBlock
+        if ($ScriptFile) {
+            if (-not (Test-Path -LiteralPath $ScriptFile -PathType Leaf)) {
+                throw ('Script introuvable : {0}' -f $ScriptFile)
+            }
+
+            $ScriptText = [System.IO.File]::ReadAllText($ScriptFile)
+            if (-not $ScriptText) { $ScriptText = ' ' }
+        }
+
+        if ($ScriptText) {
+            try {
+                $block = [scriptblock]::Create($ScriptText)
+            }
+            catch {
+                $reason = $_.Exception.Message
+                if ($_.Exception.InnerException) { $reason = $_.Exception.InnerException.Message }
+                throw ('Erreur de syntaxe dans l''extrait : {0}' -f $reason)
+            }
+        }
+
+        if ($null -eq $block) { throw 'Étape sans code.' }
+        if ($Sensitive) {
+            $null = & $block *>&1
+        }
+        else {
+            & $block *>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ }
+        }
+
+        if ($step.Status -eq 'Pending') { $step.Status = 'Succeeded' }
+    }
+    catch {
+        $step.Status = 'Failed'
+        if ($Sensitive) {
+            $message = 'détails masqués (étape sensible) : {0}' -f $_.Exception.GetType().FullName
+        }
+        else {
+            $message = $_.Exception.Message
+            $invocation = $_.InvocationInfo
+            if ($invocation -and ($invocation.ScriptLineNumber -gt 0) -and ($invocation.ScriptName -ne $PSCommandPath)) {
+                if ($invocation.ScriptName) {
+                    $message = '{0} ({1}, ligne {2})' -f $message, (Split-Path -Leaf $invocation.ScriptName), $invocation.ScriptLineNumber
+                }
+                else {
+                    $message = "{0} (ligne {1} de l'extrait)" -f $message, $invocation.ScriptLineNumber
+                }
+            }
+        }
+
+        $step.Message = $message
+        Write-NtlikeLog -Message ('Échec de « {0} » : {1}' -f $Name, $message) -Level Error
+        if (-not $ContinueOnError) {
+            $script:NtlikeAborted = $true
+            Write-NtlikeLog -Message 'Étape bloquante : les étapes suivantes sont ignorées (sauf nettoyage et redémarrage).' -Level Error
+        }
+    }
+    finally {
+        if ($Sensitive) {
+            $script:NtlikeSensitiveDepth--
+            if ($script:NtlikeSensitiveDepth -le 0) {
+                $script:NtlikeSensitiveDepth = 0
+                Resume-NtlikeTranscript
+            }
+        }
+
+        if ($RemoveScriptFile -and $ScriptFile) { Remove-NtlikePath -Path $ScriptFile }
+        $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
+        $script:NtlikeCurrentStep = $previousStep
+        Write-NtlikeLog -Message ('<<< {0} : {1} ({2} s)' -f $Name, (Get-NtlikeStatusLabel -Status $step.Status), $step.Seconds)
+    }
+}
+
+function Stop-NtlikeProcessTree {
+    param([System.Diagnostics.Process]$Process)
+    try {
+        $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+        if (Test-Path -LiteralPath $taskkill -PathType Leaf) {
+            $null = & $taskkill /PID $Process.Id /T /F 2>&1
+        }
+    }
+    catch { }
+
+    try {
+        if (-not $Process.HasExited) { $Process.Kill() }
+    }
+    catch { }
+}
+
+function Write-NtlikeProcessOutput {
+    # Recopie la fin d'une sortie redirigée dans le journal.
+    param([string]$Path, [string]$Label)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    try {
+        $lines = @(Get-Content -LiteralPath $Path -Tail 40 -ErrorAction Stop)
+    }
+    catch {
+        return
+    }
+
+    $lines = @($lines | Where-Object { $_ -and $_.Trim() })
+    if ($lines.Count -eq 0) { return }
+    Write-NtlikeLog -Message ('{0} (fin) :' -f $Label)
+    foreach ($line in $lines) { Write-NtlikeLog -Message ('    | ' + $line) }
+}
+
+function Invoke-NtlikeProcess {
+    <#
+    .SYNOPSIS
+        Lance un processus, attend sa fin et renvoie son code de sortie.
+    .DESCRIPTION
+        Lève une exception si le code n'est pas dans -SuccessExitCodes (sauf -NoThrow). Les codes 3010 et
+        1641, lorsqu'ils sont des succès, demandent un redémarrage. Les codes de -RetryExitCodes (1618 :
+        une autre installation Windows Installer est en cours) sont retentés. Au-delà de -TimeoutMinutes
+        (0 = illimité), l'arborescence du processus est arrêtée et une exception est levée.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [string]$ArgumentList,
+
+        [int[]]$SuccessExitCodes = @(0, 3010, 1641),
+
+        [int]$TimeoutMinutes = 30,
+
+        [string]$WorkingDirectory,
+
+        [int[]]$RetryExitCodes = @(1618),
+
+        [int]$RetryCount = 5,
+
+        [int]$RetryDelaySeconds = 30,
+
+        [switch]$NoThrow
+    )
+
+    $masked = ($script:NtlikeSensitiveDepth -gt 0)
+    $shown = $ArgumentList
+    if ($masked -and $ArgumentList) { $shown = '(arguments masqués)' }
+    $leaf = Split-Path -Leaf $FilePath
+    $attempt = 0
+    $code = $null
+    while ($true) {
+        $attempt++
+        $script:NtlikeProcessIndex++
+        Write-NtlikeLog -Message ('Exécution : "{0}" {1}' -f $FilePath, $shown)
+
+        $outputDirectory = $env:TEMP
+        if ((-not $masked) -and $NtlikeLogDir) { $outputDirectory = Join-Path $NtlikeLogDir 'Processus' }
+        if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
+            $null = New-Item -ItemType Directory -Path $outputDirectory -Force
+        }
+
+        $baseName = 'ntlike-{0}-{1:D3}-{2}' -f $script:NtlikeScriptName, $script:NtlikeProcessIndex, ($leaf -replace '[^A-Za-z0-9._-]', '_')
+        $stdout = Join-Path $outputDirectory ($baseName + '.out.txt')
+        $stderr = Join-Path $outputDirectory ($baseName + '.err.txt')
+        $startParameters = @{
+            FilePath = $FilePath
+            PassThru = $true
+            NoNewWindow = $true
+            RedirectStandardOutput = $stdout
+            RedirectStandardError = $stderr
+        }
+        if ($ArgumentList) { $startParameters.ArgumentList = $ArgumentList }
+        if ($WorkingDirectory) { $startParameters.WorkingDirectory = $WorkingDirectory }
+
+        $process = Start-Process @startParameters
+        $null = $process.Handle
+        $finished = $true
+        if ($TimeoutMinutes -gt 0) {
+            $milliseconds = [int][Math]::Min([double]$TimeoutMinutes * 60000, [double][int]::MaxValue)
+            $finished = $process.WaitForExit($milliseconds)
+        }
+        else {
+            $process.WaitForExit()
+        }
+
+        if (-not $finished) {
+            Stop-NtlikeProcessTree -Process $process
+            if ($masked) { Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue }
+            throw ('Délai dépassé ({0} min) : {1} a été arrêté.' -f $TimeoutMinutes, $leaf)
+        }
+
+        $process.WaitForExit()
+        $code = [int]$process.ExitCode
+        if ($masked) {
+            Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
+        }
+        else {
+            Write-NtlikeProcessOutput -Path $stdout -Label 'Sortie standard'
+            Write-NtlikeProcessOutput -Path $stderr -Label "Sortie d'erreur"
+        }
+
+        Write-NtlikeLog -Message ('Code de sortie de {0} : {1} (0x{1:X8})' -f $leaf, $code)
+        if (($RetryExitCodes -contains $code) -and ($attempt -le $RetryCount)) {
+            Write-NtlikeLog -Message ('Code {0} : nouvelle tentative dans {1} s ({2}/{3}).' -f $code, $RetryDelaySeconds, $attempt, $RetryCount) -Level Warning
+            Start-Sleep -Seconds $RetryDelaySeconds
+            continue
+        }
+
+        break
+    }
+
+    if ($SuccessExitCodes -contains $code) {
+        if (($code -eq 3010) -or ($code -eq 1641)) {
+            Request-NtlikeReboot -Reason ('{0} a renvoyé {1}' -f $leaf, $code)
+        }
+
+        return $code
+    }
+
+    if ($NoThrow) { return $code }
+    throw ('Code de sortie inattendu {0} (0x{0:X8}) pour {1} ; codes acceptés : {2}.' -f $code, $leaf, ($SuccessExitCodes -join ', '))
+}
+
+function Request-NtlikeReboot {
+    <#
+    .SYNOPSIS
+        Demande un redémarrage à la fin de la post-installation (SetupComplete uniquement ; ailleurs, il est journalisé).
+    #>
+    [CmdletBinding()]
+    param([string]$Reason)
+
+    if (-not $Reason) { $Reason = 'demande explicite' }
+    $script:NtlikeRebootRequested = $true
+    $script:NtlikeRebootReasons.Add($Reason)
+    Write-NtlikeLog -Message ('Redémarrage demandé : {0}' -f $Reason)
+}
+
+function Test-NtlikeNetwork {
+    # Vrai si une carte active dispose d'une passerelle et, si -HostName est fourni, si l'un des noms se résout.
+    param([string[]]$HostName)
+
+    $hasGateway = $false
+    try {
+        foreach ($nic in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+            if ($nic.OperationalStatus -ne [System.Net.NetworkInformation.OperationalStatus]::Up) { continue }
+            if ($nic.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Loopback) { continue }
+            if ($nic.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Tunnel) { continue }
+            foreach ($gateway in $nic.GetIPProperties().GatewayAddresses) {
+                $address = $gateway.Address
+                if (($null -ne $address) -and (-not $address.Equals([System.Net.IPAddress]::Any)) -and (-not $address.Equals([System.Net.IPAddress]::IPv6Any))) {
+                    $hasGateway = $true
+                }
+            }
+        }
+    }
+    catch {
+        $hasGateway = $false
+    }
+
+    if (-not $hasGateway) { return $false }
+    if ((-not $HostName) -or ($HostName.Count -eq 0)) { return $true }
+    foreach ($name in $HostName) {
+        if (-not $name) { continue }
+        try {
+            $null = [System.Net.Dns]::GetHostAddresses($name)
+            return $true
+        }
+        catch { }
+    }
+
+    return $false
+}
+
+function Wait-NtlikeNetwork {
+    <#
+    .SYNOPSIS
+        Attend une connexion réseau (passerelle et, si -HostName est fourni, résolution DNS) ; renvoie $true ou $false.
+    #>
+    [CmdletBinding()]
+    param(
+        [int]$TimeoutSeconds = 300,
+
+        [string[]]$HostName
+    )
+
+    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $TimeoutSeconds))
+    $announced = $false
+    while ($true) {
+        if (Test-NtlikeNetwork -HostName $HostName) {
+            Write-NtlikeLog -Message 'Réseau disponible.'
+            return $true
+        }
+
+        if ((Get-Date) -ge $deadline) { break }
+        if (-not $announced) {
+            Write-NtlikeLog -Message ('Attente du réseau (au plus {0} s)...' -f $TimeoutSeconds)
+            $announced = $true
+        }
+
+        Start-Sleep -Seconds 5
+    }
+
+    Write-NtlikeLog -Message ('Réseau indisponible après {0} s.' -f $TimeoutSeconds) -Level Warning
+    return $false
+}
+
+function Get-NtlikeFile {
+    # Téléchargement https (TLS 1.2, -UseBasicParsing) avec nouvelles tentatives et attente exponentielle.
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Uri,
+
+        [Parameter(Mandatory = $true)]
+        [string]$OutFile,
+
+        [string]$DisplayUri,
+
+        [int]$Tries = 5
+    )
+
+    if (-not $DisplayUri) { $DisplayUri = '(adresse masquée)' }
+    Enable-NtlikeTls12
+    $directory = Split-Path -Parent $OutFile
+    if ($directory -and (-not (Test-Path -LiteralPath $directory -PathType Container))) {
+        $null = New-Item -ItemType Directory -Path $directory -Force
+    }
+
+    $partial = $OutFile + '.partial'
+    for ($i = 1; $i -le $Tries; $i++) {
+        try {
+            Write-NtlikeLog -Message ('Téléchargement ({0}/{1}) : {2}' -f $i, $Tries, $DisplayUri)
+            Invoke-WebRequest -Uri $Uri -OutFile $partial -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+            Move-Item -LiteralPath $partial -Destination $OutFile -Force
+            Write-NtlikeLog -Message ('Téléchargé : {0}' -f $OutFile)
+            return
+        }
+        catch {
+            Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
+            if ($i -ge $Tries) {
+                throw ('Téléchargement impossible ({0}) : {1}' -f $DisplayUri, $_.Exception.Message)
+            }
+
+            $delay = [int][Math]::Min(300, 15 * [Math]::Pow(2, $i - 1))
+            Write-NtlikeLog -Message ('Échec du téléchargement : {0} ; nouvel essai dans {1} s.' -f $_.Exception.Message, $delay) -Level Warning
+            Start-Sleep -Seconds $delay
+        }
+    }
+}
+
+function Assert-NtlikeFileHash {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path,
+
+        [string]$Sha256
+    )
+
+    if (-not $Sha256) { return }
+    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    if ($actual -ne $Sha256) {
+        throw ('Empreinte SHA-256 incorrecte pour {0} : {1} attendue, {2} obtenue.' -f (Split-Path -Leaf $Path), $Sha256.ToUpperInvariant(), $actual)
+    }
+
+    Write-NtlikeLog -Message ('Empreinte SHA-256 vérifiée : {0}' -f (Split-Path -Leaf $Path))
+}
+
+function Remove-NtlikePath {
+    # Supprime un fichier ou un dossier sans lever d'exception (avertissement en cas d'échec).
+    param([string]$Path)
+
+    if (-not $Path) { return }
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    try {
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+        Write-NtlikeLog -Message ('Supprimé : {0}' -f $Path)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Suppression impossible : {0} ({1})' -f $Path, $_.Exception.Message) -Level Warning
+    }
+}
+
+function Remove-NtlikeEmptyDirectory {
+    param([string]$Path)
+    if ($Path -and (Test-Path -LiteralPath $Path -PathType Container)) {
+        if (@(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+            Remove-NtlikePath -Path $Path
+        }
+    }
+}
+
+function Enter-NtlikeMutex {
+    # Exclusion mutuelle entre instances (ex. FirstLogonCommands et RunOnce lancés pendant la même ouverture de session).
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name,
+
+        [int]$TimeoutMinutes = 30
+    )
+
+    $mutex = $null
+    foreach ($prefix in @('Global\', 'Local\')) {
+        try {
+            $mutex = New-Object System.Threading.Mutex($false, ($prefix + $Name))
+            break
+        }
+        catch {
+            $mutex = $null
+        }
+    }
+
+    if ($null -eq $mutex) {
+        Write-NtlikeLog -Message ('Verrou {0} indisponible : exécution sans exclusion mutuelle.' -f $Name) -Level Warning
+        return $null
+    }
+
+    $acquired = $false
+    try {
+        $acquired = $mutex.WaitOne([TimeSpan]::FromMinutes($TimeoutMinutes))
+    }
+    catch [System.Threading.AbandonedMutexException] {
+        $acquired = $true
+    }
+
+    if (-not $acquired) {
+        $mutex.Dispose()
+        throw ('Une autre instance ({0}) est toujours en cours après {1} min.' -f $Name, $TimeoutMinutes)
+    }
+
+    return $mutex
+}
+
+function Test-NtlikeMutexInUse {
+    # Vrai si une instance a ouvert le verrou nommé (ex. FirstLogon.ps1 en cours d'exécution).
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    foreach ($prefix in @('Global\', 'Local\')) {
+        $existing = $null
+        try {
+            if ([System.Threading.Mutex]::TryOpenExisting(($prefix + $Name), [ref]$existing)) {
+                $existing.Dispose()
+                return $true
+            }
+        }
+        catch [System.UnauthorizedAccessException] {
+            return $true
+        }
+        catch { }
+    }
+
+    return $false
+}
+
+function Exit-NtlikeMutex {
+    param($Mutex)
+    if ($null -eq $Mutex) { return }
+    try { $Mutex.ReleaseMutex() } catch { }
+    try { $Mutex.Dispose() } catch { }
+}
+
+function Set-NtlikeRunMarker {
+    # Témoin d'exécution (date de fin) ; un échec d'écriture n'est qu'un avertissement.
+    param([Parameter(Mandatory = $true)][string]$Path)
+    try {
+        $directory = Split-Path -Parent $Path
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+            $null = New-Item -ItemType Directory -Path $directory -Force
+        }
+
+        [System.IO.File]::WriteAllText($Path, (Get-Date).ToString('o'), $script:NtlikeUtf8Bom)
+        Write-NtlikeLog -Message ('Témoin écrit : {0}' -f $Path)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Témoin non écrit ({0}) : {1}' -f $Path, $_.Exception.Message) -Level Warning
+    }
+}
+
+function Complete-NtlikeSession {
+    # Résumé, fichier de résultat JSON et fin de la transcription ; renvoie le code de sortie du script.
+    param([switch]$Fatal)
+
+    $steps = $script:NtlikeSteps.ToArray()
+    $failed = @($steps | Where-Object { $_.Status -eq 'Failed' })
+    $succeeded = @($steps | Where-Object { $_.Status -eq 'Succeeded' })
+    $skipped = @($steps | Where-Object { $_.Status -eq 'Skipped' })
+    $deferred = @($steps | Where-Object { $_.Status -eq 'Deferred' })
+
+    if ($Fatal) { $code = 3 }
+    elseif ($script:NtlikeAborted) { $code = 2 }
+    elseif ($failed.Count -gt 0) { $code = 1 }
+    else { $code = 0 }
+
+    Write-NtlikeLog -Message ('Résumé : {0} réussie(s), {1} en échec, {2} reportée(s), {3} ignorée(s) ; {4} avertissement(s).' -f $succeeded.Count, $failed.Count, $deferred.Count, $skipped.Count, $script:NtlikeWarningCount)
+    foreach ($step in $failed) {
+        Write-NtlikeLog -Message ('  Échec : {0} : {1}' -f $step.Name, $step.Message) -Level Error
+    }
+
+    foreach ($step in $deferred) {
+        Write-NtlikeLog -Message ('  Reportée : {0} : {1}' -f $step.Name, $step.Message) -Level Warning
+    }
+
+    if ($script:NtlikeRebootRequested) {
+        Write-NtlikeLog -Message ('Redémarrage demandé : {0}' -f ($script:NtlikeRebootReasons -join ' ; '))
+    }
+
+    if ($script:NtlikeLogDir) {
+        $result = [ordered]@{
+            script = $script:NtlikeScriptName
+            preset = $script:NtlikePresetName
+            build = $script:NtlikeBuildStamp
+            context = $script:NtlikeContext
+            computer = $env:COMPUTERNAME
+            user = (Get-NtlikeCurrentUser)
+            started = $script:NtlikeStartTime.ToString('o')
+            ended = (Get-Date).ToString('o')
+            exitCode = $code
+            aborted = $script:NtlikeAborted
+            rebootRequested = $script:NtlikeRebootRequested
+            rebootReasons = $script:NtlikeRebootReasons.ToArray()
+            steps = @($steps | ForEach-Object { [ordered]@{ name = $_.Name; status = $_.Status; message = $_.Message; seconds = $_.Seconds } })
+        }
+        try {
+            $json = ConvertTo-Json -InputObject $result -Depth 5
+            [System.IO.File]::WriteAllText((Join-Path $script:NtlikeLogDir ($script:NtlikeScriptName + '.result.json')), $json, $script:NtlikeUtf8Bom)
+        }
+        catch {
+            Write-NtlikeLog -Message ('Fichier de résultat non écrit : {0}' -f $_.Exception.Message) -Level Warning
+        }
+    }
+
+    Write-NtlikeLog -Message ('===== NTLike {0} : fin (code {1}) =====' -f $script:NtlikeScriptName, $code)
+    Suspend-NtlikeTranscript
+    return $code
+}
