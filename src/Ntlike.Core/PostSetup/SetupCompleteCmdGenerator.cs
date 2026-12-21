@@ -81,8 +81,16 @@ internal static class SetupCompleteCmdGenerator
 
             var replacement = c switch
             {
-                'œ' or 'Œ' => "oe",
-                'æ' or 'Æ' => "ae",
+                'œ' => "oe",
+                'Œ' => "OE",
+                'æ' => "ae",
+                'Æ' => "AE",
+                'ø' => "o",
+                'Ø' => "O",
+                'đ' => "d",
+                'Đ' => "D",
+                'ł' => "l",
+                'Ł' => "L",
                 'ß' => "ss",
                 '…' => "...",
                 '«' or '»' or '“' or '”' => "'",
