@@ -233,7 +233,9 @@ function Invoke-NtlikeStep {
         Exécute une étape dans son propre try/catch, la journalise et applique ContinueOnError.
     .DESCRIPTION
         Le code est fourni par -ScriptBlock, -ScriptText (compilé à l'exécution : une erreur de syntaxe
-        n'échoue que cette étape) ou -ScriptFile (fichier .ps1 exécuté dans la session courante).
+        n'échoue que cette étape) ou -ScriptFile (fichier .ps1 lu puis compilé de la même façon : exécuté
+        avec « & fichier.ps1 », il aurait sa propre portée de script et les variables $script: de cette
+        bibliothèque, comme la demande de redémarrage, y seraient perdues).
         Après l'échec d'une étape bloquante (-ContinueOnError $false), les étapes suivantes sont ignorées,
         sauf celles marquées -Always (nettoyage, redémarrage). -Sensitive suspend la transcription, ne
         journalise ni la sortie ni le message d'erreur, et masque les arguments des processus lancés.
@@ -283,38 +285,33 @@ function Invoke-NtlikeStep {
     }
 
     try {
+        $block = $ScriptBlock
         if ($ScriptFile) {
             if (-not (Test-Path -LiteralPath $ScriptFile -PathType Leaf)) {
                 throw ('Script introuvable : {0}' -f $ScriptFile)
             }
 
-            if ($Sensitive) {
-                $null = & $ScriptFile *>&1
+            $ScriptText = [System.IO.File]::ReadAllText($ScriptFile)
+            if (-not $ScriptText) { $ScriptText = ' ' }
+        }
+
+        if ($ScriptText) {
+            try {
+                $block = [scriptblock]::Create($ScriptText)
             }
-            else {
-                & $ScriptFile *>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ }
+            catch {
+                $reason = $_.Exception.Message
+                if ($_.Exception.InnerException) { $reason = $_.Exception.InnerException.Message }
+                throw ('Erreur de syntaxe dans l''extrait : {0}' -f $reason)
             }
         }
-        else {
-            $block = $ScriptBlock
-            if ($ScriptText) {
-                try {
-                    $block = [scriptblock]::Create($ScriptText)
-                }
-                catch {
-                    $reason = $_.Exception.Message
-                    if ($_.Exception.InnerException) { $reason = $_.Exception.InnerException.Message }
-                    throw ('Erreur de syntaxe dans l''extrait : {0}' -f $reason)
-                }
-            }
 
-            if ($null -eq $block) { throw 'Étape sans code.' }
-            if ($Sensitive) {
-                $null = & $block *>&1
-            }
-            else {
-                & $block *>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ }
-            }
+        if ($null -eq $block) { throw 'Étape sans code.' }
+        if ($Sensitive) {
+            $null = & $block *>&1
+        }
+        else {
+            & $block *>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ }
         }
 
         if ($step.Status -eq 'Pending') { $step.Status = 'Succeeded' }
