@@ -13,6 +13,8 @@ public sealed class NativeRegistryEditor : IRegistryEditor
 {
     public bool IsAvailable => OperatingSystem.IsWindows();
 
+    public bool KeyExists(string key) => throw new NotImplementedException();
+
     public uint? ReadDword(string key, string name) => throw new NotImplementedException();
 
     public string? ReadString(string key, string name) => throw new NotImplementedException();

@@ -60,7 +60,8 @@ public static class TestContexts
         ImageArchitecture architecture = ImageArchitecture.Amd64,
         int? build = 26200,
         ISecretResolver? secrets = null,
-        IToolLocator? tools = null)
+        IToolLocator? tools = null,
+        IPlanInputs? inputs = null)
     {
         request ??= IsoRequest(index);
         var context = new PlanContext(
@@ -68,7 +69,8 @@ public static class TestContexts
             request,
             new WorkspaceLayout(request.WorkspaceRoot),
             secrets ?? SecretResolver.Basic,
-            tools ?? DefaultToolLocator.Instance);
+            tools ?? DefaultToolLocator.Instance,
+            inputs);
 
         if (kind is { } k)
         {

@@ -48,6 +48,9 @@ public sealed class BuildRequest
     /// <summary>Chemin de l'ISO de sortie (prioritaire sur le preset).</summary>
     public string? IsoOutputPath { get; set; }
 
+    /// <summary>Dossier du fichier preset (jeton <c>{preset}</c> pour les chemins relatifs du preset) ; null = racine de l'espace de travail.</summary>
+    public string? PresetDirectory { get; set; }
+
     /// <summary>Date utilisée dans les noms générés ; null = maintenant (fixer pour des sorties reproductibles).</summary>
     public DateTimeOffset? Timestamp { get; set; }
 

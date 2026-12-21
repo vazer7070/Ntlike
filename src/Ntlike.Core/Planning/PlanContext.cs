@@ -119,8 +119,9 @@ public sealed class PlanContext
 {
     private int _sequence;
 
-    public PlanContext(Preset preset, BuildRequest request, WorkspaceLayout layout, ISecretResolver secrets, IToolLocator? tools = null)
+    public PlanContext(Preset preset, BuildRequest request, WorkspaceLayout layout, ISecretResolver secrets, IToolLocator? tools = null, IPlanInputs? inputs = null)
     {
+        Inputs = inputs ?? NoPlanInputs.Instance;
         Preset = preset ?? throw new ArgumentNullException(nameof(preset));
         Request = request ?? throw new ArgumentNullException(nameof(request));
         Layout = layout ?? throw new ArgumentNullException(nameof(layout));
@@ -155,6 +156,9 @@ public sealed class PlanContext
     public ISecretResolver Secrets { get; }
 
     public IToolLocator Tools { get; }
+
+    /// <summary>Lecture seule des fichiers d'entrée du preset (.reg, blob djoin, dossiers de pilotes…) ; voir <see cref="IPlanInputs"/>.</summary>
+    public IPlanInputs Inputs { get; }
 
     public SourceKind SourceKind { get; }
 
@@ -209,7 +213,10 @@ public sealed class PlanContext
         return WinPath.Combine([Layout.TempDirectory, scope, .. parts]);
     }
 
-    /// <summary>Remplace les jetons <c>{media}</c>, <c>{workspace}</c>, <c>{mount}</c>, <c>{temp}</c>, <c>{output}</c>.</summary>
+    /// <summary>
+    /// Remplace les jetons <c>{media}</c>, <c>{workspace}</c>, <c>{mount}</c>, <c>{temp}</c>, <c>{output}</c> et <c>{preset}</c>
+    /// (dossier du fichier preset, <see cref="BuildRequest.PresetDirectory"/>).
+    /// </summary>
     public string ExpandTokens(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -217,6 +224,14 @@ public sealed class PlanContext
             .Replace("{workspace}", Layout.Root, StringComparison.OrdinalIgnoreCase)
             .Replace("{temp}", Layout.TempDirectory, StringComparison.OrdinalIgnoreCase)
             .Replace("{output}", Layout.OutputDirectory, StringComparison.OrdinalIgnoreCase);
+        if (result.Contains("{preset}", StringComparison.OrdinalIgnoreCase))
+        {
+            var presetDirectory = string.IsNullOrWhiteSpace(Request.PresetDirectory)
+                ? Layout.Root
+                : WinPath.TrimTrailingSeparator(WinPath.Normalize(Request.PresetDirectory));
+            result = result.Replace("{preset}", presetDirectory, StringComparison.OrdinalIgnoreCase);
+        }
+
         if (result.Contains("{media}", StringComparison.OrdinalIgnoreCase))
         {
             result = result.Replace("{media}", MediaRoot ?? Layout.MediaDirectory, StringComparison.OrdinalIgnoreCase);

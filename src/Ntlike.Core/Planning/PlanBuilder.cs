@@ -26,10 +26,14 @@ namespace Ntlike.Core.Planning;
 public sealed class PlanBuilder
 {
     private readonly IToolLocator _tools;
+    private readonly IPlanInputs _inputs;
 
-    public PlanBuilder(IToolLocator? tools = null)
+    /// <param name="tools">Outils externes (ADK…).</param>
+    /// <param name="inputs">Lecture des fichiers d'entrée du preset ; null = aucune (traitements reportés à l'exécution).</param>
+    public PlanBuilder(IToolLocator? tools = null, IPlanInputs? inputs = null)
     {
         _tools = tools ?? DefaultToolLocator.Instance;
+        _inputs = inputs ?? NoPlanInputs.Instance;
     }
 
     public BuildPlan Build(Preset preset, BuildRequest request, ISecretResolver? secrets = null, PresetValidationContext? validationContext = null)
@@ -38,7 +42,7 @@ public sealed class PlanBuilder
         ArgumentNullException.ThrowIfNull(request);
 
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
-        var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools);
+        var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs);
         var plan = new BuildPlan
         {
             Title = $"NTLike — {preset.Name}",

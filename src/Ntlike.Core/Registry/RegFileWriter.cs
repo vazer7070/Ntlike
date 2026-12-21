@@ -8,6 +8,8 @@ namespace Ntlike.Core.Registry;
 /// Génère le contenu d'un fichier .reg (format « Windows Registry Editor Version 5.00 »), à écrire en
 /// <b>UTF-16 LE avec BOM</b> (<c>TextFileEncoding.Utf16LeBom</c>) puis à importer avec <c>reg import</c>.
 /// Les opérations consécutives sur une même clé partagent un en-tête ; l'ordre est conservé.
+/// Un .reg ne sait pas exprimer <see cref="RegistryOperation.OnlyIfKeyExists"/> : ces opérations sont écrites sans
+/// condition, l'appelant doit les traiter à part (ex. test <c>Test-Path</c> dans l'export PowerShell).
 /// </summary>
 public static class RegFileWriter
 {

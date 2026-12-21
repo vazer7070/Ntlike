@@ -56,7 +56,12 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 - `Target` : image en cours (`ImageTarget` : `Kind` Install/WinRE/BootWinPE/BootSetup/Kit, `ImageFile`, `Index`,
   `MountDirectory`, `Architecture`, `Build`, `ScopeId`, `AsTargetFlag`). `RequireTarget()` si l'étape en exige une.
 - `InImage(@"Windows\Panther")` : chemin dans l'image montée. `TempPath("x")` : dossier temporaire propre à la cible.
-- `ExpandTokens(value)` : `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}`.
+- `ExpandTokens(value)` : `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}`, `{preset}` (dossier du fichier preset,
+  `BuildRequest.PresetDirectory`).
+- `Inputs` (`IPlanInputs`) : lecture **seule** des fichiers d'entrée fournis par l'utilisateur (fichiers .reg, blob djoin,
+  unattend personnalisé, contenu des dossiers de pilotes et de mises à jour). C'est la seule façon pour un planner de lire le
+  disque. `Inputs.IsAvailable == false` (`NoPlanInputs`, valeur par défaut) : se rabattre sur un traitement à l'exécution ou
+  signaler un problème. Tests : `InMemoryPlanInputs`.
 - `Contributions` (par édition) : un module peut ajouter des **crochets de post-installation** (`SetupCompleteHooks`,
   script PowerShell exécuté par SetupComplete en tant que SYSTEM) et des commandes unattend (`WinPECommands`,
   `SpecializeCommands`, `FirstLogonCommands`) et des scripts par utilisateur (`UserFirstLogonHooks`, première
@@ -86,6 +91,8 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 - Hors ligne, `CurrentControlSet` n'existe pas : écrire `HKLM\NTLIKE_SYSTEM\{ControlSet}\…`
   (`OfflineHives.ControlSetToken`), résolu à l'exécution en `ControlSet00N` d'après `Select\Current`
   (`ControlSetResolver`). Ne jamais coder `ControlSet001` en dur.
+- `RegistryOperation.OnlyIfKeyExists` : n'écrit que si la clé existe (ex. service absent de l'édition). Respecté par
+  `IRegistryEditor` ; un .reg ne sait pas l'exprimer (l'export PowerShell le traite par `Test-Path`).
 - Écritures : `ApplyRegistryAction` (natif). `RegFileWriter.Write(operations)` produit un .reg (UTF‑16 LE BOM) pour
   l'export PowerShell, les fichiers de la charge utile et `reg import` lorsque c'est indispensable.
 - `HKCU\Software\Classes` n'est pas dans NTUSER.DAT (UsrClass.dat, créé à la première connexion) : passer par

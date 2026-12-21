@@ -11,6 +11,9 @@ public interface IRegistryEditor
     /// <summary>Vrai si l'éditeur peut être utilisé sur ce système.</summary>
     bool IsAvailable { get; }
 
+    /// <summary>Vrai si la clé existe.</summary>
+    bool KeyExists(string key);
+
     /// <summary>Lit une valeur DWORD ; null si la clé ou la valeur est absente.</summary>
     uint? ReadDword(string key, string name);
 
@@ -18,7 +21,8 @@ public interface IRegistryEditor
     string? ReadString(string key, string name);
 
     /// <summary>
-    /// Applique les opérations dans l'ordre (supprimer une clé ou une valeur absente n'est pas une erreur).
+    /// Applique les opérations dans l'ordre (supprimer une clé ou une valeur absente n'est pas une erreur ; une opération
+    /// <see cref="RegistryOperation.OnlyIfKeyExists"/> dont la clé est absente est ignorée).
     /// Retourne les avertissements (ex. vérification échouée) ; lève une exception en cas d'échec d'écriture.
     /// </summary>
     IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify);
@@ -60,6 +64,7 @@ public static class ControlSetResolver
                 Type = operation.Type,
                 Data = operation.Data,
                 Comment = operation.Comment,
+                OnlyIfKeyExists = operation.OnlyIfKeyExists,
             });
         }
 
@@ -99,6 +104,8 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
         return false;
     }
 
+    public bool KeyExists(string key) => _keys.ContainsKey(Normalize(key));
+
     public uint? ReadDword(string key, string name) =>
         TryGet(key, name, out var type, out var data) && type == RegistryValueType.DWord && data is not null
             ? ParseDword(data)
@@ -115,6 +122,11 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
             if (operation.Key.Contains(OfflineHives.ControlSetToken, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException($"Jeton {OfflineHives.ControlSetToken} non résolu : {operation.Key}");
+            }
+
+            if (operation.OnlyIfKeyExists && !KeyExists(operation.Key))
+            {
+                continue;
             }
 
             Applied.Add(operation);

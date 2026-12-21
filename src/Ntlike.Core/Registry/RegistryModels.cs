@@ -43,6 +43,12 @@ public sealed class RegistryOperation
 
     public string? Comment { get; set; }
 
+    /// <summary>
+    /// N'applique l'opération que si la clé existe déjà (ex. réglage d'un service absent de l'édition : ne pas créer de clé
+    /// orpheline). Un fichier .reg ne sait pas exprimer cette condition : l'export PowerShell la traite à part.
+    /// </summary>
+    public bool OnlyIfKeyExists { get; set; }
+
     public static RegistryOperation SetDword(string key, string name, uint value) =>
         new() { Kind = RegistryOperationKind.SetValue, Key = key, Name = name, Type = RegistryValueType.DWord, Data = value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
 
