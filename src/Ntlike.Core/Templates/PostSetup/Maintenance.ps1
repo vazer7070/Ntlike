@@ -1,0 +1,257 @@
+﻿# =============================================================================
+# Bibliothèque NTLike de post-installation : report, nettoyage et redémarrage (Windows PowerShell 5.1).
+#
+# Report : les logiciels qui dépendent du réseau (winget, Chocolatey, téléchargements) et la suppression
+# des fichiers de réponses peuvent être confiés à la tâche planifiée SYSTEM \NTLike\PostSetupDeferred
+# (Deferred.ps1 : au démarrage, à l'ouverture de session et toutes les heures, au plus
+# $script:NtlikeDeferredMaxAttempts tentatives). L'état est conservé dans $NtlikeRoot\State\Deferred.json
+# (dossier réservé aux administrateurs) ; la liste des logiciels vient du script généré, pas de ce fichier.
+# =============================================================================
+
+$script:NtlikeDeferredTaskName = 'PostSetupDeferred'
+$script:NtlikeDeferredTaskPath = '\NTLike\'
+$script:NtlikeDeferredTaskRegistered = $false
+$script:NtlikeDeferredLastAttempt = $false
+
+function Get-NtlikeStatePath {
+    return (Join-Path $NtlikeRoot 'State\Deferred.json')
+}
+
+function Get-NtlikeDeferredState {
+    $state = @{ Attempts = 0; Cleanup = 'None'; Items = @() }
+    $path = Get-NtlikeStatePath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $state }
+    try {
+        $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
+        $state.Attempts = [int]$json.Attempts
+        if ($json.Cleanup) { $state.Cleanup = [string]$json.Cleanup }
+        $items = @()
+        foreach ($entry in @($json.Items)) {
+            if ($null -eq $entry) { continue }
+            $items += @{ Key = [string]$entry.Key; Status = [string]$entry.Status; Reason = [string]$entry.Reason }
+        }
+
+        $state.Items = $items
+    }
+    catch {
+        Write-NtlikeLog -Message ('État de report illisible ({0}) : il est réinitialisé.' -f $_.Exception.Message) -Level Warning
+    }
+
+    return $state
+}
+
+function Save-NtlikeDeferredState {
+    param([Parameter(Mandatory = $true)][hashtable]$State)
+
+    $path = Get-NtlikeStatePath
+    $directory = Split-Path -Parent $path
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $directory -Force
+    }
+
+    $document = [ordered]@{
+        Attempts = $State.Attempts
+        Cleanup = $State.Cleanup
+        Items = @($State.Items | ForEach-Object { [ordered]@{ Key = $_.Key; Status = $_.Status; Reason = $_.Reason } })
+    }
+    [System.IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $document -Depth 4), $script:NtlikeUtf8Bom)
+}
+
+function Get-NtlikeSystemAccountName {
+    # Nom localisé du compte SYSTEM (ex. « AUTORITE NT\Système »), à partir de son SID.
+    try {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+        return $sid.Translate([System.Security.Principal.NTAccount]).Value
+    }
+    catch {
+        return 'SYSTEM'
+    }
+}
+
+function Register-NtlikeDeferredTask {
+    if ($script:NtlikeDeferredTaskRegistered) { return }
+    $scriptPath = Join-Path $NtlikeRoot 'Scripts\Deferred.ps1'
+    if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+        throw ('Report impossible : {0} est absent.' -f $scriptPath)
+    }
+
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $scriptPath
+    $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+    $atStartup = New-ScheduledTaskTrigger -AtStartup
+    $atStartup.Delay = 'PT2M'
+    $atLogOn = New-ScheduledTaskTrigger -AtLogOn
+    $atLogOn.Delay = 'PT5M'
+    $hourly = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(30)) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3)
+    $principal = New-ScheduledTaskPrincipal -UserId (Get-NtlikeSystemAccountName) -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+    $null = Register-ScheduledTask -TaskName $script:NtlikeDeferredTaskName -TaskPath $script:NtlikeDeferredTaskPath -Action $action -Trigger @($atStartup, $atLogOn, $hourly) -Principal $principal -Settings $settings -Force
+    $script:NtlikeDeferredTaskRegistered = $true
+    Write-NtlikeLog -Message ('Tâche planifiée {0}{1} enregistrée (SYSTEM).' -f $script:NtlikeDeferredTaskPath, $script:NtlikeDeferredTaskName)
+}
+
+function Unregister-NtlikeDeferredTask {
+    try {
+        Unregister-ScheduledTask -TaskName $script:NtlikeDeferredTaskName -TaskPath $script:NtlikeDeferredTaskPath -Confirm:$false -ErrorAction Stop
+        Write-NtlikeLog -Message ('Tâche planifiée {0}{1} supprimée.' -f $script:NtlikeDeferredTaskPath, $script:NtlikeDeferredTaskName)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Suppression de la tâche planifiée impossible : {0}' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Add-NtlikeDeferredItem {
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [string]$Reason
+    )
+
+    Register-NtlikeDeferredTask
+    $state = Get-NtlikeDeferredState
+    $existing = @($state.Items | Where-Object { $_.Key -eq $Key })
+    if ($existing.Count -gt 0) {
+        $existing[0].Status = 'Pending'
+        $existing[0].Reason = $Reason
+    }
+    else {
+        $state.Items = @($state.Items) + @(@{ Key = $Key; Status = 'Pending'; Reason = $Reason })
+    }
+
+    Save-NtlikeDeferredState -State $state
+}
+
+function Get-NtlikePendingDeferredKeys {
+    $state = Get-NtlikeDeferredState
+    return @($state.Items | Where-Object { $_.Status -eq 'Pending' } | ForEach-Object { $_.Key })
+}
+
+function Get-NtlikeAnswerFiles {
+    # Copies connues du fichier de réponses (dont celle désignée par HKLM\SYSTEM\Setup!UnattendFile).
+    $files = New-Object System.Collections.Generic.List[string]
+    $files.Add((Join-Path $env:SystemRoot 'Panther\unattend.xml'))
+    $files.Add((Join-Path $env:SystemRoot 'Panther\unattend-original.xml'))
+    $files.Add((Join-Path $env:SystemRoot 'Panther\Unattend\unattend.xml'))
+    $files.Add((Join-Path $env:SystemRoot 'Panther\Unattend\autounattend.xml'))
+    $files.Add((Join-Path $env:SystemRoot 'System32\Sysprep\unattend.xml'))
+    $files.Add((Join-Path $env:SystemDrive 'unattend.xml'))
+    $files.Add((Join-Path $env:SystemDrive 'autounattend.xml'))
+    try {
+        $pointer = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup' -Name 'UnattendFile' -ErrorAction Stop).UnattendFile
+        if ($pointer) {
+            $expanded = [Environment]::ExpandEnvironmentVariables([string]$pointer)
+            if (([System.IO.Path]::GetExtension($expanded) -eq '.xml') -and (-not $files.Contains($expanded))) { $files.Add($expanded) }
+        }
+    }
+    catch { }
+
+    return $files.ToArray()
+}
+
+function Test-NtlikeUserProfileExists {
+    # Vrai si un utilisateur réel a déjà ouvert une session (profil non spécial, hors comptes temporaires de l'OOBE).
+    try {
+        $profiles = @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop | Where-Object {
+                (-not $_.Special) -and ($_.SID -like 'S-1-5-21-*') -and ($_.LocalPath -notlike '*\defaultuser*')
+            })
+        return ($profiles.Count -gt 0)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Test-NtlikeFirstLogonPending {
+    # Vrai si la première ouverture de session n'a pas encore eu lieu alors qu'elle doit encore lire le fichier de
+    # réponses (FirstLogonCommands) ou exécuter FirstLogon.ps1 : supprimer les copies maintenant serait prématuré.
+    if ($script:NtlikeUsesFirstLogon) {
+        $marker = Join-Path $env:ProgramData 'NTLike\State\FirstLogon.done'
+        if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { return $true }
+    }
+
+    $hasCommands = $false
+    foreach ($file in (Get-NtlikeAnswerFiles)) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        try {
+            $text = [System.IO.File]::ReadAllText($file)
+            if ($text -match '<(FirstLogonCommands|LogonCommands)\b') { $hasCommands = $true }
+        }
+        catch { }
+    }
+
+    if (-not $hasCommands) { return $false }
+    return (-not (Test-NtlikeUserProfileExists))
+}
+
+function Remove-NtlikeAnswerFiles {
+    <#
+    .SYNOPSIS
+        Supprime les copies du fichier de réponses (secrets) ; reportée tant que la première ouverture de session en
+        dépend encore, sauf -Force.
+    #>
+    param([switch]$Force)
+
+    if ((-not $Force) -and (Test-NtlikeFirstLogonPending)) {
+        if ($script:NtlikeContext -eq 'System') {
+            Register-NtlikeDeferredTask
+            $state = Get-NtlikeDeferredState
+            $state.Cleanup = 'Pending'
+            Save-NtlikeDeferredState -State $state
+        }
+
+        Set-NtlikeStepStatus -Status 'Deferred' -Message 'première ouverture de session en attente'
+        Write-NtlikeLog -Message 'Suppression des fichiers de réponses reportée après la première ouverture de session.' -Level Warning
+        return $false
+    }
+
+    foreach ($file in (Get-NtlikeAnswerFiles)) {
+        if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-NtlikePath -Path $file }
+    }
+
+    return $true
+}
+
+function Remove-NtlikeSoftwarePayload {
+    # Supprime les dossiers Software\<clé> (sauf ceux encore reportés), puis Software s'il est vide.
+    param([string[]]$Keys)
+
+    $pending = @(Get-NtlikePendingDeferredKeys)
+    foreach ($key in @($Keys)) {
+        if (-not $key) { continue }
+        if ($pending -contains $key) {
+            Write-NtlikeLog -Message ('Conservé (reporté) : Software\{0}' -f $key)
+            continue
+        }
+
+        Remove-NtlikePath -Path (Join-Path $NtlikeRoot ('Software\' + $key))
+    }
+
+    Remove-NtlikeEmptyDirectory -Path (Join-Path $NtlikeRoot 'Software')
+}
+
+function Remove-NtlikePayloadFiles {
+    # Supprime des fichiers ou dossiers de la charge utile (chemins relatifs à $NtlikeRoot).
+    param([string[]]$Paths)
+
+    foreach ($relative in @($Paths)) {
+        if ($relative) { Remove-NtlikePath -Path (Join-Path $NtlikeRoot $relative) }
+    }
+
+    Remove-NtlikeEmptyDirectory -Path (Join-Path $NtlikeRoot 'Scripts\Custom')
+}
+
+function Invoke-NtlikeRestart {
+    # Redémarrage différé de 30 s (SetupComplete se termine avant) si demandé ; jamais hors du contexte SYSTEM.
+    if (-not ($script:NtlikeRebootWhenDone -or $script:NtlikeRebootRequested)) {
+        Write-NtlikeLog -Message 'Aucun redémarrage demandé.'
+        return
+    }
+
+    if ($script:NtlikeContext -ne 'System') {
+        Write-NtlikeLog -Message 'Un redémarrage est nécessaire ; il n''est pas lancé automatiquement dans ce contexte.' -Level Warning
+        return
+    }
+
+    $shutdown = Join-Path $env:SystemRoot 'System32\shutdown.exe'
+    $null = Invoke-NtlikeProcess -FilePath $shutdown -ArgumentList '/r /t 30 /c "NTLike: redemarrage apres la post-installation"' -SuccessExitCodes @(0, 1190) -RetryExitCodes @() -TimeoutMinutes 5
+    Write-NtlikeLog -Message 'Redémarrage programmé dans 30 secondes.'
+}

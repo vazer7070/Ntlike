@@ -1,0 +1,164 @@
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.Core.PostSetup;
+
+/// <summary>Logiciel retenu (activé et valide), dans l'ordre d'exécution.</summary>
+internal sealed class PlannedSoftware
+{
+    public required SoftwareItem Item { get; init; }
+
+    /// <summary>Position dans <see cref="PostSetupOptions.Software"/>.</summary>
+    public required int Index { get; init; }
+
+    /// <summary>Clé stable <c>NN-nom</c> (dossier <c>Software\NN-nom</c>).</summary>
+    public required string Key { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    public required IReadOnlyList<int> SuccessExitCodes { get; init; }
+
+    /// <summary>Source locale développée (fichier), copiée dans l'image ; null pour une URL ou un paquet.</summary>
+    public string? LocalSource { get; init; }
+
+    /// <summary>Copie du dossier entier de <see cref="LocalSource"/>.</summary>
+    public bool CopyFolder { get; init; }
+
+    /// <summary>URL https téléchargée sur le poste.</summary>
+    public string? Url { get; init; }
+
+    /// <summary>URL affichable dans les journaux (sans requête ni fragment).</summary>
+    public string? DisplayUrl { get; init; }
+
+    /// <summary>Nom du fichier dans <see cref="Folder"/> (copié ou téléchargé) ; null pour un paquet ou une commande.</summary>
+    public string? FileName { get; init; }
+
+    public string? Sha256 { get; init; }
+
+    public string Folder => PayloadConventions.SoftwareFolder + @"\" + Key;
+
+    public PostSetupPhase Phase => Item.Phase;
+
+    public bool NeedsNetwork => Item.Kind is SoftwareKind.Winget or SoftwareKind.Chocolatey || Url is not null;
+
+    /// <summary>Peut être confié à la tâche planifiée de report (phase SetupComplete, dépendant du réseau).</summary>
+    public bool Deferrable => Phase == PostSetupPhase.SetupComplete && NeedsNetwork;
+}
+
+/// <summary>Script personnalisé retenu.</summary>
+internal sealed class PlannedScript
+{
+    public required ScriptItem Item { get; init; }
+
+    public required int Index { get; init; }
+
+    public required string Key { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    /// <summary>Chemin relatif à la racine de la charge utile (<c>Scripts\Custom\NN-nom.ps1</c>).</summary>
+    public required string RelativePath { get; init; }
+
+    /// <summary>Contenu à écrire (script en ligne), fins de ligne normalisées ; null si copié depuis <see cref="LocalSource"/>.</summary>
+    public string? Content { get; init; }
+
+    public TextFileEncoding Encoding { get; init; } = TextFileEncoding.Utf8Bom;
+
+    /// <summary>Fichier source développé (copié dans l'image).</summary>
+    public string? LocalSource { get; init; }
+
+    public PostSetupPhase Phase => Item.Phase;
+
+    public bool Sensitive => Item.ContainsSecret;
+
+    /// <summary>Supprimé juste après son exécution (secret, hors phase de chaque utilisateur).</summary>
+    public bool RemoveAfterRun => Item.ContainsSecret && Item.Phase != PostSetupPhase.EveryUserFirstLogon;
+}
+
+/// <summary>Extrait contribué retenu.</summary>
+internal sealed class PlannedHook
+{
+    public required PostSetupHook Hook { get; init; }
+
+    public required string Key { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    /// <summary>Code PowerShell, fins de ligne CRLF.</summary>
+    public required string Code { get; init; }
+
+    /// <summary>Fichier séparé (extrait sensible), relatif à la racine de la charge utile ; null = code incorporé.</summary>
+    public string? RelativeFile { get; init; }
+
+    public bool Sensitive => Hook.ContainsSecret;
+}
+
+/// <summary>Mécanisme de lancement de FirstLogon.ps1.</summary>
+[Flags]
+internal enum FirstLogonCarrier
+{
+    None = 0,
+
+    /// <summary>Commande FirstLogonCommands contribuée au fichier de réponses (module Unattend).</summary>
+    AnswerFile = 1,
+
+    /// <summary>Valeur RunOnce de la machine dans la ruche SOFTWARE hors ligne.</summary>
+    RunOnce = 2,
+}
+
+/// <summary>Résultat de l'analyse du preset et des contributions pour l'édition courante.</summary>
+internal sealed class PostSetupModel
+{
+    public required string PresetName { get; init; }
+
+    public required DateTimeOffset Timestamp { get; init; }
+
+    /// <summary>Dossier des journaux sur le poste, forme <c>.cmd</c> (<c>%SystemRoot%\Logs\NTLike</c>).</summary>
+    public required string LogDirectory { get; init; }
+
+    public List<PlannedSoftware> Software { get; } = new();
+
+    public List<PlannedScript> Scripts { get; } = new();
+
+    public List<PlannedHook> SystemHooks { get; } = new();
+
+    public List<PlannedHook> UserHooks { get; } = new();
+
+    public bool WaitForNetwork { get; init; }
+
+    public int NetworkTimeoutSeconds { get; init; }
+
+    public bool CleanupAnswerFiles { get; init; }
+
+    public bool DeletePayload { get; init; }
+
+    public bool RebootWhenDone { get; init; }
+
+    public bool WingetUseClientModule { get; init; }
+
+    public string ChocolateyBootstrapUrl { get; init; } = string.Empty;
+
+    public FirstLogonCarrier FirstLogonCarrier { get; set; }
+
+    /// <summary>Le preset contient au moins un élément activé (même invalide) : les problèmes sont pertinents.</summary>
+    public bool HasCandidates { get; init; }
+
+    public string BuildStamp => Timestamp.ToUniversalTime().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+
+    public IEnumerable<PlannedSoftware> SoftwareFor(PostSetupPhase phase) => Software.Where(s => s.Phase == phase);
+
+    public IEnumerable<PlannedScript> ScriptsFor(PostSetupPhase phase) => Scripts.Where(s => s.Phase == phase);
+
+    public bool HasPhase(PostSetupPhase phase) => SoftwareFor(phase).Any() || ScriptsFor(phase).Any();
+
+    public bool NeedsFirstLogon => HasPhase(PostSetupPhase.FirstLogon);
+
+    public bool NeedsUserFirstLogon => HasPhase(PostSetupPhase.EveryUserFirstLogon) || UserHooks.Count > 0;
+
+    public bool NeedsPostSetup =>
+        HasPhase(PostSetupPhase.SetupComplete) || SystemHooks.Count > 0 || RebootWhenDone || CleanupAnswerFiles;
+
+    public bool NeedsDeferred => NeedsPostSetup && (CleanupAnswerFiles || Software.Any(s => s.Deferrable));
+
+    public bool HasWork => NeedsPostSetup || NeedsFirstLogon || NeedsUserFirstLogon;
+}
