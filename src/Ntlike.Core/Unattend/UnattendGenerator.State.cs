@@ -411,6 +411,16 @@ public sealed partial class UnattendGenerator
 
         private (string Key, string Value)? ResolveEdition()
         {
+            if (Request.UseResolvedEdition)
+            {
+                if (Request.InstallImageIndex is >= 1)
+                {
+                    return ("/IMAGE/INDEX", Request.InstallImageIndex.Value.ToString(CultureInfo.InvariantCulture));
+                }
+
+                return string.IsNullOrWhiteSpace(Request.InstallImageName) ? null : ("/IMAGE/NAME", Request.InstallImageName.Trim());
+            }
+
             if (Options.EditionIndex is not null && !string.IsNullOrWhiteSpace(Options.EditionName))
             {
                 Issues.Warn(

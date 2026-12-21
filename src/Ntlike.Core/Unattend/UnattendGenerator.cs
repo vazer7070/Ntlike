@@ -95,6 +95,13 @@ public sealed class UnattendRequest
     /// (<c>/IMAGE/NAME</c>), prioritaire sur <c>Options.EditionName</c> (nom après renommage).
     /// </summary>
     public string? InstallImageName { get; init; }
+
+    /// <summary>
+    /// Scénario <see cref="UnattendScenario.MediaInstall"/> : la sélection de l'édition a déjà été résolue (par
+    /// <see cref="UnattendPlanner"/>) ; seuls <see cref="InstallImageIndex"/> et <see cref="InstallImageName"/> sont utilisés
+    /// (aucune sélection s'ils sont absents) et <c>Options.EditionIndex</c> / <c>Options.EditionName</c> sont ignorés.
+    /// </summary>
+    public bool UseResolvedEdition { get; init; }
 }
 
 /// <summary>
