@@ -5,6 +5,7 @@ $source = {{Source}}
 $imageRoot = {{ImageRoot}}
 $criticalDirectories = {{CriticalDirectories}}
 $criticalFiles = {{CriticalFiles}}
+$managedLocations = {{ManagedLocations}}
 
 if (-not (Test-Path -LiteralPath $source -PathType Container)) {
     throw ('Dossier $OEM$ introuvable : {0}' -f $source)
@@ -44,6 +45,12 @@ foreach ($item in @(Get-ChildItem -LiteralPath $oemRoot -Force)) {
         foreach ($critical in $criticalFiles) {
             if ($relative -ieq $critical) {
                 throw ('Copie refusée vers un fichier critique de l''image : {0}' -f $relative)
+            }
+        }
+
+        foreach ($managed in $managedLocations) {
+            if ($relative -ieq $managed -or $relative.StartsWith($managed + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                Write-Warning ('Emplacement produit par NTLike (post-installation ou fichier de réponses), susceptible d''être remplacé : {0}' -f $relative)
             }
         }
 

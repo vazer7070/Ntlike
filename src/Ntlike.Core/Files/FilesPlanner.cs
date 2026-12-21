@@ -225,9 +225,8 @@ public static class FilesPlanner
                 continue;
             }
 
-            var critical = group
-                .Select(r => WinPath.Combine(prefix, r[(group.Key.Length + 1)..]))
-                .FirstOrDefault(ImageDestinations.IsCritical);
+            var mapped = group.Select(r => WinPath.Combine(prefix, r[(group.Key.Length + 1)..])).ToList();
+            var critical = mapped.FirstOrDefault(ImageDestinations.IsCritical);
             if (critical is not null)
             {
                 context.AddOnce(
@@ -236,6 +235,15 @@ public static class FilesPlanner
                     $"Le dossier {OemFolderName}\\{group.Key} copierait « {critical} », emplacement critique de l'image : dossier ignoré.",
                     path);
                 continue;
+            }
+
+            if (mapped.FirstOrDefault(ImageDestinations.IsManaged) is { } managed)
+            {
+                context.AddOnce(
+                    IssueSeverity.Warning,
+                    RegistryIssueCodes.FileDestinationManaged,
+                    $"Le dossier {OemFolderName}\\{group.Key} copie « {managed} » : cet emplacement est produit par NTLike (post-installation ou fichier de réponses) et peut être remplacé.",
+                    path);
             }
 
             var destination = prefix.Length == 0 ? target.MountDirectory : context.InImage(prefix);
@@ -405,6 +413,7 @@ public static class FilesPlanner
             ["{{ImageRoot}}"] = PowerShellSyntax.Quote(imageRoot),
             ["{{CriticalDirectories}}"] = PowerShellSyntax.StringArray(ImageDestinations.CriticalDirectories),
             ["{{CriticalFiles}}"] = PowerShellSyntax.StringArray(ImageDestinations.CriticalFiles),
+            ["{{ManagedLocations}}"] = PowerShellSyntax.StringArray(ImageDestinations.ManagedLocations),
         };
         var script = PowerShellSyntax.Normalize(EmbeddedTemplates.ReadText(MergeOemFolderTemplate));
         foreach (var (placeholder, value) in values)
@@ -437,10 +446,14 @@ public static class FilesPlanner
         return true;
     }
 
-    /// <summary>Vérifie la destination de chaque fichier d'un dossier source (erreur au premier emplacement critique).</summary>
+    /// <summary>
+    /// Vérifie la destination de chaque fichier d'un dossier source : erreur au premier emplacement critique, avertissement
+    /// pour un emplacement produit par NTLike (si la destination elle-même ne l'est pas déjà).
+    /// </summary>
     private static bool CheckDirectoryContent(PlanContext context, string source, string destination, string path)
     {
         var prefix = WinPath.TrimTrailingSeparator(source) + WinPath.Separator;
+        string? managed = null;
         foreach (var file in context.Inputs.EnumerateFiles(source, "*", recurse: true))
         {
             if (!file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -454,6 +467,16 @@ public static class FilesPlanner
                 context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationCritical, $"Copie du dossier {source} refusée : elle remplacerait « {mapped} », emplacement critique de l'image.", path);
                 return false;
             }
+
+            if (managed is null && ImageDestinations.IsManaged(mapped))
+            {
+                managed = mapped;
+            }
+        }
+
+        if (managed is not null && !ImageDestinations.IsManaged(destination))
+        {
+            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.FileDestinationManaged, $"Copie du dossier {source} vers « {managed} » : cet emplacement est produit par NTLike (post-installation ou fichier de réponses) et peut être remplacé.", path);
         }
 
         return true;

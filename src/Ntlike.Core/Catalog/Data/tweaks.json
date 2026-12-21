@@ -1526,6 +1526,21 @@
       "notes": "Réf. R68."
     },
     {
+      "id": "system.allow-upgrade-unsupported-hardware",
+      "name": "Autoriser les mises à niveau sur matériel non pris en charge",
+      "description": "Permet une mise à niveau sur place ultérieure (setup.exe lancé depuis le système installé) malgré un TPM ou un processeur ne remplissant pas les exigences de Windows 11.",
+      "category": "Système",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\Setup\\MoSetup",
+          "name": "AllowUpgradesWithUnsupportedTPMOrCPU",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R103 (partie mises à niveau). Lu uniquement lors d'une mise à niveau sur place, dans le registre du système mis à niveau ; configuration non prise en charge par Microsoft. Pour l'installation depuis le support, utiliser bootImage.bypassHardwareRequirements (LabConfig dans boot.wim)."
+    },
+    {
       "id": "update.exclude-drivers",
       "name": "Exclure les pilotes de Windows Update",
       "description": "Windows Update ne propose plus de pilotes avec les mises à jour qualité.",

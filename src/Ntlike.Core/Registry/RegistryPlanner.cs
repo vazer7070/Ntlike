@@ -38,9 +38,6 @@ public static class RegistryPlanner
     /// <summary>Clé lue par le programme d'installation de Windows 11 pour ignorer les vérifications matérielles.</summary>
     public const string LabConfigKey = @"HKLM\SYSTEM\Setup\LabConfig";
 
-    /// <summary>Clé lue lors d'une mise à niveau (<c>AllowUpgradesWithUnsupportedTPMOrCPU</c>).</summary>
-    public const string MoSetupKey = @"HKLM\SYSTEM\Setup\MoSetup";
-
     /// <summary>Clé « en ligne » des paquets CBS.</summary>
     public const string CbsPackagesKey = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
 
@@ -54,6 +51,8 @@ public static class RegistryPlanner
     public const int TweakHookBaseOrder = 100;
 
     private const string PackagesKeyPlaceholder = "{{PackagesKey}}";
+
+    private const string HardwareBypassPath = "bootImage.bypassHardwareRequirements";
 
     /// <summary>
     /// Avant la suppression des composants, si <c>Components.UnhidePackages</c> : charge la ruche SOFTWARE de l'image et
@@ -113,6 +112,7 @@ public static class RegistryPlanner
             return [];
         }
 
+        WarnIfHardwareBypassSkipped(context);
         var batch = new OperationBatch(context);
         var sources = new List<string>();
         if (AddTweaks(context, target, tweaks, batch))
@@ -175,9 +175,14 @@ public static class RegistryPlanner
     }
 
     /// <summary>
-    /// Registre de boot.wim : si <c>BootImage.BypassHardwareRequirements</c>, valeurs LabConfig (et MoSetup) dans la ruche
-    /// SYSTEM de l'index 2 (programme d'installation), chargée sous <c>HKLM\NTLIKE_PE_SYSTEM</c>.
+    /// Registre de boot.wim : si <c>BootImage.BypassHardwareRequirements</c>, valeurs LabConfig dans la ruche SYSTEM de
+    /// l'index 2 (programme d'installation), chargée sous <c>HKLM\NTLIKE_PE_SYSTEM</c>.
     /// </summary>
+    /// <remarks>
+    /// <c>MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU</c> n'est pas écrit ici : cette valeur n'est lue que lors d'une mise
+    /// à niveau sur place, dans le registre du système mis à niveau (jamais dans boot.wim) ; elle fait l'objet du réglage
+    /// <c>system.allow-upgrade-unsupported-hardware</c> pour l'image installée.
+    /// </remarks>
     public static IEnumerable<PlanStep> ApplyBootImageRegistry(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -188,18 +193,9 @@ public static class RegistryPlanner
             return [];
         }
 
-        const string path = "bootImage.bypassHardwareRequirements";
         if (target.Kind == ImageTargetKind.BootWinPE)
         {
-            if (!options.ProcessSetup)
-            {
-                context.AddOnce(
-                    IssueSeverity.Warning,
-                    RegistryIssueCodes.HardwareBypassNotApplied,
-                    "Le contournement des vérifications matérielles s'écrit dans l'index 2 de boot.wim (programme d'installation), qui n'est pas traité (bootImage.processSetup = false) : il ne sera pas appliqué.",
-                    path);
-            }
-
+            WarnIfHardwareBypassSkipped(context);
             return [];
         }
 
@@ -213,7 +209,7 @@ public static class RegistryPlanner
             IssueSeverity.Warning,
             RegistryIssueCodes.HardwareBypass,
             "Contournement des vérifications matérielles de Windows 11 (TPM, démarrage sécurisé, mémoire, stockage, processeur) écrit dans boot.wim #2 : configuration non prise en charge par Microsoft. Depuis la 24H2, un processeur sans POPCNT ni SSE4.2 ne peut toujours pas exécuter Windows 11.",
-            path);
+            HardwareBypassPath);
 
         return
         [
@@ -227,7 +223,7 @@ public static class RegistryPlanner
                 [
                     new ApplyRegistryAction(translation.OfflineOperations)
                     {
-                        Description = "Écrire LabConfig et MoSetup dans la ruche SYSTEM de boot.wim",
+                        Description = "Écrire LabConfig dans la ruche SYSTEM de boot.wim",
                     },
                 ],
                 BootImageHiveScope),
@@ -301,8 +297,8 @@ public static class RegistryPlanner
     }
 
     /// <summary>
-    /// Opérations « en ligne » du contournement des vérifications matérielles : <c>LabConfig</c> (TPM, démarrage sécurisé,
-    /// mémoire, stockage, processeur) et <c>MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU</c> (mises à niveau).
+    /// Opérations « en ligne » du contournement des vérifications matérielles du programme d'installation : valeurs DWORD
+    /// <c>LabConfig</c> à 1 (TPM, démarrage sécurisé, mémoire, stockage, processeur).
     /// </summary>
     public static IReadOnlyList<RegistryOperation> BuildHardwareBypassOperations()
     {
@@ -314,7 +310,6 @@ public static class RegistryPlanner
             Dword(LabConfigKey, "BypassRAMCheck", labConfig),
             Dword(LabConfigKey, "BypassStorageCheck", labConfig),
             Dword(LabConfigKey, "BypassCPUCheck", labConfig),
-            Dword(MoSetupKey, "AllowUpgradesWithUnsupportedTPMOrCPU", "Mise à niveau sur matériel non pris en charge (MoSetup)"),
         ];
 
         static RegistryOperation Dword(string key, string name, string comment) => new()
@@ -338,6 +333,32 @@ public static class RegistryPlanner
         }
 
         return template.Replace(PackagesKeyPlaceholder, PowerShellSyntax.Quote(packagesSubKey), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Avertit (une seule fois par plan) si le contournement des vérifications matérielles est demandé alors que l'index 2
+    /// de boot.wim ne sera pas traité : boot.wim désactivé, source sans support complet ou index 2 exclu.
+    /// </summary>
+    private static void WarnIfHardwareBypassSkipped(PlanContext context)
+    {
+        var options = context.Preset.BootImage;
+        if (options is null || !options.BypassHardwareRequirements)
+        {
+            return;
+        }
+
+        var reason = !options.Enabled ? "le traitement de boot.wim est désactivé (bootImage.enabled = false)"
+            : context.MediaRoot is null ? "la source n'est pas un support Windows complet (boot.wim indisponible)"
+            : !options.ProcessSetup ? "cet index (programme d'installation) n'est pas traité (bootImage.processSetup = false)"
+            : null;
+        if (reason is not null)
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                RegistryIssueCodes.HardwareBypassNotApplied,
+                $"Le contournement des vérifications matérielles s'écrit dans l'index 2 de boot.wim, mais {reason} : il ne sera pas appliqué.",
+                HardwareBypassPath);
+        }
     }
 
     /// <summary>
@@ -527,7 +548,7 @@ public static class RegistryPlanner
                 continue;
             }
 
-            var file = WinPath.Normalize(context.ExpandTokens(files[i].Trim()));
+            var file = Files.FilesPlanner.ResolveInputPath(context, files[i]);
             var name = WinPath.GetFileName(file);
             if (!context.Inputs.IsAvailable)
             {
