@@ -1,0 +1,80 @@
+<UserControl x:Class="Ntlike.Gui.Views.Shared.ChecklistView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <!-- Liste à cocher filtrable (DataContext : ChecklistViewModel). Donner une hauteur bornée (ligne « * ») pour la virtualisation. -->
+  <UserControl.Resources>
+    <infra:BindingProxy x:Key="ChecklistProxy" Data="{Binding}" />
+  </UserControl.Resources>
+  <DockPanel>
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" VerticalAlignment="Center" Margin="0,0,6,0"
+                 Foreground="{StaticResource TextSecondaryBrush}" />
+      <TextBox Width="260" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}"
+               ToolTip="Rechercher par nom, identifiant, description ou catégorie (sans tenir compte des accents)" />
+      <ComboBox Width="220" Margin="8,0,0,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
+                Visibility="{Binding HasCategories, Converter={StaticResource BoolToVisibility}}" />
+      <CheckBox Content="Sélection uniquement" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding ShowCheckedOnly}" />
+      <CheckBox Content="Masquer les éléments indisponibles" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding HideUnavailable}" />
+      <Button Content="Effacer les filtres" Style="{StaticResource LinkButton}" Margin="12,0,0,0" VerticalAlignment="Center"
+              Command="{Binding ClearFiltersCommand}" />
+    </WrapPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Cocher les éléments affichés" Margin="0,0,8,0" Command="{Binding CheckVisibleCommand}" />
+        <Button Content="Décocher les éléments affichés" Command="{Binding UncheckVisibleCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+    </DockPanel>
+    <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single" IsReadOnly="True">
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow">
+          <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+              <Setter Property="Opacity" Value="0.55" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DataGrid.RowStyle>
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Width="36" CanUserResize="False">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <CheckBox HorizontalAlignment="Center" IsEnabled="{Binding IsAvailable}"
+                        IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="Nom" Width="2*" SortMemberPath="Name">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding StatusNote}" Style="{StaticResource CaptionText}" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding StatusNote, Converter={StaticResource NullToVisibility}}" />
+              </StackPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="Catégorie" Width="*" Binding="{Binding Category}" />
+        <DataGridTemplateColumn Header="Risque" Width="Auto" SortMemberPath="Risk">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Width="2*" Binding="{Binding Detail}"
+                            Header="{Binding Data.DetailHeader, Source={StaticResource ChecklistProxy}}"
+                            Visibility="{Binding Data.DetailHeader, Source={StaticResource ChecklistProxy}, Converter={StaticResource NullToVisibility}}">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource MonoText}">
+              <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

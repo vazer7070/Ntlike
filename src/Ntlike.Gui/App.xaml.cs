@@ -31,11 +31,12 @@ public partial class App : Application
         services.AddSingleton<IToolLocator, WindowsToolLocator>();
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
+        services.AddSingleton<IHostEnvironment>(_ => new HostEnvironment(Elevation.IsElevated));
         services.AddNtlikeApp();
         Services = services.BuildServiceProvider();
 
         var viewModel = Services.GetRequiredService<MainViewModel>();
-        var window = new MainWindow { DataContext = viewModel };
+        var window = new MainWindow(Services.GetRequiredService<AppLifetime>()) { DataContext = viewModel };
         MainWindow = window;
         window.Show();
         await viewModel.InitializeAsync();

@@ -1,0 +1,41 @@
+<UserControl x:Class="Ntlike.Gui.Views.Shared.StringListEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Éditeur de liste de chaînes (DataContext : StringListEditorViewModel). Entrée = ajouter ; plusieurs valeurs séparées par « ; » ou par ligne. -->
+  <StackPanel>
+    <TextBlock Text="{Binding Header}" Style="{StaticResource LabelText}" Margin="0,0,0,4"
+               Visibility="{Binding Header, Converter={StaticResource NullToVisibility}}" />
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddCommand}" />
+      <TextBox Text="{Binding NewItem, UpdateSourceTrigger=PropertyChanged}" ToolTip="Saisissez une valeur puis Entrée (plusieurs valeurs : séparez-les par « ; »)">
+        <TextBox.InputBindings>
+          <KeyBinding Key="Enter" Command="{Binding AddCommand}" />
+        </TextBox.InputBindings>
+      </TextBox>
+    </DockPanel>
+    <TextBlock Text="{Binding Hint}" Style="{StaticResource CaptionText}" Margin="0,4,0,0" TextWrapping="Wrap"
+               Visibility="{Binding Hint, Converter={StaticResource NullToVisibility}}" />
+    <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,4,0,0" TextWrapping="Wrap"
+               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+               Visibility="{Binding Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    <ItemsControl ItemsSource="{Binding Items}" Margin="0,8,0,0">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <DockPanel Margin="0,1">
+            <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" ToolTip="Retirer"
+                    Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}">
+              <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
+            </Button>
+            <TextBlock Text="{Binding}" Style="{StaticResource MonoText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding}" />
+          </DockPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button Content="Tout retirer" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,6,0,0"
+            Command="{Binding ClearCommand}"
+            Visibility="{Binding Count, Converter={StaticResource CountToVisibility}}" />
+  </StackPanel>
+</UserControl>
