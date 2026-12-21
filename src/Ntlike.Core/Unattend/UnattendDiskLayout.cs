@@ -30,14 +30,20 @@ internal static class UnattendDiskLayout
     /// <summary>Type GPT d'une partition d'outils Windows RE.</summary>
     public const string RecoveryGptTypeId = "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC";
 
+    /// <summary>Même type GPT en minuscules (forme renvoyée par <c>Get-Partition</c>).</summary>
+    public const string RecoveryGptTypeIdLower = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
+
     /// <summary>Type MBR d'une partition d'outils Windows RE.</summary>
     public const string RecoveryMbrTypeId = "0x27";
 
     /// <summary>Taille de la partition MSR (Mo).</summary>
     public const int MsrSizeMb = 16;
 
-    /// <summary>Disposition demandée, ou null (aucune, ou tailles invalides : signalé).</summary>
-    public static DiskLayoutSpec? Resolve(UnattendOptions options, IssueSink issues)
+    /// <summary>Première build du nouveau programme d'installation (Windows 11 24H2, Windows Server 2025).</summary>
+    public const int RecentSetupBuild = 26100;
+
+    /// <summary>Disposition demandée, ou null (aucune, ou tailles invalides : signalé). <paramref name="build"/> : build cible si connue.</summary>
+    public static DiskLayoutSpec? Resolve(UnattendOptions options, IssueSink issues, int? build)
     {
         if (options.DiskLayout == DiskLayoutKind.None)
         {
@@ -100,6 +106,15 @@ internal static class UnattendDiskLayout
                 UnattendIssueCodes.DiskNotWiped,
                 "Disposition de disque sans effacement (WillWipeDisk = false) : l'installation échoue si le disque contient déjà des partitions.",
                 "unattend.wipeDisk");
+        }
+
+        if (build >= RecentSetupBuild)
+        {
+            issues.Info(
+                UnattendIssueCodes.DiskConfigurationRecentSetup,
+                "Windows 11 24H2 et suivants (nouveau programme d'installation) : des échecs de DiskConfiguration/InstallTo sont signalés "
+                + "par la communauté pour des fichiers valides en 23H2 ; testez le fichier sur le matériel cible.",
+                "unattend.diskLayout");
         }
 
         issues.Info(

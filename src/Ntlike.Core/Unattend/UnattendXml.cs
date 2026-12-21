@@ -68,6 +68,33 @@ internal static class UnattendXml
         new XAttribute("versionScope", "nonSxS"));
 
     /// <summary>
+    /// Éléments vides conservés délibérément : <c>Key</c> (clé de produit vide qui évite la page de saisie, comme Rufus) et
+    /// <c>Value</c> (mot de passe vide en clair).
+    /// </summary>
+    private static readonly HashSet<string> KeptEmptyElements = new(StringComparer.Ordinal) { "Key", "Value" };
+
+    /// <summary>
+    /// Retire, sous <paramref name="root"/>, les éléments sans attribut, sans enfant et sans texte (hors <c>Key</c> et
+    /// <c>Value</c>), jusqu'à stabilité : un parent vidé par la suppression de ses enfants est retiré à son tour.
+    /// </summary>
+    public static void RemoveEmptyElements(XElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        while (true)
+        {
+            var empty = root.Descendants()
+                .Where(e => !e.HasAttributes && !e.HasElements && e.Value.Length == 0 && !KeptEmptyElements.Contains(e.Name.LocalName))
+                .ToList();
+            if (empty.Count == 0)
+            {
+                return;
+            }
+
+            empty.ForEach(e => e.Remove());
+        }
+    }
+
+    /// <summary>
     /// Nettoie les textes de l'arbre : retire les caractères interdits en XML 1.0 (caractères de contrôle, demi-paires de
     /// substitution) et remplace les sauts de ligne par des espaces (valeurs sur une ligne, fins de ligne CRLF garanties).
     /// Retourne vrai si un texte a été modifié.

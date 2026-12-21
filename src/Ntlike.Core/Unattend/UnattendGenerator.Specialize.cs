@@ -20,6 +20,18 @@ public sealed partial class UnattendGenerator
     internal const string DisableLuaCommand =
         "reg.exe add \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" /v EnableLUA /t REG_DWORD /d 0 /f";
 
+    /// <summary>
+    /// Script PowerShell qui pose les attributs GPT de la partition de récupération (0x8000000000000001 : requise par la
+    /// plateforme, sans lettre de lecteur), que <c>DiskConfiguration</c> ne sait pas exprimer ; diskpart lit ses commandes
+    /// sur l'entrée standard.
+    /// </summary>
+    internal const string RecoveryAttributesScript =
+        "Get-Partition | Where-Object { $_.GptType -eq '{" + UnattendDiskLayout.RecoveryGptTypeIdLower + "}' } | ForEach-Object { "
+        + "('select disk ' + $_.DiskNumber), ('select partition ' + $_.PartitionNumber), 'gpt attributes=0x8000000000000001' | diskpart.exe }";
+
+    /// <summary>Commande specialize qui exécute <see cref="RecoveryAttributesScript"/>.</summary>
+    internal const string RecoveryAttributesCommand = "powershell.exe -NoProfile -NonInteractive -Command \"" + RecoveryAttributesScript + "\"";
+
     private static void AddSpecialize(GenerationState s)
     {
         var options = s.Options;
@@ -80,8 +92,24 @@ public sealed partial class UnattendGenerator
             s.Issues.Warn(
                 UnattendIssueCodes.BypassNetwork,
                 "BypassNRO n'est pas documenté par Microsoft et son effet varie selon la build (peu fiable sur Windows 11 25H2) : "
+                + "un compte local défini dans le fichier de réponses (LocalAccounts) évite à lui seul l'exigence d'un compte Microsoft ; "
                 + "prévoyez une connexion réseau si l'OOBE l'exige malgré tout.",
                 "unattend.bypassNetworkRequirement");
+        }
+
+        if (scenario == UnattendScenario.MediaInstall
+            && s.DiskLayout?.Partitions.Any(p => p.TypeId == UnattendDiskLayout.RecoveryGptTypeId) == true)
+        {
+            generated.Add(new UnattendCommand
+            {
+                CommandLine = RecoveryAttributesCommand,
+                Description = "Attributs GPT de la partition de récupération",
+            });
+            s.Issues.Info(
+                UnattendIssueCodes.RecoveryAttributes,
+                "Les attributs GPT de la partition de récupération (0x8000000000000001) ne peuvent pas être définis par DiskConfiguration : "
+                + "une commande de la passe specialize les pose avec diskpart.",
+                "unattend.diskLayout");
         }
 
         if (options.DisableUac && scenario != UnattendScenario.MediaInstall)

@@ -46,6 +46,8 @@ internal static class UnattendIssueCodes
     public const string DiskIdNotStable = "NTL-UNATT-041";
     public const string PartitionSizeInvalid = "NTL-UNATT-042";
     public const string PartitionSizeSmall = "NTL-UNATT-043";
+    public const string RecoveryAttributes = "NTL-UNATT-044";
+    public const string DiskConfigurationRecentSetup = "NTL-UNATT-045";
 
     // ----- Langue, région, fuseau -----
     public const string LanguageInvalid = "NTL-UNATT-050";
@@ -80,6 +82,7 @@ internal static class UnattendIssueCodes
     public const string RemoteDesktopWithoutNla = "NTL-UNATT-085";
     public const string LocalAccountScreenShown = "NTL-UNATT-086";
     public const string InvalidCharacters = "NTL-UNATT-087";
+    public const string DeviceCleanupWithoutPersist = "NTL-UNATT-088";
 }
 
 /// <summary>Collecte des problèmes sans doublon (l'égalité des enregistrements <see cref="ValidationIssue"/> sert de clé).</summary>

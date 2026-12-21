@@ -22,7 +22,7 @@ public sealed partial class UnattendGenerator
         AddInternationalWinPE(s);
         AddDriverPaths(s);
 
-        s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues);
+        s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues, s.TargetBuild);
         var generated = new List<UnattendCommand>();
         if (options.BypassHardwareRequirements)
         {
@@ -85,7 +85,16 @@ public sealed partial class UnattendGenerator
             + "(déploiement « mains libres ») ; le réactiver expose le fichier et ses identifiants à tout client du réseau.",
             "deployment.wds.configureClientUnattend");
 
-        s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues);
+        s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues, s.TargetBuild);
+        if (s.DiskLayout?.Partitions.Any(p => p.TypeId == UnattendDiskLayout.RecoveryGptTypeId) == true)
+        {
+            s.Issues.Info(
+                UnattendIssueCodes.RecoveryAttributes,
+                "Les attributs GPT de la partition de récupération (0x8000000000000001) ne peuvent pas être définis par DiskConfiguration "
+                + "et le fichier du client WDS ne contient que la passe windowsPE : posez-les depuis le fichier de réponses de l'image.",
+                "unattend.diskLayout");
+        }
+
         var commands = UnattendCommandList.Merge(
             s.Issues,
             CommandListKind.WindowsPE,
@@ -99,8 +108,15 @@ public sealed partial class UnattendGenerator
         var username = wds.Username?.Trim();
         if (!string.IsNullOrEmpty(username))
         {
-            var password = wds.Password ?? string.Empty;
-            if (password.Length > 0)
+            var password = wds.Password;
+            if (string.IsNullOrEmpty(password))
+            {
+                s.Issues.Warn(
+                    UnattendIssueCodes.WdsCredentials,
+                    $"Compte WDS « {username} » sans mot de passe : le client WDS demandera les identifiants.",
+                    "deployment.wds.clientPassword");
+            }
+            else
             {
                 s.MarkSecret();
             }
@@ -112,7 +128,7 @@ public sealed partial class UnattendGenerator
                     "Credentials",
                     Text("Username", username),
                     string.IsNullOrWhiteSpace(wds.Domain) ? null : Text("Domain", wds.Domain.Trim()),
-                    Text("Password", password)));
+                    string.IsNullOrEmpty(password) ? null : Text("Password", password)));
             s.Issues.Warn(
                 UnattendIssueCodes.WdsCredentials,
                 "Les identifiants WDS sont écrits en clair dans le fichier de réponses du client (ils ne peuvent pas être masqués) : "
@@ -190,6 +206,14 @@ public sealed partial class UnattendGenerator
         if (options.DoNotCleanUpNonPresentDevices)
         {
             pnp.Add(Bool("DoNotCleanUpNonPresentDevices", true));
+            if (!options.PersistAllDeviceInstalls)
+            {
+                s.Issues.Warn(
+                    UnattendIssueCodes.DeviceCleanupWithoutPersist,
+                    "DoNotCleanUpNonPresentDevices sans PersistAllDeviceInstalls : ce réglage s'utilise avec PersistAllDeviceInstalls = true "
+                    + "(périphériques installés conservés lors de la généralisation).",
+                    "unattend.doNotCleanUpNonPresentDevices");
+            }
         }
 
         if (options.SkipRearm)

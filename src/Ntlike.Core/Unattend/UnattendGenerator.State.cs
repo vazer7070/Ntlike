@@ -201,11 +201,20 @@ public sealed partial class UnattendGenerator
             return text[..maxLength];
         }
 
-        /// <summary>Assemble le document : passes dans l'ordre d'exécution, composants triés par nom, composants vides omis.</summary>
+        /// <summary>
+        /// Assemble le document : passes dans l'ordre d'exécution, composants triés par nom, éléments vides (sans attribut,
+        /// enfant ni texte) retirés sauf <c>Key</c> et <c>Value</c>, composants devenus vides omis.
+        /// </summary>
         public UnattendDocument Build()
         {
-            var root = new XElement(UnattendXml.Ns + "unattend");
+            // L'espace de noms par défaut est déclaré en premier, comme dans les exemples de la documentation Microsoft.
+            var root = new XElement(UnattendXml.Ns + "unattend", new XAttribute("xmlns", UnattendXml.Ns.NamespaceName));
             var passes = new List<string>();
+            foreach (var component in _components.Values)
+            {
+                UnattendXml.RemoveEmptyElements(component);
+            }
+
             foreach (var pass in UnattendXml.PassOrder)
             {
                 var components = _components
