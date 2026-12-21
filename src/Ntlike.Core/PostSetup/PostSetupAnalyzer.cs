@@ -649,7 +649,9 @@ internal static partial class PostSetupAnalyzer
     private static string ResolveLocalPath(PlanContext context, string source)
     {
         var expanded = WinPath.Normalize(ExpandTokens(context, source));
-        if (WinPath.IsRooted(expanded))
+
+        // Sans image cible (aperçu), « {mount} » reste tel quel et désigne une racine.
+        if (WinPath.IsRooted(expanded) || expanded.StartsWith("{mount}", StringComparison.OrdinalIgnoreCase))
         {
             return expanded;
         }
