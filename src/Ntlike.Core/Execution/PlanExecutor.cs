@@ -1,0 +1,571 @@
+using System.Diagnostics;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>Exécute un <see cref="BuildPlan"/> (portées, retours arrière, actions dynamiques DISM, simulation).</summary>
+/// <remarks>
+/// <para>Déroulement :</para>
+/// <list type="number">
+/// <item>Un plan qui contient des erreurs (<see cref="BuildPlan.HasErrors"/>) est refusé, sauf
+/// <see cref="ExecutionOptions.AllowPlanWithErrors"/>.</item>
+/// <item>Les étapes sont exécutées dans l'ordre, une <see cref="StepResult"/> par étape. Les actions d'une étape s'arrêtent
+/// à la première erreur ; son bloc <see cref="PlanStep.Finally"/> s'exécute toujours (même après annulation), chaque
+/// action indépendamment. Un échec du bloc « finally » fait échouer l'étape.</item>
+/// <item>Portées : ouvertes au début de l'étape d'ouverture, fermées à la réussite de l'étape de fermeture (voir
+/// <see cref="PlanScopes"/>). Sur échec (politique <see cref="FailurePolicy.Abort"/>) ou annulation, les retours arrière
+/// des portées ouvertes s'exécutent de la plus interne à la plus externe (erreurs consignées dans
+/// <see cref="ExecutionResult.RollbackErrors"/>, jamais levées), puis l'exécution s'arrête. Une portée encore ouverte
+/// à la fin du plan est aussi refermée par son retour arrière (avertissement).</item>
+/// <item>Reprise (<see cref="ExecutionOptions.StartAtStepId"/>) : les étapes précédentes sont ignorées. Reprendre à
+/// l'intérieur d'une portée dont l'étape d'ouverture serait ignorée est refusé, sauf
+/// <see cref="ExecutionOptions.ResumeInOpenScopes"/> (l'image est certifiée toujours montée).</item>
+/// <item>Simulation (<see cref="ExecutionOptions.WhatIf"/>) : aucun processus, aucun accès au système de fichiers, à
+/// DISM ou au registre ; chaque action est décrite (secrets masqués, motifs des actions dynamiques). Seul le journal
+/// demandé (<see cref="ExecutionOptions.LogFile"/>) est écrit.</item>
+/// </list>
+/// </remarks>
+public sealed partial class PlanExecutor
+{
+    private readonly IProcessRunner _runner;
+    private readonly IFileSystem _fileSystem;
+    private readonly IDismService _dism;
+    private readonly IToolLocator _tools;
+    private readonly IRegistryEditor? _registry;
+
+    /// <param name="runner">Exécution des processus (dism.exe, reg.exe, powershell.exe, takeown.exe…).</param>
+    /// <param name="fileSystem">Accès aux fichiers de l'ordinateur de construction.</param>
+    /// <param name="dism">Listes DISM pour les actions dynamiques (applications, capacités, fonctionnalités, paquets, pilotes).</param>
+    /// <param name="tools">Outils externes (dism.exe, powershell.exe) ; par défaut ceux du PATH.</param>
+    /// <param name="registry">Écriture native du registre pour <see cref="ApplyRegistryAction"/> (obligatoire hors simulation si le plan en contient).</param>
+    public PlanExecutor(IProcessRunner runner, IFileSystem fileSystem, IDismService dism, IToolLocator? tools = null, IRegistryEditor? registry = null)
+    {
+        _runner = runner ?? throw new ArgumentNullException(nameof(runner));
+        _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
+        _dism = dism ?? throw new ArgumentNullException(nameof(dism));
+        _tools = tools ?? DefaultToolLocator.Instance;
+        _registry = registry;
+    }
+
+    /// <summary>Attente entre deux tentatives (remplaçable dans les tests).</summary>
+    internal Func<TimeSpan, CancellationToken, Task> DelayAsync { get; set; } = static (delay, token) => Task.Delay(delay, token);
+
+    /// <summary>Horloge du journal (remplaçable dans les tests).</summary>
+    internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.Now;
+
+    /// <summary>Exécute (ou simule) le plan.</summary>
+    /// <param name="plan">Plan à exécuter.</param>
+    /// <param name="options">Options (simulation, reprise, journal…).</param>
+    /// <param name="observer">Événements d'exécution (interface, console).</param>
+    /// <param name="cancellationToken">Annulation : l'action en cours est interrompue, les blocs « finally » et les retours arrière s'exécutent, puis le résultat est <see cref="ExecutionResult.Cancelled"/>.</param>
+    /// <returns>Le résultat ; les échecs sont rapportés dans le résultat, jamais levés.</returns>
+    public async Task<ExecutionResult> ExecuteAsync(BuildPlan plan, ExecutionOptions? options = null, IExecutionObserver? observer = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        using var run = new Run(this, plan, options ?? new ExecutionOptions(), observer ?? NullExecutionObserver.Instance, cancellationToken);
+        return await run.ExecuteAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Échec d'une action, message français complet (titre de l'action et cause).</summary>
+    private sealed class ExecutionActionException : Exception
+    {
+        public ExecutionActionException(string message, Exception? inner = null)
+            : base(message, inner)
+        {
+        }
+    }
+
+    private enum StopReason
+    {
+        None,
+        Failed,
+        Cancelled,
+    }
+
+    /// <summary>Portée ouverte : son ouverture et l'étape qui l'a ouverte.</summary>
+    private sealed record OpenScope(ScopeOpen Scope, PlanStep Step, bool Resumed = false);
+
+    /// <summary>Étape en cours (ou portée en retour arrière) et destination de ses avertissements.</summary>
+    private sealed record StepContext(PlanStep Step, List<string> Warnings);
+
+    /// <summary>État d'une exécution.</summary>
+    private sealed partial class Run : IDisposable
+    {
+        private readonly PlanExecutor _owner;
+        private readonly BuildPlan _plan;
+        private readonly ExecutionOptions _options;
+        private readonly SafeObserver _observer;
+        private readonly CancellationToken _cancellation;
+        private readonly SecretMasker _masker;
+        private readonly ExecutionLog _log;
+        private readonly ExecutionResult _result = new();
+        private readonly List<OpenScope> _scopes = new();
+        private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
+        private string? _yesAnswer;
+        private bool _logErrorReported;
+
+        public Run(PlanExecutor owner, BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellation)
+        {
+            _owner = owner;
+            _plan = plan;
+            _options = options;
+            _cancellation = cancellation;
+            _masker = new SecretMasker(options.SensitiveValues);
+            _log = ExecutionLog.Open(options.LogFile, _masker, owner.Clock);
+            _observer = new SafeObserver(observer, _masker, _log);
+        }
+
+        private bool WhatIf => _options.WhatIf;
+
+        private int StepCount => _plan.Steps.Count;
+
+        public void Dispose() => _log.Dispose();
+
+        public async Task<ExecutionResult> ExecuteAsync()
+        {
+            var stopwatch = Stopwatch.StartNew();
+            _result.WhatIf = WhatIf;
+            if (_log.OpenError is { } logError)
+            {
+                _logErrorReported = true;
+                _observer.Warning(logError);
+            }
+
+            Log(ExecutionLogLevel.Info, $"Début de l'exécution : {_plan.Title} ({ActionText.Count(StepCount, "étape", "étapes")})"
+                                        + (WhatIf ? " — simulation, aucune action ne sera exécutée." : "."));
+            try
+            {
+                if (CheckIssues() && ResolveStart() is var start and >= 0)
+                {
+                    await RunStepsAsync(start).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                stopwatch.Stop();
+                _result.Duration = stopwatch.Elapsed;
+                LogSummary();
+            }
+
+            return _result;
+        }
+
+        /// <summary>Refuse un plan contenant des erreurs (sauf option explicite).</summary>
+        private bool CheckIssues()
+        {
+            var errors = _plan.Issues.Where(i => i.Severity == IssueSeverity.Error).ToList();
+            var warnings = _plan.Issues.Count(i => i.Severity == IssueSeverity.Warning);
+            if (warnings > 0)
+            {
+                Log(ExecutionLogLevel.Info, $"Le plan comporte {ActionText.Count(warnings, "avertissement", "avertissements")} de planification.");
+            }
+
+            if (errors.Count == 0)
+            {
+                return true;
+            }
+
+            var details = string.Join(" ; ", errors.Take(5).Select(e => $"{e.Code} : {e.Message}")) + (errors.Count > 5 ? " ; …" : string.Empty);
+            if (_options.AllowPlanWithErrors)
+            {
+                _observer.Warning($"Le plan contient {ActionText.Count(errors.Count, "erreur", "erreurs")} ({details}) : exécution forcée.");
+                Log(ExecutionLogLevel.Warning, $"Exécution forcée malgré les erreurs du plan : {details}");
+                return true;
+            }
+
+            Refuse(
+                ExecutionErrorCodes.PlanHasErrors,
+                $"Le plan contient {ActionText.Count(errors.Count, "erreur", "erreurs")} de validation : exécution refusée ({details}). Corriger le preset ou forcer l'exécution.");
+            return false;
+        }
+
+        /// <summary>Index de la première étape à exécuter, ou -1 si la reprise est refusée.</summary>
+        private int ResolveStart()
+        {
+            var requested = _options.StartAtStepId?.Trim();
+            if (string.IsNullOrEmpty(requested))
+            {
+                return 0;
+            }
+
+            var index = PlanScopes.IndexOf(_plan.Steps, requested);
+            if (index < 0)
+            {
+                Refuse(ExecutionErrorCodes.ResumeStepNotFound, $"Étape de reprise introuvable dans le plan : « {requested} ».");
+                return -1;
+            }
+
+            var step = _plan.Steps[index];
+            var enclosing = PlanScopes.OpenScopesBefore(_plan.Steps, index);
+            if (enclosing.Count > 0)
+            {
+                var outer = enclosing[0];
+                if (!_options.ResumeInOpenScopes)
+                {
+                    Refuse(
+                        ExecutionErrorCodes.ResumeInsideScope,
+                        $"Reprise refusée : l'étape « {step.Id} » se trouve dans la portée « {outer.OpensScope!.ScopeId} » ouverte par l'étape « {outer.Id} », "
+                        + $"qui serait ignorée. Reprendre à l'étape « {outer.Id} » (le retour arrière a annulé les modifications de la portée), "
+                        + "ou certifier que l'image est toujours montée (option de reprise dans une portée ouverte).");
+                    return -1;
+                }
+
+                foreach (var opening in enclosing)
+                {
+                    _scopes.Add(new OpenScope(opening.OpensScope!, opening, Resumed: true));
+                    Note($"Portée « {opening.OpensScope!.ScopeId} » considérée comme ouverte (reprise, étape d'ouverture {opening.Id}).");
+                }
+            }
+
+            Note($"Reprise à l'étape {index + 1}/{StepCount} : {step.Title} [{step.Id}].");
+            return index;
+        }
+
+        private async Task RunStepsAsync(int startIndex)
+        {
+            var steps = _plan.Steps;
+            var stop = StopReason.None;
+            var nextIndex = steps.Count;
+            PlanStep? stoppedStep = null;
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                if (i < startIndex)
+                {
+                    MarkNotExecuted(step, StepOutcome.Skipped);
+                    continue;
+                }
+
+                if (_cancellation.IsCancellationRequested)
+                {
+                    stop = StopReason.Cancelled;
+                    nextIndex = i;
+                    break;
+                }
+
+                var result = await ExecuteStepAsync(step, i).ConfigureAwait(false);
+                if (result.Outcome == StepOutcome.Cancelled)
+                {
+                    stop = StopReason.Cancelled;
+                    stoppedStep = step;
+                    nextIndex = i + 1;
+                    break;
+                }
+
+                if (result.Outcome == StepOutcome.Failed)
+                {
+                    _result.FailedStepId ??= step.Id;
+                    if (step.OnFailure == FailurePolicy.Abort && !_options.ContinueOnError)
+                    {
+                        stop = StopReason.Failed;
+                        stoppedStep = step;
+                        nextIndex = i + 1;
+                        break;
+                    }
+
+                    var why = step.OnFailure == FailurePolicy.Continue ? "étape facultative" : "poursuite demandée malgré les erreurs";
+                    _observer.Warning($"L'étape « {step.Title} » [{step.Id}] a échoué : poursuite du plan ({why}).");
+                    Log(ExecutionLogLevel.Warning, $"Poursuite du plan après l'échec de l'étape {step.Id} ({why}).");
+                }
+            }
+
+            if (stop == StopReason.None)
+            {
+                if (_scopes.Count > 0)
+                {
+                    var ids = string.Join(", ", _scopes.Select(s => s.Scope.ScopeId));
+                    var warning = $"Portées encore ouvertes à la fin du plan ({ids}) : leur retour arrière est exécuté.";
+                    _observer.Warning(warning);
+                    Log(ExecutionLogLevel.Warning, warning);
+                    await RollbackAsync().ConfigureAwait(false);
+                }
+
+                _result.Completed = true;
+                var failed = _result.Steps.Where(s => s.Outcome == StepOutcome.Failed).ToList();
+                _result.Success = failed.Count == 0;
+                if (failed.Count > 0)
+                {
+                    _result.ErrorCode = ExecutionErrorCodes.CompletedWithErrors;
+                    _result.Error = $"Plan terminé avec {ActionText.Count(failed.Count, "étape", "étapes")} en échec : {string.Join(", ", failed.Select(s => s.StepId))}.";
+                    _result.ResumeStepId = PlanScopes.SafeResumeStepId(_plan, failed[0].StepId);
+                }
+
+                return;
+            }
+
+            var resumeStep = _scopes.Count > 0
+                ? _scopes[0].Step.Id
+                : stoppedStep?.Id ?? (nextIndex < steps.Count ? steps[nextIndex].Id : null);
+            var rolledBack = _scopes.Count > 0;
+            await RollbackAsync().ConfigureAwait(false);
+            for (var i = nextIndex; i < steps.Count; i++)
+            {
+                MarkNotExecuted(steps[i], StepOutcome.NotRun);
+            }
+
+            _result.ResumeStepId = resumeStep;
+            var rollbackText = rolledBack ? " Retour arrière des portées ouvertes effectué." : string.Empty;
+            if (stop == StopReason.Cancelled)
+            {
+                _result.Cancelled = true;
+                _result.FailedStepId ??= stoppedStep?.Id;
+                _result.ErrorCode = ExecutionErrorCodes.Cancelled;
+                _result.Error = "Exécution annulée" + (stoppedStep is null ? "." : $" pendant l'étape « {stoppedStep.Title} » [{stoppedStep.Id}].") + rollbackText;
+            }
+            else
+            {
+                var failedResult = _result.Steps.Last(s => s.StepId == stoppedStep!.Id);
+                _result.ErrorCode = ExecutionErrorCodes.StepFailed;
+                _result.Error = $"L'étape « {stoppedStep!.Title} » [{stoppedStep.Id}] a échoué : {failedResult.Error}" + rollbackText;
+            }
+        }
+
+        private async Task<StepResult> ExecuteStepAsync(PlanStep step, int index)
+        {
+            var number = index + 1;
+            var result = new StepResult { StepId = step.Id, Title = step.Title };
+            _result.Steps.Add(result);
+            var stopwatch = Stopwatch.StartNew();
+            _observer.StepStarted(step, number, StepCount);
+            Log(ExecutionLogLevel.Info, $"Étape {number}/{StepCount} : {step.Title} [{step.Id}]"
+                                        + (string.IsNullOrEmpty(step.TargetLabel) ? string.Empty : $" — {step.TargetLabel}"));
+            if (step.OpensScope is { } opened)
+            {
+                _scopes.Add(new OpenScope(opened, step));
+                Log(ExecutionLogLevel.Info, $"Ouverture de la portée « {opened.ScopeId} ».");
+            }
+
+            var context = new StepContext(step, result.Warnings);
+            string? error = null;
+            var cancelled = false;
+            try
+            {
+                foreach (var action in step.Actions)
+                {
+                    _cancellation.ThrowIfCancellationRequested();
+                    await ExecuteActionAsync(context, action, _cancellation).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+            {
+                cancelled = true;
+                Log(ExecutionLogLevel.Warning, "Annulation demandée : action interrompue.");
+            }
+            catch (Exception ex)
+            {
+                error = DescribeException(ex);
+                Log(ExecutionLogLevel.Error, error);
+            }
+
+            var finallyErrors = new List<string>();
+            foreach (var action in step.Finally)
+            {
+                try
+                {
+                    await ExecuteActionAsync(context, action, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    var message = DescribeException(ex);
+                    finallyErrors.Add(message);
+                    Log(ExecutionLogLevel.Error, "Bloc « finally » : " + message);
+                }
+            }
+
+            if (finallyErrors.Count > 0)
+            {
+                var text = "bloc « finally » : " + string.Join(" ; ", finallyErrors);
+                error = error is null ? char.ToUpperInvariant(text[0]) + text[1..] : error + " ; " + text;
+            }
+
+            result.Outcome = cancelled
+                ? StepOutcome.Cancelled
+                : error is not null
+                    ? StepOutcome.Failed
+                    : result.Warnings.Count > 0 ? StepOutcome.SucceededWithWarnings : StepOutcome.Succeeded;
+            result.Error = cancelled
+                ? (error is null ? "Étape annulée." : "Étape annulée ; " + error)
+                : error;
+            if (result.Error is not null)
+            {
+                result.Error = _masker.Apply(result.Error);
+            }
+
+            if (result.Outcome is StepOutcome.Succeeded or StepOutcome.SucceededWithWarnings && step.ClosesScope is { } closed)
+            {
+                var scopeIndex = _scopes.FindLastIndex(s => string.Equals(s.Scope.ScopeId, closed.ScopeId, StringComparison.Ordinal));
+                if (scopeIndex >= 0)
+                {
+                    _scopes.RemoveAt(scopeIndex);
+                    Log(ExecutionLogLevel.Info, $"Fermeture de la portée « {closed.ScopeId} ».");
+                }
+            }
+
+            stopwatch.Stop();
+            result.Duration = stopwatch.Elapsed;
+            Log(
+                result.Outcome is StepOutcome.Failed or StepOutcome.Cancelled ? ExecutionLogLevel.Error : ExecutionLogLevel.Info,
+                $"Étape {number}/{StepCount} {OutcomeText(result.Outcome)} ({ActionText.Duration(result.Duration)})"
+                + (result.Error is null ? "." : $" : {result.Error}"));
+            _observer.StepCompleted(step, result);
+            return result;
+        }
+
+        /// <summary>Retour arrière des portées ouvertes, de la plus interne à la plus externe (erreurs consignées).</summary>
+        private async Task RollbackAsync()
+        {
+            for (var i = _scopes.Count - 1; i >= 0; i--)
+            {
+                var scope = _scopes[i];
+                Note($"Retour arrière de la portée « {scope.Scope.ScopeId} » (ouverte par l'étape {scope.Step.Id}).");
+                var context = new StepContext(scope.Step, new List<string>());
+                foreach (var action in scope.Scope.Rollback)
+                {
+                    try
+                    {
+                        await ExecuteActionAsync(context, action, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        var message = _masker.Apply($"Retour arrière de la portée « {scope.Scope.ScopeId} » : {DescribeException(ex)}");
+                        _result.RollbackErrors.Add(message);
+                        Log(ExecutionLogLevel.Error, message);
+                        _observer.Warning(message);
+                    }
+                }
+            }
+
+            _scopes.Clear();
+        }
+
+        private void MarkNotExecuted(PlanStep step, StepOutcome outcome)
+        {
+            var result = new StepResult { StepId = step.Id, Title = step.Title, Outcome = outcome };
+            _result.Steps.Add(result);
+            Log(ExecutionLogLevel.Info, $"Étape {step.Id} {OutcomeText(outcome)}.");
+            _observer.StepCompleted(step, result);
+        }
+
+        private void Refuse(string code, string message)
+        {
+            _result.ErrorCode = code;
+            _result.Error = _masker.Apply(message);
+            Log(ExecutionLogLevel.Error, $"{code} : {message}");
+            foreach (var step in _plan.Steps)
+            {
+                _result.Steps.Add(new StepResult { StepId = step.Id, Title = step.Title, Outcome = StepOutcome.NotRun });
+            }
+        }
+
+        private void LogSummary()
+        {
+            var warnings = _result.Warnings.Count();
+            var status = _result.Success
+                ? warnings > 0 ? "succès avec avertissements" : "succès"
+                : _result.Cancelled ? "annulée" : "échec";
+            Log(
+                _result.Success ? ExecutionLogLevel.Info : ExecutionLogLevel.Error,
+                $"Fin de l'exécution{(WhatIf ? " (simulation)" : string.Empty)} : {status} en {ActionText.Duration(_result.Duration)}"
+                + (warnings > 0 ? $", {ActionText.Count(warnings, "avertissement", "avertissements")}" : string.Empty)
+                + (_result.RebootRequired ? ", redémarrage requis" : string.Empty)
+                + (_result.Error is null ? "." : $". {_result.Error}"));
+            if (!_result.Success && _result.ResumeStepId is { } resume)
+            {
+                Log(ExecutionLogLevel.Info, $"Point de reprise conseillé : {resume}");
+            }
+        }
+
+        private static string OutcomeText(StepOutcome outcome) => outcome switch
+        {
+            StepOutcome.Succeeded => "réussie",
+            StepOutcome.SucceededWithWarnings => "réussie avec avertissements",
+            StepOutcome.Failed => "en échec",
+            StepOutcome.Skipped => "ignorée (reprise)",
+            StepOutcome.Cancelled => "annulée",
+            StepOutcome.NotRun => "non exécutée",
+            _ => outcome.ToString(),
+        };
+
+        /// <summary>Message d'erreur lisible (explication DISM comprise).</summary>
+        private static string DescribeException(Exception exception) => exception switch
+        {
+            ExecutionActionException action => action.Message,
+            DismException dism when !string.IsNullOrWhiteSpace(dism.Explanation) => $"{dism.Message} ({dism.Explanation})",
+            AggregateException { InnerExceptions.Count: 1 } aggregate => DescribeException(aggregate.InnerExceptions[0]),
+            _ => exception.Message,
+        };
+
+        /// <summary>Journal et observateur (sortie) : message de l'exécuteur.</summary>
+        private void Note(string message)
+        {
+            Log(ExecutionLogLevel.Info, message);
+            _observer.Output(message);
+        }
+
+        /// <summary>Journal ; une erreur d'écriture (disque plein…) désactive le journal et est signalée une fois.</summary>
+        private void Log(ExecutionLogLevel level, string message)
+        {
+            _log.Write(level, message);
+            if (!_logErrorReported && _log.OpenError is { } error)
+            {
+                _logErrorReported = true;
+                _observer.Warning(error);
+            }
+        }
+
+        private void AddWarning(StepContext context, string message)
+        {
+            var masked = _masker.Apply(message);
+            context.Warnings.Add(masked);
+            Log(ExecutionLogLevel.Warning, masked);
+            _observer.Warning(masked);
+        }
+    }
+
+    /// <summary>Observateur protégé : secrets masqués, exceptions consignées et ignorées.</summary>
+    private sealed class SafeObserver
+    {
+        private const int MaxReportedFailures = 5;
+        private readonly IExecutionObserver _inner;
+        private readonly SecretMasker _masker;
+        private readonly ExecutionLog _log;
+        private int _failures;
+
+        public SafeObserver(IExecutionObserver inner, SecretMasker masker, ExecutionLog log)
+        {
+            _inner = inner;
+            _masker = masker;
+            _log = log;
+        }
+
+        public void StepStarted(PlanStep step, int number, int count) => Invoke(() => _inner.StepStarted(step, number, count));
+
+        public void ActionStarted(PlanStep step, PlanAction action) => Invoke(() => _inner.ActionStarted(step, action));
+
+        public void Output(string line) => Invoke(() => _inner.Output(_masker.Apply(line)));
+
+        public void Progress(double percent) => Invoke(() => _inner.Progress(percent));
+
+        public void Warning(string message) => Invoke(() => _inner.Warning(_masker.Apply(message)));
+
+        public void StepCompleted(PlanStep step, StepResult result) => Invoke(() => _inner.StepCompleted(step, result));
+
+        private void Invoke(Action call)
+        {
+            try
+            {
+                call();
+            }
+            catch (Exception ex)
+            {
+                if (++_failures <= MaxReportedFailures)
+                {
+                    _log.Write(ExecutionLogLevel.Warning, $"L'observateur d'exécution a levé une exception (ignorée) : {ex.GetType().Name} : {ex.Message}");
+                }
+            }
+        }
+    }
+}

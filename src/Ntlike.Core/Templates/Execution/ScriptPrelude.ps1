@@ -1,0 +1,1633 @@
+﻿# ===========================================================================
+# Fonctions communes NTLike (Windows PowerShell 5.1)
+# Elles reproduisent le comportement de l'exécuteur natif : étapes, blocs
+# « finally », portées avec retour arrière, nouvelles tentatives, délais.
+# ===========================================================================
+
+$script:NtlUtf8 = New-Object System.Text.UTF8Encoding($false)
+$script:NtlUtf8Bom = New-Object System.Text.UTF8Encoding($true)
+$script:NtlOutputEncoding = $script:NtlUtf8
+$script:NtlLogPath = $null
+$script:NtlTempDirectory = $null
+$script:NtlSensitiveDirectory = $null
+$script:NtlTranscriptStarted = $false
+$script:NtlScopes = New-Object System.Collections.ArrayList
+$script:NtlResults = New-Object System.Collections.ArrayList
+$script:NtlRollbackErrors = New-Object System.Collections.ArrayList
+$script:NtlFailedSteps = New-Object System.Collections.ArrayList
+$script:NtlSensitiveValues = @{}
+$script:NtlStartNumber = 1
+$script:NtlRefused = $false
+$script:NtlStopped = $false
+$script:NtlCompleted = $false
+$script:NtlExitCode = 0
+$script:NtlStopMessage = $null
+$script:NtlResumeStep = $null
+$script:NtlWarnings = 0
+$script:NtlStepWarnings = 0
+$script:NtlRebootRequired = $false
+$script:NtlCancelRequested = $false
+$script:NtlConsoleCancel = $false
+$script:NtlCleanupDepth = 0
+$script:NtlCurrentActivity = 'NTLike'
+$script:NtlLastProcessOk = $false
+$script:NtlLastExitCode = 0
+$script:NtlLastOutput = New-Object System.Collections.Generic.List[string]
+$script:NtlYesAnswer = $null
+$script:NtlFileCounter = 0
+$script:NtlRunWatch = [System.Diagnostics.Stopwatch]::StartNew()
+
+# ----- Journal et messages -------------------------------------------------
+
+function Write-NtlLog {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Message,
+        [ValidateSet('Info', 'Warning', 'Error', 'Output')][string]$Level = 'Info',
+        [switch]$NoConsole
+    )
+    if (-not $NoConsole) {
+        try {
+            switch ($Level) {
+                'Warning' { Write-Host ('AVERTISSEMENT : ' + $Message) -ForegroundColor Yellow }
+                'Error' { Write-Host ('ERREUR : ' + $Message) -ForegroundColor Red }
+                'Output' { Write-Host $Message -ForegroundColor DarkGray }
+                default { Write-Host $Message }
+            }
+        }
+        catch {
+        }
+    }
+    if ($null -eq $script:NtlLogPath) {
+        return
+    }
+    switch ($Level) {
+        'Warning' { $tag = 'AVERT ' }
+        'Error' { $tag = 'ERREUR' }
+        'Output' { $tag = 'SORTIE' }
+        default { $tag = 'INFO  ' }
+    }
+    try {
+        $stamp = [DateTime]::Now.ToString('yyyy-MM-dd HH:mm:ss.fff', [System.Globalization.CultureInfo]::InvariantCulture)
+        $builder = New-Object System.Text.StringBuilder
+        foreach ($line in ($Message -split "`r`n|`n|`r")) {
+            [void]$builder.Append($stamp).Append(' [').Append($tag).Append('] ').Append($line).Append("`r`n")
+        }
+        [System.IO.File]::AppendAllText($script:NtlLogPath, $builder.ToString(), $script:NtlUtf8Bom)
+    }
+    catch {
+        $script:NtlLogPath = $null
+        try {
+            Write-Host ('AVERTISSEMENT : journal désactivé (' + $_.Exception.Message + ').') -ForegroundColor Yellow
+        }
+        catch {
+        }
+    }
+}
+
+function Add-NtlWarning {
+    param([Parameter(Mandatory = $true)][string]$Message)
+    $script:NtlWarnings++
+    $script:NtlStepWarnings++
+    Write-NtlLog -Message $Message -Level Warning
+}
+
+function Get-NtlErrorText {
+    param($ErrorRecord)
+    $exception = $ErrorRecord
+    if ($ErrorRecord -is [System.Management.Automation.ErrorRecord]) {
+        $exception = $ErrorRecord.Exception
+    }
+    while ($exception -is [System.Management.Automation.MethodInvocationException] -and $null -ne $exception.InnerException) {
+        $exception = $exception.InnerException
+    }
+    if ($exception -is [System.Exception]) {
+        return $exception.Message
+    }
+    return [string]$ErrorRecord
+}
+
+function Format-NtlDuration {
+    param([TimeSpan]$Duration)
+    if ($Duration.TotalSeconds -lt 60) {
+        return ($Duration.TotalSeconds.ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture).Replace('.', ',') + ' s')
+    }
+    if ($Duration.TotalHours -ge 1) {
+        return ([string][int][Math]::Floor($Duration.TotalHours) + ' h ' + $Duration.Minutes.ToString('00') + ' min')
+    }
+    return ([string][int][Math]::Floor($Duration.TotalMinutes) + ' min ' + $Duration.Seconds.ToString('00') + ' s')
+}
+
+function Format-NtlExitCode {
+    param([int]$Code)
+    if ($Code -lt 0 -or $Code -gt 65535) {
+        return ('0x' + $Code.ToString('X8') + ' (' + $Code + ')')
+    }
+    return [string]$Code
+}
+
+function Format-NtlCount {
+    param([int]$Count, [string]$Singular, [string]$Plural)
+    if ($Count -le 1) {
+        return ([string]$Count + ' ' + $Singular)
+    }
+    return ([string]$Count + ' ' + $Plural)
+}
+
+# ----- Annulation (Ctrl+C) -------------------------------------------------
+# Dans une console, Ctrl+C est lu comme une touche : l'action en cours est
+# arrêtée, le bloc « finally » de l'étape et les retours arrière s'exécutent.
+
+function Enable-NtlConsoleCancel {
+    try {
+        if (-not [Console]::IsInputRedirected) {
+            [Console]::TreatControlCAsInput = $true
+            $script:NtlConsoleCancel = $true
+        }
+    }
+    catch {
+        $script:NtlConsoleCancel = $false
+    }
+}
+
+function Disable-NtlConsoleCancel {
+    if ($script:NtlConsoleCancel) {
+        try {
+            [Console]::TreatControlCAsInput = $false
+        }
+        catch {
+        }
+        $script:NtlConsoleCancel = $false
+    }
+}
+
+function Test-NtlCancel {
+    param([switch]$NoThrow)
+    if ($script:NtlConsoleCancel -and -not $script:NtlCancelRequested) {
+        try {
+            while ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+                if ($key.Key -eq [ConsoleKey]::C -and ($key.Modifiers -band [ConsoleModifiers]::Control)) {
+                    $script:NtlCancelRequested = $true
+                    Write-NtlLog -Message 'Annulation demandée (Ctrl+C) : arrêt de l''action en cours, puis retour arrière.' -Level Warning
+                }
+            }
+        }
+        catch {
+            $script:NtlConsoleCancel = $false
+        }
+    }
+    if ($script:NtlCancelRequested -and $script:NtlCleanupDepth -eq 0 -and -not $NoThrow) {
+        throw (New-Object System.OperationCanceledException('Annulation demandée (Ctrl+C).'))
+    }
+}
+
+function Wait-NtlDelay {
+    param([int]$Seconds)
+    $deadline = [DateTime]::UtcNow.AddSeconds([Math]::Max(0, $Seconds))
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Test-NtlCancel
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+# ----- Processus -----------------------------------------------------------
+
+function Get-NtlOutputEncoding {
+    $onWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
+    if (-not $onWindows) {
+        return $script:NtlUtf8
+    }
+    $codePage = 0
+    try {
+        $value = Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name 'OEMCP' -ErrorAction Stop
+        $codePage = [int]$value.OEMCP
+    }
+    catch {
+        $codePage = 0
+    }
+    if ($codePage -le 0) {
+        try {
+            $codePage = [System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage
+        }
+        catch {
+            $codePage = 0
+        }
+    }
+    if ($codePage -le 0 -or $codePage -eq 65001) {
+        return $script:NtlUtf8
+    }
+    try {
+        return [System.Text.Encoding]::GetEncoding($codePage)
+    }
+    catch {
+        return $script:NtlUtf8
+    }
+}
+
+# Argument entre guillemets selon les règles de CommandLineToArgvW (MSVCRT).
+function ConvertTo-NtlArgument {
+    param([AllowEmptyString()][string]$Value)
+    $builder = New-Object System.Text.StringBuilder
+    [void]$builder.Append([char]34)
+    $backslashes = 0
+    foreach ($c in $Value.ToCharArray()) {
+        if ($c -eq [char]92) {
+            $backslashes++
+            continue
+        }
+        if ($c -eq [char]34) {
+            [void]$builder.Append([char]92, $backslashes * 2 + 1)
+            [void]$builder.Append([char]34)
+        }
+        else {
+            [void]$builder.Append([char]92, $backslashes)
+            [void]$builder.Append($c)
+        }
+        $backslashes = 0
+    }
+    [void]$builder.Append([char]92, $backslashes * 2)
+    [void]$builder.Append([char]34)
+    return $builder.ToString()
+}
+
+function Format-NtlCommandLine {
+    param([string]$FileName, [AllowEmptyString()][string]$Arguments)
+    $program = $FileName
+    if ($program.Length -eq 0 -or $program.IndexOfAny([char[]]@(' ', "`t", '"')) -ge 0) {
+        $program = ConvertTo-NtlArgument -Value $FileName
+    }
+    if ([string]::IsNullOrEmpty($Arguments)) {
+        return $program
+    }
+    return ($program + ' ' + $Arguments)
+}
+
+function Stop-NtlProcessTree {
+    param([System.Diagnostics.Process]$Process)
+    try {
+        if ($Process.HasExited) {
+            return
+        }
+    }
+    catch {
+        return
+    }
+    if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        try {
+            $kill = New-Object System.Diagnostics.ProcessStartInfo
+            $kill.FileName = 'taskkill.exe'
+            $kill.Arguments = '/PID ' + $Process.Id + ' /T /F'
+            $kill.UseShellExecute = $false
+            $kill.CreateNoWindow = $true
+            $kill.RedirectStandardOutput = $true
+            $kill.RedirectStandardError = $true
+            $killer = [System.Diagnostics.Process]::Start($kill)
+            [void]$killer.WaitForExit(15000)
+            $killer.Dispose()
+        }
+        catch {
+        }
+    }
+    try {
+        if (-not $Process.HasExited) {
+            try {
+                $Process.Kill($true)
+            }
+            catch {
+                $Process.Kill()
+            }
+        }
+    }
+    catch {
+    }
+}
+
+function Receive-NtlProcessLine {
+    param([AllowEmptyString()][string]$Line, [hashtable]$Run, [string]$OutputKind, [switch]$Quiet)
+    $Run['Lines'].Add($Line)
+    if ($OutputKind -eq 'Dism') {
+        $progress = [regex]::Match($Line, '^\s*\[[=\s]*(\d{1,3}(?:[.,]\d+)?)\s*%[=\s]*\]\s*$')
+        if ($progress.Success) {
+            $percent = [Math]::Min(100.0, [double]::Parse($progress.Groups[1].Value.Replace(',', '.'), [System.Globalization.CultureInfo]::InvariantCulture))
+            try {
+                Write-Progress -Activity $script:NtlCurrentActivity -Status ($percent.ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture) + ' %') -PercentComplete ([int]$percent)
+            }
+            catch {
+            }
+            return
+        }
+        $dismError = [regex]::Match($Line, '^\s*(?:Error|Erreur)\s*:\s*(0x[0-9a-fA-F]{1,8}|-?\d+)\b')
+        if ($dismError.Success) {
+            $Run['DismError'] = $dismError.Groups[1].Value
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($Line)) {
+        return
+    }
+    $text = $Line.TrimEnd()
+    $Run['Tail'].Add($text)
+    if ($Run['Tail'].Count -gt 3) {
+        $Run['Tail'].RemoveAt(0)
+    }
+    if (-not $Quiet) {
+        Write-NtlLog -Message ('    ' + $text) -Level Output
+    }
+}
+
+# Lance un processus sans interpréteur de commandes : arguments transmis tels
+# quels, sorties lues ligne par ligne, arrêt de l'arborescence au délai maximal.
+function Start-NtlProcessCore {
+    param(
+        [string]$FileName,
+        [AllowEmptyString()][string]$Arguments,
+        [string]$WorkingDirectory,
+        [int]$TimeoutSeconds,
+        [string]$OutputKind,
+        [switch]$Quiet
+    )
+    $run = @{
+        ExitCode = -1
+        TimedOut = $false
+        Cancelled = $false
+        StartError = $null
+        DismError = $null
+        Lines = (New-Object System.Collections.Generic.List[string])
+        Tail = (New-Object System.Collections.Generic.List[string])
+        Duration = [TimeSpan]::Zero
+    }
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $FileName
+    $info.Arguments = $Arguments
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = $script:NtlOutputEncoding
+    $info.StandardErrorEncoding = $script:NtlOutputEncoding
+    if ($WorkingDirectory) {
+        $info.WorkingDirectory = $WorkingDirectory
+    }
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $info
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $started = $false
+    try {
+        try {
+            [void]$process.Start()
+            $started = $true
+        }
+        catch {
+            $run['StartError'] = Get-NtlErrorText $_
+            return $run
+        }
+        try {
+            $process.StandardInput.Close()
+        }
+        catch {
+        }
+        $outTask = $process.StandardOutput.ReadLineAsync()
+        $errTask = $process.StandardError.ReadLineAsync()
+        $deadline = $null
+        if ($TimeoutSeconds -gt 0) {
+            $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        }
+        $exitedAt = $null
+        while ($null -ne $outTask -or $null -ne $errTask) {
+            $pending = @()
+            if ($null -ne $outTask) {
+                $pending += $outTask
+            }
+            if ($null -ne $errTask) {
+                $pending += $errTask
+            }
+            $index = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]]$pending, 200)
+            if ($index -ge 0) {
+                $task = $pending[$index]
+                $line = $task.Result
+                if ([object]::ReferenceEquals($task, $outTask)) {
+                    if ($null -eq $line) {
+                        $outTask = $null
+                    }
+                    else {
+                        $outTask = $process.StandardOutput.ReadLineAsync()
+                    }
+                }
+                else {
+                    if ($null -eq $line) {
+                        $errTask = $null
+                    }
+                    else {
+                        $errTask = $process.StandardError.ReadLineAsync()
+                    }
+                }
+                if ($null -ne $line) {
+                    Receive-NtlProcessLine -Line $line -Run $run -OutputKind $OutputKind -Quiet:$Quiet
+                }
+                continue
+            }
+            Test-NtlCancel -NoThrow
+            if ($script:NtlCancelRequested -and $script:NtlCleanupDepth -eq 0) {
+                $run['Cancelled'] = $true
+                Stop-NtlProcessTree -Process $process
+                break
+            }
+            if ($null -ne $deadline -and [DateTime]::UtcNow -gt $deadline) {
+                $run['TimedOut'] = $true
+                Stop-NtlProcessTree -Process $process
+                break
+            }
+            if ($process.HasExited) {
+                # Un processus descendant peut garder les sorties ouvertes.
+                if ($null -eq $exitedAt) {
+                    $exitedAt = [DateTime]::UtcNow
+                }
+                elseif (([DateTime]::UtcNow - $exitedAt).TotalSeconds -gt 10) {
+                    break
+                }
+            }
+        }
+        if (-not $process.WaitForExit(30000)) {
+            Stop-NtlProcessTree -Process $process
+            [void]$process.WaitForExit(5000)
+        }
+        if ($process.HasExited -and -not $run['TimedOut'] -and -not $run['Cancelled']) {
+            $run['ExitCode'] = $process.ExitCode
+        }
+    }
+    finally {
+        $watch.Stop()
+        $run['Duration'] = $watch.Elapsed
+        if ($started) {
+            try {
+                if (-not $process.HasExited) {
+                    Stop-NtlProcessTree -Process $process
+                }
+            }
+            catch {
+            }
+        }
+        $process.Dispose()
+    }
+    return $run
+}
+
+# Exécute un programme ; résultat dans $script:NtlLastProcessOk (faux si
+# l'échec est toléré), sortie dans $script:NtlLastOutput. Lève une exception
+# en cas d'échec non toléré.
+function Invoke-NtlProcess {
+    param(
+        [Parameter(Mandatory = $true)][string]$FileName,
+        [AllowEmptyString()][string]$Arguments = '',
+        [string]$Display,
+        [string]$Description,
+        [int[]]$SuccessExitCodes = @(0),
+        [int]$Retries = 0,
+        [int]$RetryDelaySeconds = 2,
+        [int]$TimeoutSeconds = 0,
+        [ValidateSet('Plain', 'Dism')][string]$OutputKind = 'Plain',
+        [string]$WorkingDirectory,
+        [switch]$AllowFailure,
+        [switch]$Quiet
+    )
+    if (-not $Display) {
+        $Display = Format-NtlCommandLine -FileName $FileName -Arguments $Arguments
+    }
+    if (-not $Description) {
+        $Description = 'Exécuter ' + $FileName
+    }
+    if (@($SuccessExitCodes).Count -eq 0) {
+        $SuccessExitCodes = @(0)
+    }
+    $attempts = 1 + [Math]::Max(0, $Retries)
+    $failure = ''
+    $script:NtlLastProcessOk = $false
+    for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+        Test-NtlCancel
+        Write-NtlLog -Message ('> ' + $Display) -NoConsole:$Quiet
+        $script:NtlCurrentActivity = $Description
+        $run = Start-NtlProcessCore -FileName $FileName -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSeconds -OutputKind $OutputKind -Quiet:$Quiet
+        if ($OutputKind -eq 'Dism') {
+            try {
+                Write-Progress -Activity $Description -Completed
+            }
+            catch {
+            }
+        }
+        $script:NtlLastExitCode = $run['ExitCode']
+        $script:NtlLastOutput = $run['Lines']
+        if ($run['Cancelled']) {
+            throw (New-Object System.OperationCanceledException('Annulation demandée (Ctrl+C) : processus arrêté.'))
+        }
+        if ($null -ne $run['StartError']) {
+            $failure = $run['StartError']
+        }
+        elseif ($run['TimedOut']) {
+            $failure = 'délai maximal dépassé (' + $TimeoutSeconds + ' s) : processus arrêté'
+        }
+        elseif ($SuccessExitCodes -contains $run['ExitCode']) {
+            if ($run['ExitCode'] -eq 3010) {
+                $script:NtlRebootRequired = $true
+                Write-NtlLog -Message 'Code 3010 : un redémarrage est requis pour finaliser l''opération.'
+            }
+            Write-NtlLog -Message ('Terminé : code ' + $run['ExitCode'] + ' en ' + (Format-NtlDuration -Duration $run['Duration']) + '.') -NoConsole
+            $script:NtlLastProcessOk = $true
+            return
+        }
+        else {
+            $failure = 'code de sortie ' + (Format-NtlExitCode -Code $run['ExitCode'])
+            $dismError = $run['DismError']
+            if ($null -ne $dismError) {
+                $hex = '0x' + $run['ExitCode'].ToString('x8')
+                $short = '0x' + $run['ExitCode'].ToString('x')
+                if ($dismError -ne $hex -and $dismError -ne $short) {
+                    $failure += ' (erreur DISM ' + $dismError + ')'
+                }
+            }
+            if ($run['Tail'].Count -gt 0) {
+                $failure += ' ; dernières lignes : ' + (($run['Tail'] | ForEach-Object { $_.Trim() }) -join ' | ')
+            }
+        }
+        if ($attempt -lt $attempts) {
+            Write-NtlLog -Message ('Échec (' + $failure + ') : nouvelle tentative ' + ($attempt + 1) + '/' + $attempts + ' dans ' + $RetryDelaySeconds + ' s.')
+            Wait-NtlDelay -Seconds $RetryDelaySeconds
+        }
+    }
+    $message = $Description + ' : ' + $failure
+    if ($attempts -gt 1) {
+        $message += ' (après ' + $attempts + ' tentatives)'
+    }
+    if ($AllowFailure) {
+        Add-NtlWarning -Message ($message + ' — échec toléré.')
+        return
+    }
+    throw $message
+}
+
+function New-NtlTemporaryPath {
+    param([string]$Prefix, [string]$Extension)
+    [void][System.IO.Directory]::CreateDirectory($script:NtlTempDirectory)
+    $script:NtlFileCounter++
+    $name = ($Prefix -replace '[^A-Za-z0-9._-]', '_').Trim('.')
+    if (-not $name) {
+        $name = 'ntlike'
+    }
+    return [System.IO.Path]::Combine($script:NtlTempDirectory, $name + '-' + $script:NtlFileCounter + $Extension)
+}
+
+# Script PowerShell d'une étape : écrit dans un fichier temporaire (UTF-8 avec
+# BOM) puis exécuté dans un processus powershell.exe distinct, comme le fait
+# l'exécuteur natif (exit, variables et préférences isolés). -NewLine rétablit
+# les fins de ligne d'origine du texte transmis par ici-chaîne.
+function Invoke-NtlPowerShellScript {
+    param(
+        [Parameter(Mandatory = $true)][string]$StepId,
+        [AllowEmptyString()][string]$Text = '',
+        [string]$Base64,
+        [ValidateSet('CRLF', 'LF')][string]$NewLine = 'CRLF',
+        [string]$Description = 'Exécuter un script PowerShell',
+        [int]$TimeoutSeconds = 0,
+        [switch]$AllowFailure
+    )
+    if ($Base64) {
+        $Text = $script:NtlUtf8.GetString([System.Convert]::FromBase64String(($Base64 -replace '\s', '')))
+    }
+    elseif ($NewLine -eq 'LF') {
+        $Text = $Text -replace "`r`n", "`n"
+    }
+    else {
+        $Text = $Text -replace "`r?`n", "`r`n"
+    }
+    $path = New-NtlTemporaryPath -Prefix $StepId -Extension '.ps1'
+    [System.IO.File]::WriteAllText($path, $Text, $script:NtlUtf8Bom)
+    $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (ConvertTo-NtlArgument -Value $path)
+    $script:NtlLastProcessOk = $false
+    try {
+        Invoke-NtlProcess -FileName $script:NtlPowerShell -Arguments $arguments -Description $Description -TimeoutSeconds $TimeoutSeconds -AllowFailure:$AllowFailure
+    }
+    finally {
+        if ($script:NtlLastProcessOk) {
+            try {
+                [System.IO.File]::Delete($path)
+            }
+            catch {
+            }
+        }
+        else {
+            Write-NtlLog -Message ('Script conservé : ' + $path) -NoConsole
+        }
+    }
+}
+
+# ----- Fichiers ------------------------------------------------------------
+
+function Get-NtlEncoding {
+    param([string]$Name)
+    switch ($Name) {
+        'Utf8Bom' { return (New-Object System.Text.UTF8Encoding($true, $true)) }
+        'Utf16LeBom' { return (New-Object System.Text.UnicodeEncoding($false, $true, $true)) }
+        'Ascii' { return (New-Object System.Text.ASCIIEncoding) }
+        default { return (New-Object System.Text.UTF8Encoding($false, $true)) }
+    }
+}
+
+function ConvertTo-NtlBytes {
+    param([AllowEmptyString()][string]$Text, [string]$Encoding, [string]$Path)
+    if ($Encoding -eq 'Ascii' -and $Text -match '[^\x00-\x7F]') {
+        throw ('Le contenu destiné à « ' + $Path + ' » contient des caractères non ASCII : l''encodage ASCII est impossible.')
+    }
+    $codec = Get-NtlEncoding -Name $Encoding
+    $preamble = $codec.GetPreamble()
+    $body = $codec.GetBytes($Text)
+    $bytes = New-Object byte[] ($preamble.Length + $body.Length)
+    [System.Array]::Copy($preamble, 0, $bytes, 0, $preamble.Length)
+    [System.Array]::Copy($body, 0, $bytes, $preamble.Length, $body.Length)
+    return ,$bytes
+}
+
+function Clear-NtlReadOnly {
+    param([string]$Path)
+    try {
+        $attributes = [System.IO.File]::GetAttributes($Path)
+        if (($attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+            [System.IO.File]::SetAttributes($Path, ($attributes -bxor [System.IO.FileAttributes]::ReadOnly))
+        }
+    }
+    catch {
+    }
+}
+
+function Test-NtlReparsePoint {
+    param([string]$Path)
+    try {
+        return (([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Write-NtlBytes {
+    param([string]$Path, [byte[]]$Bytes, [switch]$NoOverwrite, [string]$Detail)
+    if ($NoOverwrite -and [System.IO.File]::Exists($Path)) {
+        Write-NtlLog -Message ('Fichier existant conservé : ' + $Path)
+        return
+    }
+    $parent = [System.IO.Path]::GetDirectoryName($Path)
+    if ($parent) {
+        [void][System.IO.Directory]::CreateDirectory($parent)
+    }
+    if ([System.IO.File]::Exists($Path)) {
+        Clear-NtlReadOnly -Path $Path
+    }
+    [System.IO.File]::WriteAllBytes($Path, $Bytes)
+    Write-NtlLog -Message ('Fichier écrit : ' + $Path + ' (' + $Detail + ').') -NoConsole
+}
+
+# Texte d'un fichier : les fins de ligne du script (ici-chaîne) sont ramenées
+# à celles du fichier d'origine avant l'encodage.
+function Write-NtlTextFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyString()][string]$Text = '',
+        [ValidateSet('Utf8', 'Utf8Bom', 'Utf16LeBom', 'Ascii')][string]$Encoding = 'Utf8',
+        [ValidateSet('CRLF', 'LF', 'None')][string]$NewLine = 'None',
+        [switch]$NoOverwrite
+    )
+    if ($NewLine -eq 'CRLF') {
+        $Text = $Text -replace "`r?`n", "`r`n"
+    }
+    elseif ($NewLine -eq 'LF') {
+        $Text = $Text -replace "`r`n", "`n"
+    }
+    $bytes = ConvertTo-NtlBytes -Text $Text -Encoding $Encoding -Path $Path
+    Write-NtlBytes -Path $Path -Bytes $bytes -NoOverwrite:$NoOverwrite -Detail ($Encoding + ', ' + $Text.Length + ' caractères')
+}
+
+# Contenu exact (octets, BOM compris) encodé en Base64.
+function Write-NtlBase64File {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyString()][string]$Base64 = '',
+        [switch]$NoOverwrite,
+        [switch]$Sensitive
+    )
+    $bytes = [System.Convert]::FromBase64String(($Base64 -replace '\s', ''))
+    $detail = [string]$bytes.Length + ' octets'
+    if ($Sensitive) {
+        $detail = 'contenu sensible non journalisé'
+    }
+    Write-NtlBytes -Path $Path -Bytes $bytes -NoOverwrite:$NoOverwrite -Detail $detail
+}
+
+function ConvertFrom-NtlSecureString {
+    param([System.Security.SecureString]$Value)
+    $pointer = [System.Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($Value)
+    try {
+        return [System.Runtime.InteropServices.Marshal]::PtrToStringUni($pointer)
+    }
+    finally {
+        [System.Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($pointer)
+    }
+}
+
+# Contenu sensible absent du script : paramètre SecureString, fichier du
+# dossier -SensitiveContentDirectory, ou saisie masquée au démarrage.
+function Resolve-NtlSensitiveContent {
+    foreach ($item in $script:NtlSensitiveItems) {
+        if ($item['Step'] -lt $script:NtlStartNumber -and -not $item['Always']) {
+            continue
+        }
+        $name = $item['Name']
+        if ($null -ne $item['Value']) {
+            $script:NtlSensitiveValues[$name] = ConvertFrom-NtlSecureString -Value $item['Value']
+            continue
+        }
+        if ($null -ne $script:NtlSensitiveDirectory) {
+            $file = [System.IO.Path]::Combine($script:NtlSensitiveDirectory, $item['FileName'])
+            if (-not [System.IO.File]::Exists($file)) {
+                throw ('Contenu sensible introuvable : ' + $file + ' (fichier cible ' + $item['Path'] + ', paramètre -' + $name + ').')
+            }
+            $script:NtlSensitiveValues[$name] = [System.IO.File]::ReadAllText($file)
+            continue
+        }
+        try {
+            $secure = Read-Host -AsSecureString -Prompt ('Contenu sensible de ' + $item['Path'] + ' (-' + $name + ')')
+        }
+        catch {
+            throw ('Contenu sensible requis pour ' + $item['Path'] + ' : indiquer -' + $name + ' ou -SensitiveContentDirectory (saisie impossible : ' + (Get-NtlErrorText $_) + ').')
+        }
+        $script:NtlSensitiveValues[$name] = ConvertFrom-NtlSecureString -Value $secure
+    }
+}
+
+function Write-NtlSensitiveFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Name,
+        [ValidateSet('Utf8', 'Utf8Bom', 'Utf16LeBom', 'Ascii')][string]$Encoding = 'Utf8',
+        [switch]$NoOverwrite
+    )
+    if (-not $script:NtlSensitiveValues.ContainsKey($Name)) {
+        throw ('Contenu sensible non fourni pour ' + $Path + ' (-' + $Name + ').')
+    }
+    $bytes = ConvertTo-NtlBytes -Text $script:NtlSensitiveValues[$Name] -Encoding $Encoding -Path $Path
+    Write-NtlBytes -Path $Path -Bytes $bytes -NoOverwrite:$NoOverwrite -Detail ($Encoding + ', contenu sensible non journalisé')
+}
+
+function New-NtlDirectory {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    [void][System.IO.Directory]::CreateDirectory($Path)
+    Write-NtlLog -Message ('Dossier créé : ' + $Path) -NoConsole
+}
+
+function Test-NtlSameOrUnder {
+    param([string]$Path, [string]$Root)
+    $comparison = [System.StringComparison]::Ordinal
+    if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        $comparison = [System.StringComparison]::OrdinalIgnoreCase
+    }
+    $full = [System.IO.Path]::GetFullPath($Path).TrimEnd([char[]]@([char]92, [char]47))
+    $base = [System.IO.Path]::GetFullPath($Root).TrimEnd([char[]]@([char]92, [char]47))
+    if ($full.Equals($base, $comparison)) {
+        return $true
+    }
+    return ($full.StartsWith($base + [System.IO.Path]::DirectorySeparatorChar, $comparison) -or $full.StartsWith($base + [System.IO.Path]::AltDirectorySeparatorChar, $comparison))
+}
+
+function Copy-NtlDirectory {
+    param([string]$Source, [string]$Destination, [bool]$Recurse, [bool]$Overwrite)
+    [void][System.IO.Directory]::CreateDirectory($Destination)
+    foreach ($file in [System.IO.Directory]::GetFiles($Source)) {
+        $target = [System.IO.Path]::Combine($Destination, [System.IO.Path]::GetFileName($file))
+        if ([System.IO.File]::Exists($target)) {
+            if (-not $Overwrite) {
+                continue
+            }
+            Clear-NtlReadOnly -Path $target
+        }
+        [System.IO.File]::Copy($file, $target, $true)
+    }
+    if ($Recurse) {
+        foreach ($directory in [System.IO.Directory]::GetDirectories($Source)) {
+            if (Test-NtlReparsePoint -Path $directory) {
+                continue
+            }
+            Copy-NtlDirectory -Source $directory -Destination ([System.IO.Path]::Combine($Destination, [System.IO.Path]::GetFileName($directory))) -Recurse $Recurse -Overwrite $Overwrite
+        }
+    }
+}
+
+function Copy-NtlItem {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [bool]$Recurse = $true,
+        [bool]$Overwrite = $true
+    )
+    if ([System.IO.File]::Exists($Source)) {
+        if ([System.IO.Directory]::Exists($Destination)) {
+            throw ('La destination « ' + $Destination + ' » est un dossier : le chemin complet du fichier cible est attendu.')
+        }
+        if (-not $Overwrite -and [System.IO.File]::Exists($Destination)) {
+            Write-NtlLog -Message ('Fichier existant conservé : ' + $Destination)
+            return
+        }
+        $parent = [System.IO.Path]::GetDirectoryName($Destination)
+        if ($parent) {
+            [void][System.IO.Directory]::CreateDirectory($parent)
+        }
+        if ([System.IO.File]::Exists($Destination)) {
+            Clear-NtlReadOnly -Path $Destination
+        }
+        [System.IO.File]::Copy($Source, $Destination, $true)
+    }
+    elseif ([System.IO.Directory]::Exists($Source)) {
+        if (Test-NtlSameOrUnder -Path $Destination -Root $Source) {
+            throw ('Copie impossible : la destination « ' + $Destination + ' » est dans le dossier source « ' + $Source + ' ».')
+        }
+        Copy-NtlDirectory -Source $Source -Destination $Destination -Recurse $Recurse -Overwrite $Overwrite
+    }
+    else {
+        throw ('Source introuvable : ' + $Source)
+    }
+    Write-NtlLog -Message ('Copié : ' + $Source + ' -> ' + $Destination) -NoConsole
+}
+
+# Réponse « oui » localisée attendue par takeown /D (« O » en français, « Y »
+# en anglais), lue dans l'invite de choice.exe.
+function Get-NtlYesAnswer {
+    if ($null -ne $script:NtlYesAnswer) {
+        return $script:NtlYesAnswer
+    }
+    $answer = 'Y'
+    try {
+        Invoke-NtlProcess -FileName 'cmd.exe' -Arguments '/d /c "choice <nul 2>nul"' -Description 'Lire la réponse affirmative localisée' -SuccessExitCodes @(0, 1, 2, 255) -AllowFailure -Quiet
+        $prompt = [regex]::Match(($script:NtlLastOutput -join "`n"), '\[(\p{L}),\p{L}\]\?')
+        if ($prompt.Success) {
+            $answer = $prompt.Groups[1].Value.ToUpperInvariant()
+        }
+    }
+    catch [System.OperationCanceledException] {
+        throw
+    }
+    catch {
+        $answer = 'Y'
+    }
+    $script:NtlYesAnswer = $answer
+    return $answer
+}
+
+function Clear-NtlReadOnlyTree {
+    param([string]$Path)
+    foreach ($file in [System.IO.Directory]::GetFiles($Path)) {
+        Clear-NtlReadOnly -Path $file
+    }
+    foreach ($directory in [System.IO.Directory]::GetDirectories($Path)) {
+        Clear-NtlReadOnly -Path $directory
+        if (-not (Test-NtlReparsePoint -Path $directory)) {
+            Clear-NtlReadOnlyTree -Path $directory
+        }
+    }
+}
+
+function Remove-NtlPath {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [bool]$Recurse = $true,
+        [bool]$IgnoreMissing = $true,
+        [switch]$TakeOwnership
+    )
+    $isFile = [System.IO.File]::Exists($Path)
+    $isDirectory = (-not $isFile) -and [System.IO.Directory]::Exists($Path)
+    if (-not $isFile -and -not $isDirectory) {
+        if ($IgnoreMissing) {
+            Write-NtlLog -Message ('Déjà absent : ' + $Path) -NoConsole
+            return
+        }
+        throw ('Chemin introuvable : ' + $Path)
+    }
+    if ($TakeOwnership) {
+        # Groupe Administrateurs désigné par son SID : indépendant de la langue.
+        $takeown = '/F ' + (ConvertTo-NtlArgument -Value $Path) + ' /A'
+        $grant = (ConvertTo-NtlArgument -Value $Path) + ' /grant *S-1-5-32-544:F'
+        if ($isDirectory -and $Recurse) {
+            $takeown += ' /R /D ' + (Get-NtlYesAnswer)
+            $grant += ' /T'
+        }
+        $grant += ' /C /Q'
+        Invoke-NtlProcess -FileName 'takeown.exe' -Arguments $takeown -Description ('Prendre possession de ' + $Path) -AllowFailure
+        Invoke-NtlProcess -FileName 'icacls.exe' -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
+    }
+    if ($isFile) {
+        Clear-NtlReadOnly -Path $Path
+        [System.IO.File]::Delete($Path)
+    }
+    elseif (Test-NtlReparsePoint -Path $Path) {
+        # Jonction ou lien symbolique : seul le lien est supprimé, jamais sa cible.
+        [System.IO.Directory]::Delete($Path, $false)
+    }
+    else {
+        if ($Recurse) {
+            Clear-NtlReadOnlyTree -Path $Path
+        }
+        Clear-NtlReadOnly -Path $Path
+        [System.IO.Directory]::Delete($Path, $Recurse)
+    }
+    Write-NtlLog -Message ('Supprimé : ' + $Path) -NoConsole
+}
+
+# ----- Registre ------------------------------------------------------------
+
+function ConvertTo-NtlProviderPath {
+    param([string]$Key)
+    $normalized = $Key.Replace('/', '\').Trim().TrimEnd([char]92)
+    $index = $normalized.IndexOf('\')
+    if ($index -lt 0) {
+        $root = $normalized
+        $rest = ''
+    }
+    else {
+        $root = $normalized.Substring(0, $index)
+        $rest = $normalized.Substring($index)
+    }
+    switch ($root.ToUpperInvariant()) {
+        'HKLM' { $root = 'HKEY_LOCAL_MACHINE' }
+        'HKCU' { $root = 'HKEY_CURRENT_USER' }
+        'HKCR' { $root = 'HKEY_CLASSES_ROOT' }
+        'HKU' { $root = 'HKEY_USERS' }
+        'HKCC' { $root = 'HKEY_CURRENT_CONFIG' }
+    }
+    return ('Registry::' + $root + $rest)
+}
+
+function Resolve-NtlControlSetToken {
+    param([AllowEmptyString()][string]$Text, [hashtable]$ControlSets)
+    if ($null -eq $ControlSets) {
+        return $Text
+    }
+    foreach ($token in $ControlSets.Keys) {
+        $Text = $Text.Replace([string]$token, [string]$ControlSets[$token])
+    }
+    return $Text
+}
+
+function Test-NtlRegistryKey {
+    param([Parameter(Mandatory = $true)][string]$Key, [hashtable]$ControlSets)
+    $resolved = Resolve-NtlControlSetToken -Text $Key -ControlSets $ControlSets
+    $exists = Test-Path -LiteralPath (ConvertTo-NtlProviderPath -Key $resolved)
+    if (-not $exists) {
+        Write-NtlLog -Message ('Clé absente, opérations conditionnelles ignorées : ' + $resolved) -NoConsole
+    }
+    return $exists
+}
+
+# Jeu de contrôle d'une ruche SYSTEM hors ligne : ControlSet00N, N étant la
+# valeur Current de la clé Select (1 si elle est absente).
+function Get-NtlControlSet {
+    param([Parameter(Mandatory = $true)][string]$SelectKey)
+    $current = 0
+    try {
+        $value = Get-ItemProperty -LiteralPath (ConvertTo-NtlProviderPath -Key $SelectKey) -Name 'Current' -ErrorAction Stop
+        $current = [int]$value.Current
+    }
+    catch {
+        $current = 0
+    }
+    if ($current -le 0) {
+        $current = 1
+    }
+    $name = 'ControlSet' + $current.ToString('000', [System.Globalization.CultureInfo]::InvariantCulture)
+    Write-NtlLog -Message ('Jeu de contrôle : ' + $SelectKey + '\Current -> ' + $name) -NoConsole
+    return $name
+}
+
+# Fichier .reg écrit en UTF-16 LE avec BOM puis importé par reg.exe.
+function Import-NtlRegistry {
+    param(
+        [AllowEmptyString()][string]$Content = '',
+        [string]$Base64,
+        [hashtable]$ControlSets,
+        [string]$Description = 'Importer des réglages de registre'
+    )
+    if ($Base64) {
+        $Content = $script:NtlUtf8.GetString([System.Convert]::FromBase64String(($Base64 -replace '\s', '')))
+    }
+    $text = Resolve-NtlControlSetToken -Text ($Content -replace "`r?`n", "`r`n") -ControlSets $ControlSets
+    $path = New-NtlTemporaryPath -Prefix 'registre' -Extension '.reg'
+    [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UnicodeEncoding($false, $true)))
+    try {
+        Invoke-NtlProcess -FileName $script:NtlReg -Arguments ('import ' + (ConvertTo-NtlArgument -Value $path)) -Description $Description
+    }
+    finally {
+        try {
+            [System.IO.File]::Delete($path)
+        }
+        catch {
+        }
+    }
+}
+
+# ----- Actions DISM dynamiques ---------------------------------------------
+
+# Blocs « Clé : Valeur » de dism.exe /English (séparés par des lignes vides).
+function ConvertFrom-NtlDismList {
+    param($Lines)
+    $items = New-Object System.Collections.ArrayList
+    $current = @{}
+    foreach ($line in $Lines) {
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            if ($current.Count -gt 0) {
+                [void]$items.Add($current)
+                $current = @{}
+            }
+            continue
+        }
+        $pair = [regex]::Match($line, '^\s*(?<key>[^:]+?)\s+:\s?(?<value>.*)$')
+        if ($pair.Success) {
+            $current[$pair.Groups['key'].Value.Trim()] = $pair.Groups['value'].Value.Trim()
+        }
+    }
+    if ($current.Count -gt 0) {
+        [void]$items.Add($current)
+    }
+    return ,$items
+}
+
+function Get-NtlItemValue {
+    param([hashtable]$Item, [string]$Key)
+    $value = $Item[$Key]
+    if ($null -eq $value) {
+        return ''
+    }
+    return [string]$value
+}
+
+function ConvertTo-NtlLikePattern {
+    param([string]$Pattern)
+    return $Pattern.Replace('`', '``').Replace('[', '`[').Replace(']', '`]')
+}
+
+# Liste les éléments de l'image, retient ceux qui correspondent aux motifs
+# (* et ?, insensibles à la casse) et lance une commande DISM par élément.
+function Invoke-NtlDismPatternRemoval {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet('Appx', 'Capability', 'Feature', 'Package', 'Driver')][string]$Kind,
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Image,
+        [AllowEmptyCollection()][string[]]$Patterns = @(),
+        [Parameter(Mandatory = $true)][string]$ListArguments,
+        [Parameter(Mandatory = $true)][string]$RemoveTemplate,
+        [string]$RemoveVerb = 'Traiter',
+        [string]$Description = 'Action DISM dynamique',
+        [switch]$IncludeDisabled,
+        [switch]$ContinueOnItemError
+    )
+    $wanted = @($Patterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
+    if ($wanted.Count -eq 0) {
+        Add-NtlWarning -Message ($Description + ' : aucun motif indiqué, action ignorée.')
+        return
+    }
+    $patternText = $wanted -join ', '
+    Write-NtlLog -Message ('Lecture des ' + $Label + ' de l''image ' + $Image + ' (motifs : ' + $patternText + ').')
+    try {
+        Invoke-NtlProcess -FileName $script:NtlDism -Arguments $ListArguments -Description ('Lister les ' + $Label) -Quiet
+    }
+    catch [System.OperationCanceledException] {
+        throw
+    }
+    catch {
+        throw ('Impossible de lister les ' + $Label + ' de l''image ' + $Image + ' : ' + (Get-NtlErrorText $_))
+    }
+    $items = ConvertFrom-NtlDismList -Lines $script:NtlLastOutput
+    $selected = New-Object System.Collections.ArrayList
+    $seen = @{}
+    $used = @{}
+    foreach ($item in $items) {
+        $name = ''
+        $display = ''
+        $candidates = @()
+        $state = (Get-NtlItemValue -Item $item -Key 'State').Replace(' ', '').ToLowerInvariant()
+        switch ($Kind) {
+            'Appx' {
+                $name = Get-NtlItemValue -Item $item -Key 'PackageName'
+                $display = Get-NtlItemValue -Item $item -Key 'DisplayName'
+                $candidates = @($display, $name)
+            }
+            'Capability' {
+                $name = Get-NtlItemValue -Item $item -Key 'Capability Identity'
+                $candidates = @($name, ($name -split '~')[0])
+                if ($state -eq 'notpresent' -or $state -eq 'removed' -or $state -eq 'uninstallpending') {
+                    $name = ''
+                }
+            }
+            'Feature' {
+                $name = Get-NtlItemValue -Item $item -Key 'Feature Name'
+                $candidates = @($name)
+                $eligible = ($state -eq 'enabled' -or $state -eq 'enablepending' -or ($IncludeDisabled -and $state -eq 'disabled'))
+                if (-not $eligible) {
+                    $name = ''
+                }
+            }
+            'Package' {
+                $name = Get-NtlItemValue -Item $item -Key 'Package Identity'
+                $candidates = @($name)
+                if ($state -eq 'notpresent' -or $state -eq 'removed' -or $state -eq 'uninstallpending') {
+                    $name = ''
+                }
+            }
+            'Driver' {
+                $name = Get-NtlItemValue -Item $item -Key 'Published Name'
+                $original = Get-NtlItemValue -Item $item -Key 'Original File Name'
+                $display = $original
+                $candidates = @($name, $original, ($original -split '[\\/]')[-1])
+                if ((Get-NtlItemValue -Item $item -Key 'Inbox') -eq 'Yes') {
+                    $name = ''
+                }
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($name)) {
+            continue
+        }
+        $matched = $null
+        foreach ($pattern in $wanted) {
+            $like = ConvertTo-NtlLikePattern -Pattern $pattern
+            foreach ($candidate in $candidates) {
+                if ($candidate -and $candidate -like $like) {
+                    $matched = $pattern
+                    break
+                }
+            }
+            if ($null -ne $matched) {
+                break
+            }
+        }
+        if ($null -eq $matched -or $seen.ContainsKey($name)) {
+            continue
+        }
+        $seen[$name] = $true
+        $used[$matched] = $true
+        if (-not $display) {
+            $display = $name
+        }
+        [void]$selected.Add(@{ Name = $name; Display = $display })
+    }
+    if ($selected.Count -eq 0) {
+        Add-NtlWarning -Message ('Aucun élément ne correspond aux motifs « ' + $patternText + ' » parmi les ' + $Label + ' de l''image ' + $Image + '.')
+        return
+    }
+    $unmatched = @($wanted | Where-Object { -not $used.ContainsKey($_) })
+    if ($unmatched.Count -gt 0) {
+        Write-NtlLog -Message ('Motifs sans correspondance : ' + ($unmatched -join ', ') + '.')
+    }
+    Write-NtlLog -Message ((Format-NtlCount -Count $selected.Count -Singular 'élément retenu' -Plural 'éléments retenus') + ' : ' + (($selected | ForEach-Object { $_['Display'] }) -join ', ') + '.')
+    $failures = 0
+    foreach ($entry in $selected) {
+        $arguments = $RemoveTemplate.Replace('"__NTLIKE_ITEM__"', (ConvertTo-NtlArgument -Value $entry['Name']))
+        try {
+            Invoke-NtlProcess -FileName $script:NtlDism -Arguments $arguments -Description ($RemoveVerb + ' ' + $entry['Name']) -SuccessExitCodes @(0, 3010) -OutputKind Dism
+        }
+        catch [System.OperationCanceledException] {
+            throw
+        }
+        catch {
+            if (-not $ContinueOnItemError) {
+                throw
+            }
+            $failures++
+            Add-NtlWarning -Message (Get-NtlErrorText $_)
+        }
+    }
+    Write-NtlLog -Message ($Description + ' : ' + ($selected.Count - $failures) + '/' + $selected.Count + ' réussi(s).') -NoConsole
+}
+
+# ----- Étapes, portées et retours arrière ----------------------------------
+
+function Add-NtlResult {
+    param([int]$Number, [string]$Id, [string]$Title, [string]$Outcome, [string]$Failure, [TimeSpan]$Duration = [TimeSpan]::Zero)
+    [void]$script:NtlResults.Add(@{ Number = $Number; Id = $Id; Title = $Title; Outcome = $Outcome; Failure = $Failure; Duration = $Duration })
+}
+
+function Get-NtlOutcomeText {
+    param([string]$Outcome)
+    switch ($Outcome) {
+        'Succeeded' { return 'réussie' }
+        'SucceededWithWarnings' { return 'réussie avec avertissements' }
+        'Failed' { return 'en échec' }
+        'Skipped' { return 'ignorée (reprise)' }
+        'Cancelled' { return 'annulée' }
+        default { return 'non exécutée' }
+    }
+}
+
+function Remove-NtlScope {
+    param([string]$Id)
+    for ($i = $script:NtlScopes.Count - 1; $i -ge 0; $i--) {
+        if ($script:NtlScopes[$i]['Id'] -ceq $Id) {
+            $script:NtlScopes.RemoveAt($i)
+            return
+        }
+    }
+}
+
+# Portées englobant une étape (de la plus externe à la plus interne).
+function Get-NtlEnclosingScopes {
+    param([int]$Number)
+    $open = New-Object System.Collections.ArrayList
+    foreach ($step in $script:NtlSteps) {
+        if ($step['Number'] -ge $Number) {
+            break
+        }
+        if ($step['Opens']) {
+            [void]$open.Add($step)
+        }
+        if ($step['Closes']) {
+            for ($i = $open.Count - 1; $i -ge 0; $i--) {
+                if ($open[$i]['Opens'] -ceq $step['Closes']) {
+                    $open.RemoveAt($i)
+                    break
+                }
+            }
+        }
+    }
+    return ,$open
+}
+
+function Get-NtlSafeResumeStep {
+    param([int]$Number, [string]$Id)
+    $open = Get-NtlEnclosingScopes -Number $Number
+    if ($open.Count -gt 0) {
+        return $open[0]['Id']
+    }
+    return $Id
+}
+
+# Retour arrière des portées ouvertes, de la plus interne à la plus externe ;
+# les erreurs sont consignées sans interrompre les actions suivantes.
+function Invoke-NtlRollback {
+    $script:NtlCleanupDepth++
+    try {
+        for ($i = $script:NtlScopes.Count - 1; $i -ge 0; $i--) {
+            $scope = $script:NtlScopes[$i]
+            Write-NtlLog -Message ('Retour arrière de la portée « ' + $scope['Id'] + ' » (ouverte par l''étape ' + $scope['Step'] + ').')
+            foreach ($block in $scope['Rollback']) {
+                try {
+                    & $block
+                }
+                catch {
+                    $text = 'Retour arrière de la portée « ' + $scope['Id'] + ' » : ' + (Get-NtlErrorText $_)
+                    [void]$script:NtlRollbackErrors.Add($text)
+                    Write-NtlLog -Message $text -Level Error
+                }
+            }
+        }
+        $script:NtlScopes.Clear()
+    }
+    finally {
+        $script:NtlCleanupDepth--
+    }
+}
+
+function Stop-NtlRun {
+    param([string]$Reason, [string]$Id, [string]$Title, [string]$Failure)
+    $script:NtlStopped = $true
+    $script:NtlExitCode = 1
+    $rolledBack = $script:NtlScopes.Count -gt 0
+    if ($rolledBack) {
+        $script:NtlResumeStep = $script:NtlScopes[0]['Step']
+    }
+    else {
+        $script:NtlResumeStep = $Id
+    }
+    Invoke-NtlRollback
+    if ($Reason -eq 'Cancelled') {
+        $script:NtlStopMessage = 'Exécution annulée pendant l''étape « ' + $Title + ' » [' + $Id + '].'
+    }
+    elseif ($Reason -eq 'CancelledBefore') {
+        $script:NtlStopMessage = 'Exécution annulée avant l''étape « ' + $Title + ' » [' + $Id + '].'
+    }
+    else {
+        $script:NtlStopMessage = 'L''étape « ' + $Title + ' » [' + $Id + '] a échoué : ' + $Failure
+    }
+    if ($rolledBack) {
+        $script:NtlStopMessage += ' Retour arrière des portées ouvertes effectué.'
+    }
+}
+
+# Étape du plan : corps (arrêt à la première erreur), puis blocs « finally »
+# toujours exécutés, puis fermeture de portée ou retour arrière.
+function Invoke-NtlStep {
+    param(
+        [Parameter(Mandatory = $true)][int]$Number,
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string]$Title,
+        [string]$Target,
+        [ValidateSet('Abort', 'Continue')][string]$OnFailure = 'Abort',
+        [string]$OpensScope,
+        [scriptblock[]]$Rollback = @(),
+        [string]$ClosesScope,
+        [scriptblock]$Body = {},
+        [scriptblock[]]$Finally = @()
+    )
+    if ($script:NtlStopped) {
+        Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
+        return
+    }
+    if ($Number -lt $script:NtlStartNumber) {
+        if ($OpensScope) {
+            [void]$script:NtlScopes.Add(@{ Id = $OpensScope; Step = $Id; Rollback = $Rollback; Resumed = $true })
+        }
+        if ($ClosesScope) {
+            Remove-NtlScope -Id $ClosesScope
+        }
+        Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'Skipped'
+        return
+    }
+    Test-NtlCancel -NoThrow
+    if ($script:NtlCancelRequested) {
+        Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
+        Stop-NtlRun -Reason 'CancelledBefore' -Id $Id -Title $Title
+        return
+    }
+    $script:NtlStepWarnings = 0
+    $header = 'Étape ' + $Number + '/' + $script:NtlStepCount + ' : ' + $Title + ' [' + $Id + ']'
+    if ($Target) {
+        $header += ' — ' + $Target
+    }
+    Write-NtlLog -Message ''
+    Write-NtlLog -Message $header
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($OpensScope) {
+        [void]$script:NtlScopes.Add(@{ Id = $OpensScope; Step = $Id; Rollback = $Rollback; Resumed = $false })
+        Write-NtlLog -Message ('Ouverture de la portée « ' + $OpensScope + ' ».') -NoConsole
+    }
+    $failure = $null
+    $cancelled = $false
+    try {
+        & $Body
+    }
+    catch [System.OperationCanceledException] {
+        $cancelled = $true
+        Write-NtlLog -Message 'Annulation demandée : action interrompue.' -Level Warning
+    }
+    catch {
+        $failure = Get-NtlErrorText $_
+        Write-NtlLog -Message $failure -Level Error
+    }
+    $finallyErrors = New-Object System.Collections.Generic.List[string]
+    $script:NtlCleanupDepth++
+    try {
+        foreach ($block in $Finally) {
+            try {
+                & $block
+            }
+            catch {
+                $text = Get-NtlErrorText $_
+                $finallyErrors.Add($text)
+                Write-NtlLog -Message ('Bloc « finally » : ' + $text) -Level Error
+            }
+        }
+    }
+    finally {
+        $script:NtlCleanupDepth--
+    }
+    if ($finallyErrors.Count -gt 0) {
+        $text = 'bloc « finally » : ' + ($finallyErrors -join ' ; ')
+        if ($null -eq $failure) {
+            $failure = 'B' + $text.Substring(1)
+        }
+        else {
+            $failure = $failure + ' ; ' + $text
+        }
+    }
+    $watch.Stop()
+    if ($cancelled) {
+        $outcome = 'Cancelled'
+    }
+    elseif ($null -ne $failure) {
+        $outcome = 'Failed'
+    }
+    elseif ($script:NtlStepWarnings -gt 0) {
+        $outcome = 'SucceededWithWarnings'
+    }
+    else {
+        $outcome = 'Succeeded'
+    }
+    if (($outcome -eq 'Succeeded' -or $outcome -eq 'SucceededWithWarnings') -and $ClosesScope) {
+        Remove-NtlScope -Id $ClosesScope
+        Write-NtlLog -Message ('Fermeture de la portée « ' + $ClosesScope + ' ».') -NoConsole
+    }
+    Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome $outcome -Failure $failure -Duration $watch.Elapsed
+    $summary = 'Étape ' + $Number + '/' + $script:NtlStepCount + ' ' + (Get-NtlOutcomeText -Outcome $outcome) + ' (' + (Format-NtlDuration -Duration $watch.Elapsed) + ').'
+    if ($outcome -eq 'Failed' -or $outcome -eq 'Cancelled') {
+        Write-NtlLog -Message $summary -Level Error
+    }
+    else {
+        Write-NtlLog -Message $summary -NoConsole
+    }
+    if ($cancelled) {
+        Stop-NtlRun -Reason 'Cancelled' -Id $Id -Title $Title
+        return
+    }
+    if ($outcome -eq 'Failed') {
+        [void]$script:NtlFailedSteps.Add(@{ Number = $Number; Id = $Id })
+        if ($OnFailure -eq 'Abort' -and -not $ContinueOnError) {
+            Stop-NtlRun -Reason 'Failed' -Id $Id -Title $Title -Failure $failure
+            return
+        }
+        $why = 'poursuite demandée malgré les erreurs'
+        if ($OnFailure -eq 'Continue') {
+            $why = 'étape facultative'
+        }
+        Write-NtlLog -Message ('L''étape « ' + $Title + ' » [' + $Id + '] a échoué : poursuite du plan (' + $why + ').') -Level Warning
+    }
+}
+
+# ----- Démarrage et fin ----------------------------------------------------
+
+function Resolve-NtlPath {
+    param([string]$Path)
+    return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+}
+
+function Set-NtlRefused {
+    param([string]$Message)
+    $script:NtlRefused = $true
+    $script:NtlExitCode = 3
+    $script:NtlStopMessage = $Message
+    Write-NtlLog -Message $Message -Level Error
+    foreach ($step in $script:NtlSteps) {
+        Add-NtlResult -Number $step['Number'] -Id $step['Id'] -Title $step['Title'] -Outcome 'NotRun'
+    }
+}
+
+function Initialize-NtlRun {
+    param([switch]$AllowPlanErrors)
+    if ($LogPath) {
+        try {
+            $full = Resolve-NtlPath -Path $LogPath
+            $parent = [System.IO.Path]::GetDirectoryName($full)
+            if ($parent) {
+                [void][System.IO.Directory]::CreateDirectory($parent)
+            }
+            $script:NtlLogPath = $full
+        }
+        catch {
+            Write-Host ('AVERTISSEMENT : journal indisponible (' + (Get-NtlErrorText $_) + ').') -ForegroundColor Yellow
+        }
+    }
+    if ($Transcript -and $null -ne $script:NtlLogPath) {
+        try {
+            Start-Transcript -LiteralPath ($script:NtlLogPath + '.transcript.txt') -Append | Out-Null
+            $script:NtlTranscriptStarted = $true
+        }
+        catch {
+            Write-NtlLog -Message ('Transcription impossible : ' + (Get-NtlErrorText $_)) -Level Warning
+        }
+    }
+    $script:NtlTempDirectory = Resolve-NtlPath -Path $TempDirectory
+    if ($SensitiveContentDirectory) {
+        $script:NtlSensitiveDirectory = Resolve-NtlPath -Path $SensitiveContentDirectory
+    }
+    $script:NtlOutputEncoding = Get-NtlOutputEncoding
+    Write-NtlLog -Message ('Début de l''exécution : ' + $script:NtlPlanTitle + ' (' + (Format-NtlCount -Count $script:NtlStepCount -Singular 'étape' -Plural 'étapes') + ').')
+    if (@($script:NtlPlanErrors).Count -gt 0) {
+        $details = $script:NtlPlanErrors -join ' ; '
+        if (-not $AllowPlanErrors) {
+            Set-NtlRefused -Message ('Le plan contient des erreurs de validation : exécution refusée (' + $details + '). Corriger le preset ou relancer avec -AllowPlanErrors.')
+            return
+        }
+        Write-NtlLog -Message ('Exécution forcée malgré les erreurs du plan : ' + $details) -Level Warning
+    }
+    if ($StartAtStep) {
+        $wanted = $StartAtStep.Trim()
+        $found = $null
+        foreach ($step in $script:NtlSteps) {
+            if ($step['Id'] -ceq $wanted) {
+                $found = $step
+                break
+            }
+        }
+        if ($null -eq $found) {
+            $candidates = @($script:NtlSteps | Where-Object { $_['Id'] -eq $wanted })
+            if ($candidates.Count -eq 1) {
+                $found = $candidates[0]
+            }
+        }
+        if ($null -eq $found) {
+            Set-NtlRefused -Message ('Étape de reprise introuvable dans le plan : « ' + $wanted + ' ».')
+            return
+        }
+        $open = Get-NtlEnclosingScopes -Number $found['Number']
+        if ($open.Count -gt 0 -and -not $ResumeInOpenScopes) {
+            $outer = $open[0]
+            Set-NtlRefused -Message ('Reprise refusée : l''étape « ' + $found['Id'] + ' » se trouve dans la portée « ' + $outer['Opens'] + ' » ouverte par l''étape « ' + $outer['Id'] + ' », qui serait ignorée. Reprendre à l''étape « ' + $outer['Id'] + ' » (le retour arrière a annulé les modifications de la portée), ou certifier que l''image est toujours montée avec -ResumeInOpenScopes.')
+            return
+        }
+        foreach ($scope in $open) {
+            Write-NtlLog -Message ('Portée « ' + $scope['Opens'] + ' » considérée comme ouverte (reprise, étape d''ouverture ' + $scope['Id'] + ').')
+        }
+        $script:NtlStartNumber = $found['Number']
+        Write-NtlLog -Message ('Reprise à l''étape ' + $found['Number'] + '/' + $script:NtlStepCount + ' : ' + $found['Title'] + ' [' + $found['Id'] + '].')
+    }
+    try {
+        Resolve-NtlSensitiveContent
+    }
+    catch {
+        Set-NtlRefused -Message (Get-NtlErrorText $_)
+        return
+    }
+    Enable-NtlConsoleCancel
+}
+
+function Complete-NtlRun {
+    if ($script:NtlStopped -or $script:NtlRefused) {
+        return
+    }
+    if ($script:NtlScopes.Count -gt 0) {
+        $ids = ($script:NtlScopes | ForEach-Object { $_['Id'] }) -join ', '
+        Write-NtlLog -Message ('Portées encore ouvertes à la fin du plan (' + $ids + ') : leur retour arrière est exécuté.') -Level Warning
+        Invoke-NtlRollback
+    }
+    $script:NtlCompleted = $true
+    if ($script:NtlFailedSteps.Count -gt 0) {
+        $script:NtlExitCode = 2
+        $ids = ($script:NtlFailedSteps | ForEach-Object { $_['Id'] }) -join ', '
+        $script:NtlStopMessage = 'Plan terminé avec ' + (Format-NtlCount -Count $script:NtlFailedSteps.Count -Singular 'étape' -Plural 'étapes') + ' en échec : ' + $ids + '.'
+        $first = $script:NtlFailedSteps[0]
+        $script:NtlResumeStep = Get-NtlSafeResumeStep -Number $first['Number'] -Id $first['Id']
+    }
+    else {
+        $script:NtlExitCode = 0
+    }
+}
+
+function Close-NtlRun {
+    Disable-NtlConsoleCancel
+    if ($script:NtlScopes.Count -gt 0) {
+        Write-NtlLog -Message 'Interruption : retour arrière des portées ouvertes.' -Level Warning
+        Invoke-NtlRollback
+        if ($script:NtlExitCode -eq 0) {
+            $script:NtlExitCode = 1
+        }
+    }
+    if (-not $script:NtlCompleted -and -not $script:NtlRefused -and $script:NtlExitCode -eq 0) {
+        $script:NtlExitCode = 1
+    }
+    $script:NtlRunWatch.Stop()
+    Write-NtlLog -Message ''
+    Write-NtlLog -Message 'Résumé :'
+    foreach ($result in $script:NtlResults) {
+        $line = '  ' + $result['Number'] + '. [' + (Get-NtlOutcomeText -Outcome $result['Outcome']) + '] ' + $result['Title'] + ' [' + $result['Id'] + ']'
+        if ($result['Outcome'] -ne 'Skipped' -and $result['Outcome'] -ne 'NotRun') {
+            $line += ' (' + (Format-NtlDuration -Duration $result['Duration']) + ')'
+        }
+        Write-NtlLog -Message $line
+    }
+    foreach ($text in $script:NtlRollbackErrors) {
+        Write-NtlLog -Message $text -Level Error
+    }
+    switch ($script:NtlExitCode) {
+        0 {
+            $status = 'succès'
+            if ($script:NtlWarnings -gt 0) {
+                $status = 'succès avec avertissements'
+            }
+        }
+        2 { $status = 'terminé avec des étapes en échec' }
+        3 { $status = 'exécution refusée' }
+        default {
+            $status = 'échec'
+            if ($script:NtlCancelRequested) {
+                $status = 'annulée'
+            }
+        }
+    }
+    $message = 'Fin de l''exécution : ' + $status + ' en ' + (Format-NtlDuration -Duration $script:NtlRunWatch.Elapsed)
+    if ($script:NtlWarnings -gt 0) {
+        $message += ', ' + (Format-NtlCount -Count $script:NtlWarnings -Singular 'avertissement' -Plural 'avertissements')
+    }
+    if ($script:NtlRebootRequired) {
+        $message += ', redémarrage requis'
+    }
+    $message += '.'
+    if ($script:NtlStopMessage) {
+        $message += ' ' + $script:NtlStopMessage
+    }
+    if ($script:NtlExitCode -eq 0) {
+        Write-NtlLog -Message $message
+    }
+    else {
+        Write-NtlLog -Message $message -Level Error
+    }
+    if ($script:NtlResumeStep -and $script:NtlExitCode -ne 0) {
+        Write-NtlLog -Message ('Point de reprise conseillé : -StartAtStep ''' + $script:NtlResumeStep + '''')
+    }
+    if ($script:NtlTranscriptStarted) {
+        try {
+            Stop-Transcript | Out-Null
+        }
+        catch {
+        }
+    }
+}

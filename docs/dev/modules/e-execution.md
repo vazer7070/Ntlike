@@ -1,0 +1,422 @@
+# Module E — Exécution (`Ntlike.Core.Execution`)
+
+Le module E fait passer un `BuildPlan` (voir `docs/dev/architecture.md`) du papier à la réalité, de trois façons :
+
+| Consommateur | Rôle |
+|---|---|
+| `PlanExecutor` | Exécution **native** (ou simulation) sur l'ordinateur de construction : processus, fichiers, registre hors ligne, actions DISM dynamiques, portées et retours arrière, journal. |
+| `PowerShellScriptExporter` | Traduction du plan en **script Windows PowerShell 5.1 autonome** qui reproduit l'exécuteur (étapes, « finally », portées, reprise, journal, codes de sortie). |
+| `PlanTextRenderer` | **Aperçu texte** en français (« what-if ») : en-tête, problèmes, étapes numérotées, portées, détails des actions, secrets masqués. |
+
+Le module fournit aussi les implémentations réelles des abstractions d'exécution (`ProcessRunner`, `PhysicalFileSystem`) et
+des utilitaires publics partagés avec l'interface en ligne de commande et l'interface graphique (`PlanScopes`,
+`DismPatternMatcher`, `SecretMasker`, `TextFileEncodings`, `RecordingSecretResolver`).
+
+## Fichiers
+
+| Fichier | Contenu |
+|---|---|
+| `Execution/ExecutionContracts.cs` | Contrats (colonne vertébrale, ajouts seulement) : `ProcessRequest`, `ProcessResult`, `IProcessRunner`, `IFileSystem`, `ExecutionOptions`, `StepOutcome`, `StepResult`, `ExecutionResult`, `ExecutionErrorCodes`, `IExecutionObserver`, `NullExecutionObserver`. |
+| `Execution/PlanExecutor.cs`, `PlanExecutor.Actions.cs` | Exécuteur : déroulement, portées, retours arrière, puis une méthode par type d'action. |
+| `Execution/ProcessRunner.cs` | Lancement de processus, découpage des sorties en lignes (`OutputLineSplitter`, interne). |
+| `Execution/PhysicalFileSystem.cs` | Système de fichiers réel. |
+| `Execution/TextFileEncodings.cs` | Octets exacts d'un `TextFileEncoding` (BOM compris). |
+| `Execution/PowerShellScriptExporter.cs`, `PowerShellCode.cs` | Export PowerShell ; écriture de littéraux, ici-chaînes et Base64 sûrs pour PowerShell 5.1. |
+| `Templates/Execution/ScriptPrelude.ps1` | Fonctions communes incorporées dans chaque script exporté (`Invoke-NtlStep`, `Invoke-NtlProcess`…). |
+| `Execution/PlanTextRenderer.cs`, `ActionText.cs` | Aperçu texte ; titres et détails des actions (partagés par le journal, la simulation et l'export). |
+| `Execution/PlanScopes.cs` | Analyse des portées (reprise, point de reprise sûr). |
+| `Execution/DismPatternMatcher.cs`, `DismOutput.cs` | Résolution des motifs des actions DISM dynamiques ; progression et codes d'erreur de dism.exe. |
+| `Execution/RegistryOperationCheck.cs` | Validation des opérations de registre avant toute écriture (exécuteur, export, aperçu). |
+| `Execution/SecretMasker.cs`, `RecordingSecretResolver.cs` | Masquage des secrets ; mémorisation des secrets résolus pendant la planification. |
+| `Execution/ExecutionLog.cs` | Journal texte horodaté (interne). |
+
+Tests : `tests/Ntlike.Core.Tests/Execution/**` (voir « Tests » plus bas).
+
+## 1. Exécuteur natif : `PlanExecutor`
+
+### 1.1 Construction
+
+```csharp
+var executor = new PlanExecutor(
+    runner: new ProcessRunner(),          // IProcessRunner
+    fileSystem: new PhysicalFileSystem(), // IFileSystem
+    dism: dismService,                    // IDismService (listes des actions dynamiques)
+    tools: toolLocator,                   // IToolLocator : dism.exe, powershell.exe (défaut : PATH)
+    registry: registryEditor);            // IRegistryEditor (obligatoire hors simulation si le plan écrit le registre)
+
+ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, cancellationToken);
+```
+
+`ExecuteAsync` ne lève pas d'exception pour un échec du plan : tout est rapporté dans `ExecutionResult` (seul un argument
+`null` lève `ArgumentNullException`).
+
+### 1.2 Déroulement
+
+1. **Journal** : ouvert si `ExecutionOptions.LogFile` est renseigné (voir 1.8).
+2. **Erreurs de planification** : un plan dont `HasErrors` est vrai est **refusé** (`NTL-EXEC-001`), sauf
+   `AllowPlanWithErrors` (l'exécution est alors forcée, avec un avertissement).
+3. **Point de départ** (`StartAtStepId`) : identifiant exact, sinon comparaison insensible à la casse si elle désigne une
+   seule étape ; introuvable → refus `NTL-EXEC-002`. Les étapes précédentes sont `Skipped`. Reprendre **à l'intérieur
+   d'une portée** dont l'étape d'ouverture serait ignorée est refusé (`NTL-EXEC-003`), sauf `ResumeInOpenScopes` :
+   l'appelant certifie que l'image est toujours montée et les portées englobantes sont considérées comme ouvertes (leur
+   retour arrière s'exécutera en cas d'échec).
+4. **Étapes**, dans l'ordre du plan :
+   - une portée (`OpensScope`) est ouverte **au début** de son étape : un montage interrompu est lui aussi annulé ;
+   - les actions s'exécutent en séquence et s'arrêtent à la première erreur ;
+   - le bloc `Finally` s'exécute **toujours**, même après une erreur ou une annulation, chaque action indépendamment et
+     sans jeton d'annulation ; une erreur du bloc fait échouer l'étape ;
+   - la portée désignée par `ClosesScope` n'est fermée que si l'étape **réussit** (la dernière portée ouverte de même
+     identifiant est retirée).
+5. **Échec d'une étape** :
+   - politique `Abort` (défaut) sans `ContinueOnError` : retour arrière des portées ouvertes, de la **plus interne à la
+     plus externe**, chaque action indépendamment ; les erreurs vont dans `RollbackErrors` (et en avertissements), elles
+     ne sont jamais levées. Les étapes restantes sont `NotRun`. Code `NTL-EXEC-004` ;
+   - politique `Continue` (étape facultative) ou `ContinueOnError` : avertissement, puis étape suivante. Le plan va à son
+     terme avec `Success = false`, `Completed = true` et le code `NTL-EXEC-006`.
+6. **Annulation** (jeton) : l'action en cours est interrompue (arborescence de processus terminée), le bloc `Finally` de
+   l'étape puis les retours arrière s'exécutent, `Cancelled = true`, code `NTL-EXEC-005`.
+7. **Fin du plan** : une portée encore ouverte (plan mal formé) est refermée par son retour arrière, avec un
+   avertissement.
+8. **Résumé** dans le journal, avec le point de reprise conseillé en cas d'échec.
+
+### 1.3 Résultat
+
+| Membre | Sens |
+|---|---|
+| `Success` | Toutes les étapes exécutées ont réussi (avertissements tolérés) et le plan est allé à son terme. |
+| `Completed` | Le plan est allé à son terme (pas d'arrêt sur échec, pas d'annulation, pas de refus). |
+| `Cancelled`, `WhatIf` | Annulation ; simulation. |
+| `Steps` | Une `StepResult` par étape, **dans l'ordre du plan** (`StepId`, `Title`, `Outcome`, `Error`, `Warnings`, `Duration`). |
+| `Error`, `ErrorCode` | Raison de l'échec global (français, secrets masqués) et son code `NTL-EXEC-*`. |
+| `FailedStepId` | Première étape en échec (ou étape annulée). |
+| `ResumeStepId` | Reprise sûre : l'étape d'ouverture de la portée englobante la plus externe (son retour arrière a annulé les modifications), sinon l'étape en échec. À passer tel quel à `StartAtStepId`. |
+| `RebootRequired` | Une commande a renvoyé 3010, accepté comme code de succès (DISM). Pour une image hors ligne, l'opération est finalisée au premier démarrage de l'image ; l'ordinateur de construction n'a pas à redémarrer. |
+| `RollbackErrors` | Erreurs des retours arrière. |
+| `Warnings` | Tous les avertissements des étapes. |
+
+`StepOutcome` : `Succeeded`, `SucceededWithWarnings` (échec toléré, élément introuvable…), `Failed`, `Skipped` (avant le
+point de reprise), `Cancelled`, `NotRun` (le plan s'est arrêté avant, ou l'exécution a été refusée).
+
+### 1.4 Codes d'erreur globaux (`ExecutionErrorCodes`)
+
+| Code | Constante | Situation | Code de sortie du script exporté |
+|---|---|---|---|
+| `NTL-EXEC-001` | `PlanHasErrors` | Plan avec erreurs de validation, exécution refusée. | 3 |
+| `NTL-EXEC-002` | `ResumeStepNotFound` | Étape de reprise introuvable. | 3 |
+| `NTL-EXEC-003` | `ResumeInsideScope` | Reprise dans une portée dont l'ouverture serait ignorée. | 3 |
+| `NTL-EXEC-004` | `StepFailed` | Arrêt sur échec, après retour arrière. | 1 |
+| `NTL-EXEC-005` | `Cancelled` | Annulation, après retour arrière. | 1 |
+| `NTL-EXEC-006` | `CompletedWithErrors` | Plan terminé, étapes facultatives (ou poursuivies) en échec. | 2 |
+
+Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que le script (0 succès, 1 arrêt ou annulation,
+2 terminé avec échecs, 3 refus) donne un comportement identique quel que soit le mode d'exécution.
+
+### 1.5 Observateur (`IExecutionObserver`)
+
+- Appels **séquentiels** (jamais en parallèle) mais depuis des threads du pool : une interface graphique doit repasser par
+  son répartiteur (`Dispatcher`).
+- Séquence d'une étape exécutée : `StepStarted` → (`ActionStarted` → `Output`/`Progress`/`Warning`…)* → `StepCompleted`.
+- Étapes ignorées (`Skipped`) ou non exécutées (`NotRun`) : **seulement** `StepCompleted`, sans `StepStarted`. Chaque étape
+  reçoit exactement un `StepCompleted`, dans l'ordre du plan.
+- Refus avant la première étape (`NTL-EXEC-001` à `003`) : **aucun** appel d'étape ; `ExecutionResult.Error` décrit le refus
+  et `Steps` contient une entrée `NotRun` par étape.
+- `Output` et `Warning` reçoivent des textes **déjà masqués**. `ActionStarted` reçoit l'action brute : pour l'afficher,
+  utiliser `PlanTextRenderer.DescribeAction(action, masker)` (jamais `RunProcessAction.Arguments` directement).
+- `Progress` : pourcentage (0–100) des actions dont la sortie est de type DISM.
+- Une exception levée par l'observateur est consignée dans le journal (cinq premières) puis ignorée.
+
+### 1.6 Simulation (`WhatIf`)
+
+Aucun processus, aucun accès au système de fichiers, à DISM ni au registre. Chaque action est décrite par des lignes
+`[Simulation] …` (titre puis détails, secrets masqués, motifs des actions dynamiques) envoyées à `Output` ; une
+`MessageAction` de niveau avertissement reste un avertissement de l'étape. Seul le journal demandé est écrit. Les refus (erreurs du plan,
+reprise impossible) s'appliquent aussi en simulation.
+
+### 1.7 Comportement par action
+
+| Action | Exécution native |
+|---|---|
+| `RunProcessAction` | Codes de succès : `SuccessExitCodes` (défaut `0`) ; 3010 positionne `RebootRequired`. `Retries` nouvelles tentatives espacées de `RetryDelaySeconds`. `TimeoutSeconds` : arborescence terminée, échec « délai maximal dépassé ». `AllowFailure` : l'échec devient un avertissement (« échec toléré ») et l'étape continue. `OutputKind = Dism` : lignes de progression envoyées à `Progress` (pas à `Output`), code `Error: 0x…` retenu. Message d'échec : code de sortie en hexadécimal et décimal, erreur DISM éventuelle, trois dernières lignes de sortie. |
+| `PowerShellAction` | Script écrit dans `<Temp>\Scripts\<id d'étape assaini>[-n].ps1` (UTF‑8 avec BOM) puis `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<script>"`. Supprimé après succès (sauf `KeepTemporaryFiles`), conservé après échec (chemin journalisé). Nom assaini : ASCII `[A-Za-z0-9._-]`, 80 caractères au plus, noms réservés (`CON`, `NUL`, `COM1`…) préfixés par `_`, unicité sans tenir compte de la casse. |
+| `WriteTextFileAction` | Représentabilité vérifiée **avant** toute écriture (ASCII strict). `Overwrite = false` : fichier existant conservé. Dossier parent créé. `Sensitive` : contenu jamais journalisé ; une erreur d'encodage ne cite pas le caractère fautif. |
+| `CopyAction` | Fichier (destination = chemin complet) ou dossier (contenu copié, sous-dossiers si `Recurse`). `Overwrite = false` : fichiers existants conservés. Source absente : échec. |
+| `CreateDirectoryAction` | Création récursive. |
+| `DeletePathAction` | `IgnoreMissing` ; `TakeOwnership` : `takeown /F … /A [/R /D <oui localisé>]` puis `icacls … /grant *S-1-5-32-544:F [/T] /C /Q` (groupe Administrateurs par SID), échecs tolérés. La réponse « oui » de `takeown /D` dépend de la langue : elle est lue une fois dans l'invite de `choice` (`[O,N]?` → `O`), `Y` à défaut. |
+| `MessageAction` | `Info` → `Output` ; `Warning` → avertissement de l'étape. |
+| `ApplyRegistryAction` | Toutes les opérations sont **validées d'abord** (clé vide, racine inconnue, données DWORD/QWORD/binaires invalides) : une seule invalide fait échouer l'action sans rien écrire (message : numéro de l'opération, description masquée, cause). Puis `IRegistryEditor` (absent ou indisponible → échec explicite), jeton `{ControlSet}` résolu par la valeur `Select\Current` de chaque ruche SYSTEM (`ControlSetResolver`, journalisé), `Apply(operations, Verify)` ; ses avertissements deviennent ceux de l'étape. |
+| `DismPatternAction` (5 types) | Motifs normalisés (vides ignorés, doublons retirés) ; aucun motif → avertissement. Liste via `IDismService` (image hors ligne), correspondance via `DismPatternMatcher` ; aucun élément → avertissement ; motifs sans correspondance → information. Une commande dism.exe par élément (`DismPatternMatcher.RemoveArguments` : `/English`, `/LogPath`, `/ScratchDir`, codes 0 et 3010, sortie DISM). `ContinueOnItemError` : l'échec d'un élément devient un avertissement. |
+
+### 1.8 Journal
+
+- Une ligne par message : `2026-12-21 10:00:00.000 [INFO  ] message` ; niveaux `INFO  `, `AVERT `, `ERREUR`, `SORTIE`
+  (sortie des processus). Un message multiligne donne une ligne horodatée par ligne.
+- UTF‑8 avec BOM, fins de ligne CRLF, **ajout** en fin de fichier existant (dossier parent créé).
+- Secrets masqués (voir 1.9).
+- Ouverture impossible : avertissement à l'observateur, l'exécution continue sans journal. Écriture impossible en cours de
+  route (disque plein…) : le journal est désactivé et un avertissement unique est envoyé à l'observateur.
+
+### 1.9 Secrets pendant l'exécution
+
+`SecretMasker` remplace par `********` les valeurs connues (`ExecutionOptions.SensitiveValues`) et les formes usuelles
+(`/password:…`, `-Token …`, `--api-key=…`, `password=…`, `"token": "…"`, `ConvertTo-SecureString '…'`). Il s'applique au
+journal, à `Output`, à `Warning`, à `StepResult.Error`, à `ExecutionResult.Error` et aux erreurs de retour arrière. Le
+contenu d'un fichier `Sensitive` n'est jamais journalisé. Les valeurs de registre dont le nom évoque un secret
+(`SecretMasker.IsSensitiveName` : password, pwd, token, secret, credential…) sont masquées dans le journal.
+
+Pour masquer aussi les secrets résolus pendant la planification (indispensable si un programme les réaffiche), envelopper le
+résolveur dans `RecordingSecretResolver` :
+
+```csharp
+var recorder = new RecordingSecretResolver(secretResolver);
+var plan = new PlanBuilder(tools, inputs).Build(preset, request, recorder);
+var masker = new SecretMasker(recorder.Values);
+var preview = PlanTextRenderer.Render(plan, includeCommands: true, masker);
+var result = await executor.ExecuteAsync(plan, new ExecutionOptions { SensitiveValues = recorder.Values }, observer, token);
+var script = new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { SensitiveValues = recorder.Values, Tools = tools });
+```
+
+## 2. Processus : `ProcessRunner`
+
+- **Aucun interpréteur de commandes** : `ProcessStartInfo.Arguments` reçoit la ligne d'arguments telle quelle ; elle doit être
+  quotée selon les règles MSVCRT (`CommandLine.Quote`, `QuoteAlways`, `Option`).
+- Entrée standard fermée immédiatement (un programme qui attend une saisie reçoit une fin de fichier).
+- Sorties standard et d'erreur lues en continu et découpées en lignes sur CR, LF et CRLF : chaque redessin de la barre de
+  progression de dism.exe (retour chariot seul) est une ligne ; la séquence CR CR LF de certains outils ne produit pas de
+  ligne vide parasite ; les vraies lignes vides sont conservées.
+- Rappel `outputLine` : jamais appelé en parallèle, **jamais après le retour** de `RunAsync`. S'il lève une exception, elle
+  est relevée par `RunAsync` une fois le processus terminé (le rappel n'est plus appelé ensuite).
+- Décodage : page de code **OEM** sous Windows (`GetOEMCP` + `CodePagesEncodingProvider`, celle de dism.exe et reg.exe),
+  UTF‑8 ailleurs ; un BOM en tête de flux est ignoré ; constructeur `ProcessRunner(Encoding)` pour imposer un encodage.
+- Délai (`ProcessRequest.Timeout`) dépassé : **toute l'arborescence** est terminée, résultat `TimedOut = true`, code -1.
+- Annulation : arborescence terminée puis `OperationCanceledException` ; un jeton déjà annulé lève l'exception sans lancer
+  le processus.
+- Programme introuvable : `InvalidOperationException` « Impossible de démarrer « … » : … ».
+- Un petit-enfant détaché qui garde les tubes ouverts est attendu au plus 10 s après la fin du processus ; les lignes déjà
+  lues sont conservées.
+- `Environment` : variables ajoutées ou remplacées ; `WorkingDirectory` facultatif.
+
+## 3. Système de fichiers : `PhysicalFileSystem`
+
+- `WriteAllText` : octets exacts de `TextFileEncodings.GetBytes` (BOM selon l'encodage ; ASCII strict : `InvalidDataException`
+  citant le caractère et sa position, fichier non créé), dossiers parents créés, attribut lecture seule retiré avant
+  remplacement.
+- `ReadAllText` : décodage selon le BOM (UTF‑8 par défaut).
+- `Copy` : fichier → chemin complet de destination (destination qui est un dossier : `IOException`) ; dossier → contenu
+  fusionné dans la destination, sous-dossiers si `recurse`, dossiers vides conservés. `overwrite = false` : fichiers
+  existants conservés ; `true` : remplacés même en lecture seule. Copie d'un dossier dans lui-même refusée. Source
+  absente : `FileNotFoundException` « Source introuvable : … ».
+- `Delete` : chemin absent sans effet ; attribut lecture seule retiré dans toute l'arborescence ; dossier non vide sans
+  `recurse` : `IOException`.
+- **Liens symboliques et jonctions jamais suivis** (copie, suppression, énumération, retrait de la lecture seule) : un lien
+  est supprimé lui-même, sa cible reste intacte. Une jonction d'une image Windows ne peut donc pas entraîner la copie ou la
+  suppression de fichiers extérieurs.
+- `EnumerateFiles` : motif `*`/`?` insensible à la casse (`*.*` ou vide = tous), chemins complets triés, dossier absent →
+  liste vide.
+
+## 4. Export PowerShell : `PowerShellScriptExporter`
+
+### 4.1 Structure du script
+
+1. Aide (`<# .SYNOPSIS … #>`) : titre, preset, date **du plan** (le script est déterministe : deux exports du même plan sont
+   identiques), espace de travail, nombre d'étapes, problèmes de planification, liste des données sensibles non chiffrées
+   (voir 4.6), codes de sortie, paramètres.
+2. `#Requires -Version 5.1`, `#Requires -RunAsAdministrator` (option `RequireAdministrator`).
+3. `param(...)`, `Set-StrictMode -Version Latest`, `$ErrorActionPreference = 'Stop'`.
+4. Données du plan : outils, erreurs de validation, table des étapes (numéro, identifiant, titre, portées), contenus
+   sensibles attendus.
+5. Fonctions communes (`ScriptPrelude.ps1`, incorporé tel quel).
+6. Une instruction `Invoke-NtlStep` par étape (`-Body`, `-Finally @({…}, …)`, `-OpensScope`/`-Rollback @({…})`,
+   `-ClosesScope`, `-OnFailure Continue`), précédée d'un bandeau de commentaires (option `IncludeComments`).
+7. `exit $script:NtlExitCode`.
+
+Enregistrement : **UTF‑8 avec BOM** (`FileEncoding`, `ExportToFile`), fins de ligne CRLF. Sans BOM, Windows PowerShell 5.1
+lit le fichier en ANSI et altère les accents.
+
+### 4.2 Paramètres du script
+
+| Paramètre | Rôle |
+|---|---|
+| `-StartAtStep <id>` | Reprise (mêmes règles que `StartAtStepId`). |
+| `-ResumeInOpenScopes` | Certifie que les images des portées englobantes sont toujours montées. |
+| `-ContinueOnError` | Poursuit après une étape en échec même si sa politique est l'arrêt. |
+| `-LogPath` | Journal horodaté (défaut `<Logs>\ntlike-script.log`, même format que l'exécuteur natif) ; chaîne vide : pas de journal. |
+| `-TempDirectory` | Scripts PowerShell et fichiers .reg temporaires (défaut `<Temp>\Scripts`). |
+| `-Transcript` | Transcription PowerShell à côté du journal. |
+| `-SensitiveContentDirectory` | Dossier contenant les contenus sensibles (un fichier par paramètre `-SensitiveN`). |
+| `-Sensitive1`, `-Sensitive2`… | `SecureString` : contenu d'un fichier sensible (seulement s'il n'est pas inclus dans le script). |
+| `-AllowPlanErrors` | Présent seulement si le plan contient des erreurs : force l'exécution. |
+
+Codes de sortie : **0** succès (avertissements compris) ; **1** arrêt sur échec ou annulation, après retour arrière ; **2**
+plan terminé avec des étapes en échec ; **3** exécution refusée (plan en erreur, reprise impossible, contenu sensible
+manquant). En cas d'échec, le journal indique `Point de reprise conseillé : -StartAtStep '<id>'`.
+
+### 4.3 Fidélité à l'exécuteur natif
+
+Le script reproduit : arrêt à la première erreur d'une étape, blocs « finally » indépendants, pile de portées et retours
+arrière du plus interne au plus externe, politiques d'échec, `-ContinueOnError`, reprise avec contrôle des portées,
+nouvelles tentatives, délais (arborescence terminée par `taskkill /T /F`), codes de succès, 3010 (« redémarrage requis »),
+échecs tolérés, sortie DISM (progression, `Error: 0x…`), décodage OEM des sorties, résumé final.
+
+Les programmes sont lancés par `System.Diagnostics.Process` avec la ligne d'arguments **du plan** (`ProcessStartInfo.Arguments`),
+et non par l'opérateur `&` : mêmes règles de guillemets que l'exécuteur natif, pas de guillemets imbriqués altérés par
+PowerShell 5.1, pas de sortie d'erreur transformée en exception. Les lignes de commande affichées (`-Display`) sont masquées
+à l'export.
+
+Annulation : dans une console, Ctrl+C est lu comme une touche (`TreatControlCAsInput`) ; l'action en cours est arrêtée, puis
+le « finally » de l'étape et les retours arrière s'exécutent (code 1).
+
+### 4.4 Contenu des fichiers et des scripts
+
+- `WriteTextFileAction` : ici-chaîne entre apostrophes (`@'…'@`) quand elle restitue exactement le contenu (fins de ligne
+  homogènes, aucune ligne commençant par `'@` — espaces de tête et apostrophes typographiques compris —, aucun caractère
+  de contrôle autre que la tabulation), réécrite avec l'encodage et les fins de ligne d'origine (`-NewLine CRLF|LF`) ;
+  sinon **Base64** des octets exacts. Un contenu non représentable (ASCII) produit un `throw` explicite.
+- `PowerShellAction` : texte incorporé en ici-chaîne avec ses fins de ligne d'origine (CRLF, ou LF rétabli par
+  `-NewLine LF`), en Base64 UTF‑8 si elles sont mixtes ou si une ici-chaîne ne peut pas le restituer. Il est écrit au
+  moment voulu dans un fichier temporaire UTF‑8 avec BOM, identique à celui de l'exécuteur natif, et exécuté par un
+  processus `powershell.exe` distinct (variables, `exit` et préférences isolés).
+- Littéraux : `PowerShellCode.Literal` double les apostrophes, y compris les apostrophes typographiques (`‘ ’ ‚ ‛`) que
+  PowerShell traite comme des délimiteurs.
+
+### 4.5 Registre
+
+- Chaque `ApplyRegistryAction` est validée à l'export ; une opération invalide remplace l'import par un `throw` (rien n'est
+  appliqué).
+- Les opérations deviennent un fichier .reg (`RegFileWriter`, UTF‑16 LE avec BOM) importé par `reg.exe import`. L'ordre est
+  conservé ; les séquences `OnlyIfKeyExists` sont gardées par `Test-NtlRegistryKey`.
+- `{ControlSet}` est résolu à l'exécution par `Get-NtlControlSet` (valeur `Current` de `Select`, 1 à défaut). Si une action
+  touche plusieurs ruches SYSTEM (image et WinPE), chacune reçoit son jeton (`{ControlSet#1}`, `{ControlSet#2}`).
+- Limite : `reg.exe` peut être **refusé** pour les valeurs protégées par UCPD (Windows 11 24H2 et suivants) et pour les clés
+  réservées à TrustedInstaller ; l'exécuteur natif écrit avec les privilèges de sauvegarde et de restauration et n'a pas
+  cette limite. L'option `Verify` n'est pas reproduite par le script.
+
+### 4.6 Contenus sensibles
+
+- Par défaut (`IncludeSensitiveContent = false`), le contenu d'un `WriteTextFileAction { Sensitive = true }` **n'est pas dans
+  le script**. Il est fourni au lancement, par ordre de priorité : paramètre `-SensitiveN` (`SecureString`), fichier
+  `FileName` du dossier `-SensitiveContentDirectory`, saisie masquée (`Read-Host -AsSecureString`, **une seule ligne**).
+  Les contenus des étapes antérieures au point de reprise ne sont pas demandés, sauf ceux des retours arrière. Contenu
+  manquant ou introuvable : exécution refusée (code 3) avant toute étape.
+- `GetSensitiveParameters(plan)` liste ces paramètres (nom, étape, chemin cible, nom de fichier attendu, retour arrière) ;
+  `WriteSensitiveContentFiles(plan, dossier)` écrit chaque contenu exact (UTF‑8 avec BOM, réencodé par le script dans
+  l'encodage du fichier cible) : c'est la seule façon de fournir un contenu multiligne (fichier de réponses) sans l'inclure
+  dans le script. Ces fichiers sont **en clair** : dossier protégé, supprimé après usage.
+- `IncludeSensitiveContent = true` : contenu incorporé en Base64 (ce n'est **pas** un chiffrement).
+- `SensitiveValues` : valeurs connues masquées dans les commentaires, l'aide, les titres, les messages et les lignes de
+  commande affichées ; les arguments réellement transmis restent intacts.
+- L'aide du script liste les données sensibles qu'il contient **sans chiffrement** : contenus inclus à la demande, valeurs
+  de registre au nom sensible (ex. `DefaultPassword`), lignes de commande, scripts PowerShell et fichiers non marqués
+  sensibles où un secret est détecté. Un commentaire signale aussi l'import de registre concerné.
+- Les commentaires ne contiennent jamais de secret détecté ; la sortie des programmes, elle, n'est pas masquée à
+  l'exécution du script.
+
+### 4.7 Actions DISM dynamiques
+
+`Invoke-NtlDismPatternRemoval` lance la liste DISM correspondante (`/English`, `/Format:List` sauf pour les applications
+provisionnées, `/LogPath`), analyse les blocs « Clé : Valeur », applique les mêmes filtres d'état que `DismPatternMatcher`
+(capacités et paquets absents ignorés, fonctionnalités activées — ou désactivées avec charge utile si `RemovePayload`,
+pilotes intégrés ignorés), compare les motifs avec `-like` (crochets échappés : `Nom[1]` est littéral) puis lance une
+commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments`.
+
+## 5. Aperçu texte : `PlanTextRenderer`
+
+- `Render(plan, includeCommands = true)` : en-tête (plan, preset, date, espace de travail, nombre d'étapes et d'étapes
+  longues), problèmes triés par gravité (« le plan ne peut pas être exécuté en l'état » s'il y a une erreur), puis chaque
+  étape : `N. Titre [id]`, phase, cible, `>> Ouvre la portée` et son retour arrière, actions et détails (lignes de commande,
+  options non standard, scripts, opérations de registre — une donnée invalide est marquée `INVALIDE` —, motifs), bloc
+  « finally », `<< Ferme la portée`, mention des étapes facultatives. Fins de ligne : `Environment.NewLine`.
+- `Render(plan, includeCommands, masker)` : idem avec un `SecretMasker` (valeurs connues).
+- `DescribeAction(action[, masker])` : titre d'une action sur une ligne, masqué (affichage de l'action en cours).
+- `DescribeActionDetails(action[, masker])` : lignes de détail masquées ; le contenu d'un fichier sensible n'est jamais
+  restitué (seulement sa longueur).
+- `PhaseLabel(phase)`, `SeverityLabel(severity)` : libellés français.
+
+## 6. API publique pour la vague CLI / interface graphique
+
+| Type / membre | Rôle |
+|---|---|
+| `PlanExecutor(runner, fileSystem, dism, tools?, registry?)` | Exécuteur ; `ExecuteAsync(plan, options?, observer?, token)` exécute ou simule un plan et renvoie un `ExecutionResult` (jamais d'exception pour un échec du plan). |
+| `ExecutionOptions` | `WhatIf`, `ContinueOnError`, `LogFile`, `StartAtStepId`, `AllowPlanWithErrors`, `ResumeInOpenScopes`, `SensitiveValues`, `KeepTemporaryFiles`. |
+| `ExecutionResult`, `StepResult`, `StepOutcome` | Résultat global et par étape (voir 1.3). |
+| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `006`. |
+| `IExecutionObserver`, `NullExecutionObserver` | Événements d'exécution (voir 1.5). |
+| `ProcessRunner` (`IProcessRunner`) | Processus réels ; `DefaultOutputEncoding`, `OutputEncoding`, constructeur avec `Encoding`. |
+| `ProcessRequest`, `ProcessResult` | Demande (programme, arguments quotés, dossier, délai, environnement) et résultat (code, sorties, durée, `TimedOut`). |
+| `PhysicalFileSystem` (`IFileSystem`) | Système de fichiers réel (voir 3). |
+| `TextFileEncodings` | `Get`, `GetBytes`, `EnsureEncodable`, `DisplayName` d'un `TextFileEncoding`. |
+| `PowerShellScriptExporter` | `Export(plan, options?)` (texte CRLF), `ExportToFile(plan, path, options?)` (UTF‑8 BOM), `FileEncoding`, `FileExtension`, `PreludeTemplate`, `GetSensitiveParameters(plan)`, `WriteSensitiveContentFiles(plan, directory)`. |
+| `ScriptExportOptions` | `IncludeComments`, `RequireAdministrator`, `IncludeSensitiveContent`, `Tools`, `SensitiveValues`. |
+| `SensitiveContentParameter` | Paramètre `-SensitiveN` attendu par le script (nom, étape, chemin, nom de fichier, retour arrière). |
+| `PlanTextRenderer` | `Render`, `DescribeAction`, `DescribeActionDetails` (avec ou sans masqueur), `PhaseLabel`, `SeverityLabel`. |
+| `PlanScopes` | `OpenScopesBefore` (portées ouvertes avant une étape), `IndexOf` (recherche d'étape comme la reprise), `SafeResumeStepId` (point de reprise sûr, pour proposer une reprise dans l'interface). |
+| `DismPatternMatcher`, `DismPatternMatch` | `Match` (aperçu de ce qu'une action dynamique supprimera sur une image réelle), `UnmatchedPatterns`, `NormalizePatterns`, `KindLabel`, `ListArguments`, `RemoveArguments`. |
+| `SecretMasker` | `Apply`, `Default`, `Mask`, `IsSensitiveName`, constructeur avec valeurs connues. |
+| `RecordingSecretResolver` | Enveloppe d'`ISecretResolver` : `Values` = secrets résolus pendant la planification. |
+
+Recommandations d'intégration :
+
+- Afficher l'action en cours avec `PlanTextRenderer.DescribeAction(action, masker)` ; ne jamais afficher
+  `RunProcessAction.Arguments` brut.
+- Traiter `StepOutcome.NotRun` (« non exécutée ») et `Skipped` (« ignorée ») comme des issues distinctes de `Failed`.
+- Proposer la reprise avec `ExecutionResult.ResumeStepId` (et `ResumeInOpenScopes` seulement sur confirmation explicite que
+  l'image est toujours montée).
+- Passer `IToolLocator` à `ScriptExportOptions.Tools` pour que le script utilise le même dism.exe (ADK) que l'exécuteur.
+- Avant un export sans `IncludeSensitiveContent`, montrer `GetSensitiveParameters` à l'utilisateur (paramètres ou fichiers
+  à fournir) ; proposer `WriteSensitiveContentFiles` vers un dossier choisi, avec un avertissement (secrets en clair).
+- Simulation : `WhatIf = true` et le même observateur ; les lignes `[Simulation]` arrivent par `Output`.
+
+## 7. Tests
+
+- `PlanExecutorTests`, `PlanExecutorActionTests`, `PlanExecutorEdgeTests` : exécuteur avec doublures (`FakeProcessRunner`,
+  `InMemoryFileSystem`, `FakeDismService`, éditeur de registre factice, `RecordingObserver`) : portées, retours arrière,
+  « finally », reprise, annulation, simulation, journal, masquage, chaque type d'action, refus sans événement d'étape,
+  noms de scripts temporaires, validation du registre, échec d'écriture du journal.
+- `ProcessRunnerTests` : processus réels via `/bin/sh` (ignorés sous Windows) : flux, CR, arguments MSVCRT, délai et
+  arborescence, annulation, encodages, descendant détaché ; `OutputLineSplitterTests` : découpage sur tous les cas de fin
+  de ligne.
+- `PhysicalFileSystemTests` : octets exacts, lecture seule, fusion de dossiers, liens non suivis, énumération.
+- `PowerShellScriptExporterTests` : validité **PowerShell 5.1** (`ScriptChecks.AssertPowerShell51`, analyse par l'AST de
+  `pwsh`), déterminisme, en-tête, paramètres, secrets absents par défaut (y compris en Base64), littéraux piégés, registre,
+  actions dynamiques, données sensibles signalées.
+- `ExportedScriptRuntimeTests` : scripts exportés **exécutés** par `pwsh` avec des commandes `/bin/sh` et un faux dism.exe :
+  ordre, retours arrière, codes de sortie, reprise, fichiers exacts, arguments, nouvelles tentatives, délais, contenus
+  sensibles, actions dynamiques. Ignorés si `pwsh` est absent ; `NTLIKE_REQUIRE_PWSH=1` les rend obligatoires (hors
+  Windows).
+- `PlanTextRendererTests` : instantané complet de l'aperçu, secrets jamais affichés.
+- `ExecutionHelpersTests` : `DismOutput`, `PlanScopes`, `SecretMasker`, `TextFileEncodings`, `ActionText`,
+  `RegistryOperationCheck`, `DismPatternMatcher`, `PowerShellCode`, `RecordingSecretResolver`.
+
+Aucun test n'exige Windows, DISM ni les droits d'administrateur.
+
+## 8. Limites connues
+
+- Rien n'est testé sur un vrai Windows avec dism.exe, reg.exe ou takeown.exe dans cet environnement : les comportements
+  propres à Windows (page de code OEM, `taskkill`, jonctions NTFS, réponse localisée de `takeown`, privilèges) sont
+  implémentés d'après la documentation et vérifiés seulement par analogie sous Linux.
+- Le code de sortie 3010 n'est pas vérifiable à l'exécution réelle sous Linux (codes tronqués à 8 bits) ; il est couvert
+  par les doublures.
+- Script exporté : import du registre par `reg.exe` (refus UCPD et TrustedInstaller possibles, `Verify` non reproduit) ;
+  sortie des programmes non masquée ; saisie interactive d'un contenu sensible limitée à une ligne ; noms des fichiers
+  temporaires différents de l'exécuteur natif (`<préfixe>-<n>.ps1`, compteur global) ; Ctrl+C seulement dans une console
+  (pas d'annulation si l'entrée est redirigée).
+- Les valeurs de registre n'ont pas d'indicateur « sensible » : une valeur au nom évocateur est masquée dans les journaux et
+  l'aperçu mais figure en clair dans le script exporté (signalée dans son aide). Pour un secret, préférer un fichier
+  `Sensitive` ou une commande unattend.
+- La détection automatique des secrets ne reconnaît pas un mot de passe positionnel (`net use \\srv motdepasse`) : seules
+  les valeurs connues (`SensitiveValues`) le masquent. Une valeur secrète très courte masque aussi ses autres occurrences.
+- `ResumeInOpenScopes` repose sur la parole de l'appelant : l'exécuteur ne vérifie pas que l'image est montée.
+
+## 9. Notes de sécurité
+
+- Les secrets ne sont jamais journalisés ni placés dans les commentaires ; le contenu des fichiers sensibles n'apparaît ni
+  dans le journal, ni dans l'aperçu, ni (par défaut) dans le script exporté.
+- Aucun interpréteur de commandes n'est utilisé : pas d'injection par métacaractères `cmd.exe` ; les arguments viennent
+  du plan, déjà quotés par `CommandLine`.
+- Les scripts PowerShell temporaires sont supprimés après succès ; après échec ils sont conservés pour le diagnostic
+  (ils peuvent contenir ce que le planificateur y a mis : ne pas y placer de secret).
+- Les liens symboliques et jonctions ne sont jamais suivis par la copie ni par la suppression.
+- Le script exporté exige les droits d'administrateur par défaut et refuse un plan en erreur ; un script exporté avec
+  `IncludeSensitiveContent`, ou signalant des données sensibles dans son aide, doit être protégé (droits d'accès) et
+  supprimé après usage. Le Base64 n'est pas un chiffrement.
+- `WriteSensitiveContentFiles` et `RecordingSecretResolver` manipulent des secrets en clair (fichiers, mémoire) : limiter
+  leur durée de vie.
