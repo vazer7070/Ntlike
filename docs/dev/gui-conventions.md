@@ -23,6 +23,26 @@
 - Les opérations longues sont `async` (commandes `[RelayCommand]` asynchrones avec `CancellationToken` si annulables),
   ne bloquent pas le thread d'interface, et rapportent la progression via `BusyService.Report`.
 
+## Briques partagées (`Ntlike.App.ViewModels.Shared`, vues `Ntlike.Gui.Views.Shared`)
+Affichées par `<ContentControl Content="{Binding Xxx}" ContentTemplateSelector="{StaticResource ViewLocator}" />`.
+Les réutiliser plutôt que de réécrire des listes équivalentes.
+- `StringListEditorViewModel(() => Session.Preset.Components.RemoveAppx, Session.MarkDirty, StringListEditorViewModel.ValidatePattern)` :
+  liste de chaînes du preset (motifs à jokers, noms de paquets...). Saisie de plusieurs valeurs séparées par « ; »,
+  doublons ignorés (casse ignorée), `Header`/`Hint`/`EmptyText` facultatifs, `AddRange`/`RemoveValue`/`ReplaceAll`
+  pour les boutons « Ajouter la sélection » des pages. Appeler `Reload()` sur `Session.PresetReplaced`.
+- `PathListEditorViewModel(accesseur, Session.MarkDirty, dialogs)` : liste de chemins avec « Fichiers… »/« Dossier… »
+  (`FileFilter`, `AllowFiles`, `AllowFolders`, `DialogTitle`), guillemets collés retirés, jetons `{media}`, `{preset}`... conservés.
+- `ChecklistViewModel(items => dialogs.Confirm(...))` + `ChecklistItem` : liste à cocher filtrable (recherche sans casse
+  ni accents, catégorie, « sélection uniquement », masquage des éléments indisponibles), confirmation des éléments
+  dont `Risk >= ConfirmThreshold` (par défaut `Risky` ; ne passer le rappel que si `AppSettings.ConfirmRiskyRemovals`).
+  Remplir avec `SetItems` puis `SetChecked` (aucun événement), écrire dans le preset dans `ItemChanged`.
+  `DetailHeader` affiche une colonne « détail » (nom complet du paquet, état...). La vue doit recevoir une hauteur bornée.
+- `ImageTargetsViewModel(() => item.Targets, v => item.Targets = v, Session.MarkDirty)` : cases Installation / WinRE /
+  WinPE / Programme d'installation pour les éléments ciblant des images (mises à jour, pilotes...).
+- `Choice<T>` et `Choices.ForEnum<T>(libellé, exclusions...)` : listes déroulantes à libellés français
+  (`DisplayMemberPath="Label" SelectedValuePath="Value"`).
+- `Ntlike.Gui.Infrastructure.BindingProxy` : liaisons depuis les colonnes de `DataGrid` (hors arbre visuel).
+
 ## XAML
 - Styles et ressources : `Themes/Colors.xaml`, `Themes/Controls.xaml`, `Themes/Converters.xaml`.
   Styles nommés : `PageTitleText`, `PageSubtitleText`, `SectionTitleText`, `LabelText`, `CaptionText`, `MonoText`,

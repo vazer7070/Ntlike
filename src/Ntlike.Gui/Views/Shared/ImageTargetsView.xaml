@@ -1,0 +1,17 @@
+<UserControl x:Class="Ntlike.Gui.Views.Shared.ImageTargetsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Images ciblées (DataContext : ImageTargetsViewModel). -->
+  <WrapPanel>
+    <CheckBox Content="Installation" IsChecked="{Binding Install}" Margin="0,0,14,0"
+              ToolTip="Image d'installation (install.wim)" />
+    <CheckBox Content="WinRE" IsChecked="{Binding WinRE}" Margin="0,0,14,0"
+              ToolTip="Environnement de récupération (Winre.wim, dans l'image d'installation)" />
+    <CheckBox Content="WinPE" IsChecked="{Binding BootWinPE}" Margin="0,0,14,0"
+              ToolTip="boot.wim, index 1 (Windows PE)" />
+    <CheckBox Content="Programme d'installation" IsChecked="{Binding BootSetup}" Margin="0,0,14,0"
+              ToolTip="boot.wim, index 2 (Installation de Windows)" />
+    <TextBlock Text="Aucune image ciblée : cet élément ne sera pas appliqué." Style="{StaticResource WarningText}" VerticalAlignment="Center"
+               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+  </WrapPanel>
+</UserControl>
