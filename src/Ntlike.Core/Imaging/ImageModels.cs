@@ -55,6 +55,15 @@ public sealed class WimImageInfo
 
     public DateTime? Modified { get; set; }
 
+    /// <summary>
+    /// Date de création telle qu'affichée par DISM (format dépendant des paramètres régionaux de l'hôte), conservée
+    /// même lorsqu'elle n'a pas pu être interprétée (<see cref="Created"/> vaut alors null).
+    /// </summary>
+    public string? CreatedText { get; set; }
+
+    /// <summary>Date de modification telle qu'affichée par DISM, conservée même si <see cref="Modified"/> vaut null.</summary>
+    public string? ModifiedText { get; set; }
+
     public bool? WimBoot { get; set; }
 
     public int? DirectoryCount { get; set; }
