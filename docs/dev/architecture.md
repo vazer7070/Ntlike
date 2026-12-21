@@ -118,7 +118,9 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
   nom logique `Ntlike.Core.Catalog.Data.<nom>.json`), lues par `EmbeddedCatalog.Load<T>("<nom>.json")`.
 - Les entrées héritent de `CatalogEntry` (`Id` stable en kebab-case, `Name`/`Description` en français, `Category`,
   `Risk` : `Safe`/`Caution`/`Risky`/`Dangerous`, `MinBuild`/`MaxBuild`, `Tags`, `Notes`).
-- Modèles de fichiers (scripts, XML) : `src/Ntlike.Core/Templates/…`, lus par `EmbeddedTemplates.ReadText`.
+- Modèles de fichiers (scripts, XML) : `src/Ntlike.Core/Templates/<Module>/…` (un sous-dossier par module, ex.
+  `Templates/PostSetup/`), lus par `EmbeddedTemplates.ReadText("PostSetup/PostSetup.ps1")` (séparateurs `/`, `\`, `.`
+  équivalents). `Templates/Common/` est partagé.
 - Données inspirées de projets tiers : attribution dans `THIRD-PARTY-NOTICES.md` (licence compatible uniquement).
 
 ### Validation et codes
@@ -149,7 +151,8 @@ compatible (nouvelle propriété avec valeur par défaut, nouvelle méthode) et 
 | H — Support et plateforme | `Media/**`, `Ntlike.Platform.Windows/**` (sauf `Registry/**`) | `Output` (ISO) |
 | I — Presets | `Presets/PresetSerializer.cs`, `Presets/PresetValidator.cs`, `Presets/Samples/**`, `samples/**` | toutes (validation) |
 
-Tests : `tests/Ntlike.Core.Tests/<Module>/…` pour chaque module.
+Tests : `tests/Ntlike.Core.Tests/<Module>/…` pour chaque module. Chaque module documente sa conception, son API publique et
+ses limites dans `docs/dev/modules/<lettre>-<nom>.md` (fichier qu'il possède). Modèles : `src/Ntlike.Core/Templates/<Module>/**`.
 
 ## Ordre du plan (résumé de `PlanBuilder`)
 
