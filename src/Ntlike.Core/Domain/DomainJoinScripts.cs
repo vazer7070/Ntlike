@@ -190,6 +190,44 @@ internal static class DomainJoinScripts
         return script.ToString();
     }
 
+    /// <summary>
+    /// Extrait de renommage selon le modèle de nom (<see cref="ComputerNamePatternScript"/>) d'un poste hors domaine ; un
+    /// renommage déjà en attente est conservé et un membre d'un domaine n'est pas renommé (identifiants du domaine requis).
+    /// </summary>
+    public static string RenameFromPattern(string pattern)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
+        var script = new StringBuilder();
+        void Line(string text = "") => script.Append(text).Append("\r\n");
+        Line("# Nom de l'ordinateur calculé selon le modèle du preset (NTLike, module Unattend et domaine).");
+        foreach (var line in ComputerNamePatternScript.Definition.Split('\n'))
+        {
+            Line(line.TrimEnd('\r'));
+        }
+
+        Line("$ntlComputerSystem = Get-CimInstance -ClassName Win32_ComputerSystem");
+        Line("$ntlActiveName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName' -Name ComputerName).ComputerName");
+        Line("$ntlPendingName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName' -Name ComputerName).ComputerName");
+        Line("if ($ntlComputerSystem.PartOfDomain) {");
+        Line("    Write-NtlikeLog -Message \"Le poste est membre du domaine $($ntlComputerSystem.Domain) : il n'est pas renommé selon le modèle.\" -Level Warning");
+        Line("}");
+        Line("elseif ($ntlPendingName -ne $ntlActiveName) {");
+        Line("    Write-NtlikeLog -Message \"Un renommage en $ntlPendingName est déjà en attente : le modèle de nom n'est pas appliqué.\"");
+        Line("}");
+        Line("else {");
+        Line($"    $ntlDesiredName = {ComputerNamePatternScript.Invocation(pattern.Trim())}");
+        Line("    if ($ntlDesiredName -eq $ntlActiveName) {");
+        Line("        Write-NtlikeLog -Message \"Le poste porte déjà le nom $ntlDesiredName.\"");
+        Line("    }");
+        Line("    else {");
+        Line("        Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop");
+        Line("        Write-NtlikeLog -Message \"Poste renommé $ntlDesiredName (effectif après le redémarrage).\"");
+        Line("        Request-NtlikeReboot");
+        Line("    }");
+        Line("}");
+        return script.ToString();
+    }
+
     /// <summary>Extrait de changement de groupe de travail (redémarrage nécessaire).</summary>
     public static string Workgroup(string workgroup)
     {

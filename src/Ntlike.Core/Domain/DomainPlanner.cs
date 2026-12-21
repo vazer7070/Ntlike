@@ -21,6 +21,8 @@ namespace Ntlike.Core.Domain;
 /// <item><see cref="DomainJoinMode.PostSetup"/> : extrait SetupComplete (secret) qui attend le réseau, découvre un
 /// contrôleur de domaine, joint le poste avec <c>Add-Computer</c> (renommage compris) et demande un redémarrage.</item>
 /// <item><see cref="DomainJoinMode.FogClient"/> : validation seulement ; le module Déploiement installe le client FOG.</item>
+/// <item>Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) sans jonction ou en groupe de travail : extrait SetupComplete
+/// initial qui calcule le nom et renomme le poste (<c>Rename-Computer</c>, redémarrage).</item>
 /// </list>
 /// </remarks>
 public static class DomainPlanner
@@ -43,13 +45,25 @@ public static class DomainPlanner
     /// <summary>Groupe de travail par défaut de Windows.</summary>
     public const string DefaultWorkgroup = "WORKGROUP";
 
+    /// <summary>Ordre de l'extrait de renommage selon le modèle de nom (étape initiale de la post-installation).</summary>
+    public const int ComputerNameHookOrder = -100;
+
+    /// <summary>Libellé de l'extrait de renommage selon le modèle de nom.</summary>
+    public const string ComputerNameLabel = "Nom de l'ordinateur";
+
     /// <summary>Étapes de jonction de l'édition montée (et extraits de post-installation contribués).</summary>
     public static IEnumerable<PlanStep> ApplyOffline(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var target = context.Target;
+        if (target is null || target.Kind != ImageTargetKind.Install)
+        {
+            return [];
+        }
+
         var domain = context.Preset.Domain;
-        if (target is null || target.Kind != ImageTargetKind.Install || domain.Mode == DomainJoinMode.None)
+        PlanComputerNamePattern(context, domain);
+        if (domain.Mode == DomainJoinMode.None)
         {
             return [];
         }
@@ -94,6 +108,47 @@ public static class DomainPlanner
     /// </summary>
     internal static bool GeneratedAnswerFileCarriesSpecialize(UnattendOptions unattend) =>
         unattend.Enabled && (unattend.EmbedInImage || unattend.WriteToMedia) && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile);
+
+    /// <summary>
+    /// Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) : le fichier de réponses impose un nom aléatoire, puis un
+    /// extrait SetupComplete renomme le poste hors domaine. Avec une jonction après l'installation, l'extrait de jonction
+    /// renomme lui-même le poste ; avec une jonction pendant l'installation (Unattend, hors ligne, FOG), le poste n'est pas
+    /// renommé (NTL-DOM-020, NTL-DOM-011, NTL-DOM-027).
+    /// </summary>
+    private static void PlanComputerNamePattern(PlanContext context, DomainJoinOptions domain)
+    {
+        var unattend = context.Preset.Unattend;
+        if (!unattend.Enabled
+            || unattend.ComputerNameMode != ComputerNameMode.Pattern
+            || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            || domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup))
+        {
+            return;
+        }
+
+        // Même problème que le générateur (NTL-UNATT-010) : il n'est signalé qu'une fois.
+        var pattern = unattend.ComputerName?.Trim();
+        var error = UnattendValidation.CheckComputerNamePattern(pattern);
+        if (error is not null || pattern is null)
+        {
+            PlanIssues.AddOnce(
+                context,
+                IssueSeverity.Error,
+                UnattendIssueCodes.ComputerNameInvalid,
+                UnattendIssueText.InvalidComputerNamePattern(error ?? "le modèle de nom est vide"),
+                "unattend.computerName");
+            return;
+        }
+
+        context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+        {
+            Label = ComputerNameLabel,
+            PowerShell = DomainJoinScripts.RenameFromPattern(pattern),
+            Stage = PostSetupHookStage.Early,
+            Order = ComputerNameHookOrder,
+        });
+        context.Contributions.RebootRequired = true;
+    }
 
     private static void RequireAnswerFile(PlanContext context, string what)
     {

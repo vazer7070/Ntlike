@@ -85,6 +85,12 @@ internal static class UnattendIssueCodes
     public const string DeviceCleanupWithoutPersist = "NTL-UNATT-088";
 }
 
+/// <summary>Messages partagés par le générateur et les planificateurs (un même problème n'est ainsi signalé qu'une fois).</summary>
+internal static class UnattendIssueText
+{
+    public static string InvalidComputerNamePattern(string error) => $"Modèle de nom d'ordinateur invalide : {error}.";
+}
+
 /// <summary>Collecte des problèmes sans doublon (l'égalité des enregistrements <see cref="ValidationIssue"/> sert de clé).</summary>
 internal sealed class IssueSink
 {

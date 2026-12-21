@@ -387,7 +387,7 @@ public sealed partial class UnattendGenerator
                     {
                         Issues.Error(
                             UnattendIssueCodes.ComputerNameInvalid,
-                            $"Modèle de nom d'ordinateur invalide : {patternError}.",
+                            UnattendIssueText.InvalidComputerNamePattern(patternError),
                             "unattend.computerName");
                     }
                     else

@@ -169,8 +169,8 @@ public static class DomainJoinValidator
                     Add(
                         IssueSeverity.Warning,
                         DomainIssueCodes.PatternWithUnattendJoin,
-                        "Nom calculé après l'installation avec une jonction par le fichier de réponses : l'ordinateur rejoint le domaine sous un nom aléatoire et "
-                        + "le renommage ultérieur exige des identifiants du domaine. Préférez un nom fixe ou la jonction après l'installation (PostSetup).",
+                        "Modèle de nom avec une jonction par le fichier de réponses : l'ordinateur rejoint le domaine sous un nom aléatoire et n'est pas renommé "
+                        + "ensuite (renommer un membre du domaine exige des identifiants du domaine). Préférez un nom fixe ou la jonction après l'installation (PostSetup).",
                         "unattend.computerNameMode");
                 }
 

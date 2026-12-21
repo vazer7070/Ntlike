@@ -328,6 +328,89 @@ public sealed class DomainPlannerTests
         Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-017" && i.Severity == IssueSeverity.Info);
     }
 
+    // ----- Modèle de nom -----
+
+    [Theory]
+    [InlineData(DomainJoinMode.None)]
+    [InlineData(DomainJoinMode.Workgroup)]
+    public void Name_pattern_is_applied_by_an_early_rename_hook_outside_a_domain(DomainJoinMode mode)
+    {
+        var domain = new DomainJoinOptions { Mode = mode, Workgroup = "COMPTA" };
+        var context = TestContexts.Create(PresetWith(domain, u => { u.ComputerNameMode = ComputerNameMode.Pattern; u.ComputerName = "SALLE-{SERIAL:6}"; }));
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
+
+        Assert.Equal(DomainPlanner.ComputerNameLabel, hook.Label);
+        Assert.Equal(PostSetupHookStage.Early, hook.Stage);
+        Assert.Equal(DomainPlanner.ComputerNameHookOrder, hook.Order);
+        Assert.False(hook.ContainsSecret);
+        Assert.True(context.Contributions.RebootRequired);
+        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        Assert.Contains("function Get-NtlikeComputerNameFromPattern", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("$ntlDesiredName = Get-NtlikeComputerNameFromPattern -Pattern 'SALLE-{SERIAL:6}'", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("if ($ntlComputerSystem.PartOfDomain) {", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("Request-NtlikeReboot", hook.PowerShell, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(?i)\bexit\b", hook.PowerShell);
+    }
+
+    [Fact]
+    public void Name_pattern_is_not_applied_by_a_separate_hook_when_joining_a_domain()
+    {
+        void Pattern(UnattendOptions u)
+        {
+            u.ComputerNameMode = ComputerNameMode.Pattern;
+            u.ComputerName = "PC-{RANDOM:4}";
+        }
+
+        var postSetup = TestContexts.Create(PresetWith(PostSetupJoin(), Pattern));
+        _ = DomainPlanner.ApplyOffline(postSetup).ToList();
+        var unattend = TestContexts.Create(PresetWith(
+            new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "corp.contoso.local", Username = "svc-join", Password = SecretValue.FromPlain("x") },
+            Pattern));
+        _ = DomainPlanner.ApplyOffline(unattend).ToList();
+        var fog = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient }, Pattern));
+        _ = DomainPlanner.ApplyOffline(fog).ToList();
+
+        // La jonction après l'installation renomme elle-même le poste (Add-Computer -NewName).
+        Assert.Equal([DomainPlanner.PostSetupJoinLabel], postSetup.Contributions.SetupCompleteHooks.Select(h => h.Label));
+        Assert.Empty(unattend.Contributions.SetupCompleteHooks);
+        Assert.Contains(unattend.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
+        Assert.Empty(fog.Contributions.SetupCompleteHooks);
+        Assert.Contains(fog.Issues, i => i.Code == "NTL-DOM-027");
+    }
+
+    [Fact]
+    public void Name_pattern_hook_needs_a_valid_pattern_and_the_generated_answer_file()
+    {
+        var invalid = TestContexts.Create(PresetWith(new DomainJoinOptions(), u => { u.ComputerNameMode = ComputerNameMode.Pattern; u.ComputerName = "PC-{SERIE}"; }));
+        _ = DomainPlanner.ApplyOffline(invalid).ToList();
+        var custom = TestContexts.Create(PresetWith(new DomainJoinOptions(), u =>
+        {
+            u.ComputerNameMode = ComputerNameMode.Pattern;
+            u.ComputerName = "PC-{RANDOM}";
+            u.CustomAnswerFile = @"D:.xml";
+        }));
+        _ = DomainPlanner.ApplyOffline(custom).ToList();
+        var disabled = TestContexts.Create(PresetWith(new DomainJoinOptions(), u =>
+        {
+            u.Enabled = false;
+            u.ComputerNameMode = ComputerNameMode.Pattern;
+            u.ComputerName = "PC-{RANDOM}";
+        }));
+        _ = DomainPlanner.ApplyOffline(disabled).ToList();
+
+        Assert.Empty(invalid.Contributions.SetupCompleteHooks);
+        Assert.Single(invalid.Issues, i => i.Code == "NTL-UNATT-010" && i.Severity == IssueSeverity.Error);
+        Assert.Empty(custom.Contributions.SetupCompleteHooks);
+        Assert.Empty(disabled.Contributions.SetupCompleteHooks);
+
+        // Le générateur signale le même problème : il n'apparaît qu'une fois dans le plan.
+        _ = UnattendPlanner.WriteMediaAnswerFile(invalid).ToList();
+        Assert.Single(invalid.Issues, i => i.Code == "NTL-UNATT-010");
+    }
+
     [Fact]
     public void Unknown_mode_is_an_error()
     {
