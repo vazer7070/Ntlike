@@ -21,6 +21,25 @@ public enum IsoBootMode
     UefiOnly,
 }
 
+/// <summary>
+/// Certificat Secure Boot des fichiers de démarrage UEFI de l'ISO (révocation des gestionnaires de démarrage signés
+/// « Microsoft Windows Production PCA 2011 », CVE-2023-24932). Un ISO ne porte qu'un seul chargeur UEFI.
+/// </summary>
+public enum IsoBootCertificate
+{
+    /// <summary>
+    /// Fichiers signés « Windows UEFI CA 2023 » si boot.wim les contient (dossiers <c>Windows\Boot\EFI_EX</c>,
+    /// <c>DVD_EX</c> et <c>FONTS_EX</c>, présents avec les mises à jour 2024-4B ou ultérieures), sinon fichiers d'origine.
+    /// </summary>
+    Auto,
+
+    /// <summary>Fichiers d'origine du support (PCA 2011), pour les parcs dont la base Secure Boot n'a pas été mise à jour.</summary>
+    Pca2011,
+
+    /// <summary>Fichiers « Windows UEFI CA 2023 » obligatoires : la création échoue si boot.wim ne les contient pas.</summary>
+    UefiCa2023,
+}
+
 /// <summary>Finalisation : reconstruction, compression, éditions, découpage et ISO.</summary>
 public sealed class OutputOptions
 {
@@ -51,6 +70,13 @@ public sealed class OutputOptions
 
     /// <summary>Utilise les fichiers de démarrage sans « Press any key to boot from CD or DVD ».</summary>
     public bool IsoNoPrompt { get; set; }
+
+    /// <summary>
+    /// Certificat Secure Boot des fichiers de démarrage UEFI de l'ISO : par défaut « Windows UEFI CA 2023 » lorsque
+    /// boot.wim fournit les fichiers correspondants. Un support signé 2023 ne démarre pas sur un appareil dont la base
+    /// Secure Boot (DB) ne contient pas ce certificat : choisir <see cref="IsoBootCertificate.Pca2011"/> pour un parc ancien.
+    /// </summary>
+    public IsoBootCertificate IsoBootCertificate { get; set; } = IsoBootCertificate.Auto;
 }
 
 public sealed class EditionRename
