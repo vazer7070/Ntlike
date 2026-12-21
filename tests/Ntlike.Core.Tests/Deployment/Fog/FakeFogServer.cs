@@ -89,19 +89,18 @@ internal sealed class FakeFogServer : HttpMessageHandler
         }
 
         var uri = request.RequestUri ?? throw new InvalidOperationException("URI absente.");
-        var path = uri.AbsolutePath;
+        var path = Uri.UnescapeDataString(uri.AbsolutePath);
         var route = path.StartsWith(ApiPrefix, StringComparison.Ordinal) ? path[ApiPrefix.Length..] : path;
         var query = Uri.UnescapeDataString(uri.Query.TrimStart('?'));
         var recorded = new RecordedRequest(request.Method, uri, route, query, headers, body, bytes);
         Requests.Add(recorded);
 
-        foreach (var (method, pattern, respond) in _routes)
+        // Les routes qui précisent une chaîne de requête sont prioritaires sur la route seule.
+        var candidates = _routes
+            .Where(r => r.Method == request.Method)
+            .OrderBy(r => r.Route.Contains('?', StringComparison.Ordinal) ? 0 : 1);
+        foreach (var (_, pattern, respond) in candidates)
         {
-            if (method != request.Method)
-            {
-                continue;
-            }
-
             var matches = pattern.Contains('?', StringComparison.Ordinal)
                 ? pattern == route + "?" + query
                 : pattern == route;

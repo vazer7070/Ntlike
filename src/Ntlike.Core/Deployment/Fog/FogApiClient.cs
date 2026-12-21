@@ -634,13 +634,41 @@ public sealed class FogApiClient : IDisposable
         }
     }
 
-    private async Task<FogPage<T>> ListAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
+    private Task<FogPage<T>> ListAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
     {
         var queryString = query?.ToQueryString();
-        var path = string.IsNullOrEmpty(queryString) ? route : route + "?" + queryString;
+        return ListPathAsync<T>(string.IsNullOrEmpty(queryString) ? route : route + "?" + queryString, cancellationToken);
+    }
+
+    private async Task<FogPage<T>> ListPathAsync<T>(string path, CancellationToken cancellationToken)
+    {
         using var response = await SendAsync(() => NewRequest(HttpMethod.Get, path), authenticate: true, cancellationToken).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return ParseList<T>(body);
+    }
+
+    /// <summary>
+    /// Chemin relatif à la base de l'API désigné par un lien <c>links.next</c>, ou <see langword="null"/> si le lien sort
+    /// de l'API du serveur configuré (autre schéma, autre hôte ou autre chemin) : les identifiants ne sont jamais envoyés
+    /// à une autre origine.
+    /// </summary>
+    internal static string? ResolveNextLink(FogServerAddress server, string? next)
+    {
+        if (string.IsNullOrWhiteSpace(next) || !Uri.TryCreate(server.ApiBaseUri, next.Trim(), out var target))
+        {
+            return null;
+        }
+
+        var apiBase = server.ApiBaseUri;
+        if (!string.Equals(target.Scheme, apiBase.Scheme, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(target.Authority, apiBase.Authority, StringComparison.OrdinalIgnoreCase)
+            || !target.AbsolutePath.StartsWith(apiBase.AbsolutePath, StringComparison.Ordinal)
+            || target.AbsolutePath.Length == apiBase.AbsolutePath.Length)
+        {
+            return null;
+        }
+
+        return target.PathAndQuery[apiBase.AbsolutePath.Length..];
     }
 
     /// <summary>Lit une liste v1 (<c>{"data":[…]}</c>) ou un tableau brut.</summary>
@@ -668,11 +696,17 @@ public sealed class FogApiClient : IDisposable
         return new FogPage<T>();
     }
 
-    /// <summary>Toutes les pages d'une liste (liens <c>links.next</c>), dans la limite de <see cref="MaxPages"/> pages.</summary>
+    /// <summary>
+    /// Toutes les pages d'une liste, dans la limite de <see cref="MaxPages"/> pages. Le lien <c>links.next</c> est suivi
+    /// s'il reste sur l'API du serveur (indispensable en mode curseur, où <c>page.start</c> est nul) ; sinon la page
+    /// suivante est demandée par décalage (<c>start</c>).
+    /// </summary>
     private async Task<List<T>> ListAllAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
     {
         var items = new List<T>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
         var page = await ListAsync<T>(route, query, cancellationToken).ConfigureAwait(false);
+        var offset = query?.Start ?? 0;
         for (var count = 1; ; count++)
         {
             items.AddRange(page.Data);
@@ -681,8 +715,21 @@ public sealed class FogApiClient : IDisposable
                 return items;
             }
 
-            var next = (query ?? new FogQuery()).CopyWithStart((page.Page?.Start ?? (query?.Start ?? 0)) + page.Data.Count);
-            page = await ListAsync<T>(route, next, cancellationToken).ConfigureAwait(false);
+            offset = (page.Page?.Start ?? offset) + page.Data.Count;
+            if (ResolveNextLink(_options.Server, page.Links.Next) is { } nextPath)
+            {
+                if (!visited.Add(nextPath))
+                {
+                    // Lien déjà suivi : la pagination du serveur boucle.
+                    return items;
+                }
+
+                page = await ListPathAsync<T>(nextPath, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                page = await ListAsync<T>(route, (query ?? new FogQuery()).CopyWithStart(offset), cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

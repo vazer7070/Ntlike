@@ -464,6 +464,47 @@ public class FogApiClientTests
     }
 
     [Fact]
+    public async Task ListAll_FollowsCursorLinks_WhenPageStartIsNull()
+    {
+        _server.OnJson(HttpMethod.Get, "task/current", """{"data":[{"id":7,"hostID":5,"stateID":1}],"page":{"start":null,"length":1,"returned":1},"links":{"next":"https://fog.example.test/fog/api/v1/task/current?cursor=abc"}}""")
+               .OnJson(HttpMethod.Get, "task/current?cursor=abc", """{"data":[{"id":8,"hostID":6,"stateID":3}],"page":{"start":null,"length":1,"returned":1},"links":{"next":null}}""");
+        using var client = Client();
+
+        var tasks = await client.ListActiveTasksAsync();
+
+        Assert.Equal([7, 8], tasks.Select(t => t.Id ?? 0));
+        Assert.Equal("cursor=abc", _server.Requests[1].Query);
+    }
+
+    [Fact]
+    public async Task ListAll_StopsWhenTheServerRepeatsTheSameNextLink()
+    {
+        _server.OnJson(HttpMethod.Get, "task/current", """{"data":[{"id":7}],"links":{"next":"task/current?cursor=same"}}""")
+               .OnJson(HttpMethod.Get, "task/current?cursor=same", """{"data":[{"id":8}],"links":{"next":"task/current?cursor=same"}}""");
+        using var client = Client();
+
+        var tasks = await client.ListActiveTasksAsync();
+
+        Assert.Equal(2, tasks.Count);
+        Assert.Equal(2, _server.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("/fog/api/v1/image?start=2", "image?start=2")]
+    [InlineData("image?cursor=x%20y", "image?cursor=x%20y")]
+    [InlineData("https://fog.example.test/fog/api/v1/host?start=50", "host?start=50")]
+    [InlineData("https://other.example.test/fog/api/v1/image?start=2", null)]
+    [InlineData("http://fog.example.test/fog/api/v1/image?start=2", null)]
+    [InlineData("https://fog.example.test:8443/fog/api/v1/image?start=2", null)]
+    [InlineData("/fog/management/index.php?node=image", null)]
+    [InlineData("/fog/api/v1/", null)]
+    [InlineData("  ", null)]
+    public void ResolveNextLink_StaysOnTheConfiguredApi(string link, string? expected)
+    {
+        Assert.Equal(expected, FogApiClient.ResolveNextLink(FogServerAddress.Parse(FakeFogServer.ServerUrl), link));
+    }
+
+    [Fact]
     public async Task FindByName_WithWildcardCharacters_FiltersLocally()
     {
         _server.OnJson(HttpMethod.Get, "group", """[{"id":1,"name":"Salle*"},{"id":2,"name":"Salle B"}]""");
