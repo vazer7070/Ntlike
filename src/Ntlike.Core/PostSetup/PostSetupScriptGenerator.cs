@@ -216,7 +216,10 @@ internal static class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append(Indent).Append("Set-NtlikeRunMarker -Path $script:NtlikeRunMarker").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("else {").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Échecs sans élévation : la phase pourra être relancée à la prochaine ouverture de session d''un administrateur (RunOnce).' -Level Warning").Append(NewLine);
+        var retry = (model.FirstLogonCarrier & FirstLogonCarrier.RunOnce) != 0
+            ? "Échecs sans élévation : témoin non écrit, la valeur RunOnce relancera la phase à l'ouverture de session d'un administrateur."
+            : "Échecs sans élévation : témoin non écrit ; relancez FirstLogon.ps1 depuis une session d'administrateur pour terminer la phase.";
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message ").Append(PowerShellLiteral.Quote(retry)).Append(" -Level Warning").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
         AppendComment(sb, "Pas de redémarrage automatique en dehors de SetupComplete");
@@ -333,31 +336,36 @@ internal static class PostSetupScriptGenerator
 
         sb.Append(Indent).Append("if ($script:NtlikeDeferredState.Cleanup -eq 'Pending') {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Invoke-NtlikeStep -Name 'Suppression des copies du fichier de réponses' -ScriptBlock {").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append(Indent).Append("if (Remove-NtlikeAnswerFiles -Force:$script:NtlikeDeferredLastAttempt) { $script:NtlikeDeferredState.Cleanup = 'Done' }").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("if (Remove-NtlikeAnswerFiles) { $script:NtlikeDeferredState.Cleanup = 'Done' }").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Save-NtlikeDeferredState -State $script:NtlikeDeferredState").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
 
         sb.Append(Indent).Append("$remaining = @($script:NtlikeDeferredState.Items | Where-Object { $_.Status -eq 'Pending' })").Append(NewLine);
-        sb.Append(Indent).Append("$cleanupPending = ($script:NtlikeDeferredState.Cleanup -eq 'Pending')").Append(NewLine);
-        sb.Append(Indent).Append("if ((($remaining.Count -eq 0) -and (-not $cleanupPending)) -or $script:NtlikeDeferredLastAttempt) {").Append(NewLine);
+        sb.Append(Indent).Append("if ($script:NtlikeDeferredLastAttempt) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("foreach ($entry in $remaining) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append(Indent).Append("$entry.Status = 'Failed'").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message ('Abandon après la dernière tentative : {0} ({1})' -f $entry.Key, $entry.Reason) -Level Error").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine).Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("$remaining = @()").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Save-NtlikeDeferredState -State $script:NtlikeDeferredState").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeDeferredTask").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("if ($script:NtlikeDeletePayload) {").Append(NewLine);
+        sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
         var keys = software.Where(s => s.FileName is not null).Select(s => s.Key).ToList();
         if (keys.Count > 0)
         {
-            sb.Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikeSoftwarePayload -Keys ").Append(PowerShellLiteral.StringArray(keys)).Append(NewLine);
+            AppendComment(sb, "Installateurs téléchargés des éléments terminés (ceux encore reportés sont conservés)");
+            sb.Append(Indent).Append("if ($script:NtlikeDeletePayload) { Remove-NtlikeSoftwarePayload -Keys ").Append(PowerShellLiteral.StringArray(keys)).Append(" }").Append(NewLine).Append(NewLine);
         }
 
-        sb.Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ")
+        AppendComment(sb, "La tâche reste enregistrée tant que la suppression des fichiers de réponses attend la première ouverture de session");
+        sb.Append(Indent).Append("if ($script:NtlikeDeferredState.Cleanup -eq 'Pending') {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Tâche planifiée conservée : les copies du fichier de réponses seront supprimées après la première ouverture de session.'").Append(NewLine);
+        sb.Append(Indent).Append('}').Append(NewLine);
+        sb.Append(Indent).Append("elseif ($remaining.Count -eq 0) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeDeferredTask").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("if ($script:NtlikeDeletePayload) { Remove-NtlikePayloadFiles -Paths ")
             .Append(PowerShellLiteral.StringArray([WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.DeferredScriptName)]))
-            .Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
+            .Append(" }").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
         AppendStep(sb, "Redémarrage", continueOnError: true, "Invoke-NtlikeRestart", always: true);
         sb.Append(Indent).Append("$script:NtlikeExitCode = Complete-NtlikeSession").Append(NewLine);
@@ -415,7 +423,6 @@ internal static class PostSetupScriptGenerator
         sb.Append("$script:NtlikeBuildStamp = ").Append(PowerShellLiteral.Quote(model.BuildStamp)).Append(NewLine);
         sb.Append("$script:NtlikeRebootWhenDone = ").Append(PowerShellLiteral.Bool(context == "System" && model.RebootWhenDone)).Append(NewLine);
         sb.Append("$script:NtlikeDeletePayload = ").Append(PowerShellLiteral.Bool(model.DeletePayload)).Append(NewLine);
-        sb.Append("$script:NtlikeUsesFirstLogon = ").Append(PowerShellLiteral.Bool(model.NeedsFirstLogon)).Append(NewLine);
         sb.Append("$script:NtlikeWingetUseClientModule = ").Append(PowerShellLiteral.Bool(model.WingetUseClientModule)).Append(NewLine);
         sb.Append("$script:NtlikeChocolateyBootstrapUrl = ").Append(PowerShellLiteral.Quote(model.ChocolateyBootstrapUrl)).Append(NewLine);
         sb.Append("$script:NtlikeDeferredMaxAttempts = ").Append(PowerShellLiteral.Int(PostSetupPlanner.DeferredMaxAttempts)).Append(NewLine);

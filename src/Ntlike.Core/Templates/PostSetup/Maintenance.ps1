@@ -3,9 +3,11 @@
 #
 # Report : les logiciels qui dépendent du réseau (winget, Chocolatey, téléchargements) et la suppression
 # des fichiers de réponses peuvent être confiés à la tâche planifiée SYSTEM \NTLike\PostSetupDeferred
-# (Deferred.ps1 : au démarrage, à l'ouverture de session et toutes les heures, au plus
-# $script:NtlikeDeferredMaxAttempts tentatives). L'état est conservé dans $NtlikeRoot\State\Deferred.json
-# (dossier réservé aux administrateurs) ; la liste des logiciels vient du script généré, pas de ce fichier.
+# (Deferred.ps1 : au démarrage, à l'ouverture de session et toutes les heures pendant trois jours). Un
+# logiciel est abandonné après $script:NtlikeDeferredMaxAttempts tentatives ; la suppression des fichiers
+# de réponses attend la première ouverture de session, sans limite. L'état est conservé dans
+# $NtlikeRoot\State\Deferred.json (modifiable par les seuls administrateurs) ; la liste des logiciels vient
+# du script généré, pas de ce fichier.
 # =============================================================================
 
 $script:NtlikeDeferredTaskName = 'PostSetupDeferred'
@@ -161,13 +163,9 @@ function Test-NtlikeUserProfileExists {
 }
 
 function Test-NtlikeFirstLogonPending {
-    # Vrai si la première ouverture de session n'a pas encore eu lieu alors qu'elle doit encore lire le fichier de
-    # réponses (FirstLogonCommands) ou exécuter FirstLogon.ps1 : supprimer les copies maintenant serait prématuré.
-    if ($script:NtlikeUsesFirstLogon) {
-        $marker = Join-Path $env:ProgramData 'NTLike\State\FirstLogon.done'
-        if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { return $true }
-    }
-
+    # Vrai si le fichier de réponses contient des commandes de première ouverture de session (FirstLogonCommands)
+    # qui n'ont pas encore été exécutées : aucun utilisateur réel n'a ouvert de session, ou FirstLogon.ps1 est en
+    # cours. Supprimer les copies maintenant serait prématuré.
     $hasCommands = $false
     foreach ($file in (Get-NtlikeAnswerFiles)) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
@@ -179,18 +177,17 @@ function Test-NtlikeFirstLogonPending {
     }
 
     if (-not $hasCommands) { return $false }
-    return (-not (Test-NtlikeUserProfileExists))
+    if (-not (Test-NtlikeUserProfileExists)) { return $true }
+    return (Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon')
 }
 
 function Remove-NtlikeAnswerFiles {
     <#
     .SYNOPSIS
         Supprime les copies du fichier de réponses (secrets) ; reportée tant que la première ouverture de session en
-        dépend encore, sauf -Force.
+        dépend encore (la tâche planifiée de report réessaie au démarrage et à l'ouverture de session).
     #>
-    param([switch]$Force)
-
-    if ((-not $Force) -and (Test-NtlikeFirstLogonPending)) {
+    if (Test-NtlikeFirstLogonPending) {
         if ($script:NtlikeContext -eq 'System') {
             Register-NtlikeDeferredTask
             $state = Get-NtlikeDeferredState

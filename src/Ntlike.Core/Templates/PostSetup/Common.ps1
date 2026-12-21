@@ -709,6 +709,27 @@ function Enter-NtlikeMutex {
     return $mutex
 }
 
+function Test-NtlikeMutexInUse {
+    # Vrai si une instance a ouvert le verrou nommé (ex. FirstLogon.ps1 en cours d'exécution).
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    foreach ($prefix in @('Global\', 'Local\')) {
+        $existing = $null
+        try {
+            if ([System.Threading.Mutex]::TryOpenExisting(($prefix + $Name), [ref]$existing)) {
+                $existing.Dispose()
+                return $true
+            }
+        }
+        catch [System.UnauthorizedAccessException] {
+            return $true
+        }
+        catch { }
+    }
+
+    return $false
+}
+
 function Exit-NtlikeMutex {
     param($Mutex)
     if ($null -eq $Mutex) { return }
