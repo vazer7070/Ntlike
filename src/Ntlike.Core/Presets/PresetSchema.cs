@@ -1,0 +1,219 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Ntlike.Core.Serialization;
+
+namespace Ntlike.Core.Presets;
+
+/// <summary>
+/// Schéma JSON (draft 2020-12) des fichiers preset, généré à partir du type <see cref="Preset"/> par
+/// <see cref="JsonSchemaExporter"/> : structure, énumérations, valeurs par défaut et propriétés inconnues refusées.
+/// Le fichier publié <c>docs/presets.schema.json</c> est vérifié par les tests (régénération : variable
+/// d'environnement <c>NTLIKE_UPDATE_SCHEMA=1</c> lors de l'exécution des tests).
+/// </summary>
+/// <remarks>
+/// Le schéma décrit la forme canonique écrite par <see cref="PresetSerializer.Save"/>. Le chargement reste plus tolérant :
+/// noms de propriétés sans tenir compte de la casse, énumérations en nombres, nombres entre guillemets, commentaires.
+/// </remarks>
+public static class PresetSchema
+{
+    /// <summary>Métaschéma utilisé (JSON Schema draft 2020-12).</summary>
+    public const string MetaSchemaUri = "https://json-schema.org/draft/2020-12/schema";
+
+    private static readonly Dictionary<string, string> RootDescriptions = new(StringComparer.Ordinal)
+    {
+        ["schemaVersion"] = "Version du format de fichier (absente = 1).",
+        ["name"] = "Nom du preset.",
+        ["description"] = "Description libre.",
+        ["author"] = "Auteur.",
+        ["createdAt"] = "Date de création (ISO 8601).",
+        ["modifiedAt"] = "Date de dernière modification (ISO 8601).",
+        ["components"] = "Suppression d'applications, capacités, fonctionnalités, paquets et fichiers.",
+        ["features"] = "Activation de fonctionnalités, ajout de capacités et d'applications provisionnées.",
+        ["updates"] = "Intégration de mises à jour (.msu/.cab).",
+        ["drivers"] = "Intégration et suppression de pilotes.",
+        ["registry"] = "Réglages du registre hors ligne (catalogue, fichiers .reg, opérations personnalisées).",
+        ["services"] = "Mode de démarrage des services.",
+        ["settings"] = "Paramètres système hors ligne (langue, fuseau, associations, fichiers, OEM).",
+        ["unattend"] = "Fichier de réponses (unattend.xml / autounattend.xml).",
+        ["domain"] = "Jonction au domaine.",
+        ["postSetup"] = "Logiciels et scripts exécutés après l'installation.",
+        ["bootImage"] = "Images de démarrage (boot.wim) et de récupération (WinRE).",
+        ["output"] = "Reconstruction, compression, découpage et création d'ISO.",
+        ["deployment"] = "Intégrations FOG, WDS et kit de déploiement réseau.",
+    };
+
+    private static readonly JsonSerializerOptions SchemaOptions = CreateSchemaOptions();
+
+    /// <summary>Texte du schéma (indentation de deux espaces, fins de ligne LF, saut de ligne final).</summary>
+    public static string Generate() => GenerateNode().ToJsonString(PresetSerializer.WriteOptions) + "\n";
+
+    /// <summary>Schéma sous forme d'arbre JSON.</summary>
+    public static JsonObject GenerateNode()
+    {
+        var exporterOptions = new JsonSchemaExporterOptions
+        {
+            TreatNullObliviousAsNonNullable = true,
+            TransformSchemaNode = Transform,
+        };
+        var generated = JsonSchemaExporter.GetJsonSchemaAsNode(SchemaOptions, typeof(Preset), exporterOptions).AsObject();
+
+        var schema = new JsonObject
+        {
+            ["$schema"] = MetaSchemaUri,
+            ["title"] = "Preset NTLike",
+            ["description"] = "Fichier de personnalisation d'image Windows (*.ntlike.json). Documentation : docs/presets.md.",
+        };
+        foreach (var (key, value) in generated.ToList())
+        {
+            generated.Remove(key);
+            if (key == "properties" && value is JsonObject properties)
+            {
+                var ordered = new JsonObject
+                {
+                    ["$schema"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["description"] = "Adresse du schéma JSON (aide à la saisie dans les éditeurs) ; ignorée par NTLike.",
+                    },
+                };
+                foreach (var (name, property) in properties.ToList())
+                {
+                    properties.Remove(name);
+                    ordered[name] = property;
+                }
+
+                schema[key] = ordered;
+            }
+            else
+            {
+                schema[key] = value;
+            }
+        }
+
+        return schema;
+    }
+
+    private static JsonSerializerOptions CreateSchemaOptions()
+    {
+        var options = new JsonSerializerOptions(NtlikeJson.Options)
+        {
+            NumberHandling = JsonNumberHandling.Strict,
+            RespectNullableAnnotations = true,
+        };
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node)
+    {
+        if (node is not JsonObject schema)
+        {
+            return node;
+        }
+
+        var type = Nullable.GetUnderlyingType(context.TypeInfo.Type) ?? context.TypeInfo.Type;
+        if (type.IsEnum && type.IsDefined(typeof(FlagsAttribute), inherit: false))
+        {
+            schema = FlagsSchema(type, nullable: Nullable.GetUnderlyingType(context.TypeInfo.Type) is not null);
+        }
+
+        if (context.TypeInfo.Kind == JsonTypeInfoKind.Object && schema.ContainsKey("properties"))
+        {
+            schema["additionalProperties"] = false;
+        }
+
+        if (context.PropertyInfo is { } property)
+        {
+            if (property.DeclaringType == typeof(Preset))
+            {
+                if (RootDescriptions.TryGetValue(property.Name, out var description))
+                {
+                    schema["description"] = description;
+                }
+
+                if (property.Name == "schemaVersion")
+                {
+                    schema["minimum"] = 1;
+                    schema["maximum"] = Preset.CurrentSchemaVersion;
+                }
+            }
+
+            if (DefaultValue(property) is { } defaultValue)
+            {
+                schema["default"] = defaultValue;
+            }
+        }
+
+        return schema;
+    }
+
+    /// <summary>Énumération combinable : noms séparés par des virgules (forme écrite par NTLike) ou valeur numérique.</summary>
+    private static JsonObject FlagsSchema(Type type, bool nullable)
+    {
+        var names = Enum.GetNames(type).Select(n => JsonNamingPolicy.CamelCase.ConvertName(n)).ToList();
+        var alternatives = string.Join('|', names);
+        var maximum = Enum.GetValues(type).Cast<object>().Select(Convert.ToInt64).Aggregate(0L, (a, b) => a | b);
+        var anyOf = new JsonArray
+        {
+            new JsonObject
+            {
+                ["type"] = "string",
+                ["pattern"] = $"^\\s*({alternatives})(\\s*,\\s*({alternatives}))*\\s*$",
+            },
+            new JsonObject
+            {
+                ["type"] = "integer",
+                ["minimum"] = 0,
+                ["maximum"] = maximum,
+            },
+        };
+        if (nullable)
+        {
+            anyOf.Add(new JsonObject { ["type"] = "null" });
+        }
+
+        return new JsonObject
+        {
+            ["description"] = "Valeurs combinables, séparées par des virgules : " + string.Join(", ", names) + ".",
+            ["anyOf"] = anyOf,
+        };
+    }
+
+    /// <summary>Valeur par défaut d'une propriété simple (texte non vide, nombre, booléen, énumération, liste non vide de valeurs simples).</summary>
+    private static JsonNode? DefaultValue(JsonPropertyInfo property)
+    {
+        if (property.Get is not { } getter
+            || property.DeclaringType.GetConstructor(Type.EmptyTypes) is not { } constructor)
+        {
+            return null;
+        }
+
+        var kind = SchemaOptions.GetTypeInfo(property.PropertyType).Kind;
+        if (kind is JsonTypeInfoKind.Object or JsonTypeInfoKind.Dictionary)
+        {
+            return null;
+        }
+
+        var value = getter(constructor.Invoke(null));
+        if (value is null or "")
+        {
+            return null;
+        }
+
+        var node = JsonSerializer.SerializeToNode(value, property.PropertyType, NtlikeJson.Options);
+        if (node is JsonArray { Count: 0 })
+        {
+            return null;
+        }
+
+        if (node is JsonArray array && array.Any(item => item is JsonObject or JsonArray))
+        {
+            return null;
+        }
+
+        return node;
+    }
+}
