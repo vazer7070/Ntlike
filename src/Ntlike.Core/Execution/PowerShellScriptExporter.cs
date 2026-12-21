@@ -712,6 +712,18 @@ public sealed class PowerShellScriptExporter
                 return;
             }
 
+            // Toutes les opérations sont validées à l'export : une donnée invalide fait échouer
+            // l'action entière sans en appliquer une partie.
+            try
+            {
+                RegFileWriter.Write(action.Operations);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+            {
+                code.Line("throw " + Literal($"{title} : opération de registre invalide ({Mask(ex.Message)})."));
+                return;
+            }
+
             var selectKeys = action.Operations
                 .Select(op => OfflineHives.SelectKeyFor(op.Key))
                 .OfType<string>()
@@ -771,17 +783,8 @@ public sealed class PowerShellScriptExporter
 
         private static void WriteImport(CodeBlock code, IReadOnlyList<RegistryOperation> operations, string description, string controlSets)
         {
-            string content;
-            try
-            {
-                content = RegFileWriter.Write(operations);
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
-            {
-                code.Line("throw " + Literal($"{description} : opération de registre invalide ({ex.Message})."));
-                return;
-            }
-
+            // Les opérations ont déjà été validées par WriteRegistry.
+            var content = RegFileWriter.Write(operations);
             var head = $"Import-NtlRegistry -Description {Literal(description)}{controlSets}";
             var lines = HereStringLines(content, DetectNewLines(content));
             if (lines is not null)
