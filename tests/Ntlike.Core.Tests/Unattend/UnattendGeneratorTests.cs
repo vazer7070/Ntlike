@@ -452,6 +452,25 @@ public sealed class UnattendGeneratorTests
         Assert.DoesNotContain(document.Commands("specialize"), c => c.Length > UnattendValidation.MaxCommandPathLength);
     }
 
+    /// <summary>Commandes générées par le module : elles ne passent pas par la validation des commandes du preset.</summary>
+    public static TheoryData<string> GeneratedCommands => new()
+    {
+        UnattendGenerator.EnableAdministratorCommand,
+        UnattendGenerator.BypassNroCommand,
+        UnattendGenerator.DisableLuaCommand,
+        UnattendGenerator.RecoveryAttributesCommand,
+        UnattendGenerator.ResetAutoLogonCountCommand,
+    };
+
+    [Theory]
+    [MemberData(nameof(GeneratedCommands))]
+    public void Generated_commands_fit_in_a_command_element(string command)
+    {
+        Assert.InRange(command.Length, 1, UnattendValidation.MaxCommandPathLength);
+        Assert.Equal(command.Trim(), command);
+        Assert.DoesNotContain(command, c => char.IsControl(c) || c > '\u007f');
+    }
+
     [Fact]
     public void First_logon_commands_keep_their_attributes()
     {
