@@ -314,6 +314,9 @@ public class PresetValidatorRuleTests
 
     public static TheoryData<string> CaseNames => new(Cases.Keys);
 
+    /// <summary>Cas de règles, par nom (utilisés aussi par les tests de la documentation).</summary>
+    internal static IReadOnlyDictionary<string, RuleCase> RuleCases => Cases;
+
     [Theory]
     [MemberData(nameof(CaseNames))]
     public void Rule_IsReportedOnlyWhenTriggered(string name)
@@ -401,5 +404,5 @@ public class PresetValidatorRuleTests
     private static SoftwareItem Msi(string name, string source = @"C:\Logiciels\logiciel.msi", PostSetupPhase phase = PostSetupPhase.SetupComplete) =>
         new() { Name = name, Kind = SoftwareKind.Msi, Source = source, Phase = phase };
 
-    private sealed record RuleCase(string Code, IssueSeverity Severity, Action<Preset> Arrange, string Path, PresetValidationContext? Context = null);
+    internal sealed record RuleCase(string Code, IssueSeverity Severity, Action<Preset> Arrange, string Path, PresetValidationContext? Context = null);
 }
