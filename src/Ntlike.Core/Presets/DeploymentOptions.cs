@@ -5,16 +5,20 @@ namespace Ntlike.Core.Presets;
 /// <summary>Intégrations de déploiement : FOG Project, Windows Deployment Services et kit de déploiement réseau (WinPE).</summary>
 public sealed class DeploymentOptions
 {
+    /// <summary>Intégration FOG Project : client FOG dans l'image, kit de capture, menu iPXE, snapins.</summary>
     public FogOptions Fog { get; set; } = new();
 
+    /// <summary>Intégration Windows Deployment Services : scripts d'import des images (et import facultatif).</summary>
     public WdsOptions Wds { get; set; } = new();
 
+    /// <summary>Kit de déploiement réseau : WinPE qui applique l'image depuis un partage.</summary>
     public NetworkDeployOptions Network { get; set; } = new();
 }
 
 /// <summary>Intégration FOG Project (API REST, client FOG, kit de capture).</summary>
 public sealed class FogOptions
 {
+    /// <summary>Active l'intégration FOG (client dans l'image et artefacts sous <c>{output}\FOG</c>).</summary>
     public bool Enabled { get; set; }
 
     /// <summary>
@@ -97,8 +101,10 @@ public sealed class FogOptions
     /// <summary>Adresse (IP ou nom) du serveur que le client contacte ; null = hôte de <see cref="ServerUrl"/>.</summary>
     public string? ClientServerAddress { get; set; }
 
+    /// <summary>Le client contacte le serveur en HTTPS même si <see cref="ServerUrl"/> est en http:// (propriétés <c>SERVER</c> ou <c>HTTPS</c>).</summary>
     public bool ClientHttps { get; set; }
 
+    /// <summary>Client historique : affiche l'icône de notification (propriété <c>USETRAY</c>) ; sans effet pour l'agent FOG.</summary>
     public bool ClientTray { get; set; }
 
     /// <summary>
@@ -181,6 +187,7 @@ public enum FogAuthMode
 /// <summary>Intégration Windows Deployment Services.</summary>
 public sealed class WdsOptions
 {
+    /// <summary>Active l'intégration WDS (scripts sous <c>{output}\WDS</c>).</summary>
     public bool Enabled { get; set; }
 
     /// <summary>Serveur WDS ; null/vide = serveur local.</summary>
@@ -189,17 +196,30 @@ public sealed class WdsOptions
     /// <summary>Exécute les commandes à distance (Invoke-Command / WinRM).</summary>
     public bool UseRemoting { get; set; }
 
+    /// <summary>Groupe d'images d'installation WDS (créé s'il n'existe pas).</summary>
     public string ImageGroup { get; set; } = "NTLike";
 
+    /// <summary>Nom de l'image d'installation dans WDS ; null = nom du preset.</summary>
     public string? InstallImageName { get; set; }
 
+    /// <summary>Description de l'image d'installation dans WDS ; null = description générée.</summary>
     public string? InstallImageDescription { get; set; }
+
+    /// <summary>Génère (et, avec <see cref="RunImport"/>, exécute) le script d'import de l'image d'installation produite.</summary>
+    public bool ImportInstallImage { get; set; } = true;
+
+    /// <summary>
+    /// Index de l'image produite à importer ; null = 1 si les autres éditions sont supprimées, sinon première édition traitée.
+    /// </summary>
+    public int? InstallImageIndex { get; set; }
 
     /// <summary>Associe le fichier de réponses (specialize/oobeSystem) à l'image d'installation.</summary>
     public bool AttachUnattend { get; set; } = true;
 
+    /// <summary>Génère (et, avec <see cref="RunImport"/>, exécute) le script d'import de l'image de démarrage (WinPE du kit réseau par défaut).</summary>
     public bool ImportBootImage { get; set; }
 
+    /// <summary>Nom de l'image de démarrage dans WDS ; null = <c>NTLike WinPE (x64)</c>.</summary>
     public string? BootImageName { get; set; }
 
     /// <summary>
@@ -211,10 +231,16 @@ public sealed class WdsOptions
     /// <summary>Réactive le mode mains libres via le registre du serveur (risque de sécurité documenté).</summary>
     public bool AllowHandsFreeOverride { get; set; }
 
+    /// <summary>
+    /// Domaine du compte WDS. Jamais écrit dans le fichier de réponses du client WDS (lisible sans authentification,
+    /// CVE-2026-0386) : le client WDS demande les identifiants.
+    /// </summary>
     public string? ClientDomain { get; set; }
 
+    /// <summary>Compte WDS ; jamais écrit dans un fichier (voir <see cref="ClientDomain"/>).</summary>
     public string? ClientUsername { get; set; }
 
+    /// <summary>Mot de passe du compte WDS ; jamais écrit dans un fichier (voir <see cref="ClientDomain"/>).</summary>
     public SecretValue? ClientPassword { get; set; }
 
     /// <summary>Exécute l'import depuis NTLike ; sinon seul le script est généré.</summary>
@@ -233,6 +259,7 @@ public sealed class WdsOptions
 /// <summary>Kit de déploiement réseau : WinPE personnalisé qui applique l'image depuis un partage (démarré par WDS en PXE ou par FOG via iPXE/wimboot).</summary>
 public sealed class NetworkDeployOptions
 {
+    /// <summary>Active le kit de déploiement réseau (artefacts sous <c>{output}\NetworkKit</c>).</summary>
     public bool Enabled { get; set; }
 
     /// <summary>Partage contenant les images (ex. <c>\\serveur\NTLikeDeploy$</c>).</summary>
@@ -241,20 +268,25 @@ public sealed class NetworkDeployOptions
     /// <summary>Compte en lecture seule pour le partage (ex. <c>DOMAINE\svc-deploy</c>).</summary>
     public string? ShareUser { get; set; }
 
+    /// <summary>Mot de passe du compte du partage, utilisé seulement avec <see cref="EmbedSharePassword"/> (sinon demandé au démarrage).</summary>
     public SecretValue? SharePassword { get; set; }
 
+    /// <summary>Disposition du disque créée par <c>deploy.cmd</c> (tailles EFI et récupération reprises des options Unattend).</summary>
     public DiskLayoutKind DiskLayout { get; set; } = DiskLayoutKind.UefiGpt;
 
+    /// <summary>Disque cible (numéro diskpart), entièrement effacé.</summary>
     public int DiskId { get; set; }
 
     /// <summary>Injecte les pilotes du dossier <c>Drivers\&lt;Modèle&gt;</c> correspondant au modèle détecté.</summary>
     public bool DriversByModel { get; set; } = true;
 
+    /// <summary>Redémarre le poste à la fin du déploiement (<c>wpeutil reboot</c>).</summary>
     public bool AutoReboot { get; set; } = true;
 
     /// <summary>Fichier image relatif au partage ; null = <c>Images\install.wim</c>.</summary>
     public string? ImageFileName { get; set; }
 
+    /// <summary>Index de l'image appliquée (<c>dism /Apply-Image /Index</c>).</summary>
     public int ImageIndex { get; set; } = 1;
 
     /// <summary>

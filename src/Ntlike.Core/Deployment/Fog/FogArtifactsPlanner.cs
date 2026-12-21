@@ -52,13 +52,16 @@ internal static class FogArtifactsPlanner
     private static PlanStep? CaptureKit(PlanContext context, FogOptions fog)
     {
         var directory = DeploymentLayout.FogCaptureKitDirectory(context.Layout);
-        var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.Sysprep, "NTL-FOG-020", includeContributions: false);
+        var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.Sysprep, "NTL-FOG-028", includeContributions: false);
         if (answer is null)
         {
             return null;
         }
 
-        FogServerAddress.TryParse(fog.ServerUrl, out var server);
+        if (!FogServerAddress.TryParse(fog.ServerUrl, out var server) && !context.Issues.Any(i => i.Code == "NTL-FOG-001"))
+        {
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-001", $"URL du serveur FOG invalide : « {fog.ServerUrl} » ; le kit de capture demandera -FogServer pour créer la tâche de capture.", "Deployment.Fog.ServerUrl");
+        }
         var definition = FogImageDefinition.FromOptions(fog, context.Preset.Name, DeploymentSupport.Build(context), DeploymentSupport.IsServer(context));
         foreach (var error in definition.ValidateForCreate())
         {

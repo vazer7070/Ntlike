@@ -1,20 +1,78 @@
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Deployment.Wds;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment;
 
 /// <summary>
-/// Déploiement : client FOG dans l'image, personnalisation du WinPE du kit réseau, artefacts (scripts WDS, kit de capture FOG,
-/// menu iPXE, contenu du partage de déploiement).
-/// MODULE : Déploiement. Stub du squelette : à implémenter.
+/// Intégrations de déploiement : client FOG dans l'image (<see cref="ApplyToImage"/>), WinPE du kit de déploiement
+/// réseau (<see cref="ApplyToBootImage"/>) et artefacts de fin de plan sous <c>{output}\FOG</c>, <c>{output}\WDS</c>
+/// et <c>{output}\NetworkKit</c> (<see cref="CreateArtifacts"/> ; arborescence décrite par <see cref="DeploymentLayout"/>).
+/// MODULE : Déploiement.
 /// </summary>
 public static class DeploymentPlanner
 {
-    /// <summary>Sur l'édition montée (avant la post-installation) : charge utile et extraits (ex. client FOG).</summary>
-    public static IEnumerable<PlanStep> ApplyToImage(PlanContext context) => [];
+    /// <summary>
+    /// Édition d'install.wim montée (cible <see cref="ImageTargetKind.Install"/>) : copie du MSI du client FOG dans la
+    /// charge utile et extrait SetupComplete qui l'installe (<see cref="FogOptions.InstallClient"/>).
+    /// </summary>
+    public static IEnumerable<PlanStep> ApplyToImage(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { Kind: ImageTargetKind.Install })
+        {
+            return [];
+        }
 
-    /// <summary>Sur boot.wim monté (index WinPE) si nécessaire.</summary>
-    public static IEnumerable<PlanStep> ApplyToBootImage(PlanContext context) => [];
+        var fog = context.Preset.Deployment.Fog;
+        if (context.Preset.Domain.Mode == DomainJoinMode.FogClient)
+        {
+            if (!fog.Enabled || !fog.InstallClient)
+            {
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-026", "La jonction au domaine est déléguée au client FOG, mais son installation n'est pas demandée (Deployment.Fog.Enabled et InstallClient) : installez-le autrement ou changez de méthode de jonction.", "Domain.Mode");
+            }
+            else
+            {
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-027", "Jonction déléguée au client FOG : renseignez les paramètres AD de l'hôte dans FOG. Le client n'obtient ces paramètres qu'une fois approuvé (déploiement FOG récent, ou jeton d'inscription pour l'agent).", "Domain.Mode");
+            }
+        }
 
-    /// <summary>À la fin : artefacts WDS/FOG/kit réseau.</summary>
-    public static IEnumerable<PlanStep> CreateArtifacts(PlanContext context) => [];
+        return FogClientPlanner.Apply(context);
+    }
+
+    /// <summary>
+    /// Image de démarrage montée : seule l'image WinPE du kit de déploiement réseau (<see cref="ImageTargetKind.Kit"/>,
+    /// construite par <see cref="CreateArtifacts"/>) reçoit <c>startnet.cmd</c>. Le boot.wim du support (index 1 et 2)
+    /// n'est pas modifié : un mot de passe intégré au kit ne doit pas se retrouver dans l'ISO.
+    /// </summary>
+    public static IEnumerable<PlanStep> ApplyToBootImage(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return NetworkKitPlanner.ApplyToKit(context);
+    }
+
+    /// <summary>
+    /// Fin du plan (étapes globales) : kit de déploiement réseau (partage, WinPE, ISO), artefacts FOG (kit de capture,
+    /// menu iPXE, snapins), scripts WDS, publication du partage puis, si demandé, import dans WDS.
+    /// </summary>
+    public static IEnumerable<PlanStep> CreateArtifacts(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var kit = NetworkKitPlanner.Describe(context);
+        var network = NetworkKitPlanner.CreateArtifacts(context, kit);
+        var steps = new List<PlanStep>(network.Steps);
+        steps.AddRange(FogArtifactsPlanner.CreateArtifacts(context, kit));
+        var wds = WdsPlanner.CreateArtifacts(context, kit);
+        steps.AddRange(wds.Steps);
+        if (network.Publish is { } publish)
+        {
+            steps.Add(publish);
+        }
+
+        steps.AddRange(wds.ImportSteps);
+        return steps;
+    }
 }
