@@ -15,7 +15,11 @@ public static class UserClassesHookBuilder
     /// <summary>Libellé de l'extrait contribué.</summary>
     public const string HookLabel = @"Registre : HKCU\Software\Classes";
 
-    /// <summary>Crée l'extrait de première ouverture de session pour des opérations <c>HKCU\Software\Classes</c>.</summary>
+    /// <summary>
+    /// Crée l'extrait de première ouverture de session pour des opérations <c>HKCU\Software\Classes</c>, clés normalisées
+    /// (séparateur <c>\</c> uniquement, comme dans <see cref="RegistryTranslation.UserClassesOperations"/> : une barre
+    /// <c>/</c> fait partie du nom de clé).
+    /// </summary>
     /// <exception cref="ArgumentException">Une opération ne vise pas <c>HKCU\Software\Classes</c> ou est invalide.</exception>
     public static PostSetupHook CreateHook(IReadOnlyList<RegistryOperation> operations, int order = 0) => new()
     {
@@ -45,7 +49,7 @@ public static class UserClassesHookBuilder
         for (var i = 0; i < operations.Count; i++)
         {
             var operation = operations[i] ?? throw new ArgumentException($"Opération n° {i + 1} nulle.", nameof(operations));
-            var translation = OfflineRegistryTranslator.TranslateKey(operation.Key);
+            var translation = OfflineRegistryTranslator.TranslateKey(operation.Key, forwardSlashIsSeparator: false);
             if (translation.Destination != RegistryKeyDestination.UserClassesAtFirstLogon)
             {
                 throw new ArgumentException($"L'opération n° {i + 1} ne vise pas HKCU\\Software\\Classes : {operation.Key}", nameof(operations));

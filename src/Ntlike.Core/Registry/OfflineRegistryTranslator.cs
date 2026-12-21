@@ -36,6 +36,9 @@ public sealed class RegistryKeyTranslation
     /// <summary>Clé hors ligne, ex. <c>HKLM\NTLIKE_SOFTWARE\Policies</c> ou <c>HKLM\NTLIKE_SYSTEM\{ControlSet}\Services</c>.</summary>
     public string? OfflineKey { get; init; }
 
+    /// <summary>Chemin dans la ruche (sans la clé de montage), ex. <c>Policies</c> ou <c>{ControlSet}\Services</c> ; vide pour la racine.</summary>
+    public string? HiveRelativeKey { get; init; }
+
     /// <summary>Pour <see cref="RegistryKeyDestination.UserClassesAtFirstLogon"/> : chemin relatif à HKCU (ex. <c>Software\Classes\CLSID\{…}</c>).</summary>
     public string? UserRelativeKey { get; init; }
 
@@ -87,6 +90,26 @@ public static partial class OfflineRegistryTranslator
         ("HKU", "HKEY_USERS"),
         ("HKCC", "HKEY_CURRENT_CONFIG"),
     ];
+
+    private static readonly string[] EssentialSoftwareKeys =
+    [
+        "Classes", @"Classes\CLSID", "Microsoft", "Policies", "WOW6432Node", @"WOW6432Node\Microsoft", @"Microsoft\Windows",
+        @"Microsoft\Windows\CurrentVersion", @"Microsoft\Windows NT", @"Microsoft\Windows NT\CurrentVersion", @"Policies\Microsoft",
+    ];
+
+    private static readonly string[] EssentialSystemKeys =
+    [
+        OfflineHives.ControlSetToken, OfflineHives.ControlSetToken + @"\Services", OfflineHives.ControlSetToken + @"\Control",
+        OfflineHives.ControlSetToken + @"\Enum", OfflineHives.ControlSetToken + @"\Hardware Profiles", "Select", "Setup", "MountedDevices", "DriverDatabase",
+    ];
+
+    private static readonly string[] EssentialUserKeys =
+    [
+        "Software", @"Software\Microsoft", @"Software\Microsoft\Windows", @"Software\Microsoft\Windows\CurrentVersion", @"Software\Policies",
+        "Control Panel", "Environment",
+    ];
+
+    private static readonly string[] EssentialUserClassesKeys = [@"Software\Classes", @"Software\Classes\CLSID"];
 
     private static readonly string[] UnsupportedMachineHives = ["SAM", "SECURITY", "HARDWARE", "COMPONENTS", "DRIVERS", "BCD00000000", "SCHEMA", "ELAM"];
 
@@ -168,6 +191,15 @@ public static partial class OfflineRegistryTranslator
                 result.Issues.Add(issue);
             }
 
+            if (operation.Kind == RegistryOperationKind.DeleteKey && IsEssentialKey(translation))
+            {
+                result.Issues.Add(new ValidationIssue(
+                    IssueSeverity.Error,
+                    RegistryIssueCodes.InvalidOperation,
+                    $"Suppression de la clé « {translation.NormalizedKey} » refusée : c'est une clé essentielle de la ruche (sa suppression rendrait l'image inutilisable)."));
+                continue;
+            }
+
             switch (translation.Destination)
             {
                 case RegistryKeyDestination.OfflineHive:
@@ -187,6 +219,40 @@ public static partial class OfflineRegistryTranslator
     /// <summary>Vrai si la clé désigne <c>HKCU\Software\Classes</c> (ou une sous-clé) : appliquée à la première ouverture de session.</summary>
     public static bool IsUserClassesKey(string key) =>
         TranslateKey(key).Destination == RegistryKeyDestination.UserClassesAtFirstLogon;
+
+    /// <summary>
+    /// Vrai si la clé est la racine d'une ruche ou l'une de ses clés structurantes (<c>Microsoft\Windows</c>, jeu de contrôle,
+    /// <c>Services</c>, <c>Software\Classes</c>…) : sa suppression est toujours refusée.
+    /// </summary>
+    public static bool IsEssentialKey(RegistryKeyTranslation translation)
+    {
+        ArgumentNullException.ThrowIfNull(translation);
+        switch (translation.Destination)
+        {
+            case RegistryKeyDestination.OfflineHive:
+                var relative = translation.HiveRelativeKey ?? string.Empty;
+                if (relative.Length == 0)
+                {
+                    return true;
+                }
+
+                var essential = translation.Hive switch
+                {
+                    OfflineHiveKind.Software => EssentialSoftwareKeys,
+                    OfflineHiveKind.System => EssentialSystemKeys,
+                    OfflineHiveKind.Default or OfflineHiveKind.DefaultUser => EssentialUserKeys,
+                    _ => [],
+                };
+                var generic = ExplicitControlSetPrefix().Replace(relative, OfflineHives.ControlSetToken);
+                return essential.Any(k => k.Equals(generic, StringComparison.OrdinalIgnoreCase));
+
+            case RegistryKeyDestination.UserClassesAtFirstLogon:
+                return EssentialUserClassesKeys.Any(k => k.Equals(translation.UserRelativeKey, StringComparison.OrdinalIgnoreCase));
+
+            default:
+                return false;
+        }
+    }
 
     /// <summary>Clé en ligne normalisée (racine courte), ou null si la clé est invalide.</summary>
     public static string? NormalizeKey(string key, bool forwardSlashIsSeparator = true) =>
@@ -250,6 +316,7 @@ public static partial class OfflineRegistryTranslator
                 Destination = translation.Destination,
                 Hive = translation.Hive,
                 OfflineKey = translation.OfflineKey,
+                HiveRelativeKey = translation.HiveRelativeKey,
                 Issue = info,
             };
         }
@@ -277,6 +344,7 @@ public static partial class OfflineRegistryTranslator
             Destination = RegistryKeyDestination.OfflineHive,
             Hive = hive,
             OfflineKey = rest.Length == 0 ? root : root + "\\" + string.Join('\\', rest),
+            HiveRelativeKey = string.Join('\\', rest),
         };
     }
 
@@ -345,4 +413,7 @@ public static partial class OfflineRegistryTranslator
 
     [GeneratedRegex("^ControlSet[0-9]{3}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ExplicitControlSet();
+
+    [GeneratedRegex(@"^ControlSet[0-9]{3}(?=\\|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExplicitControlSetPrefix();
 }

@@ -21,9 +21,6 @@ public static class RegistryIssueCodes
     /// <summary>Opération ou donnée de valeur invalide (erreur).</summary>
     public const string InvalidOperation = "NTL-REG-005";
 
-    /// <summary>Opération <c>HKCU\Software\Classes</c> impossible à rejouer par script (avertissement).</summary>
-    public const string UserClassesUnsupported = "NTL-REG-006";
-
     /// <summary>Réglage inconnu du catalogue (erreur).</summary>
     public const string UnknownTweak = "NTL-REG-010";
 
@@ -110,6 +107,15 @@ public static class RegistryIssueCodes
 
     /// <summary>Fichier ou dossier source introuvable (erreur).</summary>
     public const string FileSourceNotFound = "NTL-FILE-004";
+
+    /// <summary>
+    /// Destination gérée par NTLike (<c>SetupComplete.cmd</c>, <c>Windows\Setup\NTLike</c>, <c>Panther\unattend.xml</c>) :
+    /// le fichier copié peut être remplacé par un autre module (avertissement).
+    /// </summary>
+    public const string FileDestinationManaged = "NTL-FILE-005";
+
+    /// <summary>Copie d'un dossier dans un emplacement qui contient des fichiers critiques, non vérifiable sans lecture des entrées (avertissement).</summary>
+    public const string FileDestinationUnverified = "NTL-FILE-006";
 
     /// <summary>Dossier <c>$OEM$</c> introuvable (erreur).</summary>
     public const string OemFolderNotFound = "NTL-FILE-010";
