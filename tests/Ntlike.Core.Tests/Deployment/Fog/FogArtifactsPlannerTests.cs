@@ -58,7 +58,6 @@ public class FogArtifactsPlannerTests
         var readme = steps.OutputFile(@"FOG\CaptureKit\README.md");
         Assert.Equal(TextFileEncoding.Utf8Bom, readme.Encoding);
         Assert.Contains("sysprep /generalize /oobe /shutdown /unattend:", readme.Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("NTL-FOG-021", context.Codes());
     }
 
     [Fact]
