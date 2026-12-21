@@ -23,8 +23,9 @@ public sealed record MediaEditionSelection(int? FinalIndex, int? SourceIndex, Wi
 /// <para>
 /// <see cref="EmbedInImage"/> écrit <c>Windows\Panther\unattend.xml</c> (passes specialize et oobeSystem) dans chaque édition
 /// montée ; <see cref="WriteMediaAnswerFile"/> écrit <c>autounattend.xml</c> (toutes les passes) à la racine du support, ou
-/// dans le dossier de sortie quand la source est un simple fichier WIM. Les fichiers générés sont écrits en ASCII
-/// (<see cref="UnattendDocument.FileEncoding"/>) et marqués sensibles s'ils contiennent un secret.
+/// dans le dossier de sortie quand la source est un simple fichier WIM. Les fichiers générés (texte ASCII déclaré
+/// <c>utf-8</c>, écrit sans BOM : <see cref="UnattendDocument.FileEncoding"/>) sont marqués sensibles s'ils contiennent un
+/// secret.
 /// </para>
 /// <para>
 /// Un fichier personnalisé (<see cref="UnattendOptions.CustomAnswerFile"/>) est vérifié (XML bien formé, racine
