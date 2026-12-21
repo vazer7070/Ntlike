@@ -1,0 +1,1931 @@
+{
+  "schemaVersion": 1,
+  "tweaks": [
+    {
+      "id": "privacy.disable-telemetry",
+      "name": "Réduire les données de diagnostic (télémétrie)",
+      "description": "Règle les données de diagnostic au niveau minimal accepté par l'édition : 0 (Sécurité) sur Entreprise, Éducation et Server, 1 (Obligatoire) sur Famille et Professionnel.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "AllowTelemetry",
+          "data": "1"
+        }
+      ],
+      "variants": [
+        {
+          "editions": [
+            "Enterprise",
+            "Education",
+            "Server"
+          ],
+          "operations": [
+            {
+              "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+              "name": "AllowTelemetry",
+              "data": "0"
+            }
+          ],
+          "notes": "Niveau 0 (Sécurité), respecté uniquement par ces éditions."
+        }
+      ],
+      "notes": "Réf. R01. La valeur 0 n'est respectée que sur Entreprise, Éducation et Server ; Famille et Professionnel la traitent comme 1. Si l'édition est inconnue, la variante sûre (1) est appliquée. Pour aller plus loin, désactivez aussi le service DiagTrack."
+    },
+    {
+      "id": "privacy.disable-advertising-id",
+      "name": "Désactiver l'identifiant de publicité",
+      "description": "Empêche les applications d'utiliser l'identifiant de publicité pour personnaliser les annonces.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo",
+          "name": "DisabledByGroupPolicy",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R04. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-tailored-experiences",
+      "name": "Désactiver les expériences personnalisées",
+      "description": "Empêche Microsoft d'utiliser les données de diagnostic pour proposer des conseils, publicités et recommandations personnalisés.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+          "name": "TailoredExperiencesWithDiagnosticDataEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableTailoredExperiencesWithDiagnosticData",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R05. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-activity-history",
+      "name": "Désactiver l'historique des activités",
+      "description": "N'enregistre pas et n'envoie pas l'historique des activités de l'utilisateur.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "PublishUserActivities",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "UploadUserActivities",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R10. Winhance le présente comme un réglage de Windows 10 ; inoffensif sur Windows 11. Ne pas écrire EnableActivityFeed=1 (winutil)."
+    },
+    {
+      "id": "privacy.disable-location",
+      "name": "Désactiver la localisation",
+      "description": "Désactive les services de localisation pour tout le système.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors",
+          "name": "DisableLocation",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R15. Casse le fuseau horaire automatique, Localiser mon appareil et la météo locale."
+    },
+    {
+      "id": "privacy.disable-feedback",
+      "name": "Désactiver les demandes de commentaires",
+      "description": "Supprime les notifications de commentaires (Feedback) et leur fréquence de sollicitation.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "DoNotShowFeedbackNotifications",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Siuf\\Rules",
+          "name": "NumberOfSIUFInPeriod",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R02 et R03. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-online-speech",
+      "name": "Désactiver la reconnaissance vocale en ligne",
+      "description": "Refuse l'envoi de la voix au service de reconnaissance vocale en ligne.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy",
+          "name": "HasAccepted",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R06. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-inking-typing-personalization",
+      "name": "Désactiver la personnalisation de l'écriture manuscrite et de la saisie",
+      "description": "N'utilise pas l'écriture et la frappe pour personnaliser le dictionnaire de l'utilisateur et ne collecte pas les contacts à cette fin.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Input\\TIPC",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitInkCollection",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitTextCollection",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\InputPersonalization\\TrainedDataStore",
+          "name": "HarvestContacts",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Personalization\\Settings",
+          "name": "AcceptedPrivacyPolicy",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R07 et R08. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-app-launch-tracking",
+      "name": "Ne pas suivre le lancement des applications",
+      "description": "Windows ne mémorise plus les applications lancées pour améliorer l'accueil et les résultats de recherche.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_TrackProgs",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R09. Vide les listes « Les plus utilisées » et des éléments récents du menu Démarrer."
+    },
+    {
+      "id": "privacy.disable-app-telemetry",
+      "name": "Désactiver la télémétrie des applications",
+      "description": "Désactive le moteur de télémétrie des applications (compatibilité des applications).",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "AITEnable",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R11. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-language-list-access",
+      "name": "Ne pas communiquer la liste des langues aux sites web",
+      "description": "Les sites web ne reçoivent plus la liste des langues de l'utilisateur pour adapter leur contenu.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\International\\User Profile",
+          "name": "HttpAcceptLanguageOptOut",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R12. Toutes éditions."
+    },
+    {
+      "id": "privacy.disable-defender-sample-submission",
+      "name": "Ne pas envoyer d'échantillons à Microsoft Defender",
+      "description": "Désactive l'envoi automatique d'échantillons de fichiers suspects à Microsoft.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Spynet",
+          "name": "SubmitSamplesConsent",
+          "data": "2"
+        }
+      ],
+      "notes": "Réf. R14. Réduit la protection fournie par le cloud ; la protection contre les falsifications peut ignorer cette stratégie."
+    },
+    {
+      "id": "privacy.disable-find-my-device",
+      "name": "Désactiver Localiser mon appareil",
+      "description": "Désactive la fonction de localisation d'un appareil perdu ou volé.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FindMyDevice",
+          "name": "AllowFindMyDevice",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R16. Prive l'utilisateur d'un moyen de retrouver un appareil perdu."
+    },
+    {
+      "id": "consumer.disable-content-delivery",
+      "name": "Désactiver les suggestions et applications installées automatiquement",
+      "description": "Désactive le gestionnaire de contenu (Content Delivery Manager) : applications suggérées et installées en silence, conseils, suggestions du menu Démarrer, de l'écran de verrouillage et des Paramètres.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "ContentDeliveryAllowed",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "FeatureManagementEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "OEMPreInstalledAppsEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "PreInstalledAppsEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "PreInstalledAppsEverEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SilentInstalledAppsEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SoftLandingEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContentEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SystemPaneSuggestionsEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-310093Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338387Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338388Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338389Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338393Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-353694Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-353696Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-353698Enabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R17 (valeurs SubscribedContent : 310093 accueil après mise à jour, 338387 conseils de l'écran de verrouillage, 338388 suggestions du menu Démarrer, 338389 conseils et suggestions, 338393/353694/353696/353698 suggestions des Paramètres). Méthode efficace sur Famille et Professionnel."
+    },
+    {
+      "id": "consumer.disable-consumer-features",
+      "name": "Désactiver les expériences consommateur Microsoft",
+      "description": "Stratégie qui empêche l'installation automatique d'applications et de contenus promotionnels.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "editions": [
+        "Enterprise",
+        "Education"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableWindowsConsumerFeatures",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R18. Respectée uniquement par Entreprise et Éducation (sources de l'époque Windows 10, non confirmées sur les dernières builds de Windows 11). Sur Professionnel et Famille, utilisez consumer.disable-content-delivery et la suppression des applications provisionnées."
+    },
+    {
+      "id": "consumer.disable-soft-landing",
+      "name": "Désactiver les conseils Windows",
+      "description": "Stratégie « Ne pas afficher les conseils Windows » (soft landing).",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableSoftLanding",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R19. Limites d'édition non vérifiées."
+    },
+    {
+      "id": "consumer.disable-cloud-optimized-content",
+      "name": "Désactiver le contenu optimisé par le cloud",
+      "description": "Empêche le téléchargement de contenus promotionnels optimisés par le cloud (dont des épingles).",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableCloudOptimizedContent",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R20. Windows 11."
+    },
+    {
+      "id": "consumer.disable-settings-account-ads",
+      "name": "Masquer les offres Microsoft 365 dans les Paramètres",
+      "description": "Masque le contenu promotionnel lié à l'état du compte (offres Microsoft 365) dans les Paramètres.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableConsumerAccountStateContent",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R21. Windows 11."
+    },
+    {
+      "id": "consumer.disable-spotlight",
+      "name": "Désactiver les fonctionnalités Windows à la une (Spotlight)",
+      "description": "Désactive Windows à la une, les suggestions de tiers et la collection Spotlight sur le Bureau (stratégies utilisateur).",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableWindowsSpotlightFeatures",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableThirdPartySuggestions",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableSpotlightCollectionOnDesktop",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R23. Limites d'édition non vérifiées. ConfigureWindowsSpotlight=2 n'est pas écrit (signification non documentée)."
+    },
+    {
+      "id": "consumer.disable-start-recommendations",
+      "name": "Désactiver les recommandations du menu Démarrer",
+      "description": "Masque les recommandations (applications et sites personnalisés) de la section « Recommandé » du menu Démarrer.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_IrisRecommendations",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "HideRecommendedPersonalizedSites",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R24 et R29. Windows 11 (Start_IrisRecommendations vaut 1 par défaut)."
+    },
+    {
+      "id": "consumer.disable-lockscreen-tips",
+      "name": "Désactiver les conseils de l'écran de verrouillage",
+      "description": "Supprime les anecdotes, conseils et publicités affichés sur l'écran de verrouillage.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "RotatingLockScreenOverlayEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SubscribedContent-338387Enabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R67. Toutes éditions."
+    },
+    {
+      "id": "consumer.disable-sync-provider-ads",
+      "name": "Masquer les publicités des fournisseurs de synchronisation dans l'Explorateur",
+      "description": "Supprime les notifications promotionnelles (OneDrive, Microsoft 365) dans l'Explorateur de fichiers.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowSyncProviderNotifications",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R25."
+    },
+    {
+      "id": "consumer.disable-finish-setup-prompts",
+      "name": "Désactiver « Terminer la configuration de votre appareil »",
+      "description": "Supprime l'écran qui invite à terminer la configuration de l'appareil (services Microsoft) après une mise à jour.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement",
+          "name": "ScoobeSystemSettingEnabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R26. Activé par défaut."
+    },
+    {
+      "id": "consumer.disable-suggested-notifications",
+      "name": "Désactiver les notifications « Suggestions »",
+      "description": "Désactive les notifications toast de suggestions de Windows.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\Windows.SystemToast.Suggested",
+          "name": "Enabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R27."
+    },
+    {
+      "id": "consumer.disable-account-notifications",
+      "name": "Désactiver les notifications de compte dans les Paramètres",
+      "description": "Masque les notifications liées au compte Microsoft dans les Paramètres.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\SystemSettings\\AccountNotifications",
+          "name": "EnableAccountNotifications",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R28."
+    },
+    {
+      "id": "consumer.disable-push-to-install",
+      "name": "Désactiver l'installation à distance d'applications (Push to Install)",
+      "description": "Empêche l'installation d'applications du Store envoyées depuis un autre appareil ou le web.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\PushToInstall",
+          "name": "DisablePushToInstall",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R31."
+    },
+    {
+      "id": "consumer.disable-chat-auto-install",
+      "name": "Empêcher l'installation automatique de Teams (Conversation)",
+      "description": "Empêche l'installation automatique de l'application Conversation (Teams grand public) de Windows 11.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "minBuild": 22000,
+      "maxBuild": 22631,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Communications",
+          "name": "ConfigureChatAutoInstall",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R32. Windows 11 de l'époque « Conversation » (21H2 à 23H2). Clé probablement protégée (TrustedInstaller) : écrite avec les privilèges de sauvegarde et de restauration."
+    },
+    {
+      "id": "consumer.disable-oobe-app-auto-install",
+      "name": "Empêcher l'installation automatique d'Outlook et de Dev Home",
+      "description": "Supprime les tâches planifiées par Windows Update qui installent Outlook (nouveau) et Dev Home pendant ou après l'OOBE.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "kind": "deleteKey",
+          "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\OutlookUpdate"
+        },
+        {
+          "kind": "deleteKey",
+          "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\DevHomeUpdate"
+        }
+      ],
+      "notes": "Réf. R36. Clés présentes à partir de Windows 11 23H2 ; leur absence n'est pas une erreur."
+    },
+    {
+      "id": "consumer.disable-phone-link-in-start",
+      "name": "Masquer le panneau Lien avec Windows du menu Démarrer",
+      "description": "Masque le panneau compagnon Lien avec Windows (Phone Link) dans le menu Démarrer.",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Start\\Companions\\Microsoft.YourPhone_8wekyb3d8bbwe",
+          "name": "IsEnabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R70. Windows 11."
+    },
+    {
+      "id": "ai.disable-copilot",
+      "name": "Désactiver Copilot",
+      "description": "Désactive Windows Copilot (stratégie), masque son bouton et ses épingles dans la barre des tâches et retire « Demander à Copilot » du menu contextuel.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "recommended": true,
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "name": "TurnOffWindowsCopilot",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "name": "TurnOffWindowsCopilot",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowCopilotButton",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "CopilotPWAPin",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarCompanion",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowCopilotNudges",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked",
+          "name": "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}",
+          "type": "string",
+          "data": ""
+        }
+      ],
+      "notes": "Réf. R37, R38 et R40. TurnOffWindowsCopilot vise le Copilot de 23H2 ; son effet sur l'application Copilot de 24H2/25H2 n'est pas vérifié : supprimez aussi l'application provisionnée. ShowCopilotButton concerne les builds 22621 à 26099."
+    },
+    {
+      "id": "ai.disable-recall",
+      "name": "Désactiver Recall",
+      "description": "Empêche l'activation de Recall, l'enregistrement d'instantanés et l'analyse des données par l'IA, et masque l'épingle Recall.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "recommended": true,
+      "minBuild": 26100,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "AllowRecallEnablement",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableAIDataAnalysis",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "TurnOffSavingSnapshots",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableAIDataAnalysis",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "RecallPin",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R42, R43 et R45. Windows 11 24H2 et suivants ; AllowRecallEnablement à partir de 26100.3915 (KB5055627)."
+    },
+    {
+      "id": "ai.disable-click-to-do",
+      "name": "Désactiver Cliquer pour faire (Click to Do)",
+      "description": "Désactive les actions d'IA contextuelles « Cliquer pour faire ».",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "minBuild": 26100,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableClickToDo",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableClickToDo",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R44. PC Copilot+ (Windows 11 24H2 et suivants)."
+    },
+    {
+      "id": "ai.disable-notepad-ai",
+      "name": "Désactiver l'IA du Bloc-notes",
+      "description": "Désactive les fonctionnalités d'IA (réécriture, résumé) du Bloc-notes.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\WindowsNotepad",
+          "name": "DisableAIFeatures",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R47. Windows 11."
+    },
+    {
+      "id": "ai.disable-paint-ai",
+      "name": "Désactiver l'IA de Paint",
+      "description": "Désactive Cocreator, le remplissage et l'effacement génératifs, Image Creator et la suppression d'arrière-plan dans Paint.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableCocreator",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableGenerativeFill",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableImageCreator",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableGenerativeErase",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableRemoveBackground",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R48. Windows 11."
+    },
+    {
+      "id": "ai.disable-ai-fabric-autostart",
+      "name": "Ne pas démarrer automatiquement le service AI Fabric",
+      "description": "Passe le service WSAIFabricSvc en démarrage manuel.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "minBuild": 26100,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\WSAIFabricSvc",
+          "name": "Start",
+          "data": "3",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "notes": "Réf. R49. Windows 11 24H2 et suivants ; appliqué seulement si le service existe. L'effet d'une désactivation complète (4) est inconnu."
+    },
+    {
+      "id": "shell.disable-widgets",
+      "name": "Désactiver les widgets",
+      "description": "Désactive les widgets de Windows 11 (stratégie) et les actualités et centres d'intérêt de Windows 10.",
+      "category": "Interface",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh",
+          "name": "AllowNewsAndInterests",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Feeds",
+          "name": "EnableFeeds",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R50 (Windows 11) et R52 (Windows 10). Préféré au masquage du bouton (TaskbarDa), bloqué par UCPD."
+    },
+    {
+      "id": "shell.hide-widgets-button",
+      "name": "Masquer le bouton Widgets",
+      "description": "Masque le bouton Widgets de la barre des tâches (préférence utilisateur).",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarDa",
+          "data": "0"
+        }
+      ],
+      "ucpdProtected": true,
+      "notes": "Réf. R51. Windows 11. Valeur protégée par UCPD à partir de 24H2 : préférez shell.disable-widgets."
+    },
+    {
+      "id": "shell.taskbar-align-left",
+      "name": "Aligner la barre des tâches à gauche",
+      "description": "Aligne les icônes de la barre des tâches de Windows 11 à gauche (centrées par défaut).",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarAl",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R57. Windows 11."
+    },
+    {
+      "id": "shell.hide-task-view",
+      "name": "Masquer le bouton Affichage des tâches",
+      "description": "Masque le bouton Affichage des tâches de la barre des tâches.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowTaskViewButton",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R58."
+    },
+    {
+      "id": "shell.show-file-extensions",
+      "name": "Afficher les extensions de fichiers",
+      "description": "Affiche les extensions des types de fichiers connus dans l'Explorateur.",
+      "category": "Interface",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "HideFileExt",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R59."
+    },
+    {
+      "id": "shell.show-hidden-files",
+      "name": "Afficher les fichiers cachés",
+      "description": "Affiche les fichiers et dossiers cachés dans l'Explorateur.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Hidden",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R59."
+    },
+    {
+      "id": "shell.show-protected-system-files",
+      "name": "Afficher les fichiers protégés du système",
+      "description": "Affiche les fichiers protégés du système d'exploitation dans l'Explorateur.",
+      "category": "Interface",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowSuperHidden",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R59. Facilite la suppression accidentelle de fichiers système."
+    },
+    {
+      "id": "shell.classic-context-menu",
+      "name": "Menu contextuel classique",
+      "description": "Rétablit le menu contextuel complet de l'Explorateur (sans « Afficher plus d'options »).",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
+          "type": "string",
+          "data": ""
+        }
+      ],
+      "notes": "Réf. R61. Windows 11. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
+    },
+    {
+      "id": "shell.disable-chat-icon",
+      "name": "Masquer l'icône Conversation (Teams)",
+      "description": "Désactive l'icône Conversation de la barre des tâches de Windows 11 (stratégie et préférence utilisateur).",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "maxBuild": 22631,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Chat",
+          "name": "ChatIcon",
+          "data": "3"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarMn",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R33 et R34. Windows 11 21H2 à 23H2 (ChatIcon : 3 = désactivé ; TaskbarMn jusqu'à 22621). La forme CSP de la stratégie exige Entreprise ou Éducation."
+    },
+    {
+      "id": "shell.hide-meet-now",
+      "name": "Masquer Conversation instantanée (Meet Now)",
+      "description": "Masque l'icône Conversation instantanée de la zone de notification de Windows 10.",
+      "category": "Interface",
+      "risk": "safe",
+      "maxBuild": 19045,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "HideSCAMeetNow",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R35. Windows 10."
+    },
+    {
+      "id": "shell.enable-end-task",
+      "name": "Activer « Fin de tâche » dans la barre des tâches",
+      "description": "Ajoute la commande « Fin de tâche » au menu contextuel des applications de la barre des tâches.",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22631,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings",
+          "name": "TaskbarEndTask",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R60. Windows 11 22631 et suivants."
+    },
+    {
+      "id": "shell.hide-onedrive-navigation",
+      "name": "Masquer OneDrive dans le volet de navigation",
+      "description": "Retire OneDrive du volet de navigation de l'Explorateur.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
+          "name": "System.IsPinnedToNameSpaceTree",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R62. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
+    },
+    {
+      "id": "shell.disable-lock-screen",
+      "name": "Désactiver l'écran de verrouillage",
+      "description": "Passe directement à l'écran de connexion, sans écran de verrouillage.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization",
+          "name": "NoLockScreen",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R65. Limites d'édition non vérifiées."
+    },
+    {
+      "id": "shell.disable-lockscreen-overlays",
+      "name": "Désactiver les superpositions de l'écran de verrouillage",
+      "description": "Supprime les informations superposées (anecdotes, publicités) sur l'écran de verrouillage.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization",
+          "name": "LockScreenOverlaysDisabled",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R66."
+    },
+    {
+      "id": "shell.classic-notepad-associations",
+      "name": "Associations du Bloc-notes classique",
+      "description": "Rétablit l'entrée « Nouveau > Document texte » et le type de fichier texte du Bloc-notes classique, et masque la bannière du Store.",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCR\\.txt\\ShellNew",
+          "name": "ItemName",
+          "type": "expandString",
+          "data": "@C:\\Windows\\system32\\notepad.exe,-470"
+        },
+        {
+          "key": "HKCR\\.txt\\ShellNew",
+          "name": "NullFile",
+          "type": "string",
+          "data": ""
+        },
+        {
+          "key": "HKCR\\txtfilelegacy",
+          "name": "FriendlyTypeName",
+          "type": "expandString",
+          "data": "@C:\\Windows\\system32\\notepad.exe,-469"
+        },
+        {
+          "key": "HKCR\\txtfilelegacy",
+          "type": "string",
+          "data": "Text Document"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Notepad",
+          "name": "ShowStoreBanner",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R105. Windows 11, lorsque l'application Bloc-notes du Store est supprimée."
+    },
+    {
+      "id": "shell.disable-web-search",
+      "name": "Désactiver la recherche web dans le menu Démarrer",
+      "description": "Désactive les suggestions web et Bing dans la zone de recherche de Windows.",
+      "category": "Recherche",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "DisableSearchBoxSuggestions",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+          "name": "BingSearchEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "ConnectedSearchUseWeb",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R53, R54 et R55. Windows 10 et 11."
+    },
+    {
+      "id": "search.disable-cortana",
+      "name": "Désactiver Cortana",
+      "description": "Désactive Cortana, y compris sur l'écran de verrouillage.",
+      "category": "Recherche",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowCortana",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowCortanaAboveLock",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R55."
+    },
+    {
+      "id": "search.disable-cloud-search",
+      "name": "Désactiver la recherche dans le cloud",
+      "description": "La recherche Windows n'interroge plus le contenu du cloud (OneDrive, comptes Microsoft et professionnels).",
+      "category": "Recherche",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowCloudSearch",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R55."
+    },
+    {
+      "id": "search.disable-search-highlights",
+      "name": "Désactiver les points forts de la recherche",
+      "description": "Supprime le contenu dynamique (points forts) de la zone de recherche.",
+      "category": "Recherche",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "EnableDynamicContentInWSB",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R55."
+    },
+    {
+      "id": "search.disable-location-in-search",
+      "name": "Ne pas utiliser la localisation pour la recherche",
+      "description": "La recherche Windows n'utilise plus la position de l'appareil.",
+      "category": "Recherche",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowSearchToUseLocation",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R55."
+    },
+    {
+      "id": "shell.hide-taskbar-search",
+      "name": "Masquer la recherche de la barre des tâches",
+      "description": "Masque la zone ou l'icône de recherche de la barre des tâches.",
+      "category": "Recherche",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+          "name": "SearchboxTaskbarMode",
+          "data": "0"
+        }
+      ],
+      "conflicts": [
+        "shell.taskbar-search-icon"
+      ],
+      "notes": "Réf. R56 (0 = masqué, 1 = icône, 2 = zone, valeur par défaut)."
+    },
+    {
+      "id": "shell.taskbar-search-icon",
+      "name": "Recherche réduite à une icône dans la barre des tâches",
+      "description": "Remplace la zone de recherche de la barre des tâches par une simple icône.",
+      "category": "Recherche",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+          "name": "SearchboxTaskbarMode",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "shell.hide-taskbar-search"
+      ],
+      "notes": "Réf. R56 (0 = masqué, 1 = icône, 2 = zone, valeur par défaut)."
+    },
+    {
+      "id": "onedrive.disable-setup",
+      "name": "Ne pas installer OneDrive à l'ouverture de session",
+      "description": "Supprime le lancement de l'installation de OneDrive pour chaque nouvel utilisateur.",
+      "category": "OneDrive",
+      "risk": "safe",
+      "operations": [
+        {
+          "kind": "deleteValue",
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+          "name": "OneDriveSetup"
+        }
+      ],
+      "notes": "Réf. R63. Windows 10 et 11. Pour retirer OneDrive complètement, supprimez aussi Windows\\System32\\OneDriveSetup.exe, Windows\\SysWOW64\\OneDriveSetup.exe et le raccourci OneDrive.lnk du profil par défaut (suppression de fichiers des composants)."
+    },
+    {
+      "id": "onedrive.disable-sync",
+      "name": "Empêcher l'utilisation de OneDrive",
+      "description": "Bloque la synchronisation de fichiers OneDrive et la redirection des dossiers connus vers OneDrive.",
+      "category": "OneDrive",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive",
+          "name": "DisableFileSyncNGSC",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\OneDrive",
+          "name": "KFMBlockOptIn",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R64. OneDrive devient inutilisable pour tous les utilisateurs."
+    },
+    {
+      "id": "edge.disable-first-run",
+      "name": "Ignorer l'assistant de premier lancement d'Edge",
+      "description": "Microsoft Edge démarre sans l'expérience de premier lancement.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "HideFirstRunExperience",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R73."
+    },
+    {
+      "id": "edge.disable-ads",
+      "name": "Désactiver les publicités et suggestions d'Edge",
+      "description": "Désactive le contenu de la page Nouvel onglet, les sites suggérés, l'assistant d'achat, les recommandations, Microsoft Rewards, les commentaires, les expériences Spotlight, l'invite de navigateur par défaut et la barre latérale.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "NewTabPageContentEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "NewTabPageHideDefaultTopSites",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "EdgeShoppingAssistantEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ShowRecommendationsEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ShowMicrosoftRewards",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "UserFeedbackAllowed",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "SpotlightExperiencesAndRecommendationsEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "DefaultBrowserSettingEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "HubsSidebarEnabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R73."
+    },
+    {
+      "id": "edge.disable-desktop-shortcut",
+      "name": "Pas de raccourci Edge sur le Bureau",
+      "description": "Empêche les mises à jour d'Edge de créer un raccourci sur le Bureau et supprime celui du Bureau public à la fin de l'installation.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate",
+          "name": "CreateDesktopShortcutDefault",
+          "data": "0"
+        }
+      ],
+      "setupCompleteScript": "$ntlikeEdgeShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Microsoft Edge.lnk'\nif (Test-Path -LiteralPath $ntlikeEdgeShortcut) {\n    Remove-Item -LiteralPath $ntlikeEdgeShortcut -Force\n    Write-NtlikeLog -Message 'Raccourci Microsoft Edge supprimé du Bureau public.'\n}\n",
+      "notes": "Réf. R75. La stratégie n'agit pas sur un Edge déjà présent dans l'image : le raccourci « Microsoft Edge.lnk » du Bureau public est supprimé par la post-installation (SetupComplete) s'il existe à ce moment."
+    },
+    {
+      "id": "edge.disable-diagnostics",
+      "name": "Désactiver les données de diagnostic d'Edge",
+      "description": "Désactive l'envoi des données de diagnostic et de personnalisation de Microsoft Edge.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PersonalizationReportingEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "DiagnosticData",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R13."
+    },
+    {
+      "id": "edge.disable-background-mode",
+      "name": "Empêcher Edge de s'exécuter en arrière-plan",
+      "description": "Désactive le démarrage anticipé (Startup Boost) et l'exécution en arrière-plan de Microsoft Edge (stratégie obligatoire).",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "StartupBoostEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "BackgroundModeEnabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R74 (clé obligatoire ; la variante …\\Edge\\Recommended reste modifiable par l'utilisateur)."
+    },
+    {
+      "id": "system.prevent-device-encryption",
+      "name": "Empêcher le chiffrement automatique de l'appareil",
+      "description": "Empêche BitLocker de chiffrer automatiquement le disque système à l'installation.",
+      "category": "Système",
+      "risk": "caution",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\BitLocker",
+          "name": "PreventDeviceEncryption",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R76. Windows 11. Les données ne sont plus chiffrées sans action de l'administrateur."
+    },
+    {
+      "id": "system.enable-long-paths",
+      "name": "Activer les chemins longs",
+      "description": "Autorise les chemins de plus de 260 caractères pour les applications qui le déclarent.",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+          "name": "LongPathsEnabled",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R77."
+    },
+    {
+      "id": "system.disable-8dot3-names",
+      "name": "Désactiver les noms courts 8.3",
+      "description": "NTFS ne crée plus de noms courts (8.3) pour les nouveaux fichiers.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+          "name": "NtfsDisable8dot3NameCreation",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R78. Ne concerne que les fichiers créés ensuite ; d'anciens programmes peuvent dépendre des noms courts."
+    },
+    {
+      "id": "system.disable-fast-startup",
+      "name": "Désactiver le démarrage rapide",
+      "description": "Désactive le démarrage rapide (arrêt hybride) : chaque arrêt est complet.",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
+          "name": "HiberbootEnabled",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R79."
+    },
+    {
+      "id": "system.disable-hibernation",
+      "name": "Désactiver la mise en veille prolongée",
+      "description": "Désactive la mise en veille prolongée et supprime le fichier hiberfil.sys (powercfg /hibernate off après l'installation).",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "HibernateEnabled",
+          "data": "0"
+        }
+      ],
+      "setupCompleteScript": "Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\powercfg.exe') -ArgumentList '/hibernate off' | Out-Null\nWrite-NtlikeLog -Message 'Mise en veille prolongée désactivée (powercfg /hibernate off).'\n",
+      "notes": "Réf. R80. Désactive aussi le démarrage rapide. winutil écrit la valeur sous Control\\Session Manager\\Power ; Control\\Power est retenu."
+    },
+    {
+      "id": "system.disable-reserved-storage",
+      "name": "Désactiver le stockage réservé",
+      "description": "L'installation ne réserve pas d'espace disque pour les mises à jour (environ 7 Go).",
+      "category": "Système",
+      "risk": "safe",
+      "minBuild": 18362,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\ReserveManager",
+          "name": "ShippedWithReserves",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R89. Windows 10 1903 et suivants. DISM /Set-ReservedStorageState ne fonctionne qu'en ligne : non utilisé ici."
+    },
+    {
+      "id": "system.disable-device-vendor-apps",
+      "name": "Bloquer les applications des fabricants de périphériques",
+      "description": "Empêche le téléchargement des métadonnées de périphériques et l'exécution des co-installateurs (applications livrées avec les pilotes).",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Metadata",
+          "name": "PreventDeviceMetadataFromNetwork",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Installer",
+          "name": "DisableCoInstallers",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R82. Certains périphériques perdent leurs utilitaires de configuration."
+    },
+    {
+      "id": "system.disable-system-restore",
+      "name": "Désactiver la restauration du système",
+      "description": "Désactive la restauration du système (points de restauration) par stratégie.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore",
+          "name": "DisableSR",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R90. Plus aucun point de restauration n'est créé."
+    },
+    {
+      "id": "system.disable-connected-devices-platform",
+      "name": "Désactiver la plateforme des appareils connectés",
+      "description": "Désactive la plateforme des appareils connectés (CDP) par stratégie.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "EnableCdp",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R92. Casse le partage de proximité et Lien avec Windows."
+    },
+    {
+      "id": "system.powershell-remotesigned",
+      "name": "Stratégie d'exécution PowerShell RemoteSigned",
+      "description": "Autorise les scripts PowerShell locaux ; les scripts téléchargés doivent être signés.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell",
+          "name": "ExecutionPolicy",
+          "type": "string",
+          "data": "RemoteSigned"
+        }
+      ],
+      "notes": "Réf. R94. Valeur par défaut des clients : Restricted."
+    },
+    {
+      "id": "storage.disable-storage-sense",
+      "name": "Désactiver l'Assistant Stockage",
+      "description": "Désactive le nettoyage automatique de l'Assistant Stockage.",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy",
+          "name": "01",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R68."
+    },
+    {
+      "id": "system.allow-upgrade-unsupported-hardware",
+      "name": "Autoriser les mises à niveau sur matériel non pris en charge",
+      "description": "Permet une mise à niveau sur place ultérieure (setup.exe lancé depuis le système installé) malgré un TPM ou un processeur ne remplissant pas les exigences de Windows 11.",
+      "category": "Système",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\Setup\\MoSetup",
+          "name": "AllowUpgradesWithUnsupportedTPMOrCPU",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R103 (partie mises à niveau). Lu uniquement lors d'une mise à niveau sur place, dans le registre du système mis à niveau ; configuration non prise en charge par Microsoft. Pour l'installation depuis le support, utiliser bootImage.bypassHardwareRequirements (LabConfig dans boot.wim)."
+    },
+    {
+      "id": "update.exclude-drivers",
+      "name": "Exclure les pilotes de Windows Update",
+      "description": "Windows Update ne propose plus de pilotes avec les mises à jour qualité.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ExcludeWUDriversInQualityUpdate",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R83. Utile lorsque NTLike intègre les pilotes. SearchOrderConfig n'est pas écrit (signification non vérifiée)."
+    },
+    {
+      "id": "update.disable-auto-reboot",
+      "name": "Pas de redémarrage automatique avec un utilisateur connecté",
+      "description": "Télécharge et planifie les mises à jour, sans redémarrer automatiquement tant qu'un utilisateur est connecté.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "NoAutoRebootWithLoggedOnUsers",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "AUOptions",
+          "data": "4"
+        }
+      ],
+      "notes": "Réf. R84. AUOptions=4 : téléchargement automatique et installation planifiée."
+    },
+    {
+      "id": "update.disable-get-latest-asap",
+      "name": "Désactiver « Recevoir les dernières mises à jour dès qu'elles sont disponibles »",
+      "description": "Ne reçoit pas les nouvelles fonctionnalités en avance.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings",
+          "name": "IsContinuousInnovationOptedIn",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R86. Windows 11."
+    },
+    {
+      "id": "update.delivery-optimization-lan",
+      "name": "Optimisation de la distribution : réseau local uniquement",
+      "description": "Le partage pair à pair des mises à jour est limité aux appareils du réseau local.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+          "name": "DODownloadMode",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "update.delivery-optimization-http-only"
+      ],
+      "notes": "Réf. R87 (DODownloadMode : 1 = réseau local). Préférable à la désactivation du service DoSvc."
+    },
+    {
+      "id": "update.delivery-optimization-http-only",
+      "name": "Optimisation de la distribution : sans pair à pair",
+      "description": "Les mises à jour sont téléchargées uniquement depuis les serveurs (HTTP), sans partage entre appareils.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+          "name": "DODownloadMode",
+          "data": "0"
+        }
+      ],
+      "conflicts": [
+        "update.delivery-optimization-lan"
+      ],
+      "notes": "Réf. R87 (valeur 0 utilisée par winutil). Préférable à la désactivation du service DoSvc."
+    },
+    {
+      "id": "update.disable-mrt-via-wu",
+      "name": "Ne pas proposer l'outil de suppression de logiciels malveillants",
+      "description": "Windows Update ne propose plus l'outil de suppression de logiciels malveillants (MRT).",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\MRT",
+          "name": "DontOfferThroughWUAU",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R88."
+    },
+    {
+      "id": "update.disable-featured-software",
+      "name": "Pas de logiciels proposés par Windows Update",
+      "description": "Windows Update n'affiche plus de notifications de logiciels proposés.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "EnableFeaturedSoftware",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R93."
+    },
+    {
+      "id": "oobe.bypass-nro",
+      "name": "Autoriser l'installation sans réseau (BypassNRO)",
+      "description": "Permet de terminer l'OOBE sans connexion réseau et avec un compte local.",
+      "category": "Installation (OOBE)",
+      "risk": "caution",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE",
+          "name": "BypassNRO",
+          "data": "1"
+        }
+      ],
+      "applyWarning": "BypassNRO est signalé comme peu fiable à partir de la 25H2 : pour un déploiement en domaine, FOG ou WDS, préférez le fichier de réponses (comptes locaux ou jonction au domaine).",
+      "notes": "Réf. R104. Windows 11. Signalé comme peu fiable à partir de la 25H2."
+    },
+    {
+      "id": "oobe.disable-privacy-experience",
+      "name": "Ignorer la page de confidentialité de l'OOBE",
+      "description": "N'affiche pas l'écran des paramètres de confidentialité pendant l'OOBE ni à l'ouverture de session.",
+      "category": "Installation (OOBE)",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE",
+          "name": "DisablePrivacyExperience",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R30. Alternative : OOBE/ProtectYourPC dans le fichier de réponses. Les réglages de confidentialité gardent alors leurs valeurs par défaut."
+    },
+    {
+      "id": "oobe.disable-first-logon-animation",
+      "name": "Désactiver l'animation de première ouverture de session",
+      "description": "Supprime l'animation « Bonjour » affichée à la première ouverture de session.",
+      "category": "Installation (OOBE)",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableFirstLogonAnimation",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R69."
+    },
+    {
+      "id": "remote.enable-rdp",
+      "name": "Activer le Bureau à distance",
+      "description": "Autorise les connexions Bureau à distance et active les règles de pare-feu correspondantes après l'installation.",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "editions": [
+        "Professional",
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+          "name": "fDenyTSConnections",
+          "data": "0"
+        }
+      ],
+      "setupCompleteScript": "Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\netsh.exe') -ArgumentList 'advfirewall firewall set rule group=\"@FirewallAPI.dll,-28752\" new enable=Yes' | Out-Null\nWrite-NtlikeLog -Message 'Règles du pare-feu « Bureau à distance » activées.'\n",
+      "notes": "Réf. R101. Professionnel, Entreprise, Éducation et Server (Famille ne fournit pas de serveur Bureau à distance). Le groupe de règles est désigné par son identifiant indépendant de la langue (@FirewallAPI.dll,-28752)."
+    },
+    {
+      "id": "security.disable-wpbt",
+      "name": "Bloquer les exécutables injectés par le micrologiciel (WPBT)",
+      "description": "Windows n'exécute plus les programmes fournis par le micrologiciel via la table WPBT (logiciels de fabricants).",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager",
+          "name": "DisableWpbtExecution",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R81. Bloque les binaires OEM injectés par le micrologiciel (y compris certains logiciels antivol)."
+    },
+    {
+      "id": "security.disable-automatic-restart-sign-on",
+      "name": "Désactiver la reconnexion automatique après redémarrage",
+      "description": "Windows ne rouvre plus automatiquement la session de l'utilisateur après une mise à jour (ARSO).",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "DisableAutomaticRestartSignOn",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R96."
+    },
+    {
+      "id": "security.disable-smart-app-control",
+      "name": "Désactiver le contrôle intelligent des applications",
+      "description": "Désactive Smart App Control, qui bloque les applications non fiables ou non signées.",
+      "category": "Sécurité",
+      "risk": "risky",
+      "minBuild": 22621,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy",
+          "name": "VerifiedAndReputablePolicyState",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R97. Windows 11 22H2 et suivants. Le réactiver nécessiterait une réinitialisation de Windows (non vérifié)."
+    },
+    {
+      "id": "security.disable-defender-notifications",
+      "name": "Masquer les notifications de Sécurité Windows",
+      "description": "Supprime les notifications non critiques du Centre de sécurité Windows Defender.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender Security Center\\Notifications",
+          "name": "DisableNotifications",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R99. L'utilisateur n'est plus averti de certains problèmes de sécurité."
+    },
+    {
+      "id": "security.hide-security-systray",
+      "name": "Masquer l'icône Sécurité Windows",
+      "description": "Masque l'icône Sécurité Windows de la zone de notification.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender Security Center\\Systray",
+          "name": "HideSystray",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R98 (partie zone de notification)."
+    },
+    {
+      "id": "security.disable-smartscreen",
+      "name": "Désactiver SmartScreen",
+      "description": "Désactive le filtre SmartScreen de l'Explorateur, de Microsoft Edge et des applications, ainsi que la protection contre l'hameçonnage.",
+      "category": "Sécurité",
+      "risk": "dangerous",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "SmartScreenEnabled",
+          "type": "string",
+          "data": "Off"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WTDS\\Components",
+          "name": "ServiceEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WTDS\\Components",
+          "name": "NotifyMalicious",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WTDS\\Components",
+          "name": "NotifyPasswordReuse",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WTDS\\Components",
+          "name": "NotifyUnsafeApp",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Edge\\SmartScreenEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Edge\\SmartScreenPuaEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AppHost",
+          "name": "EnableWebContentEvaluation",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AppHost",
+          "name": "PreventOverride",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R98. Supprime une protection importante contre les logiciels malveillants et l'hameçonnage."
+    },
+    {
+      "id": "security.disable-uac",
+      "name": "Désactiver le contrôle de compte d'utilisateur (UAC)",
+      "description": "Désactive l'UAC : les programmes des administrateurs s'exécutent sans demande d'élévation.",
+      "category": "Sécurité",
+      "risk": "dangerous",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableLUA",
+          "data": "0"
+        }
+      ],
+      "applyWarning": "UAC désactivé : tout programme lancé par un administrateur obtient les droits complets, et les applications UWP (Store) risquent de ne plus démarrer.",
+      "notes": "Réf. R95. Dangereux pour la sécurité ; les applications UWP ne démarreraient plus."
+    },
+    {
+      "id": "security.disable-vbs-hvci",
+      "name": "Désactiver la sécurité basée sur la virtualisation (VBS, HVCI)",
+      "description": "Désactive la sécurité basée sur la virtualisation et l'intégrité de la mémoire (HVCI).",
+      "category": "Sécurité",
+      "risk": "dangerous",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard",
+          "name": "EnableVirtualizationBasedSecurity",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity",
+          "name": "EnabledBootId",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity",
+          "name": "WasEnabledBy",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R100. Supprime des protections du noyau contre les logiciels malveillants."
+    },
+    {
+      "id": "gaming.disable-game-dvr",
+      "name": "Désactiver l'enregistrement de jeu (Game DVR)",
+      "description": "Désactive la capture et l'enregistrement en arrière-plan des jeux (Xbox Game Bar).",
+      "category": "Jeux",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\System\\GameConfigStore",
+          "name": "GameDVR_Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+          "name": "AppCaptureEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+          "name": "AllowGameDVR",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R91."
+    }
+  ]
+}

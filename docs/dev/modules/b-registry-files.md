@@ -1,0 +1,356 @@
+# Module B — Registre hors ligne, réglages, services, fichiers et informations OEM
+
+Ce module transforme les sections `Registry`, `Services` et `Settings` (fichiers, dossier `$OEM$`, menu Démarrer,
+informations et logo OEM) du preset en étapes de plan, ainsi que deux options rattachées au registre :
+`Components.UnhidePackages` (démasquage des paquets CBS) et `BootImage.BypassHardwareRequirements` (LabConfig dans
+boot.wim). Il fournit aussi l'écriture native du registre utilisée par l'exécuteur sous Windows.
+
+Tous les planificateurs sont **purs** : aucune lecture du disque hors de `PlanContext.Inputs`, aucune écriture.
+
+## Fichiers du module
+
+| Emplacement | Contenu |
+|---|---|
+| `src/Ntlike.Core/Registry/OfflineRegistryTranslator.cs` | Traduction des clés « en ligne » vers les ruches chargées `HKLM\NTLIKE_*`. |
+| `src/Ntlike.Core/Registry/RegFileParser.cs` | Analyseur complet des fichiers .reg (REGEDIT4 et version 5.00). |
+| `src/Ntlike.Core/Registry/RegistryValueEncoder.cs` | Validation et encodage binaire des valeurs (types `REG_*`). |
+| `src/Ntlike.Core/Registry/TweakCatalog.cs`, `WindowsEditions.cs` | Catalogue des réglages, résolution par build, édition et variante. |
+| `src/Ntlike.Core/Registry/ServiceCatalog.cs` | Catalogue des services. |
+| `src/Ntlike.Core/Registry/RegistryPlanner.cs` | Étapes de registre (édition installée, paquets CBS, boot.wim). |
+| `src/Ntlike.Core/Registry/UserClassesHookBuilder.cs` | Extrait PowerShell de première ouverture de session (`HKCU\Software\Classes`). |
+| `src/Ntlike.Core/Registry/RegistryIssueCodes.cs` | Codes `NTL-REG-*`, `NTL-SVC-*`, `NTL-FILE-*`. |
+| `src/Ntlike.Core/Registry/PowerShellSyntax.cs` (interne) | Guillemets, tableaux et fins de ligne PowerShell 5.1. |
+| `src/Ntlike.Core/Files/FilesPlanner.cs`, `ImageDestinations.cs` | Copies de fichiers, `$OEM$`, menu Démarrer, logo OEM ; règles de destination. |
+| `src/Ntlike.Core/Catalog/Data/tweaks.json`, `services.json` | Données des catalogues (ressources incorporées). |
+| `src/Ntlike.Core/Templates/Registry/UnhidePackages.ps1`, `MergeOemFolder.ps1` | Modèles de scripts (CRLF, PowerShell 5.1). |
+| `src/Ntlike.Platform.Windows/Registry/**` | `NativeRegistryEditor` (implémentation Windows de `IRegistryEditor`). |
+| `tests/Ntlike.Core.Tests/Registry/**`, `Files/**`, `Platform/Registry/**` | Tests (Linux, hors ligne, sans Windows ni DISM). |
+
+Fichiers de la colonne vertébrale utilisés sans modification : `RegCommands.cs`, `RegistryModels.cs`,
+`IRegistryEditor.cs` (`ControlSetResolver`, `InMemoryRegistryEditor`), `RegFileWriter.cs`, `OfflineHives`.
+
+## Place dans le plan
+
+| Appel de `PlanBuilder` | Cible | Phase | Étape(s) |
+|---|---|---|---|
+| `RegistryPlanner.UnhidePackages` (après le montage, avant le retrait des composants) | install.wim | `RemoveComponents` | `install#N:unhide-packages:NNN` |
+| `RegistryPlanner.ApplyRegistry` (après pilotes et WinRE) | install.wim | `Registry` | `install#N:registry:NNN` |
+| `FilesPlanner.CopyFiles` (après les paramètres DISM) | install.wim | `Files` | `files`, `oem-folder`, `start-layout`, `oem-logo` |
+| `RegistryPlanner.ApplyBootImageRegistry` (boot.wim, si `BootImage.Enabled` et support complet) | boot.wim #2 | `BootImage` | `boot#2:labconfig:NNN` |
+
+Les autres cibles (WinRE, Windows PE de boot.wim #1, kit) ne reçoivent aucune étape de ce module.
+
+## Conception
+
+### Traduction des clés (`OfflineRegistryTranslator`)
+
+Les presets, catalogues et fichiers .reg décrivent les clés comme sur un système démarré ; le traducteur les ramène aux
+ruches de l'image montée (`OfflineHives.MountedRoot`) :
+
+| Clé « en ligne » | Destination hors ligne |
+|---|---|
+| `HKLM\SOFTWARE\…` | `HKLM\NTLIKE_SOFTWARE\…` |
+| `HKCR\…` (classes machine) | `HKLM\NTLIKE_SOFTWARE\Classes\…` |
+| `HKLM\SYSTEM\CurrentControlSet\…` | `HKLM\NTLIKE_SYSTEM\{ControlSet}\…` (jeton résolu à l'exécution d'après `Select\Current`) |
+| `HKLM\SYSTEM\ControlSet00N\…` | conservé tel quel, information `NTL-REG-003` |
+| `HKLM\SYSTEM\Setup`, `Select`… | `HKLM\NTLIKE_SYSTEM\…` |
+| `HKCU\…` | profil par défaut `Users\Default\NTUSER.DAT` → `HKLM\NTLIKE_DEFAULTUSER\…` |
+| `HKCU\Software\Classes\…` | **pas de ruche hors ligne** (UsrClass.dat) : extrait de première ouverture de session |
+| `HKU\.DEFAULT\…`, `HKU\S-1-5-18\…` | ruche DEFAULT → `HKLM\NTLIKE_DEFAULT\…` |
+| SAM, SECURITY, HARDWARE, COMPONENTS, DRIVERS, BCD, HKCC, autres profils de `HKU` | erreur `NTL-REG-002` |
+
+- Racines courtes ou longues, insensibles à la casse ; préfixes `Computer\`, `Ordinateur\`, `Registry::` et suffixe `:`
+  (lecteur PowerShell) acceptés ; séparateurs superflus ignorés ; clé vide ou mal formée : `NTL-REG-001`.
+- `/` est un séparateur dans les clés saisies dans un preset ou un catalogue, mais un **caractère du nom** dans les fichiers
+  .reg (ex. `…\Content Type\text/xml`) : `forwardSlashIsSeparator: false`.
+- Le paramètre `scope` sépare les ruches d'une autre image : boot.wim utilise `PE` (`HKLM\NTLIKE_PE_SYSTEM`).
+- La suppression d'une racine de ruche ou d'une clé structurante (`Microsoft\Windows`, jeu de contrôle, `Services`,
+  `Control`, `Select`, `Setup`, `Software\Classes`…) est refusée (`NTL-REG-005`), quelle que soit la source.
+
+### Étape de registre de l'édition installée (`RegistryPlanner.ApplyRegistry`)
+
+Une seule étape par édition : chargement des ruches nécessaires (`RegCommands.Load`, ordre de `OfflineHiveKind`), une
+`ApplyRegistryAction` (vérification après écriture activée), puis déchargement dans `Finally` dans l'ordre inverse
+(`RegCommands.Unload`, 5 tentatives espacées de 2 s), même en cas d'échec. Les opérations sont appliquées dans cet ordre,
+la dernière écriture l'emportant :
+
+1. **Réglages du catalogue** (`Registry.Tweaks`) — commentaire `Réglage <id>`.
+2. **Fichiers .reg** (`Registry.RegFiles`) — commentaire `Fichier <nom>` ; chemin relatif résolu depuis le dossier du preset.
+3. **Opérations personnalisées** (`Registry.Operations`) — validées par `RegistryValueEncoder.Validate`.
+4. **Services** (`Services.Changes`) — commentaire `Service <nom> : <mode>`.
+5. **Informations OEM** (`Settings.Oem`).
+
+Le titre de l'étape énumère les sources présentes (« Registre hors ligne : réglages, services »). Les opérations
+`HKCU\Software\Classes` sont confiées à `Contributions.UserFirstLogonHooks` (`UserClassesHookBuilder`, étape `Final`,
+écriture par `[Microsoft.Win32.Registry]::CurrentUser`, sans élévation) avec l'information `NTL-REG-004`. Si aucune
+opération hors ligne ne reste, aucune étape n'est produite (aucune ruche chargée inutilement).
+
+### Réglages (`tweaks.json`, `TweakCatalog`)
+
+Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en français, `category`, `risk`,
+`minBuild`/`maxBuild`, `notes`) et ajoute :
+
+| Propriété | Rôle |
+|---|---|
+| `operations` | Opérations « en ligne » par défaut. |
+| `variants` | Opérations propres à des familles d'éditions (`Home`, `Professional`, `Enterprise`, `Education`, `Server`, `Client`), première variante correspondante retenue. |
+| `editions` | Familles concernées ; ailleurs, réglage ignoré (`NTL-REG-013`). |
+| `ucpdProtected` | Valeur protégée par UCPD (avertissement `NTL-REG-014`). |
+| `setupCompleteScript` | Partie en ligne (PowerShell 5.1), ajoutée à `Contributions.SetupCompleteHooks` (étape `Early`, ordre `100 + position`). |
+| `conflicts` | Réglages incompatibles (`NTL-REG-015`, le dernier appliqué l'emporte). |
+| `recommended` | Sélection proposée par défaut dans l'interface. |
+| `applyWarning` | Mise en garde affichée à la sélection (`NTL-REG-016`). |
+
+- Identifiants : `<catégorie>.<nom>` en kebab-case (ex. `privacy.disable-telemetry`). Les **35 identifiants canoniques**
+  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 96 entrées réparties en 13 catégories (Contenus et
+  publicités, Interface, Confidentialité, Système, Sécurité, Recherche, Windows Update, Intelligence artificielle,
+  Microsoft Edge, Installation (OOBE), OneDrive, Accès à distance, Jeux).
+- Chaque entrée cite sa source dans `notes` sous la forme « Réf. Rnn » (tableau 4 de `docs/dev/research/catalogs.md`).
+  Seuls des faits sourcés y figurent ; les données viennent de notes de recherche, aucun code tiers n'est copié.
+- Résolution (`TweakEntry.Resolve(build, info)`) : plage de builds (`NTL-REG-011`), éditions et variantes. Édition
+  inconnue : la variante par défaut (la plus sûre) est appliquée et les restrictions ne sont pas vérifiées (`NTL-REG-012`).
+  Exemple : `privacy.disable-telemetry` écrit `AllowTelemetry=0` sur Enterprise/Education/Server et `1` sur les autres
+  éditions (seule valeur honorée).
+- Les réglages risqués ou dangereux produisent `NTL-REG-017` ; un identifiant inconnu est une erreur (`NTL-REG-010`), un
+  doublon une information (`NTL-REG-018`).
+- `TweakCatalog.Validate` (appelé au chargement) vérifie la forme et l'unicité des identifiants, le nom, la catégorie et
+  le risque, la cohérence des builds, des variantes et des conflits, et la validité et la traduction de chaque opération
+  (`ControlSet00N` explicite refusé). Les tests d'intégrité complètent ces contrôles (descriptions, références « Réf. »,
+  identifiants canoniques).
+
+### Fichiers .reg (`RegFileParser`)
+
+- Analyse du texte déjà décodé par `PlanInputText` (BOM UTF-16/UTF-8, sinon UTF-8 ; un fichier `REGEDIT4` non UTF-8 est
+  relu en Windows-1252, information `NTL-REG-025`).
+- Pris en charge : en-têtes `Windows Registry Editor Version 5.00` et `REGEDIT4`, `[CLÉ]`, `[-CLÉ]`, `"nom"=-`, `@=`,
+  chaînes avec `\\` et `\"`, `dword:`, `hex:`, `hex(0)` à `hex(b)` (`hex(2)`/`hex(7)` décodés en UTF-16 LE ou ANSI selon
+  le format, `hex(b)` QWORD), lignes de continuation, commentaires `;`, fins de ligne CR/LF/CRLF.
+- Une section sans valeur produit `CreateKey` (comme regedit) ; `hex(5)`, `hex(6)`, `hex(8)` à `hex(a)` et les types
+  inconnus ne sont pas représentables : valeur ignorée avec un avertissement.
+- Chaque diagnostic porte sa ligne ; l'analyse continue pour tout signaler (au plus 200). Le planificateur les convertit en
+  `NTL-REG-022` (erreur, « fichier, ligne N : … ») et `NTL-REG-023` (avertissement). Fichier vide : `NTL-REG-024`.
+- Les fichiers doivent être lisibles **à la planification** : leurs clés doivent être traduites vers l'image (`NTL-REG-020`
+  si les entrées sont indisponibles, `NTL-REG-021` si le fichier est introuvable).
+- Aller-retour vérifié par les tests : `RegFileWriter.Write` puis `RegFileParser.Parse` restituent les mêmes opérations.
+
+### Services (`services.json`, `ServiceCatalog`)
+
+- `Services.Changes` : nom de la clé du service et mode (`Boot`, `System`, `Automatic`, `Manual`, `Disabled`,
+  `AutomaticDelayed`). `RegistryPlanner.BuildServiceOperations` écrit `Start` (2 pour le différé) et `DelayedAutostart`
+  (1 pour le différé, supprimée sinon) sous `HKLM\SYSTEM\CurrentControlSet\Services\<nom>`, avec `OnlyIfKeyExists` : un
+  service absent de l'édition ne crée pas de clé orpheline.
+- Catalogue de 86 services (nom de clé, nom affiché, modes par défaut client et serveur, mode suggéré, pilote, modèle de
+  service par utilisateur, risque, notes) ; il sert à l'interface et aux contrôles, mais n'est pas limitatif : un service
+  inconnu est appliqué tel quel (`NTL-SVC-002`).
+- Contrôles : nom invalide (`NTL-SVC-001`), service sensible désactivé ou passé en manuel (`NTL-SVC-003`, avec les notes du
+  catalogue), mode `Boot`/`System` hors pilote (`NTL-SVC-004`), doublon (`NTL-SVC-005`, la dernière modification
+  l'emporte), mode inconnu (`NTL-SVC-006`).
+
+### Informations et logo OEM
+
+`BuildOemOperations` écrit les valeurs non vides de `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OEMInformation`
+(`Manufacturer`, `Model`, `SupportURL`, `SupportPhone`, `SupportHours`) et, si un logo est fourni,
+`Logo=C:\Windows\System32\oemlogo.bmp`. Le fichier est copié par `FilesPlanner` (`oem-logo`) ; son en-tête est examiné
+(`DescribeBitmapProblem` : signature `BM`, en-tête DIB, dimensions 120×120 recommandées) et tout écart produit
+`NTL-FILE-030`.
+
+### Démasquage des paquets CBS (`RegistryPlanner.UnhidePackages`)
+
+Sur demande explicite (`Components.UnhidePackages`), avant le retrait des composants : chargement de la ruche SOFTWARE,
+puis `PowerShellAction` (délai de 1800 s) qui compile par `Add-Type` un petit assistant C# : activation de
+SeBackupPrivilege et SeRestorePrivilege, ouverture des clés CBS (propriété de TrustedInstaller) avec
+`REG_OPTION_BACKUP_RESTORE`, `Visibility=1` et suppression de la sous-clé `Owners` de chaque paquet. La liste des paquets
+n'est connue qu'à l'exécution, d'où le script ; une action dédiée a été demandée à la colonne vertébrale (voir plus bas).
+Avertissement `NTL-REG-030` : un paquet supprimé peut casser la maintenance de l'image.
+
+### boot.wim : contournement des vérifications matérielles (`ApplyBootImageRegistry`)
+
+Si `BootImage.BypassHardwareRequirements` : écriture de `HKLM\SYSTEM\Setup\LabConfig` (`BypassTPMCheck`,
+`BypassSecureBootCheck`, `BypassRAMCheck`, `BypassStorageCheck`, `BypassCPUCheck` = 1) dans la ruche SYSTEM de l'index 2
+(programme d'installation), chargée sous `HKLM\NTLIKE_PE_SYSTEM` (portée `PE`), avec l'avertissement `NTL-REG-040`
+(configuration non prise en charge ; un processeur sans POPCNT/SSE4.2 reste bloqué depuis la 24H2). Si l'index 2 ne sera
+pas traité (boot.wim désactivé, source WIM sans support, `ProcessSetup` à faux), `NTL-REG-041` le signale une seule fois.
+
+**Décision MoSetup.** `HKLM\SYSTEM\Setup\MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU` ne concerne que les mises à niveau
+sur place et se lit dans le registre du système mis à niveau (R103 ; `unattend.md` §4.8) : l'écrire dans boot.wim serait
+sans effet. Il fait l'objet du réglage `system.allow-upgrade-unsupported-hardware` (risqué) pour l'image installée.
+
+### Fichiers (`FilesPlanner`, `ImageDestinations`)
+
+- **Copies** (`Settings.Files`) : source avec jetons (`{media}`, `{preset}`…), chemin relatif résolu depuis le dossier du
+  preset ; destination relative à la racine de l'image (ou absolue sous le dossier de montage). Une destination terminée
+  par `\` désigne un dossier dans lequel la source est copiée sous son nom.
+- **Destinations refusées** (`NTL-FILE-002`) : vide, racine de l'image, sortie par `..`, absolue hors de l'image, chemin
+  réseau, caractères interdits, segment terminé par un point ou une espace.
+- **Emplacements critiques** (`NTL-FILE-003`, erreur) : `Windows\System32\config`, `WinSxS`, `servicing`, `CatRoot`,
+  `CatRoot2`, `DriverStore`, `Windows\Boot`, `NTUSER.DAT` du profil par défaut, noyau et chargeurs. Un dossier source est
+  examiné fichier par fichier lorsque les entrées sont lisibles ; sinon `NTL-FILE-006` signale une copie non vérifiable
+  vers un dossier qui contient des fichiers critiques.
+- **Emplacements gérés par NTLike** (`NTL-FILE-005`, avertissement) : `Windows\Setup\Scripts\SetupComplete.cmd`,
+  `Windows\Setup\NTLike`, `Windows\Panther\unattend.xml` (produits par d'autres modules, susceptibles d'être remplacés).
+- **Sources** : vérifiées par `Inputs` (`NTL-FILE-001` vide, `NTL-FILE-004` introuvable), sauf si elles se trouvent dans
+  l'espace de travail, sur le support (`{media}`) ou dans l'image, qui n'existent qu'à l'exécution.
+- **`$OEM$`** (`Settings.OemFolder`, dossier `$OEM$` ou son parent) : `$$` → `Windows`, `$1` → racine de l'image ; les
+  autres éléments sont ignorés (`NTL-FILE-011`). Contenu lisible : mêmes règles critiques et gérées par fichier,
+  `NTL-FILE-010` (introuvable), `NTL-FILE-013` (rien à copier). Contenu non lisible à la planification (support, entrées
+  indisponibles) : `MergeOemFolder.ps1` applique les mêmes règles à l'exécution (`NTL-FILE-012`).
+- **Menu Démarrer** (`Settings.StartLayout`) : copié dans `Users\Default\AppData\Local\Microsoft\Windows\Shell` sous le nom
+  `LayoutModification.json` (Windows 11, build ≥ 22000) ou `LayoutModification.xml` (Windows 10) selon l'extension ;
+  `NTL-FILE-020` (extension inconnue), `NTL-FILE-021` (format inadapté à la build), `NTL-FILE-022` (build inconnue).
+
+### Écriture native (`Ntlike.Platform.Windows.Registry.NativeRegistryEditor`)
+
+Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module E) pour `ApplyRegistryAction` :
+
+- Le lot entier est validé avant toute écriture (`NativeRegistryOperation.PrepareAll`) : écritures limitées à
+  `HKLM\NTLIKE_*`, jeton `{ControlSet}` résolu (`ControlSetResolver`, lecture de `Select\Current` de la ruche), données
+  conformes au type, nom de valeur sans caractère nul, suppression des racines et clés essentielles refusée. Une seule
+  opération invalide : aucune écriture, toutes les erreurs listées.
+- SeBackupPrivilege et SeRestorePrivilege sont activés pendant l'appel puis remis dans leur état précédent ; les clés dont
+  les ACL refusent l'accès (TrustedInstaller) sont ouvertes avec `REG_OPTION_BACKUP_RESTORE`, sans modifier les ACL.
+- Suppression récursive par `NtDeleteKey` ; un lien symbolique de registre est supprimé sans parcourir sa cible.
+- `OnlyIfKeyExists` respecté ; vérification après écriture (valeurs relues, avertissements retournés).
+- Appels sérialisés (verrou). Hors Windows : `IsAvailable` faux et `PlatformNotSupportedException` (les arguments des
+  lectures sont validés avant). Le registre de l'ordinateur de construction n'est jamais modifié ; les lectures acceptent
+  toute clé de HKLM.
+
+## API publique (vague CLI/GUI)
+
+| Type | Membres utiles | Usage prévu |
+|---|---|---|
+| `RegistryPlanner` | `UnhidePackages`, `ApplyRegistry(ctx)` / `(ctx, tweaks, services)`, `ApplyBootImageRegistry`, `BuildServiceOperations`, `BuildOemOperations`, `BuildHardwareBypassOperations`, `BuildUnhidePackagesScript`, constantes (`OemInformationKey`, `LabConfigKey`, `ServicesKey`, `CbsPackagesKey`, `BootImageHiveScope`…) | Appelé par `PlanBuilder` ; les `Build*` permettent un aperçu des valeurs écrites. |
+| `TweakCatalog`, `TweakEntry`, `TweakVariant`, `TweakResolution`, `TweakApplicability` | `Default`, `Entries`, `Categories`, `Recommended`, `Find`, `Contains`, `CanonicalIds`, `FromJson`, `Validate` ; `TweakEntry.Resolve(build, info)`, `UserClasses`, `HasOnlinePart`, `AllOperations()` | Liste à cocher par catégorie (risque, recommandation, notes, builds et éditions) ; aperçu de l'effet pour l'image choisie. |
+| `ServiceCatalog`, `ServiceEntry` | `Default`, `Entries`, `Find`, `FindByServiceName`, `IsValidServiceName`, `DefaultStartMode(isServer)` | Grille des services avec mode par défaut et mode suggéré. |
+| `WindowsEditions` | `FamilyOf`, `Matches`, `MatchesAny`, `IsValidToken`, `Describe`, `Families` | Libellé et famille d'une édition (`WimImageInfo`). |
+| `OfflineRegistryTranslator` | `TranslateKey`, `Translate`, `NormalizeKey`, `IsUserClassesKey`, `IsEssentialKey`, `IsEssentialMountedKey`, `WithKey` | Validation et aperçu de la destination d'une clé saisie dans l'éditeur d'opérations. |
+| `RegFileParser` | `Parse(text)` → `RegFileParseResult` (`Format`, `Operations`, `Diagnostics`, `Errors`, `Warnings`, `HasErrors`) | Import ou aperçu d'un .reg dans l'interface (diagnostics par ligne). |
+| `RegistryValueEncoder` | `Validate`, `Encode*`, `Decode*`, `SplitMultiString`, `NativeType`, `TypeLabel` | Contrôle de saisie d'une valeur (message français prêt à afficher). |
+| `UserClassesHookBuilder` | `CreateHook`, `BuildScript`, `HookLabel` | Utilisé par le planificateur ; aperçu de l'extrait de première ouverture de session. |
+| `FilesPlanner` | `CopyFiles`, `ResolveInputPath`, `DescribeBitmapProblem`, `BuildMergeOemFolderScript`, constantes (`StartLayoutJsonName`, `StartLayoutXmlName`, `Windows11Build`, `OemFolderName`, `OemFolderTargets`, `OemLogoSize`) | Appelé par `PlanBuilder` ; contrôle immédiat d'un logo ou d'un chemin dans l'interface. |
+| `ImageDestinations` | `TryNormalize`, `IsCritical`, `ContainsCritical`, `IsManaged`, `CriticalDirectories`, `CriticalFiles`, `ManagedLocations` | Validation d'une destination saisie (message d'erreur en français). |
+| `RegistryIssueCodes` | constantes des codes | Filtrage et aide contextuelle des problèmes. |
+| `NativeRegistryEditor` (Platform.Windows) | `IsAvailable`, `KeyExists`, `ReadDword`, `ReadString`, `Apply` | À enregistrer comme `IRegistryEditor` de l'exécuteur sous Windows (processus élevé). |
+
+## Codes de problème
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-REG-001` | Erreur | Clé invalide ou racine inconnue. |
+| `NTL-REG-002` | Erreur | Ruche non modifiable hors ligne (SAM, SECURITY, HARDWARE, HKCC, autres profils…). |
+| `NTL-REG-003` | Information | `ControlSet00N` explicite conservé. |
+| `NTL-REG-004` | Information | Opérations `HKCU\Software\Classes` reportées à la première ouverture de session. |
+| `NTL-REG-005` | Erreur | Opération ou donnée invalide ; suppression d'une clé essentielle. |
+| `NTL-REG-010` | Erreur | Réglage inconnu. |
+| `NTL-REG-011` | Avertissement | Réglage hors de la plage de builds (ignoré). |
+| `NTL-REG-012` | Avertissement | Édition inconnue : variante sûre ou restriction non vérifiée. |
+| `NTL-REG-013` | Avertissement | Réglage sans effet sur l'édition (ignoré). |
+| `NTL-REG-014` | Avertissement | Valeur protégée par UCPD. |
+| `NTL-REG-015` | Avertissement | Réglages incompatibles. |
+| `NTL-REG-016` | Avertissement | Mise en garde propre au réglage. |
+| `NTL-REG-017` | Avertissement | Réglage risqué ou dangereux. |
+| `NTL-REG-018` | Information | Réglage sélectionné plusieurs fois. |
+| `NTL-REG-019` | Avertissement | Identifiant de réglage vide. |
+| `NTL-REG-020` | Erreur | Fichiers .reg illisibles à la planification. |
+| `NTL-REG-021` | Erreur | Fichier .reg introuvable. |
+| `NTL-REG-022` | Erreur | Erreur de syntaxe .reg (fichier, ligne). |
+| `NTL-REG-023` | Avertissement | Remarque d'analyse .reg (échappement inconnu, type ignoré…). |
+| `NTL-REG-024` | Avertissement | Fichier .reg sans opération ou entrée vide. |
+| `NTL-REG-025` | Information | Fichier REGEDIT4 relu en Windows-1252. |
+| `NTL-REG-030` | Avertissement | Démasquage des paquets CBS. |
+| `NTL-REG-040` | Avertissement | LabConfig écrit dans boot.wim. |
+| `NTL-REG-041` | Avertissement | Contournement demandé mais index 2 de boot.wim non traité. |
+| `NTL-SVC-001` | Erreur | Nom de service invalide. |
+| `NTL-SVC-002` | Information | Service absent du catalogue (appliqué tel quel). |
+| `NTL-SVC-003` | Avertissement | Service sensible désactivé ou passé en manuel. |
+| `NTL-SVC-004` | Avertissement | Mode Boot/System pour un service. |
+| `NTL-SVC-005` | Avertissement | Service modifié plusieurs fois. |
+| `NTL-SVC-006` | Erreur | Mode de démarrage invalide. |
+| `NTL-FILE-001` | Erreur | Source de copie vide. |
+| `NTL-FILE-002` | Erreur | Destination invalide. |
+| `NTL-FILE-003` | Erreur | Destination critique. |
+| `NTL-FILE-004` | Erreur | Source introuvable (copie, menu Démarrer, logo). |
+| `NTL-FILE-005` | Avertissement | Destination produite par NTLike. |
+| `NTL-FILE-006` | Avertissement | Copie non vérifiable vers un dossier contenant des fichiers critiques. |
+| `NTL-FILE-010` | Erreur | Dossier `$OEM$` introuvable. |
+| `NTL-FILE-011` | Avertissement | Élément de `$OEM$` non pris en charge. |
+| `NTL-FILE-012` | Information | `$OEM$` examiné à l'exécution. |
+| `NTL-FILE-013` | Avertissement | `$OEM$` sans `$$` ni `$1`. |
+| `NTL-FILE-020` | Erreur | Disposition du menu Démarrer : extension inconnue. |
+| `NTL-FILE-021` | Avertissement | Disposition du menu Démarrer inadaptée à la build. |
+| `NTL-FILE-022` | Information | Build inconnue : format déduit de l'extension. |
+| `NTL-FILE-030` | Avertissement | Logo OEM : format ou dimensions inattendus. |
+
+Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry.operations[i]`, `services.changes[i]`,
+`settings.files[i]`, `settings.oemFolder`, `settings.startLayout`, `settings.oem.logoPath`, `components.unhidePackages`,
+`bootImage.bypassHardwareRequirements`. Un même problème n'est consigné qu'une fois par plan, quelle que soit l'édition.
+
+## Limites connues
+
+- **UCPD** (24H2 et suivants) : l'export PowerShell du plan passe par `reg.exe`, que UCPD filtre ; il ne peut pas écrire
+  les valeurs protégées (ex. `TaskbarDa` de `shell.hide-widgets-button`). L'écriture native se fait depuis le processus
+  NTLike, absent de la liste filtrée, mais son efficacité face à UCPD n'est pas vérifiée : préférer les réglages par
+  stratégie (`shell.disable-widgets`).
+- **`HKCU\Software\Classes`** n'existe pas hors ligne : ces valeurs ne s'appliquent qu'à la première ouverture de session
+  de chaque utilisateur (pas aux comptes déjà ouverts avant le déploiement).
+- **Fichiers .reg** : lus à la planification uniquement (pas de repli à l'exécution) ; `hex(5)`, `hex(6)`, `hex(8)` à
+  `hex(a)` ignorés ; une ligne vide à l'intérieur d'une continuation termine la valeur (erreur signalée plutôt que de
+  deviner le comportement de regedit).
+- **Logo OEM** : la valeur `Logo` suppose que Windows est installé sur `C:`.
+- **Démasquage CBS** : script `Add-Type` compilé à l'exécution ; il peut être bloqué par AppLocker, WDAC ou le mode
+  de langage restreint de PowerShell.
+- **Services** : `OnlyIfKeyExists` évite toute clé orpheline, mais un service absent de l'image (ajouté plus tard par une
+  application ou une mise à jour) garde son mode d'origine. Les services par utilisateur (`CDPUserSvc`, `WpnUserService`…)
+  se règlent par leur modèle, seule méthode documentée (postes VDI).
+- **Copies** : une source sur le support ou dans l'espace de travail n'est vérifiée qu'à l'exécution ; un dossier non
+  lisible à la planification copié vers un dossier qui contient des fichiers critiques n'est qu'averti (`NTL-FILE-006`).
+- **`$OEM$`** : seuls `$$` et `$1` sont pris en charge (`$Docs`, `$Progs`, `Textmode`… ignorés).
+- **`oobe.bypass-nro`** : signalé comme peu fiable à partir de la 25H2 (mise en garde intégrée) ; préférer le fichier de
+  réponses.
+- **LabConfig** : sans effet sur les exigences POPCNT/SSE4.2 de la 24H2 ; configuration non prise en charge par Microsoft.
+- Les suppressions récursives de l'écriture native utilisent `NtDeleteKey` clé par clé (pas `RegDeleteTree`) pour ne
+  jamais suivre un lien symbolique.
+
+## Notes de sécurité
+
+- **Registre de l'hôte protégé** : le traducteur ne produit que des clés `HKLM\NTLIKE_*` ; l'écriture native refuse toute
+  écriture ailleurs et valide le lot complet avant la première écriture. Un fichier .reg n'est jamais importé tel quel :
+  ses opérations sont analysées, traduites et validées comme les autres.
+- **Intégrité de l'image** : suppression des racines et clés structurantes refusée à deux niveaux (traducteur et écriture
+  native) ; copies vers les ruches, le magasin de composants et les fichiers d'amorçage refusées ; `..` et chemins hors de
+  l'image refusés.
+- **Ruches toujours déchargées** : chaque chargement est suivi d'un déchargement dans `Finally`, avec nouvelles tentatives.
+  Après un arrêt brutal du processus, une ruche peut rester chargée (`reg unload HKLM\NTLIKE_…` manuel) ; un nettoyage
+  préalable a été demandé à la colonne vertébrale.
+- **Privilèges** : SeBackupPrivilege et SeRestorePrivilege contournent les ACL ; ils ne sont activés que pendant l'appel,
+  pour les seules ruches montées, puis restaurés. NTLike doit être exécuté élevé pour écrire.
+- **Réglages affaiblissant la sécurité** (UAC, SmartScreen, Smart App Control, LabConfig, mises à niveau sur matériel non
+  pris en charge…) : classés `risky`/`dangerous` et signalés à chaque plan.
+- **Scripts générés** : PowerShell 5.1 validé par les tests (AST de `pwsh`) ; toutes les valeurs sont insérées entre
+  guillemets simples échappés (`PowerShellSyntax.Quote`) ; l'extrait `HKCU\Software\Classes` s'exécute sans élévation dans
+  le contexte de l'utilisateur. Ce module ne manipule aucun secret.
+
+## Demandes d'évolution de la colonne vertébrale
+
+1. **Action dynamique de démasquage CBS** (ex. `UnhidePackagesAction(SoftwareMountKey)`) exécutée nativement par
+   `IRegistryEditor` : supprimerait le script `Add-Type` (compilation à l'exécution, blocages AppLocker/WDAC) et
+   permettrait la simulation et la journalisation par paquet.
+2. **`RegFileWriter.FullKey` convertit `/` en `\`** : un nom de clé contenant `/` (ex. `…\Content Type\text/xml`, issu
+   d'un fichier .reg) serait altéré lors de l'export PowerShell. Les clés traduites sont déjà normalisées : la conversion
+   devrait être supprimée.
+3. **Nettoyage préalable des ruches** : avant `RegCommands.Load`, tenter `reg unload` (échec toléré) ou faire nettoyer par
+   l'exécuteur les montages `HKLM\NTLIKE_*` restés chargés après une interruption.
+
+## Tests
+
+| Fichier | Couverture |
+|---|---|
+| `Registry/OfflineRegistryTranslatorTests.cs` | Matrice de traduction, variantes d'écriture, portée `PE`, refus et clés essentielles. |
+| `Registry/RegFileParserTests.cs` | Tous les types, sections, continuations, encodages, diagnostics, aller-retour avec `RegFileWriter`. |
+| `Registry/RegistryValueEncoderTests.cs`, `WindowsEditionsTests.cs`, `UserClassesHookBuilderTests.cs` | Encodage, familles d'éditions, extrait de première ouverture de session (PowerShell 5.1). |
+| `Registry/TweakCatalogTests.cs`, `ServiceCatalogTests.cs` | Intégrité des catalogues (identifiants canoniques, textes, références, opérations traduisibles). |
+| `Registry/RegistryPlannerTests.cs` | Sorties de référence des étapes, ordre, codes, services, OEM, LabConfig, démasquage CBS. |
+| `Files/FilesPlannerTests.cs`, `ImageDestinationsTests.cs` | Règles de copie, `$OEM$` (planification et script), menu Démarrer, logo. |
+| `Platform/Registry/NativeRegistryEditorTests.cs` | Préparation native, refus, décodage ; comportement hors Windows, sans écriture dans le registre. |
+
+Les scripts générés sont validés par `ScriptChecks.AssertPowerShell51` lorsque `pwsh` est présent ;
+`NTLIKE_REQUIRE_PWSH=1` rend sa présence obligatoire.

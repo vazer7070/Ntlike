@@ -1,20 +1,819 @@
+using System.Globalization;
+using System.Text;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Registry;
 
 /// <summary>
-/// Registre hors ligne : réglages du catalogue, opérations personnalisées, fichiers .reg, services, informations OEM,
-/// démasquage des paquets CBS, LabConfig dans boot.wim.
-/// MODULE : Registre. Stub du squelette : à implémenter.
+/// Registre hors ligne (module Registre) : réglages du catalogue, fichiers .reg, opérations personnalisées, services et
+/// informations OEM sur l'édition montée ; démasquage des paquets CBS ; LabConfig dans boot.wim. Planificateur pur :
+/// aucune lecture disque hors de <see cref="PlanContext.Inputs"/>.
 /// </summary>
+/// <remarks>
+/// Les clés « en ligne » sont traduites par <see cref="OfflineRegistryTranslator"/> ; les ruches nécessaires sont chargées
+/// par <c>reg load</c> au début de l'étape et déchargées dans son bloc <c>Finally</c> ; toutes les écritures passent par
+/// une seule <see cref="ApplyRegistryAction"/> (écriture native, privilèges de sauvegarde/restauration). Ordre
+/// d'application, la dernière écriture l'emportant : réglages, fichiers .reg, opérations personnalisées, services, OEM.
+/// La partie <c>HKCU\Software\Classes</c> est confiée à <see cref="PlanContributions.UserFirstLogonHooks"/> et les parties
+/// en ligne des réglages à <see cref="PlanContributions.SetupCompleteHooks"/>.
+/// </remarks>
 public static class RegistryPlanner
 {
-    /// <summary>Avant la suppression des composants, si <c>Components.UnhidePackages</c>.</summary>
-    public static IEnumerable<PlanStep> UnhidePackages(PlanContext context) => [];
+    /// <summary>Clé des informations OEM (Paramètres → Système → Informations).</summary>
+    public const string OemInformationKey = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OEMInformation";
 
-    /// <summary>Réglages, opérations, fichiers .reg, services et OEM sur l'édition montée.</summary>
-    public static IEnumerable<PlanStep> ApplyRegistry(PlanContext context) => [];
+    /// <summary>Emplacement du logo OEM dans l'image (copié par <see cref="Files.FilesPlanner"/>).</summary>
+    public const string OemLogoImagePath = @"Windows\System32\oemlogo.bmp";
 
-    /// <summary>Registre de boot.wim (ex. LabConfig pour l'index 2).</summary>
-    public static IEnumerable<PlanStep> ApplyBootImageRegistry(PlanContext context) => [];
+    /// <summary>Valeur <c>Logo</c> écrite dans <see cref="OemInformationKey"/> (lecteur système supposé C:).</summary>
+    public const string OemLogoRuntimePath = @"C:\Windows\System32\oemlogo.bmp";
+
+    /// <summary>Clé « en ligne » des services.</summary>
+    public const string ServicesKey = @"HKLM\SYSTEM\CurrentControlSet\Services";
+
+    /// <summary>Clé lue par le programme d'installation de Windows 11 pour ignorer les vérifications matérielles.</summary>
+    public const string LabConfigKey = @"HKLM\SYSTEM\Setup\LabConfig";
+
+    /// <summary>Clé « en ligne » des paquets CBS.</summary>
+    public const string CbsPackagesKey = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+
+    /// <summary>Portée des ruches de boot.wim (<c>HKLM\NTLIKE_PE_SYSTEM</c>), distincte de celles d'install.wim.</summary>
+    public const string BootImageHiveScope = "PE";
+
+    /// <summary>Modèle du script de démasquage des paquets CBS.</summary>
+    public const string UnhidePackagesTemplate = "Registry/UnhidePackages.ps1";
+
+    /// <summary>Ordre de base des extraits SetupComplete des réglages (ajouté à la position du réglage dans le preset).</summary>
+    public const int TweakHookBaseOrder = 100;
+
+    private const string PackagesKeyPlaceholder = "{{PackagesKey}}";
+
+    private const string HardwareBypassPath = "bootImage.bypassHardwareRequirements";
+
+    /// <summary>
+    /// Avant la suppression des composants, si <c>Components.UnhidePackages</c> : charge la ruche SOFTWARE de l'image et
+    /// rend chaque paquet CBS supprimable (<c>Visibility</c>=1, suppression de la sous-clé <c>Owners</c>) par un script qui
+    /// énumère les paquets à l'exécution (liste inconnue à la planification), avec SeBackupPrivilege/SeRestorePrivilege.
+    /// </summary>
+    public static IEnumerable<PlanStep> UnhidePackages(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var target = context.Target;
+        if (target is null || target.Kind != ImageTargetKind.Install || context.Preset.Components?.UnhidePackages != true)
+        {
+            return [];
+        }
+
+        var packages = OfflineRegistryTranslator.TranslateKey(CbsPackagesKey);
+        var subKey = packages.OfflineKey![@"HKLM\".Length..];
+        context.AddOnce(
+            IssueSeverity.Warning,
+            RegistryIssueCodes.UnhidePackagesRisky,
+            "Démasquage des paquets CBS demandé : tous les paquets deviennent supprimables (Visibility=1, sous-clés Owners supprimées). Opération risquée : une suppression de paquet peut casser la maintenance de l'image (mises à jour cumulatives, ajout de fonctionnalités).",
+            "components.unhidePackages");
+
+        return
+        [
+            BuildHiveStep(
+                context,
+                target,
+                "unhide-packages",
+                "Démasquer les paquets CBS (Visibility=1, suppression des Owners)",
+                PlanPhase.RemoveComponents,
+                [OfflineHiveKind.Software],
+                [
+                    new PowerShellAction(BuildUnhidePackagesScript(subKey))
+                    {
+                        Description = "Rendre les paquets CBS supprimables (privilèges de sauvegarde et de restauration)",
+                        TimeoutSeconds = 1800,
+                    },
+                ],
+                scope: null),
+        ];
+    }
+
+    /// <summary>Réglages, fichiers .reg, opérations, services et OEM sur l'édition montée, avec les catalogues intégrés.</summary>
+    public static IEnumerable<PlanStep> ApplyRegistry(PlanContext context) =>
+        ApplyRegistry(context, TweakCatalog.Default, ServiceCatalog.Default);
+
+    /// <summary>Réglages, fichiers .reg, opérations, services et OEM sur l'édition montée, avec les catalogues fournis.</summary>
+    public static IEnumerable<PlanStep> ApplyRegistry(PlanContext context, TweakCatalog tweaks, ServiceCatalog services)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(tweaks);
+        ArgumentNullException.ThrowIfNull(services);
+        var target = context.Target;
+        if (target is null || target.Kind != ImageTargetKind.Install)
+        {
+            return [];
+        }
+
+        WarnIfHardwareBypassSkipped(context);
+        var batch = new OperationBatch(context);
+        var sources = new List<string>();
+        if (AddTweaks(context, target, tweaks, batch))
+        {
+            sources.Add("réglages");
+        }
+
+        if (AddRegFiles(context, batch))
+        {
+            sources.Add("fichiers .reg");
+        }
+
+        if (AddCustomOperations(context, batch))
+        {
+            sources.Add("opérations personnalisées");
+        }
+
+        if (AddServices(context, services, batch))
+        {
+            sources.Add("services");
+        }
+
+        if (AddOem(context, batch))
+        {
+            sources.Add("informations OEM");
+        }
+
+        if (batch.UserClasses.Count > 0)
+        {
+            context.Contributions.UserFirstLogonHooks.Add(UserClassesHookBuilder.CreateHook(batch.UserClasses));
+            context.AddOnce(
+                IssueSeverity.Info,
+                RegistryIssueCodes.UserClassesDeferred,
+                $"{batch.UserClasses.Count} opération(s) HKCU\\Software\\Classes pour {target.Label} : cette partie du profil (UsrClass.dat) n'existe pas hors ligne, elle est appliquée à la première ouverture de session de chaque utilisateur.",
+                "registry");
+        }
+
+        if (batch.Offline.Count == 0)
+        {
+            return [];
+        }
+
+        return
+        [
+            BuildHiveStep(
+                context,
+                target,
+                "registry",
+                "Registre hors ligne : " + string.Join(", ", sources),
+                PlanPhase.Registry,
+                batch.Hives,
+                [
+                    new ApplyRegistryAction(batch.Offline)
+                    {
+                        Description = $"Écrire {batch.Offline.Count} opération(s) de registre dans les ruches de l'image",
+                    },
+                ],
+                scope: null),
+        ];
+    }
+
+    /// <summary>
+    /// Registre de boot.wim : si <c>BootImage.BypassHardwareRequirements</c>, valeurs LabConfig dans la ruche SYSTEM de
+    /// l'index 2 (programme d'installation), chargée sous <c>HKLM\NTLIKE_PE_SYSTEM</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU</c> n'est pas écrit ici : cette valeur n'est lue que lors d'une mise
+    /// à niveau sur place, dans le registre du système mis à niveau (jamais dans boot.wim) ; elle fait l'objet du réglage
+    /// <c>system.allow-upgrade-unsupported-hardware</c> pour l'image installée.
+    /// </remarks>
+    public static IEnumerable<PlanStep> ApplyBootImageRegistry(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var target = context.Target;
+        var options = context.Preset.BootImage;
+        if (target is null || options is null || !options.BypassHardwareRequirements)
+        {
+            return [];
+        }
+
+        if (target.Kind == ImageTargetKind.BootWinPE)
+        {
+            WarnIfHardwareBypassSkipped(context);
+            return [];
+        }
+
+        if (target.Kind != ImageTargetKind.BootSetup)
+        {
+            return [];
+        }
+
+        var translation = OfflineRegistryTranslator.Translate(BuildHardwareBypassOperations(), BootImageHiveScope);
+        context.AddOnce(
+            IssueSeverity.Warning,
+            RegistryIssueCodes.HardwareBypass,
+            "Contournement des vérifications matérielles de Windows 11 (TPM, démarrage sécurisé, mémoire, stockage, processeur) écrit dans boot.wim #2 : configuration non prise en charge par Microsoft. Depuis la 24H2, un processeur sans POPCNT ni SSE4.2 ne peut toujours pas exécuter Windows 11.",
+            HardwareBypassPath);
+
+        return
+        [
+            BuildHiveStep(
+                context,
+                target,
+                "labconfig",
+                "Ignorer les vérifications matérielles de Windows 11 (LabConfig)",
+                PlanPhase.BootImage,
+                translation.Hives,
+                [
+                    new ApplyRegistryAction(translation.OfflineOperations)
+                    {
+                        Description = "Écrire LabConfig dans la ruche SYSTEM de boot.wim",
+                    },
+                ],
+                BootImageHiveScope),
+        ];
+    }
+
+    /// <summary>
+    /// Opérations « en ligne » d'un changement de mode de démarrage : <c>Start</c> (2 pour le différé) et
+    /// <c>DelayedAutostart</c> (1 pour le différé, supprimée sinon), toutes conditionnées à l'existence de la clé du service.
+    /// </summary>
+    /// <exception cref="ArgumentException">Nom de service invalide ou mode inconnu.</exception>
+    public static IReadOnlyList<RegistryOperation> BuildServiceOperations(string serviceName, ServiceStartMode mode)
+    {
+        if (!ServiceCatalog.IsValidServiceName(serviceName))
+        {
+            throw new ArgumentException($"Nom de service invalide : « {serviceName} ».", nameof(serviceName));
+        }
+
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentException($"Mode de démarrage inconnu : {(int)mode}.", nameof(mode));
+        }
+
+        var key = ServicesKey + @"\" + serviceName.Trim();
+        var start = mode == ServiceStartMode.AutomaticDelayed ? 2u : (uint)mode;
+        var operations = new List<RegistryOperation>
+        {
+            new()
+            {
+                Key = key,
+                Name = "Start",
+                Type = RegistryValueType.DWord,
+                Data = start.ToString(CultureInfo.InvariantCulture),
+                OnlyIfKeyExists = true,
+            },
+        };
+
+        operations.Add(mode == ServiceStartMode.AutomaticDelayed
+            ? new RegistryOperation { Key = key, Name = "DelayedAutostart", Type = RegistryValueType.DWord, Data = "1", OnlyIfKeyExists = true }
+            : new RegistryOperation { Kind = RegistryOperationKind.DeleteValue, Key = key, Name = "DelayedAutostart", OnlyIfKeyExists = true });
+        return operations;
+    }
+
+    /// <summary>
+    /// Opérations « en ligne » des informations OEM (valeurs non vides uniquement) ; <c>Logo</c> pointe vers
+    /// <see cref="OemLogoRuntimePath"/> si un logo est fourni.
+    /// </summary>
+    public static IReadOnlyList<RegistryOperation> BuildOemOperations(OemInformation oem)
+    {
+        ArgumentNullException.ThrowIfNull(oem);
+        var operations = new List<RegistryOperation>();
+        void Add(string name, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                operations.Add(RegistryOperation.SetString(OemInformationKey, name, value.Trim()));
+            }
+        }
+
+        Add("Manufacturer", oem.Manufacturer);
+        Add("Model", oem.Model);
+        Add("SupportURL", oem.SupportUrl);
+        Add("SupportPhone", oem.SupportPhone);
+        Add("SupportHours", oem.SupportHours);
+        if (!string.IsNullOrWhiteSpace(oem.LogoPath))
+        {
+            Add("Logo", OemLogoRuntimePath);
+        }
+
+        return operations;
+    }
+
+    /// <summary>
+    /// Opérations « en ligne » du contournement des vérifications matérielles du programme d'installation : valeurs DWORD
+    /// <c>LabConfig</c> à 1 (TPM, démarrage sécurisé, mémoire, stockage, processeur).
+    /// </summary>
+    public static IReadOnlyList<RegistryOperation> BuildHardwareBypassOperations()
+    {
+        const string labConfig = "Contournement des vérifications matérielles (LabConfig)";
+        return
+        [
+            Dword(LabConfigKey, "BypassTPMCheck", labConfig),
+            Dword(LabConfigKey, "BypassSecureBootCheck", labConfig),
+            Dword(LabConfigKey, "BypassRAMCheck", labConfig),
+            Dword(LabConfigKey, "BypassStorageCheck", labConfig),
+            Dword(LabConfigKey, "BypassCPUCheck", labConfig),
+        ];
+
+        static RegistryOperation Dword(string key, string name, string comment) => new()
+        {
+            Key = key,
+            Name = name,
+            Type = RegistryValueType.DWord,
+            Data = "1",
+            Comment = comment,
+        };
+    }
+
+    /// <summary>Script PowerShell 5.1 de démasquage des paquets CBS sous <c>HKLM\</c><paramref name="packagesSubKey"/> (ruche déjà chargée).</summary>
+    public static string BuildUnhidePackagesScript(string packagesSubKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packagesSubKey);
+        var template = PowerShellSyntax.Normalize(EmbeddedTemplates.ReadText(UnhidePackagesTemplate));
+        if (!template.Contains(PackagesKeyPlaceholder, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Modèle {UnhidePackagesTemplate} invalide : marqueur {PackagesKeyPlaceholder} absent.");
+        }
+
+        return template.Replace(PackagesKeyPlaceholder, PowerShellSyntax.Quote(packagesSubKey), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Avertit (une seule fois par plan) si le contournement des vérifications matérielles est demandé alors que l'index 2
+    /// de boot.wim ne sera pas traité : boot.wim désactivé, source sans support complet ou index 2 exclu.
+    /// </summary>
+    private static void WarnIfHardwareBypassSkipped(PlanContext context)
+    {
+        var options = context.Preset.BootImage;
+        if (options is null || !options.BypassHardwareRequirements)
+        {
+            return;
+        }
+
+        var reason = !options.Enabled ? "le traitement de boot.wim est désactivé (bootImage.enabled = false)"
+            : context.MediaRoot is null ? "la source n'est pas un support Windows complet (boot.wim indisponible)"
+            : !options.ProcessSetup ? "cet index (programme d'installation) n'est pas traité (bootImage.processSetup = false)"
+            : null;
+        if (reason is not null)
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                RegistryIssueCodes.HardwareBypassNotApplied,
+                $"Le contournement des vérifications matérielles s'écrit dans l'index 2 de boot.wim, mais {reason} : il ne sera pas appliqué.",
+                HardwareBypassPath);
+        }
+    }
+
+    /// <summary>
+    /// Étape de registre : chargement des ruches, actions, puis déchargement dans <c>Finally</c> (ordre inverse, avec
+    /// nouvelles tentatives) même en cas d'échec.
+    /// </summary>
+    internal static PlanStep BuildHiveStep(
+        PlanContext context,
+        ImageTarget target,
+        string name,
+        string title,
+        PlanPhase phase,
+        IEnumerable<OfflineHiveKind> hives,
+        IEnumerable<PlanAction> body,
+        string? scope)
+    {
+        var ordered = hives.Distinct().Order().ToList();
+        var actions = new List<PlanAction>();
+        foreach (var hive in ordered)
+        {
+            actions.Add(RegCommands.Load(context, OfflineHives.MountedRoot(hive, scope), context.InImage(OfflineHives.RelativeHivePath(hive))));
+        }
+
+        actions.AddRange(body);
+        var cleanup = new List<PlanAction>();
+        for (var i = ordered.Count - 1; i >= 0; i--)
+        {
+            cleanup.Add(RegCommands.Unload(context, OfflineHives.MountedRoot(ordered[i], scope)));
+        }
+
+        return new PlanStep
+        {
+            Id = context.StepId(name),
+            Title = title,
+            Phase = phase,
+            TargetLabel = target.Label,
+            Actions = actions,
+            Finally = cleanup,
+        };
+    }
+
+    private static bool AddTweaks(PlanContext context, ImageTarget target, TweakCatalog catalog, OperationBatch batch)
+    {
+        var ids = context.Preset.Registry?.Tweaks ?? [];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var applied = new List<TweakEntry>();
+        var build = target.Build ?? target.Info?.Build;
+        var any = false;
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var path = $"registry.tweaks[{i}]";
+            var id = ids[i]?.Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.TweakEmptyId, "Identifiant de réglage vide : ignoré.", path);
+                continue;
+            }
+
+            var entry = catalog.Find(id);
+            if (entry is null)
+            {
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.UnknownTweak, $"Réglage inconnu « {id} » : absent du catalogue intégré.", path);
+                continue;
+            }
+
+            if (!seen.Add(entry.Id))
+            {
+                context.AddOnce(IssueSeverity.Info, RegistryIssueCodes.TweakDuplicate, $"Le réglage « {entry.Id} » est sélectionné plusieurs fois : il n'est appliqué qu'une fois.", path);
+                continue;
+            }
+
+            var resolution = entry.Resolve(build, target.Info);
+            switch (resolution.Applicability)
+            {
+                case TweakApplicability.BuildNotSupported:
+                    context.AddOnce(
+                        IssueSeverity.Warning,
+                        RegistryIssueCodes.TweakBuildNotApplicable,
+                        $"Réglage « {entry.Id} » ignoré pour {target.Label} : il concerne {BuildRange(entry)}, l'image est en build {build}.",
+                        path);
+                    continue;
+                case TweakApplicability.EditionNotSupported:
+                    context.AddOnce(
+                        IssueSeverity.Warning,
+                        RegistryIssueCodes.TweakEditionNotApplicable,
+                        $"Réglage « {entry.Id} » ignoré pour {target.Label} : sans effet sur l'édition {WindowsEditions.Describe(target.Info)} (éditions concernées : {string.Join(", ", entry.Editions)}).",
+                        path);
+                    continue;
+            }
+
+            if (resolution.EditionUnknown)
+            {
+                var details = new List<string>();
+                if (entry.Editions.Count > 0 && WindowsEditions.MatchesAny(entry.Editions, target.Info) is null)
+                {
+                    details.Add($"il ne concerne que {string.Join(", ", entry.Editions)} et est appliqué sans vérification");
+                }
+
+                if (entry.Variants.Count > 0 && resolution.Variant is null)
+                {
+                    details.Add("la variante par défaut (sûre) est appliquée");
+                }
+
+                if (details.Count > 0)
+                {
+                    context.AddOnce(
+                        IssueSeverity.Warning,
+                        RegistryIssueCodes.TweakEditionUnknown,
+                        $"Édition de {target.Label} inconnue pour le réglage « {entry.Id} » : {string.Join(" ; ", details)}.",
+                        path);
+                }
+            }
+
+            if (entry.UcpdProtected)
+            {
+                context.AddOnce(
+                    IssueSeverity.Warning,
+                    RegistryIssueCodes.TweakUcpdProtected,
+                    $"Réglage « {entry.Id} » : valeur protégée par UCPD (Windows 11 24H2 et suivants). L'export PowerShell du plan (reg.exe, processus filtré par UCPD) ne peut pas l'écrire sur un hôte concerné ; l'écriture native de NTLike, depuis un processus non filtré, est prévue pour y parvenir (non vérifié) : préférez une variante par stratégie lorsqu'elle existe.",
+                    path);
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.ApplyWarning))
+            {
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.TweakCaveat, $"Réglage « {entry.Id} » : {entry.ApplyWarning.Trim()}", path);
+            }
+
+            if (entry.Risk >= RiskLevel.Risky)
+            {
+                context.AddOnce(
+                    IssueSeverity.Warning,
+                    RegistryIssueCodes.TweakRisky,
+                    $"Réglage « {entry.Id} » ({entry.Name}) classé {RiskLabel(entry.Risk)} : il affaiblit la sécurité ou la maintenance du système.",
+                    path);
+            }
+
+            applied.Add(entry);
+            if (batch.Add(resolution.Operations, path, comment: $"Réglage {entry.Id}") > 0)
+            {
+                any = true;
+            }
+
+            if (entry.HasOnlinePart)
+            {
+                context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+                {
+                    Label = $"Réglage {entry.Id} (partie en ligne)",
+                    PowerShell = PowerShellSyntax.Normalize(entry.SetupCompleteScript!.Trim() + PowerShellSyntax.NewLine),
+                    Stage = PostSetupHookStage.Early,
+                    Order = TweakHookBaseOrder + i,
+                    ContinueOnError = true,
+                });
+            }
+        }
+
+        for (var a = 0; a < applied.Count; a++)
+        {
+            for (var b = a + 1; b < applied.Count; b++)
+            {
+                var first = applied[a];
+                var second = applied[b];
+                if (first.Conflicts.Contains(second.Id, StringComparer.OrdinalIgnoreCase)
+                    || second.Conflicts.Contains(first.Id, StringComparer.OrdinalIgnoreCase))
+                {
+                    context.AddOnce(
+                        IssueSeverity.Warning,
+                        RegistryIssueCodes.TweakConflict,
+                        $"Les réglages « {first.Id} » et « {second.Id} » sont incompatibles : « {second.Id} », appliqué en dernier, l'emporte.",
+                        "registry.tweaks");
+                }
+            }
+        }
+
+        return any;
+    }
+
+    private static bool AddRegFiles(PlanContext context, OperationBatch batch)
+    {
+        var files = context.Preset.Registry?.RegFiles ?? [];
+        var any = false;
+        for (var i = 0; i < files.Count; i++)
+        {
+            var path = $"registry.regFiles[{i}]";
+            if (string.IsNullOrWhiteSpace(files[i]))
+            {
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.RegFileEmpty, "Entrée vide dans la liste des fichiers .reg : ignorée.", path);
+                continue;
+            }
+
+            var file = Files.FilesPlanner.ResolveInputPath(context, files[i]);
+            var name = WinPath.GetFileName(file);
+            if (!context.Inputs.IsAvailable)
+            {
+                context.AddOnce(
+                    IssueSeverity.Error,
+                    RegistryIssueCodes.RegFileInputsUnavailable,
+                    $"Le fichier .reg « {file} » ne peut pas être lu pendant la planification (lecture des fichiers d'entrée indisponible) : ses clés ne peuvent pas être traduites vers l'image.",
+                    path);
+                continue;
+            }
+
+            var text = context.Inputs.TryReadText(file);
+            if (text is null)
+            {
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.RegFileNotFound, $"Fichier .reg introuvable : {file}", path);
+                continue;
+            }
+
+            var result = RegFileParser.Parse(text);
+            if (text.Contains('\uFFFD') && context.Inputs.TryReadBytes(file) is { } bytes && !HasByteOrderMark(bytes))
+            {
+                // Sans BOM, regedit lit les fichiers .reg dans la page de code ANSI : relecture en Windows-1252.
+                result = RegFileParser.Parse(DecodeAnsi(bytes));
+                context.AddOnce(
+                    IssueSeverity.Info,
+                    RegistryIssueCodes.RegFileAnsiDecoded,
+                    $"{name} n'est pas un texte Unicode valide : relu en Windows-1252 (ANSI), comme le fait regedit. Enregistrez-le en UTF-16 (format « Windows Registry Editor Version 5.00 ») pour éviter toute ambiguïté.",
+                    path);
+            }
+
+            foreach (var diagnostic in result.Diagnostics)
+            {
+                context.AddOnce(
+                    diagnostic.Severity,
+                    diagnostic.Severity == IssueSeverity.Error ? RegistryIssueCodes.RegFileSyntaxError : RegistryIssueCodes.RegFileWarning,
+                    $"{name}, ligne {diagnostic.Line} : {diagnostic.Message}",
+                    path);
+            }
+
+            if (result.HasErrors)
+            {
+                continue;
+            }
+
+            if (result.Operations.Count == 0)
+            {
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.RegFileEmpty, $"{name} ne contient aucune opération de registre.", path);
+                continue;
+            }
+
+            if (batch.Add(result.Operations, path, forwardSlashIsSeparator: false, comment: $"Fichier {name}") > 0)
+            {
+                any = true;
+            }
+        }
+
+        return any;
+    }
+
+    private static bool AddCustomOperations(PlanContext context, OperationBatch batch)
+    {
+        var operations = context.Preset.Registry?.Operations ?? [];
+        var any = false;
+        for (var i = 0; i < operations.Count; i++)
+        {
+            if (operations[i] is { } operation && batch.Add([operation], $"registry.operations[{i}]") > 0)
+            {
+                any = true;
+            }
+        }
+
+        return any;
+    }
+
+    private static bool AddServices(PlanContext context, ServiceCatalog catalog, OperationBatch batch)
+    {
+        var changes = context.Preset.Services?.Changes ?? [];
+        var last = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < changes.Count; i++)
+        {
+            if (changes[i]?.Name is { } name && ServiceCatalog.IsValidServiceName(name))
+            {
+                last[name.Trim()] = i;
+            }
+        }
+
+        var any = false;
+        for (var i = 0; i < changes.Count; i++)
+        {
+            var change = changes[i];
+            if (change is null)
+            {
+                continue;
+            }
+
+            var path = $"services.changes[{i}]";
+            if (!ServiceCatalog.IsValidServiceName(change.Name))
+            {
+                context.AddOnce(
+                    IssueSeverity.Error,
+                    RegistryIssueCodes.InvalidServiceName,
+                    $"Nom de service invalide « {change.Name} » : nom court attendu (nom de la clé sous HKLM\\SYSTEM\\CurrentControlSet\\Services), sans « \\ » ni « / ».",
+                    path);
+                continue;
+            }
+
+            var name = change.Name.Trim();
+            if (!Enum.IsDefined(change.StartMode))
+            {
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.InvalidStartMode, $"Mode de démarrage inconnu ({(int)change.StartMode}) pour le service « {name} ».", path);
+                continue;
+            }
+
+            if (last[name] != i)
+            {
+                context.AddOnce(
+                    IssueSeverity.Warning,
+                    RegistryIssueCodes.DuplicateService,
+                    $"Le service « {name} » est modifié plusieurs fois : seule la dernière modification (services.changes[{last[name]}]) est appliquée.",
+                    path);
+                continue;
+            }
+
+            var entry = catalog.FindByServiceName(name);
+            if (entry is null)
+            {
+                context.AddOnce(
+                    IssueSeverity.Info,
+                    RegistryIssueCodes.UnknownService,
+                    $"Service « {name} » absent du catalogue : modification appliquée telle quelle, seulement si le service existe dans l'image.",
+                    path);
+            }
+            else if (entry.Risk >= RiskLevel.Risky && change.StartMode is ServiceStartMode.Disabled or ServiceStartMode.Manual)
+            {
+                context.AddOnce(
+                    IssueSeverity.Warning,
+                    RegistryIssueCodes.SensitiveService,
+                    $"Service « {name} » ({entry.Name}) classé {RiskLabel(entry.Risk)} : le passer en mode {ModeLabel(change.StartMode)} peut casser des fonctionnalités dépendantes."
+                    + (string.IsNullOrWhiteSpace(entry.Notes) ? string.Empty : " " + entry.Notes.Trim()),
+                    path);
+            }
+
+            if (change.StartMode is ServiceStartMode.Boot or ServiceStartMode.System && entry?.IsDriver != true)
+            {
+                context.AddOnce(
+                    IssueSeverity.Warning,
+                    RegistryIssueCodes.DriverStartMode,
+                    $"Mode {ModeLabel(change.StartMode)} demandé pour « {name} » : ce mode est réservé aux pilotes chargés au démarrage ; un service Win32 ne démarrera pas ainsi.",
+                    path);
+            }
+
+            if (batch.Add(BuildServiceOperations(name, change.StartMode), path, comment: $"Service {name} : {ModeLabel(change.StartMode)}") > 0)
+            {
+                any = true;
+            }
+        }
+
+        return any;
+    }
+
+    private static bool AddOem(PlanContext context, OperationBatch batch)
+    {
+        var oem = context.Preset.Settings?.Oem;
+        if (oem is null)
+        {
+            return false;
+        }
+
+        var operations = BuildOemOperations(oem);
+        return operations.Count > 0 && batch.Add(operations, "settings.oem", comment: "Informations OEM") > 0;
+    }
+
+    private static bool HasByteOrderMark(byte[] bytes) =>
+        bytes is [0xEF, 0xBB, 0xBF, ..] or [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
+
+    private static string DecodeAnsi(byte[] bytes)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(1252) ?? Encoding.Latin1;
+        return encoding.GetString(bytes);
+    }
+
+    private static string BuildRange(CatalogEntry entry) => (entry.MinBuild, entry.MaxBuild) switch
+    {
+        ({ } min, { } max) => $"les builds {min} à {max}",
+        ({ } min, null) => $"les builds {min} et suivantes",
+        (null, { } max) => $"les builds jusqu'à {max}",
+        _ => "toutes les builds",
+    };
+
+    internal static string RiskLabel(RiskLevel risk) => risk switch
+    {
+        RiskLevel.Safe => "sans risque",
+        RiskLevel.Caution => "à utiliser avec prudence",
+        RiskLevel.Risky => "risqué",
+        RiskLevel.Dangerous => "dangereux",
+        _ => risk.ToString(),
+    };
+
+    internal static string ModeLabel(ServiceStartMode mode) => mode switch
+    {
+        ServiceStartMode.Boot => "démarrage (Boot)",
+        ServiceStartMode.System => "système (System)",
+        ServiceStartMode.Automatic => "automatique",
+        ServiceStartMode.Manual => "manuel",
+        ServiceStartMode.Disabled => "désactivé",
+        ServiceStartMode.AutomaticDelayed => "automatique (début différé)",
+        _ => ((int)mode).ToString(CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>Opérations accumulées pour une édition : traduction, validation et signalement des problèmes.</summary>
+    private sealed class OperationBatch(PlanContext context)
+    {
+        public List<RegistryOperation> Offline { get; } = new();
+
+        public List<RegistryOperation> UserClasses { get; } = new();
+
+        public SortedSet<OfflineHiveKind> Hives { get; } = new();
+
+        /// <summary>Valide et traduit des opérations « en ligne » ; retourne le nombre d'opérations retenues.</summary>
+        public int Add(IEnumerable<RegistryOperation> operations, string path, bool forwardSlashIsSeparator = true, string? comment = null)
+        {
+            var valid = new List<RegistryOperation>();
+            foreach (var operation in operations)
+            {
+                if (RegistryValueEncoder.Validate(operation) is { } error)
+                {
+                    context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.InvalidOperation, $"Opération de registre invalide ({operation}) : {error}", path);
+                    continue;
+                }
+
+                valid.Add(comment is null ? operation : WithComment(operation, comment));
+            }
+
+            var translation = OfflineRegistryTranslator.Translate(valid, scope: null, forwardSlashIsSeparator);
+            foreach (var issue in translation.Issues)
+            {
+                context.AddOnce(issue with { Path = path });
+            }
+
+            Offline.AddRange(translation.OfflineOperations);
+            UserClasses.AddRange(translation.UserClassesOperations);
+            Hives.UnionWith(translation.Hives);
+            return translation.OfflineOperations.Count + translation.UserClassesOperations.Count;
+        }
+
+        private static RegistryOperation WithComment(RegistryOperation operation, string comment)
+        {
+            var copy = OfflineRegistryTranslator.WithKey(operation, operation.Key);
+            copy.Comment = string.IsNullOrWhiteSpace(operation.Comment) ? comment : $"{comment} — {operation.Comment.Trim()}";
+            return copy;
+        }
+    }
+}
+
+/// <summary>Signalement de problèmes sans doublon (un même message n'est consigné qu'une fois, quelle que soit l'édition).</summary>
+internal static class PlanIssueExtensions
+{
+    public static void AddOnce(this PlanContext context, IssueSeverity severity, string code, string message, string? path = null) =>
+        context.AddOnce(new ValidationIssue(severity, code, message) { Path = path });
+
+    public static void AddOnce(this PlanContext context, ValidationIssue issue)
+    {
+        if (!context.Issues.Contains(issue))
+        {
+            context.Issues.Add(issue);
+        }
+    }
 }
