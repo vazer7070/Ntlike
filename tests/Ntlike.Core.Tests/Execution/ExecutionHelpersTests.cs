@@ -363,7 +363,7 @@ public sealed class PowerShellCodeTests
     public void Here_strings_keep_lines_and_tabs()
     {
         Assert.Equal(["a\tb", "@' au milieu '@", string.Empty], PowerShellCode.HereStringLines("a\tb\n@' au milieu '@\n", NewLineStyle.Lf));
-        Assert.Equal(["un", "deux"], PowerShellCode.HereStringLinesAnyNewLine("un\r\ndeux"));
+        Assert.Equal(["un", "deux"], PowerShellCode.HereStringLines("un\r\ndeux", NewLineStyle.CrLf));
     }
 
     [Fact]

@@ -193,13 +193,6 @@ internal static class PowerShellCode
         return lines;
     }
 
-    /// <summary>Lignes d'un texte quelconque (script) pour une ici-chaîne : toutes fins de ligne acceptées, ou null.</summary>
-    public static IReadOnlyList<string>? HereStringLinesAnyNewLine(string text)
-    {
-        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        return HereStringLines(normalized, normalized.Contains('\n', StringComparison.Ordinal) ? NewLineStyle.Lf : NewLineStyle.None);
-    }
-
     /// <summary>Octets en Base64, en lignes de 76 caractères (au moins une ligne, éventuellement vide).</summary>
     public static IReadOnlyList<string> Base64Lines(byte[] bytes)
     {

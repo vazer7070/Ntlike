@@ -286,7 +286,10 @@ public sealed class ExportedScriptRuntimeTests
             TestPlans.Step(
                 "scripts",
                 new PowerShellAction($"Set-Content -LiteralPath {PowerShellCode.Literal(marker)} -Value 'écrit' -Encoding utf8\r\nWrite-Output \"Bonjour l'équipe\"\r\nexit 0"),
-                new PowerShellAction("Write-Output 'échec'\nexit 4") { AllowFailure = true }));
+                new PowerShellAction("Write-Output 'échec'\nexit 4") { AllowFailure = true },
+                // Le fichier temporaire garde les fins de ligne du script d'origine, comme avec l'exécuteur natif.
+                new PowerShellAction("$texte = [System.IO.File]::ReadAllText($PSCommandPath)\nif ($texte.Contains(\"`r\")) { exit 7 }\nexit 0"),
+                new PowerShellAction("$texte = [System.IO.File]::ReadAllText($PSCommandPath)\r\nif (-not $texte.Contains(\"`r`n\")) { exit 8 }\r\nexit 0")));
         var options = new ScriptExportOptions { RequireAdministrator = false, Tools = Tools(dism) };
 
         var run = Export(plan, directory, options);

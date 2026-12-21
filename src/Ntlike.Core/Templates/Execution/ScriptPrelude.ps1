@@ -577,18 +577,26 @@ function New-NtlTemporaryPath {
 
 # Script PowerShell d'une étape : écrit dans un fichier temporaire (UTF-8 avec
 # BOM) puis exécuté dans un processus powershell.exe distinct, comme le fait
-# l'exécuteur natif (exit, variables et préférences isolés).
+# l'exécuteur natif (exit, variables et préférences isolés). -NewLine rétablit
+# les fins de ligne d'origine du texte transmis par ici-chaîne.
 function Invoke-NtlPowerShellScript {
     param(
         [Parameter(Mandatory = $true)][string]$StepId,
         [AllowEmptyString()][string]$Text = '',
         [string]$Base64,
+        [ValidateSet('CRLF', 'LF')][string]$NewLine = 'CRLF',
         [string]$Description = 'Exécuter un script PowerShell',
         [int]$TimeoutSeconds = 0,
         [switch]$AllowFailure
     )
     if ($Base64) {
         $Text = $script:NtlUtf8.GetString([System.Convert]::FromBase64String(($Base64 -replace '\s', '')))
+    }
+    elseif ($NewLine -eq 'LF') {
+        $Text = $Text -replace "`r`n", "`n"
+    }
+    else {
+        $Text = $Text -replace "`r?`n", "`r`n"
     }
     $path = New-NtlTemporaryPath -Prefix $StepId -Extension '.ps1'
     [System.IO.File]::WriteAllText($path, $Text, $script:NtlUtf8Bom)

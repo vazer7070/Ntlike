@@ -346,6 +346,16 @@ public sealed class PowerShellScriptExporterTests
             HereString(lines, "            Invoke-NtlPowerShellScript -StepId 'install#1:post' -Description 'Exécuter un script PowerShell (3 lignes)' -TimeoutSeconds 600 -Text @'"));
         var encoded = HereString(lines, "            Invoke-NtlPowerShellScript -StepId 'install#1:post' -Description 'Script avec ici-chaîne' -AllowFailure -Base64 @'");
         Assert.Equal(scripts[1].Script, Encoding.UTF8.GetString(Convert.FromBase64String(string.Concat(encoded))));
+
+        var styles = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step(
+            "styles",
+            new PowerShellAction("Write-Output 'LF'\nexit 0") { Description = "LF" },
+            new PowerShellAction("Write-Output 'mixte'\r\nexit 0\n") { Description = "Mixte" }))));
+        Assert.Equal(
+            ["Write-Output 'LF'", "exit 0"],
+            HereString(styles, "            Invoke-NtlPowerShellScript -StepId 'styles' -Description 'LF' -NewLine LF -Text @'"));
+        var mixed = HereString(styles, "            Invoke-NtlPowerShellScript -StepId 'styles' -Description 'Mixte' -Base64 @'");
+        Assert.Equal("Write-Output 'mixte'\r\nexit 0\n", Encoding.UTF8.GetString(Convert.FromBase64String(string.Concat(mixed))));
     }
 
     [Fact]

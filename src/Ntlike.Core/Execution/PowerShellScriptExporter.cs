@@ -733,16 +733,20 @@ public sealed class PowerShellScriptExporter
                 head.Append(" -AllowFailure");
             }
 
-            var lines = HereStringLinesAnyNewLine(action.Script ?? string.Empty);
+            // Le script exporté est en CRLF : l'ici-chaîne restitue des fins de ligne CRLF, ramenées à LF si le
+            // script d'origine les utilise (le fichier temporaire est ainsi identique à celui de l'exécuteur natif).
+            var text = action.Script ?? string.Empty;
+            var style = DetectNewLines(text);
+            var lines = HereStringLines(text, style);
             if (lines is not null)
             {
-                code.HereString(head + " -Text", lines);
+                code.HereString(head + (style == NewLineStyle.Lf ? " -NewLine LF" : string.Empty) + " -Text", lines);
             }
             else
             {
                 if (Comments)
                 {
-                    code.Comment("Script encodé en Base64 (UTF-8) : il contient des caractères qu'une ici-chaîne ne peut pas restituer.");
+                    code.Comment("Script encodé en Base64 (UTF-8) : fins de ligne mixtes ou caractères qu'une ici-chaîne ne peut pas restituer.");
                 }
 
                 code.HereString(head + " -Base64", Base64Lines(Encoding.UTF8.GetBytes(action.Script ?? string.Empty)));
