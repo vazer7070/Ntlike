@@ -62,6 +62,28 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public void NamedNavigateMessageSelectsPageAndIgnoresUnknownNames()
+    {
+        var main = _host.Main;
+        var target = main.Pages.Last();
+        main.SelectedPage = main.Pages.First();
+
+        _host.Messenger.Send(new NavigateToPageNamedRequest(target.GetType().Name));
+        Assert.Same(target, main.SelectedPage);
+
+        _host.Messenger.Send(new NavigateToPageNamedRequest("PageInexistanteViewModel"));
+        Assert.Same(target, main.SelectedPage);
+    }
+
+    [Fact]
+    public void ServiceModulesAreDiscoveredAndValid()
+    {
+        // Toute classe [AppServiceModule] doit exposer Register(IServiceCollection) : la découverte échoue sinon.
+        var modules = ServiceRegistration.DiscoverServiceModules();
+        Assert.All(modules, m => Assert.True(m.IsStatic && m.ReturnType == typeof(void)));
+    }
+
+    [Fact]
     public void OpenPresetMessageLoadsFile()
     {
         var main = _host.Main;

@@ -1,3 +1,4 @@
+using System.Reflection;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -49,6 +50,11 @@ public static class ServiceRegistration
             sp.GetRequiredService<IPlanInputs>()));
         services.AddSingleton<MainViewModel>();
 
+        foreach (var module in DiscoverServiceModules())
+        {
+            module.Invoke(null, [services]);
+        }
+
         foreach (var pageType in DiscoverPageTypes())
         {
             services.AddSingleton(pageType);
@@ -59,9 +65,31 @@ public static class ServiceRegistration
     }
 
     /// <summary>Types de pages concrets déclarés dans Ntlike.App.</summary>
+    /// <summary>
+    /// Méthodes <c>public static void Register(IServiceCollection)</c> des classes marquées <see cref="AppServiceModuleAttribute"/>,
+    /// dans l'ordre de leur nom complet.
+    /// </summary>
+    public static IReadOnlyList<MethodInfo> DiscoverServiceModules() =>
+        typeof(ServiceRegistration).Assembly.GetTypes()
+            .Where(t => t.GetCustomAttribute<AppServiceModuleAttribute>() is not null)
+            .OrderBy(t => t.FullName, StringComparer.Ordinal)
+            .Select(t => t.GetMethod("Register", BindingFlags.Public | BindingFlags.Static, [typeof(IServiceCollection)])
+                ?? throw new InvalidOperationException(
+                    $"{t.FullName} est marqué [AppServiceModule] mais n'a pas de méthode public static void Register(IServiceCollection)."))
+            .ToList();
+
     public static IReadOnlyList<Type> DiscoverPageTypes() =>
         typeof(PageViewModel).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(PageViewModel).IsAssignableFrom(t))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 }
+
+/// <summary>
+/// Marque une classe statique qui enregistre les services d'un domaine de l'interface (FOG, source, catalogues...) :
+/// elle expose <c>public static void Register(IServiceCollection services)</c>, appelée par
+/// <see cref="ServiceRegistration.AddNtlikeApp"/> avant l'enregistrement des pages. Évite de modifier
+/// <c>ServiceRegistration</c> pour chaque domaine.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class AppServiceModuleAttribute : Attribute;

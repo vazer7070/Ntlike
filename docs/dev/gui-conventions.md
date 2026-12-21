@@ -41,7 +41,19 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   WinPE / Programme d'installation pour les éléments ciblant des images (mises à jour, pilotes...).
 - `Choice<T>` et `Choices.ForEnum<T>(libellé, exclusions...)` : listes déroulantes à libellés français
   (`DisplayMemberPath="Label" SelectedValuePath="Value"`).
+- `ImageStatusViewModel(Session, messenger) { NotMountedText = "…" }` : bandeau « édition montée / aucune édition montée »
+  avec bouton vers la page Source, pour les pages qui lisent le contenu de l'image.
 - `Ntlike.Gui.Infrastructure.BindingProxy` : liaisons depuis les colonnes de `DataGrid` (hors arbre visuel).
+
+## Services et navigation propres à un domaine
+- Les services d'un domaine (FOG, source, image montée...) s'enregistrent dans **leur propre fichier** :
+  `[AppServiceModule] public static class FogServices { public static void Register(IServiceCollection services) { … } }`,
+  découvert par `ServiceRegistration.AddNtlikeApp` (ne pas modifier `ServiceRegistration.cs` pour un domaine).
+  Utiliser `TryAdd…` quand un service peut être remplacé par l'hôte ou les tests.
+- Naviguer vers une page sans référencer son type : `messenger.Send(new NavigateToPageNamedRequest("SourceViewModel"))`.
+- Nouveaux réglages : propriétés ajoutées en fin de `AppSettings`, avec valeur par défaut sûre et commentaire français.
+- Nouveaux convertisseurs : fichier propre `Infrastructure/<Domaine>Converters.cs`, déclarés dans les ressources de la vue
+  (`<UserControl.Resources>`), pas dans `Themes/Converters.xaml`.
 
 ## XAML
 - Styles et ressources : `Themes/Colors.xaml`, `Themes/Controls.xaml`, `Themes/Converters.xaml`.

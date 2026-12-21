@@ -1,3 +1,6 @@
+using CommunityToolkit.Mvvm.Messaging;
+using Ntlike.App.Messages;
+using Ntlike.App.Services;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
@@ -263,5 +266,33 @@ public class ChoicesTests
         Assert.Equal("Installation", choices[0].Label);
         Assert.Equal("WinRE", choices[1].Label);
         Assert.Equal("Installation", choices[0].ToString());
+    }
+}
+
+public class ImageStatusTests
+{
+    [Fact]
+    public void DescribesMountStateAndNavigatesToSourceByName()
+    {
+        using var host = new TestHost();
+        var session = host.Session;
+        var status = new ImageStatusViewModel(session, host.Messenger) { NotMountedText = "Rien de monté." };
+        var raised = new List<string?>();
+        status.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        Assert.False(status.IsMounted);
+        Assert.Equal("Rien de monté.", status.Description);
+
+        session.Mounted = new MountedImageState(@"C:\NTLike\Media\sources\install.wim", 6, @"C:\NTLike\Mount\Install", true,
+            new Ntlike.Core.Imaging.WimImageInfo { Index = 6, Name = "Windows 11 Pro", Build = 26100 });
+
+        Assert.True(status.IsMounted);
+        Assert.Equal(@"Édition montée : Windows 11 Pro, build 26100 (C:\NTLike\Mount\Install) — lecture seule", status.Description);
+        Assert.Contains(nameof(ImageStatusViewModel.Description), raised);
+
+        NavigateToPageNamedRequest? received = null;
+        host.Messenger.Register<NavigateToPageNamedRequest>(this, (_, m) => received = m);
+        status.GoToSourceCommand.Execute(null);
+        Assert.Equal(ImageStatusViewModel.SourcePageTypeName, received?.PageTypeName);
     }
 }
