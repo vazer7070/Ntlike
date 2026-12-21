@@ -1,0 +1,14 @@
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.1150
+
+Image Version: 10.0.26100.1742
+
+Features listing for package : Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.26100.1
+
+Feature Name : Printing-PrintToPDFServices-Features
+State : Enabled
+
+Feature Name : NetFx3
+State : Disabled with Payload Removed
+
+The operation completed successfully.

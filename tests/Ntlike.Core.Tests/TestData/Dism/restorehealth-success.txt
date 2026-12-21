@@ -1,0 +1,9 @@
+C:\>DISM.exe /Online /Cleanup-image /Restorehealth
+
+Deployment Image Servicing and Management tool
+Version: 10.0.16299.15
+
+Image Version: 10.0.16299.309
+
+[==========================100.0%==========================] The restore operation completed successfully.
+The operation completed successfully.

@@ -128,14 +128,14 @@ public static partial class ImageInfoParser
         value = DateTimeSeparatorRegex().Replace(value, " ");
 
         var yearFirst = YearFirstRegex().Match(value);
-        if (yearFirst.Success
-            && Build(
+        if (yearFirst.Success)
+        {
+            // Structure numérique reconnue : une composante invalide rend la date inexploitable (pas d'analyse permissive).
+            return Build(
                 int.Parse(yearFirst.Groups["y"].Value, CultureInfo.InvariantCulture),
                 int.Parse(yearFirst.Groups["m"].Value, CultureInfo.InvariantCulture),
                 int.Parse(yearFirst.Groups["d"].Value, CultureInfo.InvariantCulture),
-                yearFirst.Groups["t"].Value) is { } isoDate)
-        {
-            return isoDate;
+                yearFirst.Groups["t"].Value);
         }
 
         var numeric = NumericDateRegex().Match(value);
@@ -167,13 +167,9 @@ public static partial class ImageInfoParser
                 dayFirst = culture is not null && IsDayFirst(culture);
             }
 
-            var built = dayFirst
+            return dayFirst
                 ? Build(year, b, a, numeric.Groups["t"].Value)
                 : Build(year, a, b, numeric.Groups["t"].Value);
-            if (built is not null)
-            {
-                return built;
-            }
         }
 
         const DateTimeStyles styles = DateTimeStyles.AllowWhiteSpaces;

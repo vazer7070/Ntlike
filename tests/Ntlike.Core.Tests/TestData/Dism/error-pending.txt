@@ -1,0 +1,11 @@
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.8972
+
+Image Version: 10.0.26300.9457
+
+
+Error: 0x800f0806
+
+The operation could not be completed due to pending operations.
+
+The DISM log file can be found at C:\tiny11\tiny11-c147b000c50344c1b65e8656fc5c38b9\dism.log
