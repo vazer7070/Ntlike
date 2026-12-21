@@ -22,10 +22,13 @@ internal static class RegistryTestSupport
         return info;
     }
 
-    /// <summary>Contexte install.wim #1 (build 26200 par défaut), avec les informations d'édition si fournies.</summary>
-    public static PlanContext Install(Preset preset, WimImageInfo? info = null, int? build = 26200, IPlanInputs? inputs = null)
+    /// <summary>
+    /// Contexte install.wim #1 (build 26200 par défaut, ISO sauf <paramref name="request"/>), avec les informations
+    /// d'édition si fournies.
+    /// </summary>
+    public static PlanContext Install(Preset preset, WimImageInfo? info = null, int? build = 26200, IPlanInputs? inputs = null, BuildRequest? request = null)
     {
-        var context = TestContexts.Create(preset, build: build, inputs: inputs);
+        var context = TestContexts.Create(preset, request, build: build, inputs: inputs);
         if (info is not null)
         {
             context.Target = WithInfo(context.RequireTarget(), info);
