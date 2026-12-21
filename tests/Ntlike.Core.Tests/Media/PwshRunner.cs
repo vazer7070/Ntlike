@@ -83,3 +83,19 @@ public sealed class PowerShellFactAttribute : FactAttribute
         }
     }
 }
+
+/// <summary>Test avec des outils simulés par des scripts shell (robocopy, oscdimg) : hors Windows et avec <c>pwsh</c>.</summary>
+public sealed class UnixPowerShellFactAttribute : FactAttribute
+{
+    public UnixPowerShellFactAttribute()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip = "Outils simulés par des scripts shell : hors Windows uniquement.";
+        }
+        else if (!PwshRunner.IsAvailable && Environment.GetEnvironmentVariable("NTLIKE_REQUIRE_PWSH") != "1")
+        {
+            Skip = "pwsh est introuvable.";
+        }
+    }
+}
