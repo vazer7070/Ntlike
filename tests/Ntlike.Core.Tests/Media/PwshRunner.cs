@@ -20,11 +20,18 @@ public static class PwshRunner
 
     public static bool IsAvailable => Pwsh.Value is not null;
 
-    /// <summary>Exécute le script (fichier temporaire UTF-8 avec BOM) ; <paramref name="environment"/> complète l'environnement.</summary>
-    public static PwshResult Run(string script, IReadOnlyDictionary<string, string>? environment = null, string? workingDirectory = null)
+    /// <summary>
+    /// Exécute le script (fichier temporaire UTF-8 avec BOM) ; <paramref name="environment"/> complète l'environnement.
+    /// <paramref name="executable"/> remplace <c>pwsh</c> (ex. Windows PowerShell 5.1 <c>powershell.exe</c>).
+    /// </summary>
+    public static PwshResult Run(
+        string script,
+        IReadOnlyDictionary<string, string>? environment = null,
+        string? workingDirectory = null,
+        string? executable = null)
     {
         ArgumentNullException.ThrowIfNull(script);
-        var pwsh = Pwsh.Value ?? throw new InvalidOperationException("pwsh est introuvable.");
+        var pwsh = executable ?? Pwsh.Value ?? throw new InvalidOperationException("pwsh est introuvable.");
         var directory = Directory.CreateTempSubdirectory("ntlike-run-");
         try
         {
