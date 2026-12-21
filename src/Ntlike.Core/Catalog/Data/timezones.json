@@ -1,0 +1,1023 @@
+{
+  "description": "Fuseaux horaires Windows : identifiant écrit dans TimeZone, nom français et décalage standard par rapport à UTC (hors heure d'été).",
+  "sources": [
+    "Identifiants et décalages : unattend-generator de Christoph Schneegans, fichier resource/TimeOffset.json (commit cd033fc), licence MIT, Copyright (c) 2024-2026 Christoph Schneegans.",
+    "Noms français : NTLike."
+  ],
+  "entries": [
+    {
+      "id": "dateline-standard-time",
+      "name": "(UTC-12:00) Ligne de changement de date (ouest)",
+      "windowsId": "Dateline Standard Time",
+      "utcOffset": "-12:00",
+      "offsetMinutes": -720
+    },
+    {
+      "id": "utc-minus-11",
+      "name": "(UTC-11:00) Temps universel coordonné -11",
+      "windowsId": "UTC-11",
+      "utcOffset": "-11:00",
+      "offsetMinutes": -660
+    },
+    {
+      "id": "aleutian-standard-time",
+      "name": "(UTC-10:00) Îles Aléoutiennes",
+      "windowsId": "Aleutian Standard Time",
+      "utcOffset": "-10:00",
+      "offsetMinutes": -600
+    },
+    {
+      "id": "hawaiian-standard-time",
+      "name": "(UTC-10:00) Hawaï",
+      "windowsId": "Hawaiian Standard Time",
+      "utcOffset": "-10:00",
+      "offsetMinutes": -600
+    },
+    {
+      "id": "marquesas-standard-time",
+      "name": "(UTC-09:30) Îles Marquises",
+      "windowsId": "Marquesas Standard Time",
+      "utcOffset": "-09:30",
+      "offsetMinutes": -570
+    },
+    {
+      "id": "alaskan-standard-time",
+      "name": "(UTC-09:00) Alaska",
+      "windowsId": "Alaskan Standard Time",
+      "utcOffset": "-09:00",
+      "offsetMinutes": -540
+    },
+    {
+      "id": "utc-minus-09",
+      "name": "(UTC-09:00) Temps universel coordonné -09",
+      "windowsId": "UTC-09",
+      "utcOffset": "-09:00",
+      "offsetMinutes": -540
+    },
+    {
+      "id": "british-columbia-standard-time",
+      "name": "(UTC-07:00) Heure du Pacifique (Colombie-Britannique)",
+      "windowsId": "British Columbia Standard Time",
+      "utcOffset": "-07:00",
+      "offsetMinutes": -420,
+      "risk": "caution",
+      "notes": "Fuseau ajouté par une mise à jour récente de Windows (présent dans les données de référence de 2026) : absent des images non mises à jour."
+    },
+    {
+      "id": "pacific-standard-time-mexico",
+      "name": "(UTC-08:00) Basse-Californie",
+      "windowsId": "Pacific Standard Time (Mexico)",
+      "utcOffset": "-08:00",
+      "offsetMinutes": -480
+    },
+    {
+      "id": "utc-minus-08",
+      "name": "(UTC-08:00) Temps universel coordonné -08",
+      "windowsId": "UTC-08",
+      "utcOffset": "-08:00",
+      "offsetMinutes": -480
+    },
+    {
+      "id": "pacific-standard-time",
+      "name": "(UTC-08:00) Heure du Pacifique (États-Unis et Canada)",
+      "windowsId": "Pacific Standard Time",
+      "utcOffset": "-08:00",
+      "offsetMinutes": -480
+    },
+    {
+      "id": "alberta-standard-time",
+      "name": "(UTC-06:00) Heure des Rocheuses (Alberta)",
+      "windowsId": "Alberta Standard Time",
+      "utcOffset": "-06:00",
+      "offsetMinutes": -360,
+      "risk": "caution",
+      "notes": "Fuseau ajouté par une mise à jour récente de Windows (présent dans les données de référence de 2026) : absent des images non mises à jour."
+    },
+    {
+      "id": "us-mountain-standard-time",
+      "name": "(UTC-07:00) Arizona",
+      "windowsId": "US Mountain Standard Time",
+      "utcOffset": "-07:00",
+      "offsetMinutes": -420
+    },
+    {
+      "id": "mountain-standard-time-mexico",
+      "name": "(UTC-07:00) La Paz, Mazatlán",
+      "windowsId": "Mountain Standard Time (Mexico)",
+      "utcOffset": "-07:00",
+      "offsetMinutes": -420
+    },
+    {
+      "id": "mountain-standard-time",
+      "name": "(UTC-07:00) Heure des Rocheuses (États-Unis et Canada)",
+      "windowsId": "Mountain Standard Time",
+      "utcOffset": "-07:00",
+      "offsetMinutes": -420
+    },
+    {
+      "id": "yukon-standard-time",
+      "name": "(UTC-07:00) Yukon",
+      "windowsId": "Yukon Standard Time",
+      "utcOffset": "-07:00",
+      "offsetMinutes": -420
+    },
+    {
+      "id": "manitoba-standard-time",
+      "name": "(UTC-05:00) Manitoba",
+      "windowsId": "Manitoba Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300,
+      "risk": "caution",
+      "notes": "Fuseau ajouté par une mise à jour récente de Windows (présent dans les données de référence de 2026) : absent des images non mises à jour."
+    },
+    {
+      "id": "central-america-standard-time",
+      "name": "(UTC-06:00) Amérique centrale",
+      "windowsId": "Central America Standard Time",
+      "utcOffset": "-06:00",
+      "offsetMinutes": -360
+    },
+    {
+      "id": "central-standard-time",
+      "name": "(UTC-06:00) Heure du Centre (États-Unis et Canada)",
+      "windowsId": "Central Standard Time",
+      "utcOffset": "-06:00",
+      "offsetMinutes": -360
+    },
+    {
+      "id": "easter-island-standard-time",
+      "name": "(UTC-06:00) Île de Pâques",
+      "windowsId": "Easter Island Standard Time",
+      "utcOffset": "-06:00",
+      "offsetMinutes": -360
+    },
+    {
+      "id": "central-standard-time-mexico",
+      "name": "(UTC-06:00) Guadalajara, Mexico, Monterrey",
+      "windowsId": "Central Standard Time (Mexico)",
+      "utcOffset": "-06:00",
+      "offsetMinutes": -360
+    },
+    {
+      "id": "canada-central-standard-time",
+      "name": "(UTC-06:00) Saskatchewan",
+      "windowsId": "Canada Central Standard Time",
+      "utcOffset": "-06:00",
+      "offsetMinutes": -360
+    },
+    {
+      "id": "sa-pacific-standard-time",
+      "name": "(UTC-05:00) Bogota, Lima, Quito, Rio Branco",
+      "windowsId": "SA Pacific Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "eastern-standard-time-mexico",
+      "name": "(UTC-05:00) Chetumal",
+      "windowsId": "Eastern Standard Time (Mexico)",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "eastern-standard-time",
+      "name": "(UTC-05:00) Heure de l'Est (États-Unis et Canada)",
+      "windowsId": "Eastern Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "haiti-standard-time",
+      "name": "(UTC-05:00) Haïti",
+      "windowsId": "Haiti Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "cuba-standard-time",
+      "name": "(UTC-05:00) La Havane",
+      "windowsId": "Cuba Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "us-eastern-standard-time",
+      "name": "(UTC-05:00) Indiana (Est)",
+      "windowsId": "US Eastern Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "turks-and-caicos-standard-time",
+      "name": "(UTC-05:00) Îles Turques-et-Caïques",
+      "windowsId": "Turks And Caicos Standard Time",
+      "utcOffset": "-05:00",
+      "offsetMinutes": -300
+    },
+    {
+      "id": "atlantic-standard-time",
+      "name": "(UTC-04:00) Heure de l'Atlantique (Canada)",
+      "windowsId": "Atlantic Standard Time",
+      "utcOffset": "-04:00",
+      "offsetMinutes": -240
+    },
+    {
+      "id": "venezuela-standard-time",
+      "name": "(UTC-04:00) Caracas",
+      "windowsId": "Venezuela Standard Time",
+      "utcOffset": "-04:00",
+      "offsetMinutes": -240
+    },
+    {
+      "id": "central-brazilian-standard-time",
+      "name": "(UTC-04:00) Cuiabá",
+      "windowsId": "Central Brazilian Standard Time",
+      "utcOffset": "-04:00",
+      "offsetMinutes": -240
+    },
+    {
+      "id": "sa-western-standard-time",
+      "name": "(UTC-04:00) Georgetown, La Paz, Manaus, San Juan",
+      "windowsId": "SA Western Standard Time",
+      "utcOffset": "-04:00",
+      "offsetMinutes": -240
+    },
+    {
+      "id": "pacific-sa-standard-time",
+      "name": "(UTC-04:00) Santiago",
+      "windowsId": "Pacific SA Standard Time",
+      "utcOffset": "-04:00",
+      "offsetMinutes": -240
+    },
+    {
+      "id": "newfoundland-standard-time",
+      "name": "(UTC-03:30) Terre-Neuve",
+      "windowsId": "Newfoundland Standard Time",
+      "utcOffset": "-03:30",
+      "offsetMinutes": -210
+    },
+    {
+      "id": "tocantins-standard-time",
+      "name": "(UTC-03:00) Araguaína",
+      "windowsId": "Tocantins Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "paraguay-standard-time",
+      "name": "(UTC-03:00) Asunción",
+      "windowsId": "Paraguay Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "e-south-america-standard-time",
+      "name": "(UTC-03:00) Brasília",
+      "windowsId": "E. South America Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "sa-eastern-standard-time",
+      "name": "(UTC-03:00) Cayenne, Fortaleza",
+      "windowsId": "SA Eastern Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "argentina-standard-time",
+      "name": "(UTC-03:00) Ville de Buenos Aires",
+      "windowsId": "Argentina Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "montevideo-standard-time",
+      "name": "(UTC-03:00) Montevideo",
+      "windowsId": "Montevideo Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "magallanes-standard-time",
+      "name": "(UTC-03:00) Punta Arenas",
+      "windowsId": "Magallanes Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "saint-pierre-standard-time",
+      "name": "(UTC-03:00) Saint-Pierre-et-Miquelon",
+      "windowsId": "Saint Pierre Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "bahia-standard-time",
+      "name": "(UTC-03:00) Salvador",
+      "windowsId": "Bahia Standard Time",
+      "utcOffset": "-03:00",
+      "offsetMinutes": -180
+    },
+    {
+      "id": "utc-minus-02",
+      "name": "(UTC-02:00) Temps universel coordonné -02",
+      "windowsId": "UTC-02",
+      "utcOffset": "-02:00",
+      "offsetMinutes": -120
+    },
+    {
+      "id": "greenland-standard-time",
+      "name": "(UTC-02:00) Groenland",
+      "windowsId": "Greenland Standard Time",
+      "utcOffset": "-02:00",
+      "offsetMinutes": -120
+    },
+    {
+      "id": "mid-atlantic-standard-time",
+      "name": "(UTC-02:00) Atlantique central (ancien)",
+      "windowsId": "Mid-Atlantic Standard Time",
+      "utcOffset": "-02:00",
+      "offsetMinutes": -120
+    },
+    {
+      "id": "azores-standard-time",
+      "name": "(UTC-01:00) Açores",
+      "windowsId": "Azores Standard Time",
+      "utcOffset": "-01:00",
+      "offsetMinutes": -60
+    },
+    {
+      "id": "cape-verde-standard-time",
+      "name": "(UTC-01:00) Îles du Cap-Vert",
+      "windowsId": "Cape Verde Standard Time",
+      "utcOffset": "-01:00",
+      "offsetMinutes": -60
+    },
+    {
+      "id": "utc",
+      "name": "(UTC) Temps universel coordonné",
+      "windowsId": "UTC",
+      "utcOffset": "+00:00",
+      "offsetMinutes": 0
+    },
+    {
+      "id": "morocco-standard-time",
+      "name": "(UTC+00:00) Casablanca",
+      "windowsId": "Morocco Standard Time",
+      "utcOffset": "+00:00",
+      "offsetMinutes": 0
+    },
+    {
+      "id": "gmt-standard-time",
+      "name": "(UTC+00:00) Dublin, Édimbourg, Lisbonne, Londres",
+      "windowsId": "GMT Standard Time",
+      "utcOffset": "+00:00",
+      "offsetMinutes": 0
+    },
+    {
+      "id": "greenwich-standard-time",
+      "name": "(UTC+00:00) Monrovia, Reykjavik",
+      "windowsId": "Greenwich Standard Time",
+      "utcOffset": "+00:00",
+      "offsetMinutes": 0
+    },
+    {
+      "id": "sao-tome-standard-time",
+      "name": "(UTC+00:00) São Tomé",
+      "windowsId": "Sao Tome Standard Time",
+      "utcOffset": "+00:00",
+      "offsetMinutes": 0
+    },
+    {
+      "id": "w-europe-standard-time",
+      "name": "(UTC+01:00) Amsterdam, Berlin, Berne, Rome, Stockholm, Vienne",
+      "windowsId": "W. Europe Standard Time",
+      "utcOffset": "+01:00",
+      "offsetMinutes": 60
+    },
+    {
+      "id": "central-europe-standard-time",
+      "name": "(UTC+01:00) Belgrade, Bratislava, Budapest, Ljubljana, Prague",
+      "windowsId": "Central Europe Standard Time",
+      "utcOffset": "+01:00",
+      "offsetMinutes": 60
+    },
+    {
+      "id": "romance-standard-time",
+      "name": "(UTC+01:00) Bruxelles, Copenhague, Madrid, Paris",
+      "windowsId": "Romance Standard Time",
+      "utcOffset": "+01:00",
+      "offsetMinutes": 60
+    },
+    {
+      "id": "central-european-standard-time",
+      "name": "(UTC+01:00) Sarajevo, Skopje, Varsovie, Zagreb",
+      "windowsId": "Central European Standard Time",
+      "utcOffset": "+01:00",
+      "offsetMinutes": 60
+    },
+    {
+      "id": "w-central-africa-standard-time",
+      "name": "(UTC+01:00) Afrique du Centre-Ouest",
+      "windowsId": "W. Central Africa Standard Time",
+      "utcOffset": "+01:00",
+      "offsetMinutes": 60
+    },
+    {
+      "id": "gtb-standard-time",
+      "name": "(UTC+02:00) Athènes, Bucarest",
+      "windowsId": "GTB Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "middle-east-standard-time",
+      "name": "(UTC+02:00) Beyrouth",
+      "windowsId": "Middle East Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "egypt-standard-time",
+      "name": "(UTC+02:00) Le Caire",
+      "windowsId": "Egypt Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "e-europe-standard-time",
+      "name": "(UTC+02:00) Chișinău",
+      "windowsId": "E. Europe Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "west-bank-standard-time",
+      "name": "(UTC+02:00) Gaza, Hébron",
+      "windowsId": "West Bank Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "south-africa-standard-time",
+      "name": "(UTC+02:00) Harare, Pretoria",
+      "windowsId": "South Africa Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "fle-standard-time",
+      "name": "(UTC+02:00) Helsinki, Kyiv, Riga, Sofia, Tallinn, Vilnius",
+      "windowsId": "FLE Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "israel-standard-time",
+      "name": "(UTC+02:00) Jérusalem",
+      "windowsId": "Israel Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "south-sudan-standard-time",
+      "name": "(UTC+02:00) Djouba",
+      "windowsId": "South Sudan Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "kaliningrad-standard-time",
+      "name": "(UTC+02:00) Kaliningrad",
+      "windowsId": "Kaliningrad Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "sudan-standard-time",
+      "name": "(UTC+02:00) Khartoum",
+      "windowsId": "Sudan Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "libya-standard-time",
+      "name": "(UTC+02:00) Tripoli",
+      "windowsId": "Libya Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "namibia-standard-time",
+      "name": "(UTC+02:00) Windhoek",
+      "windowsId": "Namibia Standard Time",
+      "utcOffset": "+02:00",
+      "offsetMinutes": 120
+    },
+    {
+      "id": "jordan-standard-time",
+      "name": "(UTC+03:00) Amman",
+      "windowsId": "Jordan Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "arabic-standard-time",
+      "name": "(UTC+03:00) Bagdad",
+      "windowsId": "Arabic Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "syria-standard-time",
+      "name": "(UTC+03:00) Damas",
+      "windowsId": "Syria Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "turkey-standard-time",
+      "name": "(UTC+03:00) Istanbul",
+      "windowsId": "Turkey Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "arab-standard-time",
+      "name": "(UTC+03:00) Koweït, Riyad",
+      "windowsId": "Arab Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "belarus-standard-time",
+      "name": "(UTC+03:00) Minsk",
+      "windowsId": "Belarus Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "russian-standard-time",
+      "name": "(UTC+03:00) Moscou, Saint-Pétersbourg",
+      "windowsId": "Russian Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "e-africa-standard-time",
+      "name": "(UTC+03:00) Nairobi",
+      "windowsId": "E. Africa Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "volgograd-standard-time",
+      "name": "(UTC+03:00) Volgograd",
+      "windowsId": "Volgograd Standard Time",
+      "utcOffset": "+03:00",
+      "offsetMinutes": 180
+    },
+    {
+      "id": "iran-standard-time",
+      "name": "(UTC+03:30) Téhéran",
+      "windowsId": "Iran Standard Time",
+      "utcOffset": "+03:30",
+      "offsetMinutes": 210
+    },
+    {
+      "id": "arabian-standard-time",
+      "name": "(UTC+04:00) Abou Dabi, Mascate",
+      "windowsId": "Arabian Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "astrakhan-standard-time",
+      "name": "(UTC+04:00) Astrakhan, Oulianovsk",
+      "windowsId": "Astrakhan Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "azerbaijan-standard-time",
+      "name": "(UTC+04:00) Bakou",
+      "windowsId": "Azerbaijan Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "russia-time-zone-3",
+      "name": "(UTC+04:00) Ijevsk, Samara",
+      "windowsId": "Russia Time Zone 3",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "mauritius-standard-time",
+      "name": "(UTC+04:00) Port-Louis",
+      "windowsId": "Mauritius Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "saratov-standard-time",
+      "name": "(UTC+04:00) Saratov",
+      "windowsId": "Saratov Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "georgian-standard-time",
+      "name": "(UTC+04:00) Tbilissi",
+      "windowsId": "Georgian Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "caucasus-standard-time",
+      "name": "(UTC+04:00) Erevan",
+      "windowsId": "Caucasus Standard Time",
+      "utcOffset": "+04:00",
+      "offsetMinutes": 240
+    },
+    {
+      "id": "afghanistan-standard-time",
+      "name": "(UTC+04:30) Kaboul",
+      "windowsId": "Afghanistan Standard Time",
+      "utcOffset": "+04:30",
+      "offsetMinutes": 270
+    },
+    {
+      "id": "west-asia-standard-time",
+      "name": "(UTC+05:00) Achgabat, Tachkent",
+      "windowsId": "West Asia Standard Time",
+      "utcOffset": "+05:00",
+      "offsetMinutes": 300
+    },
+    {
+      "id": "qyzylorda-standard-time",
+      "name": "(UTC+05:00) Astana",
+      "windowsId": "Qyzylorda Standard Time",
+      "utcOffset": "+05:00",
+      "offsetMinutes": 300
+    },
+    {
+      "id": "ekaterinburg-standard-time",
+      "name": "(UTC+05:00) Iekaterinbourg",
+      "windowsId": "Ekaterinburg Standard Time",
+      "utcOffset": "+05:00",
+      "offsetMinutes": 300
+    },
+    {
+      "id": "pakistan-standard-time",
+      "name": "(UTC+05:00) Islamabad, Karachi",
+      "windowsId": "Pakistan Standard Time",
+      "utcOffset": "+05:00",
+      "offsetMinutes": 300
+    },
+    {
+      "id": "india-standard-time",
+      "name": "(UTC+05:30) Chennai, Calcutta, Mumbai, New Delhi",
+      "windowsId": "India Standard Time",
+      "utcOffset": "+05:30",
+      "offsetMinutes": 330
+    },
+    {
+      "id": "sri-lanka-standard-time",
+      "name": "(UTC+05:30) Sri Jayawardenepura",
+      "windowsId": "Sri Lanka Standard Time",
+      "utcOffset": "+05:30",
+      "offsetMinutes": 330
+    },
+    {
+      "id": "nepal-standard-time",
+      "name": "(UTC+05:45) Katmandou",
+      "windowsId": "Nepal Standard Time",
+      "utcOffset": "+05:45",
+      "offsetMinutes": 345
+    },
+    {
+      "id": "central-asia-standard-time",
+      "name": "(UTC+06:00) Bichkek",
+      "windowsId": "Central Asia Standard Time",
+      "utcOffset": "+06:00",
+      "offsetMinutes": 360
+    },
+    {
+      "id": "bangladesh-standard-time",
+      "name": "(UTC+06:00) Dacca",
+      "windowsId": "Bangladesh Standard Time",
+      "utcOffset": "+06:00",
+      "offsetMinutes": 360
+    },
+    {
+      "id": "omsk-standard-time",
+      "name": "(UTC+06:00) Omsk",
+      "windowsId": "Omsk Standard Time",
+      "utcOffset": "+06:00",
+      "offsetMinutes": 360
+    },
+    {
+      "id": "myanmar-standard-time",
+      "name": "(UTC+06:30) Yangon (Rangoun)",
+      "windowsId": "Myanmar Standard Time",
+      "utcOffset": "+06:30",
+      "offsetMinutes": 390
+    },
+    {
+      "id": "se-asia-standard-time",
+      "name": "(UTC+07:00) Bangkok, Hanoï, Jakarta",
+      "windowsId": "SE Asia Standard Time",
+      "utcOffset": "+07:00",
+      "offsetMinutes": 420
+    },
+    {
+      "id": "altai-standard-time",
+      "name": "(UTC+07:00) Barnaoul, Gorno-Altaïsk",
+      "windowsId": "Altai Standard Time",
+      "utcOffset": "+07:00",
+      "offsetMinutes": 420
+    },
+    {
+      "id": "w-mongolia-standard-time",
+      "name": "(UTC+07:00) Hovd",
+      "windowsId": "W. Mongolia Standard Time",
+      "utcOffset": "+07:00",
+      "offsetMinutes": 420
+    },
+    {
+      "id": "north-asia-standard-time",
+      "name": "(UTC+07:00) Krasnoïarsk",
+      "windowsId": "North Asia Standard Time",
+      "utcOffset": "+07:00",
+      "offsetMinutes": 420
+    },
+    {
+      "id": "n-central-asia-standard-time",
+      "name": "(UTC+07:00) Novossibirsk",
+      "windowsId": "N. Central Asia Standard Time",
+      "utcOffset": "+07:00",
+      "offsetMinutes": 420
+    },
+    {
+      "id": "tomsk-standard-time",
+      "name": "(UTC+07:00) Tomsk",
+      "windowsId": "Tomsk Standard Time",
+      "utcOffset": "+07:00",
+      "offsetMinutes": 420
+    },
+    {
+      "id": "china-standard-time",
+      "name": "(UTC+08:00) Pékin, Chongqing, Hong Kong, Ürümqi",
+      "windowsId": "China Standard Time",
+      "utcOffset": "+08:00",
+      "offsetMinutes": 480
+    },
+    {
+      "id": "north-asia-east-standard-time",
+      "name": "(UTC+08:00) Irkoutsk",
+      "windowsId": "North Asia East Standard Time",
+      "utcOffset": "+08:00",
+      "offsetMinutes": 480
+    },
+    {
+      "id": "singapore-standard-time",
+      "name": "(UTC+08:00) Kuala Lumpur, Singapour",
+      "windowsId": "Singapore Standard Time",
+      "utcOffset": "+08:00",
+      "offsetMinutes": 480
+    },
+    {
+      "id": "w-australia-standard-time",
+      "name": "(UTC+08:00) Perth",
+      "windowsId": "W. Australia Standard Time",
+      "utcOffset": "+08:00",
+      "offsetMinutes": 480
+    },
+    {
+      "id": "taipei-standard-time",
+      "name": "(UTC+08:00) Taipei",
+      "windowsId": "Taipei Standard Time",
+      "utcOffset": "+08:00",
+      "offsetMinutes": 480
+    },
+    {
+      "id": "ulaanbaatar-standard-time",
+      "name": "(UTC+08:00) Oulan-Bator",
+      "windowsId": "Ulaanbaatar Standard Time",
+      "utcOffset": "+08:00",
+      "offsetMinutes": 480
+    },
+    {
+      "id": "aus-central-w-standard-time",
+      "name": "(UTC+08:45) Eucla",
+      "windowsId": "Aus Central W. Standard Time",
+      "utcOffset": "+08:45",
+      "offsetMinutes": 525
+    },
+    {
+      "id": "transbaikal-standard-time",
+      "name": "(UTC+09:00) Tchita",
+      "windowsId": "Transbaikal Standard Time",
+      "utcOffset": "+09:00",
+      "offsetMinutes": 540
+    },
+    {
+      "id": "tokyo-standard-time",
+      "name": "(UTC+09:00) Osaka, Sapporo, Tokyo",
+      "windowsId": "Tokyo Standard Time",
+      "utcOffset": "+09:00",
+      "offsetMinutes": 540
+    },
+    {
+      "id": "north-korea-standard-time",
+      "name": "(UTC+09:00) Pyongyang",
+      "windowsId": "North Korea Standard Time",
+      "utcOffset": "+09:00",
+      "offsetMinutes": 540
+    },
+    {
+      "id": "korea-standard-time",
+      "name": "(UTC+09:00) Séoul",
+      "windowsId": "Korea Standard Time",
+      "utcOffset": "+09:00",
+      "offsetMinutes": 540
+    },
+    {
+      "id": "yakutsk-standard-time",
+      "name": "(UTC+09:00) Iakoutsk",
+      "windowsId": "Yakutsk Standard Time",
+      "utcOffset": "+09:00",
+      "offsetMinutes": 540
+    },
+    {
+      "id": "cen-australia-standard-time",
+      "name": "(UTC+09:30) Adélaïde",
+      "windowsId": "Cen. Australia Standard Time",
+      "utcOffset": "+09:30",
+      "offsetMinutes": 570
+    },
+    {
+      "id": "aus-central-standard-time",
+      "name": "(UTC+09:30) Darwin",
+      "windowsId": "AUS Central Standard Time",
+      "utcOffset": "+09:30",
+      "offsetMinutes": 570
+    },
+    {
+      "id": "e-australia-standard-time",
+      "name": "(UTC+10:00) Brisbane",
+      "windowsId": "E. Australia Standard Time",
+      "utcOffset": "+10:00",
+      "offsetMinutes": 600
+    },
+    {
+      "id": "aus-eastern-standard-time",
+      "name": "(UTC+10:00) Canberra, Melbourne, Sydney",
+      "windowsId": "AUS Eastern Standard Time",
+      "utcOffset": "+10:00",
+      "offsetMinutes": 600
+    },
+    {
+      "id": "west-pacific-standard-time",
+      "name": "(UTC+10:00) Guam, Port Moresby",
+      "windowsId": "West Pacific Standard Time",
+      "utcOffset": "+10:00",
+      "offsetMinutes": 600
+    },
+    {
+      "id": "tasmania-standard-time",
+      "name": "(UTC+10:00) Hobart",
+      "windowsId": "Tasmania Standard Time",
+      "utcOffset": "+10:00",
+      "offsetMinutes": 600
+    },
+    {
+      "id": "vladivostok-standard-time",
+      "name": "(UTC+10:00) Vladivostok",
+      "windowsId": "Vladivostok Standard Time",
+      "utcOffset": "+10:00",
+      "offsetMinutes": 600
+    },
+    {
+      "id": "lord-howe-standard-time",
+      "name": "(UTC+10:30) Île Lord Howe",
+      "windowsId": "Lord Howe Standard Time",
+      "utcOffset": "+10:30",
+      "offsetMinutes": 630
+    },
+    {
+      "id": "bougainville-standard-time",
+      "name": "(UTC+11:00) Île Bougainville",
+      "windowsId": "Bougainville Standard Time",
+      "utcOffset": "+11:00",
+      "offsetMinutes": 660
+    },
+    {
+      "id": "russia-time-zone-10",
+      "name": "(UTC+11:00) Tchokourdakh",
+      "windowsId": "Russia Time Zone 10",
+      "utcOffset": "+11:00",
+      "offsetMinutes": 660
+    },
+    {
+      "id": "magadan-standard-time",
+      "name": "(UTC+11:00) Magadan",
+      "windowsId": "Magadan Standard Time",
+      "utcOffset": "+11:00",
+      "offsetMinutes": 660
+    },
+    {
+      "id": "norfolk-standard-time",
+      "name": "(UTC+11:00) Île Norfolk",
+      "windowsId": "Norfolk Standard Time",
+      "utcOffset": "+11:00",
+      "offsetMinutes": 660
+    },
+    {
+      "id": "sakhalin-standard-time",
+      "name": "(UTC+11:00) Sakhaline",
+      "windowsId": "Sakhalin Standard Time",
+      "utcOffset": "+11:00",
+      "offsetMinutes": 660
+    },
+    {
+      "id": "central-pacific-standard-time",
+      "name": "(UTC+11:00) Îles Salomon, Nouvelle-Calédonie",
+      "windowsId": "Central Pacific Standard Time",
+      "utcOffset": "+11:00",
+      "offsetMinutes": 660
+    },
+    {
+      "id": "russia-time-zone-11",
+      "name": "(UTC+12:00) Anadyr, Petropavlovsk-Kamtchatski",
+      "windowsId": "Russia Time Zone 11",
+      "utcOffset": "+12:00",
+      "offsetMinutes": 720
+    },
+    {
+      "id": "new-zealand-standard-time",
+      "name": "(UTC+12:00) Auckland, Wellington",
+      "windowsId": "New Zealand Standard Time",
+      "utcOffset": "+12:00",
+      "offsetMinutes": 720
+    },
+    {
+      "id": "utc-plus-12",
+      "name": "(UTC+12:00) Temps universel coordonné +12",
+      "windowsId": "UTC+12",
+      "utcOffset": "+12:00",
+      "offsetMinutes": 720
+    },
+    {
+      "id": "fiji-standard-time",
+      "name": "(UTC+12:00) Fidji",
+      "windowsId": "Fiji Standard Time",
+      "utcOffset": "+12:00",
+      "offsetMinutes": 720
+    },
+    {
+      "id": "kamchatka-standard-time",
+      "name": "(UTC+12:00) Petropavlovsk-Kamtchatski (ancien)",
+      "windowsId": "Kamchatka Standard Time",
+      "utcOffset": "+12:00",
+      "offsetMinutes": 720
+    },
+    {
+      "id": "chatham-islands-standard-time",
+      "name": "(UTC+12:45) Îles Chatham",
+      "windowsId": "Chatham Islands Standard Time",
+      "utcOffset": "+12:45",
+      "offsetMinutes": 765
+    },
+    {
+      "id": "utc-plus-13",
+      "name": "(UTC+13:00) Temps universel coordonné +13",
+      "windowsId": "UTC+13",
+      "utcOffset": "+13:00",
+      "offsetMinutes": 780
+    },
+    {
+      "id": "tonga-standard-time",
+      "name": "(UTC+13:00) Nuku'alofa",
+      "windowsId": "Tonga Standard Time",
+      "utcOffset": "+13:00",
+      "offsetMinutes": 780
+    },
+    {
+      "id": "samoa-standard-time",
+      "name": "(UTC+13:00) Samoa",
+      "windowsId": "Samoa Standard Time",
+      "utcOffset": "+13:00",
+      "offsetMinutes": 780
+    },
+    {
+      "id": "line-islands-standard-time",
+      "name": "(UTC+14:00) Île Kiritimati",
+      "windowsId": "Line Islands Standard Time",
+      "utcOffset": "+14:00",
+      "offsetMinutes": 840
+    }
+  ]
+}

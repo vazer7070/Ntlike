@@ -1,0 +1,852 @@
+{
+  "description": "Langues et formats régionaux Windows : étiquette, LCID, disposition de clavier par défaut (InputLocale = LCID:KLID) et GeoID. Les langues d'affichage sont celles des supports d'installation Windows.",
+  "sources": [
+    "Identifiants (LCID, KeyboardLayout, GeoLocation) et liste des langues d'affichage : unattend-generator de Christoph Schneegans, fichiers resource/UserLocale.json et resource/ImageLanguage.json (commit cd033fc), licence MIT, Copyright (c) 2024-2026 Christoph Schneegans.",
+    "LCID de zh-CN et zh-TW : spécification Microsoft [MS-LCID] (Windows Language Code Identifier Reference).",
+    "Noms français : NTLike."
+  ],
+  "entries": [
+    {
+      "id": "ar-ae",
+      "name": "Arabe (Émirats arabes unis)",
+      "category": "Format régional",
+      "tag": "ar-AE",
+      "lcid": "3801",
+      "keyboardLayout": "00000401",
+      "geoId": 224,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "ar-dz",
+      "name": "Arabe (Algérie)",
+      "category": "Format régional",
+      "tag": "ar-DZ",
+      "lcid": "1401",
+      "keyboardLayout": "00000401",
+      "geoId": 4,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "ar-eg",
+      "name": "Arabe (Égypte)",
+      "category": "Format régional",
+      "tag": "ar-EG",
+      "lcid": "0c01",
+      "keyboardLayout": "00000401",
+      "geoId": 67,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "ar-ma",
+      "name": "Arabe (Maroc)",
+      "category": "Format régional",
+      "tag": "ar-MA",
+      "lcid": "1801",
+      "keyboardLayout": "00000401",
+      "geoId": 159,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "ar-sa",
+      "name": "Arabe (Arabie saoudite)",
+      "category": "Langue d'affichage",
+      "tag": "ar-SA",
+      "lcid": "0401",
+      "keyboardLayout": "00000401",
+      "geoId": 205,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ar-tn",
+      "name": "Arabe (Tunisie)",
+      "category": "Format régional",
+      "tag": "ar-TN",
+      "lcid": "1c01",
+      "keyboardLayout": "00000401",
+      "geoId": 234,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "bg-bg",
+      "name": "Bulgare (Bulgarie)",
+      "category": "Langue d'affichage",
+      "tag": "bg-BG",
+      "lcid": "0402",
+      "keyboardLayout": "00000402",
+      "geoId": 35,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ca-es",
+      "name": "Catalan (Espagne)",
+      "category": "Format régional",
+      "tag": "ca-ES",
+      "lcid": "0403",
+      "geoId": 217,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "cs-cz",
+      "name": "Tchèque (Tchéquie)",
+      "category": "Langue d'affichage",
+      "tag": "cs-CZ",
+      "lcid": "0405",
+      "keyboardLayout": "00000405",
+      "geoId": 75,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "da-dk",
+      "name": "Danois (Danemark)",
+      "category": "Langue d'affichage",
+      "tag": "da-DK",
+      "lcid": "0406",
+      "keyboardLayout": "00000406",
+      "geoId": 61,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "de-at",
+      "name": "Allemand (Autriche)",
+      "category": "Format régional",
+      "tag": "de-AT",
+      "lcid": "0c07",
+      "keyboardLayout": "00000407",
+      "geoId": 14,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "de-ch",
+      "name": "Allemand (Suisse)",
+      "category": "Format régional",
+      "tag": "de-CH",
+      "lcid": "0807",
+      "keyboardLayout": "00000807",
+      "geoId": 223,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "de-de",
+      "name": "Allemand (Allemagne)",
+      "category": "Langue d'affichage",
+      "tag": "de-DE",
+      "lcid": "0407",
+      "keyboardLayout": "00000407",
+      "geoId": 94,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "de-li",
+      "name": "Allemand (Liechtenstein)",
+      "category": "Format régional",
+      "tag": "de-LI",
+      "lcid": "1407",
+      "keyboardLayout": "00000407",
+      "geoId": 145,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "de-lu",
+      "name": "Allemand (Luxembourg)",
+      "category": "Format régional",
+      "tag": "de-LU",
+      "lcid": "1007",
+      "keyboardLayout": "00000407",
+      "geoId": 147,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "el-gr",
+      "name": "Grec (Grèce)",
+      "category": "Langue d'affichage",
+      "tag": "el-GR",
+      "lcid": "0408",
+      "keyboardLayout": "00000408",
+      "geoId": 98,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "en-au",
+      "name": "Anglais (Australie)",
+      "category": "Format régional",
+      "tag": "en-AU",
+      "lcid": "0c09",
+      "keyboardLayout": "00000409",
+      "geoId": 12,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "en-ca",
+      "name": "Anglais (Canada)",
+      "category": "Format régional",
+      "tag": "en-CA",
+      "lcid": "1009",
+      "keyboardLayout": "00001009",
+      "geoId": 39,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "en-gb",
+      "name": "Anglais (Royaume-Uni)",
+      "category": "Langue d'affichage",
+      "tag": "en-GB",
+      "lcid": "0809",
+      "keyboardLayout": "00000809",
+      "geoId": 242,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "en-ie",
+      "name": "Anglais (Irlande)",
+      "category": "Format régional",
+      "tag": "en-IE",
+      "lcid": "1809",
+      "keyboardLayout": "00001809",
+      "geoId": 68,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "en-in",
+      "name": "Anglais (Inde)",
+      "category": "Format régional",
+      "tag": "en-IN",
+      "lcid": "4009",
+      "keyboardLayout": "00004009",
+      "geoId": 113,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "en-nz",
+      "name": "Anglais (Nouvelle-Zélande)",
+      "category": "Format régional",
+      "tag": "en-NZ",
+      "lcid": "1409",
+      "keyboardLayout": "00001409",
+      "geoId": 183,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "en-sg",
+      "name": "Anglais (Singapour)",
+      "category": "Format régional",
+      "tag": "en-SG",
+      "lcid": "4809",
+      "keyboardLayout": "00000409",
+      "geoId": 215,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "en-us",
+      "name": "Anglais (États-Unis)",
+      "category": "Langue d'affichage",
+      "tag": "en-US",
+      "lcid": "0409",
+      "keyboardLayout": "00000409",
+      "geoId": 244,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "en-za",
+      "name": "Anglais (Afrique du Sud)",
+      "category": "Format régional",
+      "tag": "en-ZA",
+      "lcid": "1c09",
+      "keyboardLayout": "00000409",
+      "geoId": 209,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "es-ar",
+      "name": "Espagnol (Argentine)",
+      "category": "Format régional",
+      "tag": "es-AR",
+      "lcid": "2c0a",
+      "keyboardLayout": "0000040a",
+      "geoId": 11,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "es-cl",
+      "name": "Espagnol (Chili)",
+      "category": "Format régional",
+      "tag": "es-CL",
+      "lcid": "340a",
+      "keyboardLayout": "0000040a",
+      "geoId": 46,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "es-co",
+      "name": "Espagnol (Colombie)",
+      "category": "Format régional",
+      "tag": "es-CO",
+      "lcid": "240a",
+      "keyboardLayout": "0000040a",
+      "geoId": 51,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "es-es",
+      "name": "Espagnol (Espagne)",
+      "category": "Langue d'affichage",
+      "tag": "es-ES",
+      "lcid": "0c0a",
+      "keyboardLayout": "0000040a",
+      "geoId": 217,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "es-mx",
+      "name": "Espagnol (Mexique)",
+      "category": "Langue d'affichage",
+      "tag": "es-MX",
+      "lcid": "080a",
+      "keyboardLayout": "0000080a",
+      "geoId": 166,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "es-us",
+      "name": "Espagnol (États-Unis)",
+      "category": "Format régional",
+      "tag": "es-US",
+      "lcid": "540a",
+      "keyboardLayout": "0000040a",
+      "geoId": 244,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "et-ee",
+      "name": "Estonien (Estonie)",
+      "category": "Langue d'affichage",
+      "tag": "et-EE",
+      "lcid": "0425",
+      "keyboardLayout": "00000425",
+      "geoId": 70,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "eu-es",
+      "name": "Basque (Espagne)",
+      "category": "Format régional",
+      "tag": "eu-ES",
+      "lcid": "042d",
+      "geoId": 217,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fi-fi",
+      "name": "Finnois (Finlande)",
+      "category": "Langue d'affichage",
+      "tag": "fi-FI",
+      "lcid": "040b",
+      "keyboardLayout": "0000040b",
+      "geoId": 77,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "fr-be",
+      "name": "Français (Belgique)",
+      "category": "Format régional",
+      "tag": "fr-BE",
+      "lcid": "080c",
+      "keyboardLayout": "0000080c",
+      "geoId": 21,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-ca",
+      "name": "Français (Canada)",
+      "category": "Langue d'affichage",
+      "tag": "fr-CA",
+      "lcid": "0c0c",
+      "keyboardLayout": "00000c0c",
+      "geoId": 39,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "fr-cd",
+      "name": "Français (République démocratique du Congo)",
+      "category": "Format régional",
+      "tag": "fr-CD",
+      "lcid": "240c",
+      "keyboardLayout": "0000040c",
+      "geoId": 44,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-ch",
+      "name": "Français (Suisse)",
+      "category": "Format régional",
+      "tag": "fr-CH",
+      "lcid": "100c",
+      "keyboardLayout": "0000100c",
+      "geoId": 223,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-ci",
+      "name": "Français (Côte d'Ivoire)",
+      "category": "Format régional",
+      "tag": "fr-CI",
+      "lcid": "300c",
+      "keyboardLayout": "0000040c",
+      "geoId": 119,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-cm",
+      "name": "Français (Cameroun)",
+      "category": "Format régional",
+      "tag": "fr-CM",
+      "lcid": "2c0c",
+      "keyboardLayout": "0000040c",
+      "geoId": 49,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-fr",
+      "name": "Français (France)",
+      "category": "Langue d'affichage",
+      "tag": "fr-FR",
+      "lcid": "040c",
+      "keyboardLayout": "0000040c",
+      "geoId": 84,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "fr-ht",
+      "name": "Français (Haïti)",
+      "category": "Format régional",
+      "tag": "fr-HT",
+      "lcid": "3c0c",
+      "keyboardLayout": "0000040c",
+      "geoId": 103,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-lu",
+      "name": "Français (Luxembourg)",
+      "category": "Format régional",
+      "tag": "fr-LU",
+      "lcid": "140c",
+      "keyboardLayout": "0000040c",
+      "geoId": 147,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-ma",
+      "name": "Français (Maroc)",
+      "category": "Format régional",
+      "tag": "fr-MA",
+      "lcid": "380c",
+      "keyboardLayout": "0000040c",
+      "geoId": 159,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-mc",
+      "name": "Français (Monaco)",
+      "category": "Format régional",
+      "tag": "fr-MC",
+      "lcid": "180c",
+      "keyboardLayout": "0000040c",
+      "geoId": 158,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-ml",
+      "name": "Français (Mali)",
+      "category": "Format régional",
+      "tag": "fr-ML",
+      "lcid": "340c",
+      "keyboardLayout": "0000040c",
+      "geoId": 157,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-re",
+      "name": "Français (La Réunion)",
+      "category": "Format régional",
+      "tag": "fr-RE",
+      "lcid": "200c",
+      "keyboardLayout": "0000040c",
+      "geoId": 198,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "fr-sn",
+      "name": "Français (Sénégal)",
+      "category": "Format régional",
+      "tag": "fr-SN",
+      "lcid": "280c",
+      "keyboardLayout": "0000040c",
+      "geoId": 210,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "ga-ie",
+      "name": "Irlandais (Irlande)",
+      "category": "Format régional",
+      "tag": "ga-IE",
+      "lcid": "083c",
+      "geoId": 68,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "gl-es",
+      "name": "Galicien (Espagne)",
+      "category": "Format régional",
+      "tag": "gl-ES",
+      "lcid": "0456",
+      "geoId": 217,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "he-il",
+      "name": "Hébreu (Israël)",
+      "category": "Langue d'affichage",
+      "tag": "he-IL",
+      "lcid": "040d",
+      "keyboardLayout": "0000040d",
+      "geoId": 117,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "hi-in",
+      "name": "Hindi (Inde)",
+      "category": "Format régional",
+      "tag": "hi-IN",
+      "lcid": "0439",
+      "keyboardLayout": "00000439",
+      "geoId": 113,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "hr-hr",
+      "name": "Croate (Croatie)",
+      "category": "Langue d'affichage",
+      "tag": "hr-HR",
+      "lcid": "041a",
+      "keyboardLayout": "0000041a",
+      "geoId": 108,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "hu-hu",
+      "name": "Hongrois (Hongrie)",
+      "category": "Langue d'affichage",
+      "tag": "hu-HU",
+      "lcid": "040e",
+      "keyboardLayout": "0000040e",
+      "geoId": 109,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "id-id",
+      "name": "Indonésien (Indonésie)",
+      "category": "Format régional",
+      "tag": "id-ID",
+      "lcid": "0421",
+      "geoId": 111,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "is-is",
+      "name": "Islandais (Islande)",
+      "category": "Format régional",
+      "tag": "is-IS",
+      "lcid": "040f",
+      "keyboardLayout": "0000040f",
+      "geoId": 110,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "it-ch",
+      "name": "Italien (Suisse)",
+      "category": "Format régional",
+      "tag": "it-CH",
+      "lcid": "0810",
+      "keyboardLayout": "00000410",
+      "geoId": 223,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "it-it",
+      "name": "Italien (Italie)",
+      "category": "Langue d'affichage",
+      "tag": "it-IT",
+      "lcid": "0410",
+      "keyboardLayout": "00000410",
+      "geoId": 118,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ja-jp",
+      "name": "Japonais (Japon)",
+      "category": "Langue d'affichage",
+      "tag": "ja-JP",
+      "lcid": "0411",
+      "keyboardLayout": "00000411",
+      "geoId": 122,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ko-kr",
+      "name": "Coréen (Corée du Sud)",
+      "category": "Langue d'affichage",
+      "tag": "ko-KR",
+      "lcid": "0412",
+      "keyboardLayout": "00000412",
+      "geoId": 134,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "lb-lu",
+      "name": "Luxembourgeois (Luxembourg)",
+      "category": "Format régional",
+      "tag": "lb-LU",
+      "lcid": "046e",
+      "keyboardLayout": "0000046e",
+      "geoId": 147,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "lt-lt",
+      "name": "Lituanien (Lituanie)",
+      "category": "Langue d'affichage",
+      "tag": "lt-LT",
+      "lcid": "0427",
+      "keyboardLayout": "00000427",
+      "geoId": 141,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "lv-lv",
+      "name": "Letton (Lettonie)",
+      "category": "Langue d'affichage",
+      "tag": "lv-LV",
+      "lcid": "0426",
+      "keyboardLayout": "00000426",
+      "geoId": 140,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ms-my",
+      "name": "Malais (Malaisie)",
+      "category": "Format régional",
+      "tag": "ms-MY",
+      "lcid": "043e",
+      "geoId": 167,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "mt-mt",
+      "name": "Maltais (Malte)",
+      "category": "Format régional",
+      "tag": "mt-MT",
+      "lcid": "043a",
+      "keyboardLayout": "0000043a",
+      "geoId": 163,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "nb-no",
+      "name": "Norvégien bokmål (Norvège)",
+      "category": "Langue d'affichage",
+      "tag": "nb-NO",
+      "lcid": "0414",
+      "keyboardLayout": "00000414",
+      "geoId": 177,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "nl-be",
+      "name": "Néerlandais (Belgique)",
+      "category": "Format régional",
+      "tag": "nl-BE",
+      "lcid": "0813",
+      "keyboardLayout": "00000813",
+      "geoId": 21,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "nl-nl",
+      "name": "Néerlandais (Pays-Bas)",
+      "category": "Langue d'affichage",
+      "tag": "nl-NL",
+      "lcid": "0413",
+      "keyboardLayout": "00000413",
+      "geoId": 176,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "pl-pl",
+      "name": "Polonais (Pologne)",
+      "category": "Langue d'affichage",
+      "tag": "pl-PL",
+      "lcid": "0415",
+      "keyboardLayout": "00000415",
+      "geoId": 191,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "pt-br",
+      "name": "Portugais (Brésil)",
+      "category": "Langue d'affichage",
+      "tag": "pt-BR",
+      "lcid": "0416",
+      "keyboardLayout": "00000416",
+      "geoId": 32,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "pt-pt",
+      "name": "Portugais (Portugal)",
+      "category": "Langue d'affichage",
+      "tag": "pt-PT",
+      "lcid": "0816",
+      "keyboardLayout": "00000816",
+      "geoId": 193,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ro-ro",
+      "name": "Roumain (Roumanie)",
+      "category": "Langue d'affichage",
+      "tag": "ro-RO",
+      "lcid": "0418",
+      "keyboardLayout": "00000418",
+      "geoId": 200,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "ru-ru",
+      "name": "Russe (Russie)",
+      "category": "Langue d'affichage",
+      "tag": "ru-RU",
+      "lcid": "0419",
+      "keyboardLayout": "00000419",
+      "geoId": 203,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "sk-sk",
+      "name": "Slovaque (Slovaquie)",
+      "category": "Langue d'affichage",
+      "tag": "sk-SK",
+      "lcid": "041b",
+      "keyboardLayout": "0000041b",
+      "geoId": 143,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "sl-si",
+      "name": "Slovène (Slovénie)",
+      "category": "Langue d'affichage",
+      "tag": "sl-SI",
+      "lcid": "0424",
+      "keyboardLayout": "00000424",
+      "geoId": 212,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "sr-cyrl-rs",
+      "name": "Serbe cyrillique (Serbie)",
+      "category": "Format régional",
+      "tag": "sr-Cyrl-RS",
+      "lcid": "281a",
+      "geoId": 271,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "sr-latn-rs",
+      "name": "Serbe latin (Serbie)",
+      "category": "Langue d'affichage",
+      "tag": "sr-Latn-RS",
+      "lcid": "241a",
+      "geoId": 271,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "sv-fi",
+      "name": "Suédois (Finlande)",
+      "category": "Format régional",
+      "tag": "sv-FI",
+      "lcid": "081d",
+      "keyboardLayout": "0000041d",
+      "geoId": 77,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "sv-se",
+      "name": "Suédois (Suède)",
+      "category": "Langue d'affichage",
+      "tag": "sv-SE",
+      "lcid": "041d",
+      "keyboardLayout": "0000041d",
+      "geoId": 221,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "th-th",
+      "name": "Thaï (Thaïlande)",
+      "category": "Langue d'affichage",
+      "tag": "th-TH",
+      "lcid": "041e",
+      "keyboardLayout": "0000041e",
+      "geoId": 227,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "tr-tr",
+      "name": "Turc (Turquie)",
+      "category": "Langue d'affichage",
+      "tag": "tr-TR",
+      "lcid": "041f",
+      "keyboardLayout": "0000041f",
+      "geoId": 235,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "uk-ua",
+      "name": "Ukrainien (Ukraine)",
+      "category": "Langue d'affichage",
+      "tag": "uk-UA",
+      "lcid": "0422",
+      "keyboardLayout": "00000422",
+      "geoId": 241,
+      "isDisplayLanguage": true
+    },
+    {
+      "id": "vi-vn",
+      "name": "Vietnamien (Viêt Nam)",
+      "category": "Format régional",
+      "tag": "vi-VN",
+      "lcid": "042a",
+      "keyboardLayout": "0000042a",
+      "geoId": 251,
+      "isDisplayLanguage": false
+    },
+    {
+      "id": "zh-cn",
+      "name": "Chinois simplifié (Chine)",
+      "category": "Langue d'affichage",
+      "tag": "zh-CN",
+      "lcid": "0804",
+      "geoId": 45,
+      "isDisplayLanguage": true,
+      "notes": "Méthode d'entrée IME : InputLocale par défaut = étiquette de langue."
+    },
+    {
+      "id": "zh-tw",
+      "name": "Chinois traditionnel (Taïwan)",
+      "category": "Langue d'affichage",
+      "tag": "zh-TW",
+      "lcid": "0404",
+      "geoId": 237,
+      "isDisplayLanguage": true,
+      "notes": "Méthode d'entrée IME : InputLocale par défaut = étiquette de langue."
+    }
+  ]
+}
