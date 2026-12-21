@@ -1,0 +1,318 @@
+using System.Text.Json;
+using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Tests.Deployment.Fog;
+
+public class FogArtifactsPlannerTests
+{
+    private static Preset FogPreset(Action<Preset>? configure = null) => Deploy.Preset(p =>
+    {
+        p.Deployment.Fog.Enabled = true;
+        p.Deployment.Fog.ServerUrl = "https://fog.example.test/fog";
+        p.Deployment.Fog.InstallClient = false;
+        configure?.Invoke(p);
+    });
+
+    [Fact]
+    public void Disabled_ProducesNoArtifact()
+    {
+        var context = Deploy.Global(Deploy.Preset());
+
+        Assert.Empty(DeploymentPlanner.CreateArtifacts(context));
+    }
+
+    [Fact]
+    public void CaptureKit_ContainsTheSysprepAnswerFile_TheScript_TheImageDefinitionAndAReadme()
+    {
+        var context = Deploy.Global(FogPreset());
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        var step = Assert.Single(steps.Named("fog-capture-kit"));
+        Assert.Equal(PlanPhase.Artifacts, step.Phase);
+        Assert.Contains(steps.ActionsOf<CreateDirectoryAction>(), a => a.Path == Deploy.Output + @"\FOG\CaptureKit");
+        Assert.Equal(TextFileEncoding.Utf8, steps.OutputFile(@"FOG\CaptureKit\unattend-sysprep.xml").Encoding);
+
+        var script = steps.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1");
+        Assert.Equal(TextFileEncoding.Utf8Bom, script.Encoding);
+        Assert.False(script.Sensitive);
+        Deploy.AssertCrlf(script.Content);
+        Assert.DoesNotContain("@@", script.Content);
+        Assert.Contains("[string]$FogServer = 'https://fog.example.test/fog',", script.Content, StringComparison.Ordinal);
+        Assert.Contains("[string]$ImageName = 'Poste NTLike',", script.Content, StringComparison.Ordinal);
+        Assert.Contains("'/generalize /oobe ' + $mode + ' /unattend:\"' + $AnswerFile + '\"'", script.Content, StringComparison.Ordinal);
+        Assert.Contains("$AnswerFile = Join-Path $PSScriptRoot 'unattend-sysprep.xml'", script.Content, StringComparison.Ordinal);
+        Assert.Contains("key.pem", script.Content, StringComparison.Ordinal);
+        Assert.Contains("FOGService", script.Content, StringComparison.Ordinal);
+        Assert.Contains("NTLIKE_FOG_TOKEN", script.Content, StringComparison.Ordinal);
+
+        using var definition = JsonDocument.Parse(steps.OutputFile(@"FOG\CaptureKit\fog-image.json").Content);
+        Assert.Equal("Poste NTLike", definition.RootElement.GetProperty("name").GetString());
+
+        var readme = steps.OutputFile(@"FOG\CaptureKit\README.md");
+        Assert.Equal(TextFileEncoding.Utf8Bom, readme.Encoding);
+        Assert.Contains("sysprep /generalize /oobe /shutdown /unattend:", readme.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("NTL-FOG-021", context.Codes());
+    }
+
+    [Fact]
+    public void CaptureKit_WithPasswordsInTheAnswerFile_IsMarkedSensitive()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Unattend.Enabled = true;
+            p.Unattend.AdministratorPassword = SecretValue.FromPlain("P@ssw0rd!");
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        var answer = steps.OutputFile(@"FOG\CaptureKit\unattend-sysprep.xml");
+        Assert.True(answer.Sensitive);
+        Assert.Contains("$AnswerFileIsSensitive = $true", steps.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content, StringComparison.Ordinal);
+        Assert.Contains("NTL-FOG-021", context.Codes(IssueSeverity.Warning));
+    }
+
+    [Fact]
+    public void CaptureKit_CustomAnswerFile_IsCopied()
+    {
+        var inputs = new InMemoryPlanInputs().AddText(@"D:\Presets\sysprep.xml", "<unattend xmlns=\"urn:schemas-microsoft-com:unattend\" />");
+        var context = Deploy.Global(FogPreset(p => p.Unattend.CustomAnswerFile = @"D:\Presets\sysprep.xml"), inputs: inputs);
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        var copy = Assert.Single(steps.ActionsOf<CopyAction>(), c => c.Destination.EndsWith("unattend-sysprep.xml", StringComparison.Ordinal));
+        Assert.Equal(@"D:\Presets\sysprep.xml", copy.Source);
+        Assert.False(steps.WritesOutputFile(@"FOG\CaptureKit\unattend-sysprep.xml"));
+    }
+
+    [Fact]
+    public void CaptureKit_MissingCustomAnswerFile_IsAnError()
+    {
+        var context = Deploy.Global(FogPreset(p => p.Unattend.CustomAnswerFile = @"D:\Presets\absent.xml"), inputs: new InMemoryPlanInputs());
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Empty(steps.Named("fog-capture-kit"));
+        Assert.Contains("NTL-FOG-028", context.Codes(IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void CaptureScript_IsWindowsPowerShell51()
+    {
+        var plain = DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset())).ToList();
+        var delayed = DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.DelayClientUntilSetupComplete = false;
+            p.Deployment.Fog.AllowInsecureHttp = true;
+            p.Deployment.Fog.ServerUrl = "http://fog.example.test/fog";
+        }))).ToList();
+
+        Deploy.AssertPowerShell51(
+            ("capture", plain.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content),
+            ("capture-http", delayed.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content));
+    }
+
+    [Fact]
+    public void IpxeEntry_BootsTheKitThroughWimboot_AndReturnsToTheMenu()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateCaptureKit = false;
+            p.Deployment.Fog.GenerateIpxeMenu = true;
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        var script = steps.OutputFile(@"FOG\Ipxe\ntlike-winpe.ipxe");
+        Assert.Equal(TextFileEncoding.Ascii, script.Encoding);
+        Deploy.AssertLf(script.Content);
+        Assert.Equal(
+            "kernel ${boot-url}/service/ipxe/wimboot\n"
+            + "initrd ${boot-url}/ntlike/BCD BCD\n"
+            + "initrd ${boot-url}/ntlike/boot.sdi boot.sdi\n"
+            + "initrd ${boot-url}/ntlike/boot.wim boot.wim\n"
+            + "boot || goto MENU\n",
+            script.Content);
+
+        using var entry = JsonDocument.Parse(steps.OutputFile(@"FOG\Ipxe\pxemenuoptions.json").Content);
+        Assert.Equal("ntlike.winpe", entry.RootElement.GetProperty("name").GetString());
+        Assert.True(FogIpxe.EndsWithBootOrMenu(entry.RootElement.GetProperty("params").GetString()!));
+
+        var readme = steps.OutputFile(@"FOG\Ipxe\README.md").Content;
+        Assert.Contains("| `BCD` |", readme, StringComparison.Ordinal);
+        Assert.Contains("| `boot.sdi` |", readme, StringComparison.Ordinal);
+        Assert.Contains("| `boot.wim` |", readme, StringComparison.Ordinal);
+        Assert.Contains("NTL-FOG-022", context.Codes(IssueSeverity.Warning));
+    }
+
+    [Fact]
+    public void IpxeEntry_ListsTheKitFilesToHost_WhenTheKitIsBuilt()
+    {
+        var context = Deploy.Global(
+            FogPreset(p =>
+            {
+                p.Deployment.Fog.GenerateCaptureKit = false;
+                p.Deployment.Fog.GenerateIpxeMenu = true;
+                p.Deployment.Fog.IpxeFilesBaseUrl = "http://files.example.test/kit/";
+                p.Deployment.Network.Enabled = true;
+            }),
+            tools: FakeAdkTools.Full);
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.StartsWith("kernel ${boot-url}/service/ipxe/wimboot\ninitrd http://files.example.test/kit/BCD BCD\n", steps.OutputFile(@"FOG\Ipxe\ntlike-winpe.ipxe").Content, StringComparison.Ordinal);
+        var readme = steps.OutputFile(@"FOG\Ipxe\README.md").Content;
+        Assert.Contains(@"C:\NTLike\Output\NetworkKit\Media\Boot\BCD", readme, StringComparison.Ordinal);
+        Assert.Contains(@"C:\NTLike\Output\NetworkKit\Media\Boot\boot.sdi", readme, StringComparison.Ordinal);
+        Assert.Contains(@"C:\NTLike\Output\NetworkKit\Media\sources\boot.wim", readme, StringComparison.Ordinal);
+        Assert.DoesNotContain("NTL-FOG-022", context.Codes());
+    }
+
+    [Theory]
+    [InlineData("ftp://files.example.test/kit")]
+    [InlineData("http://files.example.test/mon kit")]
+    public void IpxeEntry_RejectsAnInvalidBaseUrl(string url)
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateIpxeMenu = true;
+            p.Deployment.Fog.IpxeFilesBaseUrl = url;
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Empty(steps.Named("fog-ipxe"));
+        Assert.Contains("NTL-FOG-016", context.Codes(IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void IpxeEntry_WarnsAboutNonAsciiLabels()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateIpxeMenu = true;
+            p.Deployment.Fog.IpxeMenuDescription = "Déploiement NTLike";
+        }));
+
+        _ = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Contains("NTL-FOG-018", context.Codes(IssueSeverity.Warning));
+    }
+
+    [Fact]
+    public void Snapins_PackEachLocalInstaller_WithAnAsciiWrapper()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateCaptureKit = false;
+            p.Deployment.Fog.GenerateSnapins = true;
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Msi, Source = @"D:\Sources\7z.msi", Arguments = "ADDLOCAL=ALL", Order = 1 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil maison", Kind = SoftwareKind.Exe, Source = @"D:\Sources\Outil\setup.exe", Arguments = "/S", CopyWholeFolder = true, Order = 2 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "VLC", Kind = SoftwareKind.Winget, PackageId = "VideoLAN.VLC", Order = 3 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Distant", Kind = SoftwareKind.Exe, Source = "https://downloads.example.test/setup.exe", Order = 4 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.PowerShell, Source = @"D:\Sources\config-7z.ps1", Order = 5 });
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        var snapins = steps.Named("fog-snapin");
+        Assert.Equal(3, snapins.Count);
+        Assert.All(snapins, s => Assert.Equal(FailurePolicy.Continue, s.OnFailure));
+
+        var msi = steps.OutputFile(@"FOG\Snapins\7-Zip\ntlike-install.cmd");
+        Assert.Equal(TextFileEncoding.Ascii, msi.Encoding);
+        ScriptChecks.AssertBatchFile(msi.Content);
+        Assert.Contains("\"%NTL_SYS%\\msiexec.exe\" /i \"%~dp07z.msi\" /qn /norestart ADDLOCAL=ALL\r\n", msi.Content, StringComparison.Ordinal);
+        Assert.Contains(steps.ActionsOf<CopyAction>(), c => c.Source == @"D:\Sources\7z.msi" && c.Destination == Deploy.Output + @"\FOG\Snapins\7-Zip\7z.msi");
+
+        var exe = steps.OutputFile(@"FOG\Snapins\Outil-maison\ntlike-install.cmd");
+        ScriptChecks.AssertBatchFile(exe.Content);
+        Assert.Contains("\"%~dp0setup.exe\" /S\r\n", exe.Content, StringComparison.Ordinal);
+        Assert.Contains(steps.ActionsOf<CopyAction>(), c => c.Source == @"D:\Sources\Outil" && c.Destination == Deploy.Output + @"\FOG\Snapins\Outil-maison");
+
+        var ps = steps.OutputFile(@"FOG\Snapins\7-Zip-2\ntlike-install.cmd");
+        ScriptChecks.AssertBatchFile(ps.Content);
+        Assert.Contains("powershell.exe\" -NoProfile -ExecutionPolicy Bypass -File \"%~dp0config-7z.ps1\"", ps.Content, StringComparison.Ordinal);
+
+        using var manifest = JsonDocument.Parse(steps.OutputFile(@"FOG\Snapins\snapins.json").Content);
+        var entries = manifest.RootElement.EnumerateArray().ToList();
+        Assert.Equal(new[] { "7-Zip.zip", "Outil-maison.zip", "7-Zip-2.zip" }, entries.Select(e => e.GetProperty("file").GetString()!).ToArray());
+        Assert.All(entries, e => Assert.Equal("/c \"[FOG_SNAPIN_PATH]\\ntlike-install.cmd\"", e.GetProperty("rwa").GetString()));
+        Assert.Equal(1800, entries[0].GetProperty("timeout").GetInt32());
+
+        Assert.Equal(2, context.Issues.Count(i => i.Code == "NTL-FOG-020"));
+        Assert.Contains("NTL-FOG-024", context.Codes(IssueSeverity.Info));
+
+        var zips = steps.ActionsOf<PowerShellAction>().ToList();
+        Assert.Equal(3, zips.Count);
+        Assert.Contains(@"'C:\NTLike\Output\FOG\Snapins\7-Zip.zip'", zips[0].Script, StringComparison.Ordinal);
+        Deploy.AssertPowerShell51(zips.Select((z, i) => ("zip" + i, z.Script)).ToArray());
+    }
+
+    [Fact]
+    public void Snapins_WithoutEligibleSoftware_AreReported()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateSnapins = true;
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "VLC", Kind = SoftwareKind.Winget, PackageId = "VideoLAN.VLC" });
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Empty(steps.Named("fog-snapin"));
+        Assert.Empty(steps.Named("fog-snapins-manifest"));
+        Assert.Contains("NTL-FOG-023", context.Codes(IssueSeverity.Warning));
+    }
+
+    [Fact]
+    public void Snapins_MissingSource_IsAnErrorWhenInputsAreAvailable()
+    {
+        var context = Deploy.Global(
+            FogPreset(p =>
+            {
+                p.Deployment.Fog.GenerateCaptureKit = false;
+                p.Deployment.Fog.GenerateSnapins = true;
+                p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Msi, Source = @"D:\Sources\7z.msi" });
+            }),
+            inputs: new InMemoryPlanInputs());
+
+        _ = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Contains("NTL-FOG-025", context.Codes(IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void Snapins_MountToken_IsReportedInsteadOfThrowing()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateCaptureKit = false;
+            p.Deployment.Fog.GenerateSnapins = true;
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Exe, Source = @"{mount}\Tools\setup.exe" });
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Empty(steps.Named("fog-snapin"));
+        Assert.Contains("NTL-FOG-025", context.Codes(IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void SnapinWrapper_ForACommand_RunsItFromTheSnapinFolder()
+    {
+        var wrapper = FogArtifactsPlanner.SnapinWrapper(new SoftwareItem { Name = "Réglages 100%", Kind = SoftwareKind.Command }, null, "reg import \"%~dp0settings.reg\"");
+
+        ScriptChecks.AssertBatchFile(wrapper);
+        Assert.Contains("rem Snapin FOG : Reglages 100_\r\n", wrapper, StringComparison.Ordinal);
+        Assert.Contains("cd /d \"%~dp0\"\r\n", wrapper, StringComparison.Ordinal);
+        Assert.Contains("reg import \"%~dp0settings.reg\"\r\n", wrapper, StringComparison.Ordinal);
+        Assert.EndsWith("exit /b %NTL_EXIT%\r\n", wrapper, StringComparison.Ordinal);
+    }
+}
