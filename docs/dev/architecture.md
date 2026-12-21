@@ -62,6 +62,10 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
   `SpecializeCommands`, `FirstLogonCommands`) et des scripts par utilisateur (`UserFirstLogonHooks`, première
   ouverture de session de chaque utilisateur, sans élévation). L'ordre du `PlanBuilder` garantit que Domain et Deployment contribuent
   **avant** PostSetup et Unattend. `LastEditionContributions` sert au fichier de réponses du support.
+- **Charge utile et extraits** (`Planning/PayloadConventions.cs`) : tout fichier copié dans l'image pour la
+  post-installation va sous `Windows\Setup\NTLike\<Scripts|Software|Deploy|Domain>` ; les extraits PowerShell disposent
+  de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Invoke-NtlikeProcess`, `Request-NtlikeReboot`
+  (définis par le module Post-installation). Un extrait contenant un secret porte `ContainsSecret = true`.
 - `AddIssue` / `Warn` : problèmes de planification (codes `NTL-<DOMAINE>-NNN`, voir plus bas).
 - `ResolveSecret(secret, "objet")` : obtient la valeur d'un `SecretValue` (erreur de plan si indisponible).
 

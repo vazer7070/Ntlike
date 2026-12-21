@@ -68,6 +68,12 @@ public sealed class PostSetupHook
     public int Order { get; init; }
 
     public bool ContinueOnError { get; init; } = true;
+
+    /// <summary>
+    /// L'extrait contient un secret (ex. mot de passe de jonction) : le script qui l'inclut est écrit avec
+    /// <c>Sensitive = true</c>, masqué dans les journaux et supprimé du poste à la fin de la post-installation.
+    /// </summary>
+    public bool ContainsSecret { get; init; }
 }
 
 /// <summary>Contributions croisées entre modules pour l'édition en cours (réinitialisées pour chaque édition).</summary>
