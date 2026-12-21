@@ -21,6 +21,21 @@ public interface IToolLocator
 
     /// <summary>Dossier « Windows Preinstallation Environment » de l'ADK (ex. <c>...\Windows Kits\10\Assessment and Deployment Kit\Windows Preinstallation Environment</c>) ou null.</summary>
     string? WinPEAddonPath { get; }
+
+    /// <summary>djoin.exe (application d'un blob de jonction hors ligne) ; par défaut résolu via le PATH.</summary>
+    string DjoinPath => "djoin.exe";
+
+    /// <summary>expand.exe (extraction des paquets .cab, ex. mise à jour dynamique du programme d'installation) ; par défaut résolu via le PATH.</summary>
+    string ExpandPath => "expand.exe";
+
+    /// <summary>icacls.exe (droits des fichiers de l'image) ; par défaut résolu via le PATH.</summary>
+    string IcaclsPath => "icacls.exe";
+
+    /// <summary>
+    /// Version de fichier du dism.exe retenu, ou null si elle est inconnue. Permet d'avertir qu'une image est plus récente
+    /// que l'outil (service non pris en charge).
+    /// </summary>
+    Version? DismVersion => null;
 }
 
 /// <summary>Outils par défaut (résolus via le PATH), sans ADK.</summary>

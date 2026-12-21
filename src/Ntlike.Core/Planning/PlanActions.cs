@@ -52,6 +52,9 @@ public sealed record PowerShellAction(string Script) : PlanAction
     public int? TimeoutSeconds { get; init; }
 
     public bool AllowFailure { get; init; }
+
+    /// <summary>Sortie du script à analyser pour la progression (ex. <see cref="ProcessOutputKind.Dism"/> si le script lance dism.exe).</summary>
+    public ProcessOutputKind OutputKind { get; init; } = ProcessOutputKind.Plain;
 }
 
 /// <summary>Encodage d'un fichier texte écrit par le plan.</summary>
@@ -86,6 +89,9 @@ public sealed record CopyAction(string Source, string Destination) : PlanAction
     public bool Recurse { get; init; } = true;
 
     public bool Overwrite { get; init; } = true;
+
+    /// <summary>Contenu sensible (mots de passe) : signalé dans l'aperçu et l'export PowerShell ; le contenu n'est jamais journalisé.</summary>
+    public bool Sensitive { get; init; }
 }
 
 public sealed record CreateDirectoryAction(string Path) : PlanAction;
