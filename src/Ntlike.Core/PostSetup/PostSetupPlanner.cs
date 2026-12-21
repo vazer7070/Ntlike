@@ -51,8 +51,9 @@ public static class PostSetupPlanner
     public const int DeferredMaxAttempts = 12;
 
     /// <summary>
-    /// Attente maximale, en heures après la création du premier profil d'utilisateur, du témoin de FirstLogon.ps1 avant que
-    /// la tâche planifiée supprime les copies du fichier de réponses qui lancent FirstLogon.ps1.
+    /// Attente maximale du témoin de FirstLogon.ps1, en heures après la première ouverture de session constatée par la tâche
+    /// planifiée, avant que celle-ci supprime les copies du fichier de réponses qui lancent FirstLogon.ps1 (le témoin manque
+    /// si FirstLogon.ps1 a échoué sans élévation).
     /// </summary>
     public const int AnswerFileCleanupGraceHours = 2;
 

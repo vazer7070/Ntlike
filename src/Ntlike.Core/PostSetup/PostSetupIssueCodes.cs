@@ -99,7 +99,7 @@ public static class PostSetupIssueCodes
     /// <summary>Information : suppression des fichiers de réponses reportée après la première ouverture de session.</summary>
     public const string AnswerFileCleanupDeferred = "NTL-POST-032";
 
-    /// <summary>Information : SetupComplete.cmd n'est pas exécuté avec une clé OEM (éditions clientes hors Enterprise).</summary>
+    /// <summary>Information : SetupComplete.cmd n'est pas exécuté avec une clé du canal OEM (éditions clientes hors Enterprise).</summary>
     public const string OemKeySkipsSetupComplete = "NTL-POST-033";
 
     /// <summary>Avertissement : extrait contribué vide (ignoré).</summary>

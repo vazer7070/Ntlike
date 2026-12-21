@@ -550,7 +550,7 @@ internal static partial class PostSetupAnalyzer
                 || (unattend.Enabled && unattend.AutoLogon.Enabled)
                 || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, $"Si le fichier de réponses contient des commandes FirstLogonCommands ou une ouverture de session automatique (AutoLogon), ses copies sont supprimées après la première ouverture de session par la tâche planifiée {PostSetupPaths.DeferredTaskFullName} : une fois FirstLogon.ps1 terminé quand il le lance (au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après la création du premier profil).", "postSetup.cleanupAnswerFiles");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, $"Si le fichier de réponses contient des commandes FirstLogonCommands ou une ouverture de session automatique (AutoLogon), ses copies sont supprimées après la première ouverture de session par la tâche planifiée {PostSetupPaths.DeferredTaskFullName} : une fois FirstLogon.ps1 terminé quand il le lance (au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après l'ouverture de session constatée).", "postSetup.cleanupAnswerFiles");
         }
 
         if (model.NeedsFirstLogon)

@@ -1,0 +1,397 @@
+# Module G — Post-installation
+
+Ce module prépare tout ce qui s'exécute **sur le poste déployé**, après l'installation de Windows : installateurs copiés
+dans l'image, scripts PowerShell générés, extraits contribués par les autres modules (domaine, déploiement…), lanceurs
+(SetupComplete.cmd, FirstLogonCommands, RunOnce, Active Setup, tâche planifiée de report), nettoyage des secrets et
+redémarrage. Il ne fait rien sur l'ordinateur de construction en dehors des étapes du plan (copie, écriture, registre
+hors ligne).
+
+Fichiers possédés : `src/Ntlike.Core/PostSetup/**`, `src/Ntlike.Core/Templates/PostSetup/**`,
+`src/Ntlike.Core/Catalog/Data/software.json`, `tests/Ntlike.Core.Tests/PostSetup/**` et ce document. Ajouts compatibles
+dans `src/Ntlike.Core/Presets/PostSetupOptions.cs` (voir « Preset »).
+
+## 1. Vue d'ensemble
+
+```
+Construction (planificateur pur)                Poste déployé
+--------------------------------                ------------------------------------------------------------
+PostSetupPlanner.Apply(context)                 Setup (SYSTEM, après l'OOBE)
+  ├─ copie des installateurs locaux               └─ Windows\Setup\Scripts\SetupComplete.cmd
+  ├─ écriture des scripts générés                      ├─ SetupComplete.oem.cmd (script d'origine, cmd.exe distinct)
+  ├─ fichiers sensibles (dossier Secrets)              └─ PostSetup.ps1 (Windows PowerShell 5.1)
+  ├─ SetupComplete.cmd (+ script d'origine)                 └─ tâche planifiée \NTLike\PostSetupDeferred si besoin
+  ├─ ruche SOFTWARE hors ligne :                Première ouverture de session
+  │    Active Setup, RunOnce                      └─ FirstLogonCommands (ordre 1000) et/ou RunOnce → FirstLogon.ps1
+  └─ contribution FirstLogonCommands            Chaque utilisateur (Active Setup, avant le bureau) → UserFirstLogon.ps1
+     (module Unattend)                          Démarrage / ouverture de session / toutes les heures → Deferred.ps1
+```
+
+### Fichiers dans l'image
+
+| Chemin (relatif à la racine de l'image) | Rôle | Encodage |
+|---|---|---|
+| `Windows\Setup\Scripts\SetupComplete.cmd` | Lanceur exécuté par Setup (SYSTEM). Commence par `rem NTLIKE-SETUPCOMPLETE`. | ASCII, CRLF |
+| `Windows\Setup\Scripts\SetupComplete.oem.cmd` | SetupComplete.cmd préexistant (OEM, MDT…) renommé à la construction. | inchangé |
+| `Windows\Setup\NTLike\Scripts\PostSetup.ps1` | Phase SetupComplete : extraits, logiciels, scripts, nettoyage, redémarrage. | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Scripts\FirstLogon.ps1` | Phase FirstLogon (premier utilisateur). | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1` | Phase EveryUserFirstLogon (Active Setup, chaque utilisateur). | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Scripts\Deferred.ps1` | Éléments reportés et suppression différée des fichiers de réponses. | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Scripts\Custom\NN-nom.ps1/.cmd` | Scripts personnalisés du preset. | selon le script |
+| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts et extraits sensibles (accès SYSTEM et Administrateurs). | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Scripts\UserHooks\…` | Extraits sensibles par utilisateur (lisibles par tous : signalé). | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Software\NN-nom\…` | Installateurs copiés (fichier seul ou dossier entier). | binaire |
+
+Chaque script `.ps1` est **autonome** : configuration générée, tables des logiciels et scripts, puis la bibliothèque
+(`Templates/PostSetup/Common.ps1`, `Software.ps1`, `Maintenance.ps1`, concaténés) et enfin la section
+`# ----- Exécution -----`. Aucun module PowerShell n'est installé sur le poste.
+
+### Sur le poste
+
+| Chemin | Contenu |
+|---|---|
+| `LogDirectory` (défaut `C:\Windows\Logs\NTLike`, écrit `%SystemRoot%\Logs\NTLike`) | `SetupComplete.log`, `PostSetup.console.log`, `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json` |
+| `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`) |
+| `%SystemRoot%\Setup\NTLike\State\Deferred.json` | État du report (tentatives, éléments, suppression des fichiers de réponses) |
+| `%ProgramData%\NTLike\State\FirstLogon.done` | Témoin d'exécution de FirstLogon.ps1 |
+
+`<Script>.result.json` résume l'exécution : `exitCode`, `aborted`, `rebootRequested`, `rebootReasons`, `preset`,
+`context` et la liste `steps` (`name`, `status` = Succeeded/Failed/Skipped/Deferred, `message`). Codes de sortie des
+scripts : 0 = succès, 1 = au moins un échec toléré, 2 = arrêt après un échec bloquant, 3 = erreur fatale.
+
+## 2. Phases et lanceurs
+
+| Phase (`PostSetupPhase`) | Script | Compte | Lanceur |
+|---|---|---|---|
+| `SetupComplete` | PostSetup.ps1 | SYSTEM | `SetupComplete.cmd` (toujours, dès qu'il y a du travail système) |
+| `FirstLogon` | FirstLogon.ps1 | premier utilisateur | `FirstLogonCommands` (ordre 1000) et/ou valeur `RunOnce` HKLM `!NTLikeFirstLogon` |
+| `EveryUserFirstLogon` | UserFirstLogon.ps1 | chaque utilisateur, sans élévation | Active Setup |
+| (report) | Deferred.ps1 | SYSTEM | tâche planifiée `\NTLike\PostSetupDeferred` |
+
+**SetupComplete.cmd** (`SetupCompleteCmdGenerator`) : ASCII pur et CRLF ; exécute d'abord le script d'origine dans un
+`cmd.exe /d /c` distinct (un `exit` sans `/b` dans ce script ne peut pas interrompre celui de NTLike, ses variables et son
+dossier courant ne fuient pas), puis `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File …`
+(`-File` en dernier ; `Sysnative` si le lanceur tourne en 32 bits). Chaque ligne journalisée place la redirection
+**en tête** (`>>"%NTL_LOG%" echo …`) : un code de sortie d'un seul chiffre collé à `>>` serait sinon lu comme un numéro de
+handle. Le fichier se termine toujours par `exit /b 0` (Windows ignore ce code). Si le dossier des journaux ne peut pas être
+créé, `%SystemRoot%\Temp` est utilisé.
+
+**Choix du lanceur de FirstLogon.ps1** (`PostSetupAnalyzer.ChooseFirstLogonCarrier`) :
+- fichier de réponses *généré* (`Unattend.Enabled` sans `CustomAnswerFile`) et intégré (`EmbedInImage`) ou écrit sur le
+  support (`WriteToMedia` avec une source ISO/support) → commande `FirstLogonCommands` contribuée
+  (`context.Contributions.FirstLogonCommands`, ordre 1000, après celles du preset) ;
+- RunOnce HKLM en plus ou à la place si le fichier n'est pas intégré et qu'il n'est écrit que sur le support alors qu'un
+  déploiement FOG, WDS ou réseau applique l'image sans lui, ou s'il n'y a pas de fichier de réponses sûr (désactivé,
+  personnalisé, ni intégré ni sur le support) : `NTL-POST-020` l'explique. Les deux lanceurs peuvent coexister :
+  un verrou nommé et le témoin `FirstLogon.done` garantissent une seule exécution.
+
+**Active Setup** (`ActiveSetupRegistration`) : composant `HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\{GUID}`
+avec `(Default)`, `Version`, `StubPath` (REG_EXPAND_SZ) et `IsInstalled` = 1. Le GUID est un UUID version 5 (SHA-1) du nom
+de preset normalisé (NFC, majuscules) dans l'espace `da8a2fee-407b-4e4d-8fe8-935099494628` : il est stable d'une
+construction à l'autre. `Version` = `yyyy,MMdd,HHmm,0` (UTC) de l'horodatage de construction : chaque construction est plus
+récente, et un profil qui a déjà exécuté une version précédente (profil itinérant, par exemple) l'exécute de nouveau.
+UserFirstLogon.ps1 écrit en plus son propre témoin
+`%LOCALAPPDATA%\NTLike\UserFirstLogon-<horodatage>.done`.
+
+**Tâche planifiée de report** (`Maintenance.ps1`) : créée par PostSetup.ps1 seulement si nécessaire, en SYSTEM (nom du compte
+traduit depuis le SID `S-1-5-18`), déclencheurs au démarrage (+2 min), à l'ouverture de session (+5 min) et toutes les
+heures pendant trois jours, durée maximale 2 h, une seule instance. Elle reprend :
+- les logiciels réseau (winget, Chocolatey, téléchargements) que l'environnement ne permettait pas encore d'installer
+  (winget absent ou pas encore enregistré, réseau indisponible, erreurs temporaires) : au plus
+  `PostSetupPlanner.DeferredMaxAttempts` (12) exécutions, puis abandon journalisé ;
+- la suppression des copies du fichier de réponses (§ 5), sans limite de tentatives.
+
+Elle se supprime elle-même quand il ne reste rien à faire, puis supprime Deferred.ps1 (si `DeletePayloadWhenDone`).
+
+## 3. Déroulement de PostSetup.ps1
+
+1. Extraits « début » (`PostSetupHookStage.Early`) ;
+2. attente du réseau (`Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
+   d'une étape ultérieure existe ; les hôtes testés sont ceux des logiciels : `cdn.winget.microsoft.com`, l'hôte du script
+   Chocolatey, les hôtes des URL) ;
+3. extraits « avant les logiciels » ;
+4. logiciels de la phase, par `Order` puis ordre de la liste ;
+5. scripts personnalisés de la phase ;
+6. extraits « après les logiciels » ;
+7. extraits « fin » ;
+8. nettoyage (toujours exécuté) : copies du fichier de réponses, installateurs (conservés après un arrêt bloquant, pour
+   diagnostic), scripts et PostSetup.ps1 ; le dossier `Secrets` est supprimé dans un bloc `finally` ;
+9. redémarrage (toujours évalué) : `shutdown.exe /r /t 30` si `RebootWhenDone` ou si une étape l'a demandé
+   (`Request-NtlikeReboot`, codes 3010/1641). Seul PostSetup.ps1 redémarre ; FirstLogon.ps1, UserFirstLogon.ps1 et
+   Deferred.ps1 se contentent de journaliser qu'un redémarrage est nécessaire.
+
+Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément
+`ContinueOnError = false` est **bloquant** : après son échec, les étapes suivantes sont ignorées (`Skipped`) sauf celles
+marquées `-Always` (nettoyage, redémarrage). Les extraits sont triés par étape, `Order`, puis ordre de contribution ;
+leur code est inclus tel quel (here-string) ou en base64 s'il contient la fin de here-string, puis compilé à l'exécution :
+une erreur de syntaxe n'échoue que cet extrait.
+
+### Contrat des extraits (`PostSetupHook`)
+
+Un extrait dispose de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog -Message … [-Level Info|Warning|Error]`,
+`Wait-NtlikeNetwork [-TimeoutSeconds n] [-HostName …]`, `Invoke-NtlikeProcess -FilePath … -ArgumentList …
+[-SuccessExitCodes …] [-TimeoutMinutes n]` et `Request-NtlikeReboot -Reason …` (noms dans `PayloadConventions`). Il
+s'exécute dans la portée de script de la bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le
+fichier est lu puis compilé : `& fichier.ps1` créerait une nouvelle portée et perdrait par exemple la demande de
+redémarrage). Il doit rester compatible Windows PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
+
+## 4. Logiciels
+
+| `SoftwareKind` | Exécution sur le poste |
+|---|---|
+| `Msi` | `msiexec.exe /i "<fichier>" /qn /norestart /l*v "<LogDirectory>\msi-<clé>.log" <Arguments>` (`/p` pour un `.msp`) |
+| `Exe` | `<fichier> <Arguments>`, lancé depuis son dossier (arguments silencieux attendus : `NTL-POST-007` sinon) |
+| `Msix` | `Add-AppxProvisionedPackage -Online` en SYSTEM ou par un administrateur élevé (enregistré pour chaque utilisateur), sinon `Add-AppxPackage` pour l'utilisateur courant ; dépendances : autres paquets du dossier et sous-dossier `Dependencies` ; licence `*license*.xml` du dossier, sinon `-SkipLicense` |
+| `Winget` | winget (voir ci-dessous) |
+| `Chocolatey` | `choco install <id> --yes --no-progress [--version …]`, Chocolatey installé au besoin par `ChocolateyBootstrapUrl` (https) |
+| `PowerShell` | Windows PowerShell 5.1 dans un processus distinct (`-File`) |
+| `Command` | fichier `.cmd/.bat/.exe` suivi des arguments, ou `Arguments` seul comme ligne de commande `cmd.exe` |
+
+- Source : fichier local (copié dans `Software\NN-nom`, ou le dossier entier avec `CopyWholeFolder`) ou URL **https**
+  téléchargée sur le poste (`Invoke-WebRequest -UseBasicParsing`, TLS 1.2). `Sha256` est vérifié avant l'exécution.
+  Les jetons `{media}`, `{preset}`… sont développés par `context.ExpandTokens` ; `{mount}` désigne l'image montée.
+- `SuccessExitCodes` (défaut 0, 3010, 1641) : 3010 et 1641 demandent un redémarrage ; pour Msi et Exe, 1618 (autre
+  installation Windows Installer en cours) est réessayé. `TimeoutMinutes` arrête l'arborescence du processus au-delà du
+  délai. Les scripts personnalisés acceptent les codes 0 et 3010 (redémarrage demandé).
+- **winget en SYSTEM** : non pris en charge par Microsoft (`NTL-POST-010`). Méthode de terrain : `winget.exe` du dossier
+  `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*_<arch>__8wekyb3d8bbwe` le plus récent, lancé depuis ce dossier
+  avec `install --id … --exact --source winget --scope machine --silent --accept-package-agreements
+  --accept-source-agreements --disable-interactivity`. Avec `WingetUseClientModule`, le module
+  `Microsoft.WinGet.Client` (PSGallery) est essayé d'abord (`Install-WinGetPackage`) ; ses paramètres
+  `-AcceptPackageAgreements`/`-AcceptSourceAgreements`, absents des versions publiées jusqu'à la 1.30.320, ne sont passés
+  que s'ils existent. Les codes de sortie sont classés (`Get-NtlikeWingetResult`) : succès, déjà présent, redémarrage,
+  version plus récente installée, erreur temporaire (réessayée), report (winget pas prêt), échec. Avec une **version
+  imposée** (`Version`), « déjà installé », « aucune mise à jour applicable » et « version plus récente installée » ne
+  prouvent pas que la version demandée est là : l'élément échoue avec un message explicite.
+- Les identifiants de la source `msstore`, inutilisables en SYSTEM, sont signalés (`NTL-POST-029`) ; winget n'existe pas sur Windows
+  Server 2022 ni sur Windows 10 antérieur à 1809 (`NTL-POST-036`).
+
+### Catalogue (`software.json`, `SoftwareCatalog`)
+
+16 entrées : `7-zip`, `git`, `keepassxc`, `powershell-7`, `putty`, `vlc`, `firefox`, `firefox-esr`, `google-chrome`,
+`notepad-plus-plus`, `libreoffice`, `adobe-acrobat-reader`, `vcredist-2015-x64`, `vcredist-2015-x86`,
+`dotnet-desktop-runtime-8`, `dotnet-desktop-runtime-10`. Chaque entrée donne les identifiants winget et Chocolatey, la page
+d'accueil (https) et, seulement quand elle est vérifiée, la recette d'installateur (`InstallerKind`, `SilentArguments`,
+`SuccessExitCodes`). `Requires` liste les dépendances du catalogue (ex. KeePassXC → redistribuable Visual C++),
+`MinBuild` la build minimale. Les identifiants et recettes proviennent des manifestes winget-pkgs et de la liste
+d'applications de winutil (licences MIT).
+
+## 5. Fichiers de réponses : suppression
+
+Avec `CleanupAnswerFiles` (défaut), les copies connues du fichier de réponses (qui peuvent contenir des mots de passe)
+sont supprimées : `Panther\unattend.xml`, `Panther\unattend-original.xml`, `Panther\Unattend\(auto)unattend.xml`,
+`System32\Sysprep\unattend.xml`, `unattend.xml`/`autounattend.xml` à la racine du lecteur système et le fichier désigné par
+`HKLM\SYSTEM\Setup!UnattendFile`.
+
+Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
+- aucune copie ne contient `FirstLogonCommands`, `LogonCommands` ni `AutoLogon` → suppression immédiate, à la fin de
+  PostSetup.ps1 ;
+- sinon, PostSetup.ps1 **reporte toujours** (la première ouverture de session n'a pas encore eu lieu) : l'état note la date
+  du report et la tâche planifiée supprime les copies quand
+  1. un utilisateur réel a ouvert une session **depuis le report** (profil créé ou utilisé après cette date : un profil
+     présent dans l'image, comme l'Administrateur du mode audit, ne compte pas),
+  2. FirstLogon.ps1 ne s'exécute pas (verrou `NTLike-FirstLogon`),
+  3. et, si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000), son témoin existe — ou
+     `PostSetupPlanner.AnswerFileCleanupGraceHours` (2) heures se sont écoulées depuis l'ouverture de session constatée
+     (le témoin manque quand FirstLogon.ps1 a échoué sans élévation ; l'attente reste bornée).
+
+Les copies sont ainsi supprimées après la dernière commande de première ouverture de session, sans dépendre de l'élévation
+de FirstLogon.ps1. `NTL-POST-032` l'annonce dans l'aperçu.
+
+## 6. Étapes du plan (`PostSetupPlanner.Apply`)
+
+Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Identifiants `context.StepId(...)`, phase
+`PlanPhase.PostSetup`, étiquette de la cible :
+
+| Étape | Actions | Échec |
+|---|---|---|
+| `postsetup.copy` (une par installateur local) | `DeletePathAction`, `CreateDirectoryAction`, `CopyAction` (fichier, ou dossier entier en `IsLongRunning`) | `Continue` si `ContinueOnError`, sinon `Abort` |
+| `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `UserHooks` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
+| `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }` | `Abort` |
+| `postsetup.setupcomplete` | `PowerShellAction` qui renomme un SetupComplete.cmd étranger en `SetupComplete.oem.cmd` (celui de NTLike, reconnu à son marqueur, est simplement remplacé ; un `SetupComplete.oem.cmd` déjà présent devient `SetupComplete.oem.old.cmd` ; avertissement si le script semble appartenir à une séquence de tâches ConfigMgr ou redémarrer le poste), puis écriture de SetupComplete.cmd | `Abort` |
+| `postsetup.registry` (Active Setup et/ou RunOnce) | `reg load HKLM\NTLIKE_SOFTWARE …`, `ApplyRegistryAction` ; `reg unload` dans `Finally` | `Abort` |
+
+Chaque édition reçoit ses propres fichiers (le plan les écrit dans chaque image montée) ; les problèmes ne sont ajoutés
+qu'une fois à `context.Issues`, et la commande FirstLogonCommands une seule fois aux contributions.
+
+## 7. API publique (vague CLI / GUI)
+
+Espace de noms `Ntlike.Core.PostSetup`.
+
+| Membre | Usage |
+|---|---|
+| `PostSetupPlanner.Apply(PlanContext)` | Étapes de l'édition courante ; appelé par le `PlanBuilder` (après Domain et Deployment, avant Unattend). |
+| `PostSetupPlanner.Preview(PlanContext, bool includeSensitiveContent = false)` | **Aperçu sans effet** : fichiers générés, problèmes, lanceurs. `Target` peut être null (aperçu du preset seul : règles d'édition ignorées, `{mount}` laissé tel quel). Contenu sensible remplacé par `PostSetupGeneratedFile.MaskedContent` sauf demande explicite. |
+| `PostSetupPreview` | `Files` (`PostSetupGeneratedFile` : `PathInImage`, `Content`, `Encoding`, `Sensitive`, `Description`, `FileName`), `Issues`, `Launchers`, `ActiveSetupComponentId`. |
+| `PostSetupLaunchers` (drapeaux) | `SetupComplete`, `FirstLogonCommand`, `RunOnce`, `ActiveSetup`, `DeferredTask`. |
+| `PostSetupPlanner.CreateFirstLogonCommand()`, `FirstLogonCommandLine`, `FirstLogonLaunchCommand` | Commande contribuée au module Unattend (ASCII, `cmd.exe /d /s /c "…"`) et ligne RunOnce (< 260 caractères). |
+| `PostSetupPlanner.DeferredMaxAttempts`, `AnswerFileCleanupGraceHours` | Constantes affichables (12 exécutions, 2 heures). |
+| `PostSetupPaths` | Noms et chemins (scripts, dossiers, tâche, valeur RunOnce, témoins, journaux). |
+| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-042`. |
+| `ActiveSetupRegistration` | `ComponentId(preset)`, `VersionFor(date)`, `DisplayName`, `StubPath`, `Operations(...)`. |
+| `SoftwareCatalog`, `SoftwareCatalogEntry`, `SoftwareInstallMethod` | Catalogue pour « Ajouter un logiciel » : `Entries`, `Find(id)`, `entry.Supports(method)`, `CreateItem(id, method, source)`. |
+
+Exemples :
+
+```csharp
+// Onglet Post-installation : aperçu en direct (aucun effet sur le contexte).
+var preview = PostSetupPlanner.Preview(context);
+foreach (var file in preview.Files)
+{
+    Console.WriteLine($"{file.PathInImage} ({file.Description}){(file.Sensitive ? " [sensible]" : "")}");
+}
+
+var runOnce = preview.Launchers.HasFlag(PostSetupLaunchers.RunOnce); // FirstLogon.ps1 ne s'exécutera que pour un administrateur
+
+// Bouton « Ajouter depuis le catalogue ».
+var entry = SoftwareCatalog.Find("7-zip")!;
+preset.PostSetup.Software.Add(SoftwareCatalog.CreateItem(entry, SoftwareInstallMethod.Winget));
+preset.PostSetup.Software.Add(SoftwareCatalog.CreateItem("keepassxc", SoftwareInstallMethod.Installer, @"D:\Installateurs\KeePassXC.msi"));
+```
+
+`CreateItem` lève `KeyNotFoundException` (identifiant inconnu) ou `ArgumentException` (méthode indisponible, installateur
+manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement : à l'interface de les proposer.
+
+### Preset (`PostSetupOptions.cs`, ajouts compatibles)
+
+- `SoftwareItem.Sha256` (null) : empreinte vérifiée sur le poste.
+- `ScriptItem.TimeoutMinutes` (60) et `ScriptItem.ContainsSecret` (false).
+- `PostSetupOptions.WingetUseClientModule` (false) et `PostSetupOptions.ChocolateyBootstrapUrl`
+  (`https://community.chocolatey.org/install.ps1`).
+- Documentation XML complétée sur des membres existants (aucun renommage, retrait ni changement de type).
+
+## 8. Codes `NTL-POST-NNN`
+
+| Code | Gravité | Sens |
+|---|---|---|
+| 001 | Erreur | Fichier ou dossier source local introuvable (entrées lisibles) |
+| 002 | Erreur | URL source autre que https |
+| 003 | Erreur | Source obligatoire absente (Msi, Exe, Msix, PowerShell) ou ne désignant pas un fichier |
+| 004 | Erreur | Identifiant de paquet absent (Winget, Chocolatey) |
+| 005 | Avertissement | Source ignorée pour un paquet |
+| 006 | Avertissement | Extension inattendue pour le type |
+| 007 | Avertissement | `.exe` sans arguments silencieux |
+| 008 | Information | Arguments MSI redondants (déjà ajoutés) |
+| 009 | Avertissement | Élément réseau sans attente du réseau |
+| 010 | Information | winget en SYSTEM non pris en charge par Microsoft |
+| 011 | Erreur | Type Command sans source ni ligne de commande |
+| 012 | Erreur | Script sans chemin ni contenu |
+| 013 | Erreur | Fichier de script introuvable |
+| 014 | Avertissement | Chemin et contenu renseignés (le contenu l'emporte) |
+| 015 | Avertissement | `.ps1` non ASCII sans BOM (lu en ANSI par PowerShell 5.1) |
+| 016 | Information | `.cmd` en ligne non ASCII écrit en UTF-8 avec `chcp 65001` |
+| 017 | Erreur | Empreinte SHA-256 mal formée |
+| 018 | Avertissement | `CopyWholeFolder` ignoré pour une URL |
+| 019 | Avertissement | Dossier des journaux invalide (valeur par défaut) |
+| 020 | Information | FirstLogon.ps1 lancé par RunOnce (administrateur requis) |
+| 021 | Avertissement | Secret exécuté pour chaque utilisateur (lisible par tous) |
+| 022 | Avertissement | winget ou Chocolatey dans le contexte de l'utilisateur |
+| 023 | Information | MSIX installé pour l'utilisateur courant seulement |
+| 024 | Avertissement | Liste de codes de succès vide (0 utilisé) |
+| 025 | Information | Élément sans nom |
+| 026 | Avertissement | Arguments ignorés pour ce type |
+| 027 | Avertissement | Version ignorée pour ce type |
+| 028 | Erreur | Identifiant de paquet invalide |
+| 029 | Avertissement | Identifiant de la source msstore |
+| 030 | Erreur | Version de paquet invalide |
+| 031 | Avertissement | Délai illimité |
+| 032 | Information | Suppression des fichiers de réponses après la première ouverture de session |
+| 033 | Information | SetupComplete.cmd ignoré avec une clé du canal OEM (éditions clientes hors Enterprise) |
+| 034 | Avertissement | Extrait contribué vide (ignoré) |
+| 035 | Erreur | URL du script Chocolatey autre que https (ou avec identifiants) |
+| 036 | Avertissement | winget indisponible sur cette build |
+| 037 | Avertissement | Installation pour la machine dans la phase de chaque utilisateur |
+| 038 | Erreur | Identifiants dans l'URL source |
+| 039 | Avertissement | Extension du script incohérente avec son type |
+| 040 | Information | Phase FirstLogon avec les droits du premier utilisateur |
+| 041 | Erreur | `CopyWholeFolder` sur la racine d'un lecteur ou d'un partage |
+| 042 | Avertissement | Script SetupComplete qui semble lancer sysprep.exe sous SYSTEM |
+
+Un élément en erreur est exclu des scripts (les autres sont conservés). Les problèmes portent le chemin du preset
+(`postSetup.software[0].source`…).
+
+## 9. Sécurité
+
+- **Secrets** : un script `ContainsSecret` ou un extrait `ContainsSecret` est écrit avec `WriteTextFileAction.Sensitive =
+  true` dans `Scripts\Secrets` (ACL SYSTEM + Administrateurs, héritage coupé). Pendant son exécution, la transcription est
+  suspendue, sa sortie et son message d'erreur ne sont pas journalisés (« détails masqués (étape sensible) ») et les
+  arguments des processus qu'il lance sont masqués. Le fichier est supprimé juste après son exécution, et le dossier
+  `Secrets` en fin de script quoi qu'il arrive. Exceptions signalées : la phase de chaque utilisateur (`NTL-POST-021`,
+  dossier `UserHooks` lisible par tous).
+- Le masquage couvre les flux PowerShell et la sortie des processus lancés par `Invoke-NtlikeProcess` ; un extrait qui
+  écrit directement sur la console (`[Console]::WriteLine`) ou dans un fichier contourne ce masquage.
+- Les URL : https obligatoire, identifiants `utilisateur:motdepasse@` refusés (`NTL-POST-038`) ; les journaux n'affichent
+  l'URL que sans sa chaîne de requête, mais une URL signée (jeton dans la requête) reste en clair dans PostSetup.ps1 dans
+  l'image jusqu'à sa suppression en fin d'exécution : préférez un fichier local.
+- Fichiers de réponses : supprimés selon § 5 ; jusque-là, ils restent sur le disque (voir les limites).
+- Aucun secret n'est résolu par ce module : les secrets des autres modules arrivent déjà dans leurs extraits
+  (`ContainsSecret`). Ne jamais journaliser une valeur résolue dans un extrait.
+- `-ExecutionPolicy Bypass` ne vaut que pour le processus ; une stratégie de groupe `MachinePolicy`/`UserPolicy` l'emporte.
+
+## 10. Limites et points non vérifiés
+
+- **winget en SYSTEM** n'est pas pris en charge par Microsoft ; la méthode par `WindowsApps` peut cesser de fonctionner.
+  App Installer n'est enregistré qu'à la première ouverture de session sur certaines images : d'où le report.
+- **SetupComplete.cmd n'est pas exécuté** avec une clé du canal OEM sur les éditions clientes hors Enterprise ; le cas
+  d'une clé OEM du microprogramme (MSDM) sans clé dans le fichier de réponses n'est pas vérifié. ConfigMgr interdit un
+  SetupComplete.cmd personnalisé ; une mise à niveau sur place utilise `/PostOOBE`, que ce module ne gère pas. Que
+  SetupComplete.cmd s'exécute avant l'écran de connexion n'est établi que pour Windows 10.
+- **FirstLogonCommands** : l'élévation du premier utilisateur n'est pas vérifiée (FirstLogon.ps1 la contrôle et le
+  journalise). **RunOnce HKLM** ne s'exécute qu'à l'ouverture de session d'un administrateur ; le développement de
+  `%SystemRoot%` dans une valeur REG_EXPAND_SZ de RunOnce est supposé.
+- **Active Setup** s'exécute avant le bureau et bloque l'ouverture de session pendant UserFirstLogon.ps1 : garder ces
+  scripts courts.
+- **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
+  les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
+  copies restent sur le disque jusqu'à la première ouverture de session (et au plus 2 heures de plus si FirstLogon.ps1
+  n'a pas terminé).
+- Le **redémarrage différé** (`shutdown /r /t 30` à la fin de SetupComplete) n'est pas vérifié sur un poste réel.
+- `chcp 65001` dans un `.cmd` : comportement de cmd.exe non garanti (`NTL-POST-016`).
+- La **restriction ACL** du dossier `Secrets` est posée dans l'image montée : elle suppose que le WIM conserve les
+  descripteurs de sécurité jusqu'au poste (déploiement FOG/WDS compris) ; si `icacls` échoue, l'étape continue.
+- Les cmdlets **ScheduledTasks** (déclencheurs, principal, paramètres) et `Get-CimInstance Win32_UserProfile` ne sont pas
+  exécutés en test : leur comportement réel sous Windows n'est pas vérifié.
+- La détection de **Sysprep** (`NTL-POST-042`) est une heuristique sur le texte des scripts du preset : un lancement
+  indirect n'est pas détecté. Les extraits des autres modules ne sont pas analysés.
+- Installer des pilotes depuis SetupComplete est déconseillé par Microsoft ; les programmes lancés par SetupComplete
+  n'ont pas d'interface visible.
+- Les tests d'exécution réelle couvrent PostSetup.ps1 et des fonctions de la bibliothèque sous **pwsh 7 sous Linux** ;
+  Windows PowerShell 5.1 n'est vérifié que statiquement (`ScriptChecks.AssertPowerShell51`).
+
+## 11. Tests (`tests/Ntlike.Core.Tests/PostSetup/`)
+
+- `PostSetupPlannerTests` : étapes, actions, encodages, secrets, registre, lanceurs, aperçu, déterminisme.
+- `PostSetupAnalyzerTests` : un scénario par code `NTL-POST-NNN` (vérifié par réflexion), cas négatifs.
+- `PostSetupScriptTests` : ordre des étapes, extraits, contextes, attente du réseau, report, PowerShell 5.1 pour toutes les
+  combinaisons.
+- `SetupCompleteCmdTests`, `ActiveSetupRegistrationTests`, `SoftwareCatalogTests`, `PostSetupNamesTests` (noms,
+  littéraux PowerShell vérifiés par aller-retour dans pwsh).
+- `PostSetupRuntimeTests` : PostSetup.ps1 exécuté par pwsh dans un bac à sable (ordre, masquage des secrets dans les
+  journaux, transcription et console, échec bloquant, nettoyage ; redémarrage remplacé par une simulation).
+- `PostSetupLibraryTests` : fonctions de la bibliothèque avec doublures (classement des codes winget, version imposée,
+  paramètres du module, suppression différée des fichiers de réponses).
+
+Les tests pwsh s'arrêtent sans échec si `pwsh` est absent ; ils ne lancent aucun programme Windows et ne touchent qu'à des
+dossiers temporaires.
+
+## 12. Décisions
+
+- **Scripts autonomes** plutôt qu'un module PowerShell : rien à installer sur le poste, chaque script se suffit.
+- **SetupComplete.cmd minimal** (ASCII) qui délègue tout à PowerShell : la logique, le journal et les secrets sont gérés à un
+  seul endroit.
+- **Script d'origine conservé** et exécuté dans un `cmd.exe` distinct, jamais par `call`.
+- **Report par tâche planifiée** plutôt qu'une boucle d'attente dans SetupComplete, qui retarderait l'écran de connexion.
+- **Suppression des fichiers de réponses** confiée à la tâche SYSTEM après la dernière commande de première ouverture de
+  session, plutôt qu'à FirstLogon.ps1 (dont l'élévation n'est pas garantie).
+- **GUID Active Setup dérivé du preset** (UUID v5) : stable, sans état à conserver.
+- **Catalogue limité aux faits vérifiés** : une recette d'installateur n'est donnée que si elle est confirmée.
+
+## 13. Demandes au socle
+
+- Confirmer la sémantique de `CopyAction` pour un dossier (`Recurse = true` : le contenu va dans `Destination`) et la
+  création du dossier parent.
+- Encodage utilisé par l'exécuteur pour `PowerShellAction` (texte non ASCII dans le script de conservation de
+  SetupComplete.cmd).
+- Entrée `icacls.exe` dans le localisateur d'outils (`IToolLocator`), comme `reg.exe`.
+- THIRD-PARTY-NOTICES : manifestes winget-pkgs (MIT) et liste d'applications de winutil (MIT) utilisés pour le catalogue.
+- Module Unattend : consommer `Contributions.FirstLogonCommands` en ASCII et conserver l'ordre 1000 de la commande
+  NTLike (dernière commande).
