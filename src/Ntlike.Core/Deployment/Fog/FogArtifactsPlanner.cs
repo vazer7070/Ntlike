@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
@@ -181,6 +182,11 @@ internal static class FogArtifactsPlanner
         if (!string.IsNullOrEmpty(fog.IpxeMenuDescription) && !ScriptText.IsAscii(fog.IpxeMenuDescription))
         {
             DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-018", "Le libellé du menu iPXE contient des caractères non ASCII, que la console iPXE peut mal afficher.", "Deployment.Fog.IpxeMenuDescription");
+        }
+
+        if (kit.Enabled && kit.Architecture == ImageArchitecture.Arm64)
+        {
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-029", "Le WinPE du kit est ARM64 : le démarrage par le wimboot de FOG n'est pas vérifié sur ARM64 (l'entrée iPXE vise les postes x64) ; démarrez plutôt le kit par son ISO ou une clé USB.", "Deployment.Fog.GenerateIpxeMenu");
         }
 
         if (!kit.Enabled)

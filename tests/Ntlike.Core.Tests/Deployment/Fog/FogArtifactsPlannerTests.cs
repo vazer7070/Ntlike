@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -171,6 +172,30 @@ public class FogArtifactsPlannerTests
         Assert.Contains(@"C:\NTLike\Output\NetworkKit\Media\Boot\boot.sdi", readme, StringComparison.Ordinal);
         Assert.Contains(@"C:\NTLike\Output\NetworkKit\Media\sources\boot.wim", readme, StringComparison.Ordinal);
         Assert.DoesNotContain("NTL-FOG-022", context.Codes());
+        Assert.DoesNotContain("NTL-FOG-029", context.Codes());
+    }
+
+    [Fact]
+    public void IpxeEntry_WarnsThatArm64KitsAreNotVerified()
+    {
+        var request = TestContexts.IsoRequest(1);
+        var image = TestContexts.Windows11Pro(index: 1);
+        image.Architecture = ImageArchitecture.Arm64;
+        request.KnownImages.Add(image);
+        var context = Deploy.Global(
+            FogPreset(p =>
+            {
+                p.Deployment.Fog.GenerateCaptureKit = false;
+                p.Deployment.Fog.GenerateIpxeMenu = true;
+                p.Deployment.Network.Enabled = true;
+            }),
+            request,
+            tools: FakeAdkTools.Full);
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Single(steps.Named("fog-ipxe"));
+        Assert.Contains("NTL-FOG-029", context.Codes(IssueSeverity.Warning));
     }
 
     [Theory]
