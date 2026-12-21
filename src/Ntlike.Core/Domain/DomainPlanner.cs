@@ -1,5 +1,6 @@
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -318,7 +319,7 @@ public static class DomainPlanner
             return;
         }
 
-        var password = context.ResolveSecret(domain.Password, SecretPurposes.DomainJoin, "domain.password");
+        var password = ResolveSecretOnce(context, domain.Password, SecretPurposes.DomainJoin, "domain.password");
         if (string.IsNullOrEmpty(password))
         {
             return;
@@ -370,6 +371,23 @@ public static class DomainPlanner
                 DomainIssueCodes.RebootNotRequested,
                 "Jonction après l'installation sans redémarrage (RebootAfterJoin = false) : la jonction ne prend effet qu'au prochain redémarrage du poste.",
                 "domain.rebootAfterJoin");
+        }
+    }
+
+    /// <summary>
+    /// Comme <see cref="PlanContext.ResolveSecret"/>, mais l'échec (NTL-SECRET-001) n'est signalé qu'une fois pour toutes
+    /// les éditions traitées.
+    /// </summary>
+    private static string? ResolveSecretOnce(PlanContext context, SecretValue secret, string purpose, string path)
+    {
+        try
+        {
+            return context.Secrets.Resolve(secret, purpose);
+        }
+        catch (SecretResolutionException ex)
+        {
+            PlanIssues.AddOnce(context, IssueSeverity.Error, "NTL-SECRET-001", ex.Message, path);
+            return null;
         }
     }
 

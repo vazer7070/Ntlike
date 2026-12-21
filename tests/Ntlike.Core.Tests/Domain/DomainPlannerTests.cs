@@ -154,9 +154,18 @@ public sealed class DomainPlannerTests
         var context = TestContexts.Create(PresetWith(domain));
 
         _ = DomainPlanner.ApplyOffline(context).ToList();
+        context.EndEdition();
+        context.BeginEdition(new ImageTarget
+        {
+            Kind = ImageTargetKind.Install,
+            ImageFile = context.InstallImagePath,
+            Index = 2,
+            MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.Install),
+        });
+        _ = DomainPlanner.ApplyOffline(context).ToList();
 
         Assert.Empty(context.Contributions.SetupCompleteHooks);
-        Assert.Contains(context.Issues, i => i.Code == "NTL-SECRET-001");
+        Assert.Single(context.Issues, i => i.Code == "NTL-SECRET-001" && i.Severity == IssueSeverity.Error);
     }
 
     // ----- Jonction hors ligne -----
