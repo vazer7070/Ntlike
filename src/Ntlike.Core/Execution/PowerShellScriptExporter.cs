@@ -27,6 +27,14 @@ public sealed class ScriptExportOptions
 
     /// <summary>Outils utilisés par le script (dism.exe, reg.exe, powershell.exe) ; par défaut ceux du PATH.</summary>
     public IToolLocator? Tools { get; init; }
+
+    /// <summary>
+    /// Valeurs secrètes résolues lors de la planification (voir <see cref="RecordingSecretResolver"/>) : masquées dans les
+    /// commentaires, l'aide, les titres, les messages et les lignes de commande affichées par le script, en plus de la
+    /// détection automatique de <see cref="SecretMasker"/>. Les arguments réellement transmis aux programmes restent
+    /// intacts ; l'aide du script signale les actions qui contiennent alors un secret en clair.
+    /// </summary>
+    public IReadOnlyList<string> SensitiveValues { get; init; } = [];
 }
 
 /// <summary>Paramètre du script exporté qui fournit le contenu d'un fichier sensible.</summary>
@@ -223,7 +231,7 @@ public sealed class PowerShellScriptExporter
         private readonly BuildPlan _plan;
         private readonly ScriptExportOptions _options;
         private readonly IToolLocator _tools;
-        private readonly SecretMasker _masker = SecretMasker.Default;
+        private readonly SecretMasker _masker;
         private readonly List<(WriteTextFileAction Action, SensitiveContentParameter Parameter)> _sensitive;
 
         public Generator(BuildPlan plan, ScriptExportOptions options)
@@ -231,6 +239,7 @@ public sealed class PowerShellScriptExporter
             _plan = plan;
             _options = options;
             _tools = options.Tools ?? DefaultToolLocator.Instance;
+            _masker = options.SensitiveValues.Count == 0 ? SecretMasker.Default : new SecretMasker(options.SensitiveValues);
             _sensitive = options.IncludeSensitiveContent ? [] : CollectSensitive(plan);
         }
 
@@ -362,8 +371,9 @@ public sealed class PowerShellScriptExporter
 
         /// <summary>
         /// Données sensibles écrites sans chiffrement dans le script : contenus sensibles inclus à la demande, valeurs de
-        /// registre au nom sensible (<see cref="SecretMasker.IsSensitiveName"/>), lignes de commande et scripts PowerShell
-        /// dont le texte contient un secret détecté par <see cref="SecretMasker"/>.
+        /// registre au nom sensible (<see cref="SecretMasker.IsSensitiveName"/>), fichiers non marqués sensibles, lignes de
+        /// commande et scripts PowerShell dont le texte contient un secret (valeur connue ou forme détectée par
+        /// <see cref="SecretMasker"/>).
         /// </summary>
         private List<string> ClearTextSecrets()
         {
@@ -377,6 +387,9 @@ public sealed class PowerShellScriptExporter
                     {
                         case WriteTextFileAction { Sensitive: true } file when _options.IncludeSensitiveContent:
                             items.Add("contenu du fichier " + file.Path);
+                            break;
+                        case WriteTextFileAction { Sensitive: false } file when !string.Equals(Mask(file.Content), file.Content ?? string.Empty, StringComparison.Ordinal):
+                            items.Add("contenu du fichier " + file.Path + " (non marqué sensible)");
                             break;
                         case ApplyRegistryAction registry when RegistryOperationCheck.FirstProblem(registry.Operations, _masker) is null:
                             items.AddRange(SensitiveRegistryValues(registry).Select(v => "valeur de registre " + v));

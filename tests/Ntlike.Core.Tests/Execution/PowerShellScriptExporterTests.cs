@@ -199,6 +199,38 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Known_secret_values_are_masked_everywhere_but_in_the_transmitted_arguments()
+    {
+        const string secret = "Secr3t-Positionnel";
+        var plan = TestPlans.Plan(
+            new PlanStep
+            {
+                Id = "share",
+                Title = $"Connexion au partage ({secret})",
+                Actions =
+                [
+                    new RunProcessAction("net.exe", $@"use \\srv\deploy {secret} /user:DOM\svc"),
+                    new MessageAction($"Connecté avec {secret}"),
+                    new WriteTextFileAction(@"C:\NTLike\Temp\notes.txt", $"compte svc : {secret}"),
+                ],
+            });
+
+        var unaware = Exporter.Export(plan);
+        var script = Exporter.Export(plan, new ScriptExportOptions { SensitiveValues = [secret] });
+        var lines = Lines(script);
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.DoesNotContain(Lines(unaware), l => l.StartsWith("    - ", StringComparison.Ordinal));
+        Assert.Contains("    - ligne de commande de net.exe (étape share)", lines);
+        Assert.Contains(@"    - contenu du fichier C:\NTLike\Temp\notes.txt (non marqué sensible)", lines);
+        Assert.Contains(lines, l => l.Contains($@"-Arguments 'use \\srv\deploy {secret} /user:DOM\svc' -Display 'net.exe use \\srv\deploy ******** /user:DOM\svc'", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.TrimStart().StartsWith("Invoke-NtlStep -Number 1 -Id 'share' -Title 'Connexion au partage (********)'", StringComparison.Ordinal));
+        Assert.Contains("            Write-NtlLog -Message 'Connecté avec ********'", lines);
+        Assert.DoesNotContain(lines, l => l.TrimStart().StartsWith('#') && l.Contains(secret, StringComparison.Ordinal));
+        Assert.DoesNotContain(lines.TakeWhile(l => l != "#>"), l => l.Contains(secret, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Sensitive_parameters_follow_the_plan_order_and_have_unique_file_names()
     {
         var plan = ExportTestPlans.Rich();
