@@ -1,0 +1,30 @@
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.1150
+
+Details for image : C:\NTLike\Media\sources\install.wim
+
+Index : 3
+Name : Windows 11 Entreprise
+Description : Windows 11 Entreprise
+Size : 19.120.004.118 bytes
+WIM Bootable : No
+Architecture : ARM64
+Hal : <undefined>
+Version : 10.0.26200
+ServicePack Build : 7171
+ServicePack Level : 0
+Edition : Enterprise
+Installation : Client
+ProductType : WinNT
+ProductSuite : Terminal Server
+System Root : WINDOWS
+Directories : 27 104
+Files : 115 377
+Created : 21/11/2026 - 14:05:59
+Modified : 22/11/2026 - 09:31:02
+Languages :
+        de-DE
+        fr-FR (Default)
+        en-US
+
+The operation completed successfully.

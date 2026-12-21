@@ -1,0 +1,29 @@
+
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.1150
+
+Details for image : D:\sources\install.wim
+
+Index : 6
+Name : Windows 11 Pro
+Description : Windows 11 Pro
+Size : 18,885,410,238 bytes
+WIM Bootable : No
+Architecture : x64
+Hal : <undefined>
+Version : 10.0.26100
+ServicePack Build : 1742
+ServicePack Level : 0
+Edition : Professional
+Installation : Client
+ProductType : WinNT
+ProductSuite : Terminal Server
+System Root : WINDOWS
+Directories : 26503
+Files : 111943
+Created : 9/6/2024 - 3:44:05 AM
+Modified : 9/6/2024 - 4:12:13 AM
+Languages :
+        en-US (Default)
+
+The operation completed successfully.

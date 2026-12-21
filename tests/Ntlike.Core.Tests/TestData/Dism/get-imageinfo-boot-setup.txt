@@ -1,0 +1,28 @@
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.1150
+
+Details for image : C:\NTLike\Media\sources\boot.wim
+
+Index : 2
+Name : Microsoft Windows Setup (amd64)
+Description : Microsoft Windows Setup (amd64)
+Size : 2,353,421,766 bytes
+WIM Bootable : Yes
+Architecture : x64
+Hal : <undefined>
+Version : 10.0.26100
+ServicePack Build : 1742
+ServicePack Level : 0
+Edition : WindowsPE
+Installation : WindowsPE
+ProductType : WinNT
+ProductSuite :
+System Root : WINDOWS
+Directories : 3797
+Files : 17436
+Created : 9/6/2024 - 2:51:40 AM
+Modified : 9/6/2024 - 2:58:12 AM
+Languages :
+        en-US (Default)
+
+The operation completed successfully.

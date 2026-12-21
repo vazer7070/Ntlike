@@ -1,0 +1,6 @@
+Error: 50
+
+The request is not supported.
+
+For more information, refer to the log file.
+The DISM log file can be found at C:\Windows\Logs\DISM\dism.log

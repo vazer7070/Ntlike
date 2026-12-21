@@ -1,0 +1,17 @@
+
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.1150
+
+Details for image : D:\sources\install.wim
+
+Index : 1
+Name : Windows 11 Home
+Description : Windows 11 Home
+Size : 18,780,546,229 bytes
+
+Index : 6
+Name : Windows 11 Pro
+Description : Windows 11 Pro
+Size : 18,885,410,238 bytes
+
+The operation completed successfully.

@@ -1,0 +1,18 @@
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.1150
+
+Image Version: 10.0.26100.1742
+
+Obtaining list of 3rd party drivers from the driver store...
+
+Driver packages listing:
+
+Published Name : oem0.inf
+Original File Name : iastorvd.inf
+Inbox : No
+Class Name : SCSIAdapter
+Provider Name : Intel Corporation
+Date : 10/7/2021
+Version : 18.6.1.1016
+
+The operation completed successfully.

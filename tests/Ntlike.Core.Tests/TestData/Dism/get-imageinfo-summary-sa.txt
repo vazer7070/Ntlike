@@ -1,0 +1,8 @@
+Index : 1
+Name : Windows Server 2012 R2 SERVERSTANDARDCORE
+Description : Windows Server 2012 R2 SERVERSTANDARDCORE
+Size : 6,653,342,051 bytes
+Index : 2
+Name : Windows Server 2012 R2 SERVERSTANDARD
+Description : Windows Server 2012 R2 SERVERSTANDARD
+Size : 11,807,528,410 bytes
