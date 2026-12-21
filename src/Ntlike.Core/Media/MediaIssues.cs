@@ -39,6 +39,9 @@ public static class MediaIssues
     /// <summary>Avertissement : le dossier de support ne contient pas <c>sources\boot.wim</c> (support non amorçable).</summary>
     public const string BootImageMissing = "NTL-MEDIA-011";
 
+    /// <summary>Erreur : le chemin de l'ISO ou du dossier de support source n'est pas un chemin absolu.</summary>
+    public const string SourcePathNotRooted = "NTL-MEDIA-012";
+
     /// <summary>Erreur (ISO demandée pour cette construction) ou avertissement (option du preset) : la source n'est pas un support complet.</summary>
     public const string IsoWithoutMedia = "NTL-ISO-001";
 
