@@ -88,6 +88,14 @@ public sealed partial class MainViewModel : ObservableObject
                 r.SelectedPage = page;
             }
         });
+        messenger.Register<MainViewModel, NavigateToPageNamedRequest>(this, static (r, m) =>
+        {
+            var page = r.Pages.FirstOrDefault(p => string.Equals(p.GetType().Name, m.PageTypeName, StringComparison.Ordinal));
+            if (page is not null)
+            {
+                r.SelectedPage = page;
+            }
+        });
     }
 
     public ProjectSession Session { get; }

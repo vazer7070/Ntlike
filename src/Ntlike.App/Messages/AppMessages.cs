@@ -7,5 +7,11 @@ public sealed record OpenPresetRequest(string Path);
 /// <summary>Demande de navigation vers une page (type concret de PageViewModel). Gérée par MainViewModel.</summary>
 public sealed record NavigateToPageRequest(Type PageType);
 
+/// <summary>
+/// Demande de navigation vers une page désignée par le nom court de son type (ex. <c>"SourceViewModel"</c>), pour les pages
+/// qui ne référencent pas le type cible. Gérée par MainViewModel ; ignorée si la page n'existe pas.
+/// </summary>
+public sealed record NavigateToPageNamedRequest(string PageTypeName);
+
 /// <summary>Notification : le contenu de l'image montée a changé (après une opération), les listes doivent être relues.</summary>
 public sealed record ImageContentsChanged;
