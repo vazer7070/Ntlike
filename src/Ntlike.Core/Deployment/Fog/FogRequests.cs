@@ -14,6 +14,7 @@ public sealed class FogHostRegistration
     /// <summary>Adresses MAC (au moins une) ; normalisées en <c>aa:bb:cc:dd:ee:ff</c> avant l'envoi.</summary>
     public required IReadOnlyList<string> Macs { get; init; }
 
+    /// <summary>Description.</summary>
     public string? Description { get; init; }
 
     /// <summary>Image associée.</summary>
@@ -25,10 +26,13 @@ public sealed class FogHostRegistration
     /// <summary>Active la jonction AD par le client FOG (<c>useAD</c> = <c>"1"</c>).</summary>
     public bool? UseAd { get; init; }
 
+    /// <summary>Domaine Active Directory à rejoindre.</summary>
     public string? AdDomain { get; init; }
 
+    /// <summary>Unité d'organisation Active Directory.</summary>
     public string? AdOu { get; init; }
 
+    /// <summary>Compte utilisé pour la jonction au domaine.</summary>
     public string? AdUser { get; init; }
 
     /// <summary>Mot de passe de jonction (envoyé en base64 UTF-8 dans <c>ADPass</c>, jamais renvoyé par le serveur).</summary>
@@ -99,24 +103,34 @@ public sealed class FogHostRegistration
 /// </summary>
 public sealed class FogHostUpdate
 {
+    /// <summary>Nouveau nom (15 caractères au plus, voir <see cref="FogHostNames"/>).</summary>
     public string? Name { get; init; }
 
+    /// <summary>Nouvelle description.</summary>
     public string? Description { get; init; }
 
+    /// <summary>Nouvelle image associée.</summary>
     public int? ImageId { get; init; }
 
+    /// <summary>Impose le renommage et la jonction même si un utilisateur est connecté.</summary>
     public bool? Enforce { get; init; }
 
+    /// <summary>Active ou désactive la jonction AD par le client FOG.</summary>
     public bool? UseAd { get; init; }
 
+    /// <summary>Domaine Active Directory à rejoindre.</summary>
     public string? AdDomain { get; init; }
 
+    /// <summary>Unité d'organisation Active Directory.</summary>
     public string? AdOu { get; init; }
 
+    /// <summary>Compte utilisé pour la jonction au domaine.</summary>
     public string? AdUser { get; init; }
 
+    /// <summary>Mot de passe de jonction (envoyé en base64 UTF-8 dans <c>ADPass</c>, jamais renvoyé par le serveur).</summary>
     public SecretValue? AdPassword { get; init; }
 
+    /// <summary>Clé de produit Windows de l'hôte (secret, jamais renvoyée par le serveur).</summary>
     public SecretValue? ProductKey { get; init; }
 
     /// <summary>Remplace toutes les adresses MAC de l'hôte.</summary>
@@ -155,15 +169,19 @@ public sealed class FogImageDefinition
     /// <summary>Longueur maximale du nom d'une image FOG.</summary>
     public const int MaxNameLength = 40;
 
+    /// <summary>Nom de l'image (<see cref="MaxNameLength"/> caractères au plus), obligatoire à la création.</summary>
     public string? Name { get; init; }
 
+    /// <summary>Description.</summary>
     public string? Description { get; init; }
 
     /// <summary>Dossier sous la racine des images du nœud de stockage.</summary>
     public string? Path { get; init; }
 
+    /// <summary>Système d'exploitation (voir <see cref="FogOperatingSystems"/>).</summary>
     public int? OsId { get; init; }
 
+    /// <summary>Type d'image (voir <see cref="FogImageTypes"/>).</summary>
     public int? ImageTypeId { get; init; }
 
     /// <summary>Toujours envoyé à la création (colonne obligatoire sans valeur par défaut).</summary>
@@ -175,10 +193,13 @@ public sealed class FogImageDefinition
     /// <summary>Niveau de compression (0 à 22).</summary>
     public int? Compress { get; init; }
 
+    /// <summary>Image active.</summary>
     public bool? IsEnabled { get; init; }
 
+    /// <summary>Réplication vers les autres nœuds du groupe de stockage.</summary>
     public bool? ToReplicate { get; init; }
 
+    /// <summary>Protège l'image contre la suppression et l'écrasement par une capture.</summary>
     public bool? Protected { get; init; }
 
     /// <summary>Groupes de stockage (remplace la liste existante en mise à jour).</summary>
@@ -339,11 +360,13 @@ public sealed class FogTaskRequest
     /// <summary>Type de tâche (voir <see cref="FogTaskTypes"/>), obligatoire.</summary>
     public required int TaskTypeId { get; init; }
 
+    /// <summary>Nom de la tâche (sinon nom attribué par le serveur).</summary>
     public string? TaskName { get; init; }
 
     /// <summary>Éteint la machine à la fin (défaut serveur : non).</summary>
     public bool? Shutdown { get; init; }
 
+    /// <summary>Exécute la tâche en mode débogage (console FOS).</summary>
     public bool? Debug { get; init; }
 
     /// <summary>Réveil par le réseau (défaut serveur : oui).</summary>
@@ -355,8 +378,10 @@ public sealed class FogTaskRequest
     /// <summary>Déploie un seul snapin (identifiant) ; prioritaire sur <see cref="DeployAllSnapins"/>.</summary>
     public int? DeploySnapinId { get; init; }
 
+    /// <summary>Arrête le déploiement des snapins au premier échec (champ <c>snapinAbortOnFailure</c>).</summary>
     public bool? SnapinAbortOnFailure { get; init; }
 
+    /// <summary>Champ <c>passreset</c> de la tâche (réinitialisation de mot de passe).</summary>
     public bool? PassReset { get; init; }
 
     internal JsonObject ToJson()
@@ -397,20 +422,25 @@ public sealed class FogGroupTaskRequest
     /// <summary>Type de tâche : <see cref="FogTaskTypes.Deploy"/> (unicast) ou <see cref="FogTaskTypes.Multicast"/>.</summary>
     public int TaskTypeId { get; init; } = FogTaskTypes.Deploy;
 
+    /// <summary>Nom de la tâche (sinon nom attribué par le serveur).</summary>
     public string? TaskName { get; init; }
 
     /// <summary>Image à déployer sur les membres (sinon celle de chaque hôte).</summary>
     public int? ImageId { get; init; }
 
+    /// <summary>Traitement des membres ayant déjà une tâche active (exclus par défaut).</summary>
     public FogGroupTaskConflicts Conflicts { get; init; } = FogGroupTaskConflicts.Exclude;
 
     /// <summary>Multicast réparti par groupe de stockage (requis si les hôtes en couvrent plusieurs).</summary>
     public bool? SplitByStorageGroup { get; init; }
 
+    /// <summary>Éteint les machines à la fin.</summary>
     public bool? Shutdown { get; init; }
 
+    /// <summary>Réveil par le réseau des membres.</summary>
     public bool? Wol { get; init; }
 
+    /// <summary>Déploie tous les snapins de chaque membre.</summary>
     public bool DeployAllSnapins { get; init; }
 
     internal JsonObject ToJson()
@@ -437,6 +467,7 @@ public sealed class FogSnapinUpload
     /// <summary>Nom du snapin (champ <c>snapin</c>), unique.</summary>
     public required string Name { get; init; }
 
+    /// <summary>Description du snapin.</summary>
     public string? Description { get; init; }
 
     /// <summary>Paquet zip (<c>packtype</c> = 1) ou fichier simple (0).</summary>
@@ -519,6 +550,7 @@ public sealed class FogPxeMenuEntryDefinition
     /// <summary>Nom (100 caractères au plus), unique.</summary>
     public required string Name { get; init; }
 
+    /// <summary>Libellé affiché dans le menu.</summary>
     public string? Description { get; init; }
 
     /// <summary>Script iPXE ; doit se terminer par <c>boot || goto MENU</c> (FOG ajoute des lignes après le script).</summary>
@@ -530,8 +562,10 @@ public sealed class FogPxeMenuEntryDefinition
     /// <summary>Visibilité (voir <see cref="FogPxeMenuVisibility"/>).</summary>
     public int RegMenu { get; init; } = FogPxeMenuVisibility.AllHosts;
 
+    /// <summary>Ordre d'affichage.</summary>
     public int? Order { get; init; }
 
+    /// <summary>Entrée sélectionnée par défaut.</summary>
     public bool? Default { get; init; }
 
     /// <summary>Messages d'erreur (vide si l'entrée est valide).</summary>

@@ -126,7 +126,10 @@ public sealed class FogApiClient : IDisposable
     /// Télécharge la racine publiée par FOG (publique) sans validation TLS, puis vérifie son empreinte : un certificat dont
     /// l'empreinte diffère est refusé (<see cref="FogCertificateException"/>), ce qui rend le téléchargement sûr.
     /// </summary>
+    /// <param name="server">Serveur FOG dont la racine est téléchargée.</param>
+    /// <param name="fingerprint">Empreinte SHA-256 attendue de la racine.</param>
     /// <param name="handler">Gestionnaire (tests) ; null = gestionnaire acceptant tout certificat pour ce seul fichier.</param>
+    /// <param name="cancellationToken">Annulation.</param>
     public static async Task<X509Certificate2> DownloadPinnedCaAsync(FogServerAddress server, string fingerprint, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(server);
@@ -169,6 +172,7 @@ public sealed class FogApiClient : IDisposable
         return certificate;
     }
 
+    /// <summary>Libère le client HTTP interne et le verrou du jeton.</summary>
     public void Dispose()
     {
         _http.Dispose();
@@ -198,6 +202,7 @@ public sealed class FogApiClient : IDisposable
 
     // ----- Images -----
 
+    /// <summary>Une page d'images (<c>GET image</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogImage>> ListImagesAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogImage>("image", query, cancellationToken);
 
@@ -228,10 +233,12 @@ public sealed class FogApiClient : IDisposable
         return SendJsonAsync<FogImage>(HttpMethod.Put, "image/" + Id(id), changes.ToJson(), cancellationToken);
     }
 
+    /// <summary>Supprime une image (<c>DELETE image/{id}</c>).</summary>
     public Task DeleteImageAsync(int id, CancellationToken cancellationToken = default) => DeleteAsync("image/" + Id(id), cancellationToken);
 
     // ----- Hôtes -----
 
+    /// <summary>Une page d'hôtes (<c>GET host</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogHost>> ListHostsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogHost>("host", query, cancellationToken);
 
@@ -239,9 +246,11 @@ public sealed class FogApiClient : IDisposable
     public Task<FogPage<FogHost>> SearchHostsAsync(string term, CancellationToken cancellationToken = default) =>
         ListAsync<FogHost>("host/search/" + Uri.EscapeDataString(term), null, cancellationToken);
 
+    /// <summary>Hôte par identifiant ; null si absent.</summary>
     public Task<FogHost?> GetHostAsync(int id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<FogHost>("host/" + Id(id), cancellationToken);
 
+    /// <summary>Hôte par nom exact (insensible à la casse) ; null si absent.</summary>
     public Task<FogHost?> FindHostByNameAsync(string name, CancellationToken cancellationToken = default) =>
         FindByNameAsync<FogHost>("host", name, h => h.Name, cancellationToken);
 
@@ -274,43 +283,56 @@ public sealed class FogApiClient : IDisposable
         return SendJsonAsync<FogHost>(HttpMethod.Put, "host/" + Id(id), changes.ToJson(_options.Secrets), cancellationToken);
     }
 
+    /// <summary>Supprime un hôte (<c>DELETE host/{id}</c>).</summary>
     public Task DeleteHostAsync(int id, CancellationToken cancellationToken = default) => DeleteAsync("host/" + Id(id), cancellationToken);
 
     // ----- Groupes, snapins, stockage, référentiels -----
 
+    /// <summary>Une page de groupes (<c>GET group</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogGroup>> ListGroupsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogGroup>("group", query, cancellationToken);
 
+    /// <summary>Groupe par identifiant ; null si absent.</summary>
     public Task<FogGroup?> GetGroupAsync(int id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<FogGroup>("group/" + Id(id), cancellationToken);
 
+    /// <summary>Groupe par nom exact (insensible à la casse) ; null si absent.</summary>
     public Task<FogGroup?> FindGroupByNameAsync(string name, CancellationToken cancellationToken = default) =>
         FindByNameAsync<FogGroup>("group", name, g => g.Name, cancellationToken);
 
+    /// <summary>Une page de snapins (<c>GET snapin</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogSnapin>> ListSnapinsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogSnapin>("snapin", query, cancellationToken);
 
+    /// <summary>Snapin par nom exact (insensible à la casse) ; null si absent.</summary>
     public Task<FogSnapin?> FindSnapinByNameAsync(string name, CancellationToken cancellationToken = default) =>
         FindByNameAsync<FogSnapin>("snapin", name, s => s.Name, cancellationToken);
 
+    /// <summary>Groupes de stockage (<c>GET storagegroup</c>, première page).</summary>
     public Task<FogPage<FogStorageGroup>> ListStorageGroupsAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogStorageGroup>("storagegroup", null, cancellationToken);
 
+    /// <summary>Nœuds de stockage (<c>GET storagenode</c>, première page).</summary>
     public Task<FogPage<FogStorageNode>> ListStorageNodesAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogStorageNode>("storagenode", null, cancellationToken);
 
+    /// <summary>Systèmes d'exploitation connus (<c>GET os</c>, première page).</summary>
     public Task<FogPage<FogOperatingSystem>> ListOperatingSystemsAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogOperatingSystem>("os", null, cancellationToken);
 
+    /// <summary>Types d'image (<c>GET imagetype</c>, première page).</summary>
     public Task<FogPage<FogImageType>> ListImageTypesAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogImageType>("imagetype", null, cancellationToken);
 
+    /// <summary>Types de partition d'image (<c>GET imagepartitiontype</c>, première page).</summary>
     public Task<FogPage<FogImagePartitionType>> ListImagePartitionTypesAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogImagePartitionType>("imagepartitiontype", null, cancellationToken);
 
+    /// <summary>Types de tâche (<c>GET tasktype</c>, première page).</summary>
     public Task<FogPage<FogTaskType>> ListTaskTypesAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogTaskType>("tasktype", null, cancellationToken);
 
+    /// <summary>États de tâche (<c>GET taskstate</c>, première page).</summary>
     public Task<FogPage<FogTaskState>> ListTaskStatesAsync(CancellationToken cancellationToken = default) =>
         ListAsync<FogTaskState>("taskstate", null, cancellationToken);
 
@@ -367,6 +389,7 @@ public sealed class FogApiClient : IDisposable
 
     // ----- Tâches -----
 
+    /// <summary>Tâche par identifiant (état et progression) ; null si absente.</summary>
     public Task<FogTask?> GetTaskAsync(int id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<FogTask>("task/" + Id(id), cancellationToken);
 
@@ -501,9 +524,11 @@ public sealed class FogApiClient : IDisposable
 
     // ----- Menu iPXE -----
 
+    /// <summary>Une page d'entrées du menu iPXE (<c>GET pxemenuoptions</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogPxeMenuEntry>> ListPxeMenuEntriesAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogPxeMenuEntry>("pxemenuoptions", query, cancellationToken);
 
+    /// <summary>Entrée du menu iPXE par nom exact (insensible à la casse) ; null si absente.</summary>
     public Task<FogPxeMenuEntry?> FindPxeMenuEntryAsync(string name, CancellationToken cancellationToken = default) =>
         FindByNameAsync<FogPxeMenuEntry>("pxemenuoptions", name, e => e.Name, cancellationToken);
 
@@ -515,6 +540,7 @@ public sealed class FogApiClient : IDisposable
         return PostJsonAsync<FogPxeMenuEntry>("pxemenuoptions", definition.ToJson(), cancellationToken);
     }
 
+    /// <summary>Remplace une entrée du menu iPXE (<c>PUT pxemenuoptions/{id}</c>) après la même validation qu'à la création.</summary>
     public Task<FogPxeMenuEntry> UpdatePxeMenuEntryAsync(int id, FogPxeMenuEntryDefinition definition, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);

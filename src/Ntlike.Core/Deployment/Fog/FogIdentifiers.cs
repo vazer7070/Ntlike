@@ -234,5 +234,6 @@ public sealed class FogServerAddress
     /// <summary>Normalise une URL FOG vers la base de l'API v1 (<c>…/fog/api/v1/</c>).</summary>
     public static Uri NormalizeApiBase(string serverUrl) => Parse(serverUrl).ApiBaseUri;
 
+    /// <summary>URL du serveur (voir <see cref="ServerUrl"/>).</summary>
     public override string ToString() => ServerUrl;
 }

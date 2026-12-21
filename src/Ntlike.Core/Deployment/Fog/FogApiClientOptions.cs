@@ -56,31 +56,39 @@ public abstract class FogCredentials
 /// <summary>Jeton porteur (<c>Authorization: Bearer fog_…</c>), méthode recommandée par FOG 1.8.</summary>
 public sealed class FogBearerTokenCredentials : FogCredentials
 {
+    /// <summary>Jeton porteur (secret, résolu au moment de la requête).</summary>
     public required SecretValue Token { get; init; }
 
+    /// <summary>Description sans la valeur du secret (seul le mode de stockage est indiqué).</summary>
     public override string ToString() => "Jeton porteur " + Token;
 }
 
 /// <summary>Client OAuth 2 <c>client_credentials</c> (<c>POST oauth/token</c>, jeton mis en cache jusqu'à son expiration).</summary>
 public sealed class FogOAuthClientCredentials : FogCredentials
 {
+    /// <summary>Identifiant du client OAuth.</summary>
     public required string ClientId { get; init; }
 
+    /// <summary>Secret du client OAuth (résolu au moment de la demande de jeton).</summary>
     public required SecretValue ClientSecret { get; init; }
 
     /// <summary>Portées séparées par des espaces ; null = portées du client.</summary>
     public string? Scope { get; init; }
 
+    /// <summary>Description sans la valeur du secret (seul le mode de stockage est indiqué).</summary>
     public override string ToString() => $"Client OAuth {ClientId} " + ClientSecret;
 }
 
 /// <summary>Paire historique <c>fog-api-token</c> + <c>fog-user-token</c> (valeurs base64 envoyées telles qu'affichées par FOG).</summary>
 public sealed class FogLegacyTokenCredentials : FogCredentials
 {
+    /// <summary>Jeton d'API du serveur (en-tête <c>fog-api-token</c>).</summary>
     public required SecretValue ApiToken { get; init; }
 
+    /// <summary>Jeton de l'utilisateur (en-tête <c>fog-user-token</c>).</summary>
     public required SecretValue UserToken { get; init; }
 
+    /// <summary>Description sans la valeur des secrets (seul le mode de stockage est indiqué).</summary>
     public override string ToString() => "Jetons historiques " + ApiToken + " " + UserToken;
 }
 
@@ -111,6 +119,7 @@ public sealed record FogApiClientOptions
     /// <summary>Reçoit les avertissements (français, sans secret).</summary>
     public Action<string>? Warning { get; init; }
 
+    /// <summary>Délai maximal d'une requête HTTP (100 secondes par défaut).</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(100);
 
     /// <summary>Nouvelles tentatives sur 429 / 503 (en respectant <c>Retry-After</c>).</summary>
@@ -128,6 +137,7 @@ public sealed record FogApiClientOptions
     /// <summary>Génère la valeur de l'en-tête <c>Idempotency-Key</c> des requêtes POST (ASCII imprimable, 1 à 255 caractères).</summary>
     public Func<string> IdempotencyKeyFactory { get; init; } = () => Guid.NewGuid().ToString("N");
 
+    /// <summary>Valeur de l'en-tête <c>User-Agent</c>.</summary>
     public string UserAgent { get; init; } = "NTLike";
 
     /// <summary>Marge de renouvellement d'un jeton OAuth avant son expiration.</summary>
@@ -212,9 +222,13 @@ internal sealed class FogOAuthToken
 /// <summary>Résultat de l'attente d'une tâche.</summary>
 public enum FogTaskOutcome
 {
+    /// <summary>Tâche terminée avec succès.</summary>
     Completed,
+    /// <summary>Tâche annulée.</summary>
     Cancelled,
+    /// <summary>Tâche en échec.</summary>
     Failed,
+    /// <summary>Délai d'attente écoulé avant la fin de la tâche (la tâche continue sur le serveur).</summary>
     TimedOut,
 
     /// <summary>La tâche n'existe plus (ou n'est pas visible avec ces droits).</summary>

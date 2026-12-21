@@ -13,6 +13,7 @@ public sealed record FogValidationError(string? Field, string? Code, string? Mes
 /// </summary>
 public sealed class FogApiException : Exception
 {
+    /// <summary>Crée l'erreur à partir des champs de la réponse ; le message est composé en français, sans secret.</summary>
     public FogApiException(
         HttpStatusCode statusCode,
         string? code,
@@ -39,11 +40,13 @@ public sealed class FogApiException : Exception
         RequiredScope = requiredScope;
     }
 
+    /// <summary>Statut HTTP de la réponse.</summary>
     public HttpStatusCode StatusCode { get; }
 
     /// <summary>Code stable (ex. <c>auth.tls_required</c>, <c>resource.duplicate</c>, <c>invalid_client</c>).</summary>
     public string? Code { get; }
 
+    /// <summary>Titre court du problème.</summary>
     public string? Title { get; }
 
     /// <summary>Détail (masqué par le serveur pour les erreurs 5xx).</summary>
@@ -58,6 +61,7 @@ public sealed class FogApiException : Exception
     /// <summary>En-tête <c>FOG-Request-Id</c>.</summary>
     public string? RequestId { get; }
 
+    /// <summary>Erreurs de validation par champ (vide si aucune).</summary>
     public IReadOnlyList<FogValidationError> Errors { get; }
 
     /// <summary>Délai demandé par le serveur (<c>Retry-After</c>).</summary>
@@ -66,12 +70,16 @@ public sealed class FogApiException : Exception
     /// <summary>Portée manquante (<c>WWW-Authenticate: Bearer error="insufficient_scope", scope="…"</c>).</summary>
     public string? RequiredScope { get; }
 
+    /// <summary>Authentification absente ou refusée (401).</summary>
     public bool IsUnauthorized => StatusCode == HttpStatusCode.Unauthorized;
 
+    /// <summary>Accès interdit (403).</summary>
     public bool IsForbidden => StatusCode == HttpStatusCode.Forbidden;
 
+    /// <summary>Ressource introuvable (404).</summary>
     public bool IsNotFound => StatusCode == HttpStatusCode.NotFound;
 
+    /// <summary>Conflit (409), par exemple tâche déjà active ou doublon.</summary>
     public bool IsConflict => StatusCode == HttpStatusCode.Conflict;
 
     /// <summary>Le serveur refuse les identifiants hors HTTPS.</summary>
@@ -268,12 +276,19 @@ public sealed class FogApiException : Exception
 /// <summary>Motif de refus d'une tâche avant son envoi.</summary>
 public enum FogPreconditionReason
 {
+    /// <summary>L'hôte n'existe pas.</summary>
     HostNotFound,
+    /// <summary>L'hôte n'a pas d'image associée.</summary>
     HostWithoutImage,
+    /// <summary>L'image associée n'existe pas.</summary>
     ImageNotFound,
+    /// <summary>L'image associée est désactivée.</summary>
     ImageDisabled,
+    /// <summary>L'hôte a déjà une tâche active.</summary>
     HostHasActiveTask,
+    /// <summary>Le groupe n'existe pas.</summary>
     GroupNotFound,
+    /// <summary>Le groupe n'a aucun membre.</summary>
     GroupEmpty,
 }
 
@@ -282,6 +297,7 @@ public enum FogPreconditionReason
 /// </summary>
 public sealed class FogPreconditionException : Exception
 {
+    /// <summary>Crée l'erreur avec son motif, un message français et, le cas échéant, la tâche active en cause.</summary>
     public FogPreconditionException(FogPreconditionReason reason, string message, int? activeTaskId = null)
         : base(message)
     {
@@ -289,6 +305,7 @@ public sealed class FogPreconditionException : Exception
         ActiveTaskId = activeTaskId;
     }
 
+    /// <summary>Motif du refus.</summary>
     public FogPreconditionReason Reason { get; }
 
     /// <summary>Tâche active de l'hôte (pour <see cref="FogPreconditionReason.HostHasActiveTask"/>).</summary>
@@ -298,6 +315,7 @@ public sealed class FogPreconditionException : Exception
 /// <summary>Échec de vérification du certificat de l'autorité de FOG (empreinte épinglée).</summary>
 public sealed class FogCertificateException : Exception
 {
+    /// <summary>Crée l'erreur avec un message français et l'exception d'origine éventuelle.</summary>
     public FogCertificateException(string message, Exception? innerException = null)
         : base(message, innerException)
     {
