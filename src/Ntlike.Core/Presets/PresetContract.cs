@@ -155,7 +155,7 @@ internal static class PresetContract
     }
 
     /// <summary>
-    /// Parcourt le texte du preset selon le contrat : signale les propriétés inconnues (conservées mais ignorées) et retire
+    /// Parcourt le texte du preset selon le contrat : signale les propriétés inconnues (ignorées, donc perdues à l'enregistrement) et retire
     /// les valeurs <c>null</c> là où le modèle n'en accepte pas (la valeur par défaut est alors conservée).
     /// </summary>
     public static void Clean(JsonObject node, JsonTypeInfo typeInfo, string path, PresetSourceMap map, List<ValidationIssue> issues)
@@ -170,7 +170,7 @@ internal static class PresetContract
                 issues.Add(new ValidationIssue(
                     IssueSeverity.Warning,
                     PresetIssueCodes.UnknownProperty,
-                    $"Propriété inconnue « {name} » ignorée{PresetPath.Describe(map.Find(childPath))}."
+                    $"Propriété inconnue « {name} » ignorée{PresetPath.Describe(map.Find(childPath))} : elle ne sera pas conservée si le preset est enregistré."
                     + (suggestion is null ? string.Empty : $" Vouliez-vous écrire « {suggestion} » ?"))
                 {
                     Path = childPath,

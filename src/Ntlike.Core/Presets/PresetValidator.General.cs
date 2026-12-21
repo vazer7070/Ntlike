@@ -103,11 +103,19 @@ public static partial class PresetValidator
                         Error("NTL-PRESET-025", reference.Path, $"{reference.Purpose} : aucun nom de variable d'environnement n'est indiqué (« data »).");
                         break;
 
-                    case SecretStorage.Environment when !EnvironmentVariableName().IsMatch(secret.Data!.Trim()):
+                    case SecretStorage.Environment when secret.Data!.Trim().Any(c => c == '=' || char.IsControl(c)):
                         Error(
                             "NTL-PRESET-025",
                             reference.Path,
-                            $"{reference.Purpose} : {Show(secret.Data)} n'est pas un nom de variable d'environnement valide (lettres, chiffres et « _ »).");
+                            $"{reference.Purpose} : {Show(secret.Data)} n'est pas un nom de variable d'environnement valide (« = » et caractères de contrôle interdits).");
+                        break;
+
+                    case SecretStorage.Environment when !EnvironmentVariableName().IsMatch(secret.Data!.Trim()):
+                        Warning(
+                            "NTL-PRESET-029",
+                            reference.Path,
+                            $"{reference.Purpose} : nom de variable d'environnement inhabituel {Show(secret.Data)}. Seuls les lettres non accentuées, "
+                            + "les chiffres et « _ » (sans chiffre initial) sont utilisables partout (cmd, PowerShell, systèmes d'intégration continue).");
                         break;
 
                     case SecretStorage.Protected when !Has(secret.Protector) || !Has(secret.Data):
@@ -115,6 +123,15 @@ public static partial class PresetValidator
                             "NTL-PRESET-025",
                             reference.Path,
                             $"{reference.Purpose} : secret chiffré incomplet (« protector » et « data » sont requis). Saisissez-le de nouveau.");
+                        break;
+
+                    case SecretStorage.Protected:
+                        Info(
+                            "NTL-PRESET-030",
+                            reference.Path,
+                            $"{reference.Purpose} : secret chiffré par le protecteur {Show(secret.Protector!.Trim())}, non portable : avec DPAPI, il ne "
+                            + "peut être déchiffré que sur l'ordinateur qui l'a chiffré (et, pour « dpapi-user », avec le même compte). Pour partager "
+                            + "le preset, préférez la saisie à la construction ou une variable d'environnement.");
                         break;
                 }
             }
@@ -164,6 +181,7 @@ public static partial class PresetValidator
             }
         }
 
+        /// <summary>Chemins de l'ordinateur de construction (fichiers lus, ISO écrite) ; les éléments désactivés sont ignorés.</summary>
         private IEnumerable<(string Path, string? Value, bool Required)> HostPaths()
         {
             if (P.Features is { } features)
@@ -172,6 +190,11 @@ public static partial class PresetValidator
                 yield return ("features.capabilitySource", features.CapabilitySource, false);
                 foreach (var (i, appx) in Items(features.AddAppx))
                 {
+                    if (!appx.Enabled)
+                    {
+                        continue;
+                    }
+
                     var path = Index("features.addAppx", i);
                     yield return (path + ".packagePath", appx.PackagePath, true);
                     foreach (var (j, dependency) in Items(appx.DependencyPackagePaths))
@@ -183,12 +206,12 @@ public static partial class PresetValidator
                 }
             }
 
-            foreach (var (i, package) in Items(P.Updates?.Packages))
+            foreach (var (i, package) in Items(P.Updates?.Packages).Where(p => p.Item.Enabled))
             {
                 yield return (Index("updates.packages", i) + ".path", package.Path, true);
             }
 
-            foreach (var (i, source) in Items(P.Drivers?.Sources))
+            foreach (var (i, source) in Items(P.Drivers?.Sources).Where(s => s.Item.Enabled))
             {
                 yield return (Index("drivers.sources", i) + ".path", source.Path, true);
             }
@@ -204,7 +227,7 @@ public static partial class PresetValidator
                 yield return ("settings.startLayout", settings.StartLayout, false);
                 yield return ("settings.oemFolder", settings.OemFolder, false);
                 yield return ("settings.oem.logoPath", settings.Oem?.LogoPath, false);
-                foreach (var (i, file) in Items(settings.Files))
+                foreach (var (i, file) in Items(settings.Files).Where(f => f.Item.Enabled))
                 {
                     yield return (Index("settings.files", i) + ".source", file.Source, true);
                 }
@@ -216,14 +239,19 @@ public static partial class PresetValidator
             }
 
             yield return ("domain.offlineBlobFile", P.Domain?.OfflineBlobFile, false);
-            foreach (var (i, software) in Items(P.PostSetup?.Software))
+            foreach (var (i, software) in Items(P.PostSetup?.Software).Where(s => s.Item.Enabled))
             {
                 yield return (Index("postSetup.software", i) + ".source", software.Source, false);
             }
 
-            foreach (var (i, script) in Items(P.PostSetup?.Scripts))
+            foreach (var (i, script) in Items(P.PostSetup?.Scripts).Where(s => s.Item.Enabled))
             {
                 yield return (Index("postSetup.scripts", i) + ".path", script.Path, false);
+            }
+
+            if (P.Output is { CreateIso: true } output)
+            {
+                yield return ("output.isoPath", output.IsoPath, false);
             }
 
             yield return ("deployment.fog.clientMsiPath", Fog?.ClientMsiPath, false);

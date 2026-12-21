@@ -23,12 +23,16 @@ public class PresetValidatorRuleTests
         ["PRESET-023 élément null"] = new("NTL-PRESET-023", Error, p => p.Registry.Tweaks.Add(null!), "registry.tweaks[0]"),
         ["PRESET-024 secret en clair"] = new("NTL-PRESET-024", Warning, p => p.Unattend.AdministratorPassword = SecretValue.FromPlain("x"), "unattend.administratorPassword"),
         ["PRESET-025 variable absente"] = new("NTL-PRESET-025", Error, p => p.Domain.Password = SecretValue.FromEnvironment(" "), "domain.password"),
-        ["PRESET-025 variable invalide"] = new("NTL-PRESET-025", Error, p => p.Domain.Password = SecretValue.FromEnvironment("MA VARIABLE"), "domain.password"),
+        ["PRESET-025 variable invalide"] = new("NTL-PRESET-025", Error, p => p.Domain.Password = SecretValue.FromEnvironment("MOT=PASSE"), "domain.password"),
         ["PRESET-025 chiffrement incomplet"] = new("NTL-PRESET-025", Error, p => p.Deployment.Fog.ApiToken = new SecretValue { Storage = SecretStorage.Protected, Data = "AQAA" }, "deployment.fog.apiToken"),
         ["PRESET-026 chemin vide"] = new("NTL-PRESET-026", Error, p => p.Drivers.Sources.Add(new DriverSource { Path = "" }), "drivers.sources[0].path"),
         ["PRESET-026 pilote WinPE vide"] = new("NTL-PRESET-026", Error, p => { Unattended(p); p.Unattend.WinPEDriverPaths.Add(" "); }, "unattend.winPEDriverPaths[0]"),
         ["PRESET-027 jeton inconnu"] = new("NTL-PRESET-027", Warning, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"{source}\kb.msu" }), "updates.packages[0].path"),
         ["PRESET-028 chemin relatif"] = new("NTL-PRESET-028", Warning, p => p.Registry.RegFiles.Add("reglages.reg"), "registry.regFiles[0]"),
+        ["PRESET-028 ISO relative"] = new("NTL-PRESET-028", Warning, p => { p.Output.CreateIso = true; p.Output.IsoPath = @"Sortie\windows.iso"; }, "output.isoPath"),
+        ["PRESET-029 variable inhabituelle"] = new("NTL-PRESET-029", Warning, p => p.Domain.Password = SecretValue.FromEnvironment("MA VARIABLE"), "domain.password"),
+        ["PRESET-029 variable accentuée"] = new("NTL-PRESET-029", Warning, p => p.Deployment.Network.SharePassword = SecretValue.FromEnvironment("MOT_DE_PASSE_PARTAGÉ"), "deployment.network.sharePassword"),
+        ["PRESET-030 secret DPAPI"] = new("NTL-PRESET-030", Info, p => p.Deployment.Fog.ApiToken = SecretValue.FromProtected("dpapi-user", "AQAAANCMnd8BFdERjHoAwE"), "deployment.fog.apiToken"),
 
         // Composants, fonctionnalités, mises à jour, pilotes.
         ["COMP-101 motif vide"] = new("NTL-COMP-101", Error, p => p.Components.RemoveAppx.Add(""), "components.removeAppx[0]"),
@@ -36,6 +40,8 @@ public class PresetValidatorRuleTests
         ["COMP-103 doublon"] = new("NTL-COMP-103", Warning, p => p.Components.RemoveAppx.AddRange(["Microsoft.BingWeather*", "microsoft.bingweather*"]), "components.removeAppx[1]"),
         ["COMP-104 framework protégé"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs*"), "components.removeAppx[0]"),
         ["COMP-104 nom complet protégé"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.SecHealthUI_1000.26100.1.0_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
+        ["COMP-104 famille de frameworks"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.UI.Xaml.2.7"), "components.removeAppx[0]"),
+        ["COMP-104 nom complet de framework"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs.120.00_12.0.21005.1_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
         ["COMP-104 motif englobant"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.Windows.*"), "components.removeAppx[0]"),
         ["COMP-105 Store"] = new("NTL-COMP-105", Warning, p => p.Components.RemoveAppx.Add("Microsoft.WindowsStore*"), "components.removeAppx[0]"),
         ["COMP-106 winget sans App Installer"] = new("NTL-COMP-106", Error, p =>
@@ -49,6 +55,10 @@ public class PresetValidatorRuleTests
         ["COMP-109 lecteur"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"C:\Windows\Temp"), "components.removePaths[0]"),
         ["COMP-109 sortie de l'image"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\..\..\Donnees"), "components.removePaths[0]"),
         ["COMP-109 dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"\Windows\System32\"), "components.removePaths[0]"),
+        ["COMP-109 joker dans un dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\System32\*.dll"), "components.removePaths[0]"),
+        ["COMP-109 joker dans les profils"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Users\*"), "components.removePaths[0]"),
+        ["COMP-109 motif englobant un dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add("Win*"), "components.removePaths[0]"),
+        ["COMP-109 joker intermédiaire"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\*\*.dll"), "components.removePaths[0]"),
         ["COMP-110 activée et désactivée"] = new("NTL-COMP-110", Error, p =>
         {
             p.Features.EnableFeatures.Add("SMB1Protocol");
@@ -60,7 +70,7 @@ public class PresetValidatorRuleTests
             p.Components.RemoveCapabilities.Add("Media.WindowsMediaPlayer*");
         }, "features.addCapabilities[0]"),
         ["COMP-112 NetFx3 sans source"] = new("NTL-COMP-112", Error, p => { p.Features.EnableFeatures.Add("NetFx3"); p.Features.FeatureSource = null; }, "features.featureSource"),
-        ["COMP-113 suppression des fichiers"] = new("NTL-COMP-113", Warning, p => p.Components.RemoveFeaturePayload = true, "components.removeFeaturePayload"),
+        ["COMP-113 suppression des fichiers"] = new("NTL-COMP-113", Warning, p => { p.Components.DisableFeatures.Add("SMB1Protocol"); p.Components.RemoveFeaturePayload = true; }, "components.removeFeaturePayload"),
         ["COMP-114 WebView2"] = new("NTL-COMP-114", Error, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
         ["UPD-101 aucune cible"] = new("NTL-UPD-101", Error, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.None }), "updates.packages[0].targets"),
         ["UPD-102 cible non traitée"] = new("NTL-UPD-102", Warning, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.Install | ImageTargets.WinRE }), "updates.packages[0].targets"),
@@ -127,7 +137,7 @@ public class PresetValidatorRuleTests
         ["UNATT-111 disque effacé"] = new("NTL-UNATT-111", Info, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.BiosMbr; }, "unattend.wipeDisk"),
         ["UNATT-112 partition EFI"] = new("NTL-UNATT-112", Error, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGpt; p.Unattend.EfiPartitionSizeMb = 50; }, "unattend.efiPartitionSizeMb"),
         ["UNATT-112 disque"] = new("NTL-UNATT-112", Error, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGpt; p.Unattend.DiskId = -1; }, "unattend.diskId"),
-        ["UNATT-112 récupération"] = new("NTL-UNATT-112", Warning, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGptWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 300; }, "unattend.recoveryPartitionSizeMb"),
+        ["UNATT-148 récupération"] = new("NTL-UNATT-148", Warning, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGptWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 300; }, "unattend.recoveryPartitionSizeMb"),
         ["UNATT-113 nom manquant"] = new("NTL-UNATT-113", Error, p => Named(p, ComputerNameMode.Fixed, null), "unattend.computerName"),
         ["UNATT-113 modèle manquant"] = new("NTL-UNATT-113", Error, p => Named(p, ComputerNameMode.Pattern, " "), "unattend.computerName"),
         ["UNATT-114 nom trop long"] = new("NTL-UNATT-114", Error, p => Named(p, ComputerNameMode.Fixed, "POSTE-COMPTABILITE"), "unattend.computerName"),
@@ -136,8 +146,10 @@ public class PresetValidatorRuleTests
         ["UNATT-115 point"] = new("NTL-UNATT-115", Error, p => Named(p, ComputerNameMode.Fixed, "PC.01"), "unattend.computerName"),
         ["UNATT-116 chiffres"] = new("NTL-UNATT-116", Error, p => Named(p, ComputerNameMode.Fixed, "123456"), "unattend.computerName"),
         ["UNATT-117 astérisque"] = new("NTL-UNATT-117", Error, p => Named(p, ComputerNameMode.Fixed, "*"), "unattend.computerName"),
+        ["UNATT-117 astérisque en modèle"] = new("NTL-UNATT-117", Error, p => Named(p, ComputerNameMode.Pattern, " * "), "unattend.computerName"),
         ["UNATT-118 non DNS"] = new("NTL-UNATT-118", Warning, p => Named(p, ComputerNameMode.Fixed, "PC_01"), "unattend.computerName"),
         ["UNATT-119 nom ignoré"] = new("NTL-UNATT-119", Warning, p => Named(p, ComputerNameMode.Random, "PC-01"), "unattend.computerName"),
+        ["UNATT-119 astérisque en saisie"] = new("NTL-UNATT-119", Warning, p => Named(p, ComputerNameMode.Prompt, "*"), "unattend.computerName"),
         ["UNATT-120 jeton inconnu"] = new("NTL-UNATT-120", Error, p => Named(p, ComputerNameMode.Pattern, "PC-{MODEL:4}"), "unattend.computerName"),
         ["UNATT-120 longueur de jeton"] = new("NTL-UNATT-120", Error, p => Named(p, ComputerNameMode.Pattern, "PC-{RANDOM:0}"), "unattend.computerName"),
         ["UNATT-121 modèle sans jeton"] = new("NTL-UNATT-121", Warning, p => Named(p, ComputerNameMode.Pattern, "PC-FIXE"), "unattend.computerName"),
@@ -175,6 +187,8 @@ public class PresetValidatorRuleTests
         ["UNATT-145 extension"] = new("NTL-UNATT-145", Warning, p => { Unattended(p); p.Unattend.CustomAnswerFile = @"C:\Reponses\reponses.txt"; }, "unattend.customAnswerFile"),
         ["UNATT-146 langue inconnue"] = new("NTL-UNATT-146", Warning, p => { Unattended(p); p.Unattend.UserLocale = "de-DE"; }, "unattend.userLocale", new PresetValidationContext { IsKnownLocale = l => l == "fr-FR" }),
         ["UNATT-147 fuseau inconnu"] = new("NTL-UNATT-147", Warning, p => Unattended(p), "unattend.timeZone", new PresetValidationContext { IsKnownTimeZone = _ => false }),
+        ["UNATT-149 nom fixe avec WDS"] = new("NTL-UNATT-149", Warning, p => { Named(p, ComputerNameMode.Fixed, "PC-01"); Wds(p); }, "unattend.computerName"),
+        ["UNATT-149 nom fixe avec le kit réseau"] = new("NTL-UNATT-149", Warning, p => { Named(p, ComputerNameMode.Fixed, "PC-01"); Kit(p); }, "unattend.computerName"),
 
         // Domaine.
         ["DOM-101 groupe de travail vide"] = new("NTL-DOM-101", Error, p => { p.Domain.Mode = DomainJoinMode.Workgroup; p.Domain.Workgroup = ""; }, "domain.workgroup"),
@@ -201,6 +215,10 @@ public class PresetValidatorRuleTests
         ["DOM-120 administrateur vide"] = new("NTL-DOM-120", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.LocalAdministrators.Add(""); }, "domain.localAdministrators[0]"),
         ["DOM-121 paramètres ignorés"] = new("NTL-DOM-121", Info, p => p.Domain.Domain = "corp.contoso.local", "domain.mode"),
         ["DOM-122 mot de passe dans l'image"] = new("NTL-DOM-122", Warning, p => Join(p, DomainJoinMode.PostSetup), "domain.password"),
+        ["DOM-123 blob et WDS"] = new("NTL-DOM-123", Warning, p => { OfflineBlob(p); Wds(p); }, "domain.mode"),
+        ["DOM-123 blob et kit réseau"] = new("NTL-DOM-123", Warning, p => { OfflineBlob(p); Kit(p); }, "domain.mode"),
+        ["DOM-123 blob et FOG"] = new("NTL-DOM-123", Warning, p => { OfflineBlob(p); Fog(p); }, "domain.mode"),
+        ["DOM-124 nom différent du blob"] = new("NTL-DOM-124", Info, p => { Unattended(p); OfflineBlob(p); }, "unattend.computerNameMode"),
 
         // Post-installation.
         ["POST-101 sans nom"] = new("NTL-POST-101", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "", Kind = SoftwareKind.Msi, Source = @"C:\Logiciels\a.msi" }), "postSetup.software[0].name"),
@@ -257,7 +275,8 @@ public class PresetValidatorRuleTests
         ["FOG-103 serveur par défaut"] = new("NTL-FOG-103", Warning, p => { Fog(p); p.Deployment.Fog.ServerUrl = "http://fog-server/fog"; }, "deployment.fog.serverUrl"),
         ["FOG-104 certificats ignorés"] = new("NTL-FOG-104", Warning, p => { Fog(p); p.Deployment.Fog.IgnoreCertificateErrors = true; }, "deployment.fog.ignoreCertificateErrors"),
         ["FOG-105 format de jeton"] = new("NTL-FOG-105", Warning, p => { Fog(p); p.Deployment.Fog.ApiToken = SecretValue.FromPlain("pas un jeton !"); }, "deployment.fog.apiToken"),
-        ["FOG-106 jeton seul"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.ApiToken = SecretValue.FromEnvironment("FOG_API"); }, "deployment.fog.userToken"),
+        ["FOG-106 jeton historique seul"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.ApiToken = SecretValue.FromPlain("ZmFrZS1sZWdhY3ktYXBpLXRva2Vu"); }, "deployment.fog.userToken"),
+        ["FOG-106 jeton utilisateur seul"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.UserToken = SecretValue.FromEnvironment("FOG_USER_TOKEN"); }, "deployment.fog.apiToken"),
         ["FOG-107 adresse du client"] = new("NTL-FOG-107", Warning, p => { Fog(p); p.Deployment.Fog.ClientServerAddress = "https://fog.contoso.local"; }, "deployment.fog.clientServerAddress"),
         ["FOG-108 MSI du client"] = new("NTL-FOG-108", Warning, p => { Fog(p); p.Deployment.Fog.ClientMsiPath = @"C:\FOG\client.exe"; }, "deployment.fog.clientMsiPath"),
         ["FOG-109 téléchargement sans réseau"] = new("NTL-FOG-109", Warning, p => { Fog(p); p.PostSetup.WaitForNetwork = false; }, "deployment.fog.clientMsiPath"),
@@ -378,6 +397,12 @@ public class PresetValidatorRuleTests
         p.Domain.Domain = "corp.contoso.local";
         p.Domain.Username = "svc-join";
         p.Domain.Password = SecretValue.FromEnvironment("NTLIKE_JOIN_PASSWORD");
+    }
+
+    private static void OfflineBlob(Preset p)
+    {
+        p.Domain.Mode = DomainJoinMode.OfflineBlob;
+        p.Domain.OfflineBlobFile = @"{preset}\Domaine\PC-0042.txt";
     }
 
     private static void Fog(Preset p)

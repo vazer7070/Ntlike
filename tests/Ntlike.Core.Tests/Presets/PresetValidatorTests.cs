@@ -1,0 +1,268 @@
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Tests.Presets;
+
+/// <summary>Comportements généraux du validateur et cas où une règle ne doit pas se déclencher.</summary>
+public class PresetValidatorTests
+{
+    private const string BearerToken = "fog_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public void Validate_DefaultPreset_ReportsNothing()
+    {
+        Assert.Empty(PresetValidator.Validate(new Preset()));
+        Assert.Empty(PresetValidator.Validate(new Preset(), new PresetValidationContext { TargetBuild = 26200, TargetIsServer = false }));
+    }
+
+    [Fact]
+    public void Validate_NullPreset_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => PresetValidator.Validate(null!));
+
+    [Fact]
+    public void Validate_DoesNotModifyThePreset()
+    {
+        var preset = PresetTemplates.Load("kit-deploiement-reseau-winpe").Preset;
+        preset.Components.RemovePaths.Add(@"Windows\System32\*.dll");
+        preset.Unattend.ComputerName = "*";
+        var before = PresetSerializer.Save(preset);
+
+        var issues = PresetValidator.Validate(preset, new PresetValidationContext { TargetBuild = 26200 });
+
+        Assert.NotEmpty(issues);
+        Assert.Equal(before, PresetSerializer.Save(preset));
+    }
+
+    [Fact]
+    public void Validate_NeverEchoesPlainSecrets()
+    {
+        const string marker = "Zq7-SECRET-";
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.EnableBuiltInAdministrator = true;
+        preset.Unattend.AdministratorPassword = SecretValue.FromPlain(marker + "admin");
+        preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "Support", Password = SecretValue.FromPlain(marker + "compte") });
+        preset.Unattend.AutoLogon.Enabled = true;
+        preset.Unattend.AutoLogon.Username = "Support";
+        preset.Unattend.AutoLogon.Password = SecretValue.FromPlain(marker + "autologon");
+        preset.Domain.Mode = DomainJoinMode.Unattend;
+        preset.Domain.Domain = "corp.contoso.local";
+        preset.Domain.Username = "svc-join";
+        preset.Domain.Password = SecretValue.FromPlain(marker + "jonction");
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.ServerUrl = "http://fog.contoso.local/fog";
+        preset.Deployment.Fog.ApiToken = SecretValue.FromPlain(marker + "api");
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.ConfigureClientUnattend = true;
+        preset.Deployment.Wds.ClientUsername = "wds-client";
+        preset.Deployment.Wds.ClientPassword = SecretValue.FromPlain(marker + "wds");
+        preset.Deployment.Network.Enabled = true;
+        preset.Deployment.Network.SharePath = @"\\srv01\NTLikeDeploy$";
+        preset.Deployment.Network.ShareUser = @"CONTOSO\svc-deploy";
+        preset.Deployment.Network.SharePassword = SecretValue.FromPlain(marker + "partage");
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.Equal(7, issues.Count(i => i.Code == "NTL-PRESET-024"));
+        Assert.All(issues, issue => Assert.DoesNotContain(marker, issue.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_ProtectedSecret_IsReportedAsNotPortableButNotAsPlain()
+    {
+        var preset = new Preset();
+        preset.Domain.Password = SecretValue.FromProtected("dpapi-machine", "AQAAANCMnd8BFdERjHoAwE");
+
+        var issues = PresetValidator.Validate(preset);
+
+        var issue = Assert.Single(issues, i => i.Code == "NTL-PRESET-030");
+        Assert.Equal("domain.password", issue.Path);
+        Assert.Contains("« dpapi-machine »", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(issues, i => i.Code == "NTL-PRESET-024");
+    }
+
+    [Theory]
+    [InlineData("NTLIKE_JOIN_PASSWORD")]
+    [InlineData("_Mot_De_Passe2")]
+    [InlineData(" NTLIKE_JOIN_PASSWORD ")]
+    public void Validate_PortableEnvironmentVariableName_IsAccepted(string name)
+    {
+        var preset = new Preset();
+        preset.Domain.Password = SecretValue.FromEnvironment(name);
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code is "NTL-PRESET-024" or "NTL-PRESET-025" or "NTL-PRESET-029");
+    }
+
+    [Theory]
+    [InlineData("api")]
+    [InlineData("api-bearer")]
+    [InlineData("user-bearer")]
+    public void Validate_SingleFogTokenThatMaySuffice_IsNotReported(string variant)
+    {
+        var preset = new Preset();
+        var fog = preset.Deployment.Fog;
+        fog.Enabled = true;
+        fog.ServerUrl = "https://fog.contoso.local/fog";
+        switch (variant)
+        {
+            case "api":
+                fog.ApiToken = SecretValue.FromEnvironment("NTLIKE_FOG_TOKEN");
+                break;
+            case "api-bearer":
+                fog.ApiToken = SecretValue.FromPlain(BearerToken);
+                break;
+            default:
+                fog.UserToken = SecretValue.FromPlain(BearerToken);
+                break;
+        }
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.DoesNotContain(issues, i => i.Code is "NTL-FOG-105" or "NTL-FOG-106");
+    }
+
+    [Fact]
+    public void Validate_OfflineBlobInWdsAnswerFile_MentionsTheReminstShare()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
+        preset.Unattend.ComputerName = "PC-0042";
+        preset.Domain.Mode = DomainJoinMode.OfflineBlob;
+        preset.Domain.OfflineBlobFile = @"{preset}\Domaine\PC-0042.txt";
+        preset.Deployment.Wds.Enabled = true;
+
+        var issues = PresetValidator.Validate(preset);
+
+        var issue = Assert.Single(issues, i => i.Code == "NTL-DOM-123");
+        Assert.Contains("WDS", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("REMINST", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(issues, i => i.Code == "NTL-DOM-124");
+    }
+
+    [Fact]
+    public void Validate_OfflineBlobWithoutDeployment_IsNotReportedAsSerialDeployment()
+    {
+        var preset = PresetTemplates.Load("windows11-entreprise-domaine-hors-ligne").Preset;
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.DoesNotContain(issues, i => i.Code is "NTL-DOM-123" or "NTL-DOM-124");
+        Assert.Contains(issues, i => i.Code == "NTL-DOM-112");
+    }
+
+    [Theory]
+    [InlineData(@"Windows\Temp\*")]
+    [InlineData(@"Windows\System32\OneDriveSetup.exe")]
+    [InlineData(@"Windows\System32\OneDrive*")]
+    [InlineData(@"Users\*\AppData\Local\Microsoft\OneDrive")]
+    [InlineData(@"Program Files (x86)\Microsoft\EdgeUpdate")]
+    [InlineData(@"\Windows\Web\Wallpaper\Theme1\")]
+    public void Validate_SpecificRemovedPath_IsAccepted(string path)
+    {
+        var preset = new Preset();
+        preset.Components.RemovePaths.Add(path);
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.DoesNotContain(issues, i => i.Code == "NTL-COMP-109");
+        Assert.Contains(issues, i => i.Code == "NTL-COMP-108");
+    }
+
+    [Theory]
+    [InlineData("Microsoft.BingWeather*")]
+    [InlineData("Microsoft.XboxApp")]
+    [InlineData("Clipchamp.Clipchamp*")]
+    [InlineData("Microsoft.Windows.Photos*")]
+    public void Validate_OrdinaryApp_IsNotProtected(string pattern)
+    {
+        var preset = new Preset();
+        preset.Components.RemoveAppx.Add(pattern);
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code is "NTL-COMP-104" or "NTL-COMP-105");
+    }
+
+    [Fact]
+    public void Validate_FixedNameWithWdsWithoutAnswerFile_IsNotReported()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
+        preset.Unattend.ComputerName = "PC-01";
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.AttachUnattend = false;
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code == "NTL-UNATT-149");
+    }
+
+    [Fact]
+    public void Validate_RandomNameWithAsterisk_IsAccepted()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerName = "*";
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code.StartsWith("NTL-UNATT-11", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_FeaturePayloadRemovalWithoutDisabledFeature_IsNotReported()
+    {
+        var preset = new Preset();
+        preset.Components.RemoveFeaturePayload = true;
+
+        Assert.Empty(PresetValidator.Validate(preset));
+    }
+
+    [Fact]
+    public void Validate_DisabledItems_AreNotCheckedForPaths()
+    {
+        var preset = new Preset();
+        preset.Drivers.Sources.Add(new DriverSource { Path = "", Enabled = false });
+        preset.Updates.Packages.Add(new UpdatePackage { Path = "kb.msu", Enabled = false });
+        preset.Settings.Files.Add(new FileCopy { Source = "fond.jpg", Destination = @"Windows\Web\fond.jpg", Enabled = false });
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Script", Path = "script.ps1", Enabled = false });
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.DoesNotContain(issues, i => i.Code is "NTL-PRESET-026" or "NTL-PRESET-027" or "NTL-PRESET-028");
+    }
+
+    [Fact]
+    public void Validate_IssuesFollowTheSectionOrder()
+    {
+        var preset = new Preset { Name = "" };
+        preset.Components.RemoveAppx.Add("*");
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ProductKey = "pas-une-cle";
+        preset.Deployment.Network.Enabled = true;
+        preset.Deployment.Network.SharePath = @"D:\Partage";
+
+        var codes = PresetValidator.Validate(preset).Select(i => i.Code).ToList();
+
+        var order = new[] { "NTL-PRESET-020", "NTL-COMP-102", "NTL-UNATT-107", "NTL-NET-101" }.Select(code => codes.IndexOf(code)).ToList();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+    }
+
+    [Fact]
+    public void Validate_EveryIssueHasCodeMessageAndKnownPath()
+    {
+        var preset = PresetTemplates.Load("deploiement-wds").Preset;
+        preset.Name = "";
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+        preset.Unattend.ComputerName = "PC-{MODEL:4}";
+        preset.Components.RemovePaths.Add(@"C:\Windows");
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.NotEmpty(issues);
+        Assert.All(issues, issue =>
+        {
+            Assert.Matches(@"^NTL-[A-Z]+-\d{3}$", issue.Code);
+            Assert.False(string.IsNullOrWhiteSpace(issue.Message));
+            Assert.False(string.IsNullOrWhiteSpace(issue.Path));
+        });
+    }
+}

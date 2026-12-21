@@ -216,7 +216,7 @@ public static partial class PresetValidator
             if (u.DiskLayout == DiskLayoutKind.UefiGptWithRecovery && u.RecoveryPartitionSizeMb < 500)
             {
                 Warning(
-                    "NTL-UNATT-112",
+                    "NTL-UNATT-148",
                     "unattend.recoveryPartitionSizeMb",
                     $"Partition de récupération de {Number(u.RecoveryPartitionSizeMb)} Mo : probablement trop petite pour WinRE et ses mises à jour (1024 Mo par défaut).");
             }
@@ -226,11 +226,20 @@ public static partial class PresetValidator
         {
             const string path = "unattend.computerName";
             var name = u.ComputerName?.Trim();
+            if (name == "*" && u.ComputerNameMode is ComputerNameMode.Fixed or ComputerNameMode.Pattern)
+            {
+                Error(
+                    "NTL-UNATT-117",
+                    path,
+                    $"« * » demande un nom aléatoire : choisissez le mode « random » plutôt que « {CamelCase(u.ComputerNameMode.ToString())} ».");
+                return;
+            }
+
             switch (u.ComputerNameMode)
             {
                 case ComputerNameMode.Random:
                 case ComputerNameMode.Prompt:
-                    if (Has(name) && name != "*")
+                    if (Has(name) && (name != "*" || u.ComputerNameMode == ComputerNameMode.Prompt))
                     {
                         var mode = u.ComputerNameMode == ComputerNameMode.Random ? "nom aléatoire" : "nom demandé pendant l'installation";
                         Warning("NTL-UNATT-119", path, $"Le nom {Show(name)} est ignoré en mode « {CamelCase(u.ComputerNameMode.ToString())} » ({mode}).");
@@ -243,12 +252,18 @@ public static partial class PresetValidator
                     {
                         Error("NTL-UNATT-113", path, "Nom d'ordinateur manquant (mode « fixed »).");
                     }
-                    else if (name == "*")
-                    {
-                        Error("NTL-UNATT-117", path, "« * » demande un nom aléatoire : choisissez le mode « random » plutôt que « fixed ».");
-                    }
                     else
                     {
+                        var wdsAnswerFile = WdsEnabled && Wds!.AttachUnattend;
+                        if (wdsAnswerFile || NetworkEnabled)
+                        {
+                            Warning(
+                                "NTL-UNATT-149",
+                                path,
+                                $"Nom d'ordinateur fixe {Show(name)} avec un déploiement {(wdsAnswerFile ? "WDS" : "par le kit réseau")} : tous les postes "
+                                + "installés porteront ce nom (conflits sur le réseau et dans le domaine). Préférez le mode « pattern » ou « random ».");
+                        }
+
                         CheckNetBiosName(name, name.Length, isPattern: false);
                         if (name.All(char.IsAsciiDigit))
                         {

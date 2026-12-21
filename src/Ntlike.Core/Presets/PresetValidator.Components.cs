@@ -24,6 +24,38 @@ public static partial class PresetValidator
         "Microsoft.SecHealthUI",
     ];
 
+    /// <summary>
+    /// Familles de frameworks (début du nom de paquet) à ne jamais supprimer, quelle que soit leur version : un motif dont la
+    /// partie fixe (avant le premier joker) commence par l'un de ces noms est refusé.
+    /// </summary>
+    internal static readonly string[] ProtectedAppxFamilies =
+    [
+        "Microsoft.VCLibs.",
+        "Microsoft.UI.Xaml.",
+        "Microsoft.NET.Native.Framework.",
+        "Microsoft.NET.Native.Runtime.",
+        "Microsoft.WindowsAppRuntime.",
+    ];
+
+    /// <summary>Dossiers de l'image (relatifs à sa racine, la racine comprise) qu'aucune suppression de fichiers ne doit viser.</summary>
+    internal static readonly string[] CriticalImageFolders =
+    [
+        string.Empty,
+        "Windows",
+        @"Windows\System32",
+        @"Windows\SysWOW64",
+        @"Windows\WinSxS",
+        @"Windows\System32\drivers",
+        @"Windows\System32\config",
+        @"Windows\Boot",
+        "Program Files",
+        "Program Files (x86)",
+        "ProgramData",
+        "Users",
+        "Boot",
+        "EFI",
+    ];
+
     /// <summary>Applications dont la suppression est possible mais lourde de conséquences.</summary>
     internal static readonly (string Name, string Consequence)[] SensitiveAppx =
     [
@@ -69,7 +101,7 @@ public static partial class PresetValidator
                         + "non maintenable).");
                 }
 
-                if (components.RemoveFeaturePayload)
+                if (components.RemoveFeaturePayload && components.DisableFeatures?.Any(Has) == true)
                 {
                     Warning(
                         "NTL-COMP-113",
@@ -162,6 +194,11 @@ public static partial class PresetValidator
 
                 var path = Index("components.removeAppx", i);
                 var protectedMatches = ProtectedAppx.Where(name => MatchesPackage(name, pattern)).ToList();
+                if (ProtectedFamily(pattern) is { } family && !protectedMatches.Any(name => name.StartsWith(family, StringComparison.OrdinalIgnoreCase)))
+                {
+                    protectedMatches.Insert(0, family + "*");
+                }
+
                 if (protectedMatches.Count > 0)
                 {
                     Error(
@@ -227,6 +264,16 @@ public static partial class PresetValidator
                     problem = "le motif désignerait une grande partie de l'image";
                 }
 
+                if (problem is null && Wildcard.HasWildcards(normalized) && CriticalImageFolders.Any(c => c.Length > 0 && Wildcard.IsMatch(c, normalized)))
+                {
+                    problem = "le motif inclut un dossier indispensable au système";
+                }
+
+                if (problem is null && IsBroadInCriticalFolder(normalized))
+                {
+                    problem = "le motif désignerait une grande partie d'un dossier indispensable au système (indiquez le début du nom avant le joker)";
+                }
+
                 if (problem is not null)
                 {
                     Error("NTL-COMP-109", path, $"Fichier à supprimer {Show(value)} refusé : {problem}.");
@@ -234,10 +281,34 @@ public static partial class PresetValidator
             }
         }
 
-        private static bool IsCriticalImageFolder(string relative)
+        private static bool IsCriticalImageFolder(string relative) =>
+            CriticalImageFolders.Any(c => string.Equals(c, relative, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Vrai si le dernier élément du chemin est un motif sans partie fixe significative (ex. <c>*</c>, <c>*.dll</c>) dans un
+        /// dossier indispensable (ex. <c>Windows\System32\*.dll</c>, <c>Windows\*</c>).
+        /// </summary>
+        private static bool IsBroadInCriticalFolder(string relative)
         {
-            string[] critical = [string.Empty, "Windows", @"Windows\System32", @"Windows\SysWOW64", @"Windows\WinSxS", "Program Files", "Program Files (x86)", "ProgramData", "Users", "Boot", "EFI"];
-            return critical.Any(c => string.Equals(c, relative, StringComparison.OrdinalIgnoreCase));
+            var separator = relative.LastIndexOf('\\');
+            var last = separator < 0 ? relative : relative[(separator + 1)..];
+            var parent = separator < 0 ? string.Empty : relative[..separator];
+            var wildcard = last.IndexOfAny(['*', '?']);
+            if (wildcard < 0 || last[..wildcard].Count(char.IsLetterOrDigit) >= 3)
+            {
+                return false;
+            }
+
+            return CriticalImageFolders.Any(c => Wildcard.IsMatch(c, parent));
+        }
+
+        /// <summary>Famille de frameworks protégée désignée par la partie fixe du motif (avant le premier joker), ou null.</summary>
+        private static string? ProtectedFamily(string pattern)
+        {
+            var trimmed = pattern.Trim();
+            var wildcard = trimmed.IndexOfAny(['*', '?']);
+            var literal = wildcard < 0 ? trimmed : trimmed[..wildcard];
+            return ProtectedAppxFamilies.FirstOrDefault(family => literal.StartsWith(family, StringComparison.OrdinalIgnoreCase));
         }
 
         private void CheckUpdatesAndDrivers()

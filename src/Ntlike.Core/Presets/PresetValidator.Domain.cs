@@ -52,6 +52,7 @@ public static partial class PresetValidator
                     }
 
                     Info("NTL-DOM-112", "domain.offlineBlobFile", "Un fichier de jonction hors ligne correspond à un seul compte ordinateur : préparez un preset (ou un fichier) par poste.");
+                    CheckOfflineBlobUse(d);
                     break;
 
                 case DomainJoinMode.FogClient:
@@ -142,6 +143,49 @@ public static partial class PresetValidator
             }
 
             CheckLocalAdministrators(d, joins);
+        }
+
+        /// <summary>Un blob de jonction hors ligne ne vaut que pour un poste : déploiement en série et nom d'ordinateur.</summary>
+        private void CheckOfflineBlobUse(DomainJoinOptions d)
+        {
+            var deployments = new List<string>();
+            if (WdsEnabled)
+            {
+                deployments.Add("WDS");
+            }
+
+            if (FogEnabled)
+            {
+                deployments.Add("FOG");
+            }
+
+            if (NetworkEnabled)
+            {
+                deployments.Add("kit de déploiement réseau");
+            }
+
+            if (deployments.Count > 0)
+            {
+                var reminst = WdsEnabled && Wds!.AttachUnattend && d.BlobMethod == OfflineBlobMethod.Unattend && GeneratedAnswerFile
+                    ? " De plus, le fichier de réponses associé à l'image WDS, qui contiendrait le secret de ce compte ordinateur, est lisible "
+                      + "sur le partage REMINST par tout utilisateur authentifié du domaine."
+                    : string.Empty;
+                Warning(
+                    "NTL-DOM-123",
+                    "domain.mode",
+                    $"Jonction hors ligne avec un déploiement en série ({FormatList(deployments)}) : le fichier de jonction correspond à un seul "
+                    + "compte ordinateur, que tous les postes déployés réutiliseraient. Préférez la jonction après installation ou par le client FOG."
+                    + reminst);
+            }
+
+            if (GeneratedAnswerFile && U!.ComputerNameMode != ComputerNameMode.Fixed)
+            {
+                Info(
+                    "NTL-DOM-124",
+                    "unattend.computerNameMode",
+                    "Le fichier de jonction hors ligne est créé pour un nom d'ordinateur précis (« djoin /provision /machine ») : donnez ce même "
+                    + "nom au poste (mode « fixed ») pour éviter un nom différent de celui du compte ordinateur.");
+            }
         }
 
         private void CheckDomainName(DomainJoinOptions d)

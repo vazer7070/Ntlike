@@ -98,6 +98,7 @@ public class PresetSerializerTests
                 Assert.Equal("couleur", issue.Path);
                 Assert.Contains("« couleur »", issue.Message, StringComparison.Ordinal);
                 Assert.Contains("ligne 3, colonne 3", issue.Message, StringComparison.Ordinal);
+                Assert.Contains("pas conservée", issue.Message, StringComparison.Ordinal);
             },
             issue =>
             {

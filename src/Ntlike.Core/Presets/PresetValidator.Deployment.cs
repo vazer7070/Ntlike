@@ -166,15 +166,19 @@ public static partial class PresetValidator
             CheckFogToken(f.UserToken, "deployment.fog.userToken", "jeton utilisateur");
             if (IsSet(f.ApiToken) != IsSet(f.UserToken))
             {
-                var single = IsSet(f.ApiToken) ? f.ApiToken! : f.UserToken!;
-                var bearer = single.Storage == SecretStorage.Plain && FogBearerToken().IsMatch(single.Data!.Trim());
-                if (!bearer)
+                // Un jeton d'API seul et illisible ici (variable, saisie, DPAPI) peut être un jeton « fog_… » de l'API v1, qui suffit.
+                var apiOnly = IsSet(f.ApiToken);
+                var single = apiOnly ? f.ApiToken! : f.UserToken!;
+                var plain = single.Storage == SecretStorage.Plain;
+                var bearer = plain && FogBearerToken().IsMatch(single.Data!.Trim());
+                if (!bearer && (plain || !apiOnly))
                 {
                     Warning(
                         "NTL-FOG-106",
-                        IsSet(f.ApiToken) ? "deployment.fog.userToken" : "deployment.fog.apiToken",
-                        "Un seul jeton FOG est indiqué : l'API historique exige le jeton d'API et le jeton utilisateur (seul un jeton « fog_… » "
-                        + "de l'API v1 suffit à lui seul).");
+                        apiOnly ? "deployment.fog.userToken" : "deployment.fog.apiToken",
+                        (apiOnly ? "Jeton d'API de l'API historique sans jeton utilisateur" : "Jeton utilisateur sans jeton d'API")
+                        + " : l'API historique exige les deux jetons (en-têtes fog-api-token et fog-user-token) ; seul un jeton « fog_… » "
+                        + "de l'API v1 suffit à lui seul.");
                 }
             }
 
