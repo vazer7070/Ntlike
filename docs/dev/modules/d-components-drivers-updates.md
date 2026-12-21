@@ -1,0 +1,442 @@
+# Module D — Composants, pilotes et mises à jour
+
+Le module planifie tout ce qui ajoute ou retire du contenu Windows dans les images servies hors ligne :
+
+- suppression d'applications provisionnées, de capacités, de fonctionnalités, de paquets CBS et de fichiers de l'image,
+  avec des catalogues qui protègent les composants indispensables et signalent les composants risqués ;
+- activation de fonctionnalités, ajout de capacités et provisionnement d'applications ;
+- intégration des mises à jour dans install.wim, WinRE et boot.wim, dans l'ordre documenté par Microsoft, y compris la
+  procédure des points de contrôle de Windows 11 24H2 et la mise à jour dynamique du programme d'installation ;
+- intégration et suppression de pilotes, avec lecture des fichiers INF (UTF‑16 compris) et filtrage par architecture.
+
+Les planificateurs sont purs : ils lisent le preset, la cible courante (`PlanContext.Target`) et les fichiers d'entrée
+par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les commandes DISM passent par
+`DismCommand.Create` et `DismArgs` ; les chemins Windows par `WinPath`.
+
+## Fichiers du module
+
+| Fichier | Contenu |
+|---|---|
+| `src/Ntlike.Core/Components/ComponentCatalogEntry.cs` | Entrées de catalogue : `ComponentKind`, `ComponentCatalogEntry` et ses quatre sous-classes (`AppxCatalogEntry`, `CapabilityCatalogEntry`, `FeatureCatalogEntry`, `PackageCatalogEntry`), `FeatureDefaultState`. |
+| `Components/ComponentCatalogs.cs` | Catalogues (`AppxCatalog`, `CapabilityCatalog`, `FeatureCatalog`, `PackageCatalog`), point d'accès `ComponentCatalogs`, validation `ComponentCatalogValidator`. |
+| `Components/CatalogMatcher.cs`, `Components/PatternOverlap.cs` | Correspondance motif ↔ entrée, conflits avec les composants protégés, intersection de motifs à jokers. |
+| `Components/ImagePathGuard.cs` | Contrôle des chemins à supprimer de l'image (`ImagePathCheck`, `ImagePathVerdict`). |
+| `Components/ComponentPlanner.cs` | `RemoveComponents` et `EnableFeatures`. |
+| `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-020`. |
+| `Components/PlanningSupport.cs` (interne) | Aides communes aux trois planificateurs (problèmes sans doublon, chemins, architecture et build connues, scripts CRLF). |
+| `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
+| `Updates/UpdateScheduler.cs` (interne) | Calcul pur du calendrier d'intégration d'une image. |
+| `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-018`. |
+| `src/Ntlike.Core/Drivers/InfParser.cs` | `InfParser`, `InfDocument`, `InfLine`. |
+| `Drivers/InfDriverInfo.cs` | `InfDriverInfo`, `DriverScanner`, `DriverScanResult`. |
+| `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010`. |
+| `src/Ntlike.Core/Catalog/Data/{appx,capabilities,features,packages}.json` | Catalogues intégrés (ressources incorporées). |
+| `tests/Ntlike.Core.Tests/{Components,Updates,Drivers}/**` | Tests du module. |
+
+Ajouts au preset (`Presets/ComponentOptions.cs`, uniquement additifs) : voir « Ajouts au preset ».
+
+## Place dans le plan
+
+`PlanBuilder` appelle le module, pour chaque édition d'install.wim, dans cet ordre :
+
+1. `ComponentPlanner.RemoveComponents` (après `RegistryPlanner.UnhidePackages`) ;
+2. `UpdatePlanner.IntegrateUpdates` ;
+3. `ComponentPlanner.EnableFeatures` (fonctionnalités, capacités non intégrées avant la mise à jour cumulative, étapes
+   reportées après NetFx3, applications) ;
+4. `DriverPlanner.AddDrivers` ;
+5. si `bootImage.serviceWinRE` : WinRE de l'édition (`AddDrivers` puis `IntegrateUpdates`) ;
+6. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé).
+
+Pour boot.wim (`bootImage.enabled`, source avec support), chaque index traité reçoit `AddDrivers` puis
+`IntegrateUpdates`. Chaque planificateur vérifie `context.Target` et son type, et ne renvoie rien quand il ne s'applique
+pas : les suppressions et les ajouts de composants ne concernent qu'install.wim.
+
+Les identifiants d'étape viennent de `context.StepId(nom)` :
+
+| Planificateur | Noms d'étape |
+|---|---|
+| `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-remove`, `paths-remove` |
+| `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet`, `appx-add` |
+| `IntegrateUpdates` | `updates-ssu`, `updates-cu-ssu`, `updates-lp`, `updates-fod`, `capabilities-add`, `updates-cu`, `updates-winpe`, `updates-safeos`, `updates-other`, `updates-dotnet`, `updates-folder`, `updates-manual`, `updates-cleanup`, `setup-du` |
+| `Cleanup` | `updates-cleanup` |
+| `AddDrivers` | `drivers-remove`, `drivers-add` |
+
+## Catalogues de composants
+
+Quatre fichiers JSON incorporés (`schemaVersion` 1) décrivent les composants connus : 78 applications, 25 capacités,
+23 fonctionnalités et 5 familles de paquets CBS. Chaque entrée dérive de `CatalogEntry` (identifiant, nom et
+description en français, catégorie, risque, builds minimale et maximale, notes, étiquettes) et ajoute :
+
+- le nom technique (`packageName`, `capabilityName`, `featureName`, `identityPattern`), éventuellement à jokers pour une
+  famille (ex. `Microsoft.VCLibs.*`), et des noms alternatifs ;
+- `protected` : composant à ne jamais supprimer (Microsoft Store, App Installer, frameworks VCLibs, UI.Xaml, .NET Native et
+  Windows App Runtime, hôtes du shell, pile de maintenance, paquets de base) ; une entrée protégée à jokers fournit des
+  exemples concrets (`samples`) ;
+- selon le type : `requiredByWinget` (Appx), `identity`, `perLanguage`, `canAdd` (capacités), `defaultState`,
+  `children`, `canEnable` (fonctionnalités).
+
+`ComponentCatalogValidator` vérifie les catalogues (identifiants uniques et préfixés `appx-`, `capability-`, `feature-`,
+`package-`, noms valides, cohérence identité/nom, risque minimal d'une entrée protégée, exemples des familles protégées,
+noms non partagés, builds ordonnées) ; un test l'exécute sur les catalogues intégrés. `FromJson` permet de charger un
+catalogue personnalisé avec les mêmes contrôles de forme.
+
+### Correspondance des motifs
+
+Les presets désignent les composants par des motifs à jokers (`*`, `?`) insensibles à la casse. `CatalogMatcher.Matches`
+décide si un motif peut retenir un élément décrit par une entrée :
+
+- un nom concret (sans joker avant le séparateur `~` d'une identité) doit être couvert par un nom de l'entrée ;
+- un motif à jokers retient une entrée si un nom concret de l'entrée (nom, alternatif, exemple) lui correspond, ou si
+  l'entrée est une famille dont le préfixe fixe (3 caractères au moins) est repris par le motif et dont l'intersection
+  avec le motif n'est pas vide (`PatternOverlap.Intersects`, intersection exacte de deux motifs).
+
+Ainsi `Microsoft.*` touche le Microsoft Store (protégé) et est refusé, alors que `*Weather*` ne touche aucun framework.
+
+## Suppression de composants
+
+`RemoveComponents` produit une étape par type, avec les actions dynamiques du socle (`RemoveProvisionedAppxAction`,
+`RemoveCapabilitiesAction`, `DisableFeaturesAction` avec `/Remove` selon `removeFeaturePayload`,
+`RemovePackagesAction`) : le module E résout les motifs à l'exécution contre le contenu réel de l'image. Avant cela,
+chaque motif est contrôlé :
+
+| Contrôle | Résultat |
+|---|---|
+| Motif sans lettre ni chiffre (`*`, `?.*`) | Erreur `NTL-COMP-003`. |
+| Motif qui touche un composant protégé | Erreur `NTL-COMP-001` (avec les composants concernés). |
+| Motif qui touche un composant requis par winget alors que la post-installation utilise winget | Erreur `NTL-COMP-018`. |
+| Motif qui touche un composant de risque élevé ou dangereux | Avertissement `NTL-COMP-002`, avec la note du catalogue. |
+
+Les doublons (insensibles à la casse) sont ignorés et chaque problème n'est signalé qu'une fois pour tout le plan.
+
+### Fichiers et dossiers (`components.removePaths`)
+
+Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check` :
+
+- refusé (`NTL-COMP-004`) : chemin absolu (lecteur, flux de données alternatif), réseau, jeton, éléments `.` et `..`,
+  caractères interdits ou de contrôle, noms de périphériques réservés, noms courts 8.3, espaces ou points en bordure,
+  jokers ailleurs que dans le dernier élément ;
+- refusé (`NTL-COMP-005`) : racine de l'image, dossiers indispensables et leurs parents (`Windows`, `System32`,
+  `SysWOW64`, pilotes, `Program Files`, `ProgramData`, profils… : leur contenu reste supprimable), arborescences entières
+  (`Windows\WinSxS`, `Windows\servicing`, `Windows\System32\config`, `DriverStore`, `Boot`, `EFI`…), fichiers critiques
+  (amorçage, noyau, processus critiques) et motifs qui en désigneraient un ;
+- refusé (`NTL-COMP-019`) : Winre.wim (ou un dossier parent) quand WinRE est servi plus loin dans le plan.
+
+Les chemins acceptés produisent un avertissement unique (`NTL-COMP-006`, aucun contrôle de dépendances). Un chemin exact
+devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Un joker dans le dernier élément devient
+un script PowerShell 5.1 qui énumère le dossier parent, prend possession par le SID du groupe Administrateurs
+(`*S-1-5-32-544`, indépendant de la langue) et supprime chaque élément correspondant.
+
+## Ajouts : fonctionnalités, capacités, applications
+
+- **Fonctionnalités** : un `/Enable-Feature /All` par nom exact (jokers refusés, `NTL-COMP-007`), avec `/Source` et
+  `/LimitAccess` du preset. NetFx3 exige une source (erreur `NTL-COMP-008` sans support) ; au-delà de la build 27964,
+  NetFx3 n'est plus une fonctionnalité facultative (avertissement `NTL-COMP-009`, étape non bloquante).
+- **Capacités** : un `/Add-Capability` par identité exacte ; un nom sans `~` est complété d'après le catalogue
+  (`NTL-COMP-011`) ou refusé (`NTL-COMP-010`). Sans source, l'ajout hors ligne échoue généralement (`NTL-COMP-013`).
+  Quand une mise à jour cumulative est intégrée dans l'édition, les capacités sont ajoutées avant elle (comme les
+  fonctionnalités à la demande), par `IntegrateUpdates`.
+- **Applications** : `/Add-ProvisionedAppxPackage` avec dépendances, licence (sinon `/SkipLicense`) et régions ; fichiers
+  vérifiés quand c'est possible (`NTL-COMP-014`), extension inattendue signalée (`NTL-COMP-015`), absence de dépendances
+  signalée pour information (`NTL-COMP-020`).
+
+Les chemins d'entrée relatifs sont résolus par rapport au dossier du preset (`{preset}`) ; `{media}` sans support est
+signalé. Un dossier source introuvable sur l'ordinateur de construction donne `NTL-COMP-017`.
+
+## Mises à jour
+
+### Classification
+
+`UpdateClassifier.Classify` détermine le type de chaque fichier .msu/.cab (`UpdateKind`) :
+
+1. le type déclaré dans le preset (`kind`), s'il n'est pas `Auto` ;
+2. le nom du fichier : `ssu` ou `servicingstack` (pile de maintenance), `safeos` (Safe OS), `setupdu` ou
+   `setupdynamic` dans un .cab (Setup DU), `winpe-*` ou `lp.cab` (composants Windows PE), identité de paquet
+   (`~31bf3856ad364e35~`, `-package~`, `Microsoft-Windows-LanguageFeatures-*`) ou `fod` (fonctionnalité à la demande),
+   `language-pack` (module linguistique), `ndp481`, `ndp48`, `dotnet`, `netfx` (.NET), `checkpoint` ;
+3. le nom des dossiers, du dossier du fichier jusqu'au dossier déclaré dans le preset : `SSU`, `LCU`/`CU`/`Cumulative`,
+   `Checkpoint(s)`, `NET`/`DotNet`, `SafeOS`, `SetupDU`, `LP`/`Languages`, `FOD`/`Features`, `WinPE`/`WinPE_OCs`/`OCs`
+   (les indications réservées aux .cab ne s'appliquent pas aux .msu) ;
+4. à défaut : un .msu avec un numéro KB est une mise à jour cumulative, le reste est « autre » (avertissement
+   `NTL-UPD-007`).
+
+Le numéro KB, l'architecture (`x64`/`amd64`, `x86`, `arm64` dans le nom ou nom de dossier exact) et la langue
+(`fr-fr`…) sont extraits du nom. `WSUSSCAN.cab` est ignoré.
+
+### Applicabilité
+
+| Image | Types intégrés |
+|---|---|
+| install.wim | pile de maintenance, cumulative, point de contrôle, .NET, module linguistique, fonctionnalité à la demande, autre |
+| WinRE | pile de maintenance, cumulative (pour sa pile de maintenance), composant Windows PE, Safe OS, autre |
+| boot.wim, WinPE du kit | pile de maintenance, cumulative, point de contrôle, composant Windows PE, autre |
+
+Un paquet n'est considéré que pour les images de ses `targets`. Les paquets non applicables sont résumés par une
+information (`NTL-UPD-005`) ; un paquet qui ne s'applique à aucune de ses cibles donne un avertissement avec la cible à
+choisir. Un paquet d'une autre architecture que l'image, quand les deux sont connues, est ignoré (`NTL-UPD-006`).
+
+### Ordre d'intégration
+
+**install.wim** (ordre automatique) :
+
+1. pile de maintenance (`updates-ssu`) ;
+2. si des modules linguistiques, fonctionnalités à la demande ou capacités suivent : première passe de la mise à jour
+   cumulative (`updates-cu-ssu`), pour sa pile de maintenance ;
+3. modules linguistiques (`updates-lp`), fonctionnalités à la demande (`updates-fod`), capacités (`capabilities-add`) ;
+4. mise à jour cumulative (`updates-cu`, seconde passe le cas échéant) ;
+5. autres paquets (`updates-other`) ;
+6. .NET (`updates-dotnet`) ; si NetFx3 est activé, la mise à jour cumulative est appliquée de nouveau après
+   l'activation (`updates-cu-netfx3`, `NTL-UPD-018`) et les mises à jour .NET la suivent (`NTL-UPD-013`) : la charge
+   utile de NetFx3 provient du support d'origine ;
+7. nettoyage (`/StartComponentCleanup`, `/ResetBase` selon le preset, `NTL-UPD-011`) en fin d'édition, ou juste après
+   les mises à jour si des fonctionnalités ou capacités sont activées ensuite (`NTL-UPD-012`). Un échec du nettoyage
+   (0x800F0806, opérations en attente) est consigné sans interrompre le plan.
+
+**WinRE** : seule la mise à jour cumulative la plus récente est ajoutée, pour sa pile de maintenance (`updates-cu-ssu`) ;
+l'échec 0x8007007E de sa partie cumulative est toléré (`UpdatePlanner.CombinedPackageModuleNotFound`) et l'étape ne
+bloque pas le plan. Suivent les composants Windows PE, la mise à jour dynamique Safe OS (`updates-safeos`), les autres
+paquets et le nettoyage. Les autres mises à jour cumulatives sont ignorées (`NTL-UPD-014`).
+
+**boot.wim** : procédure de l'exemple Microsoft : paquet combiné une première fois pour sa pile de maintenance
+(0x8007007E toléré), composants Windows PE ordonnés (`updates-winpe` : WMI, NetFx, Scripting, PowerShell… d'après les
+dépendances de l'ADK, puis `lp.cab`, puis les langues des composants), paquet combiné une seconde fois (strict), autres
+paquets, nettoyage.
+
+### Procédure des points de contrôle (Windows 11 24H2 et ultérieur)
+
+À partir de la build 26100, la mise à jour cumulative cible (numéro KB le plus élevé, `NTL-UPD-016` si ambigu) est la
+seule passée à DISM, qui ajoute d'abord les points de contrôle présents dans le même dossier ; le dossier ne doit
+contenir que ces fichiers. NTLike :
+
+- utilise le dossier d'origine s'il ne contient (sous-dossiers compris) que la cible et ses points de contrôle ;
+- sinon copie ces fichiers dans `C:\NTLike\Temp\Updates\CU-KB<numéro>[-x64|-x86|-arm64]` (`NTL-UPD-017`) par un script
+  idempotent (copie si la taille ou la date diffère, retrait de tout autre élément), puis ajoute la cible depuis ce
+  dossier ;
+- avant 24H2, ajoute les mises à jour cumulatives une à une par ordre croissant de KB (`NTL-UPD-008` s'il y en a
+  plusieurs).
+
+### Ordre manuel
+
+Dès qu'un paquet applicable a un `order`, ou si `autoOrder` est désactivé, chaque fichier est ajouté individuellement
+dans l'ordre demandé (`updates-manual`), sans procédure des points de contrôle : c'est aussi le repli documenté (le point
+de contrôle d'abord) pour un DISM d'hôte qui ne connaît pas la procédure. Les capacités restent placées avant la première
+mise à jour cumulative ; .NET et la nouvelle application de la mise à jour cumulative après NetFx3 sont conservés.
+
+### Mise à jour dynamique du programme d'installation
+
+Un paquet de type `SetupDynamicUpdate` (.cab uniquement) est développé une seule fois, avec la première édition traitée :
+`expand.exe "<cab>" -F:* "<support>\sources"` (`setup-du`, phase `Media`). Sans support, il est ignoré
+(`NTL-UPD-010`).
+
+### Entrées non lisibles
+
+Sans `IPlanInputs` disponible (planification sur un autre ordinateur), les fichiers sont classés d'après leur nom, et un
+dossier est passé tel quel à DISM (`updates-folder`, `NTL-UPD-009`) : DISM intègre les paquets de sa racine et, seulement
+s'il en contient, ceux de ses sous-dossiers, dans son propre ordre. Une mise à jour cumulative 24H2 non vérifiable est
+copiée dans le dossier dédié par précaution.
+
+## Pilotes
+
+### Inspection
+
+`DriverScanner.Scan` lit, par `IPlanInputs`, un fichier .inf ou tous les .inf d'un dossier (sous-dossiers selon
+`recurse`). `InfParser` décode le fichier (BOM UTF‑8, UTF‑16 LE/BE avec ou sans BOM, UTF‑32 LE, UTF‑8 strict, sinon
+Latin‑1) et l'analyse de façon tolérante : sections fusionnées, commentaires hors guillemets, guillemets doublés,
+continuation par `\`, jetons `%clé%` remplacés d'après `[Strings]`, `[Strings.0409]` puis les autres langues.
+`InfDriverInfo` en extrait la classe, l'éditeur, `DriverVer`, les catalogues de signature et les architectures déclarées
+par les décorations de `[Manufacturer]` (`NTamd64`, `NTx86`, `NTarm64` ; modèles sans décoration : x86 seulement), ou à
+défaut par les sections `[DefaultInstall.NTxxx]`.
+
+### Filtrage par architecture et commandes
+
+Si `skipArchitectureMismatch` est actif et que l'architecture de l'image est connue (édition lue par `Get-ImageInfo`),
+les .inf qui ne la déclarent pas sont écartés (`NTL-DRV-004`, liste des 10 premiers) ; un .inf illisible est conservé
+(`NTL-DRV-007`). Sans rien à écarter, un seul `/Add-Driver /Driver:<dossier> /Recurse` couvre la source ; sinon les
+commandes couvrent exactement les pilotes retenus : un sous-dossier sans pilote écarté d'un bloc (`/Recurse`), les .inf
+d'un dossier dont aucun pilote de ce niveau n'est écarté par le dossier seul, les autres un par un. Si tout est écarté, la
+source est ignorée pour l'image (`NTL-DRV-008`).
+
+### Suppression et options
+
+- `removeDrivers` : motifs sur le nom publié (`oem*.inf`) ou le nom d'origine, appliqués aux images de
+  `removeDriverTargets` (install.wim par défaut) par `RemoveDriversAction` avant les ajouts ; un motif sans lettre ni
+  chiffre est refusé (`NTL-DRV-010`) : `oem*.inf` reste possible pour supprimer délibérément tous les pilotes tiers.
+- `/ForceUnsigned` n'est passé que pour les images x64 (`NTL-DRV-006` sinon), comme le décrit la documentation de DISM.
+- Une source non vérifiable (entrées indisponibles, chemin du support ou de l'espace de travail) est passée telle quelle
+  (`NTL-DRV-005`).
+
+## Codes de problèmes
+
+La plage `0xx` est réservée à la planification ; la validation du preset (module I) utilise `1xx`.
+
+| Code | Gravité | Sens |
+|---|---|---|
+| `NTL-COMP-001` | Erreur | Motif de suppression qui désigne un composant protégé. |
+| `NTL-COMP-002` | Avertissement | Motif qui supprime un composant risqué ou dangereux. |
+| `NTL-COMP-003` | Erreur | Motif sans partie fixe. |
+| `NTL-COMP-004` / `005` | Erreur | Chemin à supprimer invalide / indispensable. |
+| `NTL-COMP-006` | Avertissement | Suppression de fichiers sans contrôle de dépendances. |
+| `NTL-COMP-007` / `012` | Erreur | Joker dans une fonctionnalité / une capacité à ajouter. |
+| `NTL-COMP-008` | Avertissement (erreur pour NetFx3) | `{media}` sans support : `/Source` omis. |
+| `NTL-COMP-009` | Avertissement | NetFx3 n'est plus une fonctionnalité sur cette build. |
+| `NTL-COMP-010` / `011` | Erreur / Information | Identité de capacité incomplète / complétée d'après le catalogue. |
+| `NTL-COMP-013` | Avertissement | Capacités ajoutées sans source. |
+| `NTL-COMP-014` / `015` / `016` | Erreur / Avertissement / Erreur | Application : fichier introuvable / extension inattendue / chemin vide. |
+| `NTL-COMP-017` | Avertissement | Dossier source introuvable. |
+| `NTL-COMP-018` | Erreur | Composant requis par winget supprimé alors que la post-installation utilise winget. |
+| `NTL-COMP-019` | Erreur | Winre.wim supprimé alors que WinRE est servi. |
+| `NTL-COMP-020` | Information | Application provisionnée sans dépendance déclarée. |
+| `NTL-UPD-001` / `002` | Erreur | Paquet sans chemin / introuvable (ou `{media}` sans support). |
+| `NTL-UPD-003` | Erreur (avertissement si non vérifiable) | Extension autre que .msu/.cab ; Setup DU qui n'est pas un .cab. |
+| `NTL-UPD-004` | Avertissement | Dossier sans .msu ni .cab. |
+| `NTL-UPD-005` | Information / Avertissement | Paquets non applicables à l'image / à aucune cible. |
+| `NTL-UPD-006` | Avertissement | Architecture différente de l'image. |
+| `NTL-UPD-007` | Avertissement | Type non reconnu (traité comme « autre »). |
+| `NTL-UPD-008` | Avertissement | Plusieurs mises à jour cumulatives avant 24H2. |
+| `NTL-UPD-009` | Information | Dossier non parcouru, passé tel quel à DISM. |
+| `NTL-UPD-010` | Avertissement | Setup DU sans support. |
+| `NTL-UPD-011` | Avertissement | `/ResetBase` : mises à jour non désinstallables. |
+| `NTL-UPD-012` / `013` | Information | Nettoyage avancé / .NET reporté après NetFx3. |
+| `NTL-UPD-014` | Information | WinRE : cumulative ajoutée pour sa pile de maintenance seulement. |
+| `NTL-UPD-015` | Information | Capacités ajoutées avant la mise à jour cumulative. |
+| `NTL-UPD-016` | Avertissement | Mise à jour cumulative cible ambiguë. |
+| `NTL-UPD-017` | Information | Cible et points de contrôle copiés dans un dossier dédié. |
+| `NTL-UPD-018` | Information | Mise à jour cumulative appliquée de nouveau après NetFx3. |
+| `NTL-DRV-001` / `002` | Erreur | Source sans chemin / introuvable (ou `{media}` sans support). |
+| `NTL-DRV-003` | Avertissement | Dossier sans .inf. |
+| `NTL-DRV-004` / `008` | Avertissement | Pilotes écartés pour l'architecture / tous écartés. |
+| `NTL-DRV-005` | Information | Source non inspectée. |
+| `NTL-DRV-006` | Avertissement | `/ForceUnsigned` ignoré (image non x64). |
+| `NTL-DRV-007` | Avertissement | .inf illisible, conservé. |
+| `NTL-DRV-009` | Erreur | Fichier qui n'est pas un .inf. |
+| `NTL-DRV-010` | Erreur | Motif de suppression de pilote trop large. |
+
+Les problèmes sont dédoublonnés (gravité, code, message et chemin) : une même source signalée pour plusieurs éditions
+n'apparaît qu'une fois.
+
+## API publique pour la CLI et l'interface graphique
+
+| Membre | Usage |
+|---|---|
+| `ComponentCatalogs.Appx`, `.Capabilities`, `.Features`, `.Packages`, `.All`, `.Find(id)`, `.EntriesFor(kind)` | Catalogues intégrés (listes à cocher, info-bulles, recherche). |
+| `XxxCatalog.Find(id)`, `FindByName(name)`, `ForBuild(build)`, `Entries`, `FromJson(json)` | Accès à un catalogue ; filtrage par build ; catalogue personnalisé. |
+| `ComponentCatalogEntry.PresetPatterns` | Motifs à écrire dans le preset pour une entrée cochée. |
+| `ComponentCatalogEntry.Protected`, `Risk`, `WarnsOnRemoval`, `Notes` | Désactiver une case, afficher un avertissement. |
+| `CatalogMatcher.FindEntries(kind, pattern)`, `Matches(entry, pattern)` | Entrées touchées par un motif saisi (aperçu). |
+| `CatalogMatcher.FindProtectedConflicts(kind, patterns)` | Refus immédiat d'un motif dangereux dans l'éditeur. |
+| `CatalogMatcher.IsTooBroad(pattern)`, `NormalizePatterns(patterns)` | Validation de saisie. |
+| `CatalogMatcher.FindEntry(AppxPackageInfo / CapabilityInfo / FeatureInfo / PackageInfo)`, `FindAppx`, `FindCapability`, `FindFeature`, `FindPackage` | Enrichir l'inventaire DISM d'une image montée (nom français, risque). |
+| `ComponentCatalogValidator.Validate(entries, kind)` | Problèmes d'un catalogue personnalisé. |
+| `ImagePathGuard.Check(path)` | Valider un chemin à supprimer pendant la saisie (`ImagePathCheck.IsAllowed`, `Problem`). |
+| `ComponentPlanner.RemoveComponents(context)`, `EnableFeatures(context)`, `EnablesNetFx3(preset)` | Planification (appelée par `PlanBuilder`). |
+| `UpdatePlanner.IntegrateUpdates(context)`, `Cleanup(context)`, `CombinedPackageModuleNotFound` | Planification des mises à jour. |
+| `UpdateClassifier.Classify(path, kind, root)`, `ClassifyFolder`, `AppliesTo`, `ApplicableTargets`, `KindLabel`, `OrderWinPEComponents` | Afficher le type détecté d'un fichier et les images concernées avant la construction. |
+| `UpdateFileInfo` | `Kind`, `KindSource`, `KbNumber`, `Architecture`, `Language`, `Display`. |
+| `DriverPlanner.AddDrivers(context)` | Planification des pilotes. |
+| `DriverScanner.Scan(inputs, path, recurse)`, `ReadInf(inputs, path)` | Liste des pilotes d'une source (classe, éditeur, version, architectures, anomalies). |
+| `InfParser.Parse(text)`, `InfParser.Decode(bytes)`, `InfDocument`, `InfDriverInfo.FromDocument`, `InfDriverInfo.ParseDecoration` | Lecture d'INF. |
+| `ComponentIssueCodes`, `UpdateIssueCodes`, `DriverIssueCodes` | Constantes des codes (filtrage, aide contextuelle). |
+
+Les catalogues intégrés sont chargés une fois, de façon sûre entre fils ; les autres membres sont sans état.
+
+### Exemples
+
+```csharp
+// Aperçu d'un motif saisi dans l'éditeur de suppression d'applications.
+var conflicts = CatalogMatcher.FindProtectedConflicts(ComponentKind.Appx, [pattern]);
+var touched = CatalogMatcher.FindEntries(ComponentKind.Appx, pattern);
+
+// Type détecté d'une mise à jour déposée par l'utilisateur.
+var info = UpdateClassifier.Classify(@"D:\Updates\LCU\windows11.0-kb5048667-x64.msu", UpdateKind.Auto, @"D:\Updates");
+var label = UpdateClassifier.KindLabel(info.Kind);           // « mise à jour cumulative »
+var images = UpdateClassifier.ApplicableTargets(info.Kind);  // ImageTargets.All (install.wim, WinRE, boot.wim)
+
+// Pilotes d'un dossier, avant la construction.
+var scan = DriverScanner.Scan(PhysicalPlanInputs.Instance, @"D:\Drivers", recurse: true);
+var x64Only = scan.Drivers.Where(d => d.SupportsArchitecture(ImageArchitecture.Amd64) != false);
+```
+
+## Ajouts au preset
+
+Additifs, avec des valeurs par défaut qui conservent le comportement précédent (`Presets/ComponentOptions.cs`) :
+
+| Membre | Défaut | Rôle |
+|---|---|---|
+| `UpdatePackage.Kind` (`UpdateKind`) | `Auto` | Type du paquet quand le nom ne suffit pas (Safe OS, Setup DU, pile de maintenance autonome…). |
+| `UpdatePackage.Recurse` | `true` | Parcours des sous-dossiers d'un dossier inspecté. |
+| `UpdateKind` (énumération) | — | `Auto`, `ServicingStack`, `Cumulative`, `Checkpoint`, `DotNet`, `SafeOS`, `SetupDynamicUpdate`, `LanguagePack`, `FeatureOnDemand`, `WinPEComponent`, `Other`. |
+| `DriverOptions.RemoveDriverTargets` (`ImageTargets`) | `Install` | Images où `removeDrivers` s'applique. |
+
+## Sécurité
+
+- Aucun accès direct au disque à la planification : toutes les lectures passent par `IPlanInputs` ; les fichiers INF
+  sont des données non fiables, analysées sans évaluation ni exécution (un fichier est lu en entier en mémoire).
+- Les composants protégés ne peuvent pas être supprimés, même par un motif large ; un motif sans partie fixe est refusé.
+- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, noms 8.3 qui pourraient contourner les
+  contrôles) et les emplacements indispensables ; la suppression par joker reste confinée au dossier parent indiqué.
+- Les scripts PowerShell générés (copie des points de contrôle, suppression par joker) ciblent Windows PowerShell 5.1,
+  utilisent `-LiteralPath`, des littéraux entre apostrophes échappés et des fins de ligne CRLF ; ils sont validés par
+  les tests. Les sorties d'erreur d'`icacls` n'interrompent pas le script (comportement de PowerShell 5.1 avec sortie
+  redirigée), la suppression elle-même reste stricte.
+- `/ForceUnsigned` et `/ResetBase` ne sont jamais ajoutés implicitement ; `/ResetBase` est signalé.
+- Les arguments de ligne de commande passent par `DismArgs` et `CommandLine.QuoteAlways` (expand.exe).
+
+## Limites
+
+- **Ordre et procédures** : fondés sur la documentation Microsoft de la mise à jour dynamique et sur l'exemple de script
+  associé, consultés indirectement (résumés de recherche) ; la nouvelle application de la mise à jour cumulative après
+  NetFx3 suit la pratique de W10UI et une remarque de cet exemple (confiance moyenne).
+- **WinRE et points de contrôle** : la mise à jour cumulative est passée à WinRE depuis son emplacement (comme l'exemple
+  Microsoft). Si des points de contrôle sont à côté, DISM pourrait tenter de les appliquer à WinRE (non vérifié).
+- **Classification par le nom** : une pile de maintenance autonome, un Safe OS ou un Setup DU nommés seulement
+  `windowsXX.0-kbNNNNNNN-…` ne sont reconnus que par un dossier explicite ou `kind`. Les mises à jour Hotpatch ne doivent
+  pas être intégrées hors ligne : NTLike ne peut pas les reconnaître à leur nom.
+- **Paquets .msu non inspectés** : le contenu des .msu (conteneur CAB ou WIM, métadonnées des points de contrôle) n'est
+  pas lu ; la cible est déduite des numéros KB.
+- **Architecture** : sans édition connue (`KnownImages`), aucun filtrage n'a lieu. Les modèles INF sans décoration sont
+  considérés x86 seulement ; les plateformes ia64 et arm 32 bits ne sont pas reconnues.
+- **NetFx3** : la limite de build 27964 est de confiance moyenne ; sur les builds suivantes l'activation est tentée sans
+  bloquer le plan.
+- **Nettoyage** : W10UI ajuste des valeurs de `SideBySide\Configuration` (ex. `DisableResetbase`) autour du nettoyage ;
+  NTLike ne le fait pas (domaine du registre), l'effet de `/ResetBase` peut donc différer selon les versions (non vérifié).
+- **Suppressions** : la résolution des motifs et la suppression effective sont faites à l'exécution par le module E ;
+  la planification ne peut contrôler que les composants connus du catalogue.
+- **Cohérence avec la validation du preset** : le module I avertit (`NTL-COMP-105`) pour le Store, App Installer et Edge,
+  alors que la planification refuse les composants protégés (Store, App Installer) : l'erreur de planification prévaut.
+- **expand.exe** est appelé par son nom (recherche dans `PATH`), faute d'entrée dans `IToolLocator`.
+
+## Demandes d'évolution du socle
+
+- `DismArgs.CleanupImage` : option `/Defer` (nettoyage différé) si elle est confirmée pour les images hors ligne.
+- `DismArgs.EnableFeature` et `DismArgs.AddCapability` acceptant plusieurs noms en une commande (plusieurs
+  `/CapabilityName` sont documentés pour `/Add-Capability`) : moins de démarrages de DISM.
+- `IToolLocator` : emplacement d'`expand.exe` (aujourd'hui recherché dans `PATH`).
+- État de plan partagé pour les étapes « une seule fois par plan » (Setup DU) au lieu de la comparaison avec
+  `PlanBuilder.ResolveEditions(...)[0]`.
+- `DeletePathAction` avec jokers dans le dernier élément, pour remplacer le script PowerShell de `removePaths`.
+- `TestContexts.Create` avec un `WimImageInfo` (aujourd'hui la cible de test n'a pas d'`Info`, l'architecture connue
+  vient de `request.KnownImages`).
+
+## Données tierces
+
+Les noms techniques des composants (noms de paquets, de capacités et de fonctionnalités) sont des identifiants de Windows,
+recoupés entre plusieurs sources (documentation Microsoft, outils libres). Données reprises :
+
+- noms français d'applications (44 sur 78) : Win11Debloat, `Config/Languages/fr-FR/Apps.json` — licence MIT,
+  Copyright (c) 2020 Raphire ;
+- motif `*Windows-MediaPlayer*` du paquet Lecteur Windows Media : Windows Desktop Optimization Tool — licence MIT,
+  Copyright (c) 2025 The Virtual Desktop Team ;
+- listes d'applications et de capacités recoupées avec unattend-generator (MIT, Copyright (c) 2024-2026 Christoph
+  Schneegans) et winutil (MIT, Copyright (c) 2022 CT Tech Group LLC).
+
+Winhance (PolyForm Shield), tiny11builder et W10UI (sans licence) ont seulement servi à recouper des faits ; aucune donnée
+ni aucun code n'en est repris.
+
+## Tests
+
+`tests/Ntlike.Core.Tests/Components`, `Updates` et `Drivers` : intégrité et validation des catalogues, correspondance des
+motifs et conflits protégés, contrôle des chemins, lignes de commande DISM de référence (fonctionnalités, capacités,
+applications, paquets, pilotes, nettoyage, expand.exe), classification des mises à jour, ordres install/WinRE/boot,
+procédure des points de contrôle et script de copie (syntaxe PowerShell 5.1 vérifiée par `pwsh`), ordre manuel, Setup DU,
+lecture d'INF (encodages, commentaires, continuation, chaînes), couverture des pilotes retenus, filtrage des cibles,
+chemins d'erreur et intégration dans `PlanBuilder`. Les tests n'utilisent ni Windows, ni DISM, ni droits
+d'administrateur.

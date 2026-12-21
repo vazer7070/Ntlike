@@ -27,7 +27,10 @@ public static class ComponentIssueCodes
     /// <summary>Erreur : une fonctionnalité à activer contient un joker (nom exact requis).</summary>
     public const string FeatureNameWildcard = "NTL-COMP-007";
 
-    /// <summary>Avertissement : la source <c>{media}</c> n'existe pas (source sans support) : <c>/Source</c> omis.</summary>
+    /// <summary>
+    /// Avertissement : la source <c>{media}</c> n'existe pas (source sans support) : <c>/Source</c> omis. Erreur pour NetFx3,
+    /// qui ne peut pas être activé hors ligne sans source.
+    /// </summary>
     public const string SourceWithoutMedia = "NTL-COMP-008";
 
     /// <summary>Avertissement : .NET Framework 3.5 n'est plus une fonctionnalité facultative sur cette build.</summary>
