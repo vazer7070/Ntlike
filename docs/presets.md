@@ -660,9 +660,10 @@ NTLike vérifie le preset au chargement puis avant chaque construction. Chaque p
 - **Information** : rappel d'un comportement (disque effacé, mot de passe seulement masqué…).
 
 Certaines vérifications dépendent de ce que NTLike sait de la construction : avec le catalogue des réglages, un réglage
-inconnu est une erreur (`NTL-REG-102`), sinon seule sa forme est vérifiée (`NTL-REG-103`) ; la build de l'image ciblée
-active les règles liées aux versions de Windows (`NTL-REG-111`, `NTL-UNATT-134`, `NTL-WDS-111`, `NTL-FILE-103`) ; une
-édition serveur active `NTL-UNATT-144` ; les catalogues de langues et de fuseaux horaires permettent de signaler des
+inconnu est une erreur (`NTL-REG-102`), sinon seule sa forme est vérifiée (`NTL-REG-103`) ; la build de l'image ciblée,
+lorsqu'elle est connue, active les règles propres à certaines versions de Windows (`NTL-REG-111`, `NTL-UNATT-134`, format
+de la disposition du menu Démarrer pour `NTL-FILE-103`) et écarte `NTL-WDS-111` pour une image antérieure à Windows 11 ;
+une édition serveur active `NTL-UNATT-144` ; les catalogues de langues et de fuseaux horaires permettent de signaler des
 valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-147`).
 
 ### Chargement du fichier

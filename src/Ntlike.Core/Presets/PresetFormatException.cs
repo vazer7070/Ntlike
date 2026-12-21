@@ -16,7 +16,7 @@ namespace Ntlike.Core.Presets;
 public sealed class PresetFormatException : JsonException
 {
     /// <summary>Crée une erreur de format sans position connue.</summary>
-    /// <param name="code">Code stable (<c>NTL-PRESET-xxx</c>, voir <see cref="PresetIssueCodes.Format"/>).</param>
+    /// <param name="code">Code stable (<c>NTL-PRESET-xxx</c>, voir <see cref="PresetIssueCodes"/>).</param>
     /// <param name="message">Message complet en français.</param>
     /// <param name="innerException">Exception d'origine (détail technique), facultative.</param>
     public PresetFormatException(string code, string message, Exception? innerException = null)
