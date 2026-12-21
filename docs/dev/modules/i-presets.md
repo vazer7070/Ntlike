@@ -64,10 +64,12 @@ catch (PresetFormatException ex)
 {
     // ex.Message est complet, en français et préfixé par le chemin du fichier : l'afficher tel quel.
     // ex.Code, ex.PropertyPath, ex.Line et ex.Column servent à placer le curseur ou à surligner le champ.
+    return;
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 {
     // Fichier introuvable (FileNotFoundException), accès refusé, erreur de lecture : messages en français.
+    return;
 }
 
 var preset = loaded.Preset;     // toujours à la version Preset.CurrentSchemaVersion

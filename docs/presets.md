@@ -706,7 +706,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-101` | Erreur | Entrée vide dans une liste de composants, de fonctionnalités, de capacités ou de fichiers. |
 | `NTL-COMP-102` | Erreur | Motif trop large (presque uniquement des jokers, par exemple `*`) dans une liste de suppression. |
 | `NTL-COMP-103` | Avertissement | Entrée en double (casse ignorée) dans une liste. |
-| `NTL-COMP-104` | Erreur | Le motif désigne une application système ou un framework à ne jamais supprimer : `Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.*`, `Microsoft.WindowsAppRuntime.*`, shell, menu Démarrer, OOBE, connexion Entra, Sécurité Windows. |
+| `NTL-COMP-104` | Erreur | Le motif désigne une application système ou un framework à ne jamais supprimer : `Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.Framework.*`, `Microsoft.NET.Native.Runtime.*`, `Microsoft.WindowsAppRuntime.*`, shell, menu Démarrer, OOBE, connexion Entra, `MicrosoftWindows.Client.CBS`, Sécurité Windows (liste complète : [Motifs à jokers](#motifs-à-jokers)). |
 | `NTL-COMP-105` | Avertissement | Suppression d'une application dont dépendent d'autres fonctions : Microsoft Store, achats du Store, App Installer (winget), source de winget, Microsoft Edge. |
 | `NTL-COMP-106` | Erreur | App Installer (`Microsoft.DesktopAppInstaller`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
 | `NTL-COMP-107` | Avertissement | Suppression de paquets du magasin de composants (`removePackages`) ou affichage des paquets masqués (`unhidePackages`) : l'image peut ne plus accepter les mises à jour. |
