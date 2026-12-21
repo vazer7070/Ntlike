@@ -259,6 +259,12 @@ internal static partial class PostSetupAnalyzer
                 return null;
             }
 
+            if (item.CopyWholeFolder && IsRootFolder(WinPath.GetDirectoryName(localSource)))
+            {
+                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.CopyWholeFolderRoot, $"{label} : CopyWholeFolder copierait toute la racine « {WinPath.GetDirectoryName(localSource) ?? localSource} » ; placez l'installateur et ses fichiers dans un dossier dédié.", path + ".copyWholeFolder");
+                return null;
+            }
+
             if (context.Inputs.IsAvailable && !UsesBuildTimeToken(source))
             {
                 var folder = WinPath.GetDirectoryName(localSource);
@@ -344,7 +350,13 @@ internal static partial class PostSetupAnalyzer
         var label = $"« {name} »";
         var key = PostSetupNames.Key(number, item.Name, "script");
         var extension = item.Kind == ScriptKind.Cmd ? ".cmd" : ".ps1";
-        var relative = WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.CustomScriptsFolder, key + extension);
+
+        // Un script sensible de la phase SetupComplete va dans le dossier des secrets (accès restreint, toujours supprimé à la
+        // fin de PostSetup.ps1) ; dans les autres phases, il doit rester lisible par l'utilisateur qui l'exécute.
+        var folder = item.ContainsSecret && item.Phase == PostSetupPhase.SetupComplete
+            ? PostSetupPaths.SecretsFolder
+            : PostSetupPaths.CustomScriptsFolder;
+        var relative = WinPath.Combine(PayloadConventions.ScriptsFolder, folder, key + extension);
         if (item.TimeoutMinutes <= 0)
         {
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnlimitedTimeout, $"{label} : délai illimité ; un script bloqué bloquerait la post-installation.", path + ".timeoutMinutes");
@@ -392,6 +404,7 @@ internal static partial class PostSetupAnalyzer
                 Key = key,
                 DisplayName = name,
                 RelativePath = relative,
+                InSecretsFolder = folder == PostSetupPaths.SecretsFolder,
                 Content = content,
                 Encoding = encoding,
             };
@@ -432,6 +445,7 @@ internal static partial class PostSetupAnalyzer
             Key = key,
             DisplayName = name,
             RelativePath = relative,
+            InSecretsFolder = folder == PostSetupPaths.SecretsFolder,
             LocalSource = source,
         };
     }
@@ -634,7 +648,7 @@ internal static partial class PostSetupAnalyzer
 
     private static string ResolveLocalPath(PlanContext context, string source)
     {
-        var expanded = WinPath.Normalize(context.ExpandTokens(source));
+        var expanded = WinPath.Normalize(ExpandTokens(context, source));
         if (WinPath.IsRooted(expanded))
         {
             return expanded;
@@ -644,6 +658,29 @@ internal static partial class PostSetupAnalyzer
             ? context.Layout.Root
             : WinPath.TrimTrailingSeparator(WinPath.Normalize(context.Request.PresetDirectory));
         return WinPath.Combine(presetDirectory, expanded);
+    }
+
+    private static bool IsRootFolder(string? folder)
+    {
+        if (string.IsNullOrEmpty(folder))
+        {
+            return true;
+        }
+
+        // C:\ ou \\serveur\partage : GetDirectoryName renvoie null pour une racine.
+        var trimmed = WinPath.TrimTrailingSeparator(folder);
+        return trimmed.Length <= 2 || WinPath.GetDirectoryName(trimmed) is null;
+    }
+
+    /// <summary>Développe les jetons ; sans image cible (aperçu hors construction), <c>{mount}</c> reste tel quel.</summary>
+    private static string ExpandTokens(PlanContext context, string value)
+    {
+        if (context.Target is not null || !value.Contains("{mount}", StringComparison.OrdinalIgnoreCase))
+        {
+            return context.ExpandTokens(value);
+        }
+
+        return string.Join("{mount}", MountTokenRegex().Split(value).Select(context.ExpandTokens));
     }
 
     private static bool UsesBuildTimeToken(string source) =>
@@ -696,6 +733,9 @@ internal static partial class PostSetupAnalyzer
 
     [GeneratedRegex("%[A-Za-z_][A-Za-z0-9_()]*%")]
     private static partial Regex LogVariableRegex();
+
+    [GeneratedRegex(@"\{mount\}", RegexOptions.IgnoreCase)]
+    private static partial Regex MountTokenRegex();
 
     /// <summary>Collecte des problèmes, sans doublon.</summary>
     private sealed class IssueSink(List<ValidationIssue> issues)

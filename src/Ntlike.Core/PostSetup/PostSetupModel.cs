@@ -56,8 +56,14 @@ internal sealed class PlannedScript
 
     public required string DisplayName { get; init; }
 
-    /// <summary>Chemin relatif à la racine de la charge utile (<c>Scripts\Custom\NN-nom.ps1</c>).</summary>
+    /// <summary>
+    /// Chemin relatif à la racine de la charge utile (<c>Scripts\Custom\NN-nom.ps1</c>, ou <c>Scripts\Secrets\NN-nom.ps1</c>
+    /// pour un script sensible de la phase SetupComplete).
+    /// </summary>
     public required string RelativePath { get; init; }
+
+    /// <summary>Écrit dans le dossier des secrets (ACL restreinte à SYSTEM et aux Administrateurs, supprimé par PostSetup.ps1).</summary>
+    public bool InSecretsFolder { get; init; }
 
     /// <summary>Contenu à écrire (script en ligne), fins de ligne normalisées ; null si copié depuis <see cref="LocalSource"/>.</summary>
     public string? Content { get; init; }

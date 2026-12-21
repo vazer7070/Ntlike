@@ -122,4 +122,7 @@ public static class PostSetupIssueCodes
 
     /// <summary>Information : phase FirstLogon exécutée avec les droits du premier utilisateur.</summary>
     public const string FirstLogonContext = "NTL-POST-040";
+
+    /// <summary>Erreur : CopyWholeFolder désignerait la racine d'un lecteur ou d'un partage.</summary>
+    public const string CopyWholeFolderRoot = "NTL-POST-041";
 }
