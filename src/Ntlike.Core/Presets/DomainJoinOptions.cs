@@ -54,6 +54,15 @@ public sealed class DomainJoinOptions
 
     public SecretValue? Password { get; set; }
 
+    /// <summary>
+    /// Mode Unattend : jonction à un compte ordinateur pré-créé sans identifiants de domaine (<c>UnsecureJoin</c>),
+    /// avec éventuellement <see cref="MachinePassword"/>.
+    /// </summary>
+    public bool UnsecureJoin { get; set; }
+
+    /// <summary>Mot de passe du compte ordinateur pré-créé (<c>MachinePassword</c>, avec <see cref="UnsecureJoin"/>), écrit en clair dans le fichier de réponses.</summary>
+    public SecretValue? MachinePassword { get; set; }
+
     /// <summary>Fichier produit par <c>djoin /provision /savefile</c>.</summary>
     public string? OfflineBlobFile { get; set; }
 

@@ -193,10 +193,17 @@ public sealed class PlanContext
         Contributions = new PlanContributions();
     }
 
-    /// <summary>Termine l'édition en cours.</summary>
+    /// <summary>
+    /// Termine l'édition en cours. Seules les éditions d'install.wim alimentent <see cref="LastEditionContributions"/> :
+    /// le traitement de boot.wim (qui passe aussi par <see cref="BeginEdition"/>) ne doit pas les écraser.
+    /// </summary>
     public void EndEdition()
     {
-        LastEditionContributions = Contributions.Clone();
+        if (Target is null || Target.Kind == ImageTargetKind.Install)
+        {
+            LastEditionContributions = Contributions.Clone();
+        }
+
         Target = null;
     }
 

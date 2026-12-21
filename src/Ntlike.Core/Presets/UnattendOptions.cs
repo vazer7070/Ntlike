@@ -17,6 +17,9 @@ public enum DiskLayoutKind
 
     /// <summary>BIOS/MBR : partition système réservée + Windows.</summary>
     BiosMbr,
+
+    /// <summary>BIOS/MBR avec partition de récupération (WinRE, type 0x27) : récupération, système réservée, Windows.</summary>
+    BiosMbrWithRecovery,
 }
 
 /// <summary>Stratégie de nommage des ordinateurs.</summary>
@@ -81,6 +84,13 @@ public sealed class UnattendOptions
     /// <summary>Sélection de l'édition par nom (<c>/IMAGE/NAME</c>).</summary>
     public string? EditionName { get; set; }
 
+    /// <summary>
+    /// Sans clé fournie, insère pour une édition Windows Server sélectionnée la clé client KMS (GVLK) publiée par Microsoft
+    /// (catalogue <c>product-keys.json</c>) ; l'activation nécessite alors un serveur KMS. Les éditions clientes reçoivent
+    /// une clé vide (le programme d'installation ne demande pas de clé).
+    /// </summary>
+    public bool AutoProductKey { get; set; } = true;
+
     public DiskLayoutKind DiskLayout { get; set; } = DiskLayoutKind.None;
 
     public int DiskId { get; set; }
@@ -91,6 +101,9 @@ public sealed class UnattendOptions
     public int EfiPartitionSizeMb { get; set; } = 300;
 
     public int RecoveryPartitionSizeMb { get; set; } = 1024;
+
+    /// <summary>Taille (Mo) de la partition système active des dispositions BIOS/MBR.</summary>
+    public int SystemPartitionSizeMb { get; set; } = 500;
 
     /// <summary>Contourne les vérifications matérielles de Windows 11 (TPM, Secure Boot, RAM, CPU, stockage) via LabConfig.</summary>
     public bool BypassHardwareRequirements { get; set; }
@@ -116,12 +129,26 @@ public sealed class UnattendOptions
 
     public bool EnableRemoteDesktop { get; set; }
 
+    /// <summary>Exige l'authentification au niveau du réseau (NLA) pour le Bureau à distance (recommandé, en particulier pour les postes d'un domaine).</summary>
+    public bool RemoteDesktopRequireNla { get; set; } = true;
+
     /// <summary>Désactive le contrôle de compte d'utilisateur (déconseillé).</summary>
     public bool DisableUac { get; set; }
 
     public bool SkipAutoActivation { get; set; }
 
     public bool DisableCeip { get; set; } = true;
+
+    // ----- Généralisation (scénario sysprep) -----
+
+    /// <summary>Conserve les pilotes de périphériques installés lors de la généralisation (<c>PersistAllDeviceInstalls</c>) : matériel identique uniquement.</summary>
+    public bool PersistAllDeviceInstalls { get; set; }
+
+    /// <summary>Conserve les périphériques absents lors de la généralisation (<c>DoNotCleanUpNonPresentDevices</c>), avec <see cref="PersistAllDeviceInstalls"/>.</summary>
+    public bool DoNotCleanUpNonPresentDevices { get; set; }
+
+    /// <summary>Ne réinitialise pas l'état d'activation lors de la généralisation (<c>SkipRearm</c>) : itérations de laboratoire uniquement, jamais en production.</summary>
+    public bool SkipRearm { get; set; }
 
     // ----- OOBE -----
     public bool HideEulaPage { get; set; } = true;

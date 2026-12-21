@@ -1,0 +1,450 @@
+using System.Text;
+using Ntlike.Core.Domain;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Unattend;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Tests.Domain;
+
+/// <summary>Jonction au domaine planifiée par <see cref="DomainPlanner"/>, mode par mode.</summary>
+public sealed class DomainPlannerTests
+{
+    private const string BlobFile = @"D:\Jonction\PC-0001.txt";
+
+    private static Preset PresetWith(DomainJoinOptions domain, Action<UnattendOptions>? unattend = null)
+    {
+        var preset = new Preset { Name = "Test", Domain = domain };
+        preset.Unattend.Enabled = true;
+        unattend?.Invoke(preset.Unattend);
+        return preset;
+    }
+
+    private static DomainJoinOptions PostSetupJoin() => new()
+    {
+        Mode = DomainJoinMode.PostSetup,
+        Domain = "corp.contoso.local",
+        Username = "svc-join",
+        CredentialDomain = "CORP",
+        Password = SecretValue.FromPlain("J0in'Secret!"),
+        OrganizationalUnit = "OU=Postes,DC=corp,DC=contoso,DC=local",
+        LocalAdministrators = { "Support", @"CORP\Admins poste" },
+        RetryCount = 5,
+        RetryDelaySeconds = 20,
+    };
+
+    [Fact]
+    public void Nothing_happens_without_join_or_outside_install_images()
+    {
+        Assert.Empty(DomainPlanner.ApplyOffline(TestContexts.Create(new Preset { Name = "Vide" })));
+
+        var context = TestContexts.Create(PresetWith(PostSetupJoin()), kind: ImageTargetKind.BootSetup);
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+        Assert.Empty(context.Issues);
+    }
+
+    // ----- Jonction après l'installation -----
+
+    [Fact]
+    public void Post_setup_join_contributes_a_secret_hook_and_requests_a_reboot()
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin()));
+
+        var steps = DomainPlanner.ApplyOffline(context).ToList();
+        var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
+
+        Assert.Empty(steps);
+        Assert.Equal(DomainPlanner.PostSetupJoinLabel, hook.Label);
+        Assert.Equal(PostSetupHookStage.Final, hook.Stage);
+        Assert.Equal(DomainPlanner.JoinHookOrder, hook.Order);
+        Assert.True(hook.ContainsSecret);
+        Assert.True(context.Contributions.RebootRequired);
+        Assert.Contains("NTL-DOM-019", context.Issues.Select(i => i.Code));
+        Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Post_setup_hook_joins_with_retries_ou_and_local_administrators()
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin()));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("$ntlDomainName = 'corp.contoso.local'", script, StringComparison.Ordinal);
+        Assert.Contains("$ntlRetryCount = 5", script, StringComparison.Ordinal);
+        Assert.Contains("$ntlRetryDelay = 20", script, StringComparison.Ordinal);
+        Assert.Contains("Wait-NtlikeNetwork -TimeoutSeconds 300", script, StringComparison.Ordinal);
+        Assert.Contains("_ldap._tcp.dc._msdcs.$ntlDomainName", script, StringComparison.Ordinal);
+        Assert.Contains("Invoke-NtlikeProcess -FilePath 'nltest.exe'", script, StringComparison.Ordinal);
+        Assert.Contains(@"$ntlJoinUser = 'CORP\svc-join'", script, StringComparison.Ordinal);
+        Assert.Contains("ConvertTo-SecureString -String 'J0in''Secret!' -AsPlainText -Force", script, StringComparison.Ordinal);
+        Assert.Contains("$ntlJoinParameters['OUPath'] = 'OU=Postes,DC=corp,DC=contoso,DC=local'", script, StringComparison.Ordinal);
+        Assert.Contains("Add-Computer @ntlJoinParameters", script, StringComparison.Ordinal);
+        Assert.Contains(@"@('corp.contoso.local\Support', 'CORP\Admins poste')", script, StringComparison.Ordinal);
+        Assert.Contains("Add-LocalGroupMember -SID 'S-1-5-32-544'", script, StringComparison.Ordinal);
+        Assert.Contains("Request-NtlikeReboot", script, StringComparison.Ordinal);
+        Assert.Contains("throw \"Jonction au domaine", script, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(?i)\bexit\b", script);
+        Assert.Single(script.Split('\n'), line => line.Contains("J0in", StringComparison.Ordinal));
+        Assert.DoesNotContain(script.Split('\n'), line => line.TrimStart().StartsWith('#') && line.Contains("J0in", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Post_setup_hook_uses_upn_accounts_as_is_and_can_skip_the_reboot()
+    {
+        var domain = PostSetupJoin();
+        domain.Username = "svc-join@corp.contoso.local";
+        domain.RebootAfterJoin = false;
+        domain.LocalAdministrators.Clear();
+        domain.OrganizationalUnit = null;
+        var context = TestContexts.Create(PresetWith(domain));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("$ntlJoinUser = 'svc-join@corp.contoso.local'", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("OUPath", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Add-LocalGroupMember", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Request-NtlikeReboot", script, StringComparison.Ordinal);
+        Assert.False(context.Contributions.RebootRequired);
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-035" && i.Severity == IssueSeverity.Info);
+    }
+
+    [Theory]
+    [InlineData(ComputerNameMode.Fixed, "PC-0042", "$ntlDesiredName = 'PC-0042'")]
+    [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}", "Get-NtlikeComputerNameFromPattern -Pattern 'PC-{SERIAL:6}'")]
+    [InlineData(ComputerNameMode.Random, null, "$ntlDesiredName = $ntlPendingName")]
+    [InlineData(ComputerNameMode.Prompt, null, "$ntlDesiredName = $ntlPendingName")]
+    public void Post_setup_hook_renames_consistently_with_the_naming_mode(ComputerNameMode mode, string? name, string expected)
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains(expected, script, StringComparison.Ordinal);
+        Assert.Contains("$ntlJoinParameters['NewName'] = $ntlDesiredName", script, StringComparison.Ordinal);
+        Assert.Equal(mode == ComputerNameMode.Pattern, script.Contains("function Get-NtlikeComputerNameFromPattern", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Post_setup_join_without_password_contributes_nothing()
+    {
+        var domain = PostSetupJoin();
+        domain.Password = null;
+        var context = TestContexts.Create(PresetWith(domain));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-005" && i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Post_setup_join_reports_secret_resolution_failures()
+    {
+        var domain = PostSetupJoin();
+        domain.Password = SecretValue.FromEnvironment("NTLIKE_TEST_UNDEFINED_JOIN_PASSWORD_4242");
+        var context = TestContexts.Create(PresetWith(domain));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        context.EndEdition();
+        context.BeginEdition(new ImageTarget
+        {
+            Kind = ImageTargetKind.Install,
+            ImageFile = context.InstallImagePath,
+            Index = 2,
+            MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.Install),
+        });
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+        Assert.Single(context.Issues, i => i.Code == "NTL-SECRET-001" && i.Severity == IssueSeverity.Error);
+    }
+
+    // ----- Jonction hors ligne -----
+
+    private static DomainJoinOptions OfflineJoin(OfflineBlobMethod method) => new()
+    {
+        Mode = DomainJoinMode.OfflineBlob,
+        OfflineBlobFile = BlobFile,
+        BlobMethod = method,
+        LocalAdministrators = { @"CORP\Support" },
+    };
+
+    [Fact]
+    public void Request_odj_runs_djoin_on_the_mounted_windows_folder()
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(BlobFile, Encoding.Unicode.GetBytes(OfflineDomainBlobTests.SampleBlob + "\0"));
+        var context = TestContexts.Create(PresetWith(OfflineJoin(OfflineBlobMethod.RequestOdj), u => { u.ComputerNameMode = ComputerNameMode.Fixed; u.ComputerName = "PC-0001"; }), inputs: inputs);
+
+        var steps = DomainPlanner.ApplyOffline(context).ToList();
+
+        PlanAssert.WellFormed(steps);
+        Assert.Equal(PlanPhase.Domain, Assert.Single(steps).Phase);
+        Assert.Equal(
+            [@"djoin.exe /requestodj /loadfile D:\Jonction\PC-0001.txt /windowspath C:\NTLike\Mount\Install\Windows"],
+            steps.CommandLines());
+        Assert.Empty(steps.ActionsOf<CopyAction>());
+        Assert.Empty(steps.ActionsOf<WriteTextFileAction>());
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-031" && i.Severity == IssueSeverity.Info);
+        Assert.DoesNotContain(context.Issues, i => i.Code == "NTL-DOM-034");
+
+        var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
+        Assert.Equal(DomainPlanner.LocalAdministratorsLabel, hook.Label);
+        Assert.False(hook.ContainsSecret);
+        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        Assert.Contains(@"@('CORP\Support')", hook.PowerShell, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Request_odj_quotes_paths_and_warns_about_non_utf16_blobs()
+    {
+        const string spaced = @"D:\Jonction hors ligne\PC-0001.txt";
+        var domain = OfflineJoin(OfflineBlobMethod.RequestOdj);
+        domain.OfflineBlobFile = spaced;
+        var inputs = new InMemoryPlanInputs().AddText(spaced, OfflineDomainBlobTests.SampleBlob);
+        var context = TestContexts.Create(PresetWith(domain), inputs: inputs);
+
+        var steps = DomainPlanner.ApplyOffline(context).ToList();
+
+        Assert.Equal(
+            [@"djoin.exe /requestodj /loadfile ""D:\Jonction hors ligne\PC-0001.txt"" /windowspath C:\NTLike\Mount\Install\Windows"],
+            steps.CommandLines());
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-034" && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void Request_odj_defers_the_check_when_inputs_are_unavailable()
+    {
+        var context = TestContexts.Create(PresetWith(OfflineJoin(OfflineBlobMethod.RequestOdj)));
+
+        var steps = DomainPlanner.ApplyOffline(context).ToList();
+
+        Assert.Single(steps);
+        Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData(false, null, "NTL-DOM-008")]
+    [InlineData(true, "QUJD", "NTL-DOM-010")]
+    public void Missing_or_invalid_blob_stops_the_offline_join(bool exists, string? content, string code)
+    {
+        var inputs = new InMemoryPlanInputs();
+        if (exists)
+        {
+            inputs.AddText(BlobFile, content!);
+        }
+
+        var context = TestContexts.Create(PresetWith(OfflineJoin(OfflineBlobMethod.RequestOdj)), inputs: inputs);
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        Assert.Contains(context.Issues, i => i.Code == code && i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Blob_in_answer_file_is_inserted_by_the_answer_file_planners()
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(BlobFile, Encoding.Unicode.GetBytes(OfflineDomainBlobTests.SampleBlob + "\0"));
+        var context = TestContexts.Create(PresetWith(OfflineJoin(OfflineBlobMethod.Unattend), u => { u.EmbedInImage = true; u.WriteToMedia = false; }), inputs: inputs);
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        var file = UnattendPlanner.EmbedInImage(context).WrittenFile(@"C:\NTLike\Mount\Install\Windows\Panther\unattend.xml");
+
+        Assert.Contains($"<AccountData>{OfflineDomainBlobTests.SampleBlob}</AccountData>", file.Content, StringComparison.Ordinal);
+        Assert.Contains("<Group>Administrators</Group>", file.Content, StringComparison.Ordinal);
+        Assert.True(file.Sensitive);
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+        Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Blob_in_answer_file_needs_readable_inputs()
+    {
+        var context = TestContexts.Create(PresetWith(OfflineJoin(OfflineBlobMethod.Unattend), u => u.EmbedInImage = true));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var file = UnattendPlanner.EmbedInImage(context).WrittenFile(@"C:\NTLike\Mount\Install\Windows\Panther\unattend.xml");
+
+        Assert.Single(context.Issues, i => i.Code == "NTL-DOM-033" && i.Severity == IssueSeverity.Error);
+        Assert.DoesNotContain(context.Issues, i => i.Code == "NTL-DOM-026");
+        Assert.DoesNotContain("AccountData", file.Content, StringComparison.Ordinal);
+    }
+
+    // ----- Fichier de réponses, groupe de travail, FOG -----
+
+    [Fact]
+    public void Answer_file_join_without_answer_file_is_reported()
+    {
+        var domain = new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "corp.contoso.local", Username = "svc-join", Password = SecretValue.FromPlain("x") };
+
+        var none = TestContexts.Create(PresetWith(domain, u => { u.EmbedInImage = false; u.WriteToMedia = false; }));
+        _ = DomainPlanner.ApplyOffline(none).ToList();
+        var custom = TestContexts.Create(PresetWith(domain, u => u.CustomAnswerFile = @"D:\a.xml"));
+        _ = DomainPlanner.ApplyOffline(custom).ToList();
+        var generated = TestContexts.Create(PresetWith(domain));
+        _ = DomainPlanner.ApplyOffline(generated).ToList();
+
+        Assert.Contains(none.Issues, i => i.Code == "NTL-DOM-013" && i.Severity == IssueSeverity.Warning);
+        Assert.Contains(custom.Issues, i => i.Code == "NTL-DOM-029" && i.Severity == IssueSeverity.Warning);
+        Assert.DoesNotContain(generated.Issues, i => i.Code is "NTL-DOM-013" or "NTL-DOM-029");
+        Assert.Contains(generated.Issues, i => i.Code == "NTL-DOM-014");
+    }
+
+    [Fact]
+    public void Custom_workgroup_without_answer_file_falls_back_to_post_setup()
+    {
+        var domain = new DomainJoinOptions { Mode = DomainJoinMode.Workgroup, Workgroup = "COMPTA" };
+        var context = TestContexts.Create(PresetWith(domain, u => u.Enabled = false));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
+
+        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        Assert.Contains("$ntlWorkgroup = 'COMPTA'", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("Add-Computer -WorkgroupName $ntlWorkgroup -Force -ErrorAction Stop", hook.PowerShell, StringComparison.Ordinal);
+        Assert.True(context.Contributions.RebootRequired);
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-032" && i.Severity == IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void Workgroup_in_the_answer_file_or_default_workgroup_needs_no_hook()
+    {
+        var inFile = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.Workgroup, Workgroup = "COMPTA" }));
+        _ = DomainPlanner.ApplyOffline(inFile).ToList();
+        var byDefault = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.Workgroup }, u => u.Enabled = false));
+        _ = DomainPlanner.ApplyOffline(byDefault).ToList();
+
+        Assert.Empty(inFile.Contributions.SetupCompleteHooks);
+        Assert.Empty(byDefault.Contributions.SetupCompleteHooks);
+        var file = UnattendPlanner.WriteMediaAnswerFile(inFile).WrittenFile(@"C:\NTLike\Media\autounattend.xml");
+        Assert.Contains("<JoinWorkgroup>COMPTA</JoinWorkgroup>", file.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fog_client_join_is_only_validated()
+    {
+        var context = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient }));
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-017" && i.Severity == IssueSeverity.Info);
+    }
+
+    // ----- Modèle de nom -----
+
+    [Theory]
+    [InlineData(DomainJoinMode.None)]
+    [InlineData(DomainJoinMode.Workgroup)]
+    public void Name_pattern_is_applied_by_an_early_rename_hook_outside_a_domain(DomainJoinMode mode)
+    {
+        var domain = new DomainJoinOptions { Mode = mode, Workgroup = "COMPTA" };
+        var context = TestContexts.Create(PresetWith(domain, u => { u.ComputerNameMode = ComputerNameMode.Pattern; u.ComputerName = "SALLE-{SERIAL:6}"; }));
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
+
+        Assert.Equal(DomainPlanner.ComputerNameLabel, hook.Label);
+        Assert.Equal(PostSetupHookStage.Early, hook.Stage);
+        Assert.Equal(DomainPlanner.ComputerNameHookOrder, hook.Order);
+        Assert.False(hook.ContainsSecret);
+        Assert.True(context.Contributions.RebootRequired);
+        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        Assert.Contains("function Get-NtlikeComputerNameFromPattern", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("$ntlDesiredName = Get-NtlikeComputerNameFromPattern -Pattern 'SALLE-{SERIAL:6}'", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("if ($ntlComputerSystem.PartOfDomain) {", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("Request-NtlikeReboot", hook.PowerShell, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(?i)\bexit\b", hook.PowerShell);
+    }
+
+    [Fact]
+    public void Name_pattern_is_not_applied_by_a_separate_hook_when_joining_a_domain()
+    {
+        void Pattern(UnattendOptions u)
+        {
+            u.ComputerNameMode = ComputerNameMode.Pattern;
+            u.ComputerName = "PC-{RANDOM:4}";
+        }
+
+        var postSetup = TestContexts.Create(PresetWith(PostSetupJoin(), Pattern));
+        _ = DomainPlanner.ApplyOffline(postSetup).ToList();
+        var unattend = TestContexts.Create(PresetWith(
+            new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "corp.contoso.local", Username = "svc-join", Password = SecretValue.FromPlain("x") },
+            Pattern));
+        _ = DomainPlanner.ApplyOffline(unattend).ToList();
+        var fog = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient }, Pattern));
+        _ = DomainPlanner.ApplyOffline(fog).ToList();
+
+        // La jonction après l'installation renomme elle-même le poste (Add-Computer -NewName).
+        Assert.Equal([DomainPlanner.PostSetupJoinLabel], postSetup.Contributions.SetupCompleteHooks.Select(h => h.Label));
+        Assert.Empty(unattend.Contributions.SetupCompleteHooks);
+        Assert.Contains(unattend.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
+        Assert.Empty(fog.Contributions.SetupCompleteHooks);
+        Assert.Contains(fog.Issues, i => i.Code == "NTL-DOM-027");
+    }
+
+    [Fact]
+    public void Name_pattern_hook_needs_a_valid_pattern_and_the_generated_answer_file()
+    {
+        var invalid = TestContexts.Create(PresetWith(new DomainJoinOptions(), u => { u.ComputerNameMode = ComputerNameMode.Pattern; u.ComputerName = "PC-{SERIE}"; }));
+        _ = DomainPlanner.ApplyOffline(invalid).ToList();
+        var custom = TestContexts.Create(PresetWith(new DomainJoinOptions(), u =>
+        {
+            u.ComputerNameMode = ComputerNameMode.Pattern;
+            u.ComputerName = "PC-{RANDOM}";
+            u.CustomAnswerFile = @"D:.xml";
+        }));
+        _ = DomainPlanner.ApplyOffline(custom).ToList();
+        var disabled = TestContexts.Create(PresetWith(new DomainJoinOptions(), u =>
+        {
+            u.Enabled = false;
+            u.ComputerNameMode = ComputerNameMode.Pattern;
+            u.ComputerName = "PC-{RANDOM}";
+        }));
+        _ = DomainPlanner.ApplyOffline(disabled).ToList();
+
+        Assert.Empty(invalid.Contributions.SetupCompleteHooks);
+        Assert.Single(invalid.Issues, i => i.Code == "NTL-UNATT-010" && i.Severity == IssueSeverity.Error);
+        Assert.Empty(custom.Contributions.SetupCompleteHooks);
+        Assert.Empty(disabled.Contributions.SetupCompleteHooks);
+
+        // Le générateur signale le même problème : il n'apparaît qu'une fois dans le plan.
+        _ = UnattendPlanner.WriteMediaAnswerFile(invalid).ToList();
+        Assert.Single(invalid.Issues, i => i.Code == "NTL-UNATT-010");
+    }
+
+    [Fact]
+    public void Unknown_mode_is_an_error()
+    {
+        var context = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = (DomainJoinMode)99 }));
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-036" && i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Issues_are_reported_once_for_several_editions()
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin()));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        context.EndEdition();
+        context.BeginEdition(new ImageTarget
+        {
+            Kind = ImageTargetKind.Install,
+            ImageFile = context.InstallImagePath,
+            Index = 2,
+            MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.Install),
+        });
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+
+        Assert.Single(context.Issues, i => i.Code == "NTL-DOM-019");
+        Assert.Single(context.Contributions.SetupCompleteHooks);
+    }
+}

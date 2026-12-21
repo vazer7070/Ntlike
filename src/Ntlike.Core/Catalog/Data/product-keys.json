@@ -1,0 +1,577 @@
+{
+  "description": "Clés de produit génériques publiées par Microsoft (clés client KMS, GVLK), par édition. Aucune clé commerciale. Les clés génériques d'installation des éditions grand public (Famille, Professionnel commercial) ne figurent pas ici faute de source Microsoft vérifiée.",
+  "sources": [
+    "Microsoft Learn, « KMS client activation and product keys » (ms.date 06/25/2025) : https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+    "Correspondance version → build : Microsoft, informations de publication de Windows Server et de Windows 10/11 (learn.microsoft.com/windows/release-health)."
+  ],
+  "entries": [
+    {
+      "id": "gvlk-windows-pro",
+      "name": "Windows 11/10 Professionnel",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "W269N-WFGWX-YVC9B-4J6C9-T83GX",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Pro",
+        "Windows 10 Pro"
+      ],
+      "editionIds": [
+        "Professional"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-pro-n",
+      "name": "Windows 11/10 Professionnel N",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "MH37W-N47XK-V7XM9-C7227-GCQG9",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Pro N",
+        "Windows 10 Pro N"
+      ],
+      "editionIds": [
+        "ProfessionalN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-pro-workstations",
+      "name": "Windows 11/10 Professionnel pour les stations de travail",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "NRG8B-VKK3Q-CXVCJ-9G2XF-6Q84J",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Pro for Workstations",
+        "Windows 10 Pro for Workstations"
+      ],
+      "editionIds": [
+        "ProfessionalWorkstation"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-pro-workstations-n",
+      "name": "Windows 11/10 Professionnel N pour les stations de travail",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "9FNHH-K3HBT-3W4TD-6383H-6XYWF",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Pro for Workstations N",
+        "Windows 10 Pro for Workstations N"
+      ],
+      "editionIds": [
+        "ProfessionalWorkstationN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-pro-education",
+      "name": "Windows 11/10 Professionnel Éducation",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "6TP4R-GNPTD-KYYHQ-7B7DP-J447Y",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Pro Education",
+        "Windows 10 Pro Education"
+      ],
+      "editionIds": [
+        "ProfessionalEducation"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-pro-education-n",
+      "name": "Windows 11/10 Professionnel Éducation N",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "YVWGF-BXNMC-HTQYQ-CPQ99-66QFC",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Pro Education N",
+        "Windows 10 Pro Education N"
+      ],
+      "editionIds": [
+        "ProfessionalEducationN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-education",
+      "name": "Windows 11/10 Éducation",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "NW6C2-QMPVW-D7KKK-3GKT6-VCFB2",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Education",
+        "Windows 10 Education"
+      ],
+      "editionIds": [
+        "Education"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-education-n",
+      "name": "Windows 11/10 Éducation N",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "2WH4N-8QGBV-H22JP-CT43Q-MDWWJ",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Education N",
+        "Windows 10 Education N"
+      ],
+      "editionIds": [
+        "EducationN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-enterprise",
+      "name": "Windows 11/10 Entreprise",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "NPPR9-FWDCX-D2C8J-H872K-2YT43",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Enterprise",
+        "Windows 10 Enterprise"
+      ],
+      "editionIds": [
+        "Enterprise"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-enterprise-n",
+      "name": "Windows 11/10 Entreprise N",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "DPH2V-TTNVB-4X9Q3-TJR4H-KHJW4",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Enterprise N",
+        "Windows 10 Enterprise N"
+      ],
+      "editionIds": [
+        "EnterpriseN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-enterprise-g",
+      "name": "Windows 11/10 Entreprise G",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "YYVX9-NTFWV-6MDM3-9PT4T-4M68B",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Enterprise G",
+        "Windows 10 Enterprise G"
+      ],
+      "editionIds": [
+        "EnterpriseG"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-enterprise-g-n",
+      "name": "Windows 11/10 Entreprise G N",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "44RPN-FTY23-9VTTB-MP9BX-T84FV",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Enterprise G N",
+        "Windows 10 Enterprise G N"
+      ],
+      "editionIds": [
+        "EnterpriseGN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240
+    },
+    {
+      "id": "gvlk-windows-enterprise-ltsc",
+      "name": "Windows Entreprise LTSC 2024, 2021 et 2019",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "M7XTQ-FN8P6-TTKYV-9D4CC-J462D",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Enterprise LTSC 2024",
+        "Windows 10 Enterprise LTSC 2021",
+        "Windows 10 Enterprise LTSC 2019"
+      ],
+      "editionIds": [
+        "EnterpriseS"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 17763
+    },
+    {
+      "id": "gvlk-windows-enterprise-n-ltsc",
+      "name": "Windows Entreprise N LTSC 2024, 2021 et 2019",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "92NFX-8DJQP-P6BBQ-THF9C-7CG2H",
+      "kind": "gvlk",
+      "products": [
+        "Windows 11 Enterprise N LTSC 2024",
+        "Windows 10 Enterprise N LTSC 2021",
+        "Windows 10 Enterprise N LTSC 2019"
+      ],
+      "editionIds": [
+        "EnterpriseSN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 17763
+    },
+    {
+      "id": "gvlk-windows-iot-enterprise-ltsc",
+      "name": "Windows IoT Entreprise LTSC 2024 et 2021",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "KBN8V-HFGQ4-MGXVD-347P6-PDQGT",
+      "kind": "gvlk",
+      "products": [
+        "Windows IoT Enterprise LTSC 2024",
+        "Windows IoT Enterprise LTSC 2021"
+      ],
+      "editionIds": [
+        "IoTEnterpriseS"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 19044
+    },
+    {
+      "id": "gvlk-windows-enterprise-ltsb-2016",
+      "name": "Windows 10 Entreprise LTSB 2016",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "DCPHK-NFMTC-H88MJ-PFHPY-QJ4BJ",
+      "kind": "gvlk",
+      "products": [
+        "Windows 10 Enterprise LTSB 2016"
+      ],
+      "editionIds": [
+        "EnterpriseS"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 14393,
+      "maxBuild": 14393,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-windows-enterprise-n-ltsb-2016",
+      "name": "Windows 10 Entreprise N LTSB 2016",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "QFFDN-GRT3P-VKWWX-X7T3R-8B639",
+      "kind": "gvlk",
+      "products": [
+        "Windows 10 Enterprise N LTSB 2016"
+      ],
+      "editionIds": [
+        "EnterpriseSN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 14393,
+      "maxBuild": 14393,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-windows-enterprise-ltsb-2015",
+      "name": "Windows 10 Entreprise LTSB 2015",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "WNMTR-4C88C-JK8YV-HQ7T2-76DF9",
+      "kind": "gvlk",
+      "products": [
+        "Windows 10 Enterprise LTSB 2015"
+      ],
+      "editionIds": [
+        "EnterpriseS"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240,
+      "maxBuild": 10240,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-windows-enterprise-n-ltsb-2015",
+      "name": "Windows 10 Entreprise N LTSB 2015",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows client",
+      "key": "2F77B-TNFGY-69QQF-B8YKP-D69TJ",
+      "kind": "gvlk",
+      "products": [
+        "Windows 10 Enterprise N LTSB 2015"
+      ],
+      "editionIds": [
+        "EnterpriseSN"
+      ],
+      "isServer": false,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 10240,
+      "maxBuild": 10240,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2025-standard",
+      "name": "Windows Server 2025 Standard",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "TVRH6-WHNXV-R9WG3-9XRFY-MY832",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2025 Standard"
+      ],
+      "editionIds": [
+        "ServerStandard"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 26100,
+      "maxBuild": 26100,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2025-datacenter",
+      "name": "Windows Server 2025 Datacenter",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "D764K-2NDRG-47T6Q-P8T8W-YP6DF",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2025 Datacenter"
+      ],
+      "editionIds": [
+        "ServerDatacenter"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 26100,
+      "maxBuild": 26100,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2025-datacenter-azure",
+      "name": "Windows Server 2025 Datacenter: Azure Edition",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "XGN3F-F394H-FD2MY-PP6FD-8MCRC",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2025 Datacenter: Azure Edition"
+      ],
+      "editionIds": [],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 26100,
+      "maxBuild": 26100,
+      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2022-standard",
+      "name": "Windows Server 2022 Standard",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "VDYBN-27WPP-V4HQT-9VMD4-VMK7H",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2022 Standard"
+      ],
+      "editionIds": [
+        "ServerStandard"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 20348,
+      "maxBuild": 20348,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2022-datacenter",
+      "name": "Windows Server 2022 Datacenter",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "WX4NM-KYWYW-QJJR4-XV3QB-6VM33",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2022 Datacenter"
+      ],
+      "editionIds": [
+        "ServerDatacenter"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 20348,
+      "maxBuild": 20348,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2022-datacenter-azure",
+      "name": "Windows Server 2022 Datacenter: Azure Edition",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "NTBV8-9K7Q8-V27C6-M2BTV-KHMXV",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2022 Datacenter: Azure Edition"
+      ],
+      "editionIds": [],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 20348,
+      "maxBuild": 20348,
+      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2019-standard",
+      "name": "Windows Server 2019 Standard",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "N69G4-B89J2-4G8F4-WWYCC-J464C",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2019 Standard"
+      ],
+      "editionIds": [
+        "ServerStandard"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 17763,
+      "maxBuild": 17763,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2019-datacenter",
+      "name": "Windows Server 2019 Datacenter",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "WMDGN-G9PQG-XVVXX-R3X43-63DFG",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2019 Datacenter"
+      ],
+      "editionIds": [
+        "ServerDatacenter"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 17763,
+      "maxBuild": 17763,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2019-essentials",
+      "name": "Windows Server 2019 Essentials",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "WVDHN-86M7X-466P6-VHXV7-YY726",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2019 Essentials"
+      ],
+      "editionIds": [],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 17763,
+      "maxBuild": 17763,
+      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2016-standard",
+      "name": "Windows Server 2016 Standard",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "WC2BQ-8NRM3-FDDYY-2BFGV-KHKQY",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2016 Standard"
+      ],
+      "editionIds": [
+        "ServerStandard"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 14393,
+      "maxBuild": 14393,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2016-datacenter",
+      "name": "Windows Server 2016 Datacenter",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "CB7KF-BWN84-R7R2Y-793K2-8XDDG",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2016 Datacenter"
+      ],
+      "editionIds": [
+        "ServerDatacenter"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 14393,
+      "maxBuild": 14393,
+      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    },
+    {
+      "id": "gvlk-server-2016-essentials",
+      "name": "Windows Server 2016 Essentials",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "JCKRF-N37P4-C2D82-9YXRT-4M63B",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2016 Essentials"
+      ],
+      "editionIds": [],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 14393,
+      "maxBuild": 14393,
+      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+    }
+  ]
+}
