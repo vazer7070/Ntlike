@@ -30,8 +30,9 @@ public sealed class TweakEntry : CatalogEntry
     public List<TweakVariant> Variants { get; set; } = new();
 
     /// <summary>
-    /// Valeur protégée par UCPD (User Choice Protection Driver, 24H2+) : l'écriture native de NTLike fonctionne, mais l'export
-    /// PowerShell (reg.exe) est bloqué.
+    /// Valeur protégée par UCPD (User Choice Protection Driver, 24H2+) : l'export PowerShell (reg.exe, processus filtré) est
+    /// bloqué sur un hôte concerné ; l'écriture native de NTLike (processus non filtré) est prévue pour y parvenir, sans
+    /// vérification à ce jour.
     /// </summary>
     public bool UcpdProtected { get; set; }
 

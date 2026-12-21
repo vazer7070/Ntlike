@@ -477,7 +477,7 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.TweakUcpdProtected,
-                    $"Réglage « {entry.Id} » : valeur protégée par UCPD (Windows 11 24H2 et suivants). L'écriture native de NTLike fonctionne, mais l'export PowerShell du plan (reg.exe) ne peut pas l'écrire.",
+                    $"Réglage « {entry.Id} » : valeur protégée par UCPD (Windows 11 24H2 et suivants). L'export PowerShell du plan (reg.exe, processus filtré par UCPD) ne peut pas l'écrire sur un hôte concerné ; l'écriture native de NTLike, depuis un processus non filtré, est prévue pour y parvenir (non vérifié) : préférez une variante par stratégie lorsqu'elle existe.",
                     path);
             }
 

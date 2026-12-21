@@ -4,8 +4,8 @@ using Ntlike.Core.Registry;
 namespace Ntlike.Platform.Windows.Registry;
 
 /// <summary>
-/// Écriture native dans les ruches hors ligne chargées sous HKLM (<c>reg load</c>), depuis le processus NTLike (non
-/// concerné par UCPD), avec les privilèges de sauvegarde/restauration pour modifier les clés protégées (TrustedInstaller)
+/// Écriture native dans les ruches hors ligne chargées sous HKLM (<c>reg load</c>), depuis le processus NTLike (absent de
+/// la liste des processus filtrés par UCPD, contrairement à reg.exe et powershell.exe), avec les privilèges de sauvegarde/restauration pour modifier les clés protégées (TrustedInstaller)
 /// sans toucher à leurs ACL.
 /// </summary>
 /// <remarks>
