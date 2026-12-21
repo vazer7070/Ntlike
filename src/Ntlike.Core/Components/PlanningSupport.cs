@@ -83,6 +83,24 @@ internal static class PlanningSupport
     public static int? ResolveBuild(PlanContext context) =>
         context.Target?.Build ?? context.Request.KnownImages.Select(i => i.Build).FirstOrDefault(b => b is not null);
 
+    /// <summary>
+    /// Architecture connue de l'image courante : celle de l'édition lue par <c>Get-ImageInfo</c>, sinon celle d'une
+    /// édition connue de la demande (WinRE, boot.wim) ; Unknown si aucune n'est connue (l'architecture par défaut x64 de
+    /// la cible n'est alors qu'une supposition et ne doit pas servir à écarter des fichiers).
+    /// </summary>
+    public static ImageArchitecture KnownArchitecture(PlanContext context)
+    {
+        if (context.Target?.Info?.Architecture is { } own && own != ImageArchitecture.Unknown)
+        {
+            return own;
+        }
+
+        return context.Request.KnownImages.Select(i => i.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown);
+    }
+
+    /// <summary>Assemble un script PowerShell ligne par ligne avec des fins de ligne CRLF (sortie identique sur tout système).</summary>
+    public static string Script(IEnumerable<string> lines) => string.Concat(lines.Select(l => l + "\r\n"));
+
     /// <summary>Libellé français d'une architecture.</summary>
     public static string ArchitectureLabel(ImageArchitecture architecture) => architecture switch
     {

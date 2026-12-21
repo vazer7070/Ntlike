@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Dism;
@@ -447,27 +446,28 @@ public static class ComponentPlanner
             _ => Regex.Escape(c.ToString()),
         })) + "$";
 
-        var script = new StringBuilder()
-            .AppendLine("$ErrorActionPreference = 'Stop'")
-            .AppendLine($"$parent = {PlanningSupport.PowerShellLiteral(parent)}")
-            .AppendLine($"$pattern = {PlanningSupport.PowerShellLiteral(regex)}")
-            .AppendLine("if (-not (Test-Path -LiteralPath $parent -PathType Container)) {")
-            .AppendLine("    Write-Output ('Dossier absent : ' + $parent)")
-            .AppendLine("    return")
-            .AppendLine("}")
-            .AppendLine("$items = @(Get-ChildItem -LiteralPath $parent -Force | Where-Object { $_.Name -match $pattern })")
-            .AppendLine("if ($items.Count -eq 0) {")
-            .AppendLine($"    Write-Output ({PlanningSupport.PowerShellLiteral($"Aucun élément ne correspond à {leaf} dans ")} + $parent)")
-            .AppendLine("    return")
-            .AppendLine("}")
-            .AppendLine("foreach ($item in $items) {")
-            .AppendLine("    $path = $item.FullName")
-            .AppendLine("    & icacls.exe $path /setowner '*S-1-5-32-544' /T /C /Q | Out-Null")
-            .AppendLine("    & icacls.exe $path /grant '*S-1-5-32-544:F' /T /C /Q | Out-Null")
-            .AppendLine("    Remove-Item -LiteralPath $path -Recurse -Force")
-            .AppendLine("    Write-Output ('Supprimé : ' + $path)")
-            .AppendLine("}")
-            .ToString();
+        var script = PlanningSupport.Script(
+        [
+            "$ErrorActionPreference = 'Stop'",
+            $"$parent = {PlanningSupport.PowerShellLiteral(parent)}",
+            $"$pattern = {PlanningSupport.PowerShellLiteral(regex)}",
+            "if (-not (Test-Path -LiteralPath $parent -PathType Container)) {",
+            "    Write-Output ('Dossier absent : ' + $parent)",
+            "    return",
+            "}",
+            "$items = @(Get-ChildItem -LiteralPath $parent -Force | Where-Object { $_.Name -match $pattern })",
+            "if ($items.Count -eq 0) {",
+            $"    Write-Output ({PlanningSupport.PowerShellLiteral($"Aucun élément ne correspond à {leaf} dans ")} + $parent)",
+            "    return",
+            "}",
+            "foreach ($item in $items) {",
+            "    $path = $item.FullName",
+            "    & icacls.exe $path /setowner '*S-1-5-32-544' /T /C /Q | Out-Null",
+            "    & icacls.exe $path /grant '*S-1-5-32-544:F' /T /C /Q | Out-Null",
+            "    Remove-Item -LiteralPath $path -Recurse -Force",
+            "    Write-Output ('Supprimé : ' + $path)",
+            "}",
+        ]);
 
         return new PowerShellAction(script) { Description = $"Supprime les éléments {relative} de l'image" };
     }
@@ -588,7 +588,7 @@ public static class ComponentPlanner
             {
                 PlanningSupport.AddIssueOnce(
                     context,
-                    mediaUnavailable ? IssueSeverity.Error : IssueSeverity.Error,
+                    IssueSeverity.Error,
                     mediaUnavailable ? ComponentIssueCodes.AppxFileMissing : ComponentIssueCodes.AppxPathEmpty,
                     mediaUnavailable
                         ? $"Application à provisionner {PlanningSupport.Quote(item.PackagePath)} : « {{media}} » n'existe pas pour une source sans support."
