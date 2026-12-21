@@ -40,6 +40,26 @@ public static class PlanTextRenderer
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Titre d'une action sur une ligne (description du planificateur, sinon résumé généré), secrets masqués : à utiliser
+    /// par les interfaces pour afficher l'action en cours (<see cref="IExecutionObserver.ActionStarted"/>).
+    /// </summary>
+    public static string DescribeAction(PlanAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return SecretMasker.Default.Apply(ActionText.Title(action));
+    }
+
+    /// <summary>
+    /// Détails d'une action (ligne de commande, options, script, opérations de registre, motifs DISM), secrets masqués ;
+    /// le contenu d'un fichier sensible n'est jamais restitué.
+    /// </summary>
+    public static IReadOnlyList<string> DescribeActionDetails(PlanAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return ActionText.Details(action, SecretMasker.Default);
+    }
+
     /// <summary>Libellé français d'une phase.</summary>
     public static string PhaseLabel(PlanPhase phase) => phase switch
     {

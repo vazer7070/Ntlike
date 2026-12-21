@@ -210,7 +210,12 @@ public static class ExecutionErrorCodes
 /// Les méthodes sont appelées séquentiellement (jamais en parallèle), mais depuis des threads du pool : une interface
 /// graphique doit repasser par son répartiteur. Une exception levée par l'observateur est consignée et ignorée.
 /// <see cref="StepCompleted"/> est aussi appelée, sans <see cref="StepStarted"/> préalable, pour les étapes ignorées
-/// (<see cref="StepOutcome.Skipped"/>) et non exécutées (<see cref="StepOutcome.NotRun"/>).
+/// (<see cref="StepOutcome.Skipped"/>) et non exécutées (<see cref="StepOutcome.NotRun"/>) : chaque étape reçoit alors
+/// exactement un appel, dans l'ordre du plan. Exception : quand l'exécution est refusée avant la première étape (codes
+/// <see cref="ExecutionErrorCodes.PlanHasErrors"/>, <see cref="ExecutionErrorCodes.ResumeStepNotFound"/> et
+/// <see cref="ExecutionErrorCodes.ResumeInsideScope"/>), aucune méthode d'étape n'est appelée ; le refus est décrit par
+/// <see cref="ExecutionResult.Error"/> et <see cref="ExecutionResult.Steps"/> contient une entrée
+/// <see cref="StepOutcome.NotRun"/> par étape.
 /// </remarks>
 public interface IExecutionObserver
 {

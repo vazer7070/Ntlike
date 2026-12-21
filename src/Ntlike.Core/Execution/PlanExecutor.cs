@@ -103,7 +103,7 @@ public sealed partial class PlanExecutor
         private readonly ExecutionLog _log;
         private readonly ExecutionResult _result = new();
         private readonly List<OpenScope> _scopes = new();
-        private readonly Dictionary<string, int> _scriptCounters = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
         private string? _yesAnswer;
 
         public Run(PlanExecutor owner, BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellation)

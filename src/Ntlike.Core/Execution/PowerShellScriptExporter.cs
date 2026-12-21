@@ -101,6 +101,39 @@ public sealed class PowerShellScriptExporter
         return CollectSensitive(plan).Select(s => s.Parameter).ToList();
     }
 
+    /// <summary>
+    /// Écrit le contenu exact de chaque fichier sensible du plan dans <paramref name="directory"/> (dossier de l'ordinateur
+    /// local, créé si nécessaire), sous le nom attendu par le paramètre <c>-SensitiveContentDirectory</c> du script exporté
+    /// (<see cref="SensitiveContentParameter.FileName"/>), en UTF-8 avec BOM. Le script réencode ensuite le contenu dans
+    /// l'encodage du fichier cible. C'est la seule façon de fournir un contenu multiligne (fichier de réponses) sans
+    /// l'inclure dans le script : la saisie interactive ne lit qu'une ligne.
+    /// </summary>
+    /// <remarks>Les secrets sont écrits <b>en clair</b> : protéger le dossier (droits d'accès, support amovible) et le
+    /// supprimer après usage. Les fichiers existants sont remplacés.</remarks>
+    /// <returns>Chemins des fichiers écrits, dans l'ordre de <see cref="GetSensitiveParameters"/>.</returns>
+    public static IReadOnlyList<string> WriteSensitiveContentFiles(BuildPlan plan, string directory)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        var items = CollectSensitive(plan);
+        var written = new List<string>(items.Count);
+        if (items.Count == 0)
+        {
+            return written;
+        }
+
+        var root = Path.GetFullPath(directory);
+        Directory.CreateDirectory(root);
+        foreach (var (action, parameter) in items)
+        {
+            var path = Path.Combine(root, parameter.FileName);
+            File.WriteAllText(path, action.Content ?? string.Empty, FileEncoding);
+            written.Add(path);
+        }
+
+        return written;
+    }
+
     private static List<(WriteTextFileAction Action, SensitiveContentParameter Parameter)> CollectSensitive(BuildPlan plan)
     {
         var result = new List<(WriteTextFileAction, SensitiveContentParameter)>();
@@ -124,11 +157,13 @@ public sealed class PowerShellScriptExporter
                     fileName = name + ".txt";
                 }
 
-                if (!fileNames.Add(fileName))
+                var candidate = fileName;
+                for (var n = 1; !fileNames.Add(candidate); n++)
                 {
-                    fileName = name + "-" + fileName;
-                    fileNames.Add(fileName);
+                    candidate = name + (n > 1 ? "-" + n.ToString(CultureInfo.InvariantCulture) : string.Empty) + "-" + fileName;
                 }
+
+                fileName = candidate;
 
                 result.Add((file, new SensitiveContentParameter(name, step.Id, i + 1, file.Path, fileName, inRollback)));
             }
@@ -714,14 +749,16 @@ public sealed class PowerShellScriptExporter
 
             // Toutes les opérations sont validées à l'export : une donnée invalide fait échouer
             // l'action entière sans en appliquer une partie.
-            try
+            if (RegistryOperationCheck.FirstProblem(action.Operations, _masker) is { } problem)
             {
-                RegFileWriter.Write(action.Operations);
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
-            {
-                code.Line("throw " + Literal($"{title} : opération de registre invalide ({Mask(ex.Message)})."));
+                code.Line("throw " + Literal($"{title} : {problem}"));
                 return;
+            }
+
+            if (Comments)
+            {
+                code.Comment("Import par reg.exe : refus possible pour les valeurs protégées par UCPD (Windows 11 24H2 et suivants)");
+                code.Comment("et pour les clés réservées à TrustedInstaller (l'exécuteur natif utilise les privilèges de restauration).");
             }
 
             var selectKeys = action.Operations

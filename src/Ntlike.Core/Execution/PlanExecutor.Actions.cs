@@ -14,6 +14,17 @@ public sealed partial class PlanExecutor
         /// <summary>Nombre de dernières lignes de sortie citées dans un message d'échec.</summary>
         private const int FailureContextLines = 3;
 
+        /// <summary>Longueur maximale du nom (sans extension) d'un script temporaire.</summary>
+        private const int MaxScriptStemLength = 80;
+
+        /// <summary>Noms de périphériques réservés par Windows, interdits comme nom de fichier (même avec une extension).</summary>
+        private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        };
+
         private IFileSystem Files => _owner._fileSystem;
 
         private async Task ExecuteActionAsync(StepContext context, PlanAction action, CancellationToken token)
@@ -234,12 +245,19 @@ public sealed partial class PlanExecutor
             }
         }
 
-        /// <summary>Chemin du script temporaire d'une action PowerShell : <c>Temp\Scripts\&lt;étape&gt;[-n].ps1</c>.</summary>
+        /// <summary>
+        /// Chemin du script temporaire d'une action PowerShell : <c>Temp\Scripts\&lt;étape&gt;[-n].ps1</c>, unique pendant
+        /// l'exécution (sans tenir compte de la casse, comme NTFS).
+        /// </summary>
         private string NextScriptPath(PlanStep step)
         {
-            _scriptCounters.TryGetValue(step.Id, out var count);
-            _scriptCounters[step.Id] = ++count;
-            var name = SanitizeFileName(step.Id) + (count > 1 ? "-" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty) + ".ps1";
+            var stem = SanitizeFileName(step.Id);
+            var name = stem + ".ps1";
+            for (var n = 2; !_scriptNames.Add(name); n++)
+            {
+                name = stem + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".ps1";
+            }
+
             return WinPath.Combine(_plan.Layout.TempDirectory, "Scripts", name);
         }
 
@@ -408,6 +426,11 @@ public sealed partial class PlanExecutor
 
         private void ApplyRegistry(StepContext context, ApplyRegistryAction action)
         {
+            if (RegistryOperationCheck.FirstProblem(action.Operations, _masker) is { } problem)
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : {problem}");
+            }
+
             var registry = _owner._registry;
             if (registry is null || !registry.IsAvailable)
             {
@@ -520,12 +543,27 @@ public sealed partial class PlanExecutor
         }
 
 
-        /// <summary>Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>).</summary>
+        /// <summary>
+        /// Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>) :
+        /// caractères ASCII sûrs uniquement, 80 caractères au plus, noms de périphériques Windows (<c>CON</c>, <c>NUL</c>…) évités.
+        /// </summary>
         internal static string SanitizeFileName(string value)
         {
             var chars = value.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_').ToArray();
             var name = new string(chars).Trim('.');
-            return name.Length == 0 ? "script" : name;
+            if (name.Length > MaxScriptStemLength)
+            {
+                name = name[..MaxScriptStemLength].TrimEnd('.');
+            }
+
+            if (name.Length == 0)
+            {
+                return "script";
+            }
+
+            var dot = name.IndexOf('.');
+            var device = dot < 0 ? name : name[..dot];
+            return ReservedDeviceNames.Contains(device) ? "_" + name : name;
         }
 
         /// <summary>Dossier parent d'un chemin de l'hôte, sans tenir compte du séparateur (<c>\</c> ou <c>/</c>).</summary>
