@@ -633,6 +633,11 @@ public static partial class ImagePlanner
         if (changes.Count > 0)
         {
             steps.Add(RenameStep(context, layout.WorkingImage, changes));
+            AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-034",
+                plan.NeedsExport
+                    ? "Nom affiché et description des éditions modifiés par wimgapi.dll (étape facultative) : en cas d'échec, seul le nom (NAME) est appliqué, par l'export."
+                    : "Nom affiché et description des éditions modifiés par wimgapi.dll (étape facultative) : en cas d'échec, les éditions gardent leurs noms et descriptions.",
+                "output.renames");
         }
 
         if (plan.NeedsExport)

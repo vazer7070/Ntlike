@@ -160,6 +160,8 @@ public class FinalizeInstallImageTests
         Assert.Contains(Export(MediaWim, 1, ExportWim), new[] { export }.DismArguments());
         Assert.DoesNotContain(context.Issues, i => i.Severity != IssueSeverity.Info);
 
+        Assert.Contains("seul le nom (NAME) est appliqué, par l'export", Assert.Single(context.IssuesOf("NTL-DISM-034")).Message, StringComparison.Ordinal);
+
         var final = ImagePlanner.DescribeFinalInstallImage(context);
         Assert.Equal("Pro Entreprise", final.Editions.Single(e => e.SourceIndex == 6).Name);
         Assert.Equal("Windows 11 Famille", final.Editions.Single(e => e.SourceIndex == 1).Name);
@@ -174,9 +176,10 @@ public class FinalizeInstallImageTests
             o.Renames.Add(new EditionRename { Index = 6, Name = "Pro" });
         });
 
-        var (steps, _) = Finalize(preset, Iso(true, 6));
+        var (steps, context) = Finalize(preset, Iso(true, 6));
 
         Assert.Equal("install.rename", Assert.Single(steps).Id.Split(':')[1]);
+        Assert.Contains("les éditions gardent leurs noms", Assert.Single(context.IssuesOf("NTL-DISM-034")).Message, StringComparison.Ordinal);
     }
 
     [Fact]

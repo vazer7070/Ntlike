@@ -251,6 +251,7 @@ le prendrait pour une ressource satellite tchèque).
 | NTL-DISM-031 | Erreur | L'image finale écraserait la source. |
 | NTL-DISM-032 | Avertissement | Compression `none`/`fast` sans reconstruction : sans effet. |
 | NTL-DISM-033 | Info | Fichiers .swm écrits hors du support (dossier Output). |
+| NTL-DISM-034 | Info | Renommage par wimgapi.dll : étape facultative, conséquence d'un échec. |
 
 Les problèmes sont dédoublonnés (même code, message et chemin) : les méthodes appelées pour chaque édition ne les
 répètent pas.
