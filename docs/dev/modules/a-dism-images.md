@@ -294,7 +294,8 @@ répètent pas.
 - **Conversion ESD/SWM** : toutes les éditions sont converties (numérotation conservée), même si une seule est
   traitée ; plus long mais sans renumérotation avant la finalisation.
 - **Source .swm** : le fichier indiqué doit être la première partie (`install.swm`) ; les fichiers `.swm` sont
-  recherchés par `<nom>*.swm` dans son dossier.
+  recherchés par `<nom>*.swm` dans son dossier. La liste des éditions est lue par `/Get-ImageInfo` sur cette première
+  partie (comportement attendu de DISM, non vérifié ici).
 - **WinRE traité pour chaque édition** (le rapport recommande de le traiter une fois puis de le copier dans chaque
   édition) : correct mais plus long ; nécessiterait une évolution de `PlanBuilder` (voir demandes).
 - **boot.wim** : reconstruit avec `RebuildImage` et toujours en compression maximale (`Output.Compression` concerne
