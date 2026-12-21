@@ -1,0 +1,199 @@
+using Ntlike.Core.Components;
+using Ntlike.Core.Deployment;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Domain;
+using Ntlike.Core.Drivers;
+using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Media;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Planning;
+
+/// <summary>
+/// Orchestrateur : transforme un preset et une demande de construction en <see cref="BuildPlan"/> ordonné.
+/// L'ordre reproduit celui d'un outil de type NTLite : suppression → mises à jour → fonctionnalités → pilotes →
+/// registre → paramètres → fichiers → domaine → déploiement → post-installation → unattend → nettoyage → démontage,
+/// puis finalisation de install.wim, boot.wim, support (autounattend), ISO et artefacts de déploiement.
+/// </summary>
+public sealed class PlanBuilder
+{
+    private readonly IToolLocator _tools;
+
+    public PlanBuilder(IToolLocator? tools = null)
+    {
+        _tools = tools ?? DefaultToolLocator.Instance;
+    }
+
+    public BuildPlan Build(Preset preset, BuildRequest request, ISecretResolver? secrets = null, PresetValidationContext? validationContext = null)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var layout = new WorkspaceLayout(request.WorkspaceRoot);
+        var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools);
+        var plan = new BuildPlan
+        {
+            Title = $"NTLike — {preset.Name}",
+            PresetName = preset.Name,
+            Layout = layout,
+            CreatedAt = context.Timestamp,
+        };
+
+        plan.Issues.AddRange(PresetValidator.Validate(preset, validationContext));
+
+        void Add(IEnumerable<PlanStep> steps) => plan.Steps.AddRange(steps);
+
+        // 1. Source et image d'installation.
+        Add(MediaPlanner.PrepareSource(context));
+        Add(ImagePlanner.PrepareInstallImage(context));
+
+        // 2. Éditions d'install.wim.
+        foreach (var edition in ResolveEditions(request))
+        {
+            var target = new ImageTarget
+            {
+                Kind = ImageTargetKind.Install,
+                ImageFile = context.InstallImagePath,
+                Index = edition.Index,
+                Name = edition.Info?.Name,
+                Info = edition.Info,
+                Architecture = edition.Info?.Architecture is { } arch && arch != ImageArchitecture.Unknown ? arch : ImageArchitecture.Amd64,
+                Build = edition.Info?.Build,
+                MountDirectory = request.ExistingMountDirectory ?? layout.MountDirectoryFor(ImageTargetKind.Install),
+                AlreadyMounted = request.ExistingMountDirectory is not null,
+            };
+
+            context.BeginEdition(target);
+            Add(ImagePlanner.Mount(context));
+            Add(RegistryPlanner.UnhidePackages(context));
+            Add(ComponentPlanner.RemoveComponents(context));
+            Add(UpdatePlanner.IntegrateUpdates(context));
+            Add(ComponentPlanner.EnableFeatures(context));
+            Add(DriverPlanner.AddDrivers(context));
+
+            if (preset.BootImage.ServiceWinRE)
+            {
+                PlanWinRE(context, target, Add);
+            }
+
+            Add(RegistryPlanner.ApplyRegistry(context));
+            Add(ImagePlanner.ApplySettings(context));
+            Add(FilesPlanner.CopyFiles(context));
+            Add(DomainPlanner.ApplyOffline(context));
+            Add(DeploymentPlanner.ApplyToImage(context));
+            Add(PostSetupPlanner.Apply(context));
+            Add(UnattendPlanner.EmbedInImage(context));
+            Add(UpdatePlanner.Cleanup(context));
+            Add(ImagePlanner.Unmount(context));
+            context.EndEdition();
+        }
+
+        // 3. Finalisation d'install.wim (renommage, éditions, reconstruction, découpage).
+        Add(ImagePlanner.FinalizeInstallImage(context));
+
+        // 4. boot.wim (nécessite un support complet).
+        if (preset.BootImage.Enabled && context.MediaRoot is not null)
+        {
+            var bootWim = WinPath.Combine(context.MediaRoot, "sources", "boot.wim");
+            var architecture = GuessArchitecture(request);
+            foreach (var (kind, index, enabled) in new[]
+            {
+                (ImageTargetKind.BootWinPE, 1, preset.BootImage.ProcessWinPE),
+                (ImageTargetKind.BootSetup, 2, preset.BootImage.ProcessSetup),
+            })
+            {
+                if (!enabled)
+                {
+                    continue;
+                }
+
+                context.BeginEdition(new ImageTarget
+                {
+                    Kind = kind,
+                    ImageFile = bootWim,
+                    Index = index,
+                    Name = kind == ImageTargetKind.BootWinPE ? "Windows PE" : "Programme d'installation",
+                    Architecture = architecture,
+                    MountDirectory = layout.MountDirectoryFor(kind),
+                });
+                Add(ImagePlanner.Mount(context));
+                Add(DriverPlanner.AddDrivers(context));
+                Add(UpdatePlanner.IntegrateUpdates(context));
+                Add(RegistryPlanner.ApplyBootImageRegistry(context));
+                Add(DeploymentPlanner.ApplyToBootImage(context));
+                Add(ImagePlanner.Unmount(context));
+                context.EndEdition();
+            }
+
+            Add(ImagePlanner.FinalizeBootImage(context));
+        }
+
+        // 5. Support, ISO et artefacts de déploiement.
+        Add(UnattendPlanner.WriteMediaAnswerFile(context));
+        Add(MediaPlanner.CreateIso(context));
+        Add(DeploymentPlanner.CreateArtifacts(context));
+
+        plan.Issues.AddRange(context.Issues);
+        EnsureUniqueIds(plan);
+        return plan;
+    }
+
+    /// <summary>Éditions à traiter, avec les informations connues.</summary>
+    public static IReadOnlyList<(int Index, WimImageInfo? Info)> ResolveEditions(BuildRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var known = request.KnownImages.ToDictionary(i => i.Index);
+        IEnumerable<int> indexes = request.Indexes.Count > 0
+            ? request.Indexes
+            : known.Count > 0 ? known.Keys.Order() : [1];
+
+        if (request.ExistingMountDirectory is not null)
+        {
+            indexes = indexes.Take(1);
+        }
+
+        return indexes.Distinct().Select(i => (i, known.TryGetValue(i, out var info) ? info : null)).ToList();
+    }
+
+    private static void PlanWinRE(PlanContext context, ImageTarget install, Action<IEnumerable<PlanStep>> add)
+    {
+        context.Target = new ImageTarget
+        {
+            Kind = ImageTargetKind.WinRE,
+            ImageFile = WinPath.InImage(install.MountDirectory, ImagePaths.WinRE),
+            Index = 1,
+            Name = "Windows RE",
+            Architecture = install.Architecture,
+            Build = install.Build,
+            MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.WinRE),
+        };
+        add(ImagePlanner.Mount(context));
+        add(DriverPlanner.AddDrivers(context));
+        add(UpdatePlanner.IntegrateUpdates(context));
+        add(ImagePlanner.Unmount(context));
+        context.Target = install;
+    }
+
+    private static ImageArchitecture GuessArchitecture(BuildRequest request)
+    {
+        var known = request.KnownImages.Select(i => i.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown);
+        return known == ImageArchitecture.Unknown ? ImageArchitecture.Amd64 : known;
+    }
+
+    private static void EnsureUniqueIds(BuildPlan plan)
+    {
+        var duplicates = plan.Steps.GroupBy(s => s.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        foreach (var id in duplicates)
+        {
+            plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, "NTL-PLAN-001", $"Identifiant d'étape en double : {id}"));
+        }
+    }
+}

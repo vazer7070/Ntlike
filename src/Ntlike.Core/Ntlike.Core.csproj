@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ntlike.Core</RootNamespace>
+    <AssemblyName>Ntlike.Core</AssemblyName>
+    <Description>Moteur de personnalisation d'images Windows (modèles, planification, DISM, registre hors ligne, unattend, déploiement FOG/WDS).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Catalogues intégrés : chaque module dépose ses fichiers JSON dans Catalog/Data. -->
+    <EmbeddedResource Include="Catalog\Data\**\*.json" LogicalName="Ntlike.Core.Catalog.Data.%(Filename)%(Extension)" />
+    <!-- Modèles de scripts/fichiers intégrés (optionnel) : Templates/**. -->
+    <EmbeddedResource Include="Templates\**\*" LogicalName="Ntlike.Core.Templates.%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ntlike.Core.Tests" />
+  </ItemGroup>
+
+</Project>

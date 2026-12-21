@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ntlike.Cli</RootNamespace>
+    <AssemblyName>ntlike</AssemblyName>
+    <Description>Interface en ligne de commande de NTLike.</Description>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Spectre.Console.Cli" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ntlike.Core\Ntlike.Core.csproj" />
+    <ProjectReference Include="..\Ntlike.Platform.Windows\Ntlike.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ntlike.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

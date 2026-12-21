@@ -1,0 +1,130 @@
+namespace Ntlike.Core.Presets;
+
+/// <summary>Suppression de composants. Chaque entrée est un motif à jokers (<c>*</c>, <c>?</c>) insensible à la casse.</summary>
+public sealed class ComponentOptions
+{
+    /// <summary>Applications Appx provisionnées à supprimer (motif comparé au DisplayName puis au PackageName), ex. <c>Microsoft.BingWeather*</c>.</summary>
+    public List<string> RemoveAppx { get; set; } = new();
+
+    /// <summary>Capacités (Features on Demand) à supprimer, ex. <c>App.StepsRecorder~~~~*</c>.</summary>
+    public List<string> RemoveCapabilities { get; set; } = new();
+
+    /// <summary>Fonctionnalités facultatives à désactiver, ex. <c>SMB1Protocol*</c>.</summary>
+    public List<string> DisableFeatures { get; set; } = new();
+
+    /// <summary>Supprime aussi la charge utile des fonctionnalités désactivées (<c>/Remove</c>).</summary>
+    public bool RemoveFeaturePayload { get; set; }
+
+    /// <summary>Paquets CBS à supprimer (avancé), motif comparé à l'identité du paquet.</summary>
+    public List<string> RemovePackages { get; set; } = new();
+
+    /// <summary>
+    /// Rend supprimables les paquets CBS masqués ou permanents (Visibility=1, suppression de la sous-clé Owners) avant suppression.
+    /// Risqué : peut casser la maintenance (mises à jour cumulatives).
+    /// </summary>
+    public bool UnhidePackages { get; set; }
+
+    /// <summary>
+    /// Fichiers/dossiers à supprimer, relatifs à la racine de l'image (ex. <c>Windows\System32\OneDriveSetup.exe</c>).
+    /// Très risqué : aucun contrôle de dépendances, peut être restauré par une mise à jour.
+    /// </summary>
+    public List<string> RemovePaths { get; set; } = new();
+}
+
+/// <summary>Activation de fonctionnalités et ajouts hors ligne.</summary>
+public sealed class FeatureOptions
+{
+    /// <summary>Fonctionnalités facultatives à activer (avec <c>/All</c>), ex. <c>NetFx3</c>.</summary>
+    public List<string> EnableFeatures { get; set; } = new();
+
+    /// <summary>Source des charges utiles. Jetons : <c>{media}</c> (racine du support), <c>{workspace}</c>. Par défaut <c>{media}\sources\sxs</c>.</summary>
+    public string? FeatureSource { get; set; } = @"{media}\sources\sxs";
+
+    /// <summary>N'utilise pas Windows Update pour récupérer les sources (<c>/LimitAccess</c>).</summary>
+    public bool LimitAccess { get; set; } = true;
+
+    /// <summary>Capacités à ajouter, ex. <c>OpenSSH.Server~~~~0.0.1.0</c>, <c>Language.Basic~~~fr-FR~0.0.1.0</c>.</summary>
+    public List<string> AddCapabilities { get; set; } = new();
+
+    /// <summary>Dossier source des capacités (ISO « Languages and Optional Features » extrait).</summary>
+    public string? CapabilitySource { get; set; }
+
+    /// <summary>Applications Appx/MSIX à provisionner hors ligne.</summary>
+    public List<AppxProvisioning> AddAppx { get; set; } = new();
+}
+
+/// <summary>Application Appx/MSIX à provisionner dans l'image.</summary>
+public sealed class AppxProvisioning
+{
+    public string PackagePath { get; set; } = string.Empty;
+
+    public List<string> DependencyPackagePaths { get; set; } = new();
+
+    /// <summary>Fichier de licence (.xml). Null = <c>/SkipLicense</c>.</summary>
+    public string? LicensePath { get; set; }
+
+    /// <summary>Régions (ex. <c>all</c>), null = non précisé.</summary>
+    public string? Regions { get; set; }
+
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Intégration de mises à jour.</summary>
+public sealed class UpdateOptions
+{
+    public List<UpdatePackage> Packages { get; set; } = new();
+
+    /// <summary>Ordonne automatiquement (pile de maintenance, cumulatives de point de contrôle, cumulative, .NET, autres).</summary>
+    public bool AutoOrder { get; set; } = true;
+
+    /// <summary>Nettoyage du magasin de composants (<c>/Cleanup-Image /StartComponentCleanup</c>).</summary>
+    public bool StartComponentCleanup { get; set; }
+
+    /// <summary>Avec <c>/ResetBase</c> : réduit la taille, mais les mises à jour intégrées ne pourront plus être désinstallées.</summary>
+    public bool ResetBase { get; set; }
+}
+
+/// <summary>Paquet de mise à jour à intégrer.</summary>
+public sealed class UpdatePackage
+{
+    /// <summary>Fichier .msu/.cab ou dossier (tous les .msu/.cab qu'il contient).</summary>
+    public string Path { get; set; } = string.Empty;
+
+    public ImageTargets Targets { get; set; } = ImageTargets.Install;
+
+    /// <summary>Ordre manuel (prioritaire sur l'ordre automatique).</summary>
+    public int? Order { get; set; }
+
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Pilotes.</summary>
+public sealed class DriverOptions
+{
+    public List<DriverSource> Sources { get; set; } = new();
+
+    /// <summary>Autorise les pilotes non signés (<c>/ForceUnsigned</c>, images x64 uniquement).</summary>
+    public bool ForceUnsigned { get; set; }
+
+    /// <summary>Ignore les .inf qui ne déclarent pas l'architecture de l'image cible.</summary>
+    public bool SkipArchitectureMismatch { get; set; } = true;
+
+    /// <summary>Pilotes tiers à supprimer : motifs sur le nom publié (<c>oem*.inf</c>) ou le nom de fichier d'origine.</summary>
+    public List<string> RemoveDrivers { get; set; } = new();
+}
+
+/// <summary>Source de pilotes à intégrer.</summary>
+public sealed class DriverSource
+{
+    /// <summary>Dossier (parcouru récursivement si <see cref="Recurse"/>) ou fichier .inf.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    public bool Recurse { get; set; } = true;
+
+    public ImageTargets Targets { get; set; } = ImageTargets.Install;
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Libellé libre (ex. « Dell Latitude 5450 »).</summary>
+    public string? Label { get; set; }
+}

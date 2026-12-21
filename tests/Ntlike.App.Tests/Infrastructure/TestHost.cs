@@ -1,0 +1,69 @@
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.App.Services;
+using Ntlike.App.ViewModels;
+using Ntlike.Core.Planning;
+
+namespace Ntlike.App.Tests.Infrastructure;
+
+/// <summary>Conteneur d'injection de dépendances configuré comme l'application, avec des doublures pour l'interface.</summary>
+public sealed class TestHost : IDisposable
+{
+    private readonly ServiceProvider _provider;
+
+    public TestHost(Action<IServiceCollection>? configure = null)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IUiDispatcher>(ImmediateDispatcher.Instance);
+        services.AddSingleton(Dialogs);
+        services.AddSingleton<IDialogService>(Dialogs);
+        services.AddSingleton(Clipboard);
+        services.AddSingleton<IClipboardService>(Clipboard);
+        services.AddSingleton<IToolLocator>(DefaultToolLocator.Instance);
+        services.AddNtlikeApp();
+
+        // Les réglages ne doivent pas toucher %APPDATA% pendant les tests.
+        services.AddSingleton<IAppSettingsStore, InMemoryAppSettingsStore>();
+
+        // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
+        services.AddSingleton<IMessenger>(Messenger);
+        configure?.Invoke(services);
+        _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    public FakeDialogService Dialogs { get; } = new();
+
+    public FakeClipboard Clipboard { get; } = new();
+
+    public IMessenger Messenger { get; } = new WeakReferenceMessenger();
+
+    public IServiceProvider Services => _provider;
+
+    public MainViewModel Main => _provider.GetRequiredService<MainViewModel>();
+
+    public ProjectSession Session => _provider.GetRequiredService<ProjectSession>();
+
+    public T Get<T>()
+        where T : notnull => _provider.GetRequiredService<T>();
+
+    public void Dispose() => _provider.Dispose();
+}
+
+/// <summary>Localise la racine du dépôt (dossier contenant Ntlike.sln).</summary>
+public static class RepositoryPaths
+{
+    public static string Root { get; } = FindRoot();
+
+    public static string GuiProject => Path.Combine(Root, "src", "Ntlike.Gui");
+
+    private static string FindRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Ntlike.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("Ntlike.sln introuvable au-dessus de " + AppContext.BaseDirectory);
+    }
+}

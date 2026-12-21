@@ -1,0 +1,158 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.App.Services;
+
+/// <summary>Image montée par l'interface pour consultation/modification.</summary>
+public sealed record MountedImageState(string ImageFile, int Index, string MountDirectory, bool ReadOnly, WimImageInfo? Info)
+{
+    public DismImageRef ImageRef => DismImageRef.Offline(MountDirectory);
+}
+
+/// <summary>
+/// État du projet partagé par toutes les pages : preset courant, source, éditions, image montée et contenu de l'image.
+/// Les pages lisent/écrivent <see cref="Preset"/> puis appellent <see cref="MarkDirty"/> ; elles se rechargent sur
+/// <see cref="PresetReplaced"/> (nouveau preset ouvert).
+/// </summary>
+public sealed partial class ProjectSession : ObservableObject
+{
+    public ProjectSession(IDismService dism, AppSettings settings)
+    {
+        Contents = new ImageContentsCache(dism);
+        Settings = settings;
+    }
+
+    public AppSettings Settings { get; }
+
+    [ObservableProperty]
+    private Preset _preset = new();
+
+    [ObservableProperty]
+    private string? _presetPath;
+
+    [ObservableProperty]
+    private bool _isDirty;
+
+    /// <summary>Source choisie (ISO, dossier de support, WIM/ESD).</summary>
+    [ObservableProperty]
+    private string? _sourcePath;
+
+    /// <summary>Racine du support extrait (contient <c>sources\</c>), si applicable.</summary>
+    [ObservableProperty]
+    private string? _mediaRoot;
+
+    /// <summary>Fichier image d'installation (install.wim/esd) de la source.</summary>
+    [ObservableProperty]
+    private string? _installImagePath;
+
+    [ObservableProperty]
+    private WimImageInfo? _selectedEdition;
+
+    [ObservableProperty]
+    private MountedImageState? _mounted;
+
+    /// <summary>Éditions du fichier image.</summary>
+    public ObservableCollection<WimImageInfo> Editions { get; } = new();
+
+    /// <summary>Index des éditions à traiter lors de l'application (vide = édition sélectionnée).</summary>
+    public ObservableCollection<int> SelectedIndexes { get; } = new();
+
+    /// <summary>Contenu de l'image montée (mis en cache).</summary>
+    public ImageContentsCache Contents { get; }
+
+    public bool IsMounted => Mounted is not null;
+
+    /// <summary>Le preset a été remplacé (nouveau/ouvert) : les pages doivent recharger leurs valeurs.</summary>
+    public event EventHandler? PresetReplaced;
+
+    public void LoadPreset(Preset preset, string? path)
+    {
+        Preset = preset ?? throw new ArgumentNullException(nameof(preset));
+        PresetPath = path;
+        IsDirty = false;
+        PresetReplaced?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void MarkDirty() => IsDirty = true;
+
+    partial void OnMountedChanged(MountedImageState? value)
+    {
+        Contents.Invalidate();
+        OnPropertyChanged(nameof(IsMounted));
+    }
+}
+
+/// <summary>Cache des listes lues dans l'image montée.</summary>
+public sealed class ImageContentsCache
+{
+    private readonly IDismService _dism;
+    private readonly Dictionary<string, object> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _lock = new(1, 1);
+
+    public ImageContentsCache(IDismService dism)
+    {
+        _dism = dism;
+    }
+
+    public event EventHandler? Invalidated;
+
+    public Task<IReadOnlyList<AppxPackageInfo>> GetAppxAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("appx", image, refresh, ct => _dism.GetProvisionedAppxAsync(image, ct), cancellationToken);
+
+    public Task<IReadOnlyList<CapabilityInfo>> GetCapabilitiesAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("capabilities", image, refresh, ct => _dism.GetCapabilitiesAsync(image, ct), cancellationToken);
+
+    public Task<IReadOnlyList<FeatureInfo>> GetFeaturesAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("features", image, refresh, ct => _dism.GetFeaturesAsync(image, ct), cancellationToken);
+
+    public Task<IReadOnlyList<PackageInfo>> GetPackagesAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("packages", image, refresh, ct => _dism.GetPackagesAsync(image, ct), cancellationToken);
+
+    public Task<IReadOnlyList<DriverInfo>> GetDriversAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("drivers", image, refresh, ct => _dism.GetDriversAsync(image, false, ct), cancellationToken);
+
+    public void Invalidate()
+    {
+        lock (_cache)
+        {
+            _cache.Clear();
+        }
+
+        Invalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task<IReadOnlyList<T>> GetAsync<T>(
+        string kind,
+        DismImageRef image,
+        bool refresh,
+        Func<CancellationToken, Task<IReadOnlyList<T>>> load,
+        CancellationToken cancellationToken)
+    {
+        var key = kind + "|" + image;
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_cache)
+            {
+                if (!refresh && _cache.TryGetValue(key, out var cached))
+                {
+                    return (IReadOnlyList<T>)cached;
+                }
+            }
+
+            var result = await load(cancellationToken).ConfigureAwait(false);
+            lock (_cache)
+            {
+                _cache[key] = result;
+            }
+
+            return result;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+}

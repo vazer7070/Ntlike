@@ -1,0 +1,78 @@
+<UserControl x:Class="Ntlike.Gui.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+      <Border Style="{StaticResource CardBorder}">
+        <StackPanel>
+          <TextBlock Text="Démarrage rapide" Style="{StaticResource SectionTitleText}" />
+          <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,12"
+                     Text="Chaque réglage est enregistré dans un preset réutilisable. Rien n'est modifié tant que vous n'appliquez pas le plan (page « Appliquer »), qui peut aussi être exporté en script PowerShell." />
+          <ItemsControl ItemsSource="{Binding QuickSteps}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="3" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Margin="0,0,10,10"
+                        Padding="14,12"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Top"
+                        IsEnabled="{Binding IsAvailable}"
+                        Command="{Binding DataContext.GoToStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource IconText}" FontSize="22"
+                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Top" Margin="0,2,12,0" />
+                    <StackPanel>
+                      <TextBlock FontWeight="SemiBold">
+                        <Run Text="{Binding Number, Mode=OneWay}" /><Run Text=". " /><Run Text="{Binding Title, Mode=OneWay}" />
+                      </TextBlock>
+                      <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" Margin="0,4,0,0" />
+                    </StackPanel>
+                  </DockPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource CardBorder}">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Vider la liste" Style="{StaticResource LinkButton}" Command="{Binding ClearRecentCommand}"
+                    Visibility="{Binding RecentPresets.Count, Converter={StaticResource CountToVisibility}}" />
+            <TextBlock Text="Presets récents" Style="{StaticResource SectionTitleText}" Margin="0" />
+          </DockPanel>
+          <TextBlock Text="Aucun preset récent." Style="{StaticResource CaptionText}"
+                     Visibility="{Binding RecentPresets.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+          <ItemsControl ItemsSource="{Binding RecentPresets}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Style="{StaticResource LinkButton}"
+                        Content="{Binding}"
+                        ToolTip="{Binding}"
+                        Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <Button Content="Nouveau preset" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
+                    Command="{Binding DataContext.NewPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+            <Button Content="Ouvrir un preset…"
+                    Command="{Binding DataContext.OpenPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource InfoBanner}">
+        <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}"
+                   Text="NTLike s'appuie sur DISM et les outils de Windows (ADK recommandé pour la création d'ISO). Lancez-le en administrateur sur Windows 10/11 ou Windows Server, avec un espace de travail sur un disque NTFS local." />
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,144 @@
+namespace Ntlike.Core.Planning;
+
+/// <summary>
+/// Action élémentaire d'un plan. L'ensemble des types est FERMÉ : l'exécuteur (C#) et l'exportateur PowerShell
+/// savent traiter chacun d'eux. Composez les besoins avec ces types plutôt que d'en créer de nouveaux.
+/// Tous les chemins sont des chemins Windows (voir <see cref="Utilities.WinPath"/>).
+/// </summary>
+public abstract record PlanAction
+{
+    /// <summary>Description lisible (français) affichée dans l'aperçu et les journaux.</summary>
+    public string? Description { get; init; }
+}
+
+/// <summary>Type de sortie d'un processus, pour l'analyse de progression.</summary>
+public enum ProcessOutputKind
+{
+    Plain,
+
+    /// <summary>Sortie dism.exe : barres de progression « [===   45.0%   ] » et ligne « Error: 0x... ».</summary>
+    Dism,
+}
+
+/// <summary>Exécute un programme avec une ligne d'arguments déjà quotée selon les conventions de l'outil.</summary>
+/// <param name="FileName">Programme (ex. <c>dism.exe</c>, chemin complet d'oscdimg.exe).</param>
+/// <param name="Arguments">Arguments bruts (voir <see cref="Utilities.CommandLine"/>).</param>
+public sealed record RunProcessAction(string FileName, string Arguments) : PlanAction
+{
+    public IReadOnlyList<int> SuccessExitCodes { get; init; } = [0];
+
+    public ProcessOutputKind OutputKind { get; init; } = ProcessOutputKind.Plain;
+
+    public string? WorkingDirectory { get; init; }
+
+    /// <summary>Délai maximal ; null = illimité.</summary>
+    public int? TimeoutSeconds { get; init; }
+
+    /// <summary>Nouvelles tentatives en cas d'échec (ex. <c>reg unload</c> quand une poignée reste ouverte).</summary>
+    public int Retries { get; init; }
+
+    public int RetryDelaySeconds { get; init; } = 2;
+
+    /// <summary>Un échec n'interrompt pas l'étape (consigné en avertissement).</summary>
+    public bool AllowFailure { get; init; }
+}
+
+/// <summary>Exécute un script Windows PowerShell 5.1 (powershell.exe -NoProfile -ExecutionPolicy Bypass).</summary>
+/// <param name="Script">Script compatible Windows PowerShell 5.1. Doit lever une erreur (throw / exit non nul) en cas d'échec.</param>
+public sealed record PowerShellAction(string Script) : PlanAction
+{
+    public int? TimeoutSeconds { get; init; }
+
+    public bool AllowFailure { get; init; }
+}
+
+/// <summary>Encodage d'un fichier texte écrit par le plan.</summary>
+public enum TextFileEncoding
+{
+    /// <summary>UTF-8 sans BOM (XML, JSON, .cmd ASCII).</summary>
+    Utf8,
+
+    /// <summary>UTF-8 avec BOM (scripts .ps1 contenant des caractères non ASCII pour Windows PowerShell 5.1).</summary>
+    Utf8Bom,
+
+    /// <summary>UTF-16 LE avec BOM (fichiers .reg « Windows Registry Editor Version 5.00 »).</summary>
+    Utf16LeBom,
+
+    Ascii,
+}
+
+/// <summary>Écrit un fichier texte (créé avec ses dossiers parents). Les fins de ligne sont celles de <see cref="Content"/>.</summary>
+public sealed record WriteTextFileAction(string Path, string Content) : PlanAction
+{
+    public TextFileEncoding Encoding { get; init; } = TextFileEncoding.Utf8;
+
+    public bool Overwrite { get; init; } = true;
+
+    /// <summary>Contenu sensible (mots de passe) : masqué dans l'aperçu et les journaux, et l'export PowerShell le signale.</summary>
+    public bool Sensitive { get; init; }
+}
+
+/// <summary>Copie un fichier ou un dossier (récursivement si <see cref="Recurse"/>). Destination = chemin cible complet.</summary>
+public sealed record CopyAction(string Source, string Destination) : PlanAction
+{
+    public bool Recurse { get; init; } = true;
+
+    public bool Overwrite { get; init; } = true;
+}
+
+public sealed record CreateDirectoryAction(string Path) : PlanAction;
+
+/// <summary>Supprime un fichier ou un dossier.</summary>
+public sealed record DeletePathAction(string Path) : PlanAction
+{
+    public bool Recurse { get; init; } = true;
+
+    public bool IgnoreMissing { get; init; } = true;
+
+    /// <summary>Prend possession et accorde les droits (takeown/icacls) avant suppression (fichiers système de l'image).</summary>
+    public bool TakeOwnership { get; init; }
+}
+
+public enum MessageLevel
+{
+    Info,
+    Warning,
+}
+
+/// <summary>Message informatif (aucun effet).</summary>
+public sealed record MessageAction(string Message) : PlanAction
+{
+    public MessageLevel Level { get; init; } = MessageLevel.Info;
+}
+
+/// <summary>Base des actions DISM « dynamiques » : les éléments réels sont résolus à l'exécution dans l'image montée.</summary>
+/// <param name="ImagePath">Dossier de montage de l'image hors ligne.</param>
+/// <param name="Patterns">Motifs à jokers insensibles à la casse.</param>
+public abstract record DismPatternAction(string ImagePath, IReadOnlyList<string> Patterns) : PlanAction
+{
+    /// <summary>Continue si un élément ne peut pas être supprimé (consigné en avertissement).</summary>
+    public bool ContinueOnItemError { get; init; } = true;
+}
+
+/// <summary>Supprime les applications provisionnées dont le DisplayName ou le PackageName correspond.</summary>
+public sealed record RemoveProvisionedAppxAction(string ImagePath, IReadOnlyList<string> Patterns)
+    : DismPatternAction(ImagePath, Patterns);
+
+/// <summary>Supprime les capacités installées dont l'identité correspond.</summary>
+public sealed record RemoveCapabilitiesAction(string ImagePath, IReadOnlyList<string> Patterns)
+    : DismPatternAction(ImagePath, Patterns);
+
+/// <summary>Désactive les fonctionnalités activées dont le nom correspond.</summary>
+public sealed record DisableFeaturesAction(string ImagePath, IReadOnlyList<string> Patterns)
+    : DismPatternAction(ImagePath, Patterns)
+{
+    public bool RemovePayload { get; init; }
+}
+
+/// <summary>Supprime les paquets CBS installés dont l'identité correspond.</summary>
+public sealed record RemovePackagesAction(string ImagePath, IReadOnlyList<string> Patterns)
+    : DismPatternAction(ImagePath, Patterns);
+
+/// <summary>Supprime les pilotes tiers dont le nom publié ou le nom de fichier d'origine correspond.</summary>
+public sealed record RemoveDriversAction(string ImagePath, IReadOnlyList<string> Patterns)
+    : DismPatternAction(ImagePath, Patterns);

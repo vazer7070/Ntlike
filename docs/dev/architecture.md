@@ -1,0 +1,141 @@
+# Architecture de NTLike (guide développeur)
+
+NTLike personnalise des images Windows (WIM/ESD/ISO) : retrait de composants, intégration de mises à jour,
+pilotes, fonctionnalités et logiciels, registre, services, fichier de réponses (unattend), jonction au domaine,
+et intégration au déploiement (FOG, WDS, kit réseau WinPE). Interface en français, code en anglais.
+
+## Projets
+
+| Projet | Cible | Rôle |
+|---|---|---|
+| `Ntlike.Core` | `net10.0` | Modèles, preset, **planification**, commandes DISM/reg, parseurs, catalogues JSON, unattend, FOG/WDS, post-installation, exécution et export PowerShell. Multiplateforme et testé sous Linux. |
+| `Ntlike.Platform.Windows` | `net10.0` | API Windows protégées par `OperatingSystem.IsWindows()` : DPAPI, localisation de l'ADK, élévation. |
+| `Ntlike.Cli` | `net10.0` (exe `ntlike`) | Ligne de commande Spectre.Console.Cli. |
+| `Ntlike.App` | `net10.0` | ViewModels (CommunityToolkit.Mvvm) et services d'interface abstraits ; testé sous Linux. |
+| `Ntlike.Gui` | `net10.0-windows` (exe `NTLike`) | Vues WPF, thème, implémentations WPF des services. Compile sous Linux (`EnableWindowsTargeting`), s'exécute sous Windows. |
+| `tests/*` | `net10.0` | xUnit. Aucun test ne doit exiger Windows, DISM ou les droits d'administrateur. |
+
+Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli → Core + Platform.Windows`.
+`Core` ne référence rien d'autre que la BCL.
+
+## Principe : preset → plan → exécution
+
+1. **Preset** (`Ntlike.Core.Presets.Preset`) : description déclarative et sérialisable (JSON, `*.ntlike.json`) de tout
+   ce qu'on veut faire. Chaque section appartient à un module (voir la propriété correspondante).
+2. **Plan** (`BuildPlan`) : liste ordonnée de `PlanStep`, chacune composée de `PlanAction` **concrètes et fermées**
+   (aucun nouveau type d'action dans les modules ; si un module en a besoin, il le signale). Le plan est produit par
+   `PlanBuilder.Build(preset, request)` qui appelle les *planners* des modules dans un ordre fixe (voir
+   `PlanBuilder.cs`). Un plan est **pur** : le construire ne touche ni au disque ni au système.
+3. **Exécution** : `PlanExecutor` exécute le plan (simulation possible, `WhatIf`), ou `PowerShellScriptExporter` le
+   traduit en script **Windows PowerShell 5.1** autonome, ou `PlanTextRenderer` l'affiche.
+
+### Actions disponibles (`Planning/PlanActions.cs`)
+
+| Action | Usage |
+|---|---|
+| `RunProcessAction(FileName, Arguments)` | Processus externe (dism.exe, reg.exe, oscdimg.exe…). `SuccessExitCodes`, `OutputKind=Dism` (progression), `Retries`, `TimeoutSeconds`, `AllowFailure`. |
+| `PowerShellAction(Script)` | Script Windows PowerShell 5.1 exécuté sur l'hôte (le moteur l'écrit dans un .ps1 UTF‑8 BOM et lance `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`). |
+| `WriteTextFileAction(Path, Content)` | Écrit un fichier. `Encoding` : `Utf8`, `Utf8Bom`, `Utf16LeBom`, `Ascii`. `Sensitive=true` masque le contenu dans les journaux, le rendu texte et l'export (sauf option explicite). |
+| `CopyAction`, `CreateDirectoryAction`, `DeletePathAction` | Fichiers et dossiers (chemins absolus de l'hôte au moment de l'exécution). |
+| `MessageAction` | Information ou avertissement affiché pendant l'exécution. |
+| `RemoveProvisionedAppxAction`, `RemoveCapabilitiesAction`, `DisableFeaturesAction`, `RemovePackagesAction`, `RemoveDriversAction` | **Actions dynamiques** : motifs à jokers (`*`, `?`, insensibles à la casse) résolus à l'exécution contre l'image montée (liste DISM), puis une commande DISM par élément trouvé. Les presets ne dépendent donc pas des numéros de version. |
+
+### Étapes, portées et nettoyage (`Planning/PlanModel.cs`)
+
+- `PlanStep.Id` : **unique**, obtenu par `context.StepId("nom-court")` → `install#1:mount:004`.
+- `OpensScope` / `ClosesScope` : une étape de montage ouvre une portée (`ScopeId` de la cible, ex. `install#1`) avec ses
+  actions de **retour arrière** (ex. démontage `/Discard`), exécutées si le plan est interrompu avant l'étape qui la ferme.
+- `Finally` : actions toujours exécutées à la fin de l'étape, même en cas d'échec (ex. déchargement des ruches).
+- `OnFailure` : `Abort` (défaut) ou `Continue` pour les étapes facultatives.
+- `IsLongRunning` : indication pour l'interface (progression).
+
+### Contexte de planification (`Planning/PlanContext.cs`)
+
+- `Preset`, `Request` (`BuildRequest`), `Layout` (`WorkspaceLayout`), `Tools` (`IToolLocator`), `Secrets`.
+- `Target` : image en cours (`ImageTarget` : `Kind` Install/WinRE/BootWinPE/BootSetup/Kit, `ImageFile`, `Index`,
+  `MountDirectory`, `Architecture`, `Build`, `ScopeId`, `AsTargetFlag`). `RequireTarget()` si l'étape en exige une.
+- `InImage(@"Windows\Panther")` : chemin dans l'image montée. `TempPath("x")` : dossier temporaire propre à la cible.
+- `ExpandTokens(value)` : `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}`.
+- `Contributions` (par édition) : un module peut ajouter des **crochets de post-installation** (`SetupCompleteHooks`,
+  script PowerShell exécuté par SetupComplete en tant que SYSTEM) et des commandes unattend (`WinPECommands`,
+  `SpecializeCommands`, `FirstLogonCommands`). L'ordre du `PlanBuilder` garantit que Domain et Deployment contribuent
+  **avant** PostSetup et Unattend. `LastEditionContributions` sert au fichier de réponses du support.
+- `AddIssue` / `Warn` : problèmes de planification (codes `NTL-<DOMAINE>-NNN`, voir plus bas).
+- `ResolveSecret(secret, "objet")` : obtient la valeur d'un `SecretValue` (erreur de plan si indisponible).
+
+## Règles impératives
+
+### Chemins
+- Les chemins **de l'image cible et de l'hôte Windows** passent par `Ntlike.Core.Utilities.WinPath` (antislash, insensible
+  à la casse). **Jamais** `System.IO.Path` pour ces chemins dans Core (les tests tournent sous Linux).
+- `System.IO` n'est utilisé que pour lire/écrire réellement des fichiers (exécuteur, sérialisation, catalogues).
+
+### Lignes de commande
+- Arguments : `CommandLine.Quote` / `QuoteAlways` / `Option("Name", value)` → `/Name:"value"` (règles MSVCRT).
+- DISM : **toujours** via `DismArgs.*` puis `DismCommand.Create(ctx, args, description, servicing)` qui ajoute
+  `/English /LogPath:"…"` et `/ScratchDir:"…"` (commandes de maintenance). Codes de succès 0 et 3010.
+- reg.exe : `RegCommands.Load/Unload/Import`. Les ruches hors ligne sont montées sous `HKLM\NTLIKE_*`
+  (`OfflineHives`) : `SOFTWARE`, `SYSTEM` (→ `ControlSet001`), `DEFAULT`, `NTUSER.DAT` du profil par défaut.
+  Tout chargement de ruche est suivi d'un déchargement dans `Finally` (avec tentatives).
+
+### Scripts générés
+- **Windows PowerShell 5.1** uniquement (pas de `??`, `?.`, opérateur ternaire, `&&`/`||` de pipeline, `-Parallel`,
+  `ForEach-Object -Parallel`, `Clean`, classes PS 7…). Les tests valident la syntaxe avec l'AST de `pwsh` si disponible.
+- `.ps1` avec caractères non ASCII : **UTF‑8 avec BOM** (sinon PS 5.1 lit en ANSI).
+- `.cmd`/`.bat` : **CRLF** et ASCII (ou `chcp 65001 >nul` en tête si nécessaire).
+- `.reg` : **UTF‑16 LE avec BOM**, en-tête `Windows Registry Editor Version 5.00`.
+- `unattend.xml` : UTF‑8, espace de noms `urn:schemas-microsoft-com:unattend`.
+- Les fichiers texte du dépôt `*.cmd *.bat *.ps1 *.reg` sont en CRLF (`.gitattributes`).
+
+### Secrets
+- Mots de passe et jetons : `SecretValue` (`Plain`, `Protected` DPAPI `dpapi-user`, `Environment`, `Prompt`).
+- Ne jamais journaliser un secret résolu. Fichier contenant un secret → `WriteTextFileAction { Sensitive = true }`.
+- Unattend : mots de passe encodés (`PlainText=false`, base64 UTF‑16LE de valeur+suffixe) si `HidePasswords`.
+  Ce n'est **pas** un chiffrement : le documenter et nettoyer les fichiers de réponses après installation.
+
+### Catalogues
+- Données de référence en JSON dans `src/Ntlike.Core/Catalog/Data/<nom>.json` (ressources incorporées automatiquement,
+  nom logique `Ntlike.Core.Catalog.Data.<nom>.json`), lues par `EmbeddedCatalog.Load<T>("<nom>.json")`.
+- Les entrées héritent de `CatalogEntry` (`Id` stable en kebab-case, `Name`/`Description` en français, `Category`,
+  `Risk` : `Safe`/`Caution`/`Risky`/`Dangerous`, `MinBuild`/`MaxBuild`, `Tags`, `Notes`).
+- Modèles de fichiers (scripts, XML) : `src/Ntlike.Core/Templates/…`, lus par `EmbeddedTemplates.ReadText`.
+- Données inspirées de projets tiers : attribution dans `THIRD-PARTY-NOTICES.md` (licence compatible uniquement).
+
+### Validation et codes
+- Codes `NTL-<DOMAINE>-NNN` : `PRESET`, `PLAN`, `SECRET`, `DISM`, `COMP` (composants), `UPD`, `DRV`, `REG`, `SVC`,
+  `FILE`, `UNATT`, `DOM`, `POST`, `FOG`, `WDS`, `NET` (kit réseau), `MEDIA`, `ISO`, `EXEC`.
+- `PresetValidator` signale les incohérences du preset ; les planners signalent ce qu'ils découvrent en planifiant.
+  Un plan avec une erreur ne doit pas être exécuté (le moteur refuse sauf option explicite).
+
+### Divers
+- Messages destinés à l'utilisateur, commentaires XML et documentation : **français**. Identifiants : anglais.
+- Pas d'avertissement de compilation (nullable traité en erreur).
+- Aucun identifiant de modèle d'IA, ni donnée personnelle, dans le code, les commits ou la documentation.
+
+## Propriété des fichiers (développement en parallèle)
+
+Chaque module ne modifie que ses fichiers. Les fichiers partagés (« colonne vertébrale ») ne changent que par **ajout**
+compatible (nouvelle propriété avec valeur par défaut, nouvelle méthode) et uniquement dans la section indiquée.
+
+| Module | Fichiers possédés (Core sauf mention) | Section du preset |
+|---|---|---|
+| A — DISM et images | `Dism/DismService.cs`, `Dism/ImagePlanner.cs`, `Dism/Parsing/**`, `Dism/DismErrors.cs` | `Output` (+ `Settings` régionaux via DISM) |
+| B — Registre, services, fichiers | `Registry/**` (sauf `RegCommands.cs`, `RegistryModels.cs` : ajouts seulement), `Files/**`, `Catalog/Data/tweaks.json`, `services.json` | `Registry`, `Services`, `Settings` (fichiers, OEM, associations) |
+| C — Unattend et domaine | `Unattend/**`, `Domain/**`, `Catalog/Data/locales.json`, `timezones.json`, `product-keys.json` | `Unattend`, `Domain` |
+| D — Composants, pilotes, mises à jour | `Components/**`, `Drivers/**`, `Updates/**`, `Catalog/Data/appx.json`, `capabilities.json`, `features.json`, `packages.json` | `Components`, `Features`, `Drivers`, `Updates` |
+| E — Exécution | `Execution/**` (remplace `ExecutionStubs.cs`) | — |
+| F — Déploiement | `Deployment/**` (FOG, WDS, kit réseau) | `Deployment`, `BootImage` (parties déploiement) |
+| G — Post-installation | `PostSetup/**`, `Catalog/Data/software.json` | `PostSetup` |
+| H — Support et plateforme | `Media/**`, `Ntlike.Platform.Windows/**` | `Output` (ISO) |
+| I — Presets | `Presets/PresetSerializer.cs`, `Presets/PresetValidator.cs`, `Presets/Samples/**`, `samples/**` | toutes (validation) |
+
+Tests : `tests/Ntlike.Core.Tests/<Module>/…` pour chaque module.
+
+## Ordre du plan (résumé de `PlanBuilder`)
+
+Préparation (extraction ISO, export ESD→WIM) → pour chaque édition : montage → paquets masqués → retrait des
+composants → mises à jour → fonctionnalités → pilotes → (WinRE) → registre → paramètres DISM → fichiers → domaine
+(hors ligne) → déploiement (agent FOG…) → post-installation (SetupComplete, scripts) → unattend intégré →
+nettoyage des composants → démontage (commit) → finalisation d'install.wim (renommage, export, découpage) →
+boot.wim (pilotes, contournement matériel, déploiement) → autounattend du support → ISO → artefacts de déploiement
+(kit FOG, scripts WDS, kit réseau).

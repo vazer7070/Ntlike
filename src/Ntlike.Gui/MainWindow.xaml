@@ -1,0 +1,213 @@
+<Window x:Class="Ntlike.Gui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Width="1320"
+        Height="860"
+        MinWidth="1000"
+        MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource UiFont}"
+        FontSize="13"
+        Background="{StaticResource WindowBackgroundBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
+  <Window.Resources>
+    <CollectionViewSource x:Key="PagesView" Source="{Binding Pages}">
+      <CollectionViewSource.GroupDescriptions>
+        <PropertyGroupDescription PropertyName="Group" />
+      </CollectionViewSource.GroupDescriptions>
+    </CollectionViewSource>
+  </Window.Resources>
+
+  <Window.InputBindings>
+    <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewPresetCommand}" />
+    <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenPresetCommand}" />
+    <KeyBinding Key="S" Modifiers="Control" Command="{Binding SavePresetCommand}" />
+    <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SavePresetAsCommand}" />
+    <KeyBinding Key="F12" Command="{Binding ToggleLogCommand}" />
+  </Window.InputBindings>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="252" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- ===== Barre latérale ===== -->
+    <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="20,20,20,8">
+          <TextBlock Text="NTLike" FontSize="22" FontWeight="Bold" Foreground="White" />
+          <TextBlock Text="{Binding Session.Preset.Name}"
+                     Foreground="{StaticResource SidebarMutedTextBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     Margin="0,2,0,0"
+                     ToolTip="{Binding Session.PresetPath}" />
+        </StackPanel>
+
+        <Border DockPanel.Dock="Bottom"
+                Margin="12"
+                Padding="10,8"
+                CornerRadius="6"
+                Background="{StaticResource SidebarHoverBrush}"
+                Visibility="{Binding Session.IsMounted, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel>
+            <TextBlock Text="Image montée" Foreground="{StaticResource SidebarMutedTextBrush}" FontSize="11" />
+            <TextBlock Text="{Binding Session.Mounted.MountDirectory}" Foreground="White" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Border>
+
+        <ListBox x:Name="NavigationList"
+                 Style="{StaticResource NavList}"
+                 ItemsSource="{Binding Source={StaticResource PagesView}}"
+                 SelectedItem="{Binding SelectedPage}"
+                 AutomationProperties.Name="Navigation">
+          <ListBox.GroupStyle>
+            <GroupStyle>
+              <GroupStyle.HeaderTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Name, Converter={StaticResource NavGroupTitle}}"
+                             Foreground="{StaticResource SidebarMutedTextBrush}"
+                             FontSize="11"
+                             FontWeight="SemiBold"
+                             Margin="20,14,0,4" />
+                </DataTemplate>
+              </GroupStyle.HeaderTemplate>
+            </GroupStyle>
+          </ListBox.GroupStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Glyph}" Style="{StaticResource IconText}" FontSize="15" Width="22" />
+                <TextBlock Text="{Binding Title}" Margin="8,0,0,0" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <!-- ===== Zone principale ===== -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- Barre d'outils -->
+      <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Command="{Binding ToggleLogCommand}" ToolTip="Afficher/masquer le journal (F12)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE9D9;" Style="{StaticResource IconText}" FontSize="14" />
+              <TextBlock Text="Journal" Margin="6,0,0,0" />
+            </StackPanel>
+          </Button>
+          <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetCommand}" ToolTip="Nouveau preset (Ctrl+N)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8A5;" Style="{StaticResource IconText}" FontSize="14" />
+                <TextBlock Text="Nouveau" Margin="6,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPresetCommand}" ToolTip="Ouvrir un preset (Ctrl+O)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8E5;" Style="{StaticResource IconText}" FontSize="14" />
+                <TextBlock Text="Ouvrir" Margin="6,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetCommand}" ToolTip="Enregistrer (Ctrl+S)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE74E;" Style="{StaticResource IconText}" FontSize="14" />
+                <TextBlock Text="Enregistrer" Margin="6,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetAsCommand}" ToolTip="Enregistrer sous (Ctrl+Maj+S)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE792;" Style="{StaticResource IconText}" FontSize="14" />
+                <TextBlock Text="Enregistrer sous…" Margin="6,0,0,0" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- En-tête de page (les vues ne répètent pas le titre) -->
+      <StackPanel Grid.Row="1" Margin="28,20,28,12">
+        <TextBlock Text="{Binding SelectedPage.Title}" Style="{StaticResource PageTitleText}" />
+        <TextBlock Text="{Binding SelectedPage.Subtitle}"
+                   Style="{StaticResource PageSubtitleText}"
+                   Visibility="{Binding SelectedPage.Subtitle, Converter={StaticResource NullToVisibility}}" />
+      </StackPanel>
+
+      <!-- Contenu de la page : vue trouvée par convention (ViewLocator). Chaque vue gère son propre défilement. -->
+      <ContentControl Grid.Row="2"
+                      Margin="28,0,28,16"
+                      Focusable="False"
+                      Content="{Binding SelectedPage}"
+                      ContentTemplateSelector="{StaticResource ViewLocator}" />
+
+      <!-- Journal -->
+      <Border Grid.Row="3"
+              Height="220"
+              Background="#FF0F172A"
+              Visibility="{Binding IsLogVisible, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,6">
+            <TextBlock Text="Journal" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
+            <Button Content="Copier" Style="{StaticResource LinkButton}" Foreground="#FF93C5FD" Command="{Binding CopyLogCommand}" />
+            <Button Content="Effacer" Style="{StaticResource LinkButton}" Foreground="#FF93C5FD" Command="{Binding ClearLogCommand}" />
+          </StackPanel>
+          <ListBox x:Name="LogList"
+                   ItemsSource="{Binding Log.Entries}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   Foreground="#FFE2E8F0"
+                   FontFamily="{StaticResource MonoFont}"
+                   FontSize="12"
+                   VirtualizingPanel.IsVirtualizing="True"
+                   VirtualizingPanel.VirtualizationMode="Recycling"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding TimeText}" Foreground="#FF94A3B8" Margin="0,0,10,0" />
+                  <TextBlock Text="{Binding Message}" Foreground="{Binding Level, Converter={StaticResource SeverityToBrush}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- Barre d'état -->
+      <Border Grid.Row="4" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right"
+                     Foreground="{StaticResource TextSecondaryBrush}"
+                     Text="{Binding Session.SourcePath}"
+                     TextTrimming="CharacterEllipsis"
+                     MaxWidth="480" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Prêt"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+            <StackPanel Orientation="Horizontal" Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}}">
+              <ProgressBar Width="160"
+                           Margin="0,0,10,0"
+                           VerticalAlignment="Center"
+                           Minimum="0"
+                           Maximum="100"
+                           Value="{Binding Busy.Progress, Mode=OneWay, TargetNullValue=0}"
+                           IsIndeterminate="{Binding Busy.Progress, Converter={StaticResource IsNull}}" />
+              <TextBlock Text="{Binding Busy.Message}" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

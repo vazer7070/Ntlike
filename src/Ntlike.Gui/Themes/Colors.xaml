@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Palette NTLike (clair, accent bleu, barre latérale sombre). -->
+  <Color x:Key="AccentColor">#FF2563EB</Color>
+  <Color x:Key="AccentHoverColor">#FF1D4ED8</Color>
+  <Color x:Key="AccentLightColor">#FFDBEAFE</Color>
+  <Color x:Key="SidebarColor">#FF111827</Color>
+  <Color x:Key="SidebarHoverColor">#FF1F2937</Color>
+  <Color x:Key="SidebarSelectedColor">#FF374151</Color>
+  <Color x:Key="SidebarTextColor">#FFE5E7EB</Color>
+  <Color x:Key="SidebarMutedTextColor">#FF9CA3AF</Color>
+  <Color x:Key="WindowBackgroundColor">#FFF3F4F6</Color>
+  <Color x:Key="SurfaceColor">#FFFFFFFF</Color>
+  <Color x:Key="SurfaceAltColor">#FFF9FAFB</Color>
+  <Color x:Key="BorderSubtleColor">#FFE5E7EB</Color>
+  <Color x:Key="BorderStrongColor">#FFD1D5DB</Color>
+  <Color x:Key="TextPrimaryColor">#FF111827</Color>
+  <Color x:Key="TextSecondaryColor">#FF6B7280</Color>
+  <Color x:Key="SuccessColor">#FF16A34A</Color>
+  <Color x:Key="WarningColor">#FFD97706</Color>
+  <Color x:Key="DangerColor">#FFDC2626</Color>
+  <Color x:Key="InfoColor">#FF0EA5E9</Color>
+
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
+  <SolidColorBrush x:Key="AccentLightBrush" Color="{StaticResource AccentLightColor}" />
+  <SolidColorBrush x:Key="SidebarBrush" Color="{StaticResource SidebarColor}" />
+  <SolidColorBrush x:Key="SidebarHoverBrush" Color="{StaticResource SidebarHoverColor}" />
+  <SolidColorBrush x:Key="SidebarSelectedBrush" Color="{StaticResource SidebarSelectedColor}" />
+  <SolidColorBrush x:Key="SidebarTextBrush" Color="{StaticResource SidebarTextColor}" />
+  <SolidColorBrush x:Key="SidebarMutedTextBrush" Color="{StaticResource SidebarMutedTextColor}" />
+  <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource WindowBackgroundColor}" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
+  <SolidColorBrush x:Key="SurfaceAltBrush" Color="{StaticResource SurfaceAltColor}" />
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}" />
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" />
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
+  <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
+  <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+  <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
+
+  <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
+  <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+</ResourceDictionary>

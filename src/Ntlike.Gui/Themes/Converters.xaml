@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <infra:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+  <infra:InverseBoolConverter x:Key="InverseBool" />
+  <infra:NullToVisibilityConverter x:Key="NullToVisibility" />
+  <infra:IsNullConverter x:Key="IsNull" />
+  <infra:EnumToBoolConverter x:Key="EnumToBool" />
+  <infra:BytesToSizeConverter x:Key="BytesToSize" />
+  <infra:RiskToBrushConverter x:Key="RiskToBrush" />
+  <infra:RiskToLabelConverter x:Key="RiskToLabel" />
+  <infra:SeverityToBrushConverter x:Key="SeverityToBrush" />
+  <infra:NavGroupTitleConverter x:Key="NavGroupTitle" />
+  <infra:CountToVisibilityConverter x:Key="CountToVisibility" />
+  <infra:ViewLocator x:Key="ViewLocator" />
+</ResourceDictionary>

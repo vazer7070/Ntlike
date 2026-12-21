@@ -1,0 +1,99 @@
+using System.Text.Json;
+using Ntlike.Core.Serialization;
+
+namespace Ntlike.App.Services;
+
+/// <summary>Réglages de l'application (par utilisateur).</summary>
+public sealed class AppSettings
+{
+    /// <summary>Racine de l'espace de travail (Media, Mount, Scratch, Temp, Logs, Output).</summary>
+    public string WorkspaceRoot { get; set; } = @"C:\NTLike";
+
+    /// <summary>Racine de l'ADK si installé ailleurs que l'emplacement par défaut.</summary>
+    public string? AdkRoot { get; set; }
+
+    public List<string> RecentPresets { get; set; } = new();
+
+    public string? LastSourcePath { get; set; }
+
+    public string? LastPresetDirectory { get; set; }
+
+    public string? LastFogServer { get; set; }
+
+    public string? LastWdsServer { get; set; }
+
+    /// <summary>Demande confirmation avant les suppressions marquées « Risqué » ou « Dangereux ».</summary>
+    public bool ConfirmRiskyRemovals { get; set; } = true;
+
+    /// <summary>Monte les images en lecture seule pour la simple consultation.</summary>
+    public bool ReadOnlyBrowse { get; set; }
+
+    public void AddRecentPreset(string path)
+    {
+        RecentPresets.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentPresets.Insert(0, path);
+        if (RecentPresets.Count > 10)
+        {
+            RecentPresets.RemoveRange(10, RecentPresets.Count - 10);
+        }
+    }
+}
+
+public interface IAppSettingsStore
+{
+    AppSettings Load();
+
+    void Save(AppSettings settings);
+}
+
+/// <summary>Réglages persistés en JSON (par défaut <c>%APPDATA%\NTLike\settings.json</c>).</summary>
+public sealed class JsonAppSettingsStore : IAppSettingsStore
+{
+    private readonly string _path;
+
+    public JsonAppSettingsStore(string? path = null)
+    {
+        _path = path ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "NTLike",
+            "settings.json");
+    }
+
+    public AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(_path))
+            {
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), NtlikeJson.Options) ?? new AppSettings();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // Réglages illisibles : on repart des valeurs par défaut.
+        }
+
+        return new AppSettings();
+    }
+
+    public void Save(AppSettings settings)
+    {
+        var directory = Path.GetDirectoryName(_path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(_path, JsonSerializer.Serialize(settings, NtlikeJson.Options));
+    }
+}
+
+/// <summary>Réglages en mémoire (tests).</summary>
+public sealed class InMemoryAppSettingsStore : IAppSettingsStore
+{
+    private AppSettings _settings = new();
+
+    public AppSettings Load() => _settings;
+
+    public void Save(AppSettings settings) => _settings = settings;
+}

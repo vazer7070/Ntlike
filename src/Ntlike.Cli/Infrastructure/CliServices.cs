@@ -1,0 +1,24 @@
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Security;
+using Ntlike.Platform.Windows;
+
+namespace Ntlike.Cli;
+
+/// <summary>Services injectés dans les commandes (constructeur). Les tests peuvent remplacer n'importe quel enregistrement.</summary>
+public static class CliServices
+{
+    public static IServiceCollection Create()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IToolLocator, WindowsToolLocator>();
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<IFileSystem, PhysicalFileSystem>();
+        services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
+        return services;
+    }
+}

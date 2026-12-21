@@ -1,0 +1,50 @@
+using System.Text;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.App;
+using Ntlike.App.Services;
+using Ntlike.App.ViewModels;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Security;
+using Ntlike.Gui.Infrastructure;
+using Ntlike.Platform.Windows;
+
+namespace Ntlike.Gui;
+
+public partial class App : Application
+{
+    public static IServiceProvider Services { get; private set; } = null!;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IUiDispatcher, WpfDispatcher>();
+        services.AddSingleton<IDialogService, WpfDialogService>();
+        services.AddSingleton<IClipboardService, WpfClipboardService>();
+        services.AddSingleton<IToolLocator, WindowsToolLocator>();
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
+        services.AddNtlikeApp();
+        Services = services.BuildServiceProvider();
+
+        var viewModel = Services.GetRequiredService<MainViewModel>();
+        var window = new MainWindow { DataContext = viewModel };
+        MainWindow = window;
+        window.Show();
+        await viewModel.InitializeAsync();
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        MessageBox.Show(
+            $"Une erreur inattendue s'est produite :\n\n{e.Exception.Message}",
+            "NTLike",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+        e.Handled = true;
+    }
+}

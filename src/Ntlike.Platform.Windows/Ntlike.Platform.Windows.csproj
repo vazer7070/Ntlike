@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ntlike.Platform.Windows</RootNamespace>
+    <Description>Services propres à Windows (DPAPI, élévation, ADK, montage ISO, lecture de ruches hors ligne).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ntlike.Core\Ntlike.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ntlike.Core.Tests" />
+  </ItemGroup>
+
+</Project>

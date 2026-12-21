@@ -1,0 +1,219 @@
+using System.Globalization;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Dism;
+
+/// <summary>
+/// Arguments dism.exe (sans options globales). Les chemins sont toujours quotés : <c>/MountDir:"C:\NTLike\Mount\Install"</c>.
+/// Référence : DISM Image Management / Operating System Package Servicing command-line options.
+/// </summary>
+public static class DismArgs
+{
+    private static string O(string name, string value) => CommandLine.Option(name, value);
+
+    private static string I(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary><c>/Image:"..."</c> ou <c>/Online</c>.</summary>
+    public static string Target(DismImageRef image) => image.IsOnline ? "/Online" : O("Image", image.Path!);
+
+    public static string Compress(CompressionKind kind) => kind switch
+    {
+        CompressionKind.None => "/Compress:none",
+        CompressionKind.Fast => "/Compress:fast",
+        CompressionKind.Maximum => "/Compress:max",
+        CompressionKind.Recovery => "/Compress:recovery",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    // ----- Gestion des images -----
+
+    public static string GetImageInfo(string imageFile, int? index = null) =>
+        $"/Get-ImageInfo {O("ImageFile", imageFile)}" + (index is null ? string.Empty : $" /Index:{I(index.Value)}");
+
+    public static string MountImage(string imageFile, int index, string mountDir, bool readOnly = false, bool optimize = false, bool checkIntegrity = false) =>
+        $"/Mount-Image {O("ImageFile", imageFile)} /Index:{I(index)} {O("MountDir", mountDir)}"
+        + (readOnly ? " /ReadOnly" : string.Empty)
+        + (optimize ? " /Optimize" : string.Empty)
+        + (checkIntegrity ? " /CheckIntegrity" : string.Empty);
+
+    public static string UnmountImage(string mountDir, bool commit, bool checkIntegrity = false, bool append = false) =>
+        $"/Unmount-Image {O("MountDir", mountDir)} " + (commit ? "/Commit" : "/Discard")
+        + (commit && checkIntegrity ? " /CheckIntegrity" : string.Empty)
+        + (commit && append ? " /Append" : string.Empty);
+
+    public static string CommitImage(string mountDir, bool append = false) =>
+        $"/Commit-Image {O("MountDir", mountDir)}" + (append ? " /Append" : string.Empty);
+
+    public static string RemountImage(string mountDir) => $"/Remount-Image {O("MountDir", mountDir)}";
+
+    public static string CleanupMountpoints() => "/Cleanup-Mountpoints";
+
+    public static string GetMountedImageInfo() => "/Get-MountedImageInfo";
+
+    public static string ExportImage(
+        string sourceFile,
+        int sourceIndex,
+        string destinationFile,
+        CompressionKind? compression = CompressionKind.Maximum,
+        string? destinationName = null,
+        bool bootable = false,
+        bool checkIntegrity = true) =>
+        $"/Export-Image {O("SourceImageFile", sourceFile)} /SourceIndex:{I(sourceIndex)} {O("DestinationImageFile", destinationFile)}"
+        + (destinationName is null ? string.Empty : " " + O("DestinationName", destinationName))
+        + (compression is null ? string.Empty : " " + Compress(compression.Value))
+        + (bootable ? " /Bootable" : string.Empty)
+        + (checkIntegrity ? " /CheckIntegrity" : string.Empty);
+
+    /// <summary>Export depuis un jeu .swm (<paramref name="swmPattern"/> ex. <c>C:\...\install*.swm</c>).</summary>
+    public static string ExportImageFromSwm(string firstSwm, string swmPattern, int sourceIndex, string destinationFile, CompressionKind compression = CompressionKind.Maximum) =>
+        $"/Export-Image {O("SourceImageFile", firstSwm)} {O("SWMFile", swmPattern)} /SourceIndex:{I(sourceIndex)} {O("DestinationImageFile", destinationFile)} {Compress(compression)} /CheckIntegrity";
+
+    public static string SplitImage(string imageFile, string firstSwmFile, int fileSizeMb) =>
+        $"/Split-Image {O("ImageFile", imageFile)} {O("SWMFile", firstSwmFile)} /FileSize:{I(fileSizeMb)}";
+
+    public static string DeleteImage(string imageFile, int index, bool checkIntegrity = true) =>
+        $"/Delete-Image {O("ImageFile", imageFile)} /Index:{I(index)}" + (checkIntegrity ? " /CheckIntegrity" : string.Empty);
+
+    public static string ApplyImage(string imageFile, int index, string applyDir, bool compact = false) =>
+        $"/Apply-Image {O("ImageFile", imageFile)} /Index:{I(index)} {O("ApplyDir", applyDir)}" + (compact ? " /Compact" : string.Empty);
+
+    public static string CaptureImage(string imageFile, string captureDir, string name, CompressionKind compression = CompressionKind.Maximum) =>
+        $"/Capture-Image {O("ImageFile", imageFile)} {O("CaptureDir", captureDir)} {O("Name", name)} {Compress(compression)}";
+
+    // ----- Applications provisionnées -----
+
+    public static string GetProvisionedAppx(DismImageRef image) => $"{Target(image)} /Get-ProvisionedAppxPackages";
+
+    public static string RemoveProvisionedAppx(DismImageRef image, string packageName) =>
+        $"{Target(image)} /Remove-ProvisionedAppxPackage {O("PackageName", packageName)}";
+
+    public static string AddProvisionedAppx(DismImageRef image, string packagePath, IEnumerable<string>? dependencies = null, string? licensePath = null, string? regions = null)
+    {
+        var args = $"{Target(image)} /Add-ProvisionedAppxPackage {O("PackagePath", packagePath)}";
+        foreach (var dep in dependencies ?? [])
+        {
+            args += " " + O("DependencyPackagePath", dep);
+        }
+
+        args += licensePath is null ? " /SkipLicense" : " " + O("LicensePath", licensePath);
+        if (!string.IsNullOrWhiteSpace(regions))
+        {
+            args += " " + O("Region", regions);
+        }
+
+        return args;
+    }
+
+    // ----- Capacités -----
+
+    public static string GetCapabilities(DismImageRef image) => $"{Target(image)} /Get-Capabilities";
+
+    public static string AddCapability(DismImageRef image, string capabilityName, string? source = null, bool limitAccess = false) =>
+        $"{Target(image)} /Add-Capability {O("CapabilityName", capabilityName)}"
+        + (source is null ? string.Empty : " " + O("Source", source))
+        + (limitAccess ? " /LimitAccess" : string.Empty);
+
+    public static string RemoveCapability(DismImageRef image, string capabilityName) =>
+        $"{Target(image)} /Remove-Capability {O("CapabilityName", capabilityName)}";
+
+    // ----- Fonctionnalités -----
+
+    public static string GetFeatures(DismImageRef image) => $"{Target(image)} /Get-Features";
+
+    public static string EnableFeature(DismImageRef image, string featureName, bool all = true, string? source = null, bool limitAccess = false) =>
+        $"{Target(image)} /Enable-Feature {O("FeatureName", featureName)}"
+        + (all ? " /All" : string.Empty)
+        + (source is null ? string.Empty : " " + O("Source", source))
+        + (limitAccess ? " /LimitAccess" : string.Empty);
+
+    public static string DisableFeature(DismImageRef image, string featureName, bool removePayload = false) =>
+        $"{Target(image)} /Disable-Feature {O("FeatureName", featureName)}" + (removePayload ? " /Remove" : string.Empty);
+
+    // ----- Paquets -----
+
+    public static string GetPackages(DismImageRef image) => $"{Target(image)} /Get-Packages";
+
+    public static string AddPackage(DismImageRef image, string packagePath, bool ignoreCheck = false, bool preventPending = false) =>
+        $"{Target(image)} /Add-Package {O("PackagePath", packagePath)}"
+        + (ignoreCheck ? " /IgnoreCheck" : string.Empty)
+        + (preventPending ? " /PreventPending" : string.Empty);
+
+    public static string RemovePackage(DismImageRef image, string packageName) =>
+        $"{Target(image)} /Remove-Package {O("PackageName", packageName)}";
+
+    public static string CleanupImage(DismImageRef image, bool resetBase) =>
+        $"{Target(image)} /Cleanup-Image /StartComponentCleanup" + (resetBase ? " /ResetBase" : string.Empty);
+
+    // ----- Pilotes -----
+
+    public static string GetDrivers(DismImageRef image, bool all = false) => $"{Target(image)} /Get-Drivers" + (all ? " /All" : string.Empty);
+
+    public static string AddDriver(DismImageRef image, string driverPath, bool recurse = false, bool forceUnsigned = false) =>
+        $"{Target(image)} /Add-Driver {O("Driver", driverPath)}"
+        + (recurse ? " /Recurse" : string.Empty)
+        + (forceUnsigned ? " /ForceUnsigned" : string.Empty);
+
+    public static string RemoveDriver(DismImageRef image, string publishedName) =>
+        $"{Target(image)} /Remove-Driver {O("Driver", publishedName)}";
+
+    public static string ExportDriver(DismImageRef image, string destination) =>
+        $"{Target(image)} /Export-Driver {O("Destination", destination)}";
+
+    // ----- International et paramètres -----
+
+    public static string SetAllIntl(DismImageRef image, string locale) => $"{Target(image)} /Set-AllIntl:{locale}";
+
+    public static string SetInputLocale(DismImageRef image, string inputLocale) => $"{Target(image)} /Set-InputLocale:{inputLocale}";
+
+    public static string SetSysLocale(DismImageRef image, string locale) => $"{Target(image)} /Set-SysLocale:{locale}";
+
+    public static string SetUserLocale(DismImageRef image, string locale) => $"{Target(image)} /Set-UserLocale:{locale}";
+
+    public static string SetUILang(DismImageRef image, string language) => $"{Target(image)} /Set-UILang:{language}";
+
+    public static string SetTimeZone(DismImageRef image, string timeZoneId) => $"{Target(image)} /Set-TimeZone:{CommandLine.QuoteAlways(timeZoneId)}";
+
+    public static string ImportDefaultAppAssociations(DismImageRef image, string xmlPath) =>
+        $"{Target(image)} /Import-DefaultAppAssociations:{CommandLine.QuoteAlways(xmlPath)}";
+
+    public static string ApplyUnattend(DismImageRef image, string xmlPath) => $"{Target(image)} /Apply-Unattend:{CommandLine.QuoteAlways(xmlPath)}";
+
+    public static string GetCurrentEdition(DismImageRef image) => $"{Target(image)} /Get-CurrentEdition";
+
+    public static string GetTargetEditions(DismImageRef image) => $"{Target(image)} /Get-TargetEditions";
+
+    public static string SetEdition(DismImageRef image, string editionId) => $"{Target(image)} /Set-Edition:{editionId}";
+
+    public static string SetProductKey(DismImageRef image, string productKey) => $"{Target(image)} /Set-ProductKey:{productKey}";
+}
+
+/// <summary>Construit des <see cref="RunProcessAction"/> dism.exe avec les options globales du plan.</summary>
+public static class DismCommand
+{
+    /// <summary>Codes de sortie considérés comme un succès (3010 = redémarrage requis).</summary>
+    public static readonly IReadOnlyList<int> SuccessCodes = [0, 3010];
+
+    /// <summary>
+    /// Action dism.exe. Ajoute <c>/English</c> et <c>/LogPath</c> ; ajoute <c>/ScratchDir</c> pour les commandes de maintenance
+    /// (<paramref name="servicing"/> = commande avec <c>/Image</c>).
+    /// </summary>
+    public static RunProcessAction Create(PlanContext context, string arguments, string description, bool servicing = false)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var args = arguments + " /English " + CommandLine.Option("LogPath", context.Layout.DismLogFile);
+        if (servicing)
+        {
+            args += " " + CommandLine.Option("ScratchDir", context.Layout.ScratchDirectory);
+        }
+
+        return new RunProcessAction(context.Tools.DismPath, args)
+        {
+            Description = description,
+            SuccessExitCodes = SuccessCodes,
+            OutputKind = ProcessOutputKind.Dism,
+        };
+    }
+}

@@ -1,0 +1,237 @@
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Planning;
+
+/// <summary>Localisation des outils externes (dism.exe de l'ADK, oscdimg.exe...).</summary>
+public interface IToolLocator
+{
+    /// <summary>dism.exe à utiliser (système ou ADK, plus récent pour servir des images récentes).</summary>
+    string DismPath { get; }
+
+    string RegPath { get; }
+
+    /// <summary>Windows PowerShell 5.1 (powershell.exe).</summary>
+    string PowerShellPath { get; }
+
+    /// <summary>oscdimg.exe (ADK) ou null s'il est introuvable (repli IMAPI2).</summary>
+    string? OscdimgPath { get; }
+
+    /// <summary>Dossier « Windows Preinstallation Environment » de l'ADK (ex. <c>...\Windows Kits\10\Assessment and Deployment Kit\Windows Preinstallation Environment</c>) ou null.</summary>
+    string? WinPEAddonPath { get; }
+}
+
+/// <summary>Outils par défaut (résolus via le PATH), sans ADK.</summary>
+public sealed class DefaultToolLocator : IToolLocator
+{
+    public static DefaultToolLocator Instance { get; } = new();
+
+    public string DismPath => "dism.exe";
+
+    public string RegPath => "reg.exe";
+
+    public string PowerShellPath => "powershell.exe";
+
+    public string? OscdimgPath => null;
+
+    public string? WinPEAddonPath => null;
+}
+
+/// <summary>Étape où un extrait PowerShell contribué est exécuté dans le script de post-installation.</summary>
+public enum PostSetupHookStage
+{
+    /// <summary>Tout début (avant l'attente réseau).</summary>
+    Early,
+
+    /// <summary>Après l'attente réseau, avant les logiciels.</summary>
+    BeforeSoftware,
+
+    /// <summary>Après les logiciels, avant la jonction au domaine.</summary>
+    AfterSoftware,
+
+    /// <summary>Tout à la fin, avant le nettoyage et le redémarrage.</summary>
+    Final,
+}
+
+/// <summary>Extrait PowerShell (5.1) contribué par un module et exécuté par le script de post-installation (SYSTEM).</summary>
+public sealed class PostSetupHook
+{
+    public string Label { get; init; } = string.Empty;
+
+    /// <summary>Code PowerShell 5.1. Lever une exception pour signaler un échec.</summary>
+    public string PowerShell { get; init; } = string.Empty;
+
+    public PostSetupHookStage Stage { get; init; } = PostSetupHookStage.Final;
+
+    public int Order { get; init; }
+
+    public bool ContinueOnError { get; init; } = true;
+}
+
+/// <summary>Contributions croisées entre modules pour l'édition en cours (réinitialisées pour chaque édition).</summary>
+public sealed class PlanContributions
+{
+    /// <summary>Extraits exécutés par le script de post-installation (consommés par le module Post-installation).</summary>
+    public List<PostSetupHook> SetupCompleteHooks { get; } = new();
+
+    /// <summary>Commandes à ajouter au fichier de réponses (consommées par le module Unattend).</summary>
+    public List<UnattendCommand> WinPECommands { get; } = new();
+
+    public List<UnattendCommand> SpecializeCommands { get; } = new();
+
+    public List<UnattendCommand> FirstLogonCommands { get; } = new();
+
+    /// <summary>Indique qu'un redémarrage est requis à la fin de la post-installation (ex. jonction au domaine).</summary>
+    public bool RebootRequired { get; set; }
+
+    public PlanContributions Clone()
+    {
+        var copy = new PlanContributions { RebootRequired = RebootRequired };
+        copy.SetupCompleteHooks.AddRange(SetupCompleteHooks);
+        copy.WinPECommands.AddRange(WinPECommands);
+        copy.SpecializeCommands.AddRange(SpecializeCommands);
+        copy.FirstLogonCommands.AddRange(FirstLogonCommands);
+        return copy;
+    }
+}
+
+/// <summary>
+/// Contexte partagé pendant la construction d'un plan. Les planificateurs de chaque module lisent le preset,
+/// la cible courante (<see cref="Target"/>) et produisent des <see cref="PlanStep"/>.
+/// </summary>
+public sealed class PlanContext
+{
+    private int _sequence;
+
+    public PlanContext(Preset preset, BuildRequest request, WorkspaceLayout layout, ISecretResolver secrets, IToolLocator? tools = null)
+    {
+        Preset = preset ?? throw new ArgumentNullException(nameof(preset));
+        Request = request ?? throw new ArgumentNullException(nameof(request));
+        Layout = layout ?? throw new ArgumentNullException(nameof(layout));
+        Secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
+        Tools = tools ?? DefaultToolLocator.Instance;
+        SourceKind = request.ResolveSourceKind();
+        Timestamp = request.Timestamp ?? DateTimeOffset.Now;
+
+        switch (SourceKind)
+        {
+            case SourceKind.Iso:
+                MediaRoot = layout.MediaDirectory;
+                InstallImagePath = layout.DefaultInstallWim;
+                break;
+            case SourceKind.MediaFolder:
+                MediaRoot = request.CopySourceToWorkspace ? layout.MediaDirectory : WinPath.Normalize(request.SourcePath);
+                InstallImagePath = WinPath.Combine(MediaRoot, "sources", "install.wim");
+                break;
+            default:
+                MediaRoot = null;
+                InstallImagePath = WinPath.Normalize(request.SourcePath);
+                break;
+        }
+    }
+
+    public Preset Preset { get; }
+
+    public BuildRequest Request { get; }
+
+    public WorkspaceLayout Layout { get; }
+
+    public ISecretResolver Secrets { get; }
+
+    public IToolLocator Tools { get; }
+
+    public SourceKind SourceKind { get; }
+
+    public DateTimeOffset Timestamp { get; }
+
+    /// <summary>Racine du support Windows (contient <c>sources\</c>), ou null si la source est un simple fichier image.</summary>
+    public string? MediaRoot { get; set; }
+
+    /// <summary>
+    /// install.wim à servir. Peut être modifié par la préparation (ex. conversion d'un .esd en .wim).
+    /// Pour une source ISO/dossier, vaut <c>Media\sources\install.wim</c> (un .esd éventuel est converti à l'exécution).
+    /// </summary>
+    public string InstallImagePath { get; set; }
+
+    /// <summary>Image en cours de traitement ; null pour les étapes globales.</summary>
+    public ImageTarget? Target { get; set; }
+
+    public PlanContributions Contributions { get; private set; } = new();
+
+    /// <summary>Contributions de la dernière édition traitée (pour l'autounattend du support).</summary>
+    public PlanContributions? LastEditionContributions { get; private set; }
+
+    public List<ValidationIssue> Issues { get; } = new();
+
+    public ImageTarget RequireTarget() =>
+        Target ?? throw new InvalidOperationException("Cette étape nécessite une image cible (PlanContext.Target).");
+
+    /// <summary>Démarre le traitement d'une édition d'install.wim : nouvelle cible et contributions vierges.</summary>
+    public void BeginEdition(ImageTarget target)
+    {
+        Target = target;
+        Contributions = new PlanContributions();
+    }
+
+    /// <summary>Termine l'édition en cours.</summary>
+    public void EndEdition()
+    {
+        LastEditionContributions = Contributions.Clone();
+        Target = null;
+    }
+
+    /// <summary>Identifiant d'étape unique, préfixé par la portée de la cible courante.</summary>
+    public string StepId(string name) => $"{Target?.ScopeId ?? "global"}:{name}:{++_sequence:D3}";
+
+    /// <summary>Chemin absolu dans l'image montée courante.</summary>
+    public string InImage(string relativePath) => WinPath.InImage(RequireTarget().MountDirectory, relativePath);
+
+    /// <summary>Chemin dans le dossier temporaire de l'espace de travail, propre à la cible courante.</summary>
+    public string TempPath(params string[] parts)
+    {
+        var scope = (Target?.ScopeId ?? "global").Replace('#', '_');
+        return WinPath.Combine([Layout.TempDirectory, scope, .. parts]);
+    }
+
+    /// <summary>Remplace les jetons <c>{media}</c>, <c>{workspace}</c>, <c>{mount}</c>, <c>{temp}</c>, <c>{output}</c>.</summary>
+    public string ExpandTokens(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var result = value
+            .Replace("{workspace}", Layout.Root, StringComparison.OrdinalIgnoreCase)
+            .Replace("{temp}", Layout.TempDirectory, StringComparison.OrdinalIgnoreCase)
+            .Replace("{output}", Layout.OutputDirectory, StringComparison.OrdinalIgnoreCase);
+        if (result.Contains("{media}", StringComparison.OrdinalIgnoreCase))
+        {
+            result = result.Replace("{media}", MediaRoot ?? Layout.MediaDirectory, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (result.Contains("{mount}", StringComparison.OrdinalIgnoreCase))
+        {
+            result = result.Replace("{mount}", RequireTarget().MountDirectory, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return result;
+    }
+
+    public void AddIssue(IssueSeverity severity, string code, string message, string? path = null) =>
+        Issues.Add(new ValidationIssue(severity, code, message) { Path = path });
+
+    public void Warn(string code, string message, string? path = null) => AddIssue(IssueSeverity.Warning, code, message, path);
+
+    /// <summary>Résout un secret ; en cas d'échec, consigne une erreur et retourne null.</summary>
+    public string? ResolveSecret(SecretValue? secret, string purpose, string? path = null)
+    {
+        try
+        {
+            return Secrets.Resolve(secret, purpose);
+        }
+        catch (SecretResolutionException ex)
+        {
+            AddIssue(IssueSeverity.Error, "NTL-SECRET-001", ex.Message, path);
+            return null;
+        }
+    }
+}
