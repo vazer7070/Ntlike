@@ -1,0 +1,82 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Windows 11 Entreprise + domaine (jonction hors ligne)",
+  "description": "Poste d'entreprise joint au domaine sans contact avec un contrôleur pendant l'installation : fichier produit par « djoin /provision » (un par poste), pilotes et mises à jour intégrés, .NET Framework 3.5, compte de support dont le mot de passe vient d'une variable d'environnement. Le disque 0 est effacé.",
+  "author": "NTLike",
+  "features": {
+    "enableFeatures": [
+      "NetFx3"
+    ],
+    "featureSource": "{media}\\sources\\sxs",
+    "limitAccess": true
+  },
+  "updates": {
+    "packages": [
+      { "path": "{preset}\\MisesAJour", "targets": "install" }
+    ],
+    "startComponentCleanup": true
+  },
+  "drivers": {
+    "sources": [
+      { "path": "{preset}\\Pilotes", "recurse": true, "targets": "install", "label": "Pilotes des postes" }
+    ]
+  },
+  "registry": {
+    "tweaks": [
+      "privacy.disable-advertising-id",
+      "consumer.disable-consumer-features",
+      "consumer.disable-content-delivery",
+      "shell.show-file-extensions",
+      "system.enable-long-paths",
+      "update.disable-auto-reboot",
+      "remote.enable-rdp"
+    ]
+  },
+  "unattend": {
+    "enabled": true,
+    "productKey": "NPPR9-FWDCX-D2C8J-H872K-2YT43",
+    "diskLayout": "uefiGpt",
+    "diskId": 0,
+    "wipeDisk": true,
+    "computerNameMode": "fixed",
+    "computerName": "PC-0042",
+    "registeredOrganization": "Contoso",
+    "localAccounts": [
+      {
+        "name": "Support",
+        "displayName": "Support informatique",
+        "password": { "storage": "environment", "data": "NTLIKE_SUPPORT_PASSWORD" },
+        "isAdministrator": true
+      }
+    ],
+    "writeToMedia": true,
+    "hidePasswords": true
+  },
+  "domain": {
+    "mode": "offlineBlob",
+    "offlineBlobFile": "{preset}\\Domaine\\PC-0042.txt",
+    "blobMethod": "unattend",
+    "localAdministrators": [
+      "CORP\\Support-Postes"
+    ]
+  },
+  "postSetup": {
+    "scripts": [
+      {
+        "name": "Dossier des outils",
+        "kind": "powerShell",
+        "phase": "setupComplete",
+        "content": "$dossier = Join-Path -Path $env:SystemDrive -ChildPath 'Outils'\nif (-not (Test-Path -LiteralPath $dossier)) {\n    New-Item -Path $dossier -ItemType Directory | Out-Null\n}\nWrite-Output \"Dossier prêt : $dossier\"\n",
+        "order": 10
+      }
+    ],
+    "cleanupAnswerFiles": true
+  },
+  "output": {
+    "compression": "maximum",
+    "createIso": true,
+    "isoPath": "{output}\\Windows11-Entreprise-PC-0042.iso",
+    "isoLabel": "W11_ENT_CORP"
+  }
+}

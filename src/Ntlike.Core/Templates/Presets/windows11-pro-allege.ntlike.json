@@ -1,0 +1,127 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Windows 11 Pro allégé (poste autonome)",
+  "description": "Poste autonome sans compte Microsoft : applications grand public retirées, télémétrie et suggestions réduites, compte administrateur local dont le mot de passe est demandé à la construction. Installation depuis la clé USB ou l'ISO produite.",
+  "author": "NTLike",
+  "components": {
+    "removeAppx": [
+      "Clipchamp.Clipchamp*",
+      "Microsoft.BingNews*",
+      "Microsoft.BingSearch*",
+      "Microsoft.BingWeather*",
+      "Microsoft.GamingApp*",
+      "Microsoft.Getstarted*",
+      "Microsoft.MicrosoftOfficeHub*",
+      "Microsoft.MicrosoftSolitaireCollection*",
+      "Microsoft.OutlookForWindows*",
+      "Microsoft.People*",
+      "Microsoft.PowerAutomateDesktop*",
+      "Microsoft.Todos*",
+      "Microsoft.Windows.DevHome*",
+      "Microsoft.WindowsFeedbackHub*",
+      "Microsoft.WindowsMaps*",
+      "Microsoft.YourPhone*",
+      "Microsoft.ZuneVideo*",
+      "MicrosoftCorporationII.MicrosoftFamily*",
+      "MSTeams*"
+    ],
+    "removeCapabilities": [
+      "App.StepsRecorder*",
+      "Browser.InternetExplorer*",
+      "MathRecognizer*",
+      "Media.WindowsMediaPlayer*",
+      "Print.Fax.Scan*"
+    ],
+    "disableFeatures": [
+      "SMB1Protocol"
+    ]
+  },
+  "registry": {
+    "tweaks": [
+      "privacy.disable-telemetry",
+      "privacy.disable-advertising-id",
+      "privacy.disable-tailored-experiences",
+      "privacy.disable-activity-history",
+      "privacy.disable-feedback",
+      "consumer.disable-consumer-features",
+      "consumer.disable-content-delivery",
+      "consumer.disable-start-recommendations",
+      "consumer.disable-lockscreen-tips",
+      "ai.disable-copilot",
+      "ai.disable-recall",
+      "shell.disable-widgets",
+      "shell.disable-web-search",
+      "shell.disable-chat-icon",
+      "shell.show-file-extensions",
+      "onedrive.disable-setup",
+      "edge.disable-first-run",
+      "edge.disable-desktop-shortcut",
+      "oobe.disable-privacy-experience"
+    ]
+  },
+  "services": {
+    "changes": [
+      { "name": "DiagTrack", "startMode": "disabled" },
+      { "name": "MapsBroker", "startMode": "disabled" },
+      { "name": "RetailDemo", "startMode": "disabled" }
+    ]
+  },
+  "unattend": {
+    "enabled": true,
+    "uiLanguage": "fr-FR",
+    "inputLocale": "040c:0000040c",
+    "systemLocale": "fr-FR",
+    "userLocale": "fr-FR",
+    "timeZone": "Romance Standard Time",
+    "computerNameMode": "prompt",
+    "hideOnlineAccountScreens": true,
+    "protectYourPc": "off",
+    "localAccounts": [
+      {
+        "name": "Utilisateur",
+        "displayName": "Utilisateur principal",
+        "password": { "storage": "prompt", "data": "Mot de passe du compte Utilisateur" },
+        "isAdministrator": true
+      }
+    ],
+    "writeToMedia": true,
+    "hidePasswords": true
+  },
+  "postSetup": {
+    "software": [
+      {
+        "name": "7-Zip",
+        "kind": "msi",
+        "source": "{preset}\\Logiciels\\7-Zip-x64.msi",
+        "phase": "setupComplete",
+        "order": 10
+      },
+      {
+        "name": "VLC media player",
+        "kind": "exe",
+        "source": "{preset}\\Logiciels\\vlc-win64.exe",
+        "arguments": "/L=1036 /S",
+        "phase": "setupComplete",
+        "order": 20
+      },
+      {
+        "name": "Mozilla Firefox",
+        "kind": "winget",
+        "packageId": "Mozilla.Firefox",
+        "phase": "firstLogon",
+        "order": 30
+      }
+    ],
+    "waitForNetwork": true,
+    "cleanupAnswerFiles": true
+  },
+  "output": {
+    "rebuildImage": true,
+    "compression": "maximum",
+    "createIso": true,
+    "isoPath": "{output}\\Windows11-Pro-allege.iso",
+    "isoLabel": "W11_PRO_NTLIKE",
+    "isoBootMode": "biosAndUefi"
+  }
+}

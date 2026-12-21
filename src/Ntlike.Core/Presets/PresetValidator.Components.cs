@@ -307,7 +307,7 @@ public static partial class PresetValidator
                 {
                     Error("NTL-DRV-104", path, "Entrée vide dans la liste des pilotes à supprimer.");
                 }
-                else if (IsTooBroad(pattern, minimumLiteral: 2))
+                else if (IsTooBroad(pattern.Trim().EndsWith(".inf", StringComparison.OrdinalIgnoreCase) ? pattern.Trim()[..^4] : pattern, minimumLiteral: 2))
                 {
                     Error("NTL-DRV-105", path, $"Motif trop large {Show(pattern)} : il supprimerait la plupart des pilotes de l'image.");
                 }
@@ -352,9 +352,7 @@ public static partial class PresetValidator
         private static bool MatchesPackage(string name, string pattern)
         {
             var p = pattern.Trim();
-            return Wildcard.IsMatch(name, p)
-                || Wildcard.IsMatch(name + "_", p.TrimEnd('*') + "_")
-                || p.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase);
+            return Wildcard.IsMatch(name, p) || p.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Vrai si deux motifs (ou noms) peuvent désigner le même élément.</summary>
