@@ -1,0 +1,393 @@
+using System.Text;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
+using static Ntlike.Core.Tests.Execution.ScriptRuntime;
+
+namespace Ntlike.Core.Tests.Execution;
+
+/// <summary>
+/// Scripts exportés réellement exécutés par <c>pwsh</c> (commandes <c>/bin/sh</c>, DISM factice) : mêmes règles que
+/// l'exécuteur natif. Sans <c>pwsh</c> ou hors Unix, ces tests se terminent sans vérification.
+/// </summary>
+public sealed class ExportedScriptRuntimeTests
+{
+    [Fact]
+    public void Failure_runs_finally_blocks_then_rolls_back_open_scopes_in_reverse_order()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var order = directory.Combine("ordre.log");
+        var plan = TestPlans.Plan(
+            TestPlans.Open("mount", "image", [Append(order, "mount")], Append(order, "rollback-image-1"), Sh("exit 6"), Append(order, "rollback-image-2")),
+            TestPlans.Open("hives", "ruches", [Append(order, "hives")], Append(order, "rollback-ruches")),
+            new PlanStep
+            {
+                Id = "work",
+                Title = "Travail",
+                Actions = [Append(order, "work"), Sh("echo boom; exit 3"), Append(order, "jamais")],
+                Finally = [Append(order, "finally-1"), Sh("exit 9"), Append(order, "finally-3")],
+            },
+            TestPlans.Close("unload", "ruches", Append(order, "unload")),
+            TestPlans.Close("unmount", "image", Append(order, "unmount")));
+
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 1, run.ToString());
+        Assert.Equal(["mount", "hives", "work", "finally-1", "finally-3", "rollback-ruches", "rollback-image-1", "rollback-image-2"], Lines(order));
+        Assert.Contains("code de sortie 3 ; dernières lignes : boom", run.Output);
+        Assert.Contains("Point de reprise conseillé : -StartAtStep 'mount'", run.Output);
+        Assert.Contains("[non exécutée] Fermer ruches [unload]", run.Output);
+        var journal = File.ReadAllLines(directory.Combine("journal.log"));
+        Assert.All(journal.Where(l => l.Length > 0), l => Assert.Matches(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[(INFO  |AVERT |ERREUR|SORTIE)\] ", l));
+        Assert.Contains(journal, l => l.Contains("[ERREUR] Retour arrière de la portée « image » : ", StringComparison.Ordinal) && l.Contains("code de sortie 6", StringComparison.Ordinal));
+        Assert.Contains(journal, l => l.Contains("[ERREUR] ", StringComparison.Ordinal) && l.Contains("code de sortie 9", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Resume_rules_and_exit_codes_match_the_native_executor()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var order = directory.Combine("ordre.log");
+        var plan = TestPlans.Plan(
+            TestPlans.Step("prep", Append(order, "prep")),
+            TestPlans.Open("mount", "image", [Append(order, "mount")], Append(order, "rollback")),
+            TestPlans.Step("work", Append(order, "work")),
+            TestPlans.Close("unmount", "image", Append(order, "unmount")),
+            new PlanStep { Id = "optional", Title = "Facultative", OnFailure = FailurePolicy.Continue, Actions = [Sh("exit 4")] },
+            TestPlans.Step("final", Append(order, "final")));
+
+        var complete = Export(plan, directory);
+        Assert.True(complete.ExitCode == 2, complete.ToString());
+        Assert.Equal(["prep", "mount", "work", "unmount", "final"], Lines(order));
+        Assert.Contains("Point de reprise conseillé : -StartAtStep 'optional'", complete.Output);
+
+        File.Delete(order);
+        var inside = Export(plan, directory, arguments: ["-StartAtStep", "work"]);
+        Assert.True(inside.ExitCode == 3, inside.ToString());
+        Assert.Contains("Reprise refusée : l'étape « work » se trouve dans la portée « image » ouverte par l'étape « mount »", inside.Output);
+        Assert.Empty(Lines(order));
+
+        var resumed = Export(plan, directory, arguments: ["-StartAtStep", "WORK", "-ResumeInOpenScopes"]);
+        Assert.True(resumed.ExitCode == 2, resumed.ToString());
+        Assert.Equal(["work", "unmount", "final"], Lines(order));
+        Assert.Contains("[ignorée (reprise)] Étape prep [prep]", resumed.Output);
+
+        var unknown = Export(plan, directory, arguments: ["-StartAtStep", "inconnue"]);
+        Assert.True(unknown.ExitCode == 3, unknown.ToString());
+        Assert.Contains("Étape de reprise introuvable dans le plan : « inconnue ».", unknown.Output);
+    }
+
+    [Fact]
+    public void Plan_errors_refuse_the_run_unless_allowed_and_continue_on_error_goes_on()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var order = directory.Combine("ordre.log");
+        var plan = TestPlans.Plan(
+            TestPlans.Step("fails", Append(order, "fails"), Sh("exit 5")),
+            TestPlans.Step("after", Append(order, "after")));
+        plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, "NTL-TEST-001", "Preset invalide"));
+
+        var refused = Export(plan, directory);
+        Assert.True(refused.ExitCode == 3, refused.ToString());
+        Assert.Contains("[Erreur] NTL-TEST-001 : Preset invalide", refused.Output);
+        Assert.Empty(Lines(order));
+
+        var forced = Export(plan, directory, arguments: ["-AllowPlanErrors", "-ContinueOnError"]);
+        Assert.True(forced.ExitCode == 2, forced.ToString());
+        Assert.Equal(["fails", "after"], Lines(order));
+    }
+
+    [Fact]
+    public void Files_are_written_copied_and_deleted_exactly()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var output = directory.Combine("sortie");
+        var source = directory.Combine("source");
+        Directory.CreateDirectory(Path.Combine(source, "sous", "profond"));
+        File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+        File.WriteAllText(Path.Combine(source, "sous", "profond", "b.txt"), "b");
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output, "conserve.txt"), "ancien");
+        File.WriteAllText(Path.Combine(output, "lecture-seule.txt"), "ancien");
+        File.SetAttributes(Path.Combine(output, "lecture-seule.txt"), FileAttributes.ReadOnly);
+        var doomed = directory.Combine("a-supprimer");
+        Directory.CreateDirectory(Path.Combine(doomed, "x"));
+        File.WriteAllText(Path.Combine(doomed, "x", "protégé.txt"), "x");
+        File.SetAttributes(Path.Combine(doomed, "x", "protégé.txt"), FileAttributes.ReadOnly);
+
+        var tricky = string.Join("\n", ExportTestPlans.TrickyValues);
+        var files = new List<WriteTextFileAction>
+        {
+            new(Path.Combine(output, "lf.txt"), "un\ndeux\n"),
+            new(Path.Combine(output, "crlf.txt"), "un\r\ndeux\r\n") { Encoding = TextFileEncoding.Utf8Bom },
+            new(Path.Combine(output, "mixte.txt"), "a\r\nb\nc\rd"),
+            new(Path.Combine(output, "sans-fin.txt"), "pas de fin de ligne"),
+            new(Path.Combine(output, "vide.txt"), string.Empty),
+            new(Path.Combine(output, "utf16.txt"), "é 日本\r\n") { Encoding = TextFileEncoding.Utf16LeBom },
+            new(Path.Combine(output, "ascii.cmd"), "@echo off\r\nexit /b 0\r\n") { Encoding = TextFileEncoding.Ascii },
+            new(Path.Combine(output, "délicat.txt"), tricky),
+            new(Path.Combine(output, "terminateur.txt"), "ligne\n'@\nfin") { Encoding = TextFileEncoding.Utf8Bom },
+            new(Path.Combine(output, "dossier", "créé", "c.txt"), "parents créés"),
+        };
+        var plan = TestPlans.Plan(
+            new PlanStep { Id = "files", Title = "Fichiers", Actions = [.. files] },
+            TestPlans.Step(
+                "copy",
+                new WriteTextFileAction(Path.Combine(output, "conserve.txt"), "nouveau") { Overwrite = false },
+                new WriteTextFileAction(Path.Combine(output, "lecture-seule.txt"), "nouveau"),
+                new CreateDirectoryAction(Path.Combine(output, "vide", "imbriqué")),
+                new CopyAction(source, Path.Combine(output, "copie")),
+                new CopyAction(source, Path.Combine(output, "copie-plate")) { Recurse = false },
+                new CopyAction(Path.Combine(source, "a.txt"), Path.Combine(output, "conserve.txt")) { Overwrite = false },
+                new DeletePathAction(doomed),
+                new DeletePathAction(directory.Combine("absent"))));
+
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        foreach (var file in files)
+        {
+            Assert.Equal(TextFileEncodings.GetBytes(file.Content, file.Encoding), File.ReadAllBytes(file.Path));
+        }
+
+        Assert.Equal("ancien", File.ReadAllText(Path.Combine(output, "conserve.txt")));
+        Assert.Equal("nouveau", File.ReadAllText(Path.Combine(output, "lecture-seule.txt")));
+        Assert.True(Directory.Exists(Path.Combine(output, "vide", "imbriqué")));
+        Assert.Equal("b", File.ReadAllText(Path.Combine(output, "copie", "sous", "profond", "b.txt")));
+        Assert.True(File.Exists(Path.Combine(output, "copie-plate", "a.txt")));
+        Assert.False(Directory.Exists(Path.Combine(output, "copie-plate", "sous")));
+        Assert.False(Directory.Exists(doomed));
+    }
+
+    /// <remarks>Le code 3010 (redémarrage requis) n'est pas testable ici : Unix tronque les codes de sortie à 8 bits.</remarks>
+    [Fact]
+    public void Processes_get_exact_arguments_retries_success_codes_timeouts_and_tolerated_failures()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var counter = directory.Combine("compteur");
+        var work = directory.Combine("travail");
+        Directory.CreateDirectory(work);
+        var values = ExportTestPlans.TrickyValues;
+        var echo = values.Select((value, i) => new RunProcessAction(
+            Shell,
+            "-c " + CommandLine.QuoteAlways($"printf '%s' \"$1\" > '{directory.Combine("arg" + i)}'") + " sh " + CommandLine.QuoteAlways(value)));
+        var plan = TestPlans.Plan(
+            new PlanStep { Id = "arguments", Title = "Arguments", Actions = [.. echo] },
+            TestPlans.Step(
+                "options",
+                Sh($"n=$(cat '{counter}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '{counter}'; [ $n -ge 3 ]") with { Retries = 2, RetryDelaySeconds = 0 },
+                Sh("exit 3") with { SuccessExitCodes = [0, 3] },
+                Sh("pwd > ../pwd.txt") with { WorkingDirectory = work },
+                Sh("echo toléré; exit 7") with { AllowFailure = true },
+                Sh("sleep 30") with { TimeoutSeconds = 1, AllowFailure = true }));
+
+        var started = DateTime.UtcNow;
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(25), "Le délai maximal n'a pas arrêté le processus.");
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.Equal(values[i], File.ReadAllText(directory.Combine("arg" + i)));
+        }
+
+        Assert.Equal("3", File.ReadAllText(counter).Trim());
+        Assert.Equal(work, File.ReadAllText(directory.Combine("pwd.txt")).Trim());
+        Assert.Contains("code de sortie 7 ; dernières lignes : toléré — échec toléré.", run.Output);
+        Assert.Contains("délai maximal dépassé (1 s) : processus arrêté — échec toléré.", run.Output);
+        Assert.Contains("succès avec avertissements", run.Output);
+    }
+
+    [Fact]
+    public void Sensitive_contents_come_from_the_content_directory_and_are_never_logged()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var output = directory.Combine("media");
+        var unattend = new WriteTextFileAction(
+            Path.Combine(output, "autounattend.xml"),
+            $"<?xml version=\"1.0\"?>\r\n<Password>\r\n  <Value>{ExportTestPlans.Secret}</Value>\r\n</Password>\r\n")
+        {
+            Sensitive = true,
+            Encoding = TextFileEncoding.Utf16LeBom,
+        };
+        var second = new WriteTextFileAction(Path.Combine(output, "sous", "autounattend.xml"), ExportTestPlans.Secret) { Sensitive = true };
+        var plan = TestPlans.Plan(TestPlans.Step("unattend", unattend, second));
+        var secrets = directory.Combine("secrets");
+        PowerShellScriptExporter.WriteSensitiveContentFiles(plan, secrets);
+
+        var run = Export(plan, directory, arguments: ["-SensitiveContentDirectory", secrets]);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(TextFileEncodings.GetBytes(unattend.Content, unattend.Encoding), File.ReadAllBytes(unattend.Path));
+        Assert.Equal(Encoding.UTF8.GetBytes(ExportTestPlans.Secret), File.ReadAllBytes(second.Path));
+        Assert.DoesNotContain(ExportTestPlans.Secret, run.Output + run.Errors);
+        Assert.DoesNotContain(ExportTestPlans.Secret, File.ReadAllText(directory.Combine("journal.log")));
+
+        Directory.Delete(output, recursive: true);
+        var missing = Export(plan, directory);
+        Assert.True(missing.ExitCode == 3, missing.ToString());
+        Assert.Contains("-Sensitive1", missing.Output);
+        Assert.False(File.Exists(unattend.Path));
+    }
+
+    [Fact]
+    public void Dynamic_dism_and_powershell_actions_use_the_configured_tools()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var dism = directory.Combine("dism.sh");
+        File.WriteAllText(dism, FakeDism.Replace("\r\n", "\n", StringComparison.Ordinal));
+        MakeExecutable(dism);
+        var mount = directory.Combine("montage");
+        var marker = directory.Combine("powershell.txt");
+        var plan = TestPlans.Plan(
+            TestPlans.Step(
+                "components",
+                new RemoveCapabilitiesAction(mount, ["App.StepsRecorder", "Browser.*", "Media.*"]),
+                new RemoveProvisionedAppxAction(mount, ["Microsoft.Bing*", "*Xbox*", "Nom[1]"]),
+                new DisableFeaturesAction(mount, ["SMB1Protocol*"]) { RemovePayload = true },
+                new RemoveDriversAction(mount, ["prnms*.inf", "oem9.inf"]),
+                new RemovePackagesAction(mount, ["Absent*"])),
+            TestPlans.Step(
+                "scripts",
+                new PowerShellAction($"Set-Content -LiteralPath {PowerShellCode.Literal(marker)} -Value 'écrit' -Encoding utf8\r\nWrite-Output \"Bonjour l'équipe\"\r\nexit 0"),
+                new PowerShellAction("Write-Output 'échec'\nexit 4") { AllowFailure = true }));
+        var options = new ScriptExportOptions { RequireAdministrator = false, Tools = Tools(dism) };
+
+        var run = Export(plan, directory, options);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        var item = $"/Image:{mount} ";
+        var tail = @" /English /LogPath:C:\NTLike\Logs\dism.log /ScratchDir:C:\NTLike\Scratch";
+        Assert.Equal(
+            [
+                item + @"/Get-Capabilities /English /Format:List /LogPath:C:\NTLike\Logs\dism.log",
+                item + "/Remove-Capability /CapabilityName:App.StepsRecorder~~~~0.0.1.0" + tail,
+                item + "/Remove-Capability /CapabilityName:Media.WindowsMediaPlayer~~~~0.0.12.0" + tail,
+                item + @"/Get-ProvisionedAppxPackages /English /LogPath:C:\NTLike\Logs\dism.log",
+                item + "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.BingNews_1.0_x64__8wekyb3d8bbwe" + tail,
+                item + "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.XboxApp_1.0_x64__8wekyb3d8bbwe" + tail,
+                item + @"/Get-Features /English /Format:List /LogPath:C:\NTLike\Logs\dism.log",
+                item + "/Disable-Feature /FeatureName:SMB1Protocol /Remove" + tail,
+                item + "/Disable-Feature /FeatureName:SMB1Protocol-Client /Remove" + tail,
+                item + @"/Get-Drivers /English /Format:List /LogPath:C:\NTLike\Logs\dism.log",
+                item + "/Remove-Driver /Driver:oem3.inf" + tail,
+                item + "/Remove-Driver /Driver:oem9.inf" + tail,
+                item + @"/Get-Packages /English /Format:List /LogPath:C:\NTLike\Logs\dism.log",
+            ],
+            Lines(directory.Combine("calls.log")));
+        Assert.Contains("Motifs sans correspondance : Browser.*.", run.Output);
+        Assert.Contains("(erreur DISM 0x80070005)", run.Output);
+        Assert.Contains("Aucun élément ne correspond aux motifs « Absent* » parmi les paquets", run.Output);
+        Assert.Contains("Bonjour l'équipe", run.Output);
+        Assert.Contains("code de sortie 4 ; dernières lignes : échec — échec toléré.", run.Output);
+        Assert.Equal("écrit", File.ReadAllText(marker).Trim());
+        Assert.Single(Directory.GetFiles(directory.Combine("temp")));
+    }
+
+    /// <summary>DISM factice : consigne ses arguments et simule les listes (/Format:List) et les suppressions.</summary>
+    private const string FakeDism = """
+        #!/bin/sh
+        echo "$*" >> "$(dirname "$0")/calls.log"
+        case "$*" in
+          *Get-Capabilities*) cat <<'LIST'
+        Deployment Image Servicing and Management tool
+        Version: 10.0.26100.1
+
+        Capability listing:
+
+        Capability Identity : App.StepsRecorder~~~~0.0.1.0
+        State : Installed
+
+        Capability Identity : Browser.InternetExplorer~~~~0.0.11.0
+        State : Not Present
+
+        Capability Identity : Media.WindowsMediaPlayer~~~~0.0.12.0
+        State : Installed
+
+        The operation completed successfully.
+        LIST
+            ;;
+          *Get-ProvisionedAppxPackages*) cat <<'LIST'
+        DisplayName : Microsoft.BingNews
+        Version : 1.0
+        PackageName : Microsoft.BingNews_1.0_x64__8wekyb3d8bbwe
+
+        Displayname : Microsoft.XboxApp
+        PackageName : Microsoft.XboxApp_1.0_x64__8wekyb3d8bbwe
+
+        DisplayName : Nom1
+        PackageName : Nom1_1.0_neutral__abc
+        LIST
+            ;;
+          *Get-Features*) cat <<'LIST'
+        Feature Name : SMB1Protocol
+        State : Enabled
+
+        Feature Name : SMB1Protocol-Client
+        State : Disabled
+
+        Feature Name : SMB1Protocol-Server
+        State : Disabled with Payload Removed
+        LIST
+            ;;
+          *Get-Drivers*) cat <<'LIST'
+        Published Name : oem3.inf
+        Original File Name : prnms001.inf
+        Inbox : No
+
+        Published Name : oem4.inf
+        Original File Name : prnms009.inf
+        Inbox : Yes
+
+        Published Name : oem9.inf
+        Original File Name : netwtw.inf
+        Inbox : No
+        LIST
+            ;;
+          *Get-Packages*) cat <<'LIST'
+        Package Identity : Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.1.1.1
+        State : Installed
+        LIST
+            ;;
+          *Remove-ProvisionedAppxPackage*Xbox*) echo "Error: 0x80070005"; exit 5 ;;
+          *Remove-Capability*) echo '[==========================100.0%==========================]'; echo 'The operation completed successfully.' ;;
+        esac
+        exit 0
+        """;
+}
