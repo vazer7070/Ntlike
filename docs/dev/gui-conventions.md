@@ -78,3 +78,10 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   « fichier de réponses », « jonction au domaine »). Expliquer les risques (pastille de risque + infobulle).
 - Toute suppression risquée demande confirmation (`IDialogService.Confirm(…, isDanger: true)`) si
   `AppSettings.ConfirmRiskyRemovals`.
+
+## Tests de l'interface
+- `TestHost` (conteneur configuré comme l'application) + doublures : `FakeDialogService`, `FakeClipboard`,
+  `FakeDismService` (éditions, contenu de l'image, montages, erreurs injectables `FailNext`, `Delay`),
+  `FakeProcessRunner` (réponses par prédicat, demandes enregistrées), `FakeFileSystem` (chemins Windows en mémoire).
+  Remplacer un service : `new TestHost(s => s.AddSingleton<IDismService>(dism))`.
+- Les doublures propres à un domaine vont dans le dossier de tests du domaine (`tests/Ntlike.App.Tests/ViewModels/<Domaine>/`).
