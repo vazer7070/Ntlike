@@ -5,11 +5,11 @@ Scope: Windows 10 22H2, Windows 11 23H2/24H2/25H2, Windows Server 2022/2025. Res
 
 Source keys. All paths were read-only. Nothing under /home/user/Ntlike was touched, and the parent's task list was left alone.
 - [R] /home/user/cschneegans/unattend-generator, commit cd033fc (2026-12-13). MIT C# generator, Copyright (c) 2024-2026 Christoph Schneegans.
-- [RUF] Rufus `src/wue.c`, master, fetched 2026-12-21 from raw.githubusercontent.com/pbatard/rufus/master/src/wue.c. Local copy: /tmp/claude-0/s/422675918538/scratchpad/dl/rufus/wue.c. Line numbers refer to this copy.
+- [RUF] Rufus `src/wue.c`, master, fetched 2026-12-21 from raw.githubusercontent.com/pbatard/rufus/master/src/wue.c. Line numbers refer to that revision (local copy not kept in the repository).
 - [DK] dockur/windows, commit 013ea27 (2026-10-05). Cloned to /home/user/research-src/dockur-windows. Contains `assets/*.xml` answer files and `src/answer.sh`, a generator with domain join support.
 - [FOG] /home/user/fogproject/fogproject (1.8.1.30, cd60b89).
 - [FC] /home/user/fogproject/fog-client (0.13.0).
-- [FOS] FOGProject/fos master `Buildroot/board/FOG/FOS/rootfs_overlay/usr/share/fog/lib/funcs.sh`, fetched 2026-12-21 (repo HEAD 6e5c1f2). Local copy: /tmp/claude-0/s/422675918538/scratchpad/dl/fos/funcs.sh.
+- [FOS] FOGProject/fos master `Buildroot/board/FOG/FOS/rootfs_overlay/usr/share/fog/lib/funcs.sh`, fetched 2026-12-21 (repo HEAD 6e5c1f2). Local copy not kept in the repository.
 - [WSD] MicrosoftDocs/windowsserverdocs sparse clone, /home/user/research-src/unattend-windowsserverdocs (2bba87e, 2026-12-18).
 - [SA] MicrosoftDocs/SupportArticles-docs sparse clone, /home/user/research-src/unattend-supportarticles.
 - [IOT] MicrosoftDocs/windows-iot-public, /home/user/research-src/unattend-windows-iot-public.
@@ -26,8 +26,8 @@ Confidence levels:
 - low: anecdote or community report.
 
 Validated artifacts:
-- Skeletons A, B and C (section 14) are well-formed, validate against [R] `resource/autounattend.xsd` with xmllint, and are pure ASCII. That XSD is lax for component content, so this checks structure, not meaning. Files: /tmp/claude-0/s/422675918538/scratchpad/skel/A-autounattend-uefi.xml, /tmp/claude-0/s/422675918538/scratchpad/skel/B-sysprep-fog-domain.xml, /tmp/claude-0/s/422675918538/scratchpad/skel/C-wds-client.xml.
-- The FOG patch logic (12.3) was tested in bash against a copy of B using hostile characters (`& < > | \ "`), a UPN and the no-AD path. Script: /tmp/claude-0/s/422675918538/scratchpad/scripts/patch_unattend.sh.
+- Skeletons A, B and C (section 14) are well-formed, validate against [R] `resource/autounattend.xsd` with xmllint, and are pure ASCII. That XSD is lax for component content, so this checks structure, not meaning. The test files were not kept in the repository.
+- The FOG patch logic (12.3) was tested in bash against a copy of B using hostile characters (`& < > | \ "`), a UPN and the no-AD path. The test script was not kept in the repository.
 
 ---
 

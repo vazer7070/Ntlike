@@ -200,6 +200,26 @@
               "enabled": {
                 "type": "boolean",
                 "default": true
+              },
+              "kind": {
+                "enum": [
+                  "auto",
+                  "servicingStack",
+                  "cumulative",
+                  "checkpoint",
+                  "dotNet",
+                  "safeOS",
+                  "setupDynamicUpdate",
+                  "languagePack",
+                  "featureOnDemand",
+                  "winPEComponent",
+                  "other"
+                ],
+                "default": "auto"
+              },
+              "recurse": {
+                "type": "boolean",
+                "default": true
               }
             },
             "additionalProperties": false
@@ -278,6 +298,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "removeDriverTargets": {
+          "description": "Valeurs combinables, séparées par des virgules : none, install, winRE, bootWinPE, bootSetup, boot, all.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all)(\\s*,\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all))*\\s*$"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          ],
+          "default": "install"
         }
       },
       "additionalProperties": false,
@@ -570,12 +605,17 @@
             "null"
           ]
         },
+        "autoProductKey": {
+          "type": "boolean",
+          "default": true
+        },
         "diskLayout": {
           "enum": [
             "none",
             "uefiGpt",
             "uefiGptWithRecovery",
-            "biosMbr"
+            "biosMbr",
+            "biosMbrWithRecovery"
           ],
           "default": "none"
         },
@@ -594,6 +634,10 @@
         "recoveryPartitionSizeMb": {
           "type": "integer",
           "default": 1024
+        },
+        "systemPartitionSizeMb": {
+          "type": "integer",
+          "default": 500
         },
         "bypassHardwareRequirements": {
           "type": "boolean",
@@ -644,6 +688,10 @@
           "type": "boolean",
           "default": false
         },
+        "remoteDesktopRequireNla": {
+          "type": "boolean",
+          "default": true
+        },
         "disableUac": {
           "type": "boolean",
           "default": false
@@ -655,6 +703,18 @@
         "disableCeip": {
           "type": "boolean",
           "default": true
+        },
+        "persistAllDeviceInstalls": {
+          "type": "boolean",
+          "default": false
+        },
+        "doNotCleanUpNonPresentDevices": {
+          "type": "boolean",
+          "default": false
+        },
+        "skipRearm": {
+          "type": "boolean",
+          "default": false
         },
         "hideEulaPage": {
           "type": "boolean",
@@ -977,6 +1037,40 @@
           },
           "additionalProperties": false
         },
+        "unsecureJoin": {
+          "type": "boolean",
+          "default": false
+        },
+        "machinePassword": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "storage": {
+              "enum": [
+                "plain",
+                "protected",
+                "environment",
+                "prompt"
+              ],
+              "default": "plain"
+            },
+            "data": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "protector": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "offlineBlobFile": {
           "type": [
             "string",
@@ -1103,6 +1197,12 @@
                   "string",
                   "null"
                 ]
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false
@@ -1160,6 +1260,14 @@
               "continueOnError": {
                 "type": "boolean",
                 "default": true
+              },
+              "timeoutMinutes": {
+                "type": "integer",
+                "default": 60
+              },
+              "containsSecret": {
+                "type": "boolean",
+                "default": false
               }
             },
             "additionalProperties": false
@@ -1188,6 +1296,14 @@
         "logDirectory": {
           "type": "string",
           "default": "C:\\Windows\\Logs\\NTLike"
+        },
+        "wingetUseClientModule": {
+          "type": "boolean",
+          "default": false
+        },
+        "chocolateyBootstrapUrl": {
+          "type": "string",
+          "default": "https://community.chocolatey.org/install.ps1"
         }
       },
       "additionalProperties": false,
@@ -1297,6 +1413,14 @@
         "isoNoPrompt": {
           "type": "boolean",
           "default": false
+        },
+        "isoBootCertificate": {
+          "enum": [
+            "auto",
+            "pca2011",
+            "uefiCa2023"
+          ],
+          "default": "auto"
         }
       },
       "additionalProperties": false,
@@ -1380,15 +1504,131 @@
               "type": "boolean",
               "default": false
             },
+            "allowInsecureHttp": {
+              "type": "boolean",
+              "default": false
+            },
+            "authMode": {
+              "enum": [
+                "auto",
+                "bearerToken",
+                "oAuthClientCredentials",
+                "legacyTokens"
+              ],
+              "default": "auto"
+            },
+            "oAuthClientId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "oAuthClientSecret": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "oAuthScope": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "caFingerprint": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "caCertificatePath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "installClient": {
               "type": "boolean",
               "default": true
+            },
+            "clientKind": {
+              "enum": [
+                "agent",
+                "legacy"
+              ],
+              "default": "agent"
             },
             "clientMsiPath": {
               "type": [
                 "string",
                 "null"
               ]
+            },
+            "clientDownloadUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "clientMsiSha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "agentEnrollmentToken": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
             },
             "clientServerAddress": {
               "type": [
@@ -1452,6 +1692,20 @@
               "type": "boolean",
               "default": false
             },
+            "ipxeFilesBaseUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ipxeMenuEntryName": {
+              "type": "string",
+              "default": "ntlike.winpe"
+            },
+            "ipxeMenuDescription": {
+              "type": "string",
+              "default": "NTLike WinPE"
+            },
             "generateSnapins": {
               "type": "boolean",
               "default": false
@@ -1489,6 +1743,16 @@
             "installImageDescription": {
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "importInstallImage": {
+              "type": "boolean",
+              "default": true
+            },
+            "installImageIndex": {
+              "type": [
+                "integer",
                 "null"
               ]
             },
@@ -1559,6 +1823,20 @@
             "runImport": {
               "type": "boolean",
               "default": false
+            },
+            "stagingPath": {
+              "type": "string",
+              "default": "C:\\NTLikeStaging"
+            },
+            "bootImagePath": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "includeBiosClients": {
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false
@@ -1615,7 +1893,8 @@
                 "none",
                 "uefiGpt",
                 "uefiGptWithRecovery",
-                "biosMbr"
+                "biosMbr",
+                "biosMbrWithRecovery"
               ],
               "default": "uefiGpt"
             },
@@ -1640,6 +1919,55 @@
             "imageIndex": {
               "type": "integer",
               "default": 1
+            },
+            "embedSharePassword": {
+              "type": "boolean",
+              "default": false
+            },
+            "confirmBeforeWipe": {
+              "type": "boolean",
+              "default": true
+            },
+            "autoDetectFirmware": {
+              "type": "boolean",
+              "default": false
+            },
+            "useBootEx": {
+              "type": "boolean",
+              "default": false
+            },
+            "keyboardLayout": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "winPEOptionalComponents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kitImageSource": {
+              "enum": [
+                "auto",
+                "adk",
+                "mediaBootImage",
+                "none"
+              ],
+              "default": "auto"
+            },
+            "stageImage": {
+              "type": "boolean",
+              "default": true
+            },
+            "publishToShare": {
+              "type": "boolean",
+              "default": false
+            },
+            "networkTimeoutSeconds": {
+              "type": "integer",
+              "default": 120
             }
           },
           "additionalProperties": false
