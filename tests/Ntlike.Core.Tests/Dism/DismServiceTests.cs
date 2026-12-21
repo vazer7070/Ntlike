@@ -1,0 +1,405 @@
+using System.Globalization;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Imaging;
+
+namespace Ntlike.Core.Tests.Dism;
+
+public class DismServiceTests
+{
+    private const string Ok = "The operation completed successfully.\r\n";
+
+    private static (DismService Service, FakeDismRunner Runner) Create(DismServiceOptions? options = null, string dismPath = @"C:\ADK\dism.exe")
+    {
+        var runner = new FakeDismRunner();
+        return (new DismService(runner, dismPath, options ?? new DismServiceOptions()), runner);
+    }
+
+    [Fact]
+    public void Constructor_ValidatesArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => new DismService(null!));
+        Assert.Throws<ArgumentException>(() => new DismService(new FakeDismRunner(), " "));
+        Assert.Throws<ArgumentNullException>(() => new DismService(new FakeDismRunner(), "dism.exe", null!));
+    }
+
+    [Fact]
+    public void DefaultConstructor_UsesDismExeAndDefaultOptions()
+    {
+        var service = new DismService(new FakeDismRunner());
+
+        Assert.Equal("dism.exe", service.DismPath);
+        Assert.Null(service.Options.LogPath);
+    }
+
+    [Fact]
+    public async Task RunAsync_AppendsEnglishAndUsesConfiguredDism()
+    {
+        var (service, runner) = Create();
+
+        var result = await service.RunAsync("/Get-MountedImageInfo");
+
+        var request = Assert.Single(runner.Requests);
+        Assert.Equal(@"C:\ADK\dism.exe", request.FileName);
+        Assert.Equal("/Get-MountedImageInfo /English", request.Arguments);
+        Assert.Equal(0, result.ExitCode);
+        Assert.False(result.RebootRequired);
+        Assert.Equal(Ok, result.Output);
+    }
+
+    [Theory]
+    [InlineData("/english /Get-MountedImageInfo", "/english /Get-MountedImageInfo")]
+    [InlineData("  /Get-MountedImageInfo /ENGLISH  ", "/Get-MountedImageInfo /ENGLISH")]
+    [InlineData("/Get-MountedImageInfo /EnglishOnly", "/Get-MountedImageInfo /EnglishOnly /English")]
+    public void GetEffectiveArguments_AddsEnglishOnlyWhenMissing(string arguments, string expected)
+    {
+        var (service, _) = Create();
+
+        Assert.Equal(expected, service.GetEffectiveArguments(arguments));
+    }
+
+    [Fact]
+    public void GetEffectiveArguments_AddsConfiguredGlobalOptions()
+    {
+        var (service, _) = Create(new DismServiceOptions
+        {
+            LogPath = @"C:\NTLike\Logs\dism.log",
+            LogLevel = 9,
+            ScratchDirectory = @"C:\NTLike\Scratch",
+        });
+
+        Assert.Equal(
+            @"/Image:""C:\M"" /Get-Packages /English /LogPath:""C:\NTLike\Logs\dism.log"" /LogLevel:4 /ScratchDir:""C:\NTLike\Scratch""",
+            service.GetEffectiveArguments(@"/Image:""C:\M"" /Get-Packages"));
+        Assert.Equal(
+            @"/Online /Get-Features /English /LogPath:""C:\NTLike\Logs\dism.log"" /LogLevel:4 /ScratchDir:""C:\NTLike\Scratch""",
+            service.GetEffectiveArguments("/Online /Get-Features"));
+
+        // Pas de /ScratchDir hors maintenance d'une image ; options déjà présentes conservées telles quelles.
+        Assert.Equal(
+            @"/Get-ImageInfo /ImageFile:""C:\a.wim"" /English /LogPath:""C:\NTLike\Logs\dism.log"" /LogLevel:4",
+            service.GetEffectiveArguments(@"/Get-ImageInfo /ImageFile:""C:\a.wim"""));
+        Assert.Equal(
+            @"/Image:""C:\M"" /Get-Drivers /LogPath:""D:\autre.log"" /ScratchDir:""D:\S"" /LogLevel:2 /English",
+            service.GetEffectiveArguments(@"/Image:""C:\M"" /Get-Drivers /LogPath:""D:\autre.log"" /ScratchDir:""D:\S"" /LogLevel:2"));
+    }
+
+    [Fact]
+    public async Task RunAsync_StreamsProgressAndLinesIncludingCarriageReturnRedraws()
+    {
+        var (service, runner) = Create();
+        runner.Returns(0, DismSamples.ProgressRedraw);
+        var progress = new RecordingProgress<double>();
+        var lines = new RecordingProgress<string>();
+
+        await service.RunAsync("/Online /Cleanup-Image /RestoreHealth", progress, lines);
+
+        Assert.Equal([4.0, 10.0, 45.5, 100.0], progress.Values);
+        Assert.Equal(["The restore operation completed successfully.", "The operation completed successfully."], lines.Values);
+    }
+
+    [Fact]
+    public async Task RunAsync_DeduplicatesRepeatedProgressButKeepsNewBars()
+    {
+        var (service, runner) = Create();
+        runner.Returns(0, "[== 10.0% ]\r[== 10.0% ]\r[===== 20.0% ]\n[ 0.0% ]\r[== 10.0% ]\nThe operation completed successfully.\n");
+        var progress = new RecordingProgress<double>();
+
+        await service.RunAsync("/Image:C:\\M /Add-Package /PackagePath:C:\\u", progress);
+
+        Assert.Equal([10.0, 20.0, 0.0, 10.0], progress.Values);
+    }
+
+    [Fact]
+    public async Task RunAsync_RebootRequired_IsSuccess()
+    {
+        var (service, runner) = Create();
+        runner.Returns(3010, "The operation completed successfully.\r\nRestart Windows to complete this operation.\r\n");
+
+        var result = await service.RunAsync("/Online /Enable-Feature /FeatureName:NetFx3");
+
+        Assert.True(result.RebootRequired);
+        Assert.Equal(3010, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task RunAsync_Failure_ThrowsExplainedDismException()
+    {
+        var (service, runner) = Create(new DismServiceOptions { LogPath = @"C:\NTLike\Logs\dism.log" });
+        var output = DismSamples.Crlf(DismSamples.Read("error-source-missing-sa.txt"));
+        runner.Returns(unchecked((int)0x800F081F), output);
+
+        var ex = await Assert.ThrowsAsync<DismException>(() => service.RunAsync("/Image:\"C:\\M\" /Enable-Feature /FeatureName:NetFx3 /All"));
+
+        Assert.Equal(-2146498529, ex.ExitCode);
+        Assert.Equal("0x800f081f", ex.ErrorCode);
+        Assert.Equal(output, ex.Output);
+        Assert.StartsWith("L'opération DISM /Enable-Feature a échoué (erreur 0x800f081f, CBS_E_SOURCE_MISSING) : The source files could not be found.", ex.Message, StringComparison.Ordinal);
+        Assert.EndsWith(@"Journal DISM : C:\NTLike\Logs\dism.log", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Solution : ", ex.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_FailureWithoutLogOption_CitesDefaultOrPassedLog()
+    {
+        var (service, runner) = Create();
+        runner.Returns(87, "Error: 87\r\n\r\nThe option is unknown.\r\n").Returns(87, "Error: 87\r\n");
+
+        var first = await Assert.ThrowsAsync<DismException>(() => service.RunAsync("/Get-Foo"));
+        var second = await Assert.ThrowsAsync<DismException>(() => service.RunAsync(@"/Get-Foo /LogPath:""D:\l.log"""));
+
+        Assert.EndsWith(@"Journal DISM : %WINDIR%\Logs\DISM\dism.log", first.Message, StringComparison.Ordinal);
+        Assert.Contains("The option is unknown.", first.Message, StringComparison.Ordinal);
+        Assert.EndsWith(@"Journal DISM : D:\l.log", second.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_StandardErrorIsPartOfOutput()
+    {
+        var (service, runner) = Create();
+        runner.Returns(5, "Deployment Image Servicing and Management tool\r\n", "Error: 5\r\n\r\nAccess is denied.\r\n");
+
+        var ex = await Assert.ThrowsAsync<DismException>(() => service.RunAsync("/Get-MountedImageInfo"));
+
+        Assert.Equal("5", ex.ErrorCode);
+        Assert.Equal("Deployment Image Servicing and Management tool\r\nError: 5\r\n\r\nAccess is denied.\r\n", ex.Output);
+        Assert.Contains("ERROR_ACCESS_DENIED", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_EmptyResult_FallsBackToStreamedLines()
+    {
+        var (service, runner) = Create();
+        runner.Returns(new FakeDismResponse(0, "Mounted images:\r\n\r\nNo mounted images found.\r\n" + Ok) { OmitOutputInResult = true });
+
+        var result = await service.RunAsync("/Get-MountedImageInfo");
+
+        Assert.Contains("No mounted images found.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_Timeout_ThrowsDismException()
+    {
+        var (service, runner) = Create(new DismServiceOptions { Timeout = TimeSpan.FromMinutes(5) });
+        runner.Returns(new FakeDismResponse(-1, "[=== 12.0% ]") { TimedOut = true });
+
+        var ex = await Assert.ThrowsAsync<DismException>(() => service.RunAsync("/Image:C:\\M /Get-Packages"));
+
+        Assert.Contains("a dépassé le délai maximal (5:00)", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.FromMinutes(5), runner.Requests[0].Timeout);
+        Assert.Null(ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task RunAsync_CancelledBeforeStart_DoesNotRun()
+    {
+        var (service, runner) = Create();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.MountAsync(@"C:\a.wim", 1, @"C:\M", false, null, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetPackagesAsync(DismImageRef.Offline(@"C:\M"), cts.Token));
+        Assert.Empty(runner.Requests);
+    }
+
+    [Fact]
+    public async Task MountOperations_AreNeverInterruptedOnceStarted()
+    {
+        var options = new DismServiceOptions { Timeout = TimeSpan.FromSeconds(30) };
+        var (service, runner) = Create(options);
+        using var cts = new CancellationTokenSource();
+        runner.Returns(new FakeDismResponse(0, Ok) { During = cts.Cancel });
+
+        await service.UnmountAsync(@"C:\M", commit: true, null, cts.Token);
+
+        Assert.False(runner.Tokens[0].CanBeCanceled);
+        Assert.Null(runner.Requests[0].Timeout);
+    }
+
+    [Fact]
+    public async Task OtherOperations_ForwardCancellationAndTimeout()
+    {
+        var (service, runner) = Create(new DismServiceOptions { Timeout = TimeSpan.FromSeconds(30) });
+        using var cts = new CancellationTokenSource();
+        runner.Returns(0, DismSamples.Read("get-packages-sa.txt"));
+
+        await service.GetPackagesAsync(DismImageRef.Offline(@"C:\M"), cts.Token);
+
+        Assert.Equal(cts.Token, runner.Tokens[0]);
+        Assert.Equal(TimeSpan.FromSeconds(30), runner.Requests[0].Timeout);
+    }
+
+    [Theory]
+    [InlineData("/Mount-Image /ImageFile:a.wim /Index:1 /MountDir:C:\\M", true)]
+    [InlineData("/Unmount-Image /MountDir:C:\\M /Discard", true)]
+    [InlineData("/English /Commit-Image /MountDir:C:\\M", true)]
+    [InlineData("/Remount-Image /MountDir:C:\\M", true)]
+    [InlineData("/Cleanup-Mountpoints", true)]
+    [InlineData("/Unmount-Wim /MountDir:C:\\M /Commit", true)]
+    [InlineData("/Image:C:\\M /Add-Package /PackagePath:x.msu", false)]
+    [InlineData("/Export-Image /SourceImageFile:a.wim /SourceIndex:1 /DestinationImageFile:b.wim", false)]
+    [InlineData("/Get-MountedImageInfo", false)]
+    public void IsUninterruptible_CoversMountOperations(string arguments, bool expected) =>
+        Assert.Equal(expected, DismService.IsUninterruptible(arguments));
+
+    [Fact]
+    public async Task GetImageInfoAsync_Summary_ParsesAllEditions()
+    {
+        var (service, runner) = Create();
+        runner.Returns(0, DismSamples.Crlf(DismSamples.Read("get-imageinfo-summary.txt")));
+
+        var images = await service.GetImageInfoAsync(@"D:\sources\install.wim");
+
+        Assert.Equal(@"/Get-ImageInfo /ImageFile:""D:\sources\install.wim"" /English", runner.LastArguments);
+        Assert.Equal([1, 6], images.Select(i => i.Index));
+        Assert.Equal("Windows 11 Pro", images[1].Name);
+        Assert.False(images[1].HasDetails);
+    }
+
+    [Fact]
+    public async Task GetImageInfoAsync_Index_ParsesDetails()
+    {
+        var (service, runner) = Create(new DismServiceOptions { DateCulture = CultureInfo.GetCultureInfo("en-US") });
+        runner.Returns(0, DismSamples.Crlf(DismSamples.Read("get-imageinfo-detail.txt")));
+
+        var image = await service.GetImageInfoAsync(@"D:\sources\install.wim", 6);
+
+        Assert.Equal(@"/Get-ImageInfo /ImageFile:""D:\sources\install.wim"" /Index:6 /English", runner.LastArguments);
+        Assert.Equal(6, image.Index);
+        Assert.Equal(ImageArchitecture.Amd64, image.Architecture);
+        Assert.Equal(26100, image.Build);
+        Assert.Equal("Professional", image.EditionId);
+        Assert.Equal(new DateTime(2024, 9, 6, 3, 44, 5), image.Created);
+        Assert.Equal(["en-US"], image.Languages);
+    }
+
+    [Theory]
+    [InlineData("fr-FR", 9)]
+    [InlineData("en-US", 6)]
+    public async Task GetImageInfoAsync_AmbiguousDates_FollowConfiguredCulture(string culture, int expectedMonth)
+    {
+        var (service, runner) = Create(new DismServiceOptions { DateCulture = CultureInfo.GetCultureInfo(culture) });
+        runner.Returns(0, "Index : 2\r\nName : X\r\nArchitecture : x64\r\nCreated : 06/09/2024 - 15:44:05\r\n\r\n" + Ok);
+
+        var image = await service.GetImageInfoAsync(@"C:\a.wim", 2);
+
+        Assert.Equal(expectedMonth, image.Created?.Month);
+        Assert.Equal("06/09/2024 - 15:44:05", image.CreatedText);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Deployment Image Servicing and Management tool\r\nVersion: 10.0.26100.1\r\n\r\nThe operation completed successfully.\r\n")]
+    public async Task GetImageInfoAsync_NoEdition_ThrowsDismException(string output)
+    {
+        var (service, runner) = Create();
+        runner.Returns(0, output).Returns(0, output);
+
+        var all = await Assert.ThrowsAsync<DismException>(() => service.GetImageInfoAsync(@"C:\a.wim"));
+        var one = await Assert.ThrowsAsync<DismException>(() => service.GetImageInfoAsync(@"C:\a.wim", 3));
+
+        Assert.Contains("n'a pas pu être analysée", all.Message, StringComparison.Ordinal);
+        Assert.Contains("L'édition 3", one.Message, StringComparison.Ordinal);
+        Assert.Equal(0, one.ExitCode);
+    }
+
+    [Fact]
+    public async Task GetImageInfoAsync_ValidatesArguments()
+    {
+        var (service, _) = Create();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetImageInfoAsync(""));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.GetImageInfoAsync(@"C:\a.wim", 0));
+    }
+
+    [Fact]
+    public async Task GetMountedImagesAsync_ParsesStatuses()
+    {
+        var (service, runner) = Create();
+        runner.Returns(0, DismSamples.Read("get-mountedimageinfo.txt"));
+
+        var mounted = await service.GetMountedImagesAsync();
+
+        Assert.Equal("/Get-MountedImageInfo /English", runner.LastArguments);
+        Assert.Equal(2, mounted.Count);
+        Assert.Equal(@"C:\NTLike\mnt\re", mounted[1].MountDir);
+        Assert.Equal("Needs Remount", mounted[1].Status);
+    }
+
+    [Fact]
+    public async Task MountCommands_UseDismArgs()
+    {
+        var (service, runner) = Create();
+        var progress = new RecordingProgress<double>();
+        runner.Returns(0, "[==== 50.0% ]\r[=====100.0%=====]\r\n" + Ok);
+
+        await service.MountAsync(@"C:\W\install.wim", 6, @"C:\M", readOnly: false, progress);
+        await service.MountAsync(@"C:\W\install.wim", 2, @"C:\R", readOnly: true);
+        await service.UnmountAsync(@"C:\M", commit: true);
+        await service.UnmountAsync(@"C:\M", commit: false);
+        await service.CommitAsync(@"C:\M");
+        await service.RemountAsync(@"C:\M");
+        await service.CleanupMountpointsAsync();
+
+        Assert.Equal(
+            [
+                @"/Mount-Image /ImageFile:""C:\W\install.wim"" /Index:6 /MountDir:""C:\M"" /English",
+                @"/Mount-Image /ImageFile:""C:\W\install.wim"" /Index:2 /MountDir:""C:\R"" /ReadOnly /English",
+                @"/Unmount-Image /MountDir:""C:\M"" /Commit /English",
+                @"/Unmount-Image /MountDir:""C:\M"" /Discard /English",
+                @"/Commit-Image /MountDir:""C:\M"" /English",
+                @"/Remount-Image /MountDir:""C:\M"" /English",
+                "/Cleanup-Mountpoints /English",
+            ],
+            runner.Requests.Select(r => r.Arguments));
+        Assert.Equal([50.0, 100.0], progress.Values);
+    }
+
+    [Fact]
+    public async Task ListQueries_TargetImageAndParseResults()
+    {
+        var (service, runner) = Create();
+        var image = DismImageRef.Offline(@"C:\NTLike\Mount\Install");
+        runner
+            .Returns(0, DismSamples.Read("get-provisionedappxpackages.txt"))
+            .Returns(0, DismSamples.Read("get-capabilities.txt"))
+            .Returns(0, DismSamples.Read("get-features-list.txt"))
+            .Returns(0, DismSamples.Read("get-packages-sa.txt"))
+            .Returns(0, DismSamples.Read("get-drivers.txt"))
+            .Returns(0, DismSamples.Read("get-drivers.txt"));
+
+        var appx = await service.GetProvisionedAppxAsync(image);
+        var capabilities = await service.GetCapabilitiesAsync(image);
+        var features = await service.GetFeaturesAsync(image);
+        var packages = await service.GetPackagesAsync(image);
+        var drivers = await service.GetDriversAsync(image);
+        await service.GetDriversAsync(DismImageRef.Online, includeInbox: true);
+
+        Assert.Equal(
+            [
+                @"/Image:""C:\NTLike\Mount\Install"" /Get-ProvisionedAppxPackages /English",
+                @"/Image:""C:\NTLike\Mount\Install"" /Get-Capabilities /English",
+                @"/Image:""C:\NTLike\Mount\Install"" /Get-Features /English",
+                @"/Image:""C:\NTLike\Mount\Install"" /Get-Packages /English",
+                @"/Image:""C:\NTLike\Mount\Install"" /Get-Drivers /English",
+                "/Online /Get-Drivers /All /English",
+            ],
+            runner.Requests.Select(r => r.Arguments));
+        Assert.Equal("Microsoft.WindowsCalculator", appx[0].DisplayName);
+        Assert.Equal("App.StepsRecorder~~~~0.0.1.0", capabilities[0].Name);
+        Assert.Equal("Printing-PrintToPDFServices-Features", features[0].Name);
+        Assert.Equal(InstallState.InstallPending, Assert.Single(packages).State);
+        Assert.Equal("oem0.inf", drivers[0].PublishedName);
+    }
+
+    [Fact]
+    public async Task ServicingQueries_UseConfiguredScratchDirectory()
+    {
+        var (service, runner) = Create(new DismServiceOptions { ScratchDirectory = @"D:\Scratch", WorkingDirectory = @"D:\" });
+        runner.Returns(0, DismSamples.Read("get-features-table.txt"));
+
+        await service.GetFeaturesAsync(DismImageRef.Offline(@"C:\M"));
+
+        Assert.Equal(@"/Image:""C:\M"" /Get-Features /English /ScratchDir:""D:\Scratch""", runner.LastArguments);
+        Assert.Equal(@"D:\", runner.Requests[0].WorkingDirectory);
+    }
+}
