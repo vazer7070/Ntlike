@@ -406,7 +406,6 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 
 ## Demandes d'évolution du socle
 
-- `DismArgs.CleanupImage` : option `/Defer` (nettoyage différé) si elle est confirmée pour les images hors ligne.
 - `DismArgs.EnableFeature` et `DismArgs.AddCapability` acceptant plusieurs noms en une commande (plusieurs
   `/CapabilityName` sont documentés pour `/Add-Capability`) : moins de démarrages de DISM.
 - `IToolLocator` : emplacement d'`expand.exe` (aujourd'hui recherché dans `PATH`).
@@ -415,6 +414,9 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 - `DeletePathAction` avec jokers dans le dernier élément, pour remplacer le script PowerShell de `removePaths`.
 - `TestContexts.Create` avec un `WimImageInfo` (aujourd'hui la cible de test n'a pas d'`Info`, l'architecture connue
   vient de `request.KnownImages`).
+
+Points d'intégration hors socle : après la fusion avec le module I, `docs/presets.schema.json` doit être régénéré (ajouts
+au preset ci-dessus) et la gravité de `NTL-COMP-105` alignée sur le refus des composants protégés.
 
 ## Données tierces
 
