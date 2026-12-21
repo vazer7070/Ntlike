@@ -94,7 +94,7 @@ internal sealed class ExecutionLog : IDisposable
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException or UnauthorizedAccessException)
             {
-                OpenError = $"Écriture du journal impossible : {ex.Message}";
+                OpenError = $"Écriture du journal impossible, journal désactivé (l'exécution continue) : {ex.Message}";
                 var writer = _writer;
                 _writer = null;
                 try

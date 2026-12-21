@@ -542,7 +542,6 @@ public sealed partial class PlanExecutor
                 $"{ActionText.Title(action)} : {matches.Count - failures}/{matches.Count} réussi{(matches.Count - failures > 1 ? "s" : string.Empty)}.");
         }
 
-
         /// <summary>
         /// Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>) :
         /// caractères ASCII sûrs uniquement, 80 caractères au plus, noms de périphériques Windows (<c>CON</c>, <c>NUL</c>…) évités.

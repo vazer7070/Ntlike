@@ -105,6 +105,7 @@ public sealed partial class PlanExecutor
         private readonly List<OpenScope> _scopes = new();
         private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
         private string? _yesAnswer;
+        private bool _logErrorReported;
 
         public Run(PlanExecutor owner, BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellation)
         {
@@ -129,6 +130,7 @@ public sealed partial class PlanExecutor
             _result.WhatIf = WhatIf;
             if (_log.OpenError is { } logError)
             {
+                _logErrorReported = true;
                 _observer.Warning(logError);
             }
 
@@ -503,7 +505,16 @@ public sealed partial class PlanExecutor
             _observer.Output(message);
         }
 
-        private void Log(ExecutionLogLevel level, string message) => _log.Write(level, message);
+        /// <summary>Journal ; une erreur d'écriture (disque plein…) désactive le journal et est signalée une fois.</summary>
+        private void Log(ExecutionLogLevel level, string message)
+        {
+            _log.Write(level, message);
+            if (!_logErrorReported && _log.OpenError is { } error)
+            {
+                _logErrorReported = true;
+                _observer.Warning(error);
+            }
+        }
 
         private void AddWarning(StepContext context, string message)
         {

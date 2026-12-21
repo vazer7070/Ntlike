@@ -50,6 +50,30 @@ public sealed class PlanExecutorEdgeTests
     }
 
     [Fact]
+    public async Task Journal_write_failure_is_reported_once_and_does_not_stop_the_run()
+    {
+        using var directory = new TempDirectory("ntlike-log-");
+        var logFile = directory.Combine("execution.log");
+        var executor = CreateExecutor();
+        var writes = 0;
+        // L'horloge est lue à chaque écriture du journal : une IOException à la troisième simule un disque plein.
+        executor.Clock = () => ++writes < 3
+            ? new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.Zero)
+            : throw new IOException("disque plein (simulation)");
+        var plan = Plan(Step("a", Run("a")), Step("b", Run("b")));
+
+        var result = await executor.ExecuteAsync(plan, new ExecutionOptions { LogFile = logFile }, _observer);
+
+        Assert.True(result.Success);
+        Assert.Equal(["a", "b"], _runner.Requests.Select(r => r.Arguments));
+        var warning = Assert.Single(_observer.Warnings);
+        Assert.Equal("Écriture du journal impossible, journal désactivé (l'exécution continue) : disque plein (simulation)", warning);
+        var lines = await File.ReadAllLinesAsync(logFile);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("2026-12-21 08:30:00.000 [INFO  ] Début de l'exécution", lines[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Every_step_is_completed_exactly_once_in_plan_order()
     {
         _runner.On("fail", FakeProcessRunner.Exit(1));
