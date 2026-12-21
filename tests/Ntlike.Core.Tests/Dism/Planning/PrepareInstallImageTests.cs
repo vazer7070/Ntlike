@@ -22,14 +22,17 @@ public class PrepareInstallImageTests
         var steps = ImagePlanner.PrepareInstallImage(context).ToList();
 
         PlanAssert.WellFormed(steps);
-        Assert.Equal(2, steps.Count);
+        Assert.Equal(["global:dism.workspace:001", "global:dism.cleanup:002", "global:install.prepare:003"], steps.Select(s => s.Id));
         var workspace = steps.Step("dism.workspace");
-        Assert.Equal("global:dism.workspace:001", workspace.Id);
         Assert.Equal(PlanPhase.Prepare, workspace.Phase);
+        Assert.Equal(FailurePolicy.Abort, workspace.OnFailure);
         Assert.Equal(
             [@"C:\NTLike\Logs", @"C:\NTLike\Scratch", @"C:\NTLike\Temp", @"C:\NTLike\Mount"],
-            workspace.Actions.OfType<CreateDirectoryAction>().Select(a => a.Path));
-        var cleanup = Assert.IsType<RunProcessAction>(workspace.Actions[^1]);
+            workspace.Actions.Select(a => Assert.IsType<CreateDirectoryAction>(a).Path));
+
+        var cleanupStep = steps.Step("dism.cleanup");
+        Assert.Equal(FailurePolicy.Continue, cleanupStep.OnFailure);
+        var cleanup = Assert.IsType<RunProcessAction>(Assert.Single(cleanupStep.Actions));
         Assert.Equal($"/Cleanup-Mountpoints {Log}", cleanup.Arguments);
         Assert.True(cleanup.AllowFailure);
         Assert.Equal(ProcessOutputKind.Dism, cleanup.OutputKind);
@@ -87,7 +90,7 @@ public class PrepareInstallImageTests
 
         var steps = ImagePlanner.PrepareInstallImage(context).ToList();
 
-        Assert.Equal("dism.workspace", Assert.Single(steps).Id.Split(':')[1]);
+        Assert.Equal(["dism.workspace", "dism.cleanup"], steps.Select(s => s.Id.Split(':')[1]));
         Assert.Equal(@"D:\Images\install.wim", context.InstallImagePath);
         Assert.Contains(@"D:\Images\install.wim", Assert.Single(context.IssuesOf("NTL-DISM-006")).Message, StringComparison.Ordinal);
     }

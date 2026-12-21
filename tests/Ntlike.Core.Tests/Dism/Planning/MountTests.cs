@@ -163,7 +163,10 @@ public class MountTests
 
         Assert.StartsWith("install#6:mount.check:", check.Id, StringComparison.Ordinal);
         Assert.Null(check.OpensScope);
-        Assert.Equal(@"'D:\Mount\Windows\System32\config\SOFTWARE'", Assert.IsType<PowerShellAction>(Assert.Single(check.Actions)).Variable("NtlHive"));
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(check.Actions));
+        Assert.Equal(@"'D:\Mount'", script.Variable("NtlMountDir"));
+        Assert.Equal(@"'D:\Mount\Windows\System32\config\SOFTWARE'", script.Variable("NtlHive"));
+        Assert.Contains("Invoke-NtlikeCheckMounted", script.Body(), StringComparison.Ordinal);
         Assert.Empty(check.Actions.OfType<RunProcessAction>());
 
         Assert.StartsWith("install#6:commit:", commit.Id, StringComparison.Ordinal);

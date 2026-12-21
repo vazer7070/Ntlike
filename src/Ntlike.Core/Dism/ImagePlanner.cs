@@ -86,19 +86,6 @@ public static partial class ImagePlanner
         var layout = context.Layout;
         ValidateEditions(context);
 
-        var workspace = new List<PlanAction>
-        {
-            new CreateDirectoryAction(layout.LogDirectory) { Description = "Dossier des journaux" },
-            new CreateDirectoryAction(layout.ScratchDirectory) { Description = "Dossier temporaire de DISM (/ScratchDir)" },
-            new CreateDirectoryAction(layout.TempDirectory) { Description = "Dossier temporaire de NTLike" },
-            new CreateDirectoryAction(layout.MountDirectory) { Description = "Dossier des montages" },
-        };
-        if (request.ExistingMountDirectory is null)
-        {
-            workspace.Add(DismCommand.Create(context, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM orphelins")
-                with { AllowFailure = true });
-        }
-
         var steps = new List<PlanStep>
         {
             new()
@@ -106,14 +93,35 @@ public static partial class ImagePlanner
                 Id = context.StepId("dism.workspace"),
                 Title = "Préparation de l'espace de travail DISM",
                 Phase = PlanPhase.Prepare,
-                Actions = workspace,
+                Actions =
+                [
+                    new CreateDirectoryAction(layout.LogDirectory) { Description = "Dossier des journaux" },
+                    new CreateDirectoryAction(layout.ScratchDirectory) { Description = "Dossier temporaire de DISM (/ScratchDir)" },
+                    new CreateDirectoryAction(layout.TempDirectory) { Description = "Dossier temporaire de NTLike" },
+                    new CreateDirectoryAction(layout.MountDirectory) { Description = "Dossier des montages" },
+                ],
             },
         };
 
+        // Image déjà montée par l'utilisateur : ni nettoyage des points de montage ni préparation de l'image.
         if (request.ExistingMountDirectory is not null)
         {
             return steps;
         }
+
+        // Points de montage orphelins (interruption précédente) : facultatif, un échec n'empêche pas la suite.
+        steps.Add(new PlanStep
+        {
+            Id = context.StepId("dism.cleanup"),
+            Title = "Nettoyage des points de montage DISM orphelins",
+            Phase = PlanPhase.Prepare,
+            OnFailure = FailurePolicy.Continue,
+            Actions =
+            [
+                DismCommand.Create(context, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM orphelins (/Cleanup-Mountpoints)")
+                    with { AllowFailure = true },
+            ],
+        });
 
         var working = WorkingInstallImage(context);
         switch (context.SourceKind)
@@ -246,7 +254,8 @@ public static partial class ImagePlanner
     /// Monte <see cref="PlanContext.Target"/> (ouvre une portée dont le retour arrière démonte sans enregistrer puis
     /// nettoie les points de montage). Vérifie à l'exécution le fichier image (attribut lecture seule retiré) et le
     /// dossier de montage (local, NTFS, vide). WinRE : Winre.wim est d'abord copié hors de l'édition montée, puis la
-    /// copie est montée. Image déjà montée : simple vérification, sans portée.
+    /// copie est montée. Image déjà montée : vérification (remontage si DISM l'exige, refus si elle est invalide ou en
+    /// lecture seule), sans portée.
     /// </summary>
     public static IEnumerable<PlanStep> Mount(PlanContext context)
     {
@@ -395,14 +404,9 @@ public static partial class ImagePlanner
         [
             Script(
                 context,
-                "Vérification qu'une image Windows est montée dans le dossier indiqué",
+                "Vérification de l'image montée (état DISM, remontage si nécessaire, registre SOFTWARE présent)",
                 "vérification de l'image déjà montée",
-                """
-                if (-not (Test-Path -LiteralPath $NtlHive -PathType Leaf)) {
-                    throw ('Aucune image Windows montée dans ' + $NtlMountDir + ' (fichier ' + $NtlHive + ' absent).')
-                }
-                Write-Host ('Image montée : ' + $NtlMountDir)
-                """,
+                Template("CheckMounted.ps1"),
                 ("NtlMountDir", target.MountDirectory),
                 ("NtlHive", WinPath.InImage(target.MountDirectory, @"Windows\System32\config\SOFTWARE"))),
         ],

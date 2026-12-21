@@ -11,7 +11,7 @@ public class PlanBuilderDismTests
 {
     private static readonly HashSet<string> DismStepNames =
     [
-        "dism.workspace", "install.prepare", "install.convert", "mount", "mount.check", "unmount", "commit",
+        "dism.workspace", "dism.cleanup", "install.prepare", "install.convert", "mount", "mount.check", "unmount", "commit",
         "settings.intl", "settings.associations", "install.rename", "install.export", "install.split", "boot.rebuild",
     ];
 
@@ -40,7 +40,7 @@ public class PlanBuilderDismTests
         PlanAssert.WellFormed(steps);
         Assert.Equal(
             [
-                "global:dism.workspace", "global:install.prepare",
+                "global:dism.workspace", "global:dism.cleanup", "global:install.prepare",
                 "install#6:mount", "winre#1:mount", "winre#1:unmount", "install#6:settings.intl", "install#6:unmount",
                 "install#4:mount", "winre#1:mount", "winre#1:unmount", "install#4:settings.intl", "install#4:unmount",
                 "global:install.rename", "global:install.export",
@@ -74,7 +74,7 @@ public class PlanBuilderDismTests
         var plan = new PlanBuilder().Build(preset, Request(SourceKind.Esd, @"D:\Images\install.esd", 1));
 
         Assert.Equal(
-            ["global:dism.workspace", "global:install.convert", "install#1:mount", "install#1:unmount", "global:install.export"],
+            ["global:dism.workspace", "global:dism.cleanup", "global:install.convert", "install#1:mount", "install#1:unmount", "global:install.export"],
             DismSteps(plan).Select(Key));
         var mount = DismSteps(plan).Single(s => Key(s) == "install#1:mount");
         Assert.Contains(@"/Mount-Image /ImageFile:""C:\NTLike\Output\install.wim"" /Index:1", mount.Actions.OfType<RunProcessAction>().Single().Arguments, StringComparison.Ordinal);

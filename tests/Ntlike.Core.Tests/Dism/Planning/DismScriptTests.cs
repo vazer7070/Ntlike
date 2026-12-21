@@ -128,6 +128,7 @@ public class DismScriptTests
 
     [Theory]
     [InlineData("Common.ps1")]
+    [InlineData("CheckMounted.ps1")]
     [InlineData("PrepareMedia.ps1")]
     [InlineData("WinReCopyOut.ps1")]
     [InlineData("WinReCopyBack.ps1")]

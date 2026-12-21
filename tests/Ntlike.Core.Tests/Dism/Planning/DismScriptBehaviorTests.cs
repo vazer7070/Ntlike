@@ -408,6 +408,86 @@ public class DismScriptBehaviorTests
         Assert.Equal("Export de Winre.wim introuvable : " + export, again.Failure);
     }
 
+    private static string MountedInfo(string mountDir, string readWrite, string status) =>
+        "Deployment Image Servicing and Management tool\r\nVersion: 10.0.26100.1150\r\n\r\nMounted images:\r\n\r\n"
+        + "Mount Dir : C:\\Autre\r\nImage File : C:\\Autre\\install.wim\r\nImage Index : 1\r\nMounted Read/Write : No\r\nStatus : Invalid\r\n\r\n"
+        + $"Mount Dir : {mountDir}\r\nImage File : C:\\Images\\install.wim\r\nImage Index : 6\r\nMounted Read/Write : {readWrite}\r\nStatus : {status}\r\n\r\n"
+        + "The operation completed successfully.\r\n";
+
+    private static PowerShellRun CheckMounted(PowerShellHarness ps) => ps.Run(
+        EmbeddedTemplates.ReadText("Dism/CheckMounted.ps1") + "\nWrite-Output 'R:ok'",
+        variables: Vars(("NtlMountDir", ps.PathOf("Mount")), ("NtlHive", ps.PathOf("Mount", "Windows", "System32", "config", "SOFTWARE"))));
+
+    [Theory]
+    [InlineData("Yes", "Ok", false)]
+    [InlineData("Yes", "Needs Remount", true)]
+    public void CheckMounted_RemountsOnlyWhenDismAsks(string readWrite, string status, bool remount)
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.CreateFile("hive", "Mount", "Windows", "System32", "config", "SOFTWARE");
+        ps.SetDismOutput(MountedInfo(ps.PathOf("Mount"), readWrite, status));
+
+        var run = CheckMounted(ps);
+
+        run.AssertSucceeded();
+        Assert.Equal(["/Get-MountedImageInfo", "/English", "/LogPath:" + ps.DismLog], run.Calls[0]);
+        if (remount)
+        {
+            Assert.Equal(["/Remount-Image", "/MountDir:" + ps.PathOf("Mount"), "/English", "/LogPath:" + ps.DismLog], run.Calls[1]);
+        }
+        else
+        {
+            Assert.Single(run.Calls);
+        }
+    }
+
+    [Theory]
+    [InlineData("No", "Ok", "L'image est montée en lecture seule dans ")]
+    [InlineData("Yes", "Invalid", "L'image montée dans ")]
+    public void CheckMounted_RejectsReadOnlyOrInvalidMounts(string readWrite, string status, string message)
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.CreateFile("hive", "Mount", "Windows", "System32", "config", "SOFTWARE");
+        ps.SetDismOutput(MountedInfo(ps.PathOf("Mount") + "\\", readWrite, status));
+
+        var run = CheckMounted(ps);
+
+        Assert.StartsWith(message + ps.PathOf("Mount"), run.Failure, StringComparison.Ordinal);
+        Assert.Single(run.Calls);
+    }
+
+    [Fact]
+    public void CheckMounted_UnknownMountOnlyWarnsButRequiresTheHive()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        ps.SetDismOutput(DismSamples.Crlf(DismSamples.Read("get-mountedimageinfo-none.txt")));
+
+        var missing = CheckMounted(ps);
+        ps.CreateFile("hive", "Mount", "Windows", "System32", "config", "SOFTWARE");
+        var present = CheckMounted(ps);
+
+        Assert.Equal(
+            $"Aucune image Windows montée dans {ps.PathOf("Mount")} (fichier {ps.PathOf("Mount", "Windows", "System32", "config", "SOFTWARE")} absent).",
+            missing.Failure);
+        present.AssertSucceeded();
+        Assert.Contains("Aucune image montée par DISM", present.Output + present.Error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RenameScript_CompilesWimgapiHelperBeforeTouchingTheImage()
     {
