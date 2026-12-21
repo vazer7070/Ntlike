@@ -19,9 +19,45 @@
   (`using (busy.Begin("Message…")) { … }`), `IDialogService`, `IClipboardService`, `IUiDispatcher`,
   `IAppSettingsStore`/`AppSettings`, `IMessenger` (messages `Ntlike.App.Messages`), `IDismService`,
   `IProcessRunner`, `IFileSystem`, `IToolLocator`, `IEnumerable<ISecretProtector>`.
+- `IHostEnvironment` (Windows ? administrateur ? — vérifier avant toute opération DISM), `IShellService` (ouvrir un
+  dossier, afficher un fichier dans l'Explorateur, ouvrir un lien http/https ; lève `InvalidOperationException` en français),
+  `AppLifetime` (`AddCloseGuard` : demander avant de quitter, ex. image montée ; `AddShutdownTask` : nettoyage à la
+  fermeture, ex. démonter les ISO — exécuté par la fenêtre principale), `BuildService` (requête, plan, exécution, export).
 - Ne jamais utiliser `WeakReferenceMessenger.Default` directement : injecter `IMessenger`.
 - Les opérations longues sont `async` (commandes `[RelayCommand]` asynchrones avec `CancellationToken` si annulables),
   ne bloquent pas le thread d'interface, et rapportent la progression via `BusyService.Report`.
+
+## Briques partagées (`Ntlike.App.ViewModels.Shared`, vues `Ntlike.Gui.Views.Shared`)
+Affichées par `<ContentControl Content="{Binding Xxx}" ContentTemplateSelector="{StaticResource ViewLocator}" />`.
+Les réutiliser plutôt que de réécrire des listes équivalentes.
+- `StringListEditorViewModel(() => Session.Preset.Components.RemoveAppx, Session.MarkDirty, StringListEditorViewModel.ValidatePattern)` :
+  liste de chaînes du preset (motifs à jokers, noms de paquets...). Saisie de plusieurs valeurs séparées par « ; »,
+  doublons ignorés (casse ignorée), `Header`/`Hint`/`EmptyText` facultatifs, `AddRange`/`RemoveValue`/`ReplaceAll`
+  pour les boutons « Ajouter la sélection » des pages. Appeler `Reload()` sur `Session.PresetReplaced`.
+- `PathListEditorViewModel(accesseur, Session.MarkDirty, dialogs)` : liste de chemins avec « Fichiers… »/« Dossier… »
+  (`FileFilter`, `AllowFiles`, `AllowFolders`, `DialogTitle`), guillemets collés retirés, jetons `{media}`, `{preset}`... conservés.
+- `ChecklistViewModel(items => dialogs.Confirm(...))` + `ChecklistItem` : liste à cocher filtrable (recherche sans casse
+  ni accents, catégorie, « sélection uniquement », masquage des éléments indisponibles), confirmation des éléments
+  dont `Risk >= ConfirmThreshold` (par défaut `Risky` ; ne passer le rappel que si `AppSettings.ConfirmRiskyRemovals`).
+  Remplir avec `SetItems` puis `SetChecked` (aucun événement), écrire dans le preset dans `ItemChanged`.
+  `DetailHeader` affiche une colonne « détail » (nom complet du paquet, état...). La vue doit recevoir une hauteur bornée.
+- `ImageTargetsViewModel(() => item.Targets, v => item.Targets = v, Session.MarkDirty)` : cases Installation / WinRE /
+  WinPE / Programme d'installation pour les éléments ciblant des images (mises à jour, pilotes...).
+- `Choice<T>` et `Choices.ForEnum<T>(libellé, exclusions...)` : listes déroulantes à libellés français
+  (`DisplayMemberPath="Label" SelectedValuePath="Value"`).
+- `ImageStatusViewModel(Session, messenger) { NotMountedText = "…" }` : bandeau « édition montée / aucune édition montée »
+  avec bouton vers la page Source, pour les pages qui lisent le contenu de l'image.
+- `Ntlike.Gui.Infrastructure.BindingProxy` : liaisons depuis les colonnes de `DataGrid` (hors arbre visuel).
+
+## Services et navigation propres à un domaine
+- Les services d'un domaine (FOG, source, image montée...) s'enregistrent dans **leur propre fichier** :
+  `[AppServiceModule] public static class FogServices { public static void Register(IServiceCollection services) { … } }`,
+  découvert par `ServiceRegistration.AddNtlikeApp` (ne pas modifier `ServiceRegistration.cs` pour un domaine).
+  Utiliser `TryAdd…` quand un service peut être remplacé par l'hôte ou les tests.
+- Naviguer vers une page sans référencer son type : `messenger.Send(new NavigateToPageNamedRequest("SourceViewModel"))`.
+- Nouveaux réglages : propriétés ajoutées en fin de `AppSettings`, avec valeur par défaut sûre et commentaire français.
+- Nouveaux convertisseurs : fichier propre `Infrastructure/<Domaine>Converters.cs`, déclarés dans les ressources de la vue
+  (`<UserControl.Resources>`), pas dans `Themes/Converters.xaml`.
 
 ## XAML
 - Styles et ressources : `Themes/Colors.xaml`, `Themes/Controls.xaml`, `Themes/Converters.xaml`.
@@ -46,3 +82,10 @@
   « fichier de réponses », « jonction au domaine »). Expliquer les risques (pastille de risque + infobulle).
 - Toute suppression risquée demande confirmation (`IDialogService.Confirm(…, isDanger: true)`) si
   `AppSettings.ConfirmRiskyRemovals`.
+
+## Tests de l'interface
+- `TestHost` (conteneur configuré comme l'application) + doublures : `FakeDialogService`, `FakeClipboard`,
+  `FakeDismService` (éditions, contenu de l'image, montages, erreurs injectables `FailNext`, `Delay`),
+  `FakeProcessRunner` (réponses par prédicat, demandes enregistrées), `FakeFileSystem` (chemins Windows en mémoire).
+  Remplacer un service : `new TestHost(s => s.AddSingleton<IDismService>(dism))`.
+- Les doublures propres à un domaine vont dans le dossier de tests du domaine (`tests/Ntlike.App.Tests/ViewModels/<Domaine>/`).
