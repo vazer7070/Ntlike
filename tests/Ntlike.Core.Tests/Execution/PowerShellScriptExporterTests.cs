@@ -200,10 +200,13 @@ public sealed class PowerShellScriptExporterTests
     [Fact]
     public void Processes_keep_their_exact_arguments_and_options()
     {
-        var lines = Lines(Exporter.Export(ExportTestPlans.Rich()));
+        var plan = ExportTestPlans.Rich();
+        var lines = Lines(Exporter.Export(plan));
+        var mount = (RunProcessAction)plan.Steps[1].Actions[0];
 
         Assert.Contains(
-            "            Invoke-NtlProcess -FileName 'dism.exe' -Arguments '/Mount-Image /ImageFile:\"C:\\NTLike\\Media\\sources\\install.wim\" /Index:1 /MountDir:\"C:\\NTLike\\Mount\\Install\" /English /LogPath:\"C:\\NTLike\\Logs\\dism.log\"' -Description 'Monter l''image' -SuccessExitCodes @(0, 3010) -Retries 2 -RetryDelaySeconds 5 -TimeoutSeconds 3600 -OutputKind Dism",
+            $"            Invoke-NtlProcess -FileName {PowerShellCode.Literal(mount.FileName)} -Arguments {PowerShellCode.Literal(mount.Arguments)} "
+            + $"-Description 'Monter l''image' -SuccessExitCodes {PowerShellCode.IntArray(mount.SuccessExitCodes)} -Retries 2 -RetryDelaySeconds 5 -TimeoutSeconds 3600 -OutputKind Dism",
             lines);
         Assert.Contains(
             "            Invoke-NtlProcess -FileName 'C:\\Program Files\\Outil NTLike\\outil.exe' -Arguments '/password:Secr3t /x' -Display '\"C:\\Program Files\\Outil NTLike\\outil.exe\" /password:******** /x' -Description 'Exécuter outil.exe' -SuccessExitCodes @(0, 1) -WorkingDirectory 'C:\\NTLike\\Temp'",

@@ -73,14 +73,17 @@ internal static class ActionText
                     delete.IgnoreMissing ? null : "erreur si absent"));
                 break;
             case ApplyRegistryAction registry:
-                lines.AddRange(registry.Operations.Select(op => Describe(op, masker)));
+                lines.AddRange(registry.Operations.Select(op =>
+                    Describe(op, masker) + (RegistryOperationCheck.Problem(op) is { } problem ? $" — INVALIDE : {problem}" : string.Empty)));
                 AddIfAny(lines, Options(registry.Verify ? null : "sans vérification"));
                 break;
             case DismPatternAction dynamic:
                 lines.Add($"Image : {dynamic.ImagePath}");
                 lines.Add($"Motifs : {Patterns(dynamic.Patterns)}");
-                lines.Add("Résolution à l'exécution : une commande DISM par élément trouvé"
-                          + (dynamic.ContinueOnItemError ? " (un échec n'arrête pas les suivants)." : " (le premier échec arrête l'action)."));
+                lines.Add(DismPatternMatcher.NormalizePatterns(dynamic.Patterns).Count == 0
+                    ? "Aucun motif : l'action sera ignorée (avertissement)."
+                    : "Résolution à l'exécution : une commande DISM par élément trouvé"
+                      + (dynamic.ContinueOnItemError ? " (un échec n'arrête pas les suivants)." : " (le premier échec arrête l'action)."));
                 break;
         }
 
