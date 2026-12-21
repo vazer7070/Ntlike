@@ -254,6 +254,49 @@ public static partial class OfflineRegistryTranslator
         }
     }
 
+    /// <summary>
+    /// Pour une clé déjà traduite (<c>HKLM\NTLIKE_[PORTÉE_]RUCHE\…</c>, jeu de contrôle résolu ou non) : vrai si c'est la
+    /// racine d'une ruche chargée ou l'une de ses clés structurantes (mêmes listes que <see cref="IsEssentialKey"/>).
+    /// Filet de sécurité de l'écriture native : la suppression de ces clés est refusée. Faux pour une clé hors des montages.
+    /// </summary>
+    public static bool IsEssentialMountedKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var parts = key.Trim().Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2
+            || !(parts[0].Equals("HKLM", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase))
+            || !parts[1].StartsWith(OfflineHives.MountPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (parts.Length == 2)
+        {
+            return true;
+        }
+
+        var mount = parts[1].ToUpperInvariant();
+        OfflineHiveKind? hive = null;
+        foreach (var kind in Enum.GetValues<OfflineHiveKind>())
+        {
+            var suffix = "_" + kind.ToString().ToUpperInvariant();
+            if (mount.EndsWith(suffix, StringComparison.Ordinal) && (hive is null || suffix.Length > hive.Value.ToString().Length + 1))
+            {
+                hive = kind;
+            }
+        }
+
+        var essential = hive switch
+        {
+            OfflineHiveKind.Software => EssentialSoftwareKeys,
+            OfflineHiveKind.System => EssentialSystemKeys,
+            OfflineHiveKind.Default or OfflineHiveKind.DefaultUser => EssentialUserKeys,
+            _ => [],
+        };
+        var generic = ExplicitControlSetPrefix().Replace(string.Join('\\', parts[2..]), OfflineHives.ControlSetToken);
+        return essential.Any(k => k.Equals(generic, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Clé en ligne normalisée (racine courte), ou null si la clé est invalide.</summary>
     public static string? NormalizeKey(string key, bool forwardSlashIsSeparator = true) =>
         TryParse(key, forwardSlashIsSeparator, out var root, out var segments, out _) ? Join(root, segments) : null;
