@@ -3,17 +3,28 @@ using Ntlike.Core.Planning;
 namespace Ntlike.Core.Execution;
 
 /// <summary>Demande d'exécution d'un processus.</summary>
+/// <param name="FileName">Programme à lancer (nom résolu par le PATH ou chemin complet).</param>
+/// <param name="Arguments">Ligne d'arguments transmise telle quelle (déjà quotée selon les règles MSVCRT, voir <see cref="Utilities.CommandLine"/>).</param>
 public sealed record ProcessRequest(string FileName, string Arguments)
 {
+    /// <summary>Dossier de travail du processus (null = dossier courant).</summary>
     public string? WorkingDirectory { get; init; }
 
+    /// <summary>Délai maximal ; au-delà, l'arborescence de processus est terminée et <see cref="ProcessResult.TimedOut"/> vaut vrai.</summary>
     public TimeSpan? Timeout { get; init; }
 
+    /// <summary>Variables d'environnement ajoutées ou remplacées pour le processus.</summary>
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
 }
 
+/// <summary>Résultat d'un processus terminé.</summary>
+/// <param name="ExitCode">Code de sortie (-1 si le processus a été terminé pour dépassement du délai).</param>
+/// <param name="StandardOutput">Sortie standard complète, décodée.</param>
+/// <param name="StandardError">Sortie d'erreur complète, décodée.</param>
+/// <param name="Duration">Durée d'exécution.</param>
 public sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError, TimeSpan Duration)
 {
+    /// <summary>Le délai de <see cref="ProcessRequest.Timeout"/> a été dépassé.</summary>
     public bool TimedOut { get; init; }
 }
 
@@ -61,17 +72,54 @@ public sealed class ExecutionOptions
 
     /// <summary>Exécute les étapes à partir de cet identifiant (reprise).</summary>
     public string? StartAtStepId { get; init; }
+
+    /// <summary>
+    /// Exécute un plan qui contient des erreurs de validation (<see cref="BuildPlan.HasErrors"/>). Déconseillé : par défaut
+    /// l'exécuteur refuse un tel plan (code <see cref="ExecutionErrorCodes.PlanHasErrors"/>).
+    /// </summary>
+    public bool AllowPlanWithErrors { get; init; }
+
+    /// <summary>
+    /// Reprise (<see cref="StartAtStepId"/>) à l'intérieur d'une portée dont l'étape d'ouverture est ignorée : l'appelant
+    /// certifie que les images concernées sont toujours montées (ex. arrêt brutal sans retour arrière). Les portées
+    /// englobantes sont alors considérées comme ouvertes (leur retour arrière s'exécute en cas d'échec). Sans cette option,
+    /// une telle reprise est refusée (code <see cref="ExecutionErrorCodes.ResumeInsideScope"/>).
+    /// </summary>
+    public bool ResumeInOpenScopes { get; init; }
+
+    /// <summary>
+    /// Valeurs secrètes (mots de passe, jetons résolus lors de la planification) à masquer dans le journal et dans les
+    /// messages transmis à l'observateur, en plus de la détection automatique des options de type <c>/password:…</c>.
+    /// </summary>
+    public IReadOnlyList<string> SensitiveValues { get; init; } = [];
+
+    /// <summary>Conserve les scripts temporaires (.ps1 des actions PowerShell) même en cas de succès (diagnostic).</summary>
+    public bool KeepTemporaryFiles { get; init; }
 }
 
+/// <summary>Issue d'une étape.</summary>
 public enum StepOutcome
 {
+    /// <summary>Réussie.</summary>
     Succeeded,
+
+    /// <summary>Réussie avec des avertissements (échec toléré, élément introuvable…).</summary>
     SucceededWithWarnings,
+
+    /// <summary>En échec (voir <see cref="StepResult.Error"/>).</summary>
     Failed,
+
+    /// <summary>Ignorée : étape antérieure au point de reprise (<see cref="ExecutionOptions.StartAtStepId"/>).</summary>
     Skipped,
+
+    /// <summary>Interrompue par une annulation.</summary>
     Cancelled,
+
+    /// <summary>Non exécutée : le plan s'est arrêté avant (échec, annulation ou exécution refusée).</summary>
+    NotRun,
 }
 
+/// <summary>Résultat d'une étape du plan.</summary>
 public sealed class StepResult
 {
     public required string StepId { get; init; }
@@ -80,29 +128,90 @@ public sealed class StepResult
 
     public StepOutcome Outcome { get; set; }
 
+    /// <summary>Message d'erreur (français), null si l'étape n'a pas échoué.</summary>
     public string? Error { get; set; }
 
+    /// <summary>Avertissements de l'étape (échecs tolérés, éléments introuvables, vérifications…).</summary>
     public List<string> Warnings { get; } = new();
 
     public TimeSpan Duration { get; set; }
 }
 
+/// <summary>Résultat de l'exécution d'un plan (une <see cref="StepResult"/> par étape, dans l'ordre du plan).</summary>
 public sealed class ExecutionResult
 {
+    /// <summary>Toutes les étapes exécutées ont réussi (éventuellement avec avertissements) et le plan est allé à son terme.</summary>
     public bool Success { get; set; }
 
+    /// <summary>L'exécution a été annulée (après retour arrière des portées ouvertes).</summary>
     public bool Cancelled { get; set; }
 
     public List<StepResult> Steps { get; } = new();
 
     public TimeSpan Duration { get; set; }
 
+    /// <summary>
+    /// Au moins une commande a renvoyé le code 3010 (redémarrage requis). Pour une image hors ligne, les opérations en
+    /// attente sont finalisées au premier démarrage de l'image ; l'ordinateur de construction n'a pas à redémarrer.
+    /// </summary>
     public bool RebootRequired { get; set; }
 
     public IEnumerable<string> Warnings => Steps.SelectMany(s => s.Warnings);
+
+    /// <summary>Le plan est allé à son terme (aucun arrêt sur échec, aucune annulation, exécution non refusée).</summary>
+    public bool Completed { get; set; }
+
+    /// <summary>Simulation (<see cref="ExecutionOptions.WhatIf"/>) : aucune action n'a été exécutée.</summary>
+    public bool WhatIf { get; set; }
+
+    /// <summary>Raison de l'échec global (français) : exécution refusée, arrêt sur échec, annulation… ; null en cas de succès.</summary>
+    public string? Error { get; set; }
+
+    /// <summary>Code de <see cref="Error"/> (voir <see cref="ExecutionErrorCodes"/>).</summary>
+    public string? ErrorCode { get; set; }
+
+    /// <summary>Première étape en échec (ou étape annulée), null sinon.</summary>
+    public string? FailedStepId { get; set; }
+
+    /// <summary>
+    /// Étape à partir de laquelle reprendre sans risque après un échec ou une annulation : l'étape d'ouverture de la portée
+    /// englobante la plus externe (dont le retour arrière a annulé les modifications), sinon l'étape en échec.
+    /// </summary>
+    public string? ResumeStepId { get; set; }
+
+    /// <summary>Erreurs survenues pendant les retours arrière (consignées, jamais levées).</summary>
+    public List<string> RollbackErrors { get; } = new();
+}
+
+/// <summary>Codes des erreurs globales d'exécution (<see cref="ExecutionResult.ErrorCode"/>).</summary>
+public static class ExecutionErrorCodes
+{
+    /// <summary>Le plan contient des erreurs de validation : exécution refusée.</summary>
+    public const string PlanHasErrors = "NTL-EXEC-001";
+
+    /// <summary>L'étape de reprise est introuvable.</summary>
+    public const string ResumeStepNotFound = "NTL-EXEC-002";
+
+    /// <summary>Reprise à l'intérieur d'une portée dont l'étape d'ouverture serait ignorée.</summary>
+    public const string ResumeInsideScope = "NTL-EXEC-003";
+
+    /// <summary>Une étape a échoué : plan arrêté après retour arrière des portées ouvertes.</summary>
+    public const string StepFailed = "NTL-EXEC-004";
+
+    /// <summary>Exécution annulée.</summary>
+    public const string Cancelled = "NTL-EXEC-005";
+
+    /// <summary>Plan terminé, mais des étapes facultatives (ou poursuivies) ont échoué.</summary>
+    public const string CompletedWithErrors = "NTL-EXEC-006";
 }
 
 /// <summary>Observateur des événements d'exécution (interface graphique, console).</summary>
+/// <remarks>
+/// Les méthodes sont appelées séquentiellement (jamais en parallèle), mais depuis des threads du pool : une interface
+/// graphique doit repasser par son répartiteur. Une exception levée par l'observateur est consignée et ignorée.
+/// <see cref="StepCompleted"/> est aussi appelée, sans <see cref="StepStarted"/> préalable, pour les étapes ignorées
+/// (<see cref="StepOutcome.Skipped"/>) et non exécutées (<see cref="StepOutcome.NotRun"/>).
+/// </remarks>
 public interface IExecutionObserver
 {
     void StepStarted(PlanStep step, int stepNumber, int stepCount);

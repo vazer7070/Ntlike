@@ -1,0 +1,207 @@
+using Ntlike.Core.Dism;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>Élément de l'image retenu par une action DISM dynamique.</summary>
+/// <param name="Name">Nom transmis à la commande de suppression (PackageName, identité, nom de fonctionnalité, nom publié).</param>
+/// <param name="DisplayName">Nom lisible (DisplayName d'une application, nom d'origine d'un pilote…).</param>
+/// <param name="Pattern">Premier motif ayant retenu l'élément.</param>
+public sealed record DismPatternMatch(string Name, string DisplayName, string Pattern);
+
+/// <summary>
+/// Résolution des actions DISM dynamiques (<see cref="DismPatternAction"/>) contre le contenu réel de l'image : motifs à
+/// jokers (<c>*</c>, <c>?</c>) insensibles à la casse, espaces de début et de fin ignorés. Utilisé par l'exécuteur et par
+/// les interfaces (aperçu de ce qui sera supprimé).
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>Applications provisionnées : DisplayName ou PackageName.</item>
+/// <item>Capacités : identité complète ou nom avant le premier <c>~</c> ; les capacités absentes (NotPresent, Removed,
+/// UninstallPending) sont ignorées.</item>
+/// <item>Fonctionnalités : nom ; seulement les fonctionnalités activées (Enabled, EnablePending), plus les désactivées dont la
+/// charge utile est présente si <see cref="DisableFeaturesAction.RemovePayload"/>.</item>
+/// <item>Paquets : identité ; paquets absents (NotPresent, Removed, UninstallPending) ignorés.</item>
+/// <item>Pilotes : nom publié (<c>oem12.inf</c>) ou nom de fichier d'origine ; pilotes intégrés (inbox) ignorés.</item>
+/// </list>
+/// L'ordre est celui de la liste DISM ; chaque élément n'apparaît qu'une fois.
+/// </remarks>
+public static class DismPatternMatcher
+{
+    /// <summary>Motifs utilisables (non vides, sans espaces de bord).</summary>
+    public static IReadOnlyList<string> NormalizePatterns(IEnumerable<string>? patterns) =>
+        (patterns ?? [])
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    public static IReadOnlyList<DismPatternMatch> Match(RemoveProvisionedAppxAction action, IEnumerable<AppxPackageInfo> packages)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(packages);
+        return Collect(
+            action.Patterns,
+            packages.Where(p => !string.IsNullOrWhiteSpace(p.PackageName)),
+            p => p.PackageName,
+            p => string.IsNullOrWhiteSpace(p.DisplayName) ? p.PackageName : p.DisplayName,
+            p => [p.DisplayName, p.PackageName]);
+    }
+
+    public static IReadOnlyList<DismPatternMatch> Match(RemoveCapabilitiesAction action, IEnumerable<CapabilityInfo> capabilities)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(capabilities);
+        return Collect(
+            action.Patterns,
+            capabilities.Where(c => !string.IsNullOrWhiteSpace(c.Name) && !IsAbsent(c.State)),
+            c => c.Name,
+            c => c.Name,
+            c => [c.Name, NameBeforeTilde(c.Name)]);
+    }
+
+    public static IReadOnlyList<DismPatternMatch> Match(DisableFeaturesAction action, IEnumerable<FeatureInfo> features)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(features);
+        return Collect(
+            action.Patterns,
+            features.Where(f => !string.IsNullOrWhiteSpace(f.Name) && IsDisableCandidate(f.State, action.RemovePayload)),
+            f => f.Name,
+            f => f.Name,
+            f => [f.Name]);
+    }
+
+    public static IReadOnlyList<DismPatternMatch> Match(RemovePackagesAction action, IEnumerable<PackageInfo> packages)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(packages);
+        return Collect(
+            action.Patterns,
+            packages.Where(p => !string.IsNullOrWhiteSpace(p.Identity) && !IsAbsent(p.State)),
+            p => p.Identity,
+            p => p.Identity,
+            p => [p.Identity]);
+    }
+
+    public static IReadOnlyList<DismPatternMatch> Match(RemoveDriversAction action, IEnumerable<DriverInfo> drivers)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(drivers);
+        return Collect(
+            action.Patterns,
+            drivers.Where(d => !d.Inbox && !string.IsNullOrWhiteSpace(d.PublishedName)),
+            d => d.PublishedName,
+            d => string.IsNullOrWhiteSpace(d.OriginalFileName) ? d.PublishedName : $"{d.PublishedName} ({WinPath.GetFileName(d.OriginalFileName)})",
+            d => [d.PublishedName, d.OriginalFileName, d.OriginalFileName is null ? null : WinPath.GetFileName(d.OriginalFileName)]);
+    }
+
+    /// <summary>Motifs de l'action qui ne retiennent aucun élément.</summary>
+    public static IReadOnlyList<string> UnmatchedPatterns(DismPatternAction action, IReadOnlyList<DismPatternMatch> matches)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(matches);
+        var used = new HashSet<string>(matches.Select(m => m.Pattern), StringComparer.OrdinalIgnoreCase);
+        return NormalizePatterns(action.Patterns).Where(p => !used.Contains(p)).ToList();
+    }
+
+    /// <summary>Libellé français du type d'élément (pluriel), ex. « applications provisionnées ».</summary>
+    public static string KindLabel(DismPatternAction action) => action switch
+    {
+        RemoveProvisionedAppxAction => "applications provisionnées",
+        RemoveCapabilitiesAction => "capacités",
+        DisableFeaturesAction => "fonctionnalités",
+        RemovePackagesAction => "paquets",
+        RemoveDriversAction => "pilotes",
+        _ => "éléments",
+    };
+
+    /// <summary>Arguments dism.exe de la liste (sans <c>/English</c>, comme les requêtes de <see cref="IDismService"/>).</summary>
+    public static string ListArguments(DismPatternAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var image = DismImageRef.Offline(action.ImagePath);
+        return action switch
+        {
+            RemoveProvisionedAppxAction => DismArgs.GetProvisionedAppx(image),
+            RemoveCapabilitiesAction => DismArgs.GetCapabilities(image),
+            DisableFeaturesAction => DismArgs.GetFeatures(image),
+            RemovePackagesAction => DismArgs.GetPackages(image),
+            RemoveDriversAction => DismArgs.GetDrivers(image),
+            _ => throw new ArgumentOutOfRangeException(nameof(action), action.GetType().Name, "Action DISM dynamique inconnue."),
+        };
+    }
+
+    /// <summary>
+    /// Arguments dism.exe complets de la suppression d'un élément, avec les conventions de
+    /// <see cref="DismCommand.Create"/> : <c>/English</c>, <c>/LogPath</c> et <c>/ScratchDir</c> de l'espace de travail.
+    /// </summary>
+    public static string RemoveArguments(DismPatternAction action, string itemName, WorkspaceLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(itemName);
+        ArgumentNullException.ThrowIfNull(layout);
+        var image = DismImageRef.Offline(action.ImagePath);
+        var command = action switch
+        {
+            RemoveProvisionedAppxAction => DismArgs.RemoveProvisionedAppx(image, itemName),
+            RemoveCapabilitiesAction => DismArgs.RemoveCapability(image, itemName),
+            DisableFeaturesAction feature => DismArgs.DisableFeature(image, itemName, feature.RemovePayload),
+            RemovePackagesAction => DismArgs.RemovePackage(image, itemName),
+            RemoveDriversAction => DismArgs.RemoveDriver(image, itemName),
+            _ => throw new ArgumentOutOfRangeException(nameof(action), action.GetType().Name, "Action DISM dynamique inconnue."),
+        };
+        return command
+               + " /English " + CommandLine.Option("LogPath", layout.DismLogFile)
+               + " " + CommandLine.Option("ScratchDir", layout.ScratchDirectory);
+    }
+
+    private static IReadOnlyList<DismPatternMatch> Collect<T>(
+        IReadOnlyList<string> rawPatterns,
+        IEnumerable<T> items,
+        Func<T, string> name,
+        Func<T, string> displayName,
+        Func<T, string?[]> keys)
+    {
+        var patterns = NormalizePatterns(rawPatterns);
+        var result = new List<DismPatternMatch>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (patterns.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var item in items)
+        {
+            var candidates = keys(item);
+            var pattern = patterns.FirstOrDefault(p => candidates.Any(k => Wildcard.IsMatch(k, p)));
+            if (pattern is null)
+            {
+                continue;
+            }
+
+            var itemName = name(item).Trim();
+            if (seen.Add(itemName))
+            {
+                result.Add(new DismPatternMatch(itemName, displayName(item).Trim(), pattern));
+            }
+        }
+
+        return result;
+    }
+
+    private static string NameBeforeTilde(string identity)
+    {
+        var index = identity.IndexOf('~', StringComparison.Ordinal);
+        return index < 0 ? identity : identity[..index];
+    }
+
+    private static bool IsAbsent(InstallState state) =>
+        state is InstallState.NotPresent or InstallState.Removed or InstallState.UninstallPending;
+
+    private static bool IsDisableCandidate(FeatureState state, bool removePayload) =>
+        state is FeatureState.Enabled or FeatureState.EnablePending
+        || (removePayload && state == FeatureState.Disabled);
+}

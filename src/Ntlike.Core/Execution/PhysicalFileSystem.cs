@@ -1,0 +1,285 @@
+using System.IO.Enumeration;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>
+/// Système de fichiers réel (<see cref="System.IO"/>), utilisé par l'exécuteur sur l'ordinateur de construction.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>Écriture : octets exacts de <see cref="TextFileEncodings.GetBytes"/> (BOM selon l'encodage), dossiers parents créés.</item>
+/// <item>Copie de dossier : contenu copié dans la destination en conservant l'arborescence ; avec <c>overwrite = false</c>, les
+/// fichiers déjà présents sont conservés ; l'attribut lecture seule d'une destination remplacée est retiré.</item>
+/// <item>Les liens symboliques et jonctions de dossiers ne sont jamais suivis (ni à la copie, ni à la suppression, ni à
+/// l'énumération) : une jonction d'une image Windows ne peut pas entraîner la copie ou la suppression de fichiers extérieurs.</item>
+/// <item>Suppression : l'attribut lecture seule est retiré au préalable ; un chemin absent n'est pas une erreur.</item>
+/// </list>
+/// </remarks>
+public sealed class PhysicalFileSystem : IFileSystem
+{
+    public bool FileExists(string path) => File.Exists(path);
+
+    public bool DirectoryExists(string path) => Directory.Exists(path);
+
+    public void CreateDirectory(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        Directory.CreateDirectory(path);
+    }
+
+    public void WriteAllText(string path, string content, TextFileEncoding encoding)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(content);
+        var bytes = TextFileEncodings.GetBytes(content, encoding, path);
+        EnsureParentDirectory(path);
+        ClearReadOnly(path);
+        File.WriteAllBytes(path, bytes);
+    }
+
+    public string ReadAllText(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return PlanInputText.Decode(File.ReadAllBytes(path));
+    }
+
+    /// <summary>
+    /// Copie un fichier (destination = chemin complet du fichier) ou le contenu d'un dossier (destination = dossier cible,
+    /// créé si besoin ; sous-dossiers seulement si <paramref name="recurse"/>).
+    /// </summary>
+    /// <exception cref="FileNotFoundException">La source n'existe pas.</exception>
+    /// <exception cref="IOException">La destination est située dans le dossier source.</exception>
+    public void Copy(string source, string destination, bool recurse, bool overwrite)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        if (File.Exists(source))
+        {
+            CopyFile(source, destination, overwrite);
+            return;
+        }
+
+        if (!Directory.Exists(source))
+        {
+            throw new FileNotFoundException($"Source introuvable : {source}", source);
+        }
+
+        var sourceFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        var destinationFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        if (IsSameOrUnder(destinationFull, sourceFull))
+        {
+            throw new IOException($"La destination « {destination} » est située dans le dossier source « {source} ».");
+        }
+
+        CopyDirectory(sourceFull, destinationFull, recurse, overwrite);
+    }
+
+    /// <summary>Supprime un fichier ou un dossier (récursivement si <paramref name="recurse"/>) ; sans effet si le chemin est absent.</summary>
+    /// <remarks>Un lien symbolique ou une jonction est supprimé lui-même, sans toucher à sa cible.</remarks>
+    /// <exception cref="IOException">Dossier non vide sans <paramref name="recurse"/>, ou fichier verrouillé.</exception>
+    public void Delete(string path, bool recurse)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var directory = new DirectoryInfo(path);
+        if (directory.Exists)
+        {
+            if (IsLink(directory))
+            {
+                DeleteDirectoryLink(directory.FullName);
+                return;
+            }
+
+            if (recurse)
+            {
+                ClearReadOnlyTree(directory);
+            }
+
+            if ((directory.Attributes & FileAttributes.ReadOnly) != 0)
+            {
+                directory.Attributes &= ~FileAttributes.ReadOnly;
+            }
+
+            directory.Delete(recurse);
+            return;
+        }
+
+        var file = new FileInfo(path);
+        if (file.Exists)
+        {
+            if (!IsLink(file))
+            {
+                ClearReadOnly(path);
+            }
+
+            File.Delete(path);
+        }
+        else if (file.LinkTarget is not null)
+        {
+            // Lien cassé.
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// Fichiers du dossier correspondant au motif (<c>*</c> et <c>?</c>, insensible à la casse ; <c>*.*</c> = tous),
+    /// chemins complets triés ; vide si le dossier est absent. Les dossiers liés (jonctions) ne sont pas parcourus.
+    /// </summary>
+    public IEnumerable<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (!Directory.Exists(directory))
+        {
+            return [];
+        }
+
+        var pattern = string.IsNullOrEmpty(searchPattern) || searchPattern == "*.*" ? "*" : searchPattern;
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = recurse,
+            IgnoreInaccessible = true,
+            AttributesToSkip = 0,
+            MatchType = MatchType.Simple,
+            MatchCasing = MatchCasing.CaseInsensitive,
+            ReturnSpecialDirectories = false,
+        };
+        var enumerable = new FileSystemEnumerable<string>(directory, (ref FileSystemEntry entry) => entry.ToFullPath(), options)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && Wildcard.IsMatch(entry.FileName.ToString(), pattern),
+            ShouldRecursePredicate = (ref FileSystemEntry entry) => (entry.Attributes & FileAttributes.ReparsePoint) == 0,
+        };
+        return enumerable.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static void CopyFile(string source, string destination, bool overwrite)
+    {
+        if (Directory.Exists(destination))
+        {
+            throw new IOException($"La destination « {destination} » est un dossier : indiquer le chemin complet du fichier.");
+        }
+
+        if (File.Exists(destination))
+        {
+            if (!overwrite)
+            {
+                return;
+            }
+
+            ClearReadOnly(destination);
+        }
+
+        EnsureParentDirectory(destination);
+        File.Copy(source, destination, overwrite: true);
+    }
+
+    private static void CopyDirectory(string source, string destination, bool recurse, bool overwrite)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source, "*", NoRecursion))
+        {
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            if (File.Exists(target))
+            {
+                if (!overwrite)
+                {
+                    continue;
+                }
+
+                ClearReadOnly(target);
+            }
+
+            File.Copy(file, target, overwrite: true);
+        }
+
+        if (!recurse)
+        {
+            return;
+        }
+
+        foreach (var subdirectory in Directory.EnumerateDirectories(source, "*", NoRecursion))
+        {
+            var info = new DirectoryInfo(subdirectory);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || IsLink(info))
+            {
+                // Les jonctions et liens de dossiers ne sont pas suivis.
+                continue;
+            }
+
+            CopyDirectory(subdirectory, Path.Combine(destination, info.Name), recurse, overwrite);
+        }
+    }
+
+    private static EnumerationOptions NoRecursion { get; } = new()
+    {
+        RecurseSubdirectories = false,
+        IgnoreInaccessible = false,
+        AttributesToSkip = 0,
+        ReturnSpecialDirectories = false,
+    };
+
+    private static void ClearReadOnlyTree(DirectoryInfo root)
+    {
+        foreach (var entry in root.EnumerateFileSystemInfos("*", NoRecursion))
+        {
+            if (IsLink(entry))
+            {
+                // Ne jamais modifier la cible d'un lien.
+                continue;
+            }
+
+            if ((entry.Attributes & FileAttributes.ReadOnly) != 0)
+            {
+                entry.Attributes &= ~FileAttributes.ReadOnly;
+            }
+
+            if (entry is DirectoryInfo child && (child.Attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                ClearReadOnlyTree(child);
+            }
+        }
+    }
+
+    /// <summary>Lien symbolique ou jonction (point d'analyse « substitut de nom »).</summary>
+    private static bool IsLink(FileSystemInfo info) => info.LinkTarget is not null;
+
+    private static void DeleteDirectoryLink(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // RemoveDirectory supprime la jonction ou le lien, pas la cible.
+            Directory.Delete(path, recursive: false);
+        }
+        else
+        {
+            // unlink : supprime le lien symbolique lui-même.
+            File.Delete(path);
+        }
+    }
+
+    private static void ClearReadOnly(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.Exists && (info.Attributes & FileAttributes.ReadOnly) != 0)
+        {
+            info.Attributes &= ~FileAttributes.ReadOnly;
+        }
+    }
+
+    private static void EnsureParentDirectory(string path)
+    {
+        var parent = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+    }
+
+    private static bool IsSameOrUnder(string path, string root)
+    {
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(path, root, comparison)
+               || path.StartsWith(root + Path.DirectorySeparatorChar, comparison)
+               || path.StartsWith(root + Path.AltDirectorySeparatorChar, comparison);
+    }
+}

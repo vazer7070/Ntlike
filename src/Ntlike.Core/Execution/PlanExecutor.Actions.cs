@@ -1,0 +1,594 @@
+using System.Text.RegularExpressions;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Execution;
+
+public sealed partial class PlanExecutor
+{
+    private sealed partial class Run
+    {
+        /// <summary>Nombre de dernières lignes de sortie citées dans un message d'échec.</summary>
+        private const int FailureContextLines = 3;
+
+        private IFileSystem Files => _owner._fileSystem;
+
+        private async Task ExecuteActionAsync(StepContext context, PlanAction action, CancellationToken token)
+        {
+            _observer.ActionStarted(context.Step, action);
+            if (WhatIf)
+            {
+                Simulate(context, action);
+                return;
+            }
+
+            Log(ExecutionLogLevel.Info, "Action : " + ActionText.Title(action));
+            try
+            {
+                switch (action)
+                {
+                    case RunProcessAction process:
+                        await RunProcessAsync(context, process, token).ConfigureAwait(false);
+                        break;
+                    case PowerShellAction script:
+                        await RunPowerShellAsync(context, script, token).ConfigureAwait(false);
+                        break;
+                    case WriteTextFileAction file:
+                        WriteFile(file);
+                        break;
+                    case CopyAction copy:
+                        Copy(copy);
+                        break;
+                    case CreateDirectoryAction directory:
+                        Files.CreateDirectory(directory.Path);
+                        Log(ExecutionLogLevel.Info, $"Dossier créé : {directory.Path}");
+                        break;
+                    case DeletePathAction delete:
+                        await DeleteAsync(context, delete, token).ConfigureAwait(false);
+                        break;
+                    case MessageAction message:
+                        if (message.Level == MessageLevel.Warning)
+                        {
+                            AddWarning(context, message.Message);
+                        }
+                        else
+                        {
+                            Note(message.Message);
+                        }
+
+                        break;
+                    case ApplyRegistryAction registry:
+                        ApplyRegistry(context, registry);
+                        break;
+                    case DismPatternAction dynamic:
+                        await RunDismPatternAsync(context, dynamic, token).ConfigureAwait(false);
+                        break;
+                    default:
+                        throw new ExecutionActionException($"Type d'action non pris en charge par l'exécuteur : {action.GetType().Name}.");
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (ExecutionActionException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : {DescribeException(ex)}", ex);
+            }
+        }
+
+        /// <summary>Simulation : description de l'action, sans aucun effet.</summary>
+        private void Simulate(StepContext context, PlanAction action)
+        {
+            Note("[Simulation] " + ActionText.Title(action));
+            foreach (var line in ActionText.Details(action, _masker))
+            {
+                Note("[Simulation]     " + line);
+            }
+
+            if (action is MessageAction { Level: MessageLevel.Warning } warning)
+            {
+                AddWarning(context, warning.Message);
+            }
+        }
+
+        /// <summary>Exécute un processus avec nouvelles tentatives ; faux si l'échec est toléré (<see cref="RunProcessAction.AllowFailure"/>).</summary>
+        private async Task<bool> RunProcessAsync(StepContext context, RunProcessAction action, CancellationToken token)
+        {
+            var successCodes = action.SuccessExitCodes.Count == 0 ? [0] : action.SuccessExitCodes;
+            var attempts = 1 + Math.Max(0, action.Retries);
+            var request = new ProcessRequest(action.FileName, action.Arguments ?? string.Empty)
+            {
+                WorkingDirectory = string.IsNullOrEmpty(action.WorkingDirectory) ? null : action.WorkingDirectory,
+                Timeout = action.TimeoutSeconds is > 0 ? TimeSpan.FromSeconds(action.TimeoutSeconds.Value) : null,
+            };
+            var commandLine = "> " + ActionText.CommandLineText(action);
+            var failure = string.Empty;
+            for (var attempt = 1; attempt <= attempts; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                Note(commandLine);
+                var tracker = new OutputTracker(this, action.OutputKind);
+                ProcessResult? result = null;
+                try
+                {
+                    result = await _owner._runner.RunAsync(request, tracker.OnLine, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    failure = DescribeException(ex);
+                }
+
+                if (result is not null)
+                {
+                    if (result.TimedOut)
+                    {
+                        failure = $"délai maximal dépassé ({action.TimeoutSeconds} s) : processus arrêté";
+                    }
+                    else if (successCodes.Contains(result.ExitCode))
+                    {
+                        if (result.ExitCode == 3010)
+                        {
+                            _result.RebootRequired = true;
+                            Note("Code 3010 : un redémarrage est requis pour finaliser l'opération.");
+                        }
+
+                        Log(ExecutionLogLevel.Info, $"Terminé : code {result.ExitCode} en {ActionText.Duration(result.Duration)}.");
+                        return true;
+                    }
+                    else
+                    {
+                        failure = FailureText(result, tracker);
+                    }
+                }
+
+                if (attempt < attempts)
+                {
+                    var delay = TimeSpan.FromSeconds(Math.Max(0, action.RetryDelaySeconds));
+                    Note($"Échec ({failure}) : nouvelle tentative {attempt + 1}/{attempts} dans {action.RetryDelaySeconds} s.");
+                    await _owner.DelayAsync(delay, token).ConfigureAwait(false);
+                }
+            }
+
+            var message = $"{ActionText.Title(action)} : {failure}" + (attempts > 1 ? $" (après {attempts} tentatives)" : string.Empty);
+            if (action.AllowFailure)
+            {
+                AddWarning(context, message + " — échec toléré.");
+                return false;
+            }
+
+            throw new ExecutionActionException(message);
+        }
+
+        private static string FailureText(ProcessResult result, OutputTracker tracker)
+        {
+            var text = "code de sortie " + ActionText.ExitCode(result.ExitCode);
+            if (tracker.DismErrorCode is { } dismError
+                && !string.Equals(dismError, $"0x{unchecked((uint)result.ExitCode):x8}", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(dismError, $"0x{unchecked((uint)result.ExitCode):x}", StringComparison.OrdinalIgnoreCase))
+            {
+                text += $" (erreur DISM {dismError})";
+            }
+
+            var context = tracker.LastLines;
+            if (context.Count == 0)
+            {
+                context = ActionText.SplitLines(result.StandardError + "\n" + result.StandardOutput)
+                    .Where(l => !string.IsNullOrWhiteSpace(l) && DismOutput.TryParseProgress(l) is null)
+                    .TakeLast(FailureContextLines)
+                    .ToList();
+            }
+
+            return context.Count == 0 ? text : $"{text} ; dernières lignes : {string.Join(" | ", context.Select(l => l.Trim()))}";
+        }
+
+        private async Task RunPowerShellAsync(StepContext context, PowerShellAction action, CancellationToken token)
+        {
+            var path = NextScriptPath(context.Step);
+            var directory = ParentOf(path);
+            if (directory is not null)
+            {
+                Files.CreateDirectory(directory);
+            }
+
+            Files.WriteAllText(path, action.Script, TextFileEncoding.Utf8Bom);
+            var process = new RunProcessAction(_owner._tools.PowerShellPath, ActionText.PowerShellArguments + " " + CommandLine.QuoteAlways(path))
+            {
+                Description = ActionText.Title(action),
+                TimeoutSeconds = action.TimeoutSeconds,
+                AllowFailure = action.AllowFailure,
+            };
+            var succeeded = false;
+            try
+            {
+                succeeded = await RunProcessAsync(context, process, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (succeeded && !_options.KeepTemporaryFiles)
+                {
+                    try
+                    {
+                        Files.Delete(path, recurse: false);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Log(ExecutionLogLevel.Warning, $"Script temporaire non supprimé ({path}) : {ex.Message}");
+                    }
+                }
+                else
+                {
+                    Log(ExecutionLogLevel.Info, $"Script conservé : {path}");
+                }
+            }
+        }
+
+        /// <summary>Chemin du script temporaire d'une action PowerShell : <c>Temp\Scripts\&lt;étape&gt;[-n].ps1</c>.</summary>
+        private string NextScriptPath(PlanStep step)
+        {
+            _scriptCounters.TryGetValue(step.Id, out var count);
+            _scriptCounters[step.Id] = ++count;
+            var name = SanitizeFileName(step.Id) + (count > 1 ? "-" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty) + ".ps1";
+            return WinPath.Combine(_plan.Layout.TempDirectory, "Scripts", name);
+        }
+
+        private void WriteFile(WriteTextFileAction action)
+        {
+            TextFileEncodings.EnsureEncodable(action.Content, action.Encoding, action.Path);
+            if (!action.Overwrite && Files.FileExists(action.Path))
+            {
+                Note($"Fichier existant conservé : {action.Path}");
+                return;
+            }
+
+            var parent = ParentOf(action.Path);
+            if (parent is not null && !Files.DirectoryExists(parent))
+            {
+                Files.CreateDirectory(parent);
+            }
+
+            Files.WriteAllText(action.Path, action.Content, action.Encoding);
+            Log(
+                ExecutionLogLevel.Info,
+                $"Fichier écrit : {action.Path} ({TextFileEncodings.DisplayName(action.Encoding)}, "
+                + (action.Sensitive ? "contenu sensible non journalisé" : ActionText.Count(action.Content.Length, "caractère", "caractères")) + ").");
+        }
+
+        private void Copy(CopyAction action)
+        {
+            if (Files.FileExists(action.Source))
+            {
+                if (!action.Overwrite && Files.FileExists(action.Destination))
+                {
+                    Note($"Fichier existant conservé : {action.Destination}");
+                    return;
+                }
+
+                var parent = ParentOf(action.Destination);
+                if (parent is not null && !Files.DirectoryExists(parent))
+                {
+                    Files.CreateDirectory(parent);
+                }
+
+                Files.Copy(action.Source, action.Destination, recurse: false, overwrite: action.Overwrite);
+            }
+            else if (Files.DirectoryExists(action.Source))
+            {
+                Files.Copy(action.Source, action.Destination, action.Recurse, action.Overwrite);
+            }
+            else
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : source introuvable ({action.Source}).");
+            }
+
+            Log(ExecutionLogLevel.Info, $"Copié : {action.Source} → {action.Destination}");
+        }
+
+        private async Task DeleteAsync(StepContext context, DeletePathAction action, CancellationToken token)
+        {
+            var isFile = Files.FileExists(action.Path);
+            var isDirectory = !isFile && Files.DirectoryExists(action.Path);
+            if (!isFile && !isDirectory)
+            {
+                if (action.IgnoreMissing)
+                {
+                    Log(ExecutionLogLevel.Info, $"Déjà absent : {action.Path}");
+                    return;
+                }
+
+                throw new ExecutionActionException($"{ActionText.Title(action)} : chemin introuvable ({action.Path}).");
+            }
+
+            if (action.TakeOwnership)
+            {
+                await TakeOwnershipAsync(context, action.Path, isDirectory && action.Recurse, token).ConfigureAwait(false);
+            }
+
+            Files.Delete(action.Path, action.Recurse);
+            Log(ExecutionLogLevel.Info, $"Supprimé : {action.Path}");
+        }
+
+        /// <summary>
+        /// <c>takeown /F … /A [/R /D o]</c> puis <c>icacls … /grant *S-1-5-32-544:F [/T] /C /Q</c> (groupe Administrateurs par
+        /// SID, indépendant de la langue). Échecs tolérés : la suppression qui suit signale la vraie erreur.
+        /// </summary>
+        private async Task TakeOwnershipAsync(StepContext context, string path, bool recurse, CancellationToken token)
+        {
+            var takeown = "/F " + CommandLine.QuoteAlways(path) + " /A";
+            if (recurse)
+            {
+                takeown += " /R /D " + await GetYesAnswerAsync(token).ConfigureAwait(false);
+            }
+
+            await RunProcessAsync(context, new RunProcessAction("takeown.exe", takeown)
+            {
+                Description = $"Prendre possession de {path}",
+                AllowFailure = true,
+            }, token).ConfigureAwait(false);
+
+            var icacls = CommandLine.QuoteAlways(path) + " /grant *S-1-5-32-544:F" + (recurse ? " /T" : string.Empty) + " /C /Q";
+            await RunProcessAsync(context, new RunProcessAction("icacls.exe", icacls)
+            {
+                Description = $"Accorder le contrôle total aux Administrateurs sur {path}",
+                AllowFailure = true,
+            }, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Réponse « oui » localisée attendue par <c>takeown /D</c> (« O » en français, « Y » en anglais) : lue dans l'invite
+        /// de <c>choice</c> (<c>[O,N]?</c>), « Y » par défaut.
+        /// </summary>
+        private async Task<string> GetYesAnswerAsync(CancellationToken token)
+        {
+            if (_yesAnswer is not null)
+            {
+                return _yesAnswer;
+            }
+
+            var answer = "Y";
+            try
+            {
+                var result = await _owner._runner.RunAsync(
+                    new ProcessRequest("cmd.exe", "/d /c \"choice <nul 2>nul\"") { Timeout = TimeSpan.FromSeconds(30) },
+                    null,
+                    token).ConfigureAwait(false);
+                var match = ChoicePrompt().Match(result.StandardOutput ?? string.Empty);
+                if (match.Success)
+                {
+                    answer = match.Groups["yes"].Value.ToUpperInvariant();
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log(ExecutionLogLevel.Warning, $"Réponse localisée de takeown indéterminée ({ex.Message}) : « Y » utilisé.");
+            }
+
+            _yesAnswer = answer;
+            Log(ExecutionLogLevel.Info, $"Réponse affirmative de takeown pour la langue du système : {answer}");
+            return answer;
+        }
+
+        [GeneratedRegex(@"\[(?<yes>\p{L}),\p{L}\]\?", RegexOptions.CultureInvariant)]
+        private static partial Regex ChoicePrompt();
+
+        private void ApplyRegistry(StepContext context, ApplyRegistryAction action)
+        {
+            var registry = _owner._registry;
+            if (registry is null || !registry.IsAvailable)
+            {
+                throw new ExecutionActionException(
+                    $"{ActionText.Title(action)} : aucun éditeur de registre natif n'est disponible (exécution sous Windows, en administrateur, requise).");
+            }
+
+            var controlSets = new List<string>();
+            var operations = ControlSetResolver.Resolve(action.Operations, selectKey =>
+            {
+                var value = registry.ReadDword(selectKey, "Current");
+                controlSets.Add($"{selectKey}\\Current = {(value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "absent (1 retenu)")}");
+                return value;
+            });
+            foreach (var resolved in controlSets)
+            {
+                Log(ExecutionLogLevel.Info, "Jeu de contrôle : " + resolved);
+            }
+
+            foreach (var operation in operations)
+            {
+                Log(ExecutionLogLevel.Info, "  " + ActionText.Describe(operation, _masker));
+            }
+
+            var warnings = registry.Apply(operations, action.Verify);
+            foreach (var warning in warnings)
+            {
+                AddWarning(context, warning);
+            }
+
+            Note($"{ActionText.Count(operations.Count, "opération", "opérations")} de registre appliquée{(operations.Count > 1 ? "s" : string.Empty)}.");
+        }
+
+        private async Task RunDismPatternAsync(StepContext context, DismPatternAction action, CancellationToken token)
+        {
+            var kind = DismPatternMatcher.KindLabel(action);
+            var patterns = DismPatternMatcher.NormalizePatterns(action.Patterns);
+            if (patterns.Count == 0)
+            {
+                AddWarning(context, $"{ActionText.Title(action)} : aucun motif indiqué, action ignorée.");
+                return;
+            }
+
+            var image = DismImageRef.Offline(action.ImagePath);
+            Log(ExecutionLogLevel.Info, $"Lecture des {kind} de l'image {action.ImagePath} (motifs : {string.Join(", ", patterns)}).");
+            IReadOnlyList<DismPatternMatch> matches;
+            try
+            {
+                var dism = _owner._dism;
+                matches = action switch
+                {
+                    RemoveProvisionedAppxAction appx => DismPatternMatcher.Match(appx, await dism.GetProvisionedAppxAsync(image, token).ConfigureAwait(false)),
+                    RemoveCapabilitiesAction capabilities => DismPatternMatcher.Match(capabilities, await dism.GetCapabilitiesAsync(image, token).ConfigureAwait(false)),
+                    DisableFeaturesAction features => DismPatternMatcher.Match(features, await dism.GetFeaturesAsync(image, token).ConfigureAwait(false)),
+                    RemovePackagesAction packages => DismPatternMatcher.Match(packages, await dism.GetPackagesAsync(image, token).ConfigureAwait(false)),
+                    RemoveDriversAction drivers => DismPatternMatcher.Match(drivers, await dism.GetDriversAsync(image, includeInbox: false, token).ConfigureAwait(false)),
+                    _ => throw new ExecutionActionException($"Action DISM dynamique non prise en charge : {action.GetType().Name}."),
+                };
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (ExecutionActionException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new ExecutionActionException($"Impossible de lister les {kind} de l'image {action.ImagePath} : {DescribeException(ex)}", ex);
+            }
+
+            if (matches.Count == 0)
+            {
+                AddWarning(context, $"Aucun élément ne correspond aux motifs « {string.Join(", ", patterns)} » parmi les {kind} de l'image {action.ImagePath}.");
+                return;
+            }
+
+            var unmatched = DismPatternMatcher.UnmatchedPatterns(action, matches);
+            if (unmatched.Count > 0)
+            {
+                Note($"Motifs sans correspondance : {string.Join(", ", unmatched)}.");
+            }
+
+            Note($"{ActionText.Count(matches.Count, "élément retenu", "éléments retenus")} : {string.Join(", ", matches.Select(m => m.DisplayName))}.");
+            var failures = 0;
+            foreach (var match in matches)
+            {
+                token.ThrowIfCancellationRequested();
+                var command = new RunProcessAction(_owner._tools.DismPath, DismPatternMatcher.RemoveArguments(action, match.Name, _plan.Layout))
+                {
+                    Description = $"{ItemVerb(action)} {match.Name}",
+                    SuccessExitCodes = DismCommand.SuccessCodes,
+                    OutputKind = ProcessOutputKind.Dism,
+                };
+                try
+                {
+                    await RunProcessAsync(context, command, token).ConfigureAwait(false);
+                }
+                catch (ExecutionActionException ex) when (action.ContinueOnItemError)
+                {
+                    failures++;
+                    AddWarning(context, ex.Message);
+                }
+            }
+
+            Log(
+                failures == 0 ? ExecutionLogLevel.Info : ExecutionLogLevel.Warning,
+                $"{ActionText.Title(action)} : {matches.Count - failures}/{matches.Count} réussi{(matches.Count - failures > 1 ? "s" : string.Empty)}.");
+        }
+
+        private static string ItemVerb(DismPatternAction action) => action switch
+        {
+            RemoveProvisionedAppxAction => "Supprimer l'application provisionnée",
+            RemoveCapabilitiesAction => "Supprimer la capacité",
+            DisableFeaturesAction { RemovePayload: true } => "Désactiver la fonctionnalité (et supprimer sa charge utile)",
+            DisableFeaturesAction => "Désactiver la fonctionnalité",
+            RemovePackagesAction => "Supprimer le paquet",
+            RemoveDriversAction => "Supprimer le pilote",
+            _ => "Traiter",
+        };
+
+        /// <summary>Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>).</summary>
+        internal static string SanitizeFileName(string value)
+        {
+            var chars = value.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_').ToArray();
+            var name = new string(chars).Trim('.');
+            return name.Length == 0 ? "script" : name;
+        }
+
+        /// <summary>Dossier parent d'un chemin de l'hôte, sans tenir compte du séparateur (<c>\</c> ou <c>/</c>).</summary>
+        internal static string? ParentOf(string path)
+        {
+            var trimmed = path.TrimEnd('\\', '/');
+            var index = trimmed.LastIndexOfAny(['\\', '/']);
+            if (index < 0)
+            {
+                return null;
+            }
+
+            if (index == 0)
+            {
+                return trimmed[..1];
+            }
+
+            if (index == 2 && trimmed[1] == ':')
+            {
+                return trimmed[..3];
+            }
+
+            return trimmed[..index];
+        }
+
+        /// <summary>Suit la sortie d'un processus : progression DISM, dernières lignes, code « Error: 0x… ».</summary>
+        private sealed class OutputTracker
+        {
+            private readonly Run _run;
+            private readonly ProcessOutputKind _kind;
+            private readonly Queue<string> _lastLines = new();
+
+            public OutputTracker(Run run, ProcessOutputKind kind)
+            {
+                _run = run;
+                _kind = kind;
+            }
+
+            public string? DismErrorCode { get; private set; }
+
+            public IReadOnlyList<string> LastLines => _lastLines.ToList();
+
+            public void OnLine(string line)
+            {
+                if (_kind == ProcessOutputKind.Dism)
+                {
+                    if (DismOutput.TryParseProgress(line) is { } percent)
+                    {
+                        _run._observer.Progress(percent);
+                        return;
+                    }
+
+                    if (DismOutput.TryParseErrorCode(line) is { } code)
+                    {
+                        DismErrorCode = code;
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    return;
+                }
+
+                var text = line.TrimEnd();
+                _lastLines.Enqueue(text);
+                while (_lastLines.Count > FailureContextLines)
+                {
+                    _lastLines.Dequeue();
+                }
+
+                _run.Log(ExecutionLogLevel.Output, text);
+                _run._observer.Output(text);
+            }
+        }
+    }
+}
