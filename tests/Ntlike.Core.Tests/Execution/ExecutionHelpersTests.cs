@@ -380,3 +380,33 @@ public sealed class PowerShellCodeTests
         Assert.Equal(Encoding.UTF8.GetBytes("é"), Convert.FromBase64String(PowerShellCode.Base64Lines(Encoding.UTF8.GetBytes("é"))[0]));
     }
 }
+
+public sealed class RecordingSecretResolverTests
+{
+    [Fact]
+    public void Resolved_values_are_recorded_once_in_resolution_order()
+    {
+        var environment = new Dictionary<string, string?> { ["NTL_JETON"] = "jeton-42", ["NTL_VIDE"] = string.Empty };
+        var recorder = new RecordingSecretResolver(new Security.SecretResolver(environment: name => environment.GetValueOrDefault(name)));
+
+        Assert.Equal("Secr3t!", recorder.Resolve(Security.SecretValue.FromPlain("Secr3t!"), "Mot de passe"));
+        Assert.Equal("jeton-42", recorder.Resolve(Security.SecretValue.FromEnvironment("NTL_JETON"), "Jeton"));
+        Assert.Equal("Secr3t!", recorder.Resolve(Security.SecretValue.FromPlain("Secr3t!"), "Mot de passe (bis)"));
+        Assert.Null(recorder.Resolve(null, "Absent"));
+        Assert.Null(recorder.Resolve(Security.SecretValue.FromPlain(string.Empty), "Vide"));
+
+        Assert.Equal(["Secr3t!", "jeton-42"], recorder.Values);
+        var masker = new SecretMasker(recorder.Values);
+        Assert.Equal("net use \\\\srv\\c$ ******** /user:admin (********)", masker.Apply("net use \\\\srv\\c$ Secr3t! /user:admin (jeton-42)"));
+    }
+
+    [Fact]
+    public void Resolution_failures_propagate_without_recording()
+    {
+        var recorder = new RecordingSecretResolver(new Security.SecretResolver(environment: _ => null));
+
+        Assert.Throws<Security.SecretResolutionException>(() => recorder.Resolve(Security.SecretValue.FromEnvironment("NTL_ABSENTE"), "Jeton"));
+        Assert.Empty(recorder.Values);
+        Assert.Throws<ArgumentNullException>(() => new RecordingSecretResolver(null!));
+    }
+}
