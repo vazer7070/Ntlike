@@ -1,0 +1,459 @@
+using System.Reflection;
+using System.Text;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Validation;
+using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
+
+namespace Ntlike.Core.Tests.PostSetup;
+
+public class PostSetupAnalyzerTests
+{
+    [Theory]
+    [InlineData(PostSetupIssueCodes.SourceNotFound, IssueSeverity.Error, "source-introuvable")]
+    [InlineData(PostSetupIssueCodes.SourceNotFound, IssueSeverity.Error, "dossier-introuvable")]
+    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Error, "url-http")]
+    [InlineData(PostSetupIssueCodes.SourceRequired, IssueSeverity.Error, "source-absente")]
+    [InlineData(PostSetupIssueCodes.PackageIdRequired, IssueSeverity.Error, "paquet-sans-id")]
+    [InlineData(PostSetupIssueCodes.SourceIgnored, IssueSeverity.Warning, "source-ignoree")]
+    [InlineData(PostSetupIssueCodes.UnexpectedExtension, IssueSeverity.Warning, "extension")]
+    [InlineData(PostSetupIssueCodes.ExeWithoutArguments, IssueSeverity.Warning, "exe-sans-arguments")]
+    [InlineData(PostSetupIssueCodes.RedundantMsiArguments, IssueSeverity.Info, "msi-redondant")]
+    [InlineData(PostSetupIssueCodes.NetworkWithoutWait, IssueSeverity.Warning, "reseau-sans-attente")]
+    [InlineData(PostSetupIssueCodes.WingetAsSystem, IssueSeverity.Info, "winget-system")]
+    [InlineData(PostSetupIssueCodes.CommandWithoutCommandLine, IssueSeverity.Error, "commande-vide")]
+    [InlineData(PostSetupIssueCodes.ScriptWithoutContent, IssueSeverity.Error, "script-vide")]
+    [InlineData(PostSetupIssueCodes.ScriptNotFound, IssueSeverity.Error, "script-introuvable")]
+    [InlineData(PostSetupIssueCodes.ScriptPathAndContent, IssueSeverity.Warning, "script-chemin-et-contenu")]
+    [InlineData(PostSetupIssueCodes.ScriptWithoutBom, IssueSeverity.Warning, "script-sans-bom")]
+    [InlineData(PostSetupIssueCodes.CmdUtf8, IssueSeverity.Info, "cmd-utf8")]
+    [InlineData(PostSetupIssueCodes.InvalidSha256, IssueSeverity.Error, "sha256")]
+    [InlineData(PostSetupIssueCodes.CopyWholeFolderWithUrl, IssueSeverity.Warning, "dossier-entier-url")]
+    [InlineData(PostSetupIssueCodes.InvalidLogDirectory, IssueSeverity.Warning, "journaux-unc")]
+    [InlineData(PostSetupIssueCodes.InvalidLogDirectory, IssueSeverity.Warning, "journaux-relatif")]
+    [InlineData(PostSetupIssueCodes.InvalidLogDirectory, IssueSeverity.Warning, "journaux-caracteres")]
+    [InlineData(PostSetupIssueCodes.RunOnceFallback, IssueSeverity.Info, "runonce")]
+    [InlineData(PostSetupIssueCodes.SecretForEveryUser, IssueSeverity.Warning, "secret-utilisateur")]
+    [InlineData(PostSetupIssueCodes.SecretForEveryUser, IssueSeverity.Warning, "extrait-secret-utilisateur")]
+    [InlineData(PostSetupIssueCodes.PackageManagerInUserContext, IssueSeverity.Warning, "winget-utilisateur")]
+    [InlineData(PostSetupIssueCodes.PackageManagerInUserContext, IssueSeverity.Warning, "chocolatey-utilisateur")]
+    [InlineData(PostSetupIssueCodes.MsixPerUser, IssueSeverity.Info, "msix-utilisateur")]
+    [InlineData(PostSetupIssueCodes.EmptySuccessExitCodes, IssueSeverity.Warning, "codes-vides")]
+    [InlineData(PostSetupIssueCodes.MissingName, IssueSeverity.Info, "sans-nom")]
+    [InlineData(PostSetupIssueCodes.MissingName, IssueSeverity.Info, "script-sans-nom")]
+    [InlineData(PostSetupIssueCodes.ArgumentsIgnored, IssueSeverity.Warning, "arguments-msix")]
+    [InlineData(PostSetupIssueCodes.ArgumentsIgnored, IssueSeverity.Warning, "packageid-exe")]
+    [InlineData(PostSetupIssueCodes.ArgumentsIgnored, IssueSeverity.Warning, "sha256-paquet")]
+    [InlineData(PostSetupIssueCodes.VersionIgnored, IssueSeverity.Warning, "version-exe")]
+    [InlineData(PostSetupIssueCodes.InvalidPackageId, IssueSeverity.Error, "id-invalide")]
+    [InlineData(PostSetupIssueCodes.MsStoreId, IssueSeverity.Warning, "msstore")]
+    [InlineData(PostSetupIssueCodes.InvalidVersion, IssueSeverity.Error, "version-invalide")]
+    [InlineData(PostSetupIssueCodes.UnlimitedTimeout, IssueSeverity.Warning, "delai-illimite")]
+    [InlineData(PostSetupIssueCodes.UnlimitedTimeout, IssueSeverity.Warning, "script-delai-illimite")]
+    [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-reporte")]
+    [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Info, "cle-oem")]
+    [InlineData(PostSetupIssueCodes.EmptyHook, IssueSeverity.Warning, "extrait-vide")]
+    [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Error, "chocolatey-http")]
+    [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-2022")]
+    [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-1803")]
+    [InlineData(PostSetupIssueCodes.ElevationRequiredForEveryUser, IssueSeverity.Warning, "installation-machine-utilisateur")]
+    [InlineData(PostSetupIssueCodes.UrlWithCredentials, IssueSeverity.Error, "url-identifiants")]
+    [InlineData(PostSetupIssueCodes.ScriptKindMismatch, IssueSeverity.Warning, "script-extension")]
+    [InlineData(PostSetupIssueCodes.FirstLogonContext, IssueSeverity.Info, "premiere-session")]
+    [InlineData(PostSetupIssueCodes.CopyWholeFolderRoot, IssueSeverity.Error, "racine")]
+    [InlineData(PostSetupIssueCodes.CopyWholeFolderRoot, IssueSeverity.Error, "racine-unc")]
+    public void Scenario_ReportsIssue(string code, IssueSeverity severity, string scenario)
+    {
+        var issues = Scenario(scenario);
+
+        var issue = Assert.Single(issues, i => i.Code == code);
+        Assert.Equal(severity, issue.Severity);
+        Assert.False(string.IsNullOrWhiteSpace(issue.Message));
+        Assert.Matches(@"^NTL-POST-\d{3}$", issue.Code);
+    }
+
+    [Fact]
+    public void Scenario_CoversEveryIssueCode()
+    {
+        var method = typeof(PostSetupAnalyzerTests).GetMethod(nameof(Scenario_ReportsIssue))!;
+        var covered = method.GetCustomAttributes<InlineDataAttribute>()
+            .SelectMany(a => a.GetData(method))
+            .Select(row => (string)row[0])
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(AllCodes(), code => Assert.Contains(code, covered));
+    }
+
+    [Fact]
+    public void IssueCodes_AreUniqueAndWellFormed()
+    {
+        var codes = AllCodes();
+
+        Assert.Equal(codes.Count, codes.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(codes, c => Assert.Matches(@"^NTL-POST-\d{3}$", c));
+    }
+
+    [Theory]
+    [InlineData("source-introuvable")]
+    [InlineData("url-http")]
+    [InlineData("paquet-sans-id")]
+    [InlineData("sha256")]
+    [InlineData("url-identifiants")]
+    [InlineData("racine")]
+    [InlineData("id-invalide")]
+    public void ErrorScenario_ExcludesTheItemFromTheScripts(string scenario)
+    {
+        var (preset, context) = Build(scenario);
+        preset.PostSetup.Software.Add(Exe("Valide", @"D:\Installers\valide.exe"));
+        (context.Inputs as InMemoryPlanInputs)?.AddBytes(@"D:\Installers\valide.exe", [0x4D, 0x5A]);
+
+        var preview = PostSetupPlanner.Preview(context);
+
+        var script = preview.FileContent("PostSetup.ps1");
+        Assert.Contains("$script:NtlikeSoftware['02-valide'] = @{", script);
+        Assert.DoesNotContain("$script:NtlikeSoftware['01-", script);
+    }
+
+    [Fact]
+    public void Issues_CarryThePresetPath()
+    {
+        var issues = Scenario("sha256");
+
+        Assert.Equal("postSetup.software[0].sha256", Assert.Single(issues, i => i.Code == PostSetupIssueCodes.InvalidSha256).Path);
+        Assert.Equal("postSetup.scripts[0]", Assert.Single(Scenario("script-vide"), i => i.Code == PostSetupIssueCodes.ScriptWithoutContent).Path);
+    }
+
+    [Theory]
+    [InlineData("Enterprise", "Client")]
+    [InlineData("IoTEnterpriseS", "Client")]
+    [InlineData("ServerStandard", "Server")]
+    public void OemKeyNotice_IsOnlyForClientNonEnterpriseEditions(string editionId, string installationType)
+    {
+        var info = TestContexts.Windows11Pro();
+        info.EditionId = editionId;
+        info.InstallationType = installationType;
+
+        var codes = Codes(NewPreset(p => p.PostSetup.Software.Add(Exe("7-Zip"))), info: info);
+
+        Assert.DoesNotContain(PostSetupIssueCodes.OemKeySkipsSetupComplete, codes);
+    }
+
+    [Fact]
+    public void WingetBuildWarning_IsNotRaisedOnSupportedBuilds()
+    {
+        var preset = NewPreset(p => p.PostSetup.Software.Add(Winget("7-Zip", "7zip.7zip")));
+
+        Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: 26200));
+        Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: 17763));
+        Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: null));
+    }
+
+    [Fact]
+    public void ValidItems_RaiseNoWarningOrError()
+    {
+        var inputs = new InMemoryPlanInputs()
+            .AddBytes(@"D:\Installers\7z.exe", [0x4D, 0x5A])
+            .AddBytes(@"D:\Installers\app.msi", [0xD0, 0xCF])
+            .AddText(@"D:\Scripts\reglages.ps1", "Write-Output 'réglages'", new UTF8Encoding(true));
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(Exe("7-Zip", @"D:\Installers\7z.exe"));
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Application", Kind = SoftwareKind.Msi, Source = @"D:\Installers\app.msi", Arguments = "ALLUSERS=1" });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Téléchargé", Kind = SoftwareKind.Msi, Source = "https://download.example.org/app.msi?token=1", Sha256 = new string('a', 64) });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Commande", Kind = SoftwareKind.Command, Arguments = "echo ok" });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Réglages", Path = @"D:\Scripts\reglages.ps1" });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Batch", Kind = ScriptKind.Cmd, Content = "@echo off\r\necho ok" });
+        });
+
+        var issues = Preview(preset, inputs: inputs).Issues;
+
+        Assert.DoesNotContain(issues, i => i.Severity != IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void Url_IsKeptButOnlyItsPathIsDisplayed()
+    {
+        var preset = NewPreset(p => p.PostSetup.Software.Add(new SoftwareItem
+        {
+            Name = "Téléchargé",
+            Kind = SoftwareKind.Msi,
+            Source = "https://download.example.org/files/app%20x64.msi?signature=abc",
+        }));
+
+        var script = Preview(preset).FileContent("PostSetup.ps1");
+
+        Assert.Contains("Url = 'https://download.example.org/files/app%20x64.msi?signature=abc'", script);
+        Assert.Contains("DisplayUrl = 'https://download.example.org/files/app%20x64.msi'", script);
+        Assert.Contains("File = 'app_x64.msi'", script);
+    }
+
+    [Fact]
+    public void LogDirectory_IsMappedToEnvironmentVariables()
+    {
+        static string LogDir(string value)
+        {
+            var preset = NewPreset(p =>
+            {
+                p.PostSetup.LogDirectory = value;
+                p.PostSetup.Software.Add(Exe("7-Zip"));
+            });
+            var script = Preview(preset).FileContent("PostSetup.ps1");
+            return script.Split("\r\n").Single(l => l.StartsWith("$NtlikeLogDir = ", StringComparison.Ordinal));
+        }
+
+        Assert.Equal(@"$NtlikeLogDir = [Environment]::ExpandEnvironmentVariables('%SystemRoot%\Logs\Deploy')", LogDir(@"C:\Windows\Logs\Deploy\"));
+        Assert.Equal(@"$NtlikeLogDir = [Environment]::ExpandEnvironmentVariables('%ProgramData%\NTLike')", LogDir(@"c:/programdata/NTLike"));
+        Assert.Equal(@"$NtlikeLogDir = [Environment]::ExpandEnvironmentVariables('D:\Logs\Deploy')", LogDir(@"D:\Logs\Deploy"));
+        Assert.Equal(@"$NtlikeLogDir = [Environment]::ExpandEnvironmentVariables('%SystemDrive%\Logs')", LogDir(@"%SystemDrive%\Logs"));
+        Assert.Equal(@"$NtlikeLogDir = [Environment]::ExpandEnvironmentVariables('%SystemRoot%\Logs\NTLike')", LogDir(@"\\serveur\journaux"));
+    }
+
+    [Fact]
+    public void Items_AreOrderedByOrderThenListPosition()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Troisième", Kind = SoftwareKind.Winget, PackageId = "A.C", Order = 5 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Premier", Kind = SoftwareKind.Winget, PackageId = "A.A", Order = 1 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Désactivé", Kind = SoftwareKind.Winget, PackageId = "A.X", Enabled = false });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Second", Kind = SoftwareKind.Winget, PackageId = "A.B", Order = 1 });
+        });
+
+        var body = Body(Preview(preset).FileContent("PostSetup.ps1"));
+
+        Assert.True(IndexOf(body, "'Logiciel 01 : Premier'") < IndexOf(body, "'Logiciel 02 : Second'"));
+        Assert.True(IndexOf(body, "'Logiciel 02 : Second'") < IndexOf(body, "'Logiciel 03 : Troisième'"));
+        Assert.DoesNotContain("Désactivé", body);
+    }
+
+    [Fact]
+    public void Names_AreSingleLineAndKeysAreSlugs()
+    {
+        var preset = NewPreset(p => p.PostSetup.Software.Add(new SoftwareItem
+        {
+            Name = "Notepad++\r\n(64 bits)",
+            Kind = SoftwareKind.Winget,
+            PackageId = "Notepad++.Notepad++",
+        }));
+
+        var script = Preview(preset).FileContent("PostSetup.ps1");
+
+        Assert.Contains("$script:NtlikeSoftware['01-notepad-plus-plus-64-bits'] = @{", script);
+        Assert.Contains("Name = 'Notepad++ (64 bits)'", script);
+        Assert.Contains("PackageId = 'Notepad++.Notepad++'", script);
+    }
+
+    /// <summary>Problèmes de l'aperçu pour un scénario nommé.</summary>
+    private static IReadOnlyList<ValidationIssue> Scenario(string name)
+    {
+        var (_, context) = Build(name);
+        return PostSetupPlanner.Preview(context).Issues;
+    }
+
+    private static (Preset Preset, PlanContext Context) Build(string name)
+    {
+        var preset = NewPreset();
+        var options = preset.PostSetup;
+        InMemoryPlanInputs? inputs = null;
+        int? build = 26200;
+        WimImageInfo? info = null;
+        Action<PlanContext>? configure = null;
+
+        void Add(SoftwareItem item) => options.Software.Add(item);
+        void AddScript(ScriptItem item) => options.Scripts.Add(item);
+
+        switch (name)
+        {
+            case "source-introuvable":
+                inputs = new InMemoryPlanInputs();
+                Add(Exe("Absent", @"D:\Installers\absent.exe"));
+                break;
+            case "dossier-introuvable":
+                inputs = new InMemoryPlanInputs().AddBytes(@"D:\Autre\x.txt", [1]);
+                Add(Folder(Exe("Pack", @"D:\Installers\Pack\setup.exe")));
+                break;
+            case "url-http":
+                Add(Exe("HTTP", "http://download.example.org/setup.exe"));
+                break;
+            case "source-absente":
+                Add(new SoftwareItem { Name = "MSI", Kind = SoftwareKind.Msi });
+                break;
+            case "paquet-sans-id":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Winget });
+                break;
+            case "source-ignoree":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip", Source = @"D:\Installers\7z.exe" });
+                break;
+            case "extension":
+                Add(new SoftwareItem { Name = "MSI", Kind = SoftwareKind.Msi, Source = @"D:\Installers\setup.exe" });
+                break;
+            case "exe-sans-arguments":
+                Add(new SoftwareItem { Name = "EXE", Kind = SoftwareKind.Exe, Source = @"D:\Installers\setup.exe" });
+                break;
+            case "msi-redondant":
+                Add(new SoftwareItem { Name = "MSI", Kind = SoftwareKind.Msi, Source = @"D:\Installers\app.msi", Arguments = "/qn ALLUSERS=1" });
+                break;
+            case "reseau-sans-attente":
+                options.WaitForNetwork = false;
+                Add(Winget("Paquet", "7zip.7zip"));
+                break;
+            case "winget-system":
+                Add(Winget("Paquet", "7zip.7zip"));
+                break;
+            case "commande-vide":
+                Add(new SoftwareItem { Name = "Commande", Kind = SoftwareKind.Command });
+                break;
+            case "script-vide":
+                AddScript(new ScriptItem { Name = "Vide" });
+                break;
+            case "script-introuvable":
+                inputs = new InMemoryPlanInputs();
+                AddScript(new ScriptItem { Name = "Absent", Path = @"D:\Scripts\absent.ps1" });
+                break;
+            case "script-chemin-et-contenu":
+                AddScript(new ScriptItem { Name = "Double", Path = @"D:\Scripts\x.ps1", Content = "Write-Output 'x'" });
+                break;
+            case "script-sans-bom":
+                inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\accents.ps1", "Write-Output 'été'");
+                AddScript(new ScriptItem { Name = "Accents", Path = @"D:\Scripts\accents.ps1" });
+                break;
+            case "cmd-utf8":
+                AddScript(new ScriptItem { Name = "Batch", Kind = ScriptKind.Cmd, Content = "echo été" });
+                break;
+            case "sha256":
+                Add(With(Exe("Empreinte", @"D:\Installers\setup.exe"), i => i.Sha256 = "1234"));
+                break;
+            case "dossier-entier-url":
+                Add(Folder(Exe("Téléchargé", "https://download.example.org/setup.exe")));
+                break;
+            case "journaux-unc":
+                options.LogDirectory = @"\\serveur\journaux";
+                Add(Exe("7-Zip"));
+                break;
+            case "journaux-relatif":
+                options.LogDirectory = @"Logs\NTLike";
+                Add(Exe("7-Zip"));
+                break;
+            case "journaux-caracteres":
+                options.LogDirectory = @"C:\Logs & Co";
+                Add(Exe("7-Zip"));
+                break;
+            case "runonce":
+            case "premiere-session":
+                AddScript(new ScriptItem { Name = "Session", Content = "Write-Output 'x'", Phase = PostSetupPhase.FirstLogon });
+                break;
+            case "secret-utilisateur":
+                AddScript(new ScriptItem { Name = "Profil", Content = "Write-Output 'x'", Phase = PostSetupPhase.EveryUserFirstLogon, ContainsSecret = true });
+                break;
+            case "extrait-secret-utilisateur":
+                configure = c => c.Contributions.UserFirstLogonHooks.Add(Hook("Lecteur", "Write-Output 'x'", secret: true));
+                break;
+            case "winget-utilisateur":
+                Add(Winget("Paquet", "7zip.7zip", PostSetupPhase.FirstLogon));
+                break;
+            case "chocolatey-utilisateur":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Chocolatey, PackageId = "7zip", Phase = PostSetupPhase.EveryUserFirstLogon });
+                break;
+            case "msix-utilisateur":
+                Add(new SoftwareItem { Name = "Application", Kind = SoftwareKind.Msix, Source = @"D:\Apps\app.msix", Phase = PostSetupPhase.FirstLogon });
+                break;
+            case "codes-vides":
+                Add(With(Exe("7-Zip"), i => i.SuccessExitCodes = []));
+                break;
+            case "sans-nom":
+                Add(Exe(string.Empty));
+                break;
+            case "script-sans-nom":
+                AddScript(new ScriptItem { Content = "Write-Output 'x'" });
+                break;
+            case "arguments-msix":
+                Add(new SoftwareItem { Name = "Application", Kind = SoftwareKind.Msix, Source = @"D:\Apps\app.msix", Arguments = "/quiet" });
+                break;
+            case "packageid-exe":
+                Add(With(Exe("7-Zip"), i => i.PackageId = "7zip.7zip"));
+                break;
+            case "sha256-paquet":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip", Sha256 = new string('0', 64) });
+                break;
+            case "version-exe":
+                Add(With(Exe("7-Zip"), i => i.Version = "24.09"));
+                break;
+            case "id-invalide":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Winget, PackageId = "7zip 7zip; calc" });
+                break;
+            case "msstore":
+                Add(Winget("Store", "9NBLGGH4NNS1"));
+                break;
+            case "version-invalide":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip", Version = "24.09 beta" });
+                break;
+            case "delai-illimite":
+                Add(With(Exe("7-Zip"), i => i.TimeoutMinutes = 0));
+                break;
+            case "script-delai-illimite":
+                AddScript(new ScriptItem { Name = "Long", Content = "Write-Output 'x'", TimeoutMinutes = 0 });
+                break;
+            case "nettoyage-reporte":
+                preset.Unattend.Enabled = true;
+                preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { Order = 1, CommandLine = "cmd.exe /c echo ok" });
+                break;
+            case "cle-oem":
+                info = TestContexts.Windows11Pro();
+                Add(Exe("7-Zip"));
+                break;
+            case "extrait-vide":
+                configure = c => c.Contributions.SetupCompleteHooks.Add(Hook("Vide", "  \r\n"));
+                break;
+            case "chocolatey-http":
+                options.ChocolateyBootstrapUrl = "http://community.chocolatey.org/install.ps1";
+                Add(new SoftwareItem { Name = "Git", Kind = SoftwareKind.Chocolatey, PackageId = "git" });
+                break;
+            case "winget-2022":
+                build = 20348;
+                Add(Winget("Paquet", "7zip.7zip"));
+                break;
+            case "winget-1803":
+                build = 17134;
+                Add(Winget("Paquet", "7zip.7zip"));
+                break;
+            case "installation-machine-utilisateur":
+                Add(Exe("7-Zip", phase: PostSetupPhase.EveryUserFirstLogon));
+                break;
+            case "url-identifiants":
+                Add(Exe("Privé", "https://utilisateur:motdepasse@download.example.org/setup.exe"));
+                break;
+            case "script-extension":
+                AddScript(new ScriptItem { Name = "Batch", Path = @"D:\Scripts\outil.cmd", Kind = ScriptKind.PowerShell });
+                break;
+            case "racine":
+                Add(Folder(Exe("Racine", @"D:\setup.exe")));
+                break;
+            case "racine-unc":
+                Add(Folder(Exe("Partage", @"\\serveur\partage\setup.exe")));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(name), name, "Scénario inconnu.");
+        }
+
+        var context = Context(preset, info: info, inputs: inputs, build: build);
+        configure?.Invoke(context);
+        return (preset, context);
+    }
+
+    private static SoftwareItem Folder(SoftwareItem item) => With(item, i => i.CopyWholeFolder = true);
+
+    private static SoftwareItem With(SoftwareItem item, Action<SoftwareItem> change)
+    {
+        change(item);
+        return item;
+    }
+
+    private static List<string> AllCodes() => typeof(PostSetupIssueCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+        .Select(f => (string)f.GetRawConstantValue()!)
+        .ToList();
+}
