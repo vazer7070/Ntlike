@@ -5,7 +5,8 @@
 # des fichiers de réponses peuvent être confiés à la tâche planifiée SYSTEM \NTLike\PostSetupDeferred
 # (Deferred.ps1 : au démarrage, à l'ouverture de session et toutes les heures pendant trois jours). Un
 # logiciel est abandonné après $script:NtlikeDeferredMaxAttempts tentatives ; la suppression des fichiers
-# de réponses attend la première ouverture de session, sans limite. L'état est conservé dans
+# de réponses attend la fin de la première ouverture de session (voir Test-NtlikeFirstLogonPending), sans limite
+# du nombre de tentatives. L'état est conservé dans
 # $NtlikeRoot\State\Deferred.json (modifiable par les seuls administrateurs) ; la liste des logiciels vient
 # du script généré, pas de ce fichier.
 # =============================================================================
@@ -20,13 +21,17 @@ function Get-NtlikeStatePath {
 }
 
 function Get-NtlikeDeferredState {
-    $state = @{ Attempts = 0; Cleanup = 'None'; Items = @() }
+    # CleanupSince : report de la suppression des fichiers de réponses (SetupComplete) ; LogonSeen : première
+    # ouverture de session constatée ensuite. Dates en ticks UTC (0 = inconnue).
+    $state = @{ Attempts = 0; Cleanup = 'None'; CleanupSince = [long]0; LogonSeen = [long]0; Items = @() }
     $path = Get-NtlikeStatePath
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $state }
     try {
         $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
         $state.Attempts = [int]$json.Attempts
         if ($json.Cleanup) { $state.Cleanup = [string]$json.Cleanup }
+        if ($json.CleanupSince) { $state.CleanupSince = [long]$json.CleanupSince }
+        if ($json.LogonSeen) { $state.LogonSeen = [long]$json.LogonSeen }
         $items = @()
         foreach ($entry in @($json.Items)) {
             if ($null -eq $entry) { continue }
@@ -54,6 +59,8 @@ function Save-NtlikeDeferredState {
     $document = [ordered]@{
         Attempts = $State.Attempts
         Cleanup = $State.Cleanup
+        CleanupSince = [long]$State.CleanupSince
+        LogonSeen = [long]$State.LogonSeen
         Items = @($State.Items | ForEach-Object { [ordered]@{ Key = $_.Key; Status = $_.Status; Reason = $_.Reason } })
     }
     [System.IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $document -Depth 4), $script:NtlikeUtf8Bom)
@@ -149,49 +156,103 @@ function Get-NtlikeAnswerFiles {
     return $files.ToArray()
 }
 
-function Test-NtlikeUserProfileExists {
-    # Vrai si un utilisateur réel a déjà ouvert une session (profil non spécial, hors comptes temporaires de l'OOBE).
+function Get-NtlikeUserProfile {
+    # Profils des utilisateurs réels (ni spéciaux, ni comptes temporaires de l'OOBE) ; lève une exception si la liste
+    # est illisible.
+    return @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop | Where-Object {
+            (-not $_.Special) -and ($_.SID -like 'S-1-5-21-*') -and ($_.LocalPath -notlike '*\defaultuser*')
+        })
+}
+
+function Test-NtlikeLogonSince {
+    <#
+    .SYNOPSIS
+        Vrai si un utilisateur réel a ouvert une session depuis $SinceTicks (UTC) : profil créé ou utilisé depuis
+        cette date. Sans date (0), l'existence d'un profil d'utilisateur réel suffit. Un profil présent dans l'image
+        (ex. Administrateur du mode audit) ne compte donc pas tant qu'il n'est pas utilisé.
+    #>
+    param([long]$SinceTicks)
+
     try {
-        $profiles = @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop | Where-Object {
-                (-not $_.Special) -and ($_.SID -like 'S-1-5-21-*') -and ($_.LocalPath -notlike '*\defaultuser*')
-            })
-        return ($profiles.Count -gt 0)
+        $since = New-Object System.DateTime($SinceTicks, ([System.DateTimeKind]::Utc))
+        foreach ($entry in @(Get-NtlikeUserProfile)) {
+            if ($SinceTicks -le 0) { return $true }
+            if (($null -ne $entry.LastUseTime) -and ($entry.LastUseTime.ToUniversalTime() -gt $since)) { return $true }
+            try {
+                if ((Get-Item -LiteralPath $entry.LocalPath -Force -ErrorAction Stop).CreationTimeUtc -gt $since) { return $true }
+            }
+            catch { }
+        }
     }
-    catch {
-        return $false
-    }
+    catch { }
+
+    return $false
 }
 
 function Test-NtlikeFirstLogonPending {
-    # Vrai si le fichier de réponses contient des commandes de première ouverture de session (FirstLogonCommands)
-    # qui n'ont pas encore été exécutées : aucun utilisateur réel n'a ouvert de session, ou FirstLogon.ps1 est en
-    # cours. Supprimer les copies maintenant serait prématuré.
+    <#
+    .SYNOPSIS
+        Vrai tant que la première ouverture de session peut encore dépendre du fichier de réponses.
+    .DESCRIPTION
+        Seules comptent les copies qui contiennent des commandes de première ouverture de session (FirstLogonCommands,
+        LogonCommands) ou une ouverture de session automatique (AutoLogon). Dans ce cas, la suppression attend :
+          - en SetupComplete (contexte System), toujours : la première ouverture de session n'a pas encore eu lieu ;
+          - qu'un utilisateur réel ait ouvert une session depuis le report (date notée dans l'état) ;
+          - que FirstLogon.ps1 ne soit plus en cours d'exécution ;
+          - si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000) : son témoin, ou au plus
+            $script:NtlikeFirstLogonGraceHours heures (valeur générée) après l'ouverture de session constatée ; le
+            témoin manque aussi quand FirstLogon.ps1 a échoué sans élévation, d'où cette attente bornée.
+        Les copies sont ainsi supprimées après la dernière commande de la première ouverture de session.
+        Met à jour $State.LogonSeen à la première ouverture de session constatée.
+    #>
+    param([Parameter(Mandatory = $true)][hashtable]$State)
+
     $hasCommands = $false
+    $launchesFirstLogon = $false
     foreach ($file in (Get-NtlikeAnswerFiles)) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
         try {
             $text = [System.IO.File]::ReadAllText($file)
-            if ($text -match '<(FirstLogonCommands|LogonCommands)\b') { $hasCommands = $true }
+            if ($text -match '<(FirstLogonCommands|LogonCommands|AutoLogon)\b') { $hasCommands = $true }
+            if ($text -match 'FirstLogon\.ps1') { $launchesFirstLogon = $true }
         }
         catch { }
     }
 
     if (-not $hasCommands) { return $false }
-    if (-not (Test-NtlikeUserProfileExists)) { return $true }
-    return (Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon')
+    if ($script:NtlikeContext -eq 'System') { return $true }
+    if (Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') { return $true }
+    if ([long]$State.LogonSeen -le 0) {
+        if (-not (Test-NtlikeLogonSince -SinceTicks ([long]$State.CleanupSince))) { return $true }
+        $State.LogonSeen = [DateTime]::UtcNow.Ticks
+        Write-NtlikeLog -Message 'Première ouverture de session constatée.'
+    }
+
+    if ($launchesFirstLogon -and (-not (Test-Path -LiteralPath $script:NtlikeFirstLogonMarker -PathType Leaf))) {
+        $elapsed = [DateTime]::UtcNow - (New-Object System.DateTime(([long]$State.LogonSeen), ([System.DateTimeKind]::Utc)))
+        if ($elapsed.TotalHours -lt $script:NtlikeFirstLogonGraceHours) { return $true }
+        Write-NtlikeLog -Message ('Témoin de FirstLogon.ps1 absent {0} heures après l''ouverture de session : suppression quand même.' -f $script:NtlikeFirstLogonGraceHours) -Level Warning
+    }
+
+    return $false
 }
 
 function Remove-NtlikeAnswerFiles {
     <#
     .SYNOPSIS
         Supprime les copies du fichier de réponses (secrets) ; reportée tant que la première ouverture de session en
-        dépend encore (la tâche planifiée de report réessaie au démarrage et à l'ouverture de session).
+        dépend encore (la tâche planifiée de report réessaie au démarrage, à l'ouverture de session et toutes les
+        heures). Dans Deferred.ps1, l'état chargé ($script:NtlikeDeferredState) est mis à jour puis enregistré par
+        l'appelant.
     #>
-    if (Test-NtlikeFirstLogonPending) {
+    $state = $null
+    if ($script:NtlikeContext -eq 'Deferred') { $state = $script:NtlikeDeferredState }
+    if ($null -eq $state) { $state = Get-NtlikeDeferredState }
+    if (Test-NtlikeFirstLogonPending -State $state) {
         if ($script:NtlikeContext -eq 'System') {
             Register-NtlikeDeferredTask
-            $state = Get-NtlikeDeferredState
             $state.Cleanup = 'Pending'
+            if ([long]$state.CleanupSince -le 0) { $state.CleanupSince = [DateTime]::UtcNow.Ticks }
             Save-NtlikeDeferredState -State $state
         }
 

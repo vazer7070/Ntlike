@@ -51,6 +51,12 @@ public static class PostSetupPlanner
     public const int DeferredMaxAttempts = 12;
 
     /// <summary>
+    /// Attente maximale, en heures après la création du premier profil d'utilisateur, du témoin de FirstLogon.ps1 avant que
+    /// la tâche planifiée supprime les copies du fichier de réponses qui lancent FirstLogon.ps1.
+    /// </summary>
+    public const int AnswerFileCleanupGraceHours = 2;
+
+    /// <summary>
     /// Ligne de commande qui lance FirstLogon.ps1 (valeur RunOnce, REG_EXPAND_SZ) ; moins de 260 caractères, comme l'exige
     /// RunOnce.
     /// </summary>
@@ -291,7 +297,7 @@ public static class PostSetupPlanner
                     new CreateDirectoryAction(setupScripts),
                     new PowerShellAction(PreserveOemSetupCompleteScript(setupScripts))
                     {
-                        Description = $"Renommer un SetupComplete.cmd d'origine en {PostSetupPaths.OemSetupCompleteFileName} (appelé par celui de NTLike)",
+                        Description = $"Renommer un SetupComplete.cmd d'origine en {PostSetupPaths.OemSetupCompleteFileName} (exécuté par celui de NTLike dans un cmd.exe distinct)",
                     },
                     Write(context, setupComplete),
                 ],

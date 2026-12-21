@@ -258,6 +258,39 @@ public class PostSetupScriptTests
         Assert.True(IndexOf(body, "Tâche planifiée conservée") < IndexOf(body, "Unregister-NtlikeDeferredTask"));
     }
 
+    [Theory]
+    [InlineData("PostSetup.ps1")]
+    [InlineData("Deferred.ps1")]
+    [InlineData("FirstLogon.ps1")]
+    public void SystemScripts_ConfigureTheFirstLogonMarkerAndTheCleanupGracePeriod(string fileName)
+    {
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(Winget("Paquet", "7zip.7zip"));
+            p.PostSetup.Software.Add(Winget("Session", "Git.Git", PostSetupPhase.FirstLogon));
+        });
+
+        var script = Preview(preset).FileContent(fileName);
+        var configuration = script[..IndexOf(script, "# ----- Bibliothèque NTLike -----")];
+
+        Assert.Contains("$script:NtlikeFirstLogonMarker = [Environment]::ExpandEnvironmentVariables('%ProgramData%\\NTLike\\State\\FirstLogon.done')\r\n", configuration);
+        Assert.Contains($"$script:NtlikeFirstLogonGraceHours = {PostSetupPlanner.AnswerFileCleanupGraceHours}\r\n", configuration);
+        Assert.Equal(PostSetupPaths.FirstLogonMarkerOnTarget, @"%ProgramData%\NTLike\State\FirstLogon.done");
+        Assert.DoesNotContain("$script:NtlikeFirstLogonGraceHours =", script[IndexOf(script, "# ----- Bibliothèque NTLike -----")..]);
+    }
+
+    [Fact]
+    public void Library_FeatureDetectsWingetModuleSwitchesAndChecksPinnedVersions()
+    {
+        var script = Preview(NewPreset(p => p.PostSetup.Software.Add(Winget("Paquet", "7zip.7zip")))).FileContent("PostSetup.ps1");
+
+        Assert.Contains("$command = Get-Command -Name 'Install-WinGetPackage' -ErrorAction Stop", script);
+        Assert.Contains("foreach ($name in @('AcceptPackageAgreements', 'AcceptSourceAgreements')) {", script);
+        Assert.Contains("if ($command.Parameters.ContainsKey($name)) { $parameters[$name] = $true }", script);
+        Assert.Contains("-VersionPinned:([bool]$Item.Version)", script);
+        Assert.DoesNotContain("Install-WinGetPackage -AcceptPackageAgreements", script);
+    }
+
     [Fact]
     public void PresetAndItemNames_AreEscapedInLiterals()
     {

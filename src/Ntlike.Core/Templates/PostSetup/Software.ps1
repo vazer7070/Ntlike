@@ -44,19 +44,30 @@ function Get-NtlikeWingetResult {
     <#
     .SYNOPSIS
         Classe un code de sortie winget : Success, Present, Reboot, Downgrade, Transient (réessayer),
-        Deferrable (reporter : environnement pas encore prêt) ou Failed (définitif).
+        Deferrable (reporter : environnement pas encore prêt), Unconfirmed (version imposée non confirmée)
+        ou Failed (définitif).
+    .DESCRIPTION
+        « Déjà installé » (0x8A150061, 0x8A15010D : une autre version, 0x8A15002B : aucune mise à jour
+        applicable) et « version plus récente installée » (0x8A15010E) ne prouvent pas que la version imposée
+        par -Version est présente : avec -VersionPinned, ces codes donnent Unconfirmed (échec).
     #>
     param(
         [Parameter(Mandatory = $true)]
         [int]$ExitCode,
 
-        [int[]]$SuccessExitCodes = @(0)
+        [int[]]$SuccessExitCodes = @(0),
+
+        [switch]$VersionPinned
     )
 
     if ($ExitCode -eq 0) { return 'Success' }
-    if (@(-1978335135, -1978334963, -1978335189) -contains $ExitCode) { return 'Present' }
+    if (@(-1978335135, -1978334963, -1978335189, -1978334962) -contains $ExitCode) {
+        if ($VersionPinned) { return 'Unconfirmed' }
+        if ($ExitCode -eq -1978334962) { return 'Downgrade' }
+        return 'Present'
+    }
+
     if (@(-1978334967, -1978334965) -contains $ExitCode) { return 'Reboot' }
-    if ($ExitCode -eq -1978334962) { return 'Downgrade' }
     if (@(-1978335123, -1978334974, -1978334969, -1978335224, -1978334975) -contains $ExitCode) { return 'Transient' }
     if (@(-1978335230, -1978335163, -1978334966, -1073741515) -contains $ExitCode) { return 'Deferrable' }
     if ($SuccessExitCodes -contains $ExitCode) {
@@ -194,6 +205,13 @@ function Install-NtlikeWingetModulePackage {
             Force = $true
         }
         if ($Item.Version) { $parameters.Version = $Item.Version }
+        # -AcceptPackageAgreements et -AcceptSourceAgreements n'existent que dans les versions récentes du module
+        # (absents de la 1.30.320) et deviendront obligatoires : transmis seulement s'ils existent.
+        $command = Get-Command -Name 'Install-WinGetPackage' -ErrorAction Stop
+        foreach ($name in @('AcceptPackageAgreements', 'AcceptSourceAgreements')) {
+            if ($command.Parameters.ContainsKey($name)) { $parameters[$name] = $true }
+        }
+
         Write-NtlikeLog -Message ('Install-WinGetPackage -Id {0}' -f $Item.PackageId)
         $result = Install-WinGetPackage @parameters
         if ($result -and $result.Succeeded()) {
@@ -237,7 +255,7 @@ function Install-NtlikeWingetPackage {
     $attempt = 0
     while ($true) {
         $code = Invoke-NtlikeProcess -FilePath $winget -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $winget) -SuccessExitCodes @() -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -NoThrow
-        $result = Get-NtlikeWingetResult -ExitCode $code -SuccessExitCodes $Item.SuccessExitCodes
+        $result = Get-NtlikeWingetResult -ExitCode $code -SuccessExitCodes $Item.SuccessExitCodes -VersionPinned:([bool]$Item.Version)
         $text = Get-NtlikeWingetCodeText -ExitCode $code
         if ($result -eq 'Success') {
             Write-NtlikeLog -Message ('Paquet installé : {0}' -f $Item.PackageId)
@@ -257,6 +275,10 @@ function Install-NtlikeWingetPackage {
         if ($result -eq 'Downgrade') {
             Write-NtlikeLog -Message ('Une version plus récente de {0} est déjà installée ({1}).' -f $Item.PackageId, $text) -Level Warning
             return
+        }
+
+        if ($result -eq 'Unconfirmed') {
+            throw ('winget : une version de {0} est déjà installée, mais la version {1} demandée n''est pas confirmée ({2}).' -f $Item.PackageId, $Item.Version, $text)
         }
 
         if (($result -eq 'Transient') -and ($attempt -lt $delays.Count)) {

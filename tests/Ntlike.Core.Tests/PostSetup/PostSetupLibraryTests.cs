@@ -1,0 +1,312 @@
+using System.Text.Json;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.TestSupport;
+using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
+
+namespace Ntlike.Core.Tests.PostSetup;
+
+/// <summary>
+/// Exécute des fonctions de la bibliothèque PowerShell générée avec <c>pwsh</c>. Les fonctions qui touchent au système
+/// (profils CIM, verrous, tâche planifiée, winget.exe, module Microsoft.WinGet.Client) sont remplacées par des doublures :
+/// aucun programme Windows n'est lancé et seuls des fichiers temporaires sont écrits ou supprimés.
+/// </summary>
+public class PostSetupLibraryTests
+{
+    private const string Doubles = """
+        $answer = Join-Path $TestRoot 'unattend.xml'
+        $script:TestProfiles = @()
+        $script:TestMutex = $false
+        $script:TestRegistered = $false
+        $script:NtlikeFirstLogonMarker = Join-Path $TestRoot 'FirstLogon.done'
+        function Get-NtlikeAnswerFiles { return $answer }
+        function Get-NtlikeUserProfile { return $script:TestProfiles }
+        function Test-NtlikeMutexInUse { param([string]$Name) return $script:TestMutex }
+        function Register-NtlikeDeferredTask { $script:TestRegistered = $true }
+        function New-TestProfile { param([string]$LocalPath, $LastUseTime) return [pscustomobject]@{ LocalPath = $LocalPath; LastUseTime = $LastUseTime } }
+        $now = [DateTime]::UtcNow
+        function Get-TestTicks { param([double]$Hours) return $now.AddHours($Hours).Ticks }
+        $withCommands = '<unattend><settings pass="oobeSystem"><component><FirstLogonCommands><SynchronousCommand><CommandLine>cmd.exe /c echo ok</CommandLine></SynchronousCommand></FirstLogonCommands></component></settings></unattend>'
+        $withFirstLogon = $withCommands.Replace('cmd.exe /c echo ok', 'cmd.exe /d /s /c "powershell.exe -File %SystemRoot%\Setup\NTLike\Scripts\FirstLogon.ps1"')
+        $autoLogon = '<unattend><settings pass="oobeSystem"><component><AutoLogon><Enabled>true</Enabled></AutoLogon></component></settings></unattend>'
+        $plain = '<unattend><settings pass="specialize"></settings></unattend>'
+        $script:Results = [ordered]@{}
+
+        """;
+
+    [Fact]
+    public void WingetResult_DoesNotTreatAlreadyInstalledAsSuccessForAPinnedVersion()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            foreach ($code in @(0, -1978335135, -1978334963, -1978335189, -1978334962, 3010, 1641, -1978335224, -1978335230, 5)) {
+                $script:Results[[string]$code] = [ordered]@{
+                    Free = Get-NtlikeWingetResult -ExitCode $code -SuccessExitCodes @(0, 3010, 1641)
+                    Pinned = Get-NtlikeWingetResult -ExitCode $code -SuccessExitCodes @(0, 3010, 1641) -VersionPinned
+                }
+            }
+            """);
+
+        var expected = new Dictionary<string, (string Free, string Pinned)>
+        {
+            ["0"] = ("Success", "Success"),
+            ["-1978335135"] = ("Present", "Unconfirmed"),
+            ["-1978334963"] = ("Present", "Unconfirmed"),
+            ["-1978335189"] = ("Present", "Unconfirmed"),
+            ["-1978334962"] = ("Downgrade", "Unconfirmed"),
+            ["3010"] = ("Reboot", "Reboot"),
+            ["1641"] = ("Reboot", "Reboot"),
+            ["-1978335224"] = ("Transient", "Transient"),
+            ["-1978335230"] = ("Deferrable", "Deferrable"),
+            ["5"] = ("Failed", "Failed"),
+        };
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), result.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        foreach (var (code, (free, pinned)) in expected)
+        {
+            Assert.Equal(free, result.GetProperty(code).GetProperty("Free").GetString());
+            Assert.Equal(pinned, result.GetProperty(code).GetProperty("Pinned").GetString());
+        }
+    }
+
+    [Fact]
+    public void WingetExe_FailsWhenAPinnedVersionIsOnlyReportedAsAlreadyInstalled()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:NtlikeContext = 'System'
+            $script:NtlikeWingetUseClientModule = $false
+            function Get-NtlikeWingetPath { return (Join-Path $TestRoot 'winget.exe') }
+            function Invoke-NtlikeProcess {
+                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow)
+                $script:TestArguments = $ArgumentList
+                return -1978334963
+            }
+            $item = @{ Key = '01-x'; Name = 'X'; PackageId = 'Contoso.X'; Version = $null; Arguments = $null; TimeoutMinutes = 5; SuccessExitCodes = @(0) }
+            $free = 'ok'
+            try { Install-NtlikeWingetPackage -Item $item } catch { $free = $_.Exception.Message }
+            $item.Version = '1.2.3'
+            $pinned = 'ok'
+            try { Install-NtlikeWingetPackage -Item $item } catch { $pinned = $_.Exception.Message }
+            $script:Results.Free = $free
+            $script:Results.Pinned = $pinned
+            $script:Results.Arguments = $script:TestArguments
+            """);
+
+        Assert.Equal("ok", result.GetProperty("Free").GetString());
+        var pinned = result.GetProperty("Pinned").GetString();
+        Assert.Contains("une version de Contoso.X est déjà installée, mais la version 1.2.3 demandée n'est pas confirmée", pinned);
+        Assert.Contains("INSTALL_ALREADY_INSTALLED", pinned);
+        Assert.EndsWith(" --version \"1.2.3\"", result.GetProperty("Arguments").GetString());
+    }
+
+    [Fact]
+    public void WingetModule_PassesAgreementSwitchesOnlyWhenTheModuleHasThem()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:NtlikeContext = 'System'
+            function Get-Module { return 'Microsoft.WinGet.Client' }
+            function Import-Module { }
+            function New-TestResult {
+                $value = New-Object psobject
+                Add-Member -InputObject $value -MemberType ScriptMethod -Name Succeeded -Value { $true }
+                Add-Member -InputObject $value -MemberType NoteProperty -Name RebootRequired -Value $false
+                return $value
+            }
+
+            function Install-WinGetPackage {
+                [CmdletBinding()]
+                param([string]$Id, [string]$MatchOption, [string]$Source, [string]$Scope, [string]$Mode, [switch]$Force, [string]$Version, [switch]$AcceptPackageAgreements, [switch]$AcceptSourceAgreements)
+                $script:TestBound = @($PSBoundParameters.Keys)
+                return (New-TestResult)
+            }
+
+            $item = @{ Key = '01-x'; Name = 'X'; PackageId = 'Contoso.X'; Version = $null; Arguments = $null; TimeoutMinutes = 5; SuccessExitCodes = @(0) }
+            $script:Results.Recent = [ordered]@{ Installed = (Install-NtlikeWingetModulePackage -Item $item); Bound = $script:TestBound }
+
+            function Install-WinGetPackage {
+                [CmdletBinding()]
+                param([string]$Id, [string]$MatchOption, [string]$Source, [string]$Scope, [string]$Mode, [switch]$Force, [string]$Version)
+                $script:TestBound = @($PSBoundParameters.Keys)
+                return (New-TestResult)
+            }
+
+            $item.Version = '1.2.3'
+            $script:Results.Older = [ordered]@{ Installed = (Install-NtlikeWingetModulePackage -Item $item); Bound = $script:TestBound }
+            """);
+
+        static string[] Bound(JsonElement call) => call.GetProperty("Bound").EnumerateArray().Select(e => e.GetString()!).Order(StringComparer.Ordinal).ToArray();
+        var recent = result.GetProperty("Recent");
+        Assert.True(recent.GetProperty("Installed").GetBoolean());
+        Assert.Equal(["AcceptPackageAgreements", "AcceptSourceAgreements", "Force", "Id", "MatchOption", "Mode", "Scope", "Source"], Bound(recent));
+        var older = result.GetProperty("Older");
+        Assert.True(older.GetProperty("Installed").GetBoolean());
+        Assert.Equal(["Force", "Id", "MatchOption", "Mode", "Scope", "Source", "Version"], Bound(older));
+    }
+
+    [Fact]
+    public void AnswerFileCleanup_WaitsUntilTheFirstLogonNoLongerNeedsTheAnswerFile()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            function Test-Case {
+                param([string]$Name, [string]$Context, $Xml, [long]$CleanupSince = 0, [long]$LogonSeen = 0, $Profiles = @(), [bool]$Mutex = $false, [bool]$Marker = $false)
+                $script:NtlikeContext = $Context
+                if ($null -eq $Xml) { Remove-Item -LiteralPath $answer -Force -ErrorAction SilentlyContinue } else { [System.IO.File]::WriteAllText($answer, $Xml) }
+                $script:TestProfiles = @($Profiles)
+                $script:TestMutex = $Mutex
+                if ($Marker) { [System.IO.File]::WriteAllText($script:NtlikeFirstLogonMarker, 'ok') } else { Remove-Item -LiteralPath $script:NtlikeFirstLogonMarker -Force -ErrorAction SilentlyContinue }
+                $state = @{ Attempts = 0; Cleanup = 'Pending'; CleanupSince = $CleanupSince; LogonSeen = $LogonSeen; Items = @() }
+                $pending = Test-NtlikeFirstLogonPending -State $state
+                $script:Results[$Name] = [ordered]@{ Pending = $pending; LogonSeen = ([long]$state.LogonSeen -gt 0) }
+            }
+
+            $old = New-TestProfile -LocalPath (Join-Path $TestRoot 'absent') -LastUseTime $now.AddDays(-2)
+            $used = New-TestProfile -LocalPath (Join-Path $TestRoot 'absent') -LastUseTime $now.AddMinutes(-10)
+            $folder = New-Item -ItemType Directory -Path (Join-Path $TestRoot 'profil') -Force
+            $created = New-TestProfile -LocalPath $folder.FullName -LastUseTime $null
+
+            Test-Case -Name 'aucun-fichier' -Context 'Deferred' -Xml $null
+            Test-Case -Name 'sans-commandes' -Context 'Deferred' -Xml $plain
+            Test-Case -Name 'setupcomplete' -Context 'System' -Xml $withCommands -Profiles @($used)
+            Test-Case -Name 'setupcomplete-autologon' -Context 'System' -Xml $autoLogon
+            Test-Case -Name 'sans-profil' -Context 'Deferred' -Xml $withCommands -CleanupSince (Get-TestTicks -Hours -1)
+            Test-Case -Name 'profil-preexistant' -Context 'Deferred' -Xml $withCommands -CleanupSince (Get-TestTicks -Hours -1) -Profiles @($old)
+            Test-Case -Name 'profil-utilise' -Context 'Deferred' -Xml $withCommands -CleanupSince (Get-TestTicks -Hours -1) -Profiles @($old, $used)
+            Test-Case -Name 'profil-cree' -Context 'Deferred' -Xml $autoLogon -CleanupSince (Get-TestTicks -Hours -24) -Profiles @($created)
+            Test-Case -Name 'sans-date' -Context 'Deferred' -Xml $withCommands -Profiles @($old)
+            Test-Case -Name 'verrou' -Context 'Deferred' -Xml $withCommands -CleanupSince (Get-TestTicks -Hours -1) -Profiles @($used) -Mutex $true
+            Test-Case -Name 'firstlogon-en-cours' -Context 'Deferred' -Xml $withFirstLogon -CleanupSince (Get-TestTicks -Hours -1) -Profiles @($used)
+            Test-Case -Name 'firstlogon-delai-depasse' -Context 'Deferred' -Xml $withFirstLogon -CleanupSince (Get-TestTicks -Hours -5) -LogonSeen (Get-TestTicks -Hours -3) -Profiles @($used)
+            Test-Case -Name 'firstlogon-termine' -Context 'Deferred' -Xml $withFirstLogon -CleanupSince (Get-TestTicks -Hours -1) -LogonSeen (Get-TestTicks -Hours -0.5) -Profiles @($used) -Marker $true
+            """);
+
+        var expected = new Dictionary<string, (bool Pending, bool LogonSeen)>
+        {
+            ["aucun-fichier"] = (false, false),
+            ["sans-commandes"] = (false, false),
+            ["setupcomplete"] = (true, false),
+            ["setupcomplete-autologon"] = (true, false),
+            ["sans-profil"] = (true, false),
+            ["profil-preexistant"] = (true, false),
+            ["profil-utilise"] = (false, true),
+            ["profil-cree"] = (false, true),
+            ["sans-date"] = (false, true),
+            ["verrou"] = (true, false),
+            ["firstlogon-en-cours"] = (true, true),
+            ["firstlogon-delai-depasse"] = (false, true),
+            ["firstlogon-termine"] = (false, true),
+        };
+        Assert.Equal(expected.Count, result.EnumerateObject().Count());
+        foreach (var (name, (pending, logonSeen)) in expected)
+        {
+            var actual = result.GetProperty(name);
+            Assert.True(pending == actual.GetProperty("Pending").GetBoolean(), name);
+            Assert.True(logonSeen == actual.GetProperty("LogonSeen").GetBoolean(), name);
+        }
+    }
+
+    [Fact]
+    public void AnswerFileCleanup_IsDeferredBySetupCompleteThenDoneByTheScheduledTaskAfterALogon()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            [System.IO.File]::WriteAllText($answer, $withCommands)
+            $script:NtlikeContext = 'System'
+            $first = Remove-NtlikeAnswerFiles
+            $saved = Get-NtlikeDeferredState
+            $script:Results.System = [ordered]@{ Returned = $first; Exists = (Test-Path -LiteralPath $answer); Registered = $script:TestRegistered; Cleanup = $saved.Cleanup; Since = ([long]$saved.CleanupSince -gt 0) }
+
+            $script:NtlikeContext = 'Deferred'
+            $script:NtlikeDeferredState = Get-NtlikeDeferredState
+            $second = Remove-NtlikeAnswerFiles
+            $script:Results.BeforeLogon = [ordered]@{ Returned = $second; Exists = (Test-Path -LiteralPath $answer) }
+
+            $script:TestProfiles = @(New-TestProfile -LocalPath (Join-Path $TestRoot 'absent') -LastUseTime ([DateTime]::UtcNow.AddMinutes(1)))
+            $third = Remove-NtlikeAnswerFiles
+            $script:Results.AfterLogon = [ordered]@{ Returned = $third; Exists = (Test-Path -LiteralPath $answer) }
+            Save-NtlikeDeferredState -State $script:NtlikeDeferredState
+            $reloaded = Get-NtlikeDeferredState
+            $script:Results.Reloaded = [ordered]@{
+                SameSince = ([long]$reloaded.CleanupSince -eq [long]$saved.CleanupSince)
+                LogonSeen = ([long]$reloaded.LogonSeen -gt [long]$saved.CleanupSince)
+            }
+            """);
+
+        var system = result.GetProperty("System");
+        Assert.False(system.GetProperty("Returned").GetBoolean());
+        Assert.True(system.GetProperty("Exists").GetBoolean());
+        Assert.True(system.GetProperty("Registered").GetBoolean());
+        Assert.Equal("Pending", system.GetProperty("Cleanup").GetString());
+        Assert.True(system.GetProperty("Since").GetBoolean());
+        var beforeLogon = result.GetProperty("BeforeLogon");
+        Assert.False(beforeLogon.GetProperty("Returned").GetBoolean());
+        Assert.True(beforeLogon.GetProperty("Exists").GetBoolean());
+        var afterLogon = result.GetProperty("AfterLogon");
+        Assert.True(afterLogon.GetProperty("Returned").GetBoolean());
+        Assert.False(afterLogon.GetProperty("Exists").GetBoolean());
+        Assert.True(result.GetProperty("Reloaded").GetProperty("SameSince").GetBoolean());
+        Assert.True(result.GetProperty("Reloaded").GetProperty("LogonSeen").GetBoolean());
+    }
+
+    /// <summary>
+    /// Exécute <paramref name="testCode"/> après la configuration et la bibliothèque de PostSetup.ps1 (racine et journaux
+    /// redirigés vers un dossier temporaire, doublures de <see cref="Doubles"/>) et renvoie <c>$script:Results</c>.
+    /// </summary>
+    private static JsonElement RunLibrary(string testCode)
+    {
+        var root = Directory.CreateTempSubdirectory("ntlike-lib-");
+        try
+        {
+            var preset = NewPreset(p => p.PostSetup.Software.Add(Winget("Paquet", "Contoso.Paquet")));
+            var lines = Preview(preset).FileContent(PostSetupPaths.PostSetupScriptName).Split("\r\n").ToList();
+            var execution = lines.IndexOf("# ----- Exécution -----");
+            Assert.True(execution > 0);
+            lines = lines.Take(execution).ToList();
+            Replace(lines, "$NtlikeRoot = ", "$NtlikeRoot = " + PowerShellLiteral.Quote(Path.Combine(root.FullName, "payload")));
+            Replace(lines, "$NtlikeLogDir = ", "$NtlikeLogDir = " + PowerShellLiteral.Quote(Path.Combine(root.FullName, "logs")));
+            lines.Add("$TestRoot = " + PowerShellLiteral.Quote(root.FullName));
+            var script = string.Join("\r\n", lines) + "\r\n" + Normalize(Doubles) + Normalize(testCode)
+                + "\r\nWrite-Output ('NTLTEST ' + (ConvertTo-Json -InputObject $script:Results -Depth 6 -Compress))\r\n";
+
+            var run = PowerShellRunner.Run(script);
+
+            Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+            var line = Assert.Single(run.StandardOutput.Split('\n'), l => l.StartsWith("NTLTEST ", StringComparison.Ordinal));
+            using var document = JsonDocument.Parse(line["NTLTEST ".Length..].TrimEnd('\r'));
+            return document.RootElement.Clone();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private static string Normalize(string code) => code.ReplaceLineEndings("\r\n") + "\r\n";
+
+    private static void Replace(List<string> lines, string prefix, string replacement)
+    {
+        var index = Assert.Single(Enumerable.Range(0, lines.Count), i => lines[i].StartsWith(prefix, StringComparison.Ordinal));
+        lines[index] = replacement;
+    }
+}

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -377,6 +378,7 @@ internal static partial class PostSetupAnalyzer
             }
 
             var content = PowerShellLiteral.NormalizeNewLines(item.Content!);
+            CheckSysprep(item, content, label, path + ".content", sink);
             var encoding = TextFileEncoding.Utf8Bom;
             if (item.Kind == ScriptKind.Cmd)
             {
@@ -432,9 +434,15 @@ internal static partial class PostSetupAnalyzer
                 return null;
             }
 
-            if (item.Kind == ScriptKind.PowerShell && context.Inputs.TryReadBytes(source) is { } bytes && !HasBom(bytes) && bytes.Any(b => b >= 0x80))
+            var bytes = context.Inputs.TryReadBytes(source);
+            if (item.Kind == ScriptKind.PowerShell && bytes is not null && !HasBom(bytes) && bytes.Any(b => b >= 0x80))
             {
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptWithoutBom, $"{label} : script non ASCII sans BOM ; Windows PowerShell 5.1 le lira en ANSI (enregistrez-le en UTF-8 avec BOM).", path + ".path");
+            }
+
+            if (bytes is not null)
+            {
+                CheckSysprep(item, DecodeForScan(bytes), label, path + ".path", sink);
             }
         }
 
@@ -531,14 +539,18 @@ internal static partial class PostSetupAnalyzer
                 || edition.StartsWith("IoTEnterprise", StringComparison.OrdinalIgnoreCase);
             if (!server && !enterprise)
             {
-                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.OemKeySkipsSetupComplete, $"Édition {edition} : Windows n'exécute pas SetupComplete.cmd si une clé de produit OEM est utilisée (éditions clientes hors Enterprise). Installez avec une clé KMS cliente (GVLK) et appliquez la clé OEM ensuite ; « will not run SetupComplete.cmd » dans %WINDIR%\\Panther\\UnattendGC\\setupact.log signale ce cas.");
+                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.OemKeySkipsSetupComplete, $"Édition {edition} : Windows n'exécute pas SetupComplete.cmd quand la clé de produit utilisée relève du canal OEM (éditions clientes hors Enterprise ; non vérifié pour une clé OEM inscrite dans le microprogramme, MSDM). Les clés de vente au détail, MAK et KMS clientes (GVLK) ne sont pas concernées : installez avec l'une d'elles et appliquez la clé OEM ensuite. « will not run SetupComplete.cmd » dans %WINDIR%\\Panther\\UnattendGC\\setupact.log signale ce cas.");
             }
         }
 
         if (model.CleanupAnswerFiles
-            && (model.NeedsFirstLogon || unattend.FirstLogonCommands.Count > 0 || context.Contributions.FirstLogonCommands.Count > 0 || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
+            && (model.NeedsFirstLogon
+                || unattend.FirstLogonCommands.Count > 0
+                || context.Contributions.FirstLogonCommands.Count > 0
+                || (unattend.Enabled && unattend.AutoLogon.Enabled)
+                || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, $"Les copies du fichier de réponses seront supprimées après la première ouverture de session (commandes FirstLogonCommands), par la tâche planifiée {PostSetupPaths.DeferredTaskFullName}.", "postSetup.cleanupAnswerFiles");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, $"Si le fichier de réponses contient des commandes FirstLogonCommands ou une ouverture de session automatique (AutoLogon), ses copies sont supprimées après la première ouverture de session par la tâche planifiée {PostSetupPaths.DeferredTaskFullName} : une fois FirstLogon.ps1 terminé quand il le lance (au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après la création du premier profil).", "postSetup.cleanupAnswerFiles");
         }
 
         if (model.NeedsFirstLogon)
@@ -694,6 +706,34 @@ internal static partial class PostSetupAnalyzer
         (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
         || (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF)));
 
+    /// <summary>
+    /// Signale un script de la phase SetupComplete (compte SYSTEM) qui semble lancer sysprep.exe : Microsoft ne prend pas en
+    /// charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025).
+    /// </summary>
+    private static void CheckSysprep(ScriptItem item, string text, string label, string path, IssueSink sink)
+    {
+        if (item.Phase == PostSetupPhase.SetupComplete && SysprepRegex().IsMatch(text))
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} : le script semble lancer sysprep.exe dans la phase SetupComplete, donc sous le compte SYSTEM. Microsoft ne prend pas en charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, explorer.exe et Paramètres peuvent ensuite échouer). Lancez Sysprep depuis une session d'administrateur élevée.", path);
+        }
+    }
+
+    /// <summary>Texte d'un script local pour une recherche de mots ASCII (UTF-16 si BOM, sinon octet par octet).</summary>
+    private static string DecodeForScan(byte[] bytes)
+    {
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        }
+
+        return Encoding.Latin1.GetString(bytes);
+    }
+
     internal static string DefaultExtension(SoftwareKind kind) => kind switch
     {
         SoftwareKind.Msi => ".msi",
@@ -738,6 +778,9 @@ internal static partial class PostSetupAnalyzer
 
     [GeneratedRegex(@"\{mount\}", RegexOptions.IgnoreCase)]
     private static partial Regex MountTokenRegex();
+
+    [GeneratedRegex(@"\bsysprep\.exe\b|\bsysprep[""']?\s+[/-](?:generalize|oobe|audit)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SysprepRegex();
 
     /// <summary>Collecte des problèmes, sans doublon.</summary>
     private sealed class IssueSink(List<ValidationIssue> issues)

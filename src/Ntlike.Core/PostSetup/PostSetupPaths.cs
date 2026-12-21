@@ -13,7 +13,10 @@ public static class PostSetupPaths
 
     public const string SetupCompleteFileName = "SetupComplete.cmd";
 
-    /// <summary>Nom donné au SetupComplete.cmd préexistant (OEM, MDT…) avant l'écriture de celui de NTLike, qui l'appelle.</summary>
+    /// <summary>
+    /// Nom donné au SetupComplete.cmd préexistant (OEM, MDT…) avant l'écriture de celui de NTLike, qui l'exécute dans un cmd.exe
+    /// distinct (pas de <c>call</c> : un <c>exit</c> sans <c>/b</c> y fermerait aussi le script de NTLike).
+    /// </summary>
     public const string OemSetupCompleteFileName = "SetupComplete.oem.cmd";
 
     /// <summary>Sauvegarde d'un <see cref="OemSetupCompleteFileName"/> remplacé (situation anormale signalée à la construction).</summary>

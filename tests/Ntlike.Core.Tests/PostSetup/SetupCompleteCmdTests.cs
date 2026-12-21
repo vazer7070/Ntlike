@@ -35,6 +35,20 @@ public class SetupCompleteCmdTests
     }
 
     [Fact]
+    public void Generate_PutsTheRedirectionBeforeEveryLoggedEcho()
+    {
+        // « echo … code %ERRORLEVEL%>>log » : un code d'un seul chiffre collé à « >> » serait lu comme un numéro de handle
+        // (0>> redirige l'entrée, 1>> perd le chiffre) ; la redirection en tête évite ce piège.
+        var lines = Generate().Split("\r\n");
+
+        var echoes = lines.Where(l => l.Contains("echo ", StringComparison.OrdinalIgnoreCase) && !l.StartsWith("rem ", StringComparison.Ordinal) && l != "@echo off").ToList();
+        Assert.NotEmpty(echoes);
+        Assert.All(echoes, l => Assert.StartsWith(">>\"%NTL_LOG%\" echo [%DATE% %TIME%] ", l, StringComparison.Ordinal));
+        Assert.All(lines, l => Assert.DoesNotMatch(@"[0-9%]>", l.Replace("2>&1", string.Empty, StringComparison.Ordinal)));
+        Assert.All(lines, l => Assert.DoesNotMatch(@"(?i)^\s*call\s", l));
+    }
+
+    [Fact]
     public void Generate_LaunchesWindowsPowerShellWithFileAsLastParameter()
     {
         var content = Generate();

@@ -426,7 +426,9 @@ internal static class PostSetupScriptGenerator
         sb.Append("$script:NtlikeWingetUseClientModule = ").Append(PowerShellLiteral.Bool(model.WingetUseClientModule)).Append(NewLine);
         sb.Append("$script:NtlikeChocolateyBootstrapUrl = ").Append(PowerShellLiteral.Quote(model.ChocolateyBootstrapUrl)).Append(NewLine);
         sb.Append("$script:NtlikeDeferredMaxAttempts = ").Append(PowerShellLiteral.Int(PostSetupPlanner.DeferredMaxAttempts)).Append(NewLine);
-        sb.Append("$script:NtlikeRunMarker = [Environment]::ExpandEnvironmentVariables(").Append(PowerShellLiteral.Quote(marker)).Append(')').Append(NewLine).Append(NewLine);
+        sb.Append("$script:NtlikeFirstLogonGraceHours = ").Append(PowerShellLiteral.Int(PostSetupPlanner.AnswerFileCleanupGraceHours)).Append(NewLine);
+        sb.Append("$script:NtlikeRunMarker = [Environment]::ExpandEnvironmentVariables(").Append(PowerShellLiteral.Quote(marker)).Append(')').Append(NewLine);
+        sb.Append("$script:NtlikeFirstLogonMarker = [Environment]::ExpandEnvironmentVariables(").Append(PowerShellLiteral.Quote(PostSetupPaths.FirstLogonMarkerOnTarget)).Append(')').Append(NewLine).Append(NewLine);
     }
 
     private static void AppendSoftwareTable(StringBuilder sb, IReadOnlyCollection<PlannedSoftware> software)

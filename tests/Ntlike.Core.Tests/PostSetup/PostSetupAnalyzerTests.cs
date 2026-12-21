@@ -54,6 +54,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.UnlimitedTimeout, IssueSeverity.Warning, "delai-illimite")]
     [InlineData(PostSetupIssueCodes.UnlimitedTimeout, IssueSeverity.Warning, "script-delai-illimite")]
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-reporte")]
+    [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-autologon")]
     [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Info, "cle-oem")]
     [InlineData(PostSetupIssueCodes.EmptyHook, IssueSeverity.Warning, "extrait-vide")]
     [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Error, "chocolatey-http")]
@@ -65,6 +66,9 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.FirstLogonContext, IssueSeverity.Info, "premiere-session")]
     [InlineData(PostSetupIssueCodes.CopyWholeFolderRoot, IssueSeverity.Error, "racine")]
     [InlineData(PostSetupIssueCodes.CopyWholeFolderRoot, IssueSeverity.Error, "racine-unc")]
+    [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-systeme")]
+    [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-fichier")]
+    [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-fichier-utf16")]
     public void Scenario_ReportsIssue(string code, IssueSeverity severity, string scenario)
     {
         var issues = Scenario(scenario);
@@ -246,6 +250,34 @@ public class PostSetupAnalyzerTests
         Assert.Contains("PackageId = 'Notepad++.Notepad++'", script);
     }
 
+    [Theory]
+    [InlineData("sysprep-premiere-session")]
+    [InlineData("sysprep-mention")]
+    public void Sysprep_IsOnlyReportedWhenLaunchedInSetupComplete(string scenario)
+    {
+        Assert.DoesNotContain(Scenario(scenario), i => i.Code == PostSetupIssueCodes.SysprepAsSystem);
+    }
+
+    [Fact]
+    public void OemNotice_OnlyBlamesOemChannelKeys()
+    {
+        var issue = Assert.Single(Scenario("cle-oem"), i => i.Code == PostSetupIssueCodes.OemKeySkipsSetupComplete);
+
+        Assert.Contains("canal OEM", issue.Message);
+        Assert.Contains("Les clés de vente au détail, MAK et KMS clientes (GVLK) ne sont pas concernées", issue.Message);
+        Assert.Contains("will not run SetupComplete.cmd", issue.Message);
+    }
+
+    [Fact]
+    public void CleanupNotice_DescribesTheWaitForFirstLogon()
+    {
+        var issue = Assert.Single(Scenario("nettoyage-autologon"), i => i.Code == PostSetupIssueCodes.AnswerFileCleanupDeferred);
+
+        Assert.Contains("ouverture de session automatique (AutoLogon)", issue.Message);
+        Assert.Contains($"au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures", issue.Message);
+        Assert.Contains(PostSetupPaths.DeferredTaskFullName, issue.Message);
+    }
+
     /// <summary>Problèmes de l'aperçu pour un scénario nommé.</summary>
     private static IReadOnlyList<ValidationIssue> Scenario(string name)
     {
@@ -400,6 +432,11 @@ public class PostSetupAnalyzerTests
                 preset.Unattend.Enabled = true;
                 preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { Order = 1, CommandLine = "cmd.exe /c echo ok" });
                 break;
+            case "nettoyage-autologon":
+                preset.Unattend.Enabled = true;
+                preset.Unattend.AutoLogon.Enabled = true;
+                Add(Exe("7-Zip"));
+                break;
             case "cle-oem":
                 info = TestContexts.Windows11Pro();
                 Add(Exe("7-Zip"));
@@ -433,6 +470,23 @@ public class PostSetupAnalyzerTests
                 break;
             case "racine-unc":
                 Add(Folder(Exe("Partage", @"\\serveur\partage\setup.exe")));
+                break;
+            case "sysprep-systeme":
+                AddScript(new ScriptItem { Name = "Généralisation", Content = "& \"$env:SystemRoot\\System32\\Sysprep\\Sysprep.exe\" /generalize /oobe /shutdown" });
+                break;
+            case "sysprep-fichier":
+                inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\fin.cmd", "@echo off\r\ncd /d %WINDIR%\\System32\\Sysprep\r\nsysprep /oobe /reboot\r\n");
+                AddScript(new ScriptItem { Name = "Fin", Path = @"D:\Scripts\fin.cmd", Kind = ScriptKind.Cmd });
+                break;
+            case "sysprep-fichier-utf16":
+                inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\fin.ps1", "Start-Process -FilePath 'sysprep.exe' -ArgumentList '/generalize'", new UnicodeEncoding(bigEndian: false, byteOrderMark: true));
+                AddScript(new ScriptItem { Name = "Fin", Path = @"D:\Scripts\fin.ps1" });
+                break;
+            case "sysprep-premiere-session":
+                AddScript(new ScriptItem { Name = "Admin", Content = "sysprep.exe /generalize /oobe", Phase = PostSetupPhase.FirstLogon });
+                break;
+            case "sysprep-mention":
+                AddScript(new ScriptItem { Name = "Nettoyage", Content = "Remove-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\\Sysprep\\unattend.xml') -Force # pas de sysprep ici" });
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(name), name, "Scénario inconnu.");
