@@ -18,7 +18,8 @@ public static class ServiceRegistration
     /// <summary>
     /// Enregistre les services applicatifs et toutes les pages (<see cref="PageViewModel"/> concrètes de cet assembly).
     /// L'hôte (WPF ou tests) doit enregistrer <see cref="IDialogService"/>, <see cref="IUiDispatcher"/>, <see cref="IClipboardService"/>,
-    /// <see cref="IToolLocator"/>, <c>IRegistryEditor</c> et les <c>ISecretProtector</c> disponibles. La messagerie entre ViewModels passe par
+    /// <see cref="IToolLocator"/>, <c>IRegistryEditor</c> et les <c>ISecretProtector</c> disponibles, et de préférence
+    /// <see cref="IHostEnvironment"/> (élévation réelle ; par défaut : non élevé). La messagerie entre ViewModels passe par
     /// <see cref="IMessenger"/> (par défaut <see cref="WeakReferenceMessenger.Default"/>, remplaçable dans les tests).
     /// </summary>
     public static IServiceCollection AddNtlikeApp(this IServiceCollection services)
@@ -34,6 +35,9 @@ public static class ServiceRegistration
             sp.GetRequiredService<IProcessRunner>(),
             sp.GetService<IToolLocator>()?.DismPath ?? "dism.exe"));
         services.AddSingleton<ProjectSession>();
+        services.TryAddSingleton<IHostEnvironment>(_ => new HostEnvironment());
+        services.TryAddSingleton<IShellService>(_ => new ShellService());
+        services.AddSingleton<AppLifetime>();
         services.TryAddSingleton<ISecretResolver>(sp => UiSecretResolver.Create(
             sp.GetServices<ISecretProtector>(),
             sp.GetRequiredService<IDialogService>()));

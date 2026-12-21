@@ -19,6 +19,10 @@
   (`using (busy.Begin("Message…")) { … }`), `IDialogService`, `IClipboardService`, `IUiDispatcher`,
   `IAppSettingsStore`/`AppSettings`, `IMessenger` (messages `Ntlike.App.Messages`), `IDismService`,
   `IProcessRunner`, `IFileSystem`, `IToolLocator`, `IEnumerable<ISecretProtector>`.
+- `IHostEnvironment` (Windows ? administrateur ? — vérifier avant toute opération DISM), `IShellService` (ouvrir un
+  dossier, afficher un fichier dans l'Explorateur, ouvrir un lien http/https ; lève `InvalidOperationException` en français),
+  `AppLifetime` (`AddCloseGuard` : demander avant de quitter, ex. image montée ; `AddShutdownTask` : nettoyage à la
+  fermeture, ex. démonter les ISO — exécuté par la fenêtre principale), `BuildService` (requête, plan, exécution, export).
 - Ne jamais utiliser `WeakReferenceMessenger.Default` directement : injecter `IMessenger`.
 - Les opérations longues sont `async` (commandes `[RelayCommand]` asynchrones avec `CancellationToken` si annulables),
   ne bloquent pas le thread d'interface, et rapportent la progression via `BusyService.Report`.

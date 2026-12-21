@@ -1,13 +1,23 @@
 using System.Collections.Specialized;
 using System.Windows;
+using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 
 namespace Ntlike.Gui;
 
 public partial class MainWindow : Window
 {
+    private readonly AppLifetime? _lifetime;
+    private bool _shutdownCompleted;
+
     public MainWindow()
+        : this(null)
     {
+    }
+
+    public MainWindow(AppLifetime? lifetime)
+    {
+        _lifetime = lifetime;
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         Closing += OnClosing;
@@ -36,10 +46,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         var vm = ViewModel;
-        if (vm is null)
+        if (vm is null || _shutdownCompleted)
         {
             return;
         }
@@ -52,9 +62,26 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!vm.ConfirmDiscard())
+        if (!vm.ConfirmDiscard() || (_lifetime is not null && !_lifetime.CanClose()))
         {
             e.Cancel = true;
+            return;
         }
+
+        if (_lifetime is null)
+        {
+            return;
+        }
+
+        // Nettoyage (démontage des ISO et de l'image en consultation...) avant la fermeture effective.
+        e.Cancel = true;
+        IsEnabled = false;
+        using (vm.Busy.Begin("Fermeture : nettoyage en cours…"))
+        {
+            await _lifetime.ShutdownAsync(TimeSpan.FromMinutes(2));
+        }
+
+        _shutdownCompleted = true;
+        Close();
     }
 }
