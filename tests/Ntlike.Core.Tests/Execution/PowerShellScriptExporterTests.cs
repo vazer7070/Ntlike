@@ -159,6 +159,46 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Clear_text_secrets_are_flagged_in_the_help_and_next_to_the_registry_import()
+    {
+        const string winlogon = @"HKLM\NTLIKE_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
+        var plan = TestPlans.Plan(TestPlans.Step(
+            "autologon",
+            new ApplyRegistryAction(
+            [
+                RegistryOperation.SetString(winlogon, "DefaultUserName", "admin"),
+                RegistryOperation.SetString(winlogon, "DefaultPassword", "Secr3t-Reg"),
+                RegistryOperation.DeleteValue(@"HKLM\NTLIKE_SOFTWARE\Policies\Test", "OldPassword"),
+            ])));
+
+        var script = Exporter.Export(plan);
+        var lines = Lines(script);
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("    Attention : ce script contient des données sensibles non chiffrées (en clair ou en Base64) ;", lines);
+        var listed = lines.Where(l => l.StartsWith("    - ", StringComparison.Ordinal)).ToList();
+        Assert.Equal([@"    - valeur de registre HKLM\NTLIKE_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\DefaultPassword"], listed);
+        Assert.Contains(@"            # Attention : donnée sensible en clair dans ce script (HKLM\NTLIKE_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\DefaultPassword).", lines);
+        Assert.Contains("\"DefaultPassword\"=\"Secr3t-Reg\"", lines);
+        Assert.DoesNotContain(lines, l => l.TrimStart().StartsWith('#') && l.Contains("Secr3t-Reg", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Help_lists_secret_command_lines_and_embedded_sensitive_files()
+    {
+        var plain = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("/x")))));
+        var byDefault = Lines(Exporter.Export(ExportTestPlans.Rich()));
+        var embedded = Lines(Exporter.Export(ExportTestPlans.Rich(), new ScriptExportOptions { IncludeSensitiveContent = true }));
+
+        Assert.DoesNotContain(plain, l => l.Contains("données sensibles non chiffrées", StringComparison.Ordinal));
+        Assert.Contains("    - ligne de commande de outil.exe (étape cleanup)", byDefault);
+        Assert.DoesNotContain(byDefault, l => l.StartsWith("    - contenu du fichier", StringComparison.Ordinal));
+        Assert.Contains(@"    - contenu du fichier C:\NTLike\Media\autounattend.xml", embedded);
+        Assert.Contains(@"    - contenu du fichier C:\NTLike\Media\$OEM$\autounattend.xml", embedded);
+        Assert.Contains("    - ligne de commande de outil.exe (étape cleanup)", embedded);
+    }
+
+    [Fact]
     public void Sensitive_parameters_follow_the_plan_order_and_have_unique_file_names()
     {
         var plan = ExportTestPlans.Rich();

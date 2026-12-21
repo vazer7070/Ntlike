@@ -217,6 +217,9 @@ public sealed class PowerShellScriptExporter
 
     private sealed class Generator
     {
+        /// <summary>Nombre maximal de données sensibles énumérées dans l'aide du script.</summary>
+        private const int MaxListedSecrets = 10;
+
         private readonly BuildPlan _plan;
         private readonly ScriptExportOptions _options;
         private readonly IToolLocator _tools;
@@ -281,6 +284,22 @@ public sealed class PowerShellScriptExporter
             script.Line("    " + HelpText("Plan créé le : " + Date));
             script.Line("    " + HelpText("Espace de travail : " + _plan.Layout.Root));
             script.Line("    " + HelpText("Étapes : " + StepCount.ToString(CultureInfo.InvariantCulture)));
+            var clearText = ClearTextSecrets();
+            if (clearText.Count > 0)
+            {
+                script.Line(string.Empty);
+                script.Line("    Attention : ce script contient des données sensibles non chiffrées (en clair ou en Base64) ;");
+                script.Line("    le protéger (droits d'accès) et le supprimer après usage :");
+                foreach (var item in clearText.Take(MaxListedSecrets))
+                {
+                    script.Line("    " + HelpText("- " + item));
+                }
+
+                if (clearText.Count > MaxListedSecrets)
+                {
+                    script.Line("    - …");
+                }
+            }
             if (Comments && _plan.Issues.Count > 0)
             {
                 script.Line(string.Empty);
@@ -340,6 +359,48 @@ public sealed class PowerShellScriptExporter
 
             script.Line("#>");
         }
+
+        /// <summary>
+        /// Données sensibles écrites sans chiffrement dans le script : contenus sensibles inclus à la demande, valeurs de
+        /// registre au nom sensible (<see cref="SecretMasker.IsSensitiveName"/>), lignes de commande et scripts PowerShell
+        /// dont le texte contient un secret détecté par <see cref="SecretMasker"/>.
+        /// </summary>
+        private List<string> ClearTextSecrets()
+        {
+            var items = new List<string>();
+            foreach (var step in _plan.Steps)
+            {
+                var actions = step.Actions.Concat(step.Finally).Concat(step.OpensScope?.Rollback ?? []);
+                foreach (var action in actions)
+                {
+                    switch (action)
+                    {
+                        case WriteTextFileAction { Sensitive: true } file when _options.IncludeSensitiveContent:
+                            items.Add("contenu du fichier " + file.Path);
+                            break;
+                        case ApplyRegistryAction registry when RegistryOperationCheck.FirstProblem(registry.Operations, _masker) is null:
+                            items.AddRange(SensitiveRegistryValues(registry).Select(v => "valeur de registre " + v));
+                            break;
+                        case RunProcessAction process when !string.Equals(Mask(ActionText.CommandLineText(process)), ActionText.CommandLineText(process), StringComparison.Ordinal):
+                            items.Add($"ligne de commande de {ActionText.ProgramName(process.FileName)} (étape {step.Id})");
+                            break;
+                        case PowerShellAction script when !string.Equals(Mask(script.Script), script.Script ?? string.Empty, StringComparison.Ordinal):
+                            items.Add($"script PowerShell de l'étape {step.Id}");
+                            break;
+                    }
+                }
+            }
+
+            return items.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Valeurs écrites dont le nom évoque un secret (<c>DefaultPassword</c>…), au format <c>clé\nom</c>.</summary>
+        private static List<string> SensitiveRegistryValues(ApplyRegistryAction action) =>
+            action.Operations
+                .Where(op => op.Kind == RegistryOperationKind.SetValue && SecretMasker.IsSensitiveName(op.Name))
+                .Select(op => op.Key + "\\" + op.Name)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         private void WriteParameters(CodeBlock script)
         {
@@ -759,6 +820,11 @@ public sealed class PowerShellScriptExporter
             {
                 code.Comment("Import par reg.exe : refus possible pour les valeurs protégées par UCPD (Windows 11 24H2 et suivants)");
                 code.Comment("et pour les clés réservées à TrustedInstaller (l'exécuteur natif utilise les privilèges de restauration).");
+                var sensitive = SensitiveRegistryValues(action);
+                if (sensitive.Count > 0)
+                {
+                    code.Comment("Attention : donnée sensible en clair dans ce script (" + string.Join(", ", sensitive) + ").");
+                }
             }
 
             var selectKeys = action.Operations
