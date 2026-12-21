@@ -96,7 +96,8 @@ public static class ComponentPlanner
     /// <summary>
     /// Étapes d'ajout pour l'édition courante (cibles Install uniquement) : fonctionnalités (<c>/Enable-Feature /All</c>),
     /// capacités (sauf si elles sont intégrées avant la mise à jour cumulative par <see cref="UpdatePlanner"/>),
-    /// mises à jour .NET reportées après l'activation de NetFx3, puis applications provisionnées.
+    /// étapes de mise à jour reportées après l'activation de NetFx3 (nouvelle application de la mise à jour cumulative,
+    /// mises à jour .NET), puis applications provisionnées.
     /// </summary>
     public static IEnumerable<PlanStep> EnableFeatures(PlanContext context)
     {

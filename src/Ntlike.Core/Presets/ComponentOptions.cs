@@ -103,7 +103,10 @@ public sealed class UpdatePackage
     /// </summary>
     public UpdateKind Kind { get; set; } = UpdateKind.Auto;
 
-    /// <summary>Pour un dossier : inclut aussi les .msu/.cab des sous-dossiers (comme DISM avec un dossier).</summary>
+    /// <summary>
+    /// Pour un dossier parcouru à la planification : inclut aussi les .msu/.cab des sous-dossiers. Un dossier qui ne peut pas
+    /// être parcouru est passé tel quel à DISM, qui n'explore ses sous-dossiers que si sa racine contient des paquets.
+    /// </summary>
     public bool Recurse { get; set; } = true;
 }
 

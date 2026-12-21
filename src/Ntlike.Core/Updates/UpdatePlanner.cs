@@ -12,7 +12,8 @@ namespace Ntlike.Core.Updates;
 /// Les dossiers sont parcourus par <see cref="PlanContext.Inputs"/> (.msu et .cab), chaque fichier est classé par
 /// <see cref="UpdateClassifier"/> puis intégré dans l'ordre documenté par Microsoft pour chaque image :
 /// install.wim : pile de maintenance, modules linguistiques, fonctionnalités à la demande, mise à jour cumulative (avec ses
-/// points de contrôle à partir de Windows 11 24H2), autres paquets, .NET ; WinRE : pile de maintenance du paquet combiné
+/// points de contrôle à partir de Windows 11 24H2), autres paquets, .NET (après NetFx3 et une nouvelle application de la
+/// mise à jour cumulative si NetFx3 est activé) ; WinRE : pile de maintenance du paquet combiné
 /// (0x8007007E toléré), composants Windows PE, Safe OS ; boot.wim : paquet combiné en deux passes autour des composants
 /// Windows PE. La mise à jour dynamique du programme d'installation est développée dans <c>sources</c> du support.
 /// </para>
@@ -44,7 +45,10 @@ public static class UpdatePlanner
     internal static bool HandlesCapabilities(PlanContext context) =>
         context.Target?.Kind == ImageTargetKind.Install && UpdateScheduler.Compute(context).HandlesCapabilities;
 
-    /// <summary>Mises à jour .NET reportées après l'activation de NetFx3 (rendues par <see cref="ComponentPlanner.EnableFeatures"/>).</summary>
+    /// <summary>
+    /// Étapes reportées après l'activation des fonctionnalités, si NetFx3 est activé (rendues par
+    /// <see cref="ComponentPlanner.EnableFeatures"/>) : nouvelle application de la mise à jour cumulative, puis mises à jour .NET.
+    /// </summary>
     internal static IEnumerable<PlanStep> DeferredSteps(PlanContext context) =>
         context.Target?.Kind == ImageTargetKind.Install ? Render(context, UpdateTiming.AfterFeatures) : [];
 

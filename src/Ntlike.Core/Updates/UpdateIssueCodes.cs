@@ -56,4 +56,7 @@ public static class UpdateIssueCodes
 
     /// <summary>Mise à jour cumulative et points de contrôle copiés dans un dossier dédié (information).</summary>
     public const string CheckpointStaging = "NTL-UPD-017";
+
+    /// <summary>Mise à jour cumulative appliquée de nouveau après l'activation de .NET Framework 3.5 (information).</summary>
+    public const string CumulativeReapplied = "NTL-UPD-018";
 }

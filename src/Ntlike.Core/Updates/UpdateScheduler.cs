@@ -273,8 +273,9 @@ internal static class UpdateScheduler
         issues.Add(Issue(
             IssueSeverity.Info,
             UpdateIssueCodes.FolderAddedAsIs,
-            $"Dossier de mises à jour {PlanningSupport.Quote(path)} non parcouru à la planification : il est passé tel quel à DISM, qui intègre tous ses .msu et .cab "
-                + "(sous-dossiers compris) dans son propre ordre ; l'ordre automatique et la procédure des points de contrôle ne s'appliquent pas à son contenu.",
+            $"Dossier de mises à jour {PlanningSupport.Quote(path)} non parcouru à la planification : il est passé tel quel à DISM, qui intègre dans son propre ordre "
+                + "les .msu et .cab de sa racine et, seulement s'il en contient, ceux de ses sous-dossiers ; l'ordre automatique, la procédure des points de contrôle "
+                + "et l'option « recurse » ne s'appliquent pas à son contenu.",
             optionPath + ".path"));
         return [UpdateClassifier.ClassifyFolder(path, package.Kind)];
     }
@@ -359,11 +360,12 @@ internal static class UpdateScheduler
         var capabilitiesRequested = ComponentPlanner.RequestedCapabilities(context.Preset).Count > 0;
         var hasCumulative = applicable.Any(f => IsCumulative(f.Kind));
         schedule.HandlesCapabilities = capabilitiesRequested && hasCumulative;
-        var deferDotNet = ComponentPlanner.EnablesNetFx3(context.Preset) && applicable.Any(f => f.Kind == UpdateKind.DotNet);
+        var enablesNetFx3 = ComponentPlanner.EnablesNetFx3(context.Preset);
+        var deferDotNet = enablesNetFx3 && applicable.Any(f => f.Kind == UpdateKind.DotNet);
 
         if (manual)
         {
-            PlanManual(context, options, applicable, schedule, deferDotNet);
+            PlanManual(context, options, applicable, schedule, deferDotNet, reapplyCumulative: enablesNetFx3);
         }
         else
         {
@@ -406,6 +408,12 @@ internal static class UpdateScheduler
             AddFolders(ops, folders, UpdateKind.Cumulative);
             AddPackages(ops, "updates-other", "Autres paquets", Sorted(files, UpdateKind.Other));
             AddFolders(ops, folders, UpdateKind.Other);
+            if (cumulative is not null && enablesNetFx3)
+            {
+                ops.Add(cumulative.TargetPass(ReapplyName, cumulative.Describe() + ReapplyTitle, UpdateTiming.AfterFeatures));
+                schedule.Issues.Add(ReapplyIssue(cumulative.Target));
+            }
+
             var timing = deferDotNet ? UpdateTiming.AfterFeatures : UpdateTiming.Integrate;
             AddPackages(ops, "updates-dotnet", "Mises à jour .NET Framework", Sorted(files, UpdateKind.DotNet), timing);
             AddFolders(ops, folders, UpdateKind.DotNet, timing);
@@ -479,7 +487,7 @@ internal static class UpdateScheduler
 
         if (manual)
         {
-            PlanManual(context, options, kept, schedule, deferDotNet: false);
+            PlanManual(context, options, kept, schedule, deferDotNet: false, reapplyCumulative: false);
         }
         else
         {
@@ -519,7 +527,7 @@ internal static class UpdateScheduler
         var ops = schedule.Operations;
         if (manual)
         {
-            PlanManual(context, options, applicable, schedule, deferDotNet: false);
+            PlanManual(context, options, applicable, schedule, deferDotNet: false, reapplyCumulative: false);
         }
         else
         {
@@ -565,9 +573,10 @@ internal static class UpdateScheduler
     /// <summary>
     /// Ordre manuel (<c>order</c> renseigné ou <c>autoOrder</c> désactivé) : chaque fichier est ajouté individuellement,
     /// sans procédure des points de contrôle (repli documenté : le point de contrôle d'abord). Les fichiers consécutifs de
-    /// même type forment une étape.
+    /// même type forment une étape. Avec <paramref name="reapplyCumulative"/>, la mise à jour cumulative la plus récente est
+    /// ajoutée de nouveau après l'activation des fonctionnalités.
     /// </summary>
-    private static void PlanManual(PlanContext context, UpdateOptions options, List<UpdateFileInfo> applicable, UpdateSchedule schedule, bool deferDotNet)
+    private static void PlanManual(PlanContext context, UpdateOptions options, List<UpdateFileInfo> applicable, UpdateSchedule schedule, bool deferDotNet, bool reapplyCumulative)
     {
         var target = context.RequireTarget();
         IEnumerable<UpdateFileInfo> ordered = options.AutoOrder
@@ -635,6 +644,25 @@ internal static class UpdateScheduler
         }
 
         Flush();
+        var cumulatives = sequence.Where(f => !f.IsFolder && f.Kind == UpdateKind.Cumulative).ToList();
+        if (reapplyCumulative && (cumulatives.Count > 0 ? cumulatives : sequence.Where(f => !f.IsFolder && f.Kind == UpdateKind.Checkpoint).ToList()) is { Count: > 0 } pool)
+        {
+            var latest = pool
+                .OrderByDescending(f => f.KbNumber ?? -1)
+                .ThenByDescending(f => f.PresetIndex)
+                .ThenByDescending(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .First();
+            ops.Add(new UpdateOperation
+            {
+                Kind = UpdateOperationKind.Packages,
+                Name = ReapplyName,
+                Title = $"Mise à jour cumulative {latest.Display}{ReapplyTitle}",
+                Files = [latest],
+                Timing = UpdateTiming.AfterFeatures,
+            });
+            schedule.Issues.Add(ReapplyIssue(latest));
+        }
+
         if (deferred.Count > 0)
         {
             AddPackages(ops, "updates-dotnet", "Mises à jour .NET Framework", deferred.Where(f => !f.IsFolder).ToList(), UpdateTiming.AfterFeatures);
@@ -693,7 +721,7 @@ internal static class UpdateScheduler
         };
 
         /// <summary>Seconde passe : le paquet cible seul (les fichiers antérieurs ont été ajoutés par la première passe).</summary>
-        public UpdateOperation TargetPass(string name, string title) => new()
+        public UpdateOperation TargetPass(string name, string title, UpdateTiming timing = UpdateTiming.Integrate) => new()
         {
             Kind = UpdateOperationKind.Cumulative,
             Name = name,
@@ -703,6 +731,7 @@ internal static class UpdateScheduler
             Target = Target,
             StagingDirectory = StagingDirectory,
             StagedFiles = StagingDirectory is null ? [] : Ascending,
+            Timing = timing,
         };
     }
 
@@ -786,10 +815,10 @@ internal static class UpdateScheduler
         return target;
     }
 
-    /// <summary>Vrai si le dossier ne contient (au premier niveau) aucun autre .msu ou .cab que ceux du groupe.</summary>
+    /// <summary>Vrai si le dossier (sous-dossiers compris) ne contient aucun autre .msu ou .cab que ceux du groupe.</summary>
     private static bool HoldsOnly(PlanContext context, string folder, List<UpdateFileInfo> group)
     {
-        var present = EnumeratePackages(context, folder, recurse: false);
+        var present = EnumeratePackages(context, folder, recurse: true);
         return present.Count == group.Count
             && present.All(p => group.Any(f => WinPath.EqualsPath(f.Path, p)));
     }
@@ -845,6 +874,22 @@ internal static class UpdateScheduler
     }
 
     // ----- Aides -----
+
+    private const string ReapplyName = "updates-cu-netfx3";
+
+    private const string ReapplyTitle = " : nouvelle application après l'activation de .NET Framework 3.5";
+
+    /// <summary>
+    /// La charge utile de NetFx3 provient du support d'origine : la mise à jour cumulative est appliquée de nouveau pour
+    /// mettre ses composants à niveau (l'exemple Microsoft de mise à jour dynamique le signale comme possiblement
+    /// nécessaire, et W10UI le fait systématiquement).
+    /// </summary>
+    private static ValidationIssue ReapplyIssue(UpdateFileInfo cumulative) => Issue(
+        IssueSeverity.Info,
+        UpdateIssueCodes.CumulativeReapplied,
+        $"La mise à jour cumulative {cumulative.Display} est appliquée une seconde fois après l'activation de .NET Framework 3.5 (NetFx3) : "
+            + "la charge utile de NetFx3 provient du support d'origine et ses composants sont ainsi mis à niveau.",
+        "features.enableFeatures");
 
     private static bool IsCumulative(UpdateKind kind) => kind is UpdateKind.Cumulative or UpdateKind.Checkpoint;
 

@@ -174,10 +174,14 @@ public class UpdatePlannerTests
 
         Assert.Equal(["updates-cu", "updates-cleanup"], steps.Select(Name));
         Assert.Equal(@"/Image:""C:\NTLike\Mount\Install"" /Cleanup-Image /StartComponentCleanup /ResetBase", new[] { steps[1] }.DismArguments().Single());
-        Assert.Equal(["feature-enable", "updates-dotnet"], features.Select(Name));
-        Assert.Equal([AddPackage(@"D:\Updates\NET\" + DotNet)], new[] { features[1] }.DismArguments());
+        Assert.Equal(["feature-enable", "updates-cu-netfx3", "updates-dotnet"], features.Select(Name));
+        Assert.Equal(
+            [AddPackage(@"D:\Updates\LCU\" + Target), AddPackage(@"D:\Updates\NET\" + DotNet)],
+            features.Skip(1).DismArguments());
+        Assert.All(features.Skip(1), s => Assert.Equal(PlanPhase.Updates, s.Phase));
         Assert.Empty(UpdatePlanner.Cleanup(context));
         Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.DotNetDeferred);
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.CumulativeReapplied && i.Message.Contains("KB5048667", StringComparison.Ordinal));
         Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.EarlyCleanup);
         Assert.Single(context.Issues, i => i.Code == UpdateIssueCodes.ResetBase && i.Severity == IssueSeverity.Warning);
     }
@@ -311,6 +315,37 @@ public class UpdatePlannerTests
             [AddPackage(@"D:\Updates\NET\" + DotNet), AddPackage(@"D:\Updates\LCU\" + Checkpoint), AddPackage(@"D:\Updates\LCU\" + Target)],
             steps.DismArguments());
         Assert.DoesNotContain(steps.Actions(), a => a is PowerShellAction);
+    }
+
+    [Fact]
+    public void ManualOrder_WithNetFx3_ReappliesTheLatestCumulativeAfterTheFeature()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = @"D:\Updates\LCU\" + Checkpoint, Order = 1 },
+            new UpdatePackage { Path = @"D:\Updates\LCU\" + Target, Order = 2 },
+            new UpdatePackage { Path = @"D:\Updates\NET\" + DotNet, Order = 3 });
+        preset.Features.EnableFeatures = ["NetFx3"];
+        var context = Context(preset, Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target, @"D:\Updates\NET\" + DotNet));
+
+        var integrated = UpdatePlanner.IntegrateUpdates(context).ToList();
+        var features = ComponentPlanner.EnableFeatures(context).ToList();
+
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\" + Checkpoint), AddPackage(@"D:\Updates\LCU\" + Target)], integrated.DismArguments());
+        Assert.Equal(["feature-enable", "updates-cu-netfx3", "updates-dotnet"], features.Select(Name));
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\" + Target), AddPackage(@"D:\Updates\NET\" + DotNet)], features.Skip(1).DismArguments());
+    }
+
+    [Fact]
+    public void CheckpointProcedure_StagesWhenTheFolderHoldsOtherPackagesInSubfolders()
+    {
+        var context = Context(
+            Updates(new UpdatePackage { Path = @"D:\Updates\LCU\" + Checkpoint }, new UpdatePackage { Path = @"D:\Updates\LCU\" + Target }),
+            Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target, @"D:\Updates\LCU\Extras\contoso-hotfix.cab"));
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.IsType<PowerShellAction>(step.Actions[0]);
+        Assert.Equal([AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target)], new[] { step }.DismArguments());
     }
 
     [Fact]
