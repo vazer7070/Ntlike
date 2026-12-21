@@ -7,6 +7,8 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
 
 namespace Ntlike.App;
 
@@ -31,6 +33,20 @@ public static class ServiceRegistration
             sp.GetRequiredService<IProcessRunner>(),
             sp.GetService<IToolLocator>()?.DismPath ?? "dism.exe"));
         services.AddSingleton<ProjectSession>();
+        services.TryAddSingleton<ISecretResolver>(sp => UiSecretResolver.Create(
+            sp.GetServices<ISecretProtector>(),
+            sp.GetRequiredService<IDialogService>()));
+        services.TryAddSingleton<IPlanInputs>(PhysicalPlanInputs.Instance);
+        services.AddSingleton(sp => new BuildService(
+            sp.GetRequiredService<ProjectSession>(),
+            sp.GetRequiredService<AppSettings>(),
+            sp.GetService<IToolLocator>() ?? DefaultToolLocator.Instance,
+            sp.GetRequiredService<IProcessRunner>(),
+            sp.GetRequiredService<IFileSystem>(),
+            sp.GetRequiredService<IDismService>(),
+            sp.GetRequiredService<ISecretResolver>(),
+            sp.GetService<IRegistryEditor>(),
+            sp.GetRequiredService<IPlanInputs>()));
         services.AddSingleton<MainViewModel>();
 
         foreach (var pageType in DiscoverPageTypes())
