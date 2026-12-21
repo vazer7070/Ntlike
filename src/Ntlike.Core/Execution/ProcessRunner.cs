@@ -15,7 +15,9 @@ namespace Ntlike.Core.Execution;
 /// <remarks>
 /// <list type="bullet">
 /// <item>Sorties standard et d'erreur lues en continu et découpées en lignes sur CR, LF et CRLF (dism.exe redessine sa
-/// barre de progression avec des retours chariot) ; le rappel n'est jamais appelé en parallèle.</item>
+/// barre de progression avec des retours chariot) ; le rappel n'est jamais appelé en parallèle, ni après le retour de
+/// <see cref="RunAsync"/> (un descendant détaché qui garde les tubes ouverts est attendu au plus
+/// <see cref="OutputDrainTimeout"/>).</item>
 /// <item>Décodage : sous Windows, page de code OEM du système (celle des consoles, utilisée par dism.exe et reg.exe),
 /// obtenue par <c>GetOEMCP</c> et <see cref="CodePagesEncodingProvider"/> ; ailleurs, UTF-8.</item>
 /// <item>L'entrée standard est fermée immédiatement : un programme qui attend une saisie reçoit une fin de fichier.</item>
@@ -151,6 +153,8 @@ public sealed class ProcessRunner : IProcessRunner
             KillTree(process);
         }
 
+        // Plus aucune ligne transmise après le retour : le rappel n'est jamais appelé pendant une autre action.
+        sink.Close();
         sink.ThrowIfFailed();
         if (cancelled)
         {
@@ -286,6 +290,7 @@ public sealed class ProcessRunner : IProcessRunner
         private readonly Action<string>? _callback;
         private readonly object _sync = new();
         private ExceptionDispatchInfo? _failure;
+        private bool _closed;
 
         public LineSink(Action<string>? callback)
         {
@@ -301,7 +306,7 @@ public sealed class ProcessRunner : IProcessRunner
 
             lock (_sync)
             {
-                if (_failure is not null)
+                if (_failure is not null || _closed)
                 {
                     return;
                 }
@@ -314,6 +319,15 @@ public sealed class ProcessRunner : IProcessRunner
                 {
                     _failure = ExceptionDispatchInfo.Capture(ex);
                 }
+            }
+        }
+
+        /// <summary>Ignore les lignes lues ensuite (descendant détaché qui écrit encore).</summary>
+        public void Close()
+        {
+            lock (_sync)
+            {
+                _closed = true;
             }
         }
 
@@ -335,7 +349,8 @@ public sealed class ProcessRunner : IProcessRunner
 
 /// <summary>
 /// Découpe un flux de caractères en lignes sur LF, CRLF et CR seul (redessin d'une barre de progression).
-/// Une ligne vide n'est émise que pour un saut de ligne réel (LF ou CRLF), pas pour un retour chariot en début de ligne.
+/// Une ligne vide n'est émise que pour un saut de ligne réel (LF ou CRLF), pas pour un retour chariot en début de ligne
+/// ni pour la séquence CR CR LF (ligne déjà terminée par un CR, écrite par un programme en mode texte).
 /// </summary>
 internal sealed class OutputLineSplitter
 {
@@ -343,6 +358,7 @@ internal sealed class OutputLineSplitter
     private readonly StringBuilder _line = new();
     private bool _pendingCarriageReturn;
     private bool _carriageReturnOnEmptyLine;
+    private bool _lineEndedByCarriageReturn;
 
     public OutputLineSplitter(Action<string> emit)
     {
@@ -363,6 +379,7 @@ internal sealed class OutputLineSplitter
                         _emit(string.Empty);
                     }
 
+                    _lineEndedByCarriageReturn = false;
                     continue;
                 }
             }
@@ -370,19 +387,26 @@ internal sealed class OutputLineSplitter
             switch (c)
             {
                 case '\r':
-                    _carriageReturnOnEmptyLine = _line.Length == 0;
-                    if (!_carriageReturnOnEmptyLine)
+                    if (_line.Length > 0)
                     {
+                        _carriageReturnOnEmptyLine = false;
                         EmitLine();
+                        _lineEndedByCarriageReturn = true;
+                    }
+                    else
+                    {
+                        _carriageReturnOnEmptyLine = !_lineEndedByCarriageReturn;
                     }
 
                     _pendingCarriageReturn = true;
                     break;
                 case '\n':
                     EmitLine();
+                    _lineEndedByCarriageReturn = false;
                     break;
                 default:
                     _line.Append(c);
+                    _lineEndedByCarriageReturn = false;
                     break;
             }
         }
@@ -391,6 +415,7 @@ internal sealed class OutputLineSplitter
     public void Flush()
     {
         _pendingCarriageReturn = false;
+        _lineEndedByCarriageReturn = false;
         if (_line.Length > 0)
         {
             EmitLine();
