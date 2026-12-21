@@ -23,11 +23,12 @@ public sealed partial class UnattendGenerator
     /// <summary>
     /// Script PowerShell qui pose les attributs GPT de la partition de récupération (0x8000000000000001 : requise par la
     /// plateforme, sans lettre de lecteur), que <c>DiskConfiguration</c> ne sait pas exprimer ; diskpart lit ses commandes
-    /// sur l'entrée standard.
+    /// sur l'entrée standard. Écriture compacte (alias <c>?</c> et <c>%</c>) : la commande complète doit tenir dans les 259
+    /// caractères d'un élément <c>Path</c>.
     /// </summary>
     internal const string RecoveryAttributesScript =
-        "Get-Partition | Where-Object { $_.GptType -eq '{" + UnattendDiskLayout.RecoveryGptTypeIdLower + "}' } | ForEach-Object { "
-        + "('select disk ' + $_.DiskNumber), ('select partition ' + $_.PartitionNumber), 'gpt attributes=0x8000000000000001' | diskpart.exe }";
+        "Get-Partition|?{$_.GptType -eq '{" + UnattendDiskLayout.RecoveryGptTypeIdLower + "}'}|%{"
+        + "('select disk '+$_.DiskNumber),('select partition '+$_.PartitionNumber),'gpt attributes=0x8000000000000001'|diskpart.exe}";
 
     /// <summary>Commande specialize qui exécute <see cref="RecoveryAttributesScript"/>.</summary>
     internal const string RecoveryAttributesCommand = "powershell.exe -NoProfile -NonInteractive -Command \"" + RecoveryAttributesScript + "\"";
