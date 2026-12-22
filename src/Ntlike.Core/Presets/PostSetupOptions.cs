@@ -1,3 +1,7 @@
+using System.Text.Json.Serialization;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Security;
+
 namespace Ntlike.Core.Presets;
 
 /// <summary>Moment d'exécution d'une action de post-installation.</summary>
@@ -39,6 +43,124 @@ public enum SoftwareKind
     /// <see cref="SoftwareItem.Arguments"/>, ou, sans source, <see cref="SoftwareItem.Arguments"/> comme commande complète.
     /// </summary>
     Command,
+
+    /// <summary>Fichier .reg importé par <c>reg.exe import</c> (vue <see cref="SoftwareItem.RegistryView"/>).</summary>
+    Registry,
+}
+
+/// <summary>Redémarrage de l'ordinateur après un élément ; la suite reprend au démarrage (ou à l'ouverture de session) suivant.</summary>
+public enum RestartBehavior
+{
+    /// <summary>Aucun redémarrage après l'élément ; celui qu'il demande (3010, 1641) a lieu à la fin de SetupComplete.</summary>
+    AtEnd,
+
+    /// <summary>Redémarre après l'élément s'il le demande (codes 3010 et 1641).</summary>
+    WhenRequested,
+
+    /// <summary>Redémarre toujours après l'élément, sauf s'il échoue ou s'il est ignoré.</summary>
+    Always,
+}
+
+/// <summary>Vue du Registre sur un Windows 64 bits.</summary>
+public enum RegistryBitness
+{
+    /// <summary>Vue 64 bits (<c>/reg:64</c>).</summary>
+    Bits64,
+
+    /// <summary>Vue 32 bits (<c>/reg:32</c>, <c>SOFTWARE\WOW6432Node</c>).</summary>
+    Bits32,
+}
+
+/// <summary>Moyen de reconnaître qu'un logiciel est installé.</summary>
+public enum DetectionKind
+{
+    /// <summary>Code de produit MSI (<see cref="SoftwareDetection.ProductCode"/>).</summary>
+    Msi,
+
+    /// <summary>Fichier ou dossier (<see cref="SoftwareDetection.Path"/>).</summary>
+    File,
+
+    /// <summary>Clé ou valeur de Registre (<see cref="SoftwareDetection.RegistryKey"/>).</summary>
+    Registry,
+
+    /// <summary>Script PowerShell (<see cref="SoftwareDetection.Script"/>).</summary>
+    Script,
+}
+
+/// <summary>
+/// Détection d'un logiciel sur le poste : déjà présent, il est ignoré ; absent après son installation, l'étape échoue.
+/// </summary>
+public sealed class SoftwareDetection
+{
+    public DetectionKind Kind { get; set; } = DetectionKind.Msi;
+
+    /// <summary>Code de produit <c>{GUID}</c>.</summary>
+    public string? ProductCode { get; set; }
+
+    /// <summary>Fichier ou dossier du poste ; les variables <c>%ProgramFiles%</c>… sont développées.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Clé (<c>HKLM\SOFTWARE\…</c>, <c>HKCU\…</c>, <c>HKCR\…</c> ou <c>HKU\…</c>).</summary>
+    public string? RegistryKey { get; set; }
+
+    /// <summary>Nom de la valeur ; null = l'existence de la clé suffit, vide = valeur par défaut.</summary>
+    public string? ValueName { get; set; }
+
+    /// <summary>Donnée attendue (comparée sans tenir compte de la casse) ; null = n'importe laquelle.</summary>
+    public string? ValueData { get; set; }
+
+    public RegistryBitness RegistryView { get; set; } = RegistryBitness.Bits64;
+
+    /// <summary>Version minimale : du fichier, de la valeur de Registre ou du produit MSI.</summary>
+    public string? MinimumVersion { get; set; }
+
+    /// <summary>Script PowerShell : logiciel présent s'il renvoie 0 et écrit autre chose que « False ».</summary>
+    public string? Script { get; set; }
+}
+
+/// <summary>Type d'ordinateur, d'après son châssis et son fabricant.</summary>
+public enum ComputerKind
+{
+    Laptop,
+    Desktop,
+    VirtualMachine,
+}
+
+/// <summary>
+/// Conditions évaluées sur le poste. Une liste vide n'impose rien ; une valeur d'une liste suffit ; toutes les conditions
+/// renseignées doivent être remplies. Les textes acceptent <c>*</c> et <c>?</c>, sans tenir compte de la casse.
+/// </summary>
+public sealed class DeploymentConditions
+{
+    /// <summary>Architectures de Windows.</summary>
+    public List<ImageArchitecture> Architectures { get; set; } = new();
+
+    /// <summary>Éditions (EditionID : <c>Professional</c>, <c>Enterprise*</c>, <c>Server*</c>…).</summary>
+    public List<string> Editions { get; set; } = new();
+
+    /// <summary>Plus petit numéro de build accepté (ex. 22000).</summary>
+    public int? MinimumBuild { get; set; }
+
+    /// <summary>Plus grand numéro de build accepté.</summary>
+    public int? MaximumBuild { get; set; }
+
+    /// <summary>Fabricants, d'après la table DMI (<c>Dell*</c>).</summary>
+    public List<string> Manufacturers { get; set; } = new();
+
+    /// <summary>Modèles, d'après la table DMI : modèle, famille, référence ou nom du produit (<c>Latitude 5*</c>).</summary>
+    public List<string> Models { get; set; } = new();
+
+    public List<ComputerKind> ComputerKinds { get; set; } = new();
+
+    /// <summary>Noms d'ordinateur (<c>COMPTA-*</c>).</summary>
+    public List<string> ComputerNames { get; set; } = new();
+
+    /// <summary>Aucune condition n'est renseignée.</summary>
+    [JsonIgnore]
+    public bool IsEmpty =>
+        (Architectures ?? []).Count == 0 && (Editions ?? []).Count == 0 && MinimumBuild is null && MaximumBuild is null
+        && (Manufacturers ?? []).Count == 0 && (Models ?? []).Count == 0 && (ComputerKinds ?? []).Count == 0
+        && (ComputerNames ?? []).Count == 0;
 }
 
 /// <summary>Logiciel à installer après le déploiement.</summary>
@@ -91,6 +213,33 @@ public sealed class SoftwareItem
     /// (fichier copié ou téléchargé) ; null = aucune vérification.
     /// </summary>
     public string? Sha256 { get; set; }
+
+    /// <summary>
+    /// Arguments secrets : remplacent <c>{secret}</c> dans <see cref="Arguments"/>, ou s'ajoutent à la fin. Lus dans un fichier
+    /// réservé aux administrateurs, supprimé après usage ; jamais journalisés.
+    /// </summary>
+    public SecretValue? SecretArguments { get; set; }
+
+    /// <summary>Dossier de travail sur le poste (<c>%ProgramFiles%\…</c>) ; un chemin relatif part du dossier du fichier ; null = dossier du fichier.</summary>
+    public string? WorkingDirectory { get; set; }
+
+    /// <summary>Conditions d'exécution sur le poste ; non remplies, l'élément est ignoré et journalisé.</summary>
+    public DeploymentConditions? Conditions { get; set; }
+
+    /// <summary>Redémarrage après l'élément (sans effet dans la phase de chaque utilisateur).</summary>
+    public RestartBehavior RestartAfter { get; set; } = RestartBehavior.AtEnd;
+
+    /// <summary>Vue du Registre où importer un fichier .reg.</summary>
+    public RegistryBitness RegistryView { get; set; } = RegistryBitness.Bits64;
+
+    /// <summary>Détection du logiciel, avant et après son installation ; null = aucune.</summary>
+    public SoftwareDetection? Detection { get; set; }
+
+    /// <summary>
+    /// Récupère pendant la construction ce qui vient d'Internet (URL https ou paquet winget et ses dépendances) : le poste n'a plus
+    /// besoin du réseau. Sans effet pour un fichier local ou Chocolatey.
+    /// </summary>
+    public bool Embed { get; set; }
 }
 
 /// <summary>Langage d'un script personnalisé.</summary>
@@ -98,6 +247,9 @@ public enum ScriptKind
 {
     PowerShell,
     Cmd,
+
+    /// <summary>Texte d'un fichier .reg, importé par <c>reg.exe import</c>.</summary>
+    Registry,
 }
 
 /// <summary>Script personnalisé exécuté après l'installation.</summary>
@@ -134,6 +286,24 @@ public sealed class ScriptItem
     /// et supprimé du poste juste après son exécution (sauf phase <see cref="PostSetupPhase.EveryUserFirstLogon"/>).
     /// </summary>
     public bool ContainsSecret { get; set; }
+
+    /// <summary>
+    /// Arguments secrets : remplacent <c>{secret}</c> dans <see cref="Arguments"/>, ou s'ajoutent à la fin. Lus dans un fichier
+    /// réservé aux administrateurs, supprimé après usage ; jamais journalisés.
+    /// </summary>
+    public SecretValue? SecretArguments { get; set; }
+
+    /// <summary>Dossier de travail sur le poste (<c>%ProgramFiles%\…</c>) ; un chemin relatif part du dossier du fichier ; null = dossier du fichier.</summary>
+    public string? WorkingDirectory { get; set; }
+
+    /// <summary>Conditions d'exécution sur le poste ; non remplies, l'élément est ignoré et journalisé.</summary>
+    public DeploymentConditions? Conditions { get; set; }
+
+    /// <summary>Redémarrage après l'élément (sans effet dans la phase de chaque utilisateur).</summary>
+    public RestartBehavior RestartAfter { get; set; } = RestartBehavior.AtEnd;
+
+    /// <summary>Vue du Registre où importer un fichier .reg.</summary>
+    public RegistryBitness RegistryView { get; set; } = RegistryBitness.Bits64;
 }
 
 /// <summary>Post-installation : logiciels, scripts, attente réseau, nettoyage et redémarrage sur le poste déployé.</summary>
@@ -156,6 +326,12 @@ public sealed class PostSetupOptions
 
     /// <summary>Redémarre à la fin de SetupComplete (forcé si une jonction au domaine l'exige).</summary>
     public bool RebootWhenDone { get; set; }
+
+    /// <summary>
+    /// Nombre maximal de redémarrages demandés par <see cref="SoftwareItem.RestartAfter"/> dans une phase ; au-delà, la suite
+    /// continue sans redémarrer.
+    /// </summary>
+    public int MaximumRestarts { get; set; } = 10;
 
     /// <summary>Journaux sur le poste déployé.</summary>
     public string LogDirectory { get; set; } = @"C:\Windows\Logs\NTLike";

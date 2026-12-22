@@ -2,9 +2,10 @@
 # Bibliothèque NTLike de post-installation : logiciels et scripts (Windows PowerShell 5.1).
 #
 # Chaque logiciel est décrit par une table générée ($script:NtlikeSoftware['NN-nom']) :
-#   Key, Name, Kind (Msi, Exe, Msix, Winget, Chocolatey, PowerShell, Command), Folder (relatif à
+#   Key, Name, Kind (Msi, Exe, Msix, Winget, Chocolatey, PowerShell, Command, Registry), Folder (relatif à
 #   $NtlikeRoot), File, Url, DisplayUrl, Arguments, PackageId, Version, SuccessExitCodes,
-#   TimeoutMinutes, Sha256, NeedsNetwork, Deferrable.
+#   TimeoutMinutes, Sha256, NeedsNetwork, Deferrable, Embedded (récupéré à la construction), RegistryView,
+#   WorkingDirectory, SecretFile, Conditions, Detection.
 # =============================================================================
 
 $script:NtlikeChocoPath = $null
@@ -83,6 +84,62 @@ function Get-NtlikeWingetCodeText {
     $name = $script:NtlikeWingetCodeNames[$ExitCode]
     if ($name) { return ('{0} (0x{0:X8}, {1})' -f $ExitCode, $name) }
     return ('{0} (0x{0:X8})' -f $ExitCode)
+}
+
+function Get-NtlikeItemArguments {
+    <#
+    .SYNOPSIS
+        Arguments complets d'un élément : le contenu de son fichier secret remplace {secret}, ou s'ajoute à la fin. L'appelant
+        les transmet à Invoke-NtlikeProcess avec -SensitiveArguments si $Item.SecretFile est renseigné.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Item,
+        [string]$Text = $Item.Arguments
+    )
+
+    if (-not $Item.SecretFile) { return $Text }
+    $path = Join-Path $NtlikeRoot $Item.SecretFile
+    try { $secret = [System.IO.File]::ReadAllText($path) }
+    catch { throw ('Arguments secrets illisibles ({0}) : ils sont réservés aux administrateurs.' -f $_.Exception.GetType().Name) }
+    if ($Text -and $Text.Contains('{secret}')) { return $Text.Replace('{secret}', $secret) }
+    return (@($Text, $secret) | Where-Object { $_ }) -join ' '
+}
+
+function Remove-NtlikeSecretFile {
+    # Un élément terminé n'a plus besoin de son secret ; reporté, il le garde. Phase de chaque utilisateur : le suivant s'en sert.
+    param([Parameter(Mandatory = $true)][hashtable]$Item)
+    if ((-not $Item.SecretFile) -or ($script:NtlikeContext -eq 'User')) { return }
+    if ($script:NtlikeCurrentStep -and ($script:NtlikeCurrentStep.Status -eq 'Deferred')) { return }
+    Remove-NtlikePath -Path (Join-Path $NtlikeRoot $Item.SecretFile)
+}
+
+function Get-NtlikeWorkingDirectory {
+    # Dossier de travail : celui de l'élément (relatif au dossier du fichier), sinon le dossier du fichier.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Item,
+        [string]$Default
+    )
+
+    if (-not $Item.WorkingDirectory) { return $Default }
+    $path = [Environment]::ExpandEnvironmentVariables($Item.WorkingDirectory)
+    if (-not [System.IO.Path]::IsPathRooted($path)) {
+        $base = $Default
+        if (-not $base) { $base = $NtlikeRoot }
+        $path = Join-Path $base $path
+    }
+
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { throw ('Dossier de travail introuvable : {0}' -f $path) }
+    return $path
+}
+
+function Import-NtlikeRegFile {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Item,
+        [Parameter(Mandatory = $true)][string]$Path
+    )
+
+    $reg = Join-Path $env:SystemRoot 'System32\reg.exe'
+    $null = Invoke-NtlikeProcess -FilePath $reg -ArgumentList ('import "{0}" /reg:{1}' -f $Path, $Item.RegistryView) -SuccessExitCodes @(0) -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes
 }
 
 function Get-NtlikeWingetArchitecture {
@@ -191,7 +248,7 @@ function Install-NtlikeWingetModulePackage {
         return $false
     }
 
-    if ($Item.Arguments) {
+    if ($Item.Arguments -or $Item.SecretFile) {
         Write-NtlikeLog -Message 'Les arguments supplémentaires ne sont pas transmis par le module Microsoft.WinGet.Client.' -Level Warning
     }
 
@@ -249,12 +306,13 @@ function Install-NtlikeWingetPackage {
     if ($script:NtlikeContext -eq 'User') { $scope = 'user' }
     $arguments = 'install --id {0} --exact --source winget --scope {1} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Item.PackageId, $scope
     if ($Item.Version) { $arguments += (' --version "{0}"' -f $Item.Version) }
-    if ($Item.Arguments) { $arguments += (' ' + $Item.Arguments) }
+    $extra = Get-NtlikeItemArguments -Item $Item
+    if ($extra) { $arguments += (' ' + $extra) }
 
     $delays = @(30, 60, 120)
     $attempt = 0
     while ($true) {
-        $code = Invoke-NtlikeProcess -FilePath $winget -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $winget) -SuccessExitCodes @() -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -NoThrow
+        $code = Invoke-NtlikeProcess -FilePath $winget -ArgumentList $arguments -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item -Default (Split-Path -Parent $winget)) -SuccessExitCodes @() -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -NoThrow -SensitiveArguments:([bool]$Item.SecretFile)
         $result = Get-NtlikeWingetResult -ExitCode $code -SuccessExitCodes $Item.SuccessExitCodes -VersionPinned:([bool]$Item.Version)
         $text = Get-NtlikeWingetCodeText -ExitCode $code
         if ($result -eq 'Success') {
@@ -344,8 +402,9 @@ function Install-NtlikeChocolateyPackage {
     $choco = Initialize-NtlikeChocolatey
     $arguments = 'install {0} --yes --no-progress' -f $Item.PackageId
     if ($Item.Version) { $arguments += (' --version "{0}"' -f $Item.Version) }
-    if ($Item.Arguments) { $arguments += (' ' + $Item.Arguments) }
-    $null = Invoke-NtlikeProcess -FilePath $choco -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes
+    $extra = Get-NtlikeItemArguments -Item $Item
+    if ($extra) { $arguments += (' ' + $extra) }
+    $null = Invoke-NtlikeProcess -FilePath $choco -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item) -SensitiveArguments:([bool]$Item.SecretFile)
 }
 
 function Get-NtlikeDownloadRoot {
@@ -361,14 +420,19 @@ function Get-NtlikeSoftwareFile {
     param([Parameter(Mandatory = $true)][hashtable]$Item)
 
     if (-not $Item.File) { return $null }
-    if ($Item.Url) {
+    $copied = Join-Path (Join-Path $NtlikeRoot $Item.Folder) $Item.File
+    if ($Item.Embedded -and (-not (Test-Path -LiteralPath $copied -PathType Leaf))) {
+        Write-NtlikeLog -Message 'Installateur absent de l''image (récupération impossible à la construction) : il est téléchargé.' -Level Warning
+    }
+
+    if ($Item.Url -and (-not ($Item.Embedded -and (Test-Path -LiteralPath $copied -PathType Leaf)))) {
         $path = Join-Path (Join-Path (Get-NtlikeDownloadRoot) $Item.Folder) $Item.File
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             Get-NtlikeFile -Uri $Item.Url -OutFile $path -DisplayUri $Item.DisplayUrl
         }
     }
     else {
-        $path = Join-Path (Join-Path $NtlikeRoot $Item.Folder) $Item.File
+        $path = $copied
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             throw ('Installateur introuvable : {0}' -f $path)
         }
@@ -385,12 +449,20 @@ function Install-NtlikeMsi {
     )
 
     $msiexec = Join-Path $env:SystemRoot 'System32\msiexec.exe'
-    $log = Join-Path $NtlikeLogDir ('msi-{0}.log' -f $Item.Key)
     $verb = '/i'
     if ([System.IO.Path]::GetExtension($Path) -eq '.msp') { $verb = '/p' }
-    $arguments = '{0} "{1}" /qn /norestart /l*v "{2}"' -f $verb, $Path, $log
-    if ($Item.Arguments) { $arguments += (' ' + $Item.Arguments) }
-    $null = Invoke-NtlikeProcess -FilePath $msiexec -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes
+    $arguments = '{0} "{1}" /qn /norestart' -f $verb, $Path
+    if ($Item.SecretFile) {
+        # Le journal de Windows Installer recopie la ligne de commande et chaque propriété.
+        Write-NtlikeLog -Message 'Arguments secrets : pas de journal Windows Installer.'
+    }
+    else {
+        $arguments += (' /l*v "{0}"' -f (Join-Path $NtlikeLogDir ('msi-{0}.log' -f $Item.Key)))
+    }
+
+    $extra = Get-NtlikeItemArguments -Item $Item
+    if ($extra) { $arguments += (' ' + $extra) }
+    $null = Invoke-NtlikeProcess -FilePath $msiexec -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item) -SensitiveArguments:([bool]$Item.SecretFile)
 }
 
 function Install-NtlikeMsix {
@@ -433,20 +505,91 @@ function Install-NtlikeMsix {
     }
 }
 
+function Install-NtlikeEmbeddedPackage {
+    <#
+    .SYNOPSIS
+        Installe sans winget un paquet récupéré à la construction (ntlike-package.json) : dépendances, puis installateur.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Item,
+        [Parameter(Mandatory = $true)][string]$Description
+    )
+
+    $folder = Split-Path -Parent $Description
+    $package = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($Description))
+    Write-NtlikeLog -Message ('Paquet {0} {1}, récupéré à la construction.' -f $package.id, $package.version)
+    foreach ($installer in @($package.installers)) {
+        $path = Join-Path $folder $installer.file
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw ('Installateur introuvable : {0}' -f $path) }
+        if ($installer.sha256) { Assert-NtlikeFileHash -Path $path -Sha256 $installer.sha256 }
+        $reboot = @($installer.rebootExitCodes | ForEach-Object { [int]$_ })
+        $codes = @(0, 3010, 1641) + @($installer.successExitCodes | ForEach-Object { [int]$_ }) + $reboot
+        $part = @{ Key = $Item.Key; Name = $Item.Name; Arguments = [string]$installer.arguments; TimeoutMinutes = $Item.TimeoutMinutes; SecretFile = $null; WorkingDirectory = $null }
+        if ($installer.main) {
+            $codes += @($Item.SuccessExitCodes)
+            $part.SecretFile = $Item.SecretFile
+            $part.WorkingDirectory = $Item.WorkingDirectory
+        }
+        else {
+            $part.Key = '{0}-{1}' -f $Item.Key, ([System.IO.Path]::GetFileNameWithoutExtension($path) -replace '[^A-Za-z0-9._-]', '_')
+        }
+
+        $part.SuccessExitCodes = @($codes | Select-Object -Unique)
+        switch ($installer.kind) {
+            'Msi' { Install-NtlikeMsi -Item $part -Path $path }
+            'Msix' { Install-NtlikeMsix -Item $part -Path $path }
+            default {
+                $code = Invoke-NtlikeProcess -FilePath $path -ArgumentList (Get-NtlikeItemArguments -Item $part) -SuccessExitCodes $part.SuccessExitCodes -TimeoutMinutes $part.TimeoutMinutes -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $part -Default (Split-Path -Parent $path)) -SensitiveArguments:([bool]$part.SecretFile)
+                if (($reboot -contains $code) -and (@(3010, 1641) -notcontains $code)) { Request-NtlikeReboot -Reason ('{0} a renvoyé {1}' -f $Item.Name, $code) }
+            }
+        }
+    }
+}
+
 function Install-NtlikeSoftware {
     <#
     .SYNOPSIS
-        Installe un logiciel décrit par sa table générée (voir l'en-tête de cette bibliothèque).
+        Installe un logiciel décrit par sa table générée (voir l'en-tête de cette bibliothèque), si ses conditions sont
+        remplies et s'il n'est pas déjà présent ; vérifie ensuite sa présence.
     #>
     param([Parameter(Mandatory = $true)][hashtable]$Item)
 
     Write-NtlikeLog -Message ('Logiciel : {0} ({1})' -f $Item.Name, $Item.Kind)
-    if ($Item.NeedsNetwork -and ($script:NtlikeNetworkAvailable -eq $false) -and $Item.Deferrable) {
-        Request-NtlikeDeferral -Item $Item -Reason 'réseau indisponible'
-        return
+    try {
+        if (-not (Test-NtlikeConditions -Item $Item)) { return }
+        if ($Item.Detection -and (Test-NtlikeDetection -Detection $Item.Detection)) {
+            Set-NtlikeStepStatus -Status 'Skipped' -Message 'déjà présent'
+            Write-NtlikeLog -Message 'Ignoré : le logiciel est déjà présent.'
+            return
+        }
+
+        if ($Item.NeedsNetwork -and ($script:NtlikeNetworkAvailable -eq $false) -and $Item.Deferrable) {
+            Request-NtlikeDeferral -Item $Item -Reason 'réseau indisponible'
+            return
+        }
+
+        Invoke-NtlikeSoftwareInstaller -Item $Item
+        if (-not $Item.Detection) { return }
+        if ($script:NtlikeCurrentStep -and ($script:NtlikeCurrentStep.Status -eq 'Deferred')) { return }
+        if (-not (Test-NtlikeDetection -Detection $Item.Detection)) { throw 'Installation terminée, mais le logiciel n''est pas détecté.' }
+        Write-NtlikeLog -Message 'Le logiciel est détecté.'
     }
+    finally {
+        Remove-NtlikeSecretFile -Item $Item
+    }
+}
+
+function Invoke-NtlikeSoftwareInstaller {
+    param([Parameter(Mandatory = $true)][hashtable]$Item)
 
     if ($Item.Kind -eq 'Winget') {
+        $description = Join-Path (Join-Path $NtlikeRoot $Item.Folder) 'ntlike-package.json'
+        if ($Item.Embedded -and (Test-Path -LiteralPath $description -PathType Leaf)) {
+            Install-NtlikeEmbeddedPackage -Item $Item -Description $description
+            return
+        }
+
+        if ($Item.Embedded) { Write-NtlikeLog -Message 'Paquet absent de l''image (récupération impossible à la construction) : winget le télécharge.' -Level Warning }
         Install-NtlikeWingetPackage -Item $Item
         return
     }
@@ -460,26 +603,33 @@ function Install-NtlikeSoftware {
     try {
         $workingDirectory = $null
         if ($path) { $workingDirectory = Split-Path -Parent $path }
+        $workingDirectory = Get-NtlikeWorkingDirectory -Item $Item -Default $workingDirectory
+        $given = $null
+        if (@('Exe', 'PowerShell', 'Command') -contains $Item.Kind) { $given = Get-NtlikeItemArguments -Item $Item }
+        $secret = [bool]$Item.SecretFile
         switch ($Item.Kind) {
             'Msi' {
                 Install-NtlikeMsi -Item $Item -Path $path
             }
             'Exe' {
-                $null = Invoke-NtlikeProcess -FilePath $path -ArgumentList $Item.Arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory $workingDirectory
+                $null = Invoke-NtlikeProcess -FilePath $path -ArgumentList $given -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory $workingDirectory -SensitiveArguments:$secret
             }
             'Msix' {
                 Install-NtlikeMsix -Item $Item -Path $path
             }
+            'Registry' {
+                Import-NtlikeRegFile -Item $Item -Path $path
+            }
             'PowerShell' {
                 $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $path
-                if ($Item.Arguments) { $arguments += (' ' + $Item.Arguments) }
-                $null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory $workingDirectory -RetryExitCodes @()
+                if ($given) { $arguments += (' ' + $given) }
+                $null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory $workingDirectory -RetryExitCodes @() -SensitiveArguments:$secret
             }
             'Command' {
-                $line = $Item.Arguments
+                $line = $given
                 if ($path) {
                     $line = '"{0}"' -f $path
-                    if ($Item.Arguments) { $line += (' ' + $Item.Arguments) }
+                    if ($given) { $line += (' ' + $given) }
                 }
 
                 $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
@@ -489,6 +639,7 @@ function Install-NtlikeSoftware {
                     SuccessExitCodes = $Item.SuccessExitCodes
                     TimeoutMinutes = $Item.TimeoutMinutes
                     RetryExitCodes = @()
+                    SensitiveArguments = $secret
                 }
                 if ($workingDirectory) { $parameters.WorkingDirectory = $workingDirectory }
                 $null = Invoke-NtlikeProcess @parameters
@@ -499,7 +650,8 @@ function Install-NtlikeSoftware {
         }
     }
     finally {
-        if ($Item.Url -and $path -and ((Get-NtlikeDownloadRoot) -ne $NtlikeRoot)) {
+        $downloaded = Join-Path (Get-NtlikeDownloadRoot) $Item.Folder
+        if ($Item.Url -and $path -and ((Get-NtlikeDownloadRoot) -ne $NtlikeRoot) -and ((Split-Path -Parent $path) -eq $downloaded)) {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
         }
     }
@@ -508,31 +660,41 @@ function Install-NtlikeSoftware {
 function Invoke-NtlikeScriptItem {
     <#
     .SYNOPSIS
-        Exécute un script personnalisé (.ps1 ou .cmd) dans un processus distinct ; codes acceptés : 0 et 3010 (redémarrage).
+        Exécute un script personnalisé (.ps1 ou .cmd) dans un processus distinct, ou importe un fichier .reg, si ses
+        conditions sont remplies ; codes acceptés : 0, 3010 et 1641 (redémarrage).
     #>
     param([Parameter(Mandatory = $true)][hashtable]$Item)
 
     $path = Join-Path $NtlikeRoot $Item.File
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        throw ('Script introuvable : {0}' -f $path)
-    }
-
     try {
+        if (-not (Test-NtlikeConditions -Item $Item)) { return }
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw ('Script introuvable : {0}' -f $path)
+        }
+
+        if ($Item.Kind -eq 'Registry') {
+            Import-NtlikeRegFile -Item $Item -Path $path
+            return
+        }
+
+        $given = Get-NtlikeItemArguments -Item $Item
         if ($Item.Kind -eq 'Cmd') {
             $line = '"{0}"' -f $path
-            if ($Item.Arguments) { $line += (' ' + $Item.Arguments) }
+            if ($given) { $line += (' ' + $given) }
             $file = Join-Path $env:SystemRoot 'System32\cmd.exe'
             $arguments = '/d /s /c "{0}"' -f $line
         }
         else {
             $file = Get-NtlikePowerShellPath
             $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $path
-            if ($Item.Arguments) { $arguments += (' ' + $Item.Arguments) }
+            if ($given) { $arguments += (' ' + $given) }
         }
 
-        $null = Invoke-NtlikeProcess -FilePath $file -ArgumentList $arguments -SuccessExitCodes @(0, 3010) -TimeoutMinutes $Item.TimeoutMinutes -RetryExitCodes @() -WorkingDirectory (Split-Path -Parent $path)
+        $directory = Get-NtlikeWorkingDirectory -Item $Item -Default (Split-Path -Parent $path)
+        $null = Invoke-NtlikeProcess -FilePath $file -ArgumentList $arguments -SuccessExitCodes @(0, 3010, 1641) -TimeoutMinutes $Item.TimeoutMinutes -RetryExitCodes @() -WorkingDirectory $directory -SensitiveArguments:([bool]$Item.SecretFile)
     }
     finally {
         if ($Item.RemoveAfterRun) { Remove-NtlikePath -Path $path }
+        Remove-NtlikeSecretFile -Item $Item
     }
 }

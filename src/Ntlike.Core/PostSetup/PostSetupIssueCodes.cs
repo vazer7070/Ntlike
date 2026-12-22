@@ -131,4 +131,25 @@ public static class PostSetupIssueCodes
     /// pris en charge par Microsoft sur Windows 11 24H2/25H2 et Windows Server 2025).
     /// </summary>
     public const string SysprepAsSystem = "NTL-POST-042";
+
+    /// <summary>
+    /// Avertissement : fichier .reg dont les clés ne vont pas avec la phase (HKEY_CURRENT_USER sous SYSTEM, HKEY_LOCAL_MACHINE sans
+    /// élévation).
+    /// </summary>
+    public const string RegistryHiveContext = "NTL-POST-043";
+
+    /// <summary>Erreur : dossier de travail qui n'est pas un chemin Windows.</summary>
+    public const string InvalidWorkingDirectory = "NTL-POST-044";
+
+    /// <summary>Erreur : détection sans son critère (code de produit, chemin, clé ou script).</summary>
+    public const string InvalidDetection = "NTL-POST-045";
+
+    /// <summary>Avertissement : fichier .reg sans en-tête, que reg.exe refusera.</summary>
+    public const string InvalidRegFile = "NTL-POST-046";
+
+    /// <summary>Avertissement : arguments secrets d'un gestionnaire de paquets, qui peut écrire sa ligne de commande dans son journal.</summary>
+    public const string SecretInPackageManagerLog = "NTL-POST-047";
+
+    /// <summary>Avertissement : options winget sans effet pour un paquet récupéré à la construction.</summary>
+    public const string EmbeddedWingetArguments = "NTL-POST-048";
 }

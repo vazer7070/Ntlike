@@ -1,4 +1,5 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
@@ -175,15 +176,22 @@ public static class PostSetupPlanner
         var softwareRoot = InImage(PayloadConventions.RootInImage, PayloadConventions.SoftwareFolder);
         var scriptsRoot = InImage(PayloadConventions.RootInImage, PayloadConventions.ScriptsFolder);
 
-        // 1. Installateurs locaux : une étape par logiciel (son propre comportement en cas d'échec).
-        foreach (var software in model.Software.Where(s => s.LocalSource is not null))
+        // 1. Installateurs locaux ou récupérés pendant la construction : une étape par logiciel (son propre comportement en cas
+        //    d'échec).
+        foreach (var software in model.Software.Where(s => s.LocalSource is not null || s.Download is not null))
         {
             var destination = InImage(PayloadConventions.RootInImage, software.Folder);
             var actions = new List<PlanAction>
             {
                 new DeletePathAction(destination) { Description = "Supprimer une copie précédente" },
             };
-            if (software.CopyFolder)
+            if (software.Download is { } download)
+            {
+                actions.Add(new DownloadSoftwareAction(download, model.BuildStamp));
+                actions.Add(new CreateDirectoryAction(softwareRoot));
+                actions.Add(new CopyAction(download.Directory, destination) { Recurse = true, Description = $"Copier le dossier {download.Directory}" });
+            }
+            else if (software.CopyFolder)
             {
                 var sourceFolder = WinPath.GetDirectoryName(software.LocalSource!)!;
                 actions.Add(new CreateDirectoryAction(softwareRoot));
@@ -206,12 +214,12 @@ public static class PostSetupPlanner
             steps.Add(new PlanStep
             {
                 Id = context.StepId("postsetup.copy"),
-                Title = $"Post-installation : copier « {software.DisplayName} »",
+                Title = $"Post-installation : {(software.Download is null ? "copier" : "récupérer")} « {software.DisplayName} »",
                 Phase = PlanPhase.PostSetup,
                 TargetLabel = target.Label,
                 Actions = actions,
                 OnFailure = software.Item.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
-                IsLongRunning = software.CopyFolder,
+                IsLongRunning = software.CopyFolder || software.Download is not null,
             });
         }
 
@@ -220,6 +228,7 @@ public static class PostSetupPlanner
         {
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.CustomScriptsFolder)) { Description = "Supprimer les scripts personnalisés précédents" },
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.SecretsFolder)) { Description = "Supprimer les fichiers sensibles précédents" },
+            new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.LogonSecretsFolder)) { Description = "Supprimer les secrets de session précédents" },
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.UserHooksFolder)) { Description = "Supprimer les extraits par utilisateur précédents" },
             new CreateDirectoryAction(scriptsRoot),
         };
@@ -249,12 +258,17 @@ public static class PostSetupPlanner
         var sensitiveCopies = model.Scripts.Where(s => s.LocalSource is not null && s.Sensitive).ToList();
         if (sensitiveFiles.Count > 0 || sensitiveCopies.Count > 0)
         {
-            var secretsRoot = WinPath.Combine(scriptsRoot, PostSetupPaths.SecretsFolder);
-            var secretsPrefix = WinPath.Combine(PayloadConventions.RootInImage, PayloadConventions.ScriptsFolder, PostSetupPaths.SecretsFolder) + @"\";
             var actions = new List<PlanAction>();
-            if (sensitiveFiles.Any(f => f.PathInImage.StartsWith(secretsPrefix, StringComparison.OrdinalIgnoreCase))
-                || sensitiveCopies.Any(s => s.InSecretsFolder))
+            foreach (var name in new[] { PostSetupPaths.SecretsFolder, PostSetupPaths.LogonSecretsFolder })
             {
+                var secretsRoot = WinPath.Combine(scriptsRoot, name);
+                var secretsPrefix = WinPath.Combine(PayloadConventions.RootInImage, PayloadConventions.ScriptsFolder, name) + @"\";
+                if (!sensitiveFiles.Any(f => f.PathInImage.StartsWith(secretsPrefix, StringComparison.OrdinalIgnoreCase))
+                    && !(name == PostSetupPaths.SecretsFolder && sensitiveCopies.Any(s => s.InSecretsFolder)))
+                {
+                    continue;
+                }
+
                 actions.Add(new CreateDirectoryAction(secretsRoot));
                 actions.Add(new RunProcessAction(
                     context.Tools.IcaclsPath,

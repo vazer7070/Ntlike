@@ -252,7 +252,11 @@ function Remove-NtlikeAnswerFiles {
         if ($script:NtlikeContext -eq 'System') {
             Register-NtlikeDeferredTask
             $state.Cleanup = 'Pending'
-            if ([long]$state.CleanupSince -le 0) { $state.CleanupSince = [DateTime]::UtcNow.Ticks }
+            # Après un redémarrage intermédiaire, une session a pu s'ouvrir avant cette étape : la phase compte depuis son début.
+            if ([long]$state.CleanupSince -le 0) {
+                $state.CleanupSince = [DateTime]::UtcNow.Ticks
+                if ($script:NtlikeRestartCount -gt 0) { $state.CleanupSince = $script:NtlikeStartTime.ToUniversalTime().Ticks }
+            }
             Save-NtlikeDeferredState -State $state
         }
 
@@ -297,6 +301,40 @@ function Remove-NtlikePayloadFiles {
     Remove-NtlikeEmptyDirectory -Path (Join-Path $NtlikeRoot 'Scripts\Custom')
 }
 
+function Remove-NtlikeSecrets {
+    # Supprime Scripts\Secrets ; les arguments secrets des logiciels encore reportés restent jusqu'à leur installation.
+    $folder = Join-Path $NtlikeRoot 'Scripts\Secrets'
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return }
+    $kept = @()
+    foreach ($key in @(Get-NtlikePendingDeferredKeys)) {
+        $item = $script:NtlikeSoftware[$key]
+        if ($item -and $item.SecretFile) { $kept += (Split-Path -Leaf (Join-Path $NtlikeRoot $item.SecretFile)) }
+    }
+
+    if ($kept.Count -eq 0) {
+        Remove-NtlikePath -Path $folder
+        return
+    }
+
+    foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force)) {
+        if ($kept -notcontains $file.Name) { Remove-NtlikePath -Path $file.FullName }
+    }
+}
+
+function Complete-NtlikeFirstLogon {
+    # Fin de la phase FirstLogon : témoin (sauf échecs sans élévation, à rejouer) et suppression des arguments secrets.
+    param([string]$RetryMessage)
+
+    $failed = @($script:NtlikeSteps.ToArray() | Where-Object { $_.Status -eq 'Failed' })
+    if ((Test-NtlikeElevated) -or ($failed.Count -eq 0)) {
+        Set-NtlikeRunMarker -Path $script:NtlikeRunMarker
+        Remove-NtlikePath -Path (Join-Path $NtlikeRoot 'Scripts\LogonSecrets')
+    }
+    else {
+        Write-NtlikeLog -Message $RetryMessage -Level Warning
+    }
+}
+
 function Invoke-NtlikeRestart {
     # Redémarrage différé de 30 s (SetupComplete se termine avant) si demandé ; jamais hors du contexte SYSTEM.
     if (-not ($script:NtlikeRebootWhenDone -or $script:NtlikeRebootRequested)) {
@@ -309,7 +347,5 @@ function Invoke-NtlikeRestart {
         return
     }
 
-    $shutdown = Join-Path $env:SystemRoot 'System32\shutdown.exe'
-    $null = Invoke-NtlikeProcess -FilePath $shutdown -ArgumentList '/r /t 30 /c "NTLike: redemarrage apres la post-installation"' -SuccessExitCodes @(0, 1190) -RetryExitCodes @() -TimeoutMinutes 5
-    Write-NtlikeLog -Message 'Redémarrage programmé dans 30 secondes.'
+    Invoke-NtlikeShutdown -Comment 'NTLike: redemarrage apres la post-installation'
 }

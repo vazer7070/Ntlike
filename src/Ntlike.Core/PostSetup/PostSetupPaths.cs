@@ -40,11 +40,35 @@ public static class PostSetupPaths
     /// <summary>Sous-dossier de <c>Scripts</c> des extraits contenant un secret (accès SYSTEM et Administrateurs, supprimé après usage).</summary>
     public const string SecretsFolder = "Secrets";
 
+    /// <summary>
+    /// Sous-dossier de <c>Scripts</c> des arguments secrets de la première ouverture de session (accès SYSTEM et Administrateurs,
+    /// supprimé par FirstLogon.ps1).
+    /// </summary>
+    public const string LogonSecretsFolder = "LogonSecrets";
+
     /// <summary>Sous-dossier de <c>Scripts</c> des extraits sensibles par utilisateur (lisibles par tous les utilisateurs).</summary>
     public const string UserHooksFolder = "UserHooks";
 
     /// <summary>Tâche planifiée SYSTEM qui reprend les éléments reportés.</summary>
     public const string DeferredTaskFullName = @"\NTLike\PostSetupDeferred";
+
+    /// <summary>Préfixe des fichiers d'arguments secrets des logiciels.</summary>
+    internal const string SoftwareSecretPrefix = "Software-";
+
+    /// <summary>Préfixe des fichiers d'arguments secrets des scripts.</summary>
+    internal const string ScriptSecretPrefix = "Script-";
+
+    /// <summary>Tâche planifiée SYSTEM qui reprend PostSetup.ps1 après un redémarrage intermédiaire.</summary>
+    public const string PostSetupResumeTaskFullName = @"\NTLike\PostSetupResume";
+
+    /// <summary>Tâche planifiée qui reprend FirstLogon.ps1 à l'ouverture de session suivante du même administrateur.</summary>
+    public const string FirstLogonResumeTaskFullName = @"\NTLike\FirstLogonResume";
+
+    /// <summary>Avancement de PostSetup.ps1 pendant un redémarrage intermédiaire ; absent le reste du temps.</summary>
+    public const string PostSetupResumeStateOnTarget = PayloadConventions.RootCmdExpression + @"\State\PostSetup.resume.json";
+
+    /// <summary>Description du paquet récupéré à la construction, dans son dossier <c>Software\NN-nom</c>.</summary>
+    public const string EmbeddedPackageFileName = "ntlike-package.json";
 
     /// <summary>Valeur RunOnce de la machine (repli de FirstLogon.ps1) ; « ! » : supprimée après l'exécution.</summary>
     public const string RunOnceValueName = "!NTLikeFirstLogon";
