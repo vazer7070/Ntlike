@@ -10,6 +10,7 @@
   <infra:RiskToBrushConverter x:Key="RiskToBrush" />
   <infra:RiskToLabelConverter x:Key="RiskToLabel" />
   <infra:SeverityToBrushConverter x:Key="SeverityToBrush" />
+  <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
   <infra:NavGroupTitleConverter x:Key="NavGroupTitle" />
   <infra:CountToVisibilityConverter x:Key="CountToVisibility" />
   <infra:ViewLocator x:Key="ViewLocator" />

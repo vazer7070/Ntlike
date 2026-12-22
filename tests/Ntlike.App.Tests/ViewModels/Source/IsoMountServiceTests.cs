@@ -92,8 +92,8 @@ public sealed class IsoMountServiceTests
     }
 
     [Theory]
-    [InlineData("HRESULT 0x80070005,Mount-DiskImage", "0x80070005", "administrateur")]
-    [InlineData("HRESULT 0xc03a001a,Mount-DiskImage", "0xC03A001A", "disque NTFS local")]
+    [InlineData("HRESULT 0x80070005,Mount-DiskImage", "0x80070005", "Accès refusé")]
+    [InlineData("HRESULT 0xc03a001a,Mount-DiskImage", "0xC03A001A", "disque NTFS")]
     [InlineData("HRESULT 0x80070570,Mount-DiskImage", "0x80070570", "endommagé")]
     [InlineData("AutreErreur", "0x80070020", "utilisé par un autre programme")]
     public async Task WindowsErrorsAreExplained(string errorId, string code, string expectedAdvice)
@@ -114,7 +114,7 @@ public sealed class IsoMountServiceTests
 
     [Theory]
     [InlineData("ntlike:not-found", "introuvable")]
-    [InlineData("ntlike:no-volume", "volume")]
+    [InlineData("ntlike:no-volume", "ISO illisible")]
     [InlineData("ntlike:no-letter", "lettre de lecteur")]
     public async Task ScriptMarkersBecomeFrenchMessages(string marker, string expected)
     {
@@ -136,7 +136,7 @@ public sealed class IsoMountServiceTests
 
         var error = await Assert.ThrowsAsync<SourceOperationException>(() => bench.Host.Get<IsoMountService>().MountAsync(SourceTestBench.IsoFile));
 
-        Assert.Contains("code de sortie 1", error.Message);
+        Assert.Contains("code 1", error.Message);
         Assert.Contains("L'exécution de scripts est désactivée.", error.Explanation);
     }
 
@@ -146,13 +146,13 @@ public sealed class IsoMountServiceTests
         using var slow = new SourceTestBench();
         slow.Processes.When(SourceTestBench.IsMount, _ => new ProcessResult(-1, string.Empty, string.Empty, TimeSpan.FromMinutes(3)) { TimedOut = true });
         var timeout = await Assert.ThrowsAsync<SourceOperationException>(() => slow.Host.Get<IsoMountService>().MountAsync(SourceTestBench.IsoFile));
-        Assert.Contains("délai", timeout.Message);
+        Assert.Contains("trop longue", timeout.Message);
 
         using var missing = new SourceTestBench();
         missing.Processes.When(SourceTestBench.IsMount, _ => throw new InvalidOperationException("powershell.exe introuvable"));
         var absent = await Assert.ThrowsAsync<SourceOperationException>(() => missing.Host.Get<IsoMountService>().MountAsync(SourceTestBench.IsoFile));
         Assert.Contains("powershell.exe introuvable", absent.Message);
-        Assert.Contains("extraire l'ISO", absent.Explanation);
+        Assert.Contains("Extrayez l'ISO", absent.Explanation);
     }
 
     [Fact]

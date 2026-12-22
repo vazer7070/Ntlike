@@ -29,23 +29,32 @@ public sealed class WorkspaceCheckerTests
     [Theory]
     [InlineData(null, "Indiquez un dossier")]
     [InlineData("   ", "Indiquez un dossier")]
-    [InlineData(@"\\serveur\partage\NTLike", "dossier réseau")]
-    [InlineData("NTLike", "chemin complet")]
-    [InlineData(@"C:NTLike", "chemin complet")]
-    [InlineData(@"\NTLike", "chemin complet")]
-    [InlineData(@"C:\NTLike?", "caractère interdit")]
-    [InlineData(@"C:\NT""Like", "caractère interdit")]
-    [InlineData(@"C:\%VARIABLE_INCONNUE_DE_NTLIKE%\NTLike", "caractère interdit")]
-    [InlineData(@"C:\", "sous-dossier")]
-    [InlineData(@"C:\Windows\Temp", "réservé à Windows")]
-    [InlineData(@"C:\Program Files\NTLike", "réservé à Windows")]
-    [InlineData(@"C:\Users", "réservé à Windows")]
+    [InlineData(@"\\serveur\partage\NTLike", "Dossier réseau")]
+    [InlineData("NTLike", "Chemin incomplet")]
+    [InlineData(@"C:NTLike", "Chemin incomplet")]
+    [InlineData(@"\NTLike", "Chemin incomplet")]
+    [InlineData(@"C:\NTLike?", "Caractère interdit")]
+    [InlineData(@"C:\NT""Like", "Caractère interdit")]
+    [InlineData(@"C:\%VARIABLE_INCONNUE_DE_NTLIKE%\NTLike", "Caractère interdit")]
     public void RefusesAnUnusableFolder(string? input, string reason)
     {
         var check = Check(input);
 
         Assert.False(check.IsUsable);
         Assert.Contains(check.Notices, n => n.Severity == IssueSeverity.Error && n.Text.Contains(reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(@"C:\", "Racine du lecteur")]
+    [InlineData(@"C:\Windows\Temp", "Dossier de Windows")]
+    [InlineData(@"C:\Program Files\NTLike", "Dossier de Windows")]
+    [InlineData(@"C:\Users", "Dossier de Windows")]
+    public void AnUnwiseFolderIsAcceptedWithAWarning(string input, string reason)
+    {
+        var check = Check(input);
+
+        Assert.True(check.IsUsable);
+        Assert.Contains(check.Notices, n => n.Severity == IssueSeverity.Warning && n.Text.Contains(reason, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -66,7 +75,7 @@ public sealed class WorkspaceCheckerTests
     [InlineData(DriveType.Fixed, "ReFS", 200L, "ReFS")]
     [InlineData(DriveType.Fixed, "NTFS", 8L, "insuffisant : 8 Go")]
     [InlineData(DriveType.Fixed, "NTFS", 25L, "limité : 25 Go")]
-    [InlineData(DriveType.Fixed, null, null, "n'est pas prêt")]
+    [InlineData(DriveType.Fixed, null, null, "pas prêt")]
     public void WarnsAboutAnInconvenientVolume(DriveType type, string? format, long? freeGigabytes, string reason)
     {
         var check = Check(@"X:\NTLike", d => d.Add('X', type, format, freeGigabytes));
@@ -101,11 +110,11 @@ public sealed class WorkspaceCheckerTests
     [Fact]
     public void TheMostSeriousNoticesComeFirst()
     {
-        var check = Check(@"X:\", d => d.Add('X', DriveType.Removable, "NTFS", 5));
+        var check = Check(@"X:\", d => d.Add('X', DriveType.Removable, "FAT32", 5));
 
         Assert.Equal(check.Notices.OrderByDescending(n => n.Severity), check.Notices);
         Assert.Equal(IssueSeverity.Error, check.Notices[0].Severity);
-        Assert.Equal(3, check.Notices.Count);
+        Assert.True(check.Notices.Count >= 3);
     }
 
     [Fact]

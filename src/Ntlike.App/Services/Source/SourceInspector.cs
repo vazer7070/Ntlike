@@ -104,12 +104,12 @@ public sealed class SourceInspector
         var source = SourceClassifier.CleanPath(path);
         if (source.Length == 0)
         {
-            throw new SourceOperationException("Indiquez un ISO, un dossier de support ou une image WIM, ESD ou SWM.");
+            throw new SourceOperationException("Aucune image choisie.");
         }
 
         if (!WinPath.IsRooted(source))
         {
-            throw new SourceOperationException($"Chemin incomplet : {source}", @"Indiquez un chemin complet, par exemple D:\ISO\Win11.iso ou \\serveur\partage\Win11.iso.");
+            throw new SourceOperationException($"Chemin incomplet : {source}", @"Exemple : D:\ISO\Win11.iso ou \\serveur\partage\Win11.iso.");
         }
 
         HostRequirements.Demand(_host, "Lecture de la source");
@@ -179,7 +179,7 @@ public sealed class SourceInspector
             {
                 throw new SourceOperationException(
                     $"Aucune édition dans {inspection.InstallImage.Path}.",
-                    "Le fichier est peut-être vide ou incomplet : recopiez-le depuis le support d'origine.");
+                    "Le fichier est peut-être incomplet.");
             }
         }
         catch

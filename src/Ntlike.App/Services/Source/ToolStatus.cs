@@ -22,14 +22,14 @@ public enum ToolAvailability
 /// <summary>Un outil de la page « Espace de travail ».</summary>
 /// <param name="Name">Nom affiché (ex. « DISM »).</param>
 /// <param name="Availability">État.</param>
-/// <param name="Summary">Version, origine ou conséquence de l'absence (français).</param>
+/// <param name="Summary">Version, origine ou conséquence de l'absence (français) ; vide si le chemin suffit.</param>
 /// <param name="Path">Chemin de l'outil, ou null.</param>
 public sealed record ToolStatusItem(string Name, ToolAvailability Availability, string Summary, string? Path = null);
 
 /// <summary>Outils retenus sur la machine et état de l'ADK.</summary>
 /// <param name="Items">Outils, dans l'ordre d'affichage.</param>
 /// <param name="IsAdkInstalled">Vrai si l'ADK est installé ; null si l'état est inconnu.</param>
-/// <param name="AdkSummary">État de l'ADK en une phrase (français).</param>
+/// <param name="AdkSummary">État de l'ADK en une ligne (français) ; vide s'il est inconnu.</param>
 public sealed record ToolStatusReport(IReadOnlyList<ToolStatusItem> Items, bool? IsAdkInstalled, string AdkSummary);
 
 /// <summary>Droits du processus NTLike.</summary>
@@ -108,30 +108,30 @@ public sealed class LocatorToolStatusProvider : IToolStatusProvider
         var known = _host.IsWindows ? ToolAvailability.Available : ToolAvailability.Unknown;
         return new ToolStatusReport(
             [
-                new ToolStatusItem("DISM", known, _tools.DismVersion is { } version ? $"Version {version}" : "Version inconnue", _tools.DismPath),
-                new ToolStatusItem("Windows PowerShell", known, "Ouverture des ISO et scripts", _tools.PowerShellPath),
+                new ToolStatusItem("DISM", known, _tools.DismVersion?.ToString() ?? "Version inconnue", _tools.DismPath),
+                new ToolStatusItem("Windows PowerShell", known, string.Empty, _tools.PowerShellPath),
                 OscdimgStatus(_tools.OscdimgPath),
                 WinPEStatus(_tools.WinPEAddonPath),
             ],
             IsAdkInstalled: _tools.OscdimgPath is not null || _tools.WinPEAddonPath is not null ? true : null,
-            AdkSummary: "L'ADK Windows fournit oscdimg (création d'ISO), un DISM plus récent et le module WinPE.");
+            AdkSummary: string.Empty);
     }
 
     public ElevationReport GetElevation() => new(
         _host.IsElevated,
         CanRestartElevated: false,
-        HostRequirements.ExplainMissing(_host) ?? "NTLike s'exécute avec les droits d'administrateur.");
+        HostRequirements.ExplainMissing(_host) ?? "Administrateur");
 
     public bool RestartElevated() =>
-        throw new InvalidOperationException("Fermez NTLike, puis lancez-le avec « Exécuter en tant qu'administrateur ».");
+        throw new InvalidOperationException("Relancez NTLike avec « Exécuter en tant qu'administrateur ».");
 
     /// <summary>oscdimg : facultatif, NTLike sait créer un ISO avec les composants de Windows (IMAPI2).</summary>
     public static ToolStatusItem OscdimgStatus(string? path) => path is null
-        ? new ToolStatusItem("oscdimg", ToolAvailability.Optional, "Absent : les ISO seront créés avec Windows (IMAPI2), plus lentement")
-        : new ToolStatusItem("oscdimg", ToolAvailability.Available, "Création des ISO amorçables", path);
+        ? new ToolStatusItem("oscdimg", ToolAvailability.Optional, "Absent : ISO créés par Windows (IMAPI2)")
+        : new ToolStatusItem("oscdimg", ToolAvailability.Available, string.Empty, path);
 
     /// <summary>Module WinPE : facultatif, le kit réseau peut partir du boot.wim du support.</summary>
     public static ToolStatusItem WinPEStatus(string? path) => path is null
-        ? new ToolStatusItem("Module WinPE", ToolAvailability.Optional, "Absent : le kit réseau utilisera le boot.wim du support")
-        : new ToolStatusItem("Module WinPE", ToolAvailability.Available, "Composants facultatifs de WinPE (PowerShell, réseau)", path);
+        ? new ToolStatusItem("Module WinPE", ToolAvailability.Optional, "Absent : boot.wim du support utilisé")
+        : new ToolStatusItem("Module WinPE", ToolAvailability.Available, string.Empty, path);
 }

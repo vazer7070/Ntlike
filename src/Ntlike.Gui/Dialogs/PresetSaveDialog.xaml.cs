@@ -11,7 +11,7 @@ public partial class PresetSaveDialog : Window
     private PresetSaveDialog(PresetSaveWarning warning)
     {
         InitializeComponent();
-        TitleText.Text = warning.ReplacesFile ? "Remplacer ce fichier de preset ?" : "Écrire ce fichier de preset ?";
+        TitleText.Text = warning.ReplacesFile ? "Remplacer ce fichier ?" : "Enregistrer ce fichier ?";
         PathText.Text = warning.Path;
         ReasonList.ItemsSource = warning.Reasons;
 

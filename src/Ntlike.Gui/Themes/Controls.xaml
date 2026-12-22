@@ -86,6 +86,16 @@
     </Border>
   </DataTemplate>
 
+  <!-- Problème en une ligne, détail en infobulle : DataContext = SourceNotice. -->
+  <DataTemplate x:Key="NoticeTemplate">
+    <DockPanel Margin="0,6,0,0" Background="Transparent" ToolTip="{Binding Detail}">
+      <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}"
+                 Style="{StaticResource IconText}" FontSize="15" VerticalAlignment="Top" Margin="0,1,10,0"
+                 Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+      <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+    </DockPanel>
+  </DataTemplate>
+
   <!-- ===== Boutons ===== -->
   <Style x:Key="ButtonBase" TargetType="Button">
     <Setter Property="Padding" Value="14,6" />
@@ -167,6 +177,35 @@
 
   <!-- Bouton par défaut : secondaire. -->
   <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}" />
+
+  <!-- Bouton d'une seule icône (glyphe dans Content), à nommer par AutomationProperties.Name. -->
+  <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="7,4" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Opération longue d'une page, visible seulement pendant qu'elle dure : DataContext = PageOperation. -->
+  <DataTemplate x:Key="OperationTemplate">
+    <Border Style="{StaticResource CardBorder}" Padding="16,12" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" VerticalAlignment="Center" Command="{Binding CancelCommand}" />
+        <StackPanel VerticalAlignment="Center">
+          <DockPanel Margin="0,0,0,6">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Percent, StringFormat={}{0:0} %}" FontWeight="SemiBold" Margin="12,0,0,0" />
+            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" />
+          </DockPanel>
+          <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}"
+                       IsIndeterminate="{Binding IsPercentUnknown}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+  </DataTemplate>
 
   <!-- ===== Listes ===== -->
   <Style TargetType="DataGrid">

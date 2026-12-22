@@ -52,6 +52,7 @@ internal sealed class SourceScenarios : IGuiScenarioSource
             session.SelectedEdition = session.Editions[1];
             session.Settings.WorkspaceRoot = @"C:\NTLike";
             session.Settings.RecentSources.AddRange([SampleImage.MediaRoot, BackupImage]);
+            session.Settings.RecentPresets.AddRange([@"D:\Presets\postes-accueil-et-salles-de-reunion-2026.ntlike.json", @"D:\Presets\Portables.ntlike.json"]);
             host.Get<WorkspaceViewModel>().AdkRootInput = @"D:\Outils\ADK";
             dism.Mounted.AddRange(
             [
@@ -119,12 +120,12 @@ public sealed class SourceWindowTests
 
     private static readonly PresetProperties Properties = new("Postes de l'accueil", "Sans applications grand public.", null)
     {
-        Details = $"Fichier : {LongPath}\nCréé le 4 mars 2026, enregistré le 5 mars 2026 à 09:05.",
+        Details = $"{LongPath}\nCréé le 4 mars 2026, enregistré le 5 mars 2026 à 09:05",
     };
 
     private static readonly PresetSaveWarning Warning = new(
         LongPath,
-        ["Ce fichier contient des propriétés que cette version de NTLike ne connaît pas ; elles seront perdues : components.futur.", "Le preset contient des mots de passe en clair."],
+        ["Propriétés inconnues de cette version, qui seront perdues : components.futur.", "Le fichier contiendra des mots de passe ou des jetons en clair."],
         ReplacesFile: true);
 
     [Fact]
@@ -141,10 +142,10 @@ public sealed class SourceWindowTests
 
             // Un nom saisi n'est pas remplacé par celui du modèle choisi ensuite ; sans nom, rien ne peut être créé.
             Find<TextBox>(dialog).Text = string.Empty;
-            Assert.False(Button(dialog, "Créer le preset").IsEnabled);
+            Assert.False(Button(dialog, "Créer").IsEnabled);
             Find<TextBox>(dialog).Text = "  Postes 2026 ";
             list.SelectedIndex = 2;
-            Click(dialog, "Créer le preset");
+            Click(dialog, "Créer");
         });
 
         Assert.Equal(new PresetTemplateChoice(templates[2].Id, "Postes 2026"), choice);
@@ -171,8 +172,8 @@ public sealed class SourceWindowTests
 
     [Theory]
     [InlineData("Enregistrer sous…", true, PresetSaveChoice.SaveAs)]
-    [InlineData("Enregistrer quand même", true, PresetSaveChoice.Save)]
-    [InlineData("Enregistrer quand même", false, PresetSaveChoice.Save)]
+    [InlineData("Enregistrer", true, PresetSaveChoice.Save)]
+    [InlineData("Enregistrer", false, PresetSaveChoice.Save)]
     [InlineData(null, true, PresetSaveChoice.Cancel)]
     public void TheSaveWarningReturnsTheDecision(string? button, bool replacesFile, PresetSaveChoice expected)
     {
@@ -227,12 +228,11 @@ public sealed class SourceWindowTests
         var elevation = provider.GetElevation();
 
         Assert.Equal(["DISM", "Windows PowerShell", "oscdimg", "Module WinPE"], report.Items.Select(i => i.Name));
-        Assert.All(report.Items, i => Assert.False(string.IsNullOrWhiteSpace(i.Summary)));
+        Assert.All(report.Items, i => Assert.False(string.IsNullOrWhiteSpace(i.Summary + i.Path)));
         Assert.All(report.Items, i => Assert.NotEqual(ToolAvailability.Unknown, i.Availability));
         Assert.Equal(ToolAvailability.Available, report.Items[0].Availability);
         Assert.DoesNotContain("prochain démarrage", report.Items[0].Summary, StringComparison.Ordinal);
         Assert.NotNull(report.IsAdkInstalled);
-        Assert.False(string.IsNullOrWhiteSpace(report.AdkSummary));
         Assert.Equal(!elevation.IsElevated, elevation.CanRestartElevated);
         Assert.Equal(report.Items, provider.GetTools(refresh: true).Items);
     }
@@ -253,17 +253,17 @@ public sealed class SourceWindowTests
         var locator = new WindowsToolLocator(WindowsToolStatusProvider.WithAdkRoot(machine, () => chosen));
         using var host = new TestHost();
         var provider = new WindowsToolStatusProvider(locator, host.Session);
-        Assert.Equal(("Version 10.0.22621.1, fournie par Windows", false), (provider.GetTools().Items[0].Summary, provider.GetTools().IsAdkInstalled));
+        Assert.Equal(("10.0.22621.1, Windows", false), (provider.GetTools().Items[0].Summary, provider.GetTools().IsAdkInstalled));
 
         chosen = @"D:\Outils\ADK\Assessment and Deployment Kit";
         var report = provider.GetTools(refresh: true);
 
         // DismService garde le DISM trouvé au démarrage : la page le dit.
         Assert.Equal(
-            "Version 10.0.26100.1, fournie par l'ADK (celle de Windows : 10.0.22621.1) ; sera utilisée au prochain démarrage de NTLike",
+            "10.0.26100.1, ADK (Windows : 10.0.22621.1), au prochain démarrage de NTLike",
             report.Items[0].Summary);
         Assert.Equal((true, Adk + @"\Oscdimg\oscdimg.exe"), (report.IsAdkInstalled, locator.OscdimgPath));
-        Assert.Contains("Composants absents : module WinPE.", report.AdkSummary, StringComparison.Ordinal);
+        Assert.Contains("sans module WinPE", report.AdkSummary, StringComparison.Ordinal);
     }
 
     /// <summary>Ouvre une boîte modale, laisse <paramref name="act"/> y répondre, puis la ferme si elle est encore ouverte.</summary>

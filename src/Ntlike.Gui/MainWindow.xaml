@@ -1,7 +1,6 @@
 <Window x:Class="Ntlike.Gui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
         Title="{Binding WindowTitle}"
         Width="1320"
         Height="860"
@@ -18,8 +17,6 @@
         <PropertyGroupDescription PropertyName="Group" />
       </CollectionViewSource.GroupDescriptions>
     </CollectionViewSource>
-
-    <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
 
     <!-- Bouton discret (nom du preset, montages à nettoyer, barre d'état) : fond visible au survol seulement, dont la couleur est dans Tag. -->
     <Style x:Key="QuietButton" TargetType="Button">
@@ -73,16 +70,16 @@
             <DockPanel>
               <TextBlock DockPanel.Dock="Right" Text="&#xE70F;" Style="{StaticResource IconText}" FontSize="12" Margin="8,0,0,0"
                          Foreground="{StaticResource SidebarMutedTextBrush}" />
+              <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Margin="0,1,8,0" VerticalAlignment="Center" Fill="{StaticResource ConsoleWarningBrush}"
+                       ToolTip="Non enregistré" Visibility="{Binding Session.IsDirty, Converter={StaticResource BoolToVisibility}}" />
               <TextBlock Text="{Binding PresetName}" Foreground="{StaticResource SidebarMutedTextBrush}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
           </Button>
         </StackPanel>
 
-        <Border DockPanel.Dock="Bottom"
-                Margin="12"
-                Padding="10,8"
-                CornerRadius="6"
-                Background="{StaticResource SidebarHoverBrush}"
+        <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Margin="12" Padding="10,8"
+                Background="{StaticResource SidebarHoverBrush}" Tag="{StaticResource SidebarSelectedBrush}"
+                Command="{Binding ShowSourceCommand}" ToolTip="{Binding Session.Mounted.MountDirectory}"
                 Visibility="{Binding Session.IsMounted, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
             <TextBlock Text="{Binding Session.Mounted.StatusText}" Foreground="{StaticResource SidebarMutedTextBrush}" FontSize="11" />
@@ -90,13 +87,12 @@
             <TextBlock Text="{Binding Session.Mounted.MountDirectory}"
                        Foreground="{StaticResource SidebarMutedTextBrush}"
                        FontSize="11"
-                       TextTrimming="CharacterEllipsis"
-                       ToolTip="{Binding Session.Mounted.MountDirectory}" />
+                       TextTrimming="CharacterEllipsis" />
           </StackPanel>
-        </Border>
+        </Button>
 
         <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Tag="{StaticResource SidebarHoverBrush}" Margin="12,8,12,0"
-                Command="{Binding ShowWorkspaceCommand}" ToolTip="Images laissées montées par une session interrompue : les reprendre ou les nettoyer"
+                Command="{Binding ShowWorkspaceCommand}"
                 Visibility="{Binding LeftoversText, Converter={StaticResource NullToVisibility}}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,10,0"
@@ -149,38 +145,38 @@
       <!-- Barre d'outils -->
       <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,6">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Command="{Binding ToggleLogCommand}" ToolTip="Afficher/masquer le journal (F12)">
+          <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Command="{Binding ToggleLogCommand}" ToolTip="F12">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE9D9;" Style="{StaticResource IconText}" FontSize="14" />
               <TextBlock Text="Journal" Margin="6,0,0,0" />
             </StackPanel>
           </Button>
           <StackPanel Orientation="Horizontal">
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetCommand}" ToolTip="Nouveau preset vide (Ctrl+N)">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetCommand}" ToolTip="Ctrl+N">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8A5;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Nouveau" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetFromTemplateCommand}" ToolTip="Nouveau preset à partir d'un modèle (Ctrl+Maj+N)">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetFromTemplateCommand}" ToolTip="Ctrl+Maj+N">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8F1;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Modèles…" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPresetCommand}" ToolTip="Ouvrir un preset (Ctrl+O)">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPresetCommand}" ToolTip="Ctrl+O">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8E5;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Ouvrir" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetCommand}" ToolTip="Enregistrer (Ctrl+S)">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetCommand}" ToolTip="Ctrl+S">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE74E;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Enregistrer" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetAsCommand}" ToolTip="Enregistrer sous (Ctrl+Maj+S)">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetAsCommand}" ToolTip="Ctrl+Maj+S">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE792;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Enregistrer sous…" Margin="6,0,0,0" />
@@ -194,12 +190,10 @@
       <Border Grid.Row="1" Style="{StaticResource WarningBanner}" Margin="28,12,28,0" Padding="12,5"
               Visibility="{Binding NoticeText, Converter={StaticResource NullToVisibility}}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Padding="6,4" Margin="8,0,0,0" Command="{Binding CloseNoticeCommand}"
-                  ToolTip="Masquer cet avis" AutomationProperties.Name="Masquer cet avis">
-            <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-          </Button>
-          <Button DockPanel.Dock="Right" Content="Voir les détails" Style="{StaticResource LinkButton}" Margin="12,0,0,0" VerticalAlignment="Center"
-                  Command="{Binding ShowIssuesCommand}" ToolTip="Ouvrir la page « Appliquer », qui détaille chaque problème"
+          <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Margin="8,0,0,0" Command="{Binding CloseNoticeCommand}"
+                  AutomationProperties.Name="Masquer" />
+          <Button DockPanel.Dock="Right" Content="Voir" Style="{StaticResource LinkButton}" Margin="12,0,0,0" VerticalAlignment="Center"
+                  Command="{Binding ShowIssuesCommand}"
                   Visibility="{Binding CanShowIssues, Converter={StaticResource BoolToVisibility}}" />
           <TextBlock DockPanel.Dock="Left" Text="{Binding NoticeSeverity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="15"
                      Margin="0,0,10,0" Foreground="{Binding NoticeSeverity, Converter={StaticResource SeverityToBrush}}" />
@@ -241,35 +235,48 @@
         </DockPanel>
       </Border>
 
-      <!-- Barre d'état : activité à gauche, source et image montée à droite -->
+      <!-- Barre d'état : opération en cours à gauche, activités de fond (téléchargements) et source à droite -->
       <Border Grid.Row="5" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,2,8,2">
         <DockPanel>
-          <!-- Pendant une opération, la place va au message d'avancement (la barre latérale montre déjà l'image). -->
-          <Grid DockPanel.Dock="Right" Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-            <Button Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Command="{Binding ShowSourceCommand}"
-                    ToolTip="{Binding Session.Mounted.MountDirectory}" Visibility="{Binding MountedText, Converter={StaticResource NullToVisibility}}">
-              <TextBlock Text="{Binding MountedText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" />
-            </Button>
-          </Grid>
           <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0"
                   Command="{Binding ShowSourceCommand}" ToolTip="{Binding SourceToolTip}">
             <TextBlock Text="{Binding SourceText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="340" />
           </Button>
-          <Grid>
-            <TextBlock Text="Prêt" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"
-                       Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-            <DockPanel Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}}">
-              <ProgressBar DockPanel.Dock="Left"
-                           Width="120"
-                           Margin="0,0,10,0"
-                           VerticalAlignment="Center"
-                           Minimum="0"
-                           Maximum="100"
-                           Value="{Binding Busy.Progress, Mode=OneWay, TargetNullValue=0}"
-                           IsIndeterminate="{Binding Busy.Progress, Converter={StaticResource IsNull}}" />
-              <TextBlock Text="{Binding Busy.Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Busy.Message}" />
-            </DockPanel>
-          </Grid>
+          <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Activities}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0" ToolTip="{Binding Text}"
+                        Command="{Binding DataContext.ShowActivityCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                        Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE896;" Style="{StaticResource IconText}" FontSize="12" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" MaxWidth="180" VerticalAlignment="Center" />
+                    <ProgressBar Width="90" Margin="10,0" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                                 Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding Percent, Converter={StaticResource IsNull}}" />
+                    <TextBlock Text="{Binding Percent, StringFormat={}{0:0} %}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <DockPanel MinHeight="22" Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}}">
+            <ProgressBar DockPanel.Dock="Left"
+                         Width="120"
+                         Margin="0,0,10,0"
+                         VerticalAlignment="Center"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="{Binding Busy.Progress, Mode=OneWay, TargetNullValue=0}"
+                         IsIndeterminate="{Binding Busy.Progress, Converter={StaticResource IsNull}}" />
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Busy.Progress, StringFormat={}{0:0} %}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"
+                       Visibility="{Binding Busy.Progress, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Text="{Binding Busy.Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Busy.Message}" />
+          </DockPanel>
         </DockPanel>
       </Border>
     </Grid>

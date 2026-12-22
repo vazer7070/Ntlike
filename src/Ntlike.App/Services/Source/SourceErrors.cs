@@ -21,12 +21,12 @@ public sealed class SourceOperationException : Exception
 /// <summary>Mise en forme des erreurs pour les boîtes de dialogue et le journal.</summary>
 public static class SourceErrors
 {
-    /// <summary>Message complet : texte de l'erreur puis, sur un nouveau paragraphe, son explication.</summary>
+    /// <summary>Message complet : texte de l'erreur puis, à la ligne, son explication.</summary>
     public static string Describe(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
         var explanation = ExplanationOf(exception);
-        return string.IsNullOrWhiteSpace(explanation) ? exception.Message : exception.Message + "\n\n" + explanation;
+        return string.IsNullOrWhiteSpace(explanation) ? exception.Message : exception.Message + "\n" + explanation;
     }
 
     /// <summary>Message sur une seule ligne pour le journal.</summary>
@@ -70,13 +70,12 @@ public static class HostRequirements
         ArgumentNullException.ThrowIfNull(host);
         if (!host.IsWindows)
         {
-            return "Les images ne peuvent être lues et montées que sous Windows 10, Windows 11 ou Windows Server, avec DISM. "
-                + "Sur ce système, vous pouvez préparer et enregistrer un preset.";
+            return "Windows est nécessaire pour lire et monter les images.";
         }
 
         return host.IsElevated
             ? null
-            : "DISM exige les droits d'administrateur : relancez NTLike en tant qu'administrateur pour lire et monter les images.";
+            : "Droits d'administrateur nécessaires pour lire et monter les images.";
     }
 
     /// <summary>Lève <see cref="SourceOperationException"/> si la machine ne permet pas d'utiliser DISM.</summary>
@@ -84,7 +83,7 @@ public static class HostRequirements
     {
         if (ExplainMissing(host) is { } missing)
         {
-            throw new SourceOperationException(operation + " : opération impossible sur cette machine.", missing);
+            throw new SourceOperationException(operation + " impossible.", missing);
         }
     }
 }

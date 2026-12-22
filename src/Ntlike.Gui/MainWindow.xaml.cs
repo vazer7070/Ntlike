@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         }
 
         if (vm.Busy.IsBusy &&
-            MessageBox.Show(this, "Une opération est en cours. Quitter maintenant peut laisser une image montée.\n\nQuitter quand même ?",
+            MessageBox.Show(this, "Quitter pendant une opération ?\nUne image peut rester montée.",
                 "NTLike", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
@@ -98,7 +98,7 @@ public partial class MainWindow : Window
 
         // WPF interdit d'appeler Close() pendant l'événement Closing : on laisse celui-ci se terminer d'abord.
         await System.Windows.Threading.Dispatcher.Yield();
-        using (vm.Busy.Begin("Fermeture : nettoyage en cours…"))
+        using (vm.Busy.Begin("Fermeture…"))
         {
             await _lifetime.ShutdownAsync(TimeSpan.FromMinutes(2));
         }

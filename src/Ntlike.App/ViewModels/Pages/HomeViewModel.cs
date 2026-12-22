@@ -3,30 +3,57 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Source;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Pages;
 
-/// <summary>Étape du démarrage rapide (lien vers une page).</summary>
-/// <param name="PageTypeName">Nom court du type de page cible (ex. <c>SourceViewModel</c>).</param>
-public sealed record QuickStep(int Number, string Title, string Description, string Glyph, string PageTypeName)
+/// <summary>Preset ou image ouverts récemment.</summary>
+public sealed record RecentFile(string Path)
 {
-    public Type? PageType => typeof(QuickStep).Assembly.GetType(typeof(QuickStep).Namespace + "." + PageTypeName, throwOnError: false);
+    /// <summary>Nom du fichier (sans l'extension d'un preset) ou du dossier.</summary>
+    public string Name { get; } = NameOf(Path);
 
-    public bool IsAvailable => PageType is not null;
+    /// <summary>Dossier qui le contient.</summary>
+    public string? Folder { get; } = WinPath.GetDirectoryName(Path);
+
+    private static string NameOf(string path)
+    {
+        const string presetExtension = ".ntlike.json";
+        var name = WinPath.GetFileName(path);
+        return name.Length == 0
+            ? path
+            : name.Length > presetExtension.Length && name.EndsWith(presetExtension, StringComparison.OrdinalIgnoreCase) ? name[..^presetExtension.Length] : name;
+    }
 }
 
-/// <summary>Accueil : présentation, presets récents et démarrage rapide.</summary>
+/// <summary>Accueil : ouvrir ou télécharger une image, créer ou ouvrir un preset, reprendre un travail récent.</summary>
 public sealed partial class HomeViewModel : PageViewModel
 {
+    private readonly PresetDocumentService _presets;
+    private readonly IDialogService _dialogs;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IMessenger _messenger;
+    private readonly ActivityLog _log;
 
-    public HomeViewModel(ProjectSession session, IAppSettingsStore settingsStore, IMessenger messenger)
+    public HomeViewModel(
+        ProjectSession session,
+        PresetDocumentService presets,
+        IDialogService dialogs,
+        IAppSettingsStore settingsStore,
+        IMessenger messenger,
+        ActivityLog log)
         : base(session)
     {
+        _presets = presets;
+        _dialogs = dialogs;
         _settingsStore = settingsStore;
         _messenger = messenger;
-        RecentPresets = new ObservableCollection<string>(session.Settings.RecentPresets);
+        _log = log;
+        Reload();
+
+        // Levé après chaque ouverture et chaque enregistrement, une fois les presets récents à jour.
+        presets.HealthChanged += (_, _) => Reload();
     }
 
     public override string Title => "Accueil";
@@ -37,56 +64,113 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override int Order => 0;
 
-    public ObservableCollection<string> RecentPresets { get; }
+    public ObservableCollection<RecentFile> RecentSources { get; } = new();
 
-    /// <summary>Parcours conseillé ; les pages absentes sont affichées désactivées.</summary>
-    public IReadOnlyList<QuickStep> QuickSteps { get; } =
-    [
-        new(1, "Choisir la source", "ISO, dossier d'installation ou fichier WIM/ESD ; choix des éditions.", "\uE958", "SourceViewModel"),
-        new(2, "Alléger", "Retirer applications, capacités, fonctionnalités et paquets.", "\uE74D", "ComponentsViewModel"),
-        new(3, "Intégrer", "Mises à jour, pilotes, fonctionnalités et logiciels.", "\uE710", "UpdatesViewModel"),
-        new(4, "Configurer", "Registre, services, réglages, fichier de réponses, domaine.", "\uE713", "UnattendViewModel"),
-        new(5, "Déployer", "FOG, WDS ou kit de déploiement réseau.", "\uE968", "FogViewModel"),
-        new(6, "Appliquer", "Vérifier le plan, appliquer, créer l'ISO ou exporter un script.", "\uE768", "ApplyViewModel"),
-    ];
-
-    public string PresetName => Session.Preset.Name;
+    public ObservableCollection<RecentFile> RecentPresets { get; } = new();
 
     public override Task OnActivatedAsync()
     {
-        RecentPresets.Clear();
-        foreach (var path in Session.Settings.RecentPresets)
-        {
-            RecentPresets.Add(path);
-        }
-
-        OnPropertyChanged(nameof(PresetName));
+        Reload();
         return Task.CompletedTask;
     }
 
-    [RelayCommand]
-    private void OpenRecent(string? path)
+    /// <summary>Fichiers ou dossiers déposés sur la page : un preset ou une image.</summary>
+    public void Drop(IReadOnlyList<string> paths)
     {
-        if (!string.IsNullOrEmpty(path))
+        ArgumentNullException.ThrowIfNull(paths);
+        if (SourceClassifier.PickDropped(paths) is { } path)
         {
-            _messenger.Send(new OpenPresetRequest(path));
+            Open(path);
         }
     }
 
-    [RelayCommand]
-    private void ClearRecent()
-    {
-        Session.Settings.RecentPresets.Clear();
-        RecentPresets.Clear();
-        _settingsStore.Save(Session.Settings);
-    }
+    // ----- Images -----
 
     [RelayCommand]
-    private void GoToStep(QuickStep? step)
+    private void OpenSourceFile() =>
+        Open(_dialogs.OpenFile("Ouvrir une image Windows", SourceClassifier.FileFilter, SourceClassifier.LastDirectory(Session.Settings)));
+
+    [RelayCommand]
+    private void OpenSourceFolder() =>
+        Open(_dialogs.OpenFolder("Ouvrir un support Windows", SourceClassifier.LastDirectory(Session.Settings)));
+
+    [RelayCommand]
+    private void Download() => _messenger.Send(new NavigateToPageNamedRequest("DownloadViewModel"));
+
+    // ----- Presets -----
+
+    [RelayCommand]
+    private void NewPreset() => _presets.CreateEmpty();
+
+    [RelayCommand]
+    private void NewPresetFromTemplate() => _presets.CreateFromTemplate();
+
+    [RelayCommand]
+    private void OpenPreset() => _presets.Open();
+
+    // ----- Récents -----
+
+    [RelayCommand]
+    private void OpenRecent(RecentFile? file) => Open(file?.Path);
+
+    /// <summary>Retire un élément de sa liste ; le fichier n'est pas touché.</summary>
+    [RelayCommand]
+    private void RemoveRecent(RecentFile? file)
     {
-        if (step?.PageType is { } pageType)
+        if (file is null)
         {
-            _messenger.Send(new NavigateToPageRequest(pageType));
+            return;
+        }
+
+        var settings = Session.Settings;
+        settings.RecentPresets.RemoveAll(p => p == file.Path);
+        settings.RecentSources.RemoveAll(p => p == file.Path);
+        try
+        {
+            _settingsStore.Save(settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Warning($"Réglages de NTLike non enregistrés : {ex.Message}");
+        }
+
+        Reload();
+    }
+
+    private void Open(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        if (SourceClassifier.IsPreset(path))
+        {
+            _messenger.Send(new OpenPresetRequest(path));
+        }
+        else
+        {
+            _messenger.Send(new OpenSourceRequest(path));
+        }
+    }
+
+    private void Reload()
+    {
+        Fill(RecentSources, Session.Settings.RecentSources);
+        Fill(RecentPresets, Session.Settings.RecentPresets);
+
+        static void Fill(ObservableCollection<RecentFile> list, List<string> paths)
+        {
+            if (list.Select(f => f.Path).SequenceEqual(paths))
+            {
+                return;
+            }
+
+            list.Clear();
+            foreach (var path in paths)
+            {
+                list.Add(new RecentFile(path));
+            }
         }
     }
 }

@@ -177,22 +177,22 @@ public sealed partial class IsoMountService
         {
             throw new SourceOperationException(
                 "Windows PowerShell n'a pas pu être lancé : " + ex.Message,
-                "Windows PowerShell 5.1 (powershell.exe) est nécessaire pour ouvrir un ISO. Vous pouvez aussi extraire l'ISO et choisir le dossier obtenu.",
+                "Extrayez l'ISO et choisissez le dossier obtenu.",
                 ex);
         }
 
         if (process.TimedOut)
         {
             throw new SourceOperationException(
-                $"Windows n'a pas répondu dans le délai prévu ({timeout.TotalMinutes.ToString("0", CultureInfo.CurrentCulture)} min) pour l'ISO « {isoPath} ».",
-                "Copiez l'ISO sur un disque local s'il se trouve sur le réseau ou sur un support lent, puis réessayez.");
+                $"Ouverture trop longue ({timeout.TotalMinutes.ToString("0", CultureInfo.CurrentCulture)} min) : {isoPath}",
+                "Copiez l'ISO sur un disque local.");
         }
 
         var result = ParseResult(process.StandardOutput)
             ?? throw new SourceOperationException(
-                $"PowerShell n'a pas renvoyé de résultat pour l'ISO « {isoPath} » (code de sortie {process.ExitCode}).",
+                $"Aucune réponse de PowerShell (code {process.ExitCode}) : {isoPath}",
                 FirstMeaningfulLine(process.StandardError)
-                    ?? "Une stratégie de sécurité bloque peut-être Windows PowerShell. Extrayez l'ISO et choisissez le dossier obtenu.");
+                    ?? "Extrayez l'ISO et choisissez le dossier obtenu.");
         return result.IsSuccess ? result : throw CreateFailure(result, isoPath);
     }
 
@@ -230,12 +230,12 @@ public sealed partial class IsoMountService
                 return new SourceOperationException($"Fichier ISO introuvable : {isoPath}", MissingFileAdvice(isoPath));
             case IsoScripts.NoVolume:
                 return new SourceOperationException(
-                    $"L'ISO « {isoPath} » a été attaché, mais Windows n'affiche pas son volume.",
-                    "Le fichier est peut-être incomplet ou n'est pas une image de disque Windows : vérifiez son empreinte (SHA-256) puis téléchargez-le de nouveau.");
+                    $"ISO illisible : {isoPath}",
+                    "Le fichier est peut-être incomplet : vérifiez son empreinte.");
             case IsoScripts.NoLetter:
                 return new SourceOperationException(
-                    $"Aucune lettre de lecteur n'a pu être attribuée à l'ISO « {isoPath} ».",
-                    "Libérez une lettre de lecteur (gestion des disques), ou extrayez l'ISO et choisissez le dossier obtenu.");
+                    $"Aucune lettre de lecteur libre pour l'ISO : {isoPath}",
+                    "Libérez une lettre, ou extrayez l'ISO et choisissez le dossier obtenu.");
         }
 
         var code = HResultPattern().Match(result.ErrorId ?? string.Empty) is { Success: true } match
@@ -243,16 +243,15 @@ public sealed partial class IsoMountService
             : result.Code;
         var text = message.Length == 0 ? "raison inconnue" : message.TrimEnd('.');
         return new SourceOperationException(
-            $"Windows n'a pas pu ouvrir l'ISO « {isoPath} » : {text}{(IsMeaningfulCode(code) ? $" ({code})" : string.Empty)}.",
+            $"Ouverture impossible de {isoPath} : {text}{(IsMeaningfulCode(code) ? $" ({code})" : string.Empty)}.",
             ExplainCode(code));
     }
 
     /// <summary>Piste pour un fichier invisible : les lecteurs réseau mappés n'existent pas dans une session élevée.</summary>
     internal static string MissingFileAdvice(string path) =>
         !WinPath.IsUnc(path) && WinPath.IsRooted(path)
-            ? "Vérifiez le chemin. Si ce lecteur est un lecteur réseau, indiquez plutôt le chemin réseau (\\\\serveur\\partage\\…) : "
-                + "un programme lancé en administrateur ne voit pas les lecteurs réseau de la session."
-            : "Vérifiez le chemin et vos droits d'accès au partage.";
+            ? "Pour un lecteur réseau, utilisez son chemin \\\\serveur\\partage : un administrateur ne voit pas les lecteurs de la session."
+            : "Vérifiez le chemin et vos droits sur le partage.";
 
     private static bool IsMeaningfulCode(string? code) =>
         !string.IsNullOrWhiteSpace(code) && !code.StartsWith("0x80131", StringComparison.OrdinalIgnoreCase) && code != "0x00000000";
@@ -260,15 +259,15 @@ public sealed partial class IsoMountService
     private static string ExplainCode(string? code) => code?.ToUpperInvariant() switch
     {
         "0X80070005" =>
-            "Accès refusé : lancez NTLike en tant qu'administrateur, vérifiez vos droits sur le fichier et qu'aucune stratégie n'interdit le montage d'images disque.",
+            "Accès refusé : vérifiez vos droits sur le fichier et les stratégies de montage d'images disque.",
         "0XC03A001A" =>
-            "Le fichier est compressé, chiffré ou fragmenté (fichier clairsemé) : copiez-le sur un disque NTFS local sans compression, puis réessayez.",
+            "Fichier compressé, chiffré ou clairsemé : copiez-le sur un disque NTFS sans compression.",
         "0X80070020" =>
-            "Le fichier est utilisé par un autre programme (copie, téléchargement ou antivirus) : attendez la fin de l'opération, puis réessayez.",
+            "Fichier utilisé par un autre programme.",
         "0X80070570" or "0X8007000D" or "0XC03A0002" or "0XC03A0003" or "0XC03A0004" =>
-            "Le fichier est endommagé ou incomplet : vérifiez son empreinte (SHA-256) et téléchargez-le de nouveau.",
+            "Fichier endommagé ou incomplet : vérifiez son empreinte.",
         _ =>
-            "Copiez l'ISO sur un disque local et réessayez, ou extrayez-le et choisissez le dossier obtenu.",
+            "Copiez l'ISO sur un disque local, ou extrayez-le et choisissez le dossier.",
     };
 
     private static string? FirstMeaningfulLine(string? standardError)

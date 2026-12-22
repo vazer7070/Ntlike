@@ -19,18 +19,13 @@ public class XamlTextTests
         "DriverRemovalView.xaml",
         "DriversView.xaml",
         "FeaturesView.xaml",
-        "HomeView.xaml",
         "OutputView.xaml",
         "PathFieldView.xaml",
-        "PresetPropertiesDialog.xaml",
-        "PresetTemplateDialog.xaml",
         "RegistryView.xaml",
         "ServicesView.xaml",
         "SettingsView.xaml",
-        "SourceView.xaml",
         "TweaksView.xaml",
         "UpdatesView.xaml",
-        "WorkspaceView.xaml",
     };
 
     private static readonly Dictionary<string, int> Limits = new(StringComparer.Ordinal)
