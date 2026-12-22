@@ -130,7 +130,7 @@
               <Button Content="Tester le démarrage réseau" Command="{Binding ProbeCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
             </StackPanel>
             <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource IconButton}" Command="{Binding RefreshCardsCommand}" Margin="4,0,0,0" ToolTip="Relire les cartes réseau" AutomationProperties.Name="Relire les cartes réseau" />
-            <Grid MaxWidth="420">
+            <Grid>
               <ComboBox ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}" DisplayMemberPath="Label" AutomationProperties.Name="Carte réseau" />
               <TextBlock Text="Toutes les cartes réseau" Style="{StaticResource FieldPlaceholder}" Visibility="{Binding SelectedCard, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}" />
             </Grid>

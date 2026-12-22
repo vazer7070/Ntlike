@@ -27,7 +27,7 @@
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="28" />
                       <ColumnDefinition Width="1.1*" />
-                      <ColumnDefinition Width="132" />
+                      <ColumnDefinition Width="152" />
                       <ColumnDefinition Width="1.4*" />
                       <ColumnDefinition Width="Auto" />
                       <!-- Colonne réservée au bouton du pack constructeur (IDriverPackPicker). -->
