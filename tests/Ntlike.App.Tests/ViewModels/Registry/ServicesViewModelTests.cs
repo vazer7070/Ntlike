@@ -224,14 +224,14 @@ public class ServicesViewModelTests
         Assert.False(page.AddServiceCommand.CanExecute(null));
 
         page.SearchText = "xbox";
-        page.NewServiceName = "  Themes ";
+        page.NewServiceName = "  ContosoAgent ";
         page.NewServiceMode = page.NewServiceModes.Single(m => m.Value == ServiceStartMode.Manual);
         Assert.Null(page.NewServiceError);
         page.AddServiceCommand.Execute(null);
 
-        Assert.Equal([("Themes", ServiceStartMode.Manual)], Changes(host));
+        Assert.Equal([("ContosoAgent", ServiceStartMode.Manual)], Changes(host));
         Assert.False(page.IsAdding);
-        Assert.Equal("Themes", page.SelectedRow?.ServiceName);
+        Assert.Equal("ContosoAgent", page.SelectedRow?.ServiceName);
         Assert.Contains(page.SelectedRow!, page.Rows);
         Assert.DoesNotContain(page.SelectedRow!.Modes, m => m.Value is null);
 
