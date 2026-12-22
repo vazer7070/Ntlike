@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -126,8 +127,11 @@ internal static class PlanningSupport
     /// <summary>Texte entre guillemets français.</summary>
     public static string Quote(string? value) => $"« {value} »";
 
-    /// <summary>Échappe une chaîne pour un littéral PowerShell entre apostrophes.</summary>
-    public static string PowerShellLiteral(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+    /// <summary>
+    /// Littéral PowerShell entre apostrophes. PowerShell ferme aussi une chaîne avec une apostrophe typographique
+    /// (‘ ’ ‚ ‛), fréquente dans les noms de fichiers français : elles sont doublées elles aussi.
+    /// </summary>
+    public static string PowerShellLiteral(string value) => ImagePlanner.PowerShellLiteral(value);
 
     /// <summary>Libellé court d'une cible pour les messages (ex. « install.wim #6 »).</summary>
     public static string TargetLabel(ImageTarget target) => target.Kind switch

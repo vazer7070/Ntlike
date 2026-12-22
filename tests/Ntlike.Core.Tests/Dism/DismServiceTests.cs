@@ -122,6 +122,20 @@ public class DismServiceTests
     }
 
     [Fact]
+    public async Task RunAsync_RebootInitiated_IsSuccessOnlineOnly()
+    {
+        var (service, runner) = Create();
+        runner.Returns(1641, "The operation completed successfully.\r\n");
+        runner.Returns(1641, "The operation completed successfully.\r\n");
+
+        var result = await service.RunAsync("/Online /Add-Package /PackagePath:C:\\u.cab");
+        var offline = await Assert.ThrowsAsync<DismException>(() => service.RunAsync("/Image:C:\\M /Add-Package /PackagePath:C:\\u.cab"));
+
+        Assert.True(result.RebootRequired);
+        Assert.Equal(1641, offline.ExitCode);
+    }
+
+    [Fact]
     public async Task RunAsync_Failure_ThrowsExplainedDismException()
     {
         var (service, runner) = Create(new DismServiceOptions { LogPath = @"C:\NTLike\Logs\dism.log" });

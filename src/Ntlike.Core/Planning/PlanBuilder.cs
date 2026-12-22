@@ -83,6 +83,7 @@ public sealed class PlanBuilder
             Add(ComponentPlanner.EnableFeatures(context));
             Add(DriverPlanner.AddDrivers(context));
 
+            // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.
             if (preset.BootImage.ServiceWinRE)
             {
                 PlanWinRE(context, target, Add);
@@ -167,24 +168,39 @@ public sealed class PlanBuilder
         return indexes.Distinct().Select(i => (i, known.TryGetValue(i, out var info) ? info : null)).ToList();
     }
 
+    /// <summary>
+    /// Winre.wim de l'édition montée : pilotes et mises à jour avec la première édition de son groupe
+    /// (<see cref="WinREGroup"/>), copie du fichier déjà traité pour les autres.
+    /// </summary>
     private static void PlanWinRE(PlanContext context, ImageTarget install, Action<IEnumerable<PlanStep>> add)
     {
-        context.Target = new ImageTarget
+        var group = WinREGroup.For(context.Request, install.Index);
+        if (group.ServicedIndex != install.Index)
         {
-            Kind = ImageTargetKind.WinRE,
-            ImageFile = WinPath.InImage(install.MountDirectory, ImagePaths.WinRE),
-            Index = 1,
-            Name = "Windows RE",
-            Architecture = install.Architecture,
-            Build = install.Build,
-            MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.WinRE),
-        };
+            add(ImagePlanner.ReuseWinRE(context, group));
+            return;
+        }
+
+        context.Target = WinRETarget(context, install, group);
         add(ImagePlanner.Mount(context));
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
         add(ImagePlanner.Unmount(context));
         context.Target = install;
     }
+
+    /// <summary>Cible WinRE d'une édition montée.</summary>
+    internal static ImageTarget WinRETarget(PlanContext context, ImageTarget install, WinREGroup group) => new()
+    {
+        Kind = ImageTargetKind.WinRE,
+        ImageFile = WinPath.InImage(install.MountDirectory, ImagePaths.WinRE),
+        Index = 1,
+        Name = "Windows RE",
+        Architecture = install.Architecture,
+        Build = install.Build,
+        MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.WinRE),
+        SharedImageFile = group.IsShared ? ImagePlanner.SharedWinRE(context, group) : null,
+    };
 
     private static ImageArchitecture GuessArchitecture(BuildRequest request)
     {

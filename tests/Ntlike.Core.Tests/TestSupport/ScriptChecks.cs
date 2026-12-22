@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
@@ -5,29 +6,60 @@ namespace Ntlike.Core.Tests.TestSupport;
 
 /// <summary>
 /// Vérifications des scripts générés. La syntaxe PowerShell est analysée par l'AST de <c>pwsh</c> (s'il est installé) ;
-/// les constructions propres à PowerShell 7 sont refusées car les scripts visent Windows PowerShell 5.1.
-/// Définir <c>NTLIKE_REQUIRE_PWSH=1</c> (CI) pour échouer si <c>pwsh</c> est absent.
+/// les constructions propres à PowerShell 7 sont refusées car les scripts visent Windows PowerShell 5.1. Sous Windows,
+/// chaque script est aussi analysé par Windows PowerShell 5.1, dont l'analyseur fait autorité. Chaque problème indique le
+/// moteur qui l'a signalé. Définir <c>NTLIKE_REQUIRE_PWSH=1</c> (CI) pour échouer si <c>pwsh</c> est absent.
 /// </summary>
 public static class ScriptChecks
 {
     private static readonly Lazy<string?> Pwsh = new(FindPwsh);
 
+    private static readonly Lazy<string?> WindowsPowerShell = new(FindWindowsPowerShell);
+
+    /// <summary>Résultats par script : le même script est souvent vérifié par plusieurs tests.</summary>
+    private static readonly ConcurrentDictionary<string, IReadOnlyList<string>> Results = new(StringComparer.Ordinal);
+
+    /// <summary><c>pwsh</c> (PowerShell 7) est installé.</summary>
     public static bool PowerShellAvailable => Pwsh.Value is not null;
 
-    /// <summary>Erreurs de syntaxe et constructions PS7 trouvées dans le script (vide si conforme ou pwsh absent).</summary>
+    /// <summary>Windows PowerShell 5.1 est disponible (Windows uniquement).</summary>
+    public static bool WindowsPowerShellAvailable => WindowsPowerShell.Value is not null;
+
+    /// <summary>
+    /// Erreurs de syntaxe et constructions PS7 trouvées dans le script, précédées du nom du moteur
+    /// (<c>[Windows PowerShell 5.1…]</c>) ; vide si le script est conforme ou si aucun moteur n'est installé.
+    /// </summary>
     public static IReadOnlyList<string> PowerShell51Problems(string script)
     {
         ArgumentNullException.ThrowIfNull(script);
-        if (Pwsh.Value is null)
+        if (Pwsh.Value is null && Environment.GetEnvironmentVariable("NTLIKE_REQUIRE_PWSH") == "1")
         {
-            if (Environment.GetEnvironmentVariable("NTLIKE_REQUIRE_PWSH") == "1")
-            {
-                throw new InvalidOperationException("pwsh est requis (NTLIKE_REQUIRE_PWSH=1) mais introuvable.");
-            }
-
-            return [];
+            throw new InvalidOperationException("pwsh est requis (NTLIKE_REQUIRE_PWSH=1) mais introuvable.");
         }
 
+        return Results.GetOrAdd(script, static text =>
+        {
+            var problems = new List<string>();
+            if (Pwsh.Value is { } pwsh)
+            {
+                problems.AddRange(Analyze(pwsh, text));
+            }
+
+            if (WindowsPowerShell.Value is { } powershell)
+            {
+                problems.AddRange(Analyze(powershell, text));
+            }
+
+            return problems;
+        });
+    }
+
+    /// <summary>
+    /// Analyse un script avec un moteur PowerShell. La stratégie d'exécution de la machine est ignorée, et la variable
+    /// <c>PSModulePath</c> retirée : héritée de <c>pwsh</c>, elle empêcherait Windows PowerShell de charger ses modules.
+    /// </summary>
+    internal static IReadOnlyList<string> Analyze(string executable, string script)
+    {
         var directory = Directory.CreateTempSubdirectory("ntlike-ps-");
         try
         {
@@ -36,7 +68,7 @@ public static class ScriptChecks
             var checkerPath = Path.Combine(directory.FullName, "check.ps1");
             File.WriteAllText(checkerPath, CheckerScript, new UTF8Encoding(true));
 
-            var start = new ProcessStartInfo(Pwsh.Value, ["-NoProfile", "-NonInteractive", "-File", checkerPath, scriptPath])
+            var start = new ProcessStartInfo(executable, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", checkerPath, scriptPath])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -44,7 +76,8 @@ public static class ScriptChecks
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Impossible de lancer pwsh.");
+            start.Environment.Remove("PSModulePath");
+            using var process = Process.Start(start) ?? throw new InvalidOperationException($"Impossible de lancer {executable}.");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(120_000))
@@ -54,9 +87,9 @@ public static class ScriptChecks
             }
 
             var problems = stdout.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-            if (process.ExitCode is not (0 or 1))
+            if (process.ExitCode is not (0 or 1) || (process.ExitCode == 1 && problems.Count == 0))
             {
-                problems.Add($"pwsh a échoué (code {process.ExitCode}) : {stderr.Result}");
+                problems.Add($"[{Path.GetFileName(executable)}] échec de l'analyse (code {process.ExitCode}) : {stderr.Result.Trim()}");
             }
 
             return problems;
@@ -99,6 +132,18 @@ public static class ScriptChecks
         }
     }
 
+    /// <summary>Windows PowerShell 5.1 du système (<c>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</c>), ou null hors Windows.</summary>
+    private static string? FindWindowsPowerShell()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        var path = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        return File.Exists(path) ? path : null;
+    }
+
     private static string? FindPwsh()
     {
         var names = OperatingSystem.IsWindows() ? new[] { "pwsh.exe" } : new[] { "pwsh" };
@@ -120,14 +165,16 @@ public static class ScriptChecks
 
     /// <summary>
     /// Analyse le script avec l'AST et signale les jetons PS7 (??, ??=, ?., ?[, &amp;&amp;, ||, opérateur ternaire)
-    /// et les paramètres -Parallel. Sortie : une ligne par problème ; code 1 s'il y en a.
+    /// et les paramètres -Parallel. Sortie : une ligne par problème, précédée du moteur et de sa version ; code 1 s'il y en
+    /// a. Exécuté par <c>pwsh</c> et par Windows PowerShell 5.1 : valide avec les deux, sans applet de module (chargement
+    /// automatique inutile) et avec une sortie en UTF-8 quelle que soit la page de codes de la console.
     /// </summary>
-    private const string CheckerScript = """
+    internal const string CheckerScript = """
         param([string]$Path)
         $tokens = $null
         $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
-        $problems = New-Object System.Collections.Generic.List[string]
+        $problems = [System.Collections.Generic.List[string]]::new()
         foreach ($e in $errors) { $problems.Add("Ligne $($e.Extent.StartLineNumber): $($e.Message)") }
         $forbidden = @('QuestionQuestion', 'QuestionQuestionEquals', 'QuestionDot', 'QuestionLBracket', 'AndAnd', 'OrOr', 'QuestionMark')
         foreach ($t in $tokens) {
@@ -137,7 +184,17 @@ public static class ScriptChecks
         }
         $parallel = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandParameterAst] -and $n.ParameterName -eq 'Parallel' }, $true)
         foreach ($p in $parallel) { $problems.Add("Ligne $($p.Extent.StartLineNumber): -Parallel n'existe pas en PowerShell 5.1") }
-        $problems | ForEach-Object { Write-Output $_ }
-        if ($problems.Count -gt 0) { exit 1 } else { exit 0 }
+        $engine = 'PowerShell '
+        if ('Desktop' -eq $PSVersionTable.PSEdition) { $engine = 'Windows PowerShell ' }
+        $text = [System.Text.StringBuilder]::new()
+        foreach ($p in $problems) {
+            [void]$text.Append('[').Append($engine).Append($PSVersionTable.PSVersion.ToString()).Append('] ').Append(($p -replace '\s+', ' ')).Append("`n")
+        }
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($text.ToString())
+        $stdout = [System.Console]::OpenStandardOutput()
+        $stdout.Write($bytes, 0, $bytes.Length)
+        $stdout.Flush()
+        if ($problems.Count -gt 0) { exit 1 }
+        exit 0
         """;
 }

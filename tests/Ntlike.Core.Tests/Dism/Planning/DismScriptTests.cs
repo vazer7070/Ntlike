@@ -20,7 +20,7 @@ public class DismScriptTests
         full.Output.Renames.Add(new EditionRename { Index = 6, Name = "Pro d’entreprise", Description = "Poste « standard »" });
         full.Output.SplitImage = true;
         full.Settings.AllIntl = "fr-FR";
-        var iso = Request(SourceKind.Iso, @"D:\ISO\Win11.iso", 6);
+        var iso = Request(SourceKind.Iso, @"D:\ISO\Win11.iso", 6, 4);
         iso.KnownImages = Editions();
 
         var recovery = new Preset { Name = "ESD" };
@@ -132,6 +132,7 @@ public class DismScriptTests
     [InlineData("PrepareMedia.ps1")]
     [InlineData("WinReCopyOut.ps1")]
     [InlineData("WinReCopyBack.ps1")]
+    [InlineData("WinReReuse.ps1")]
     [InlineData("RebuildBootImage.ps1")]
     [InlineData("SetImageInformation.ps1")]
     [InlineData("WimInformation.txt")]

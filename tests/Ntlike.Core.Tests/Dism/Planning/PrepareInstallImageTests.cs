@@ -66,7 +66,21 @@ public class PrepareInstallImageTests
         var script = Assert.IsType<PowerShellAction>(steps.Step("install.prepare").Actions.Single());
         Assert.Equal(@"'D:\Media\Win11\sources'", script.Variable("NtlSources"));
         Assert.Equal(@"D:\Media\Win11\sources\install.wim", context.InstallImagePath);
-        var issue = Assert.Single(context.IssuesOf("NTL-DISM-006"));
+
+        // Signalé une seule fois, par MediaPlanner (NTL-MEDIA-004).
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
+    public void MediaFolder_WithoutCopy_IsReportedOnceInTheWholePlan()
+    {
+        var request = Request(SourceKind.MediaFolder, @"D:\Media\Win11", 1);
+        request.CopySourceToWorkspace = false;
+
+        var plan = new PlanBuilder().Build(new Preset { Name = "Test" }, request);
+
+        var issue = Assert.Single(plan.Issues, i => i.Message.Contains("modifié sur place", StringComparison.Ordinal));
+        Assert.Equal("NTL-MEDIA-004", issue.Code);
         Assert.Equal(IssueSeverity.Info, issue.Severity);
         Assert.Contains(@"D:\Media\Win11", issue.Message, StringComparison.Ordinal);
     }
@@ -181,6 +195,80 @@ public class PrepareInstallImageTests
         var issue = Assert.Single(context.IssuesOf("NTL-DISM-004"));
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.Contains("édition 6", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScriptsRunningDism_ReportItsProgress()
+    {
+        var media = ImagePlanner.PrepareInstallImage(Global(TestContexts.IsoRequest(1))).ToList();
+        var esd = ImagePlanner.PrepareInstallImage(Global(Request(SourceKind.Esd, @"D:\Images\install.esd", 1))).ToList();
+
+        Assert.Equal(ProcessOutputKind.Dism, Assert.Single(media.Scripts()).OutputKind);
+        Assert.Equal(ProcessOutputKind.Dism, Assert.Single(esd.Scripts()).OutputKind);
+    }
+
+    [Theory]
+    [InlineData("10.0.26100.1", 26200)]
+    [InlineData("10.0.26100.1", 26100)]
+    [InlineData("10.0.22621.2792", 22631)]
+    [InlineData("10.0.19041.3636", 19045)]
+    [InlineData("10.0.26100.1", 19045)]
+    [InlineData(null, 26200)]
+    public void SupportedImages_ProduceNoDismVersionWarning(string? dismVersion, int build)
+    {
+        var request = TestContexts.IsoRequest(6);
+        request.KnownImages = [TestContexts.Windows11Pro(6, build)];
+        var context = Global(request, tools: TestTools.System32(dismVersion));
+
+        ImagePlanner.PrepareInstallImage(context).ToList();
+
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
+    public void ImageNewerThanDism_WarnsOnceAndAdvisesANewerAdk()
+    {
+        var request = TestContexts.IsoRequest(6, 1);
+        request.KnownImages = [TestContexts.Windows11Pro(1, 26200), TestContexts.Windows11Pro(6, 26200)];
+        var context = Global(request, tools: TestTools.System32("10.0.22621.2792"));
+
+        ImagePlanner.PrepareInstallImage(context).ToList();
+
+        var issue = Assert.Single(context.Issues);
+        Assert.Equal("NTL-DISM-035", issue.Code);
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
+        Assert.Contains("L'image (build 26200) est plus récente que le DISM utilisé (C:\\Windows\\System32\\dism.exe, version 10.0.22621.2792)", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("Windows ADK plus récent (build 26100, base de maintenance de la build 26200, ou ultérieure)", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImageNewerThanDism_OnlyProcessedEditionsCount()
+    {
+        var request = TestContexts.IsoRequest(1);
+        request.KnownImages = [TestContexts.Windows11Pro(1, 22631), TestContexts.Windows11Pro(6, 28000)];
+
+        var supported = Global(request, tools: TestTools.System32("10.0.26100.1"));
+        ImagePlanner.PrepareInstallImage(supported).ToList();
+        Assert.Empty(supported.IssuesOf("NTL-DISM-035"));
+
+        request.Indexes = [1, 6];
+        var unsupported = Global(request, tools: TestTools.System32("10.0.26100.1"));
+        ImagePlanner.PrepareInstallImage(unsupported).ToList();
+        var issue = Assert.Single(unsupported.IssuesOf("NTL-DISM-035"));
+        Assert.Contains("(build 28000, ou ultérieure)", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImageNewerThanDism_IsAlsoReportedForAnExistingMount()
+    {
+        var request = TestContexts.WimRequest(@"D:\Images\install.wim", 1);
+        request.KnownImages = [TestContexts.Windows11Pro(1, 26100)];
+        request.ExistingMountDirectory = @"D:\Mount";
+        var context = Global(request, tools: TestTools.System32("10.0.19041.3636"));
+
+        ImagePlanner.PrepareInstallImage(context).ToList();
+
+        Assert.Single(context.IssuesOf("NTL-DISM-035"));
     }
 
     [Fact]

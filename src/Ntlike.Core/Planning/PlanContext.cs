@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
@@ -132,7 +133,11 @@ public sealed class PlanContributions
 /// </summary>
 public sealed class PlanContext
 {
+    /// <summary>Code du problème « secret impossible à résoudre » (<see cref="ResolveSecret"/>).</summary>
+    public const string SecretIssueCode = "NTL-SECRET-001";
+
     private int _sequence;
+    private int _lastEditionOrdinal;
 
     public PlanContext(Preset preset, BuildRequest request, WorkspaceLayout layout, ISecretResolver secrets, IToolLocator? tools = null, IPlanInputs? inputs = null)
     {
@@ -188,8 +193,33 @@ public sealed class PlanContext
     /// </summary>
     public string InstallImagePath { get; set; }
 
+    /// <summary>
+    /// Image d'installation finale, mémorisée par <see cref="ImagePlanner.FinalizeInstallImage"/> au moment où elle met à
+    /// jour <see cref="InstallImagePath"/> ; null avant la finalisation. Les modules appellent plutôt
+    /// <see cref="ImagePlanner.DescribeFinalInstallImage"/>, qui donne la même réponse avant et après la finalisation.
+    /// </summary>
+    public FinalInstallImage? FinalInstallImage { get; internal set; }
+
     /// <summary>Image en cours de traitement ; null pour les étapes globales.</summary>
     public ImageTarget? Target { get; set; }
+
+    /// <summary>
+    /// Rang (à partir de 1) de l'édition d'install.wim en cours, dans l'ordre de traitement du plan ; 0 hors d'une édition
+    /// (étapes globales, boot.wim). Il ne change pas pendant le traitement du Winre.wim de l'édition.
+    /// </summary>
+    public int EditionOrdinal { get; private set; }
+
+    /// <summary>Nombre d'éditions d'install.wim traitées par le plan.</summary>
+    public int EditionCount => PlanBuilder.ResolveEditions(Request).Count;
+
+    /// <summary>
+    /// L'édition en cours est la première du plan : moment où faire ce qui ne doit l'être qu'une fois pour toutes les
+    /// éditions (ex. mise à jour dynamique du programme d'installation, dans le support).
+    /// </summary>
+    public bool IsFirstEdition => EditionOrdinal == 1;
+
+    /// <summary>L'édition en cours est la dernière du plan.</summary>
+    public bool IsLastEdition => EditionOrdinal > 0 && EditionOrdinal == EditionCount;
 
     public PlanContributions Contributions { get; private set; } = new();
 
@@ -201,11 +231,24 @@ public sealed class PlanContext
     public ImageTarget RequireTarget() =>
         Target ?? throw new InvalidOperationException("Cette étape nécessite une image cible (PlanContext.Target).");
 
-    /// <summary>Démarre le traitement d'une édition d'install.wim : nouvelle cible et contributions vierges.</summary>
+    /// <summary>
+    /// Démarre le traitement d'une édition d'install.wim : nouvelle cible, contributions vierges et rang de l'édition
+    /// (<see cref="EditionOrdinal"/>), déduit de sa place parmi les éditions demandées. Sert aussi aux images de boot.wim,
+    /// qui n'ont pas de rang.
+    /// </summary>
     public void BeginEdition(ImageTarget target)
     {
+        ArgumentNullException.ThrowIfNull(target);
         Target = target;
         Contributions = new PlanContributions();
+        EditionOrdinal = 0;
+        if (target.Kind == ImageTargetKind.Install)
+        {
+            // Une édition absente de la demande (cible construite à la main) est placée à la suite des précédentes.
+            var position = PlanBuilder.ResolveEditions(Request).ToList().FindIndex(e => e.Index == target.Index);
+            EditionOrdinal = position >= 0 ? position + 1 : _lastEditionOrdinal + 1;
+            _lastEditionOrdinal = EditionOrdinal;
+        }
     }
 
     /// <summary>
@@ -220,6 +263,7 @@ public sealed class PlanContext
         }
 
         Target = null;
+        EditionOrdinal = 0;
     }
 
     /// <summary>Identifiant d'étape unique, préfixé par la portée de la cible courante.</summary>
@@ -272,7 +316,11 @@ public sealed class PlanContext
 
     public void Warn(string code, string message, string? path = null) => AddIssue(IssueSeverity.Warning, code, message, path);
 
-    /// <summary>Résout un secret ; en cas d'échec, consigne une erreur et retourne null.</summary>
+    /// <summary>
+    /// Résout un secret ; en cas d'échec, consigne une erreur (<see cref="SecretIssueCode"/>) et retourne null. Les
+    /// planificateurs étant appelés pour chaque édition, l'échec d'un même secret n'est signalé qu'une fois : par chemin
+    /// de preset s'il est connu (<paramref name="path"/>, sans tenir compte de la casse), sinon par message.
+    /// </summary>
     public string? ResolveSecret(SecretValue? secret, string purpose, string? path = null)
     {
         try
@@ -281,7 +329,14 @@ public sealed class PlanContext
         }
         catch (SecretResolutionException ex)
         {
-            AddIssue(IssueSeverity.Error, "NTL-SECRET-001", ex.Message, path);
+            var reported = Issues.Any(i => i.Code == SecretIssueCode
+                && string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)
+                && (path is not null || i.Message == ex.Message));
+            if (!reported)
+            {
+                AddIssue(IssueSeverity.Error, SecretIssueCode, ex.Message, path);
+            }
+
             return null;
         }
     }

@@ -17,8 +17,9 @@ public enum DismSource
 }
 
 /// <summary>
-/// Outils Windows retenus pour la construction (instantané) : dism.exe, reg.exe, Windows PowerShell 5.1, oscdimg.exe et
-/// module WinPE de l'ADK. Produit par <see cref="Resolve"/>, sans effet de bord, à partir d'un <see cref="ToolProbe"/>.
+/// Outils Windows retenus pour la construction (instantané) : dism.exe, reg.exe, Windows PowerShell 5.1, djoin.exe,
+/// expand.exe, icacls.exe, oscdimg.exe et module WinPE de l'ADK. Produit par <see cref="Resolve"/>, sans effet de bord, à
+/// partir d'un <see cref="ToolProbe"/>.
 /// </summary>
 public sealed record WindowsToolSet
 {
@@ -42,6 +43,15 @@ public sealed record WindowsToolSet
 
     /// <summary>Windows PowerShell 5.1 (nom seul si le dossier système est inconnu).</summary>
     public required string PowerShellPath { get; init; }
+
+    /// <summary>djoin.exe du système (nom seul si le dossier système est inconnu).</summary>
+    public string DjoinPath { get; init; } = "djoin.exe";
+
+    /// <summary>expand.exe du système (nom seul si le dossier système est inconnu).</summary>
+    public string ExpandPath { get; init; } = "expand.exe";
+
+    /// <summary>icacls.exe du système (nom seul si le dossier système est inconnu).</summary>
+    public string IcaclsPath { get; init; } = "icacls.exe";
 
     /// <summary>oscdimg.exe de l'ADK ou null (repli IMAPI2).</summary>
     public string? OscdimgPath { get; init; }
@@ -73,7 +83,8 @@ public sealed record WindowsToolSet
     /// <summary>
     /// Résout les outils. dism.exe : celui de l'ADK (architecture de l'hôte) n'est retenu que si sa version de fichier
     /// est strictement plus récente que celle du système, ou si le système n'en a pas ; à versions inconnues, le dism.exe
-    /// du système l'emporte. reg.exe et powershell.exe viennent toujours du dossier système.
+    /// du système l'emporte. reg.exe, powershell.exe, djoin.exe, expand.exe et icacls.exe viennent toujours du dossier
+    /// système : un outil homonyme du PATH (Cygwin, Git…) ne peut pas les remplacer.
     /// </summary>
     public static WindowsToolSet Resolve(ToolProbe probe)
     {
@@ -125,6 +136,9 @@ public sealed record WindowsToolSet
             SystemDismVersion = systemDismVersion,
             RegPath = SystemTool(probe, systemDirectory, "reg.exe"),
             PowerShellPath = SystemTool(probe, systemDirectory, @"WindowsPowerShell\v1.0\powershell.exe", "powershell.exe"),
+            DjoinPath = SystemTool(probe, systemDirectory, "djoin.exe"),
+            ExpandPath = SystemTool(probe, systemDirectory, "expand.exe"),
+            IcaclsPath = SystemTool(probe, systemDirectory, "icacls.exe"),
             OscdimgPath = adk.OscdimgPath,
             WinPEAddonPath = adk.WinPEAddonPath,
             Adk = adk,

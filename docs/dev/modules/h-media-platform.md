@@ -133,6 +133,8 @@ ses notes en avertissement.
 - `-m` : pas de limite de taille.
 - `-o` : déduplication des fichiers identiques.
 - `-u2 -udfver102` : UDF 1.02 seul.
+- `-t` (date des fichiers) n'est pas utilisé. S'il l'était, sa valeur devrait être mise en forme avec
+  `CultureInfo.InvariantCulture` : `/` et `:` sont remplacés par les séparateurs de la culture de l'hôte.
 - La racine est toujours entre guillemets, sans `\` final.
 - Les lignes de référence de toutes les combinaisons sont dans `OscdimgCommandLineTests`.
 - Le script lance oscdimg sans réinterpréter la ligne. Il affiche la progression par paliers de 10 %, supprime l'ISO
@@ -232,11 +234,15 @@ Le Windows SDK écrit aussi `KitsRoot10`, d'où ce contrôle du dossier.
 - x64 : `amd64`, puis `x86` ;
 - ARM64 : `arm64`, puis `x86`, puis `amd64`.
 
-**reg.exe et powershell.exe** : toujours ceux du système (`System32`, ou `WindowsPowerShell\v1.0` pour PowerShell).
-Un processus 32 bits sur un Windows 64 bits passe par `Sysnative`.
+**reg.exe, powershell.exe, djoin.exe, expand.exe et icacls.exe** : toujours ceux du système (`System32`, ou
+`WindowsPowerShell\v1.0` pour PowerShell), par leur chemin complet. Un processus 32 bits sur un Windows 64 bits passe par
+`Sysnative`. Si l'un d'eux est absent du dossier système, son nom seul est retenu.
 
-**Hors Windows**, ou quand le dossier système est inconnu : noms seuls (`dism.exe`, `reg.exe`, `powershell.exe`),
-et ni oscdimg ni module WinPE.
+**Hors Windows**, ou quand le dossier système est inconnu : noms seuls (`dism.exe`, `reg.exe`, `powershell.exe`,
+`djoin.exe`, `expand.exe`, `icacls.exe`), et ni oscdimg ni module WinPE.
+
+**Version de DISM** (`DismVersion`) : version de fichier du dism.exe retenu. Elle permet au plan d'avertir qu'une image est
+plus récente que l'outil (NTL-DISM-035, module A).
 
 **Module WinPE** (`WinPEAddonPath`) : dossier `Windows Preinstallation Environment`, retenu seulement si au moins un
 `<arch>\en-us\winpe.wim` existe.
@@ -362,10 +368,8 @@ Les chemins de diagnostic reprennent ceux du preset : `output.isoLabel`, `output
   ISO, seul le script avertit à l'exécution.
 - **Dossier modifié sur place** (`CopySourceToWorkspace = false`) : les modifications (images, fichiers de
   démarrage) ne sont pas annulées en cas d'échec.
-- **Doublon de diagnostic** : NTL-MEDIA-004 recoupe NTL-DISM-006 (Info du module A pour le même cas) ; à dédoublonner
-  lors de l'intégration.
-- **Schéma JSON** : `output.isoBootCertificate` est une nouvelle propriété du preset. Le schéma
-  `docs/presets.schema.json` (module I) doit être régénéré à la fusion.
+- **Dossier modifié sur place, un seul diagnostic** : NTL-MEDIA-004 couvre tout le dossier. NTL-DISM-006 (module A) ne
+  concerne plus que le fichier .wim servi sur place, sans support.
 
 ## 9. Tests
 
@@ -375,8 +379,8 @@ Les chemins de diagnostic reprennent ceux du preset : `output.isoLabel`, `output
 - **Outils simulés** : sous Linux, robocopy et oscdimg sont remplacés par des scripts shell. Les tests vérifient les
   arguments reçus, la progression, les codes de retour et le nettoyage.
 - **Localisation des outils** : testée avec un hôte simulé (`FakeHost` → `ToolProbe`), qui couvre le registre WOW64
-  et natif, l'emplacement par défaut, le Windows SDK seul, x64, ARM64, x86, WOW64, les versions de DISM, le module
-  WinPE et `Refresh()`.
+  et natif, l'emplacement par défaut, le Windows SDK seul, x64, ARM64, x86, WOW64, les versions de DISM, les outils du
+  système (reg, djoin, expand, icacls), le module WinPE et `Refresh()`.
 
 ## 10. Références consultées
 

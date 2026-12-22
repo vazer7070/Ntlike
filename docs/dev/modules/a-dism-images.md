@@ -10,6 +10,8 @@ découpage .swm) et reconstruction de boot.wim.
 |---|---|
 | `src/Ntlike.Core/Dism/DismService.cs` | `DismService` (implémentation de `IDismService` au-dessus de `IProcessRunner`) et `DismServiceOptions`. |
 | `src/Ntlike.Core/Dism/DismErrors.cs` | Catalogue des codes d'erreur (`DismErrorEntry`) et construction des `DismException`. |
+| `src/Ntlike.Core/Dism/DismCompatibility.cs` | Compatibilité entre la version de dism.exe et la build des images (paquets d'activation compris). |
+| `src/Ntlike.Core/Dism/WinREGroup.cs` (interne) | Éditions qui partagent le même Winre.wim, traité une seule fois. |
 | `src/Ntlike.Core/Dism/Parsing/*.cs` | Lecture des sorties `/English` de dism.exe. |
 | `src/Ntlike.Core/Dism/ImagePlanner.cs` | Planificateur pur des étapes d'image ; types `FinalInstallImage`, `FinalEdition`, `InstallImageFormat`. |
 | `src/Ntlike.Core/Templates/Dism/*` | Modèles Windows PowerShell 5.1 des étapes dont le comportement dépend de l'état réel (voir plus bas). |
@@ -54,8 +56,21 @@ courants (2, 3, 5, 87, 112, 1392, 1726…). Chaque entrée donne une explication
 - Recherche par HRESULT (`Find(0x800F081F)`), par code Win32 (`Find(87)` ; `0x80070057` est ramené à 87), par texte
   (`Find("0x800f081f")`, `Find("87")`) et par code de sortie du processus, y compris négatif
   (`FindByExitCode(-2146498529)`).
-- `SuccessExitCodes` = 0 et 3010 (redémarrage requis), conformément au contrat de `IDismService` ; 1641
-  (redémarrage lancé) figure au catalogue comme réussite informative mais n'est pas accepté comme code de sortie.
+- `SuccessExitCodes` = 0 et 3010 (redémarrage requis) ; une commande `/Online` accepte en plus 1641 (redémarrage lancé) :
+  `OnlineSuccessExitCodes`, `IsOnline(arguments)`, `IsSuccessExitCode(code, arguments)`. Les codes 42 et 127, tolérés par
+  un outil tiers, ne sont pas des réussites documentées de DISM et restent des échecs.
+- Une erreur est toujours reconnue par son **code**, jamais par le texte affiché (localisé ou paraphrasé) : par exemple
+  740 pour l'absence d'élévation, 3017 (`0x80070BC9`) pour le redémarrage nécessaire à l'annulation. `Error: 126` et
+  `Error: 0x8007007e` désignent la même entrée.
+- **Prudence sur les points non confirmés** (relecture `dism-review.md`) : le nom de `0x800F0806` n'est pas donné ; les
+  codes de montage `0xC1420115`, `0xC1420127`, `0xC142011C` et `0xC1510111` sont signalés « signification non vérifiée »
+  et renvoient d'abord au journal DISM ; pour la maintenance hors ligne, le journal DISM est conseillé avant `CBS.log`.
+- **Erreur 5 avec `/Apply-Image`** (KB3179598) : image Windows 10 1607 capturée après l'installation du paquet Ubuntu
+  (WSL) ; la seule solution documentée est d'installer ce paquet après l'application de l'image. `/EA` n'est pas un
+  correctif et n'est jamais utilisé.
+- **Erreur 87 avec `/Apply-Image`** (KB3082581) : un DISM de Windows 8.1 ou antérieur ne sait pas appliquer une image
+  Windows 10 contenant des fichiers compressés par Compact OS, que `/Compact` soit indiqué ou non ; il faut le DISM de
+  l'ADK et son pilote `Wofadk.sys`.
 - `CreateException(exitCode, output, arguments, logPathHint)` construit la `DismException` : opération
   (`/Mount-Image`…), code (celui de la ligne `Error:` de la sortie, sinon le code de sortie), nom symbolique,
   message de DISM ou explication du catalogue, chemin du journal ; `Explanation` contient l'explication et la
@@ -78,8 +93,12 @@ var editions = await dism.GetImageInfoAsync(@"D:\sources\install.wim", cancellat
   `/Image:` ou `/Online`).
 - La sortie est diffusée ligne à ligne (`IProgress<string>`, lignes vides et redessins identiques omis) et la
   progression en pourcentage (`IProgress<double>`, 0 à 100) ; les sous-lignes séparées par un CR seul sont traitées.
-- Code 0 ou 3010 : succès (`DismRunResult.RebootRequired` pour 3010). Autre code : `DismException` enrichie par
-  `DismErrors`. Délai dépassé : `DismException` dédiée.
+- Code 0 ou 3010, et 1641 pour une commande `/Online` : succès (`DismRunResult.RebootRequired` pour 3010 et 1641). Autre
+  code : `DismException` enrichie par `DismErrors`. Délai dépassé : `DismException` dédiée.
+- `DismArgs` n'offre volontairement pas `/Get-PackageInfo /PackagePath:` (refuse les .msu : il n'accepte qu'un .cab ou le
+  dossier d'un .cab développé), ni `/Export-Image /All` (non documenté ; W10UI l'abandonne à partir de DISM 10.0.25115 :
+  chaque édition est exportée séparément), ni `/EA`. `SetSysUILang` fonctionne sur une image hors ligne, pas seulement
+  Windows PE, si la langue y est installée.
 - **Opérations ininterruptibles** : `/Mount-Image`, `/Unmount-Image`, `/Commit-Image`, `/Remount-Image`,
   `/Cleanup-Mountpoints` (et leurs alias `*-Wim`). L'annulation n'est vérifiée qu'avant le lancement et le délai
   maximal ne s'applique pas : interrompre DISM pendant un montage laisse un point de montage invalide.
@@ -108,10 +127,17 @@ modèles `Templates/Dism`. Les commandes DISM directes passent par `DismCommand.
 | | `install#n:settings.associations` | Settings | `/Import-DefaultAppAssociations`. |
 | `Unmount` | `<portée>:unmount` | Unmount | `/Unmount-Image /Commit` (2 nouvelles tentatives à 15 s d'intervalle), ferme la portée. |
 | | `install#n:commit` | Unmount | Image déjà montée : `/Commit-Image`, l'image reste montée. |
+| `ReuseWinRE` | `install#n:winre.copy` | Unmount | Copie du Winre.wim déjà traité avec une autre édition (`WinReReuse.ps1`), à la place du montage de WinRE. |
 | `FinalizeInstallImage` | `global:install.rename` | Export | Renommage wimgapi, `OnFailure = Continue`. |
 | | `global:install.export` | Export | Reconstruction / suppression d'éditions / ESD. |
 | | `global:install.split` | Export | `/Split-Image`. |
 | `FinalizeBootImage` | `global:boot.rebuild` | BootImage | Reconstruction de boot.wim, `OnFailure = Continue`. |
+
+**Version de DISM.** Quand la version du dism.exe retenu est connue (`IToolLocator.DismVersion`) et que l'image est plus
+récente, le plan contient l'avertissement NTL-DISM-035 et le conseil d'installer un ADK plus récent. La comparaison
+(`DismCompatibility`) porte sur les builds de base : une image livrée par paquet d'activation est servie par le DISM de sa
+base (26200 et les canaux Insider 26xxx par 26100, 22631 par 22621, 19042 à 19045 par 19041, 18363 par 18362). Aucun
+avertissement si l'une des versions est inconnue.
 
 Les étapes longues (`IsLongRunning`) sont les conversions, montages, démontages, exports, découpages et la
 reconstruction de boot.wim. Chaque montage vérifie d'abord le fichier image (présent, attribut lecture seule retiré :
@@ -123,7 +149,7 @@ besoin, vide, sur un volume NTFS).
 | Source | Image servie (`context.InstallImagePath`) | Traitement |
 |---|---|---|
 | ISO, dossier de support copié | `{workspace}\Media\sources\install.wim` | `PrepareMedia.ps1` : un seul fichier parmi install.wim, install.esd, install.swm (sinon erreur) ; .esd ou .swm converti en install.wim (export de chaque index dans l'ordre croissant, `/Compress:max /CheckIntegrity`, numérotation conservée), puis .esd ou `install*.swm` supprimés. |
-| Dossier de support non copié | `<dossier>\sources\install.wim` | Idem, **sur place** (problème Info NTL-DISM-006). |
+| Dossier de support non copié | `<dossier>\sources\install.wim` | Idem, **sur place** (signalé par le module H : NTL-MEDIA-004). |
 | Fichier .esd | `{workspace}\Output\<nom>.wim` | Conversion de toutes les éditions ; la source n'est pas modifiée (Info NTL-DISM-005). |
 | Fichier .swm | `{workspace}\Output\<nom>.wim` | Idem avec `/SWMFile:<dossier>\<nom>*.swm` (le fichier indiqué doit être la première partie). |
 | Fichier .wim | le fichier lui-même | Servi **sur place** (Info NTL-DISM-006). |
@@ -140,7 +166,19 @@ remplace la destination ; le nombre d'éditions exportées est vérifié avant l
   (`Copy-Item -Force`, attributs normaux), la copie est montée ; au démontage, la copie est enregistrée, exportée
   (`/Compress:max /CheckIntegrity`, ce qui récupère l'espace libéré par la maintenance) vers `winre-export.wim`,
   puis `WinReCopyBack.ps1` remet le fichier dans l'édition montée en restaurant ses attributs d'origine. Le retour
-  arrière de la portée WinRE supprime aussi le dossier de travail. WinRE est traité pour chaque édition.
+  arrière de la portée WinRE supprime aussi le dossier de travail.
+- **WinRE avec plusieurs éditions** : traité une seule fois (NTL-DISM-036), avec la première édition de chaque groupe
+  (`WinREGroup`), puis recopié dans les autres par `WinReReuse.ps1`, attributs conservés, comme dans l'exemple Microsoft de
+  mise à jour dynamique. Un groupe réunit les éditions de mêmes architecture, build, révision (`ServicePack Build`), type
+  d'installation et langues ; celles dont les informations sont inconnues forment un groupe.
+  - **Décision et voie sûre** : ces informations ne prouvent pas que les fichiers sont identiques (image personnalisée).
+    `WinReCopyOut.ps1` enregistre donc l'empreinte SHA-256 du Winre.wim d'origine ; une édition dont l'original est
+    différent **garde le sien**, avec un avertissement dans le journal, plutôt que de recevoir l'environnement d'une autre.
+    Elle n'a alors ni les pilotes ni les mises à jour demandés pour WinRE.
+  - `BuildRequest.ServiceWinREPerEdition` impose un traitement séparé pour chaque édition (plus long), utile justement pour
+    ces images.
+  - Le fichier traité est conservé dans `Temp\global\winre-<édition>\` et supprimé par la dernière édition du groupe. Après
+    un plan interrompu, il est recréé au plan suivant.
 - **Image déjà montée** : `CheckMounted.ps1` lit `/Get-MountedImageInfo` ; état « Needs Remount » → `/Remount-Image` ;
   état « Invalid » ou montage en lecture seule → erreur explicite ; dossier absent de la liste → avertissement
   (l'enregistrement final échouera si l'image n'a pas été montée par DISM) ; dans tous les cas la ruche
@@ -197,6 +235,9 @@ cas échéant).
 désignent l'image finale (fichier de réponses `/IMAGE/INDEX`, ISO, WDS, FOG) appellent
 `ImagePlanner.DescribeFinalInstallImage(context)`, calcul pur qui donne le chemin final, le format, le fichier de
 travail et, pour chaque édition conservée, son index d'origine, son index final et son nom final (renommage compris).
+La réponse est **la même avant et après** `FinalizeInstallImage`, qui la mémorise (`PlanContext.FinalInstallImage`) avant
+de remplacer `InstallImagePath` ; les modules ne doivent donc pas recalculer le fichier final à partir de
+`InstallImagePath`, dont le sens change en cours de plan.
 
 Combinaisons refusées ou signalées : découpage + ESD (erreur NTL-DISM-020), taille de découpage ≤ 0 (erreur 021)
 ou > 4095 Mo (avertissement 022, FAT32), fichier final qui écraserait la source (erreur 031), compression
@@ -205,20 +246,26 @@ ou > 4095 Mo (avertissement 022, FAT32), fichier final qui écraserait la source
 ### 4.6 Reconstruction de boot.wim (`FinalizeBootImage`)
 
 Si boot.wim a été traité (`BootImage.Enabled`, au moins une édition, support présent) et que `RebuildImage` est
-actif : `RebuildBootImage.ps1` exporte chaque édition dans l'ordre (`/Compress:max /CheckIntegrity`), avec
-`/Bootable` pour la seule édition marquée « WIM Bootable : Yes » (programme d'installation, index 2), vérifie le
-nombre d'éditions puis remplace boot.wim. Étape facultative : un échec laisse boot.wim tel quel.
+actif : `RebuildBootImage.ps1` exporte chaque édition dans l'ordre (`/Compress:max /CheckIntegrity`), puis remplace
+boot.wim. `/Bootable` n'est ajouté que pour l'édition amorçable de l'**original** : l'index inscrit dans l'en-tête du
+fichier WIM (entier de 32 bits au décalage 120), ou à défaut l'édition marquée « WIM Bootable : Yes ». Un boot.wim sans
+édition amorçable est reconstruit sans `/Bootable`. Le script vérifie ensuite le nombre d'éditions et l'index amorçable du
+fichier reconstruit. Étape facultative : un échec ou un index amorçable perdu laisse boot.wim tel quel.
 
 ### 4.7 Scripts PowerShell générés
 
 Chaque `PowerShellAction` du module contient : un en-tête `# NTLike : <objet>`, les variables `$NtlDism` et
 `$NtlDismLog`, les variables propres à l'étape (`$Ntl*`, littéraux entre apostrophes), les fonctions de
 `Common.ps1` (`$ErrorActionPreference = 'Stop'`, `Invoke-NtlikeDism` qui lève une erreur pour tout code autre que
-0 ou 3010, `Get-NtlikeImageIndexes`, `Export-NtlikeImages`, `Move-NtlikeFile`, `Assert-NtlikeMountDirectory`…), puis
-le corps. Fins de ligne CRLF ; l'exécuteur écrit le fichier en UTF-8 avec BOM (caractères accentués). Modèles :
-`Common.ps1`, `PrepareMedia.ps1`, `CheckMounted.ps1`, `WinReCopyOut.ps1`, `WinReCopyBack.ps1`,
-`RebuildBootImage.ps1`, `SetImageInformation.ps1`, `WimInformation.txt` (le suffixe `.cs.txt` est évité : MSBuild
-le prendrait pour une ressource satellite tchèque).
+0 ou 3010, `Get-NtlikeImageIndexes`, `Get-NtlikeBootIndex`, `Get-NtlikeFileHash`, `Export-NtlikeImages`,
+`Move-NtlikeFile`, `Assert-NtlikeMountDirectory`…), puis le corps. Fins de ligne CRLF ; l'exécuteur écrit le fichier en
+UTF-8 avec BOM (caractères accentués). Modèles : `Common.ps1`, `PrepareMedia.ps1`, `CheckMounted.ps1`,
+`WinReCopyOut.ps1`, `WinReCopyBack.ps1`, `WinReReuse.ps1`, `RebuildBootImage.ps1`, `SetImageInformation.ps1`,
+`WimInformation.txt` (le suffixe `.cs.txt` est évité : MSBuild le prendrait pour une ressource satellite tchèque).
+
+Les scripts qui lancent dism.exe pour une opération longue (préparation du support, conversion, exports, reconstruction de
+boot.wim) portent `PowerShellAction.OutputKind = Dism` : dism.exe hérite de la sortie du script, et l'exécuteur peut donc
+en lire la progression comme pour une commande DISM directe.
 
 ## 5. Codes de problème
 
@@ -229,7 +276,7 @@ le prendrait pour une ressource satellite tchèque).
 | NTL-DISM-003 | Erreur | Index d'édition < 1. |
 | NTL-DISM-004 | Avertissement | Image déjà montée et plusieurs éditions demandées : seule la première est traitée. |
 | NTL-DISM-005 | Info | Source .esd/.swm convertie en WIM dans l'espace de travail. |
-| NTL-DISM-006 | Info | Fichier .wim ou dossier de support modifié sur place. |
+| NTL-DISM-006 | Info | Fichier .wim modifié sur place (un dossier de support l'est par NTL-MEDIA-004, module H). |
 | NTL-DISM-007 | Avertissement / Info | Image déjà montée : finalisation ignorée (avertissement si des options de finalisation sont demandées). |
 | NTL-DISM-010 | Erreur | Nom de langue invalide (`settings.allIntl`, `uiLanguage`, `systemLocale`, `userLocale`). |
 | NTL-DISM-011 | Erreur | Méthode d'entrée invalide (`settings.inputLocale`). |
@@ -252,6 +299,8 @@ le prendrait pour une ressource satellite tchèque).
 | NTL-DISM-032 | Avertissement | Compression `none`/`fast` sans reconstruction : sans effet. |
 | NTL-DISM-033 | Info | Fichiers .swm écrits hors du support (dossier Output). |
 | NTL-DISM-034 | Info | Renommage par wimgapi.dll : étape facultative, conséquence d'un échec. |
+| NTL-DISM-035 | Avertissement | Image plus récente que le DISM retenu (builds de base comparées) : installer un ADK plus récent. |
+| NTL-DISM-036 | Info | WinRE traité une seule fois puis recopié dans les autres éditions (`bootImage.serviceWinRE`). |
 
 Les problèmes sont dédoublonnés (même code, message et chemin) : les méthodes appelées pour chaque édition ne les
 répètent pas.
@@ -273,7 +322,11 @@ répètent pas.
 | `DismOutput.Analyze(texte)` / `FindError(texte)` | Analyse d'une sortie DISM capturée par l'exécuteur. |
 | `DismProgress.TryParse(ligne, out pourcentage, out reste)` | Progression d'une `RunProcessAction` de type `ProcessOutputKind.Dism`. |
 | `ImageInfoParser.Parse(texte, culture)` et analyseurs de listes | Relecture de sorties enregistrées. |
-| `ImagePlanner.DescribeFinalInstallImage(context)` → `FinalInstallImage` | Chemin, format et correspondance des index de l'image finale (`FinalIndexOf(source)`, `IsRenumbered`, `EditionsComplete`, `Skipped`). |
+| `ImagePlanner.DescribeFinalInstallImage(context)` → `FinalInstallImage` | Chemin, format et correspondance des index de l'image finale (`FinalIndexOf(source)`, `IsRenumbered`, `EditionsComplete`, `Skipped`), identiques avant et après la finalisation. |
+| `DismCompatibility.Supports(version, build)`, `ServicingBaseBuild(build)`, `BuildOf(info)` | Avertir dès le choix de l'image que le DISM installé est trop ancien. |
+| `DismErrors.IsSuccessExitCode(code, arguments)` | Réussite d'une commande, `/Online` compris (1641). |
+| `BuildRequest.ServiceWinREPerEdition` | Case « Traiter WinRE séparément pour chaque édition » (images personnalisées). |
+| `PlanContext.EditionOrdinal`, `EditionCount`, `IsFirstEdition`, `IsLastEdition` | Pour les planificateurs : ce qui ne doit être fait qu'une fois pour toutes les éditions. |
 | `ImagePlanner.PrepareInstallImage` / `Mount` / `ApplySettings` / `Unmount` / `FinalizeInstallImage` / `FinalizeBootImage` | Appelées par `PlanBuilder` ; les autres modules n'ont pas à les appeler. |
 
 ## 7. Limites et points non vérifiés
@@ -296,14 +349,20 @@ répètent pas.
 - **Source .swm** : le fichier indiqué doit être la première partie (`install.swm`) ; les fichiers `.swm` sont
   recherchés par `<nom>*.swm` dans son dossier. La liste des éditions est lue par `/Get-ImageInfo` sur cette première
   partie (comportement attendu de DISM, non vérifié ici).
-- **WinRE traité pour chaque édition** (le rapport recommande de le traiter une fois puis de le copier dans chaque
-  édition) : correct mais plus long ; nécessiterait une évolution de `PlanBuilder` (voir demandes).
+- **WinRE traité une seule fois** : l'identité des Winre.wim entre éditions d'un support Microsoft est attendue (l'exemple
+  Microsoft réutilise celui de l'index 1) mais n'a pas été vérifiée ici sur un vrai support ; l'empreinte SHA-256 protège du
+  cas contraire. Une édition dont l'original diffère n'est pas traitée : seul le journal d'exécution le signale, puisque la
+  planification ne lit pas le contenu des images.
+- **Index amorçable de boot.wim** : lecture de l'en-tête et `/Bootable` testés avec des fichiers fictifs ; le comportement
+  de `/Export-Image` sur l'index amorçable n'est pas documenté, d'où le contrôle du fichier reconstruit.
+- **Compatibilité de DISM** : les familles de builds de `DismCompatibility` sont fixées dans le code ; une future version
+  livrée par paquet d'activation devra y être ajoutée (sinon : avertissement superflu, sans blocage).
 - **boot.wim** : reconstruit avec `RebuildImage` et toujours en compression maximale (`Output.Compression` concerne
   install.wim).
 - **Fichier .wim de l'utilisateur** : jamais supprimé ; avec ESD ou découpage, le résultat est écrit dans `Output`.
 - **Validation en double possible** avec le validateur de presets (module Presets) pour les mêmes options.
-- **Progression des scripts** : les exports lancés par un `PowerShellAction` affichent la sortie de DISM mais
-  l'exécuteur ne peut pas en extraire un pourcentage.
+- **Progression des scripts** : elle repose sur la prise en charge de `PowerShellAction.OutputKind` par l'exécuteur
+  (module E). Un script qui exporte plusieurs éditions affiche une progression par édition, pas une progression globale.
 
 ## 8. Sécurité
 
@@ -326,6 +385,12 @@ répètent pas.
 `tests/Ntlike.Core.Tests/Dism` : analyseurs (échantillons de `TestData/Dism`, CRLF/LF/CR, entrées vides ou
 malformées), catalogue d'erreurs, service (faux `IProcessRunner`), assistant wimgapi (code identique au modèle),
 planificateur (`Planning/` : lignes de commande de référence par scénario, `PlanAssert.WellFormed`, retours arrière,
-combinaisons de finalisation, `DescribeFinalInstallImage`), scripts (syntaxe 5.1, CRLF, échappement) et exécution
+combinaisons de finalisation, `DescribeFinalInstallImage` avant et après la finalisation, groupes d'éditions pour WinRE),
+compatibilité des builds (`DismCompatibilityTests`), scripts (syntaxe 5.1, CRLF, échappement) et exécution
 des modèles sous `pwsh` avec un faux dism.exe (`PowerShellHarness`, ignoré sous Windows ou sans `pwsh` ; obligatoire
 avec `NTLIKE_REQUIRE_PWSH=1`).
+
+`ScriptChecks.AssertPowerShell51` (`TestSupport`) analyse les scripts avec `pwsh` partout et, quand les tests tournent sous
+Windows (CI), aussi avec Windows PowerShell 5.1, dont l'analyseur fait autorité ; chaque problème nomme le moteur qui l'a
+signalé (`[Windows PowerShell 5.1…]`). `TestTools.System32(version)` fournit un `IToolLocator` simulé (chemins System32,
+version de DISM) utilisable par tous les modules.

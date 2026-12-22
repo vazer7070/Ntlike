@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Ntlike.Core.Planning;
 using Ntlike.Platform.Windows;
 
 namespace Ntlike.Core.Tests.Platform;
@@ -16,6 +17,10 @@ public class WindowsToolLocatorTests
         Assert.Equal("dism.exe", locator.DismPath);
         Assert.Equal("reg.exe", locator.RegPath);
         Assert.Equal("powershell.exe", locator.PowerShellPath);
+        Assert.Equal("djoin.exe", locator.DjoinPath);
+        Assert.Equal("expand.exe", locator.ExpandPath);
+        Assert.Equal("icacls.exe", locator.IcaclsPath);
+        Assert.Null(locator.DismVersion);
         Assert.Null(locator.OscdimgPath);
         Assert.Null(locator.WinPEAddonPath);
         Assert.Equal(DismSource.SearchPath, locator.Tools.DismSource);
@@ -34,12 +39,18 @@ public class WindowsToolLocatorTests
             Assert.EndsWith("dism.exe", locator.DismPath, StringComparison.OrdinalIgnoreCase);
             Assert.EndsWith("reg.exe", locator.RegPath, StringComparison.OrdinalIgnoreCase);
             Assert.EndsWith("powershell.exe", locator.PowerShellPath, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("djoin.exe", locator.DjoinPath, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("expand.exe", locator.ExpandPath, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("icacls.exe", locator.IcaclsPath, StringComparison.OrdinalIgnoreCase);
         }
         else
         {
             Assert.Equal("dism.exe", locator.DismPath);
             Assert.Equal("reg.exe", locator.RegPath);
             Assert.Equal("powershell.exe", locator.PowerShellPath);
+            Assert.Equal("djoin.exe", locator.DjoinPath);
+            Assert.Equal("expand.exe", locator.ExpandPath);
+            Assert.Equal("icacls.exe", locator.IcaclsPath);
             Assert.Null(locator.OscdimgPath);
             Assert.Null(locator.WinPEAddonPath);
         }
@@ -55,6 +66,9 @@ public class WindowsToolLocatorTests
         Assert.Equal(@"C:\Windows\System32\dism.exe", locator.DismPath);
         Assert.Equal(@"C:\Windows\System32\reg.exe", locator.RegPath);
         Assert.Equal(@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", locator.PowerShellPath);
+        Assert.Equal(@"C:\Windows\System32\djoin.exe", locator.DjoinPath);
+        Assert.Equal(@"C:\Windows\System32\expand.exe", locator.ExpandPath);
+        Assert.Equal(@"C:\Windows\System32\icacls.exe", locator.IcaclsPath);
         Assert.Equal(new Version(10, 0, 26100, 1), locator.DismVersion);
         Assert.Equal(DismSource.System, locator.Tools.DismSource);
         Assert.Null(locator.OscdimgPath);
@@ -73,6 +87,9 @@ public class WindowsToolLocatorTests
         Assert.Equal(@"C:\Windows\Sysnative\dism.exe", locator.DismPath);
         Assert.Equal(@"C:\Windows\Sysnative\reg.exe", locator.RegPath);
         Assert.Equal(@"C:\Windows\Sysnative\WindowsPowerShell\v1.0\powershell.exe", locator.PowerShellPath);
+        Assert.Equal(@"C:\Windows\Sysnative\djoin.exe", locator.DjoinPath);
+        Assert.Equal(@"C:\Windows\Sysnative\expand.exe", locator.ExpandPath);
+        Assert.Equal(@"C:\Windows\Sysnative\icacls.exe", locator.IcaclsPath);
     }
 
     [Fact]
@@ -85,6 +102,25 @@ public class WindowsToolLocatorTests
         Assert.Equal("dism.exe", locator.DismPath);
         Assert.Equal("reg.exe", locator.RegPath);
         Assert.Equal("powershell.exe", locator.PowerShellPath);
+        Assert.Equal("djoin.exe", locator.DjoinPath);
+        Assert.Equal("expand.exe", locator.ExpandPath);
+        Assert.Equal("icacls.exe", locator.IcaclsPath);
+    }
+
+    [Fact]
+    public void ToolLocator_IsUsedThroughTheInterface()
+    {
+        // Les membres ajoutés à IToolLocator ont une implémentation par défaut (nom seul, version inconnue) : ceux du
+        // localisateur Windows doivent bien la remplacer quand il est utilisé comme IToolLocator.
+        IToolLocator locator = new WindowsToolLocator(FakeHost.WithSystemTools().ToProbe());
+        IToolLocator fallback = DefaultToolLocator.Instance;
+
+        Assert.Equal(@"C:\Windows\System32\djoin.exe", locator.DjoinPath);
+        Assert.Equal(@"C:\Windows\System32\expand.exe", locator.ExpandPath);
+        Assert.Equal(@"C:\Windows\System32\icacls.exe", locator.IcaclsPath);
+        Assert.Equal(new Version(10, 0, 26100, 1), locator.DismVersion);
+        Assert.Equal(("djoin.exe", "expand.exe", "icacls.exe"), (fallback.DjoinPath, fallback.ExpandPath, fallback.IcaclsPath));
+        Assert.Null(fallback.DismVersion);
     }
 
     [Theory]

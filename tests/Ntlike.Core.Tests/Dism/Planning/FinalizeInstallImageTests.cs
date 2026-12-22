@@ -82,6 +82,10 @@ public class FinalizeInstallImageTests
         Assert.Equal("'fast'", export.Variable("NtlCompression"));
         Assert.Equal("@{}", export.Variable("NtlNames"));
         Assert.Contains("Get-NtlikeImageIndexes -ImageFile $NtlSource", export.Body(), StringComparison.Ordinal);
+        Assert.Equal(ProcessOutputKind.Dism, export.OutputKind);
+
+        // Le remplacement du fichier ne lance pas DISM.
+        Assert.Equal(ProcessOutputKind.Plain, Assert.IsType<PowerShellAction>(step.Actions[^1]).OutputKind);
     }
 
     [Fact]
@@ -413,6 +417,115 @@ public class FinalizeInstallImageTests
         Assert.Equal(described.Path, context.InstallImagePath);
         Assert.Equal(InstallImageFormat.Swm, described.Format);
         Assert.Equal(1, described.FinalIndexOf(2));
+    }
+
+    /// <summary>Contextes pour lesquels l'image finale diffère (ou non) de l'image servie.</summary>
+    private static (Preset Preset, BuildRequest Request) OrderScenario(string scenario)
+    {
+        var editions = Editions();
+        switch (scenario)
+        {
+            case "wim":
+                return (Preset(), TestContexts.WimRequest(@"D:\Images\install.wim", 2));
+            case "wim-esd":
+                return (Preset(o => o.Compression = CompressionKind.Recovery), TestContexts.WimRequest(@"D:\Images\install.wim", 2));
+            case "wim-swm":
+                return (Preset(o => o.SplitImage = true), TestContexts.WimRequest(@"D:\Images\Win11.wim", 2));
+            case "esd":
+                return (Preset(), Request(SourceKind.Esd, @"D:\Images\install.esd", 2));
+            case "esd-esd":
+                return (Preset(o => o.Compression = CompressionKind.Recovery), Request(SourceKind.Esd, @"D:\Images\install.esd", 2));
+            case "swm-swm":
+                return (Preset(o => o.SplitImage = true), Request(SourceKind.Swm, @"D:\USB\install.swm", 2));
+            case "iso-remove":
+                var keep = Iso(true, 6, 4);
+                return (Preset(o => { o.RemoveOtherEditions = true; o.Renames.Add(new EditionRename { Index = 6, Name = "Pro NTLike" }); }), keep);
+            case "iso-remove-swm":
+                return (Preset(o => { o.RemoveOtherEditions = true; o.SplitImage = true; }), Iso(true, 6, 4));
+            case "iso-esd":
+                return (Preset(o => o.Compression = CompressionKind.Recovery), Iso(false, 3));
+            case "mounted-iso":
+                var mounted = Iso(true, 6);
+                mounted.ExistingMountDirectory = @"D:\Mount";
+                return (Preset(o => { o.RemoveOtherEditions = true; o.SplitImage = true; }), mounted);
+            case "mounted-wim":
+                var wim = TestContexts.WimRequest(@"D:\Images\install.wim", 3);
+                wim.KnownImages = editions;
+                wim.ExistingMountDirectory = @"D:\Mount";
+                return (Preset(o => o.Compression = CompressionKind.Recovery), wim);
+            case "mounted-esd":
+                var esd = Request(SourceKind.Esd, @"D:\Images\install.esd", 1);
+                esd.ExistingMountDirectory = @"D:\Mount";
+                return (Preset(), esd);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null);
+        }
+    }
+
+    private static string Text(FinalInstallImage image) =>
+        $"{image.Path}|{image.Format}|{image.WorkingImagePath}|{image.EditionsComplete}|{image.KeepsAllEditions}|{image.Skipped}|"
+        + string.Join(";", image.Editions.Select(e => $"{e.SourceIndex}>{e.FinalIndex}={e.Name}"));
+
+    [Theory]
+    [InlineData("wim", @"D:\Images\install.wim|Wim|D:\Images\install.wim|False|True|False|2>2=")]
+    [InlineData("wim-esd", @"C:\NTLike\Output\install.esd|Esd|D:\Images\install.wim|False|True|False|2>2=")]
+    [InlineData("wim-swm", @"C:\NTLike\Output\Win11.swm|Swm|D:\Images\Win11.wim|False|True|False|2>2=")]
+    [InlineData("esd", @"C:\NTLike\Output\install.wim|Wim|C:\NTLike\Output\install.wim|False|True|False|2>2=")]
+    [InlineData("esd-esd", @"C:\NTLike\Output\install.esd|Esd|C:\NTLike\Output\install.wim|False|True|False|2>2=")]
+    [InlineData("swm-swm", @"C:\NTLike\Output\install.swm|Swm|C:\NTLike\Output\install.wim|False|True|False|2>2=")]
+    [InlineData("iso-remove", @"C:\NTLike\Media\sources\install.wim|Wim|C:\NTLike\Media\sources\install.wim|True|False|False|4>1=Windows 11 Éducation;6>2=Pro NTLike")]
+    [InlineData("iso-remove-swm", @"C:\NTLike\Media\sources\install.swm|Swm|C:\NTLike\Media\sources\install.wim|True|False|False|4>1=Windows 11 Éducation;6>2=Windows 11 Professionnel")]
+    [InlineData("iso-esd", @"C:\NTLike\Media\sources\install.esd|Esd|C:\NTLike\Media\sources\install.wim|False|True|False|3>3=")]
+    [InlineData("mounted-iso", @"C:\NTLike\Media\sources\install.wim|Wim|C:\NTLike\Media\sources\install.wim|False|True|True|6>6=Windows 11 Professionnel")]
+    [InlineData("mounted-wim", @"D:\Images\install.wim|Wim|D:\Images\install.wim|False|True|True|3>3=Windows 11 Famille Unilingue")]
+    [InlineData("mounted-esd", @"D:\Images\install.esd|Esd|D:\Images\install.esd|False|True|True|1>1=")]
+    public void Describe_IsTheSameBeforeAndAfterFinalization(string scenario, string expected)
+    {
+        var (preset, request) = OrderScenario(scenario);
+        var context = TestContexts.Create(preset, request, kind: null);
+        ImagePlanner.PrepareInstallImage(context).ToList();
+
+        var before = ImagePlanner.DescribeFinalInstallImage(context);
+        ImagePlanner.FinalizeInstallImage(context).ToList();
+        var after = ImagePlanner.DescribeFinalInstallImage(context);
+
+        // Autre ordre : jamais décrite avant la finalisation.
+        var (otherPreset, otherRequest) = OrderScenario(scenario);
+        var other = TestContexts.Create(otherPreset, otherRequest, kind: null);
+        ImagePlanner.PrepareInstallImage(other).ToList();
+        ImagePlanner.FinalizeInstallImage(other).ToList();
+
+        Assert.Equal(expected, Text(before));
+        Assert.Equal(expected, Text(after));
+        Assert.Equal(expected, Text(ImagePlanner.DescribeFinalInstallImage(other)));
+        Assert.Equal(before.Path, context.InstallImagePath);
+    }
+
+    [Fact]
+    public void Describe_AfterFinalization_IgnoresLaterContextChanges()
+    {
+        var context = TestContexts.Create(Preset(o => o.SplitImage = true), Iso(true, 6), kind: null);
+        ImagePlanner.FinalizeInstallImage(context).ToList();
+
+        context.MediaRoot = @"E:\Ailleurs";
+        context.InstallImagePath = @"E:\Ailleurs\sources\install.wim";
+
+        Assert.Equal(@"C:\NTLike\Media\sources\install.swm", ImagePlanner.DescribeFinalInstallImage(context).Path);
+    }
+
+    [Fact]
+    public void Describe_InsideAPlan_IsStableForEveryModule()
+    {
+        // Comme PlanBuilder : les modules interrogent l'image finale pendant une édition, puis après la finalisation.
+        var preset = Preset(o => { o.RemoveOtherEditions = true; o.SplitImage = true; });
+        var context = TestContexts.Create(preset, Iso(true, 6, 4), index: 6);
+        var during = ImagePlanner.DescribeFinalInstallImage(context);
+        context.EndEdition();
+
+        ImagePlanner.FinalizeInstallImage(context).ToList();
+
+        Assert.Equal(Text(during), Text(ImagePlanner.DescribeFinalInstallImage(context)));
+        Assert.Equal(2, ImagePlanner.DescribeFinalInstallImage(context).FinalIndexOf(6));
     }
 
     [Theory]

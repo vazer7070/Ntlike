@@ -44,7 +44,8 @@ Ajouts au preset (`Presets/ComponentOptions.cs`, uniquement additifs) : voir « 
 3. `ComponentPlanner.EnableFeatures` (fonctionnalités, capacités non intégrées avant la mise à jour cumulative, étapes
    reportées après NetFx3, applications) ;
 4. `DriverPlanner.AddDrivers` ;
-5. si `bootImage.serviceWinRE` : WinRE de l'édition (`AddDrivers` puis `IntegrateUpdates`) ;
+5. si `bootImage.serviceWinRE` : WinRE (`AddDrivers` puis `IntegrateUpdates`) avec la première édition de chaque version ;
+   le fichier traité est ensuite recopié dans les autres (module A, « WinRE avec plusieurs éditions ») ;
 6. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé).
 
 Pour boot.wim (`bootImage.enabled`, source avec support), chaque index traité reçoit `AddDrivers` puis
@@ -57,7 +58,7 @@ Les identifiants d'étape viennent de `context.StepId(nom)` :
 |---|---|
 | `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-remove`, `paths-remove` |
 | `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet`, `appx-add` |
-| `IntegrateUpdates` | `updates-ssu`, `updates-cu-ssu`, `updates-lp`, `updates-fod`, `capabilities-add`, `updates-cu`, `updates-winpe`, `updates-safeos`, `updates-other`, `updates-dotnet`, `updates-folder`, `updates-manual`, `updates-cleanup`, `setup-du` |
+| `IntegrateUpdates` | `updates-ssu`, `updates-cu-ssu`, `updates-lp`, `updates-fod`, `capabilities-add`, `updates-cu`, `updates-winpe`, `updates-safeos`, `updates-other`, `updates-dotnet`, `updates-folder`, `updates-manual`, `updates-cleanup`, `setup-du`, `setup-files` |
 | `Cleanup` | `updates-cleanup` |
 | `AddDrivers` | `drivers-remove`, `drivers-add` |
 
@@ -192,14 +193,23 @@ choisir. Un paquet d'une autre architecture que l'image, quand les deux sont con
    (0x800F0806, opérations en attente) est consigné sans interrompre le plan.
 
 **WinRE** : seule la mise à jour cumulative la plus récente est ajoutée, pour sa pile de maintenance (`updates-cu-ssu`) ;
-l'échec 0x8007007E de sa partie cumulative est toléré (`UpdatePlanner.CombinedPackageModuleNotFound`) et l'étape ne
-bloque pas le plan. Suivent les composants Windows PE, la mise à jour dynamique Safe OS (`updates-safeos`), les autres
-paquets et le nettoyage. Les autres mises à jour cumulatives sont ignorées (`NTL-UPD-014`).
+l'échec 0x8007007E de sa partie cumulative est toléré (`UpdatePlanner.CombinedPackageModuleNotFound`, ainsi que sa forme
+décimale 126) et l'étape ne bloque pas le plan. Suivent les composants Windows PE, la mise à jour dynamique Safe OS
+(`updates-safeos`), les autres paquets et le nettoyage. Les autres mises à jour cumulatives sont ignorées (`NTL-UPD-014`).
+Les points de contrôle ne s'appliquent pas à WinRE, or DISM les cherche dans le dossier du paquet : à partir de la build
+26100 (ou si elle est inconnue), le paquet n'est ajouté sur place que si son dossier, vérifié, ne contient que lui. Sinon
+il est d'abord copié seul dans `C:\NTLike\Temp\Updates\CU-KB<numéro>[-<architecture>]-WinRE`, ou dans le dossier déjà
+préparé pour install.wim quand le preset ne connaît aucune autre mise à jour cumulative. L'ordre manuel suit la même règle.
 
 **boot.wim** : procédure de l'exemple Microsoft : paquet combiné une première fois pour sa pile de maintenance
 (0x8007007E toléré), composants Windows PE ordonnés (`updates-winpe` : WMI, NetFx, Scripting, PowerShell… d'après les
 dépendances de l'ADK, puis `lp.cab`, puis les langues des composants), paquet combiné une seconde fois (strict), autres
 paquets, nettoyage.
+
+Après une mise à jour cumulative de l'image d'installation (index 2), `sources\setup.exe` et `sources\setuphost.exe`
+(Windows 11 24H2 et ultérieurs) sont copiés de boot.wim vers le support (`setup-files`, phase `Media`), dont les versions
+doivent rester celles de boot.wim : procédure Microsoft « Media Refresh » de Windows IoT Enterprise. Un fichier absent de
+boot.wim est laissé tel quel dans le support. L'étape vient après la mise à jour dynamique du programme d'installation.
 
 ### Procédure des points de contrôle (Windows 11 24H2 et ultérieur)
 
@@ -223,9 +233,9 @@ mise à jour cumulative ; .NET et la nouvelle application de la mise à jour cum
 
 ### Mise à jour dynamique du programme d'installation
 
-Un paquet de type `SetupDynamicUpdate` (.cab uniquement) est développé une seule fois, avec la première édition traitée :
-`expand.exe "<cab>" -F:* "<support>\sources"` (`setup-du`, phase `Media`). Sans support, il est ignoré
-(`NTL-UPD-010`).
+Un paquet de type `SetupDynamicUpdate` (.cab uniquement) est développé une seule fois, avec la première édition traitée
+(`PlanContext.IsFirstEdition`) : `expand.exe "<cab>" -F:* "<support>\sources"` (`setup-du`, phase `Media`), avec
+l'expand.exe du système (`IToolLocator.ExpandPath`). Sans support, il est ignoré (`NTL-UPD-010`).
 
 ### Entrées non lisibles
 
@@ -376,7 +386,10 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 - Les scripts PowerShell générés (copie des points de contrôle, suppression par joker) ciblent Windows PowerShell 5.1,
   utilisent `-LiteralPath`, des littéraux entre apostrophes échappés et des fins de ligne CRLF ; ils sont validés par
   les tests. Les sorties d'erreur d'`icacls` n'interrompent pas le script (comportement de PowerShell 5.1 avec sortie
-  redirigée), la suppression elle-même reste stricte.
+  redirigée), la suppression elle-même reste stricte. Les apostrophes typographiques (`‘ ’ ‚ ‛`), que PowerShell traite
+  comme des apostrophes et que l'on trouve dans des noms de fichiers français, sont doublées elles aussi.
+- `expand.exe` et `icacls.exe` sont ceux du système (`IToolLocator.ExpandPath` et `IcaclsPath`, chemins complets sous
+  Windows) : un programme homonyme du `PATH` (Cygwin, Git…) ne peut pas les remplacer.
 - `/ForceUnsigned` et `/ResetBase` ne sont jamais ajoutés implicitement ; `/ResetBase` est signalé.
 - Les arguments de ligne de commande passent par `DismArgs` et `CommandLine.QuoteAlways` (expand.exe).
 
@@ -385,13 +398,17 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 - **Ordre et procédures** : fondés sur la documentation Microsoft de la mise à jour dynamique et sur l'exemple de script
   associé, consultés indirectement (résumés de recherche) ; la nouvelle application de la mise à jour cumulative après
   NetFx3 suit la pratique de W10UI et une remarque de cet exemple (confiance moyenne).
-- **WinRE et points de contrôle** : la mise à jour cumulative est passée à WinRE depuis son emplacement (comme l'exemple
-  Microsoft). Si des points de contrôle sont à côté, DISM pourrait tenter de les appliquer à WinRE (non vérifié).
+- **WinRE et points de contrôle** : l'effet de points de contrôle placés à côté du paquet n'a pas été observé ; le paquet
+  est isolé par précaution, au prix d'une copie possible de plusieurs gigaoctets.
+- **Gestionnaires de démarrage du support** : l'exemple Microsoft de mise à jour dynamique copie aussi `bootmgfw.efi` et
+  `bootmgr.efi` de boot.wim vers le support. Cette étape n'est connue que de mémoire (confiance moyenne) : NTLike ne la fait
+  pas et garde les fichiers d'origine, sauf avec le certificat 2023 (module H, `iso.bootfiles`).
 - **Classification par le nom** : une pile de maintenance autonome, un Safe OS ou un Setup DU nommés seulement
   `windowsXX.0-kbNNNNNNN-…` ne sont reconnus que par un dossier explicite ou `kind`. Les mises à jour Hotpatch ne doivent
   pas être intégrées hors ligne : NTLike ne peut pas les reconnaître à leur nom.
 - **Paquets .msu non inspectés** : le contenu des .msu (conteneur CAB ou WIM, métadonnées des points de contrôle) n'est
-  pas lu ; la cible est déduite des numéros KB.
+  pas lu, et `/Get-PackageInfo` refuse les .msu ; la cible est déduite des numéros KB. Les .msu sont toujours passés entiers
+  à `/Add-Package` : la pile de maintenance n'en est jamais extraite par expand.exe, inutilisable sur un conteneur WIM.
 - **Architecture** : sans édition connue (`KnownImages`), aucun filtrage n'a lieu. Les modèles INF sans décoration sont
   considérés x86 seulement ; les plateformes ia64 et arm 32 bits ne sont pas reconnues.
 - **NetFx3** : la limite de build 27964 est de confiance moyenne ; sur les builds suivantes l'activation est tentée sans
@@ -402,21 +419,18 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   la planification ne peut contrôler que les composants connus du catalogue.
 - **Cohérence avec la validation du preset** : le module I avertit (`NTL-COMP-105`) pour le Store, App Installer et Edge,
   alors que la planification refuse les composants protégés (Store, App Installer) : l'erreur de planification prévaut.
-- **expand.exe** est appelé par son nom (recherche dans `PATH`), faute d'entrée dans `IToolLocator`.
 
 ## Demandes d'évolution du socle
 
-- `DismArgs.EnableFeature` et `DismArgs.AddCapability` acceptant plusieurs noms en une commande (plusieurs
-  `/CapabilityName` sont documentés pour `/Add-Capability`) : moins de démarrages de DISM.
-- `IToolLocator` : emplacement d'`expand.exe` (aujourd'hui recherché dans `PATH`).
-- État de plan partagé pour les étapes « une seule fois par plan » (Setup DU) au lieu de la comparaison avec
-  `PlanBuilder.ResolveEditions(...)[0]`.
-- `DeletePathAction` avec jokers dans le dernier élément, pour remplacer le script PowerShell de `removePaths`.
-- `TestContexts.Create` avec un `WimImageInfo` (aujourd'hui la cible de test n'a pas d'`Info`, l'architecture connue
-  vient de `request.KnownImages`).
-
-Points d'intégration hors socle : après la fusion avec le module I, `docs/presets.schema.json` doit être régénéré (ajouts
-au preset ci-dessus) et la gravité de `NTL-COMP-105` alignée sur le refus des composants protégés.
+| Demande | Suite donnée |
+|---|---|
+| Plusieurs noms par commande DISM (`/Enable-Feature`, `/Add-Capability`) | **Non retenu** : un seul nom inconnu ou en échec ferait échouer toute la commande et empêcherait de savoir lequel. Un élément par commande reste la règle, au prix de quelques démarrages de DISM. |
+| Emplacement d'`expand.exe` dans `IToolLocator` | Fait (`ExpandPath`). |
+| Information « première édition » partagée | Fait (`PlanContext.EditionOrdinal`, `IsFirstEdition`, `IsLastEdition`). |
+| `TestContexts.Create` avec un `WimImageInfo` | Fait (paramètre facultatif `info`). |
+| `docs/presets.schema.json` régénéré avec les ajouts au preset | Fait. |
+| `DeletePathAction` avec jokers dans le dernier élément | Ouvert (actions du plan et module E) : le script PowerShell de `removePaths` reste utilisé et testé. |
+| Gravité de `NTL-COMP-105` alignée sur le refus des composants protégés | Ouvert (module I). |
 
 ## Données tierces
 
@@ -438,7 +452,8 @@ ni aucun code n'en est repris.
 `tests/Ntlike.Core.Tests/Components`, `Updates` et `Drivers` : intégrité et validation des catalogues, correspondance des
 motifs et conflits protégés, contrôle des chemins, lignes de commande DISM de référence (fonctionnalités, capacités,
 applications, paquets, pilotes, nettoyage, expand.exe), classification des mises à jour, ordres install/WinRE/boot,
-procédure des points de contrôle et script de copie (syntaxe PowerShell 5.1 vérifiée par `pwsh`), ordre manuel, Setup DU,
+procédure des points de contrôle, isolement du paquet pour WinRE et scripts de copie (syntaxe PowerShell 5.1 vérifiée ;
+celui de `setup-files` est aussi exécuté sous `pwsh`), ordre manuel, Setup DU,
 lecture d'INF (encodages, commentaires, continuation, chaînes), couverture des pilotes retenus, filtrage des cibles,
 chemins d'erreur et intégration dans `PlanBuilder`. Les tests n'utilisent ni Windows, ni DISM, ni droits
 d'administrateur.

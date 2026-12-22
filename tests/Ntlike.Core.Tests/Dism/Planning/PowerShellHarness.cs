@@ -10,7 +10,7 @@ namespace Ntlike.Core.Tests.Dism.Planning;
 /// <summary>
 /// Exécute les fonctions PowerShell des modèles DISM avec <c>pwsh</c> et un faux dism.exe : un script shell qui
 /// consigne ses arguments (un par ligne, appels séparés par <c>--</c>), affiche une sortie préparée, crée le fichier
-/// <c>/DestinationImageFile</c> et se termine avec le code demandé. Hors Windows uniquement (le faux outil est un
+/// <c>/DestinationImageFile</c> (vide, ou copie de <c>destination.bin</c>) et se termine avec le code demandé. Hors Windows uniquement (le faux outil est un
 /// script <c>/bin/sh</c>) ; les chemins sont ceux du système de test.
 /// </summary>
 internal sealed class PowerShellHarness : IDisposable
@@ -20,7 +20,12 @@ internal sealed class PowerShellHarness : IDisposable
         for argument in "$@"; do
             printf '%s\n' "$argument" >> "$NTL_FAKE_DIR/calls.txt"
             case "$argument" in
-                /DestinationImageFile:*) : > "${argument#/DestinationImageFile:}" ;;
+                /DestinationImageFile:*)
+                    if [ -f "$NTL_FAKE_DIR/destination.bin" ]; then
+                        cat "$NTL_FAKE_DIR/destination.bin" > "${argument#/DestinationImageFile:}"
+                    else
+                        : > "${argument#/DestinationImageFile:}"
+                    fi ;;
             esac
         done
         printf '%s\n' '--' >> "$NTL_FAKE_DIR/calls.txt"
@@ -82,6 +87,15 @@ internal sealed class PowerShellHarness : IDisposable
         var path = PathOf(parts);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
+        return path;
+    }
+
+    /// <summary>Crée un fichier binaire (et ses dossiers).</summary>
+    public string CreateFile(byte[] content, params string[] parts)
+    {
+        var path = PathOf(parts);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, content);
         return path;
     }
 

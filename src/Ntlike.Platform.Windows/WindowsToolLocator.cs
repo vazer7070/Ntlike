@@ -3,9 +3,9 @@ using Ntlike.Core.Planning;
 namespace Ntlike.Platform.Windows;
 
 /// <summary>
-/// Localise dism.exe (ADK s'il est plus récent, sinon système), reg.exe, Windows PowerShell 5.1, oscdimg.exe et le
-/// module WinPE de l'ADK (règles : <see cref="WindowsToolSet.Resolve"/>). La résolution est faite au premier accès puis
-/// conservée ; <see cref="Refresh"/> la refait (après installation de l'ADK, par exemple).
+/// Localise dism.exe (ADK s'il est plus récent, sinon système), reg.exe, Windows PowerShell 5.1, djoin.exe, expand.exe,
+/// icacls.exe, oscdimg.exe et le module WinPE de l'ADK (règles : <see cref="WindowsToolSet.Resolve"/>). La résolution est
+/// faite au premier accès puis conservée ; <see cref="Refresh"/> la refait (après installation de l'ADK, par exemple).
 /// </summary>
 /// <remarks>
 /// Utilisable hors Windows : les outils sont alors désignés par leur nom seul (<c>dism.exe</c>, <c>reg.exe</c>,
@@ -51,6 +51,15 @@ public sealed class WindowsToolLocator : IToolLocator
 
     /// <inheritdoc />
     public string PowerShellPath => Tools.PowerShellPath;
+
+    /// <inheritdoc />
+    public string DjoinPath => Tools.DjoinPath;
+
+    /// <inheritdoc />
+    public string ExpandPath => Tools.ExpandPath;
+
+    /// <inheritdoc />
+    public string IcaclsPath => Tools.IcaclsPath;
 
     /// <inheritdoc />
     public string? OscdimgPath => Tools.OscdimgPath;

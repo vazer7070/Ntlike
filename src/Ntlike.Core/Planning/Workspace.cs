@@ -54,6 +54,14 @@ public sealed class BuildRequest
     /// <summary>Date utilisée dans les noms générés ; null = maintenant (fixer pour des sorties reproductibles).</summary>
     public DateTimeOffset? Timestamp { get; set; }
 
+    /// <summary>
+    /// Traite Winre.wim séparément pour chaque édition (plus long). Par défaut, il est traité une seule fois, avec la
+    /// première des éditions de même version, architecture et langue, puis recopié dans les autres ; une édition dont le
+    /// Winre.wim d'origine est différent garde alors le sien. À activer pour une image personnalisée dont les éditions ont
+    /// des Winre.wim différents.
+    /// </summary>
+    public bool ServiceWinREPerEdition { get; set; }
+
     /// <summary>Résout le type de source d'après l'extension lorsque <see cref="SourceKind"/> vaut Auto.</summary>
     public SourceKind ResolveSourceKind()
     {
@@ -163,6 +171,12 @@ public sealed class ImageTarget
 
     /// <summary>L'image est déjà montée (montage effectué hors du plan).</summary>
     public bool AlreadyMounted { get; init; }
+
+    /// <summary>
+    /// WinRE : fichier de l'espace de travail où conserver Winre.wim une fois traité, pour le recopier dans les autres
+    /// éditions ; null si seule l'édition en cours l'utilise.
+    /// </summary>
+    public string? SharedImageFile { get; init; }
 
     /// <summary>Identifiant de portée (montage) unique, ex. <c>install#6</c>.</summary>
     public string ScopeId => Kind switch
