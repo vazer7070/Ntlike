@@ -308,7 +308,6 @@ public class RegistryViewModelTests
     [InlineData(@"HKLM\SAM\Domains", "ne peut pas être modifiée hors ligne")]
     [InlineData(@"HKEY_USERS\S-1-5-21-1-2-3-1001\Software", "n'existe pas hors ligne")]
     [InlineData(@"HKXX\Software", "inconnue")]
-    [InlineData(@"HKLM\SYSTEM\ControlSet001\Services\Contoso", "CurrentControlSet")]
     [InlineData("", "Indiquez la clé")]
     public void RefusedKeysAreExplainedNextToTheField(string key, string message)
     {
@@ -323,6 +322,17 @@ public class RegistryViewModelTests
         Assert.Null(operation.DataError);
         Assert.Equal(IssueSeverity.Error, operation.Severity);
         Assert.Equal(operation.KeyError, operation.Problem);
+    }
+
+    [Fact]
+    public void AnExplicitControlSetIsAccepted()
+    {
+        using var host = CreateHost();
+        Operations(host).Add(RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Services\Contoso", "Start", 4));
+        var operation = Assert.Single(host.Get<RegistryViewModel>().Operations);
+
+        Assert.True(operation.IsValid);
+        Assert.Null(operation.KeyError);
     }
 
     [Fact]

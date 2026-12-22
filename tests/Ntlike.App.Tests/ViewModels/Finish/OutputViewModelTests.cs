@@ -246,8 +246,9 @@ public class OutputViewModelTests
         Assert.EndsWith("install.swm", page.FinalImagePath, StringComparison.Ordinal);
         Assert.Contains("install2.swm", page.FinalImageNote, StringComparison.Ordinal);
 
+        // Trop gros pour FAT32, mais accepté : le support peut être NTFS ou réseau.
         page.SplitSizeText = "5000";
-        Assert.Equal(IssueSeverity.Error, Assert.Single(page.ImageIssues).Severity);
+        Assert.Equal(IssueSeverity.Warning, Assert.Single(page.ImageIssues).Severity);
 
         // WDS n'importe pas les fichiers .esd : l'erreur apparaît aussi ici.
         page.SplitImage = false;
