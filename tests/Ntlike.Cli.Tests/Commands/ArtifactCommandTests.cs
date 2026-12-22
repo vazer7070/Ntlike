@@ -82,8 +82,11 @@ public sealed class ArtifactCommandTests : IDisposable
         var result = Run("fog", "artifacts", preset);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        using var package = ZipFile.OpenRead(OutputFile("Snapins/Outil-maison.zip"));
-        Assert.Equal(["ntlike-install.cmd", "outil.msi"], package.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        using (var package = ZipFile.OpenRead(OutputFile("Snapins/Outil-maison.zip")))
+        {
+            Assert.Equal(["ntlike-install.cmd", "outil.msi"], package.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        }
+
         using var manifest = JsonDocument.Parse(File.ReadAllText(OutputFile("Snapins/" + DeploymentLayout.SnapinManifestFileName)));
         Assert.Equal("Outil-maison.zip", manifest.RootElement[0].GetProperty("file").GetString());
         Assert.Empty(_host.Runner.Requests);

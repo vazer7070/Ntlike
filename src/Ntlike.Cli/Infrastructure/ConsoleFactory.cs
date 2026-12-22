@@ -32,6 +32,9 @@ internal static class ConsoleFactory
             Ansi = outputRedirected ? AnsiSupport.No : AnsiSupport.Detect,
             ColorSystem = outputRedirected ? ColorSystemSupport.NoColors : ColorSystemSupport.Detect,
             Interactive = outputRedirected || inputRedirected ? InteractionSupport.No : InteractionSupport.Detect,
+
+            // Spectre.Console rétablit les couleurs dans les journaux d'intégration continue qu'il reconnaît.
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = !outputRedirected },
         });
         ApplyWidth(console.Profile, outputRedirected);
         return console;

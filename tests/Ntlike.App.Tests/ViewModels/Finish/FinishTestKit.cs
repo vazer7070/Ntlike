@@ -94,7 +94,7 @@ internal sealed class FinishHost : IDisposable
         // Hors de Windows, « \ » n'est pas un séparateur : les journaux ne sont pas dans le dossier temporaire.
         var logs = Get<PlanRunService>().History.Select(h => h.LogFile).OfType<string>().ToList();
         Host.Dispose();
-        foreach (var log in logs)
+        foreach (var log in logs.Where(File.Exists))
         {
             File.Delete(log);
         }
