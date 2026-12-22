@@ -34,6 +34,7 @@ internal sealed class GuiSession : IDisposable
 
     private readonly BindingErrorListener _listener;
     private readonly List<string> _exceptions = [];
+    private readonly List<string> _logErrors = [];
     private readonly MainWindow _window;
 
     public GuiSession(GuiScenario scenario, Size size)
@@ -49,6 +50,13 @@ internal sealed class GuiSession : IDisposable
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
         });
+        Host.Main.Log.EntryAdded += (_, entry) =>
+        {
+            if (entry.Level == LogLevel.Error)
+            {
+                _logErrors.Add("journal : " + entry.Message);
+            }
+        };
         scenario.Prepare(Host, dism);
 
         _window = new MainWindow(Host.Get<AppLifetime>())
@@ -134,8 +142,8 @@ internal sealed class GuiSession : IDisposable
 
         errors.AddRange(TakeExceptions());
         errors.AddRange(_listener.TakeErrors());
-        errors.AddRange(Host.Main.Log.Entries.Where(e => e.Level == LogLevel.Error).Select(e => "journal : " + e.Message));
-        Host.Main.Log.Clear();
+        errors.AddRange(_logErrors);
+        _logErrors.Clear();
         errors.AddRange(Host.Dialogs.Messages.Where(m => m.Kind == "error").Select(m => $"message d'erreur : {m.Title} — {m.Message}"));
         Host.Dialogs.Messages.Clear();
         return new PageReport(ShortName(page), state, errors, LayoutAudit.Inspect((FrameworkElement)_window.Content));
@@ -256,14 +264,14 @@ internal sealed class GuiSession : IDisposable
         return type is null ? null : LayoutAudit.VisibleElements(_window).FirstOrDefault(type.IsInstanceOfType);
     }
 
-    /// <summary>Hauteur masquée du premier défilement vertical de la page affichée.</summary>
+    /// <summary>Hauteur masquée du premier défilement vertical de la page affichée (les listes, qui défilent par ligne, sont ignorées).</summary>
     private double HiddenHeight()
     {
         var view = Host.Main.SelectedPage is { } page ? FindView(page) : null;
         return view is null
             ? 0
             : LayoutAudit.VisibleElements(view).OfType<ScrollViewer>()
-                .Where(s => s.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled)
+                .Where(s => s is { CanContentScroll: false, VerticalScrollBarVisibility: not ScrollBarVisibility.Disabled })
                 .Select(s => s.ScrollableHeight)
                 .FirstOrDefault();
     }

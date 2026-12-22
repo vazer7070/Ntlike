@@ -163,24 +163,36 @@ public sealed class RiskToLabelConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>Niveau de journal ou gravité de validation → pinceau.</summary>
+/// <summary>Niveau de journal ou gravité de validation → pinceau (<c>Console</c> : teintes claires pour un fond sombre).</summary>
 public sealed class SeverityToBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var key = value switch
-        {
-            LogLevel.Success => "SuccessBrush",
-            LogLevel.Warning or IssueSeverity.Warning => "WarningBrush",
-            LogLevel.Error or IssueSeverity.Error => "DangerBrush",
-            LogLevel.Debug => "TextSecondaryBrush",
-            IssueSeverity.Info => "InfoBrush",
-            _ => "TextPrimaryBrush",
-        };
-        return ConverterHelpers.FindBrush(key);
+        var isConsole = parameter is string text && text.Equals("Console", StringComparison.OrdinalIgnoreCase);
+        return ConverterHelpers.FindBrush(isConsole ? ConsoleKey(value) : Key(value));
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+
+    private static string Key(object? value) => value switch
+    {
+        LogLevel.Success => "SuccessBrush",
+        LogLevel.Warning or IssueSeverity.Warning => "WarningBrush",
+        LogLevel.Error or IssueSeverity.Error => "DangerBrush",
+        LogLevel.Debug => "TextSecondaryBrush",
+        IssueSeverity.Info => "InfoBrush",
+        _ => "TextPrimaryBrush",
+    };
+
+    private static string ConsoleKey(object? value) => value switch
+    {
+        LogLevel.Success => "ConsoleSuccessBrush",
+        LogLevel.Warning or IssueSeverity.Warning => "ConsoleWarningBrush",
+        LogLevel.Error or IssueSeverity.Error => "ConsoleErrorBrush",
+        LogLevel.Debug => "ConsoleMutedBrush",
+        IssueSeverity.Info => "ConsoleInfoBrush",
+        _ => "ConsoleTextBrush",
+    };
 }
 
 /// <summary>Groupe de navigation → titre affiché dans la barre latérale.</summary>

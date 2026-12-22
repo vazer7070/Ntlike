@@ -14,9 +14,12 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
     /// <summary>Preset « Windows 11 Pro allégé » avec une édition montée : toutes les listes sont remplies.</summary>
     public const string Image = "image";
 
+    /// <summary>Panneau « Journal » ouvert.</summary>
+    public const string Log = "journal";
+
     private const string TemplatePrefix = "modele-";
 
-    /// <summary>Preset vierge, image montée, un scénario par modèle livré avec NTLike, puis ceux des <see cref="IGuiScenarioSource"/>.</summary>
+    /// <summary>Preset vierge, image montée, journal ouvert, un scénario par modèle livré avec NTLike, puis ceux des <see cref="IGuiScenarioSource"/>.</summary>
     public static IReadOnlyList<GuiScenario> All { get; } =
     [
         new(Empty, static (_, _) => { }),
@@ -24,6 +27,13 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
         {
             host.Session.LoadPreset(PresetTemplates.Create("windows11-pro-allege"), @"C:\Presets\windows11-pro-allege.ntlike.json");
             SampleImage.Mount(host, dism);
+        }),
+        new(Log, static (host, _) =>
+        {
+            host.Main.Log.Info(@"Analyse de C:\NTLike\Media\Win11_24H2_French_x64\sources\install.wim");
+            host.Main.Log.Success("3 éditions trouvées.");
+            host.Main.Log.Warning("Espace disque faible : 18 Go libres, 25 Go conseillés.");
+            host.Main.IsLogVisible = true;
         }),
         .. PresetTemplates.List().Select(t => new GuiScenario(
             TemplatePrefix + t.Id,

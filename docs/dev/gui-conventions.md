@@ -60,7 +60,15 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   (`<UserControl.Resources>`), pas dans `Themes/Converters.xaml`.
 
 ## XAML
-- Styles et ressources : `Themes/Colors.xaml`, `Themes/Controls.xaml`, `Themes/Converters.xaml`.
+- Styles et ressources : `Themes/Colors.xaml`, `Themes/Converters.xaml`, `Themes/Inputs.xaml` (zones de texte, listes
+  déroulantes, cases, boutons radio), `Themes/Containers.xaml` (défilement, onglets, sections repliables, listes,
+  progression, infobulles), `Themes/Controls.xaml` (textes, cartes, boutons, tableaux, barre latérale).
+  Les contrôles courants (`TextBox`, `PasswordBox`, `ComboBox`, `CheckBox`, `RadioButton`, `TabControl`, `Expander`, `GroupBox`,
+  `ListBox`, `DataGrid`, `ProgressBar`, `ToolTip`, `ScrollBar`) ont déjà leur modèle : ne pas les redéfinir dans une vue.
+- Texte d'exemple dans un champ vide : `infra:Placeholder.Text="ex. PC-%SERIAL%"` (ne remplace pas le libellé).
+- Case en lecture seule dans un tableau : `DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}"`.
+- Texte sur fond sombre (journal, sortie d'exécution) : `Style="{StaticResource ConsoleList}"`, pinceaux `Console*Brush` et
+  `SeverityToBrush` avec `ConverterParameter=Console`. Les autres pinceaux sont illisibles sur ce fond.
   Styles nommés : `PageTitleText`, `PageSubtitleText`, `SectionTitleText`, `LabelText`, `CaptionText`, `MonoText`,
   `IconText`, `WarningText`, `ErrorText`, `CardBorder`, `InfoBanner`, `WarningBanner`, `Badge`, `PrimaryButton`,
   `SecondaryButton` (défaut), `DangerButton`, `LinkButton`, `ToolbarButton`, `MultilineTextBox`, `CodeTextBox`,
@@ -92,7 +100,10 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
 
 ## Affichage réel des pages (`tests/Ntlike.Gui.Tests`)
 - Chaque page est affichée dans la vraie `MainWindow`, avec les doublures ci-dessus : preset vierge, image Windows 11 montée
-  (`SampleImage`), puis chaque modèle livré. Le projet se compile partout, mais ses tests ne tournent que sous Windows (donc en CI).
+  (`SampleImage`), journal ouvert, puis chaque modèle livré. Le projet se compile partout, mais ses tests ne tournent que sous
+  Windows (donc en CI).
+- Chaque page est parcourue : premier `TabControl` onglet par onglet, sections repliées ouvertes, listes déroulantes dépliées,
+  premier élément sélectionné dans les listes sans sélection.
 - Le test échoue sur : vue absente, erreur de liaison (modèles, styles et colonnes compris), ressource introuvable, exception,
   erreur écrite au journal ou montrée dans une boîte de dialogue pendant le chargement.
 - À la taille minimale (1000 × 620), aucun texte ni contrôle ne doit être coupé ou hors de portée. Un élément accessible par
@@ -100,4 +111,5 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
 - Mode « captures » : `Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages Source,Apply] [--scenarios vide,image]
   [--sizes 1320x860,1000x620]` écrit un PNG par page (plus la page entière si elle défile) et `rapport.txt`.
   La CI Windows publie les captures dans l'artefact `gui-snapshots`.
-- Une page qui a besoin de données supplémentaires pour être remplie : compléter `SampleImage` ou ajouter un `GuiScenario`.
+- Une page qui a besoin d'autres données pour être remplie : ajouter ses scénarios dans
+  `tests/Ntlike.Gui.Tests/Scenarios/<Domaine>Scenarios.cs` (classe `IGuiScenarioSource`, découverte par réflexion).

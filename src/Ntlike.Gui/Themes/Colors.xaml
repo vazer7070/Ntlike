@@ -16,10 +16,20 @@
   <Color x:Key="BorderStrongColor">#FFD1D5DB</Color>
   <Color x:Key="TextPrimaryColor">#FF111827</Color>
   <Color x:Key="TextSecondaryColor">#FF6B7280</Color>
+  <Color x:Key="TextMutedColor">#FF9CA3AF</Color>
   <Color x:Key="SuccessColor">#FF16A34A</Color>
   <Color x:Key="WarningColor">#FFD97706</Color>
   <Color x:Key="DangerColor">#FFDC2626</Color>
   <Color x:Key="InfoColor">#FF0EA5E9</Color>
+
+  <!-- Console (journal, sortie d'exécution) : textes clairs sur fond sombre. -->
+  <Color x:Key="ConsoleBackgroundColor">#FF0F172A</Color>
+  <Color x:Key="ConsoleTextColor">#FFE2E8F0</Color>
+  <Color x:Key="ConsoleMutedColor">#FF94A3B8</Color>
+  <Color x:Key="ConsoleInfoColor">#FF93C5FD</Color>
+  <Color x:Key="ConsoleSuccessColor">#FF4ADE80</Color>
+  <Color x:Key="ConsoleWarningColor">#FFFBBF24</Color>
+  <Color x:Key="ConsoleErrorColor">#FFF87171</Color>
 
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
   <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
@@ -36,10 +46,18 @@
   <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" />
   <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
   <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+  <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" />
   <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
   <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
   <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
   <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
+  <SolidColorBrush x:Key="ConsoleBackgroundBrush" Color="{StaticResource ConsoleBackgroundColor}" />
+  <SolidColorBrush x:Key="ConsoleTextBrush" Color="{StaticResource ConsoleTextColor}" />
+  <SolidColorBrush x:Key="ConsoleMutedBrush" Color="{StaticResource ConsoleMutedColor}" />
+  <SolidColorBrush x:Key="ConsoleInfoBrush" Color="{StaticResource ConsoleInfoColor}" />
+  <SolidColorBrush x:Key="ConsoleSuccessBrush" Color="{StaticResource ConsoleSuccessColor}" />
+  <SolidColorBrush x:Key="ConsoleWarningBrush" Color="{StaticResource ConsoleWarningColor}" />
+  <SolidColorBrush x:Key="ConsoleErrorBrush" Color="{StaticResource ConsoleErrorColor}" />
 
   <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>

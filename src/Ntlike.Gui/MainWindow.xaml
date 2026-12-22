@@ -158,29 +158,20 @@
       <!-- Journal -->
       <Border Grid.Row="3"
               Height="220"
-              Background="#FF0F172A"
+              Background="{StaticResource ConsoleBackgroundBrush}"
               Visibility="{Binding IsLogVisible, Converter={StaticResource BoolToVisibility}}">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,6">
             <TextBlock Text="Journal" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
-            <Button Content="Copier" Style="{StaticResource LinkButton}" Foreground="#FF93C5FD" Command="{Binding CopyLogCommand}" />
-            <Button Content="Effacer" Style="{StaticResource LinkButton}" Foreground="#FF93C5FD" Command="{Binding ClearLogCommand}" />
+            <Button Content="Copier" Style="{StaticResource LinkButton}" Foreground="{StaticResource ConsoleInfoBrush}" Command="{Binding CopyLogCommand}" />
+            <Button Content="Effacer" Style="{StaticResource LinkButton}" Foreground="{StaticResource ConsoleInfoBrush}" Command="{Binding ClearLogCommand}" />
           </StackPanel>
-          <ListBox x:Name="LogList"
-                   ItemsSource="{Binding Log.Entries}"
-                   Background="Transparent"
-                   BorderThickness="0"
-                   Foreground="#FFE2E8F0"
-                   FontFamily="{StaticResource MonoFont}"
-                   FontSize="12"
-                   VirtualizingPanel.IsVirtualizing="True"
-                   VirtualizingPanel.VirtualizationMode="Recycling"
-                   ScrollViewer.HorizontalScrollBarVisibility="Auto">
+          <ListBox x:Name="LogList" ItemsSource="{Binding Log.Entries}" Style="{StaticResource ConsoleList}" AutomationProperties.Name="Journal">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{Binding TimeText}" Foreground="#FF94A3B8" Margin="0,0,10,0" />
-                  <TextBlock Text="{Binding Message}" Foreground="{Binding Level, Converter={StaticResource SeverityToBrush}}" />
+                  <TextBlock Text="{Binding TimeText}" Foreground="{StaticResource ConsoleMutedBrush}" Margin="0,0,10,0" />
+                  <TextBlock Text="{Binding Message}" Foreground="{Binding Level, Converter={StaticResource SeverityToBrush}, ConverterParameter=Console}" />
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>

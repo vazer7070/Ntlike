@@ -87,7 +87,7 @@ internal static class LayoutAudit
         while (current != root && VisualTreeHelper.GetParent(current) is Visual parent)
         {
             bounds = current.TransformToAncestor(parent).TransformBounds(bounds);
-            if (parent is ScrollContentPresenter { ScrollOwner: { } scroll } viewport)
+            if (parent is ScrollContentPresenter { TemplatedParent: ScrollViewer scroll } viewport)
             {
                 bounds = ClampScrollable(bounds, viewport.RenderSize, scroll);
                 if (!Contains(new Rect(viewport.RenderSize), bounds))
