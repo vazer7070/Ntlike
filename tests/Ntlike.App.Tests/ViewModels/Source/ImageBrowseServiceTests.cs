@@ -77,6 +77,23 @@ public sealed class ImageBrowseServiceTests
     }
 
     [Fact]
+    public async Task UnmountByAnotherPageAlsoDeletesTheTemporaryImage()
+    {
+        using var bench = new SourceTestBench();
+        var service = bench.Host.Get<ImageBrowseService>();
+        var state = await service.MountAsync(Request(Esd, SourceKind.Esd));
+        bench.Files.AddFile(state.ImageFile);
+
+        // La page « Appliquer » démonte avec DISM puis libère la session, sans passer par ce service.
+        bench.Session.Mounted = null;
+
+        Assert.False(bench.Files.FileExists(state.ImageFile));
+        Assert.False(service.IsTemporaryImage);
+        Assert.True(service.ConfirmClose());
+        Assert.Empty(bench.Dialogs.Messages);
+    }
+
+    [Fact]
     public async Task CancelledExportDeletesThePartialFile()
     {
         using var bench = new SourceTestBench();

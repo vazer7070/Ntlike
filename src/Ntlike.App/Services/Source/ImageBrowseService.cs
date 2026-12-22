@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
@@ -107,6 +108,8 @@ public sealed class ImageBrowseService
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _messenger = messenger ?? throw new ArgumentNullException(nameof(messenger));
         _log = log ?? throw new ArgumentNullException(nameof(log));
+
+        _session.PropertyChanged += OnSessionPropertyChanged;
 
         // Ordre voulu : l'image d'abord, puis l'ISO dont elle peut provenir.
         lifetime.AddCloseGuard(ConfirmClose);
@@ -569,6 +572,21 @@ public sealed class ImageBrowseService
         {
             // État inconnu : l'image reste affichée comme montée, l'utilisateur peut réessayer.
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Une autre page peut démonter elle-même l'image consultée (« Appliquer » le propose avant de lancer un plan) : le WIM
+    /// temporaire dont elle provenait ne sert alors plus à rien.
+    /// </summary>
+    private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ProjectSession.Mounted)
+            && _temporaryImage is { } temporary
+            && !WinPath.EqualsPath(_session.Mounted?.ImageFile, temporary))
+        {
+            _temporaryImage = null;
+            DeleteQuietly(temporary);
         }
     }
 
