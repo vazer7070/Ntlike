@@ -433,7 +433,8 @@ public static class ComponentPlanner
 
     /// <summary>
     /// Suppression d'un motif (joker dans le dernier élément) résolu à l'exécution : prise de possession par le groupe
-    /// Administrateurs (SID, indépendant de la langue) puis suppression, pour chaque élément du dossier parent.
+    /// Administrateurs (SID, indépendant de la langue) puis suppression, pour chaque élément du dossier parent. D'un lien
+    /// (jonction, lien symbolique), seul le lien est modifié et supprimé : sa cible peut être un dossier de l'ordinateur.
     /// </summary>
     private static PowerShellAction WildcardDeleteAction(PlanContext context, string relative)
     {
@@ -464,12 +465,21 @@ public static class ComponentPlanner
             "}",
             "foreach ($item in $items) {",
             "    $path = $item.FullName",
+            "    # Lien (jonction, lien symbolique) : seul le lien est modifié (/L) et supprimé, jamais sa cible, qui peut être hors de l'image.",
+            "    $isLink = [bool]($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)",
+            "    $options = @('/L', '/C', '/Q')",
+            "    if ($item.PSIsContainer -and -not $isLink) { $options += '/T' }",
             "    # Sortie d'erreur d'icacls ignorée sans erreur bloquante (Windows PowerShell 5.1 avec sortie redirigée).",
             "    $ErrorActionPreference = 'Continue'",
-            "    & $icacls $path /setowner '*S-1-5-32-544' /T /C /Q 2>&1 | Out-Null",
-            "    & $icacls $path /grant '*S-1-5-32-544:F' /T /C /Q 2>&1 | Out-Null",
+            "    & $icacls $path /setowner '*S-1-5-32-544' $options 2>&1 | Out-Null",
+            "    & $icacls $path /grant '*S-1-5-32-544:F' $options 2>&1 | Out-Null",
             "    $ErrorActionPreference = 'Stop'",
-            "    Remove-Item -LiteralPath $path -Recurse -Force",
+            "    if ($item.PSIsContainer -and $isLink) {",
+            "        [System.IO.Directory]::Delete($path)",
+            "    }",
+            "    else {",
+            "        Remove-Item -LiteralPath $path -Recurse -Force",
+            "    }",
             "    Write-Output ('Supprimé : ' + $path)",
             "}",
         ]);

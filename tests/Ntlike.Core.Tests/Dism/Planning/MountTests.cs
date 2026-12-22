@@ -7,27 +7,56 @@ namespace Ntlike.Core.Tests.Dism.Planning;
 
 public class MountTests
 {
+    /// <summary>Étape de montage (la dernière : elle suit l'étape de vérification).</summary>
+    private static PlanStep MountOf(PlanContext context) => ImagePlanner.Mount(context).Last();
+
+    [Theory]
+    [InlineData(ImageTargetKind.Install, "Assert-NtlikeImageFile -Path $NtlImageFile\r\nAssert-NtlikeMountDirectory -Path $NtlMountDir")]
+    [InlineData(ImageTargetKind.BootSetup, "Assert-NtlikeImageFile -Path $NtlImageFile\r\nAssert-NtlikeMountDirectory -Path $NtlMountDir")]
+    [InlineData(ImageTargetKind.WinRE, "Assert-NtlikeMountDirectory -Path $NtlMountDir")]
+    public void Checks_RunBeforeTheScopeSoThatAnotherMountedImageIsNeverDiscarded(ImageTargetKind kind, string checks)
+    {
+        // Dossier de montage occupé (image montée par l'utilisateur, exécution interrompue ou en cours) : l'échec de la
+        // vérification ne doit pas déclencher le retour arrière « /Unmount-Image /Discard » sur ce dossier.
+        var context = TestContexts.Create(kind: kind);
+
+        var steps = ImagePlanner.Mount(context).Concat(ImagePlanner.Unmount(context)).ToList();
+
+        PlanAssert.WellFormed(steps);
+        Assert.Equal(["mount.verify", "mount", "unmount"], steps.Select(s => s.Id.Split(':')[1]));
+        var verify = steps[0];
+        Assert.Equal("Vérifications avant le montage de " + context.RequireTarget().Label, verify.Title);
+        Assert.Null(verify.OpensScope);
+        Assert.Equal(FailurePolicy.Abort, verify.OnFailure);
+        Assert.Equal(context.RequireTarget().MountDirectory, Assert.IsType<CreateDirectoryAction>(verify.Actions[0]).Path);
+        var script = Assert.IsType<PowerShellAction>(verify.Actions[1]);
+        Assert.Equal($"'{context.RequireTarget().MountDirectory}'", script.Variable("NtlMountDir"));
+        Assert.EndsWith(checks + "\r\n", script.Script, StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(script.Script);
+        Assert.NotNull(steps[1].OpensScope);
+        Assert.DoesNotContain(steps[1].Actions, a => a is PowerShellAction { Script: var s } && s.Contains("Assert-NtlikeMountDirectory -Path $NtlMountDir", StringComparison.Ordinal));
+    }
+
     [Fact]
-    public void Install_MountChecksImageAndOpensScopeWithRollback()
+    public void Install_MountOpensScopeWithRollback()
     {
         var context = TestContexts.Create(kind: ImageTargetKind.Install, index: 6);
 
-        var step = Assert.Single(ImagePlanner.Mount(context));
+        var steps = ImagePlanner.Mount(context).ToList();
 
+        var check = Assert.IsType<PowerShellAction>(steps[0].Actions[1]);
+        Assert.Equal(@"'C:\NTLike\Media\sources\install.wim'", check.Variable("NtlImageFile"));
+        Assert.Equal(@"'C:\NTLike\Mount\Install'", check.Variable("NtlMountDir"));
+
+        var step = steps[1];
         Assert.StartsWith("install#6:mount:", step.Id, StringComparison.Ordinal);
         Assert.Equal("Montage de install.wim #6 — Windows 11 Pro", step.Title);
         Assert.Equal(PlanPhase.Mount, step.Phase);
         Assert.Equal("install.wim #6 — Windows 11 Pro", step.TargetLabel);
         Assert.True(step.IsLongRunning);
         Assert.Equal(FailurePolicy.Abort, step.OnFailure);
-        Assert.Equal(@"C:\NTLike\Mount\Install", Assert.IsType<CreateDirectoryAction>(step.Actions[0]).Path);
 
-        var check = Assert.IsType<PowerShellAction>(step.Actions[1]);
-        Assert.Equal(@"'C:\NTLike\Media\sources\install.wim'", check.Variable("NtlImageFile"));
-        Assert.Equal(@"'C:\NTLike\Mount\Install'", check.Variable("NtlMountDir"));
-        Assert.Contains("Assert-NtlikeMountDirectory -Path $NtlMountDir", check.Body(), StringComparison.Ordinal);
-
-        var mount = Assert.IsType<RunProcessAction>(step.Actions[2]);
+        var mount = Assert.IsType<RunProcessAction>(Assert.Single(step.Actions));
         Assert.Equal(DismExe, mount.FileName);
         Assert.Equal($@"/Mount-Image /ImageFile:""C:\NTLike\Media\sources\install.wim"" /Index:6 /MountDir:""C:\NTLike\Mount\Install"" {Log}", mount.Arguments);
         Assert.Equal([0, 3010], mount.SuccessExitCodes);
@@ -80,8 +109,8 @@ public class MountTests
                 $@"/Unmount-Image /MountDir:""{mountDir}"" /Commit {Log}",
             ],
             steps.DismArguments());
-        Assert.Equal(scope, steps[0].OpensScope?.ScopeId);
-        Assert.Equal(scope, steps[1].ClosesScope?.ScopeId);
+        Assert.Equal([null, scope, null], steps.Select(s => s.OpensScope?.ScopeId));
+        Assert.Equal([null, null, scope], steps.Select(s => s.ClosesScope?.ScopeId));
     }
 
     [Fact]
@@ -89,21 +118,20 @@ public class MountTests
     {
         var context = TestContexts.Create(kind: ImageTargetKind.WinRE);
 
-        var mount = Assert.Single(ImagePlanner.Mount(context));
+        var mount = MountOf(context);
         var unmount = Assert.Single(ImagePlanner.Unmount(context));
 
         const string original = @"C:\NTLike\Mount\Install\Windows\System32\Recovery\Winre.wim";
         const string work = @"C:\NTLike\Temp\winre_1\winre";
-        var copyOut = Assert.IsType<PowerShellAction>(mount.Actions[1]);
+        var copyOut = Assert.IsType<PowerShellAction>(mount.Actions[0]);
         Assert.Equal($"'{original}'", copyOut.Variable("NtlWinRe"));
         Assert.Equal($"'{work}'", copyOut.Variable("NtlWorkDir"));
         Assert.Equal($@"'{work}\winre.wim'", copyOut.Variable("NtlWorkCopy"));
-        Assert.Equal(@"'C:\NTLike\Mount\WinRE'", copyOut.Variable("NtlMountDir"));
         Assert.Equal("$null", copyOut.Variable("NtlShared"));
         Assert.Contains("Copy-Item -LiteralPath $NtlWinRe -Destination $NtlWorkCopy", copyOut.Body(), StringComparison.Ordinal);
         Assert.Equal(
             $@"/Mount-Image /ImageFile:""{work}\winre.wim"" /Index:1 /MountDir:""C:\NTLike\Mount\WinRE"" {Log}",
-            Assert.IsType<RunProcessAction>(mount.Actions[2]).Arguments);
+            Assert.IsType<RunProcessAction>(mount.Actions[1]).Arguments);
         Assert.Equal("winre#1", mount.OpensScope?.ScopeId);
         Assert.Equal(work, Assert.IsType<DeletePathAction>(mount.OpensScope!.Rollback[^1]).Path);
 
@@ -136,8 +164,8 @@ public class MountTests
         const string shared = @"C:\NTLike\Temp\global\winre-6\winre.wim";
         context.Target = PlanBuilder.WinRETarget(context, install, group);
         Assert.Equal(shared, context.Target.SharedImageFile);
-        var serviced = ImagePlanner.Mount(context).Concat(ImagePlanner.Unmount(context)).ToList();
-        Assert.All(serviced.Scripts(), s => Assert.Equal($"'{shared}'", s.Variable("NtlShared")));
+        var serviced = new[] { MountOf(context) }.Concat(ImagePlanner.Unmount(context)).ToList();
+        Assert.Equal([$"'{shared}'", $"'{shared}'"], serviced.Scripts().Select(s => s.Variable("NtlShared")));
 
         var copies = new List<PlanStep>();
         foreach (var index in new[] { 4, 1 })
@@ -230,7 +258,7 @@ public class MountTests
     {
         var context = TestContexts.Create(kind: ImageTargetKind.Install, tools: new AdkTools());
 
-        var step = Assert.Single(ImagePlanner.Mount(context));
+        var step = MountOf(context);
 
         Assert.All(step.Actions.OfType<RunProcessAction>().Concat(step.OpensScope!.Rollback.OfType<RunProcessAction>()), a => Assert.Equal(AdkTools.AdkDism, a.FileName));
     }
@@ -242,11 +270,11 @@ public class MountTests
         request.WorkspaceRoot = @"D:\Constructions d'images\NTLike";
         var context = TestContexts.Create(request: request);
 
-        var step = Assert.Single(ImagePlanner.Mount(context));
+        var steps = ImagePlanner.Mount(context).ToList();
 
         Assert.Equal(
             $@"/Mount-Image /ImageFile:""D:\Constructions d'images\NTLike\Media\sources\install.wim"" /Index:1 /MountDir:""D:\Constructions d'images\NTLike\Mount\Install"" /English /LogPath:""D:\Constructions d'images\NTLike\Logs\dism.log""",
-            step.Actions.OfType<RunProcessAction>().Single().Arguments);
-        Assert.Equal(@"'D:\Constructions d''images\NTLike\Mount\Install'", Assert.IsType<PowerShellAction>(step.Actions[1]).Variable("NtlMountDir"));
+            steps[1].Actions.OfType<RunProcessAction>().Single().Arguments);
+        Assert.Equal(@"'D:\Constructions d''images\NTLike\Mount\Install'", Assert.IsType<PowerShellAction>(steps[0].Actions[1]).Variable("NtlMountDir"));
     }
 }

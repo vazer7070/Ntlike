@@ -205,9 +205,10 @@ public static class UpdatePlanner
     }
 
     /// <summary>
-    /// Après la mise à jour cumulative de boot.wim #2 : copie de <c>sources\setup.exe</c> et <c>sources\setuphost.exe</c>
-    /// (Windows 11 24H2 et ultérieurs) vers le dossier <c>sources</c> du support, dont les versions doivent rester celles de
-    /// boot.wim (procédure Microsoft de mise à jour d'un support, Windows IoT Enterprise « Media Refresh »).
+    /// Copie de <c>sources\setup.exe</c> et <c>sources\setuphost.exe</c> (Windows 11 24H2 et ultérieurs) de boot.wim #2 vers le
+    /// dossier <c>sources</c> du support, dont les versions doivent rester celles de boot.wim : après la mise à jour
+    /// cumulative de boot.wim (procédure Microsoft « Media Refresh » de Windows IoT Enterprise) et après la mise à jour
+    /// dynamique du programme d'installation (exemple Microsoft de mise à jour dynamique).
     /// </summary>
     private static PowerShellAction SetupFilesAction(ImageTarget target, string mediaSources) => new(PlanningSupport.Script(
     [
@@ -229,7 +230,7 @@ public static class UpdatePlanner
         "}",
     ]))
     {
-        Description = $"Copie setup.exe et setuphost.exe de boot.wim (mis à jour) dans {mediaSources}",
+        Description = $"Copie setup.exe et setuphost.exe de boot.wim dans {mediaSources}",
     };
 
     private static string Count(int count) => count > 1 ? $"{count} paquets" : "1 paquet";

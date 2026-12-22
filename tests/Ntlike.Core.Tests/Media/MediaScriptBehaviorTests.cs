@@ -239,6 +239,46 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         Assert.Contains("bootmgfw_EX.efi", required.Output, StringComparison.Ordinal);
     }
 
+    [PowerShellFact]
+    public void BootFiles2023_FailedMountIsNotReportedAsAnOutdatedBootWim()
+    {
+        var (media, _) = CreateBootWimFiles([], complete: false);
+        var empty = PathOf("empty-mount");
+        Directory.CreateDirectory(empty);
+
+        var result = RunBootFilesUpdate(media, empty, required: false);
+
+        // Mots ASCII seulement : sous Windows, la sortie de pwsh suit la page de codes OEM.
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Contains("DISM", result.Output, StringComparison.Ordinal);
+        Assert.Contains(empty, result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("2024-4B", result.Output, StringComparison.Ordinal);
+        Assert.Contains("PCA 2011", result.Output, StringComparison.Ordinal);
+    }
+
+    [PowerShellFact]
+    public void BootMountCheck_StopsWhenAnotherImageIsMounted()
+    {
+        PwshResult Check(string mount) =>
+            PwshRunner.Run(MediaScripts.Create("test", "test", "VerifyBootMount.ps1", ("NtlBootMount", mount)).Script);
+        var mounted = PathOf("mounted");
+        CreateFile("mounted/Windows/Boot/EFI_EX/bootmgfw_EX.efi", "AUTRE IMAGE");
+        var empty = PathOf("empty");
+        Directory.CreateDirectory(empty);
+
+        var occupied = Check(mounted);
+
+        Assert.False(occupied.Succeeded);
+        Assert.Contains(mounted, occupied.Output, StringComparison.Ordinal);
+        Assert.Contains("/Commit", occupied.Output, StringComparison.Ordinal);
+        Assert.True(File.Exists(PathOf("mounted", "Windows", "Boot", "EFI_EX", "bootmgfw_EX.efi")));
+        foreach (var free in new[] { empty, PathOf("missing") })
+        {
+            var result = Check(free);
+            Assert.True(result.Succeeded, result.Output);
+        }
+    }
+
     // -----------------------------------------------------------------------------------------------------------
     // Copie du support et création de l'ISO avec des outils simulés (scripts shell)
     // -----------------------------------------------------------------------------------------------------------

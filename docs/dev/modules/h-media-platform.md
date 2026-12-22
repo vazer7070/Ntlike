@@ -13,7 +13,7 @@ Fichiers :
 | Chemin | Contenu |
 |---|---|
 | `src/Ntlike.Core/Media/` | Planificateur (`MediaPlanner`), règles d'étiquette, de chemin de sortie et d'amorçage, codes de diagnostic. |
-| `src/Ntlike.Core/Templates/Media/` | Scripts Windows PowerShell 5.1 (ressources incorporées) : `Common.ps1`, `ExtractIso.ps1`, `CopyMediaFolder.ps1`, `VerifyMedia.ps1`, `UpdateBootFiles2023.ps1`, `CreateIso.ps1`. |
+| `src/Ntlike.Core/Templates/Media/` | Scripts Windows PowerShell 5.1 (ressources incorporées) : `Common.ps1`, `ExtractIso.ps1`, `CopyMediaFolder.ps1`, `VerifyMedia.ps1`, `VerifyBootMount.ps1`, `UpdateBootFiles2023.ps1`, `CreateIso.ps1`. |
 | `src/Ntlike.Platform.Windows/` | `DpapiSecretProtector`, `WindowsToolLocator`, `WindowsToolSet`, `ToolProbe`, `AdkLocator`/`AdkInfo`, `Elevation`. |
 | `tests/Ntlike.Core.Tests/Media/`, `tests/Ntlike.Core.Tests/Platform/` | Tests unitaires, lignes oscdimg de référence et exécution réelle des scripts avec `pwsh`. |
 
@@ -101,6 +101,11 @@ Appelée après la mise à jour de `boot.wim` et l'écriture du fichier de répo
 | `Auto` (défaut) | Étape `iso.bootfiles` facultative : si `boot.wim` (index 1) contient `Windows\Boot\EFI_EX`, les fichiers 2023 sont copiés dans le support et l'ISO amorce avec `efisys*_EX.bin`. Sinon l'ISO reste « PCA 2011 ». NTL-ISO-009 (Info). |
 | `UefiCa2023` | L'étape échoue si les fichiers `_EX` manquent. NTL-ISO-010 : le support ne démarre que sur des machines dont la base Secure Boot (DB) contient « Windows UEFI CA 2023 ». |
 | `Pca2011` | Aucune mise à jour : fichiers d'origine du support (certificats 2011, qui expirent à partir de juin 2026). |
+
+**Étape `iso.bootfiles.verify`** (`VerifyBootMount.ps1`) : le plan s'arrête si `Mount\Boot` n'est pas vide. Sans cette
+étape à part, le démontage `/Discard` de l'étape suivante perdrait les modifications d'une autre image restée montée dans
+ce dossier, et les fichiers de démarrage de cette image seraient copiés dans le support. Après le démontage de l'image,
+le plan peut être repris à cette étape.
 
 **Étape `iso.bootfiles`** :
 1. monte `boot.wim` (index 1) en lecture seule sous `Mount\Boot` (`DismArgs.MountImage`) ;

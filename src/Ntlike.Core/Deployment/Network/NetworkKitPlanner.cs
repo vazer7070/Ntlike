@@ -629,6 +629,9 @@ internal static partial class NetworkKitPlanner
         {
             var steps = new List<PlanStep> { MediaStep(context, kit, target) };
             var mount = target.MountDirectory;
+
+            // Hors de la portée : son retour arrière démonterait sans enregistrer une autre image restée montée dans ce dossier.
+            steps.Add(ImagePlanner.VerifyMountStep(context, target, PlanPhase.Artifacts));
             steps.Add(new PlanStep
             {
                 Id = context.StepId("net-kit-mount"),

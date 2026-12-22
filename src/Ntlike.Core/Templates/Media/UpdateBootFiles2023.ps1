@@ -40,7 +40,12 @@ if (-not (Test-Path -LiteralPath $NtlFontsEx -PathType Container)) { $NtlMissing
 $NtlElToritoEx = @(@('efisys_EX.bin', 'efisys_noprompt_EX.bin') | Where-Object { Test-Path -LiteralPath (Join-Path $NtlDvdEx $_) -PathType Leaf })
 if ($NtlElToritoEx.Count -eq 0) { $NtlMissing += 'Windows\Boot\DVD_EX\EFI\en-US\efisys_EX.bin' }
 if ($NtlMissing.Count -gt 0) {
-    $NtlMessage = 'boot.wim ne contient pas les fichiers de démarrage « Windows UEFI CA 2023 » ({0}) : ils sont fournis par les mises à jour cumulatives 2024-4B ou ultérieures.' -f ($NtlMissing -join ', ')
+    if (Test-Path -LiteralPath (Join-Path $NtlBootMount 'Windows') -PathType Container) {
+        $NtlMessage = 'boot.wim ne contient pas les fichiers de démarrage « Windows UEFI CA 2023 » ({0}) : ils sont fournis par les mises à jour cumulatives 2024-4B ou ultérieures.' -f ($NtlMissing -join ', ')
+    }
+    else {
+        $NtlMessage = 'boot.wim n''a pas pu être monté dans {0} (voir l''erreur DISM ci-dessus) : ses fichiers de démarrage « Windows UEFI CA 2023 » n''ont pas pu être lus.' -f $NtlBootMount
+    }
     if ($NtlRequired) { throw $NtlMessage }
     Write-Warning ($NtlMessage + ' L''ISO utilisera les fichiers de démarrage d''origine (PCA 2011).')
     return

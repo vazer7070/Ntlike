@@ -276,10 +276,10 @@ public static partial class ImagePlanner
 
     /// <summary>
     /// Monte <see cref="PlanContext.Target"/> (ouvre une portée dont le retour arrière démonte sans enregistrer puis
-    /// nettoie les points de montage). Vérifie à l'exécution le fichier image (attribut lecture seule retiré) et le
-    /// dossier de montage (local, NTFS, vide). WinRE : Winre.wim est d'abord copié hors de l'édition montée, puis la
-    /// copie est montée. Image déjà montée : vérification (remontage si DISM l'exige, refus si elle est invalide ou en
-    /// lecture seule), sans portée.
+    /// nettoie les points de montage). Une étape précédente, sans portée, vérifie à l'exécution le fichier image (attribut
+    /// lecture seule retiré) et le dossier de montage (local, NTFS, vide). WinRE : Winre.wim est d'abord copié hors de
+    /// l'édition montée, puis la copie est montée. Image déjà montée : vérification (remontage si DISM l'exige, refus si
+    /// elle est invalide ou en lecture seule), sans portée.
     /// </summary>
     public static IEnumerable<PlanStep> Mount(PlanContext context)
     {
@@ -295,7 +295,11 @@ public static partial class ImagePlanner
             return [CheckMountedStep(context, target)];
         }
 
-        return [target.Kind == ImageTargetKind.WinRE ? MountWinReStep(context, target) : MountStep(context, target)];
+        return
+        [
+            VerifyMountStep(context, target),
+            target.Kind == ImageTargetKind.WinRE ? MountWinReStep(context, target) : MountStep(context, target),
+        ];
     }
 
     /// <summary>
@@ -321,6 +325,43 @@ public static partial class ImagePlanner
         return [target.Kind == ImageTargetKind.WinRE ? UnmountWinReStep(context, target) : UnmountStep(context, target)];
     }
 
+    /// <summary>
+    /// Vérifications avant montage, dans une étape à part qui n'ouvre pas la portée : un dossier de montage occupé par une
+    /// autre image arrête le plan sans déclencher le retour arrière de la portée, qui démonterait cette image sans
+    /// enregistrer ses modifications.
+    /// </summary>
+    /// <param name="phase">Phase de l'étape (celle du montage : <see cref="PlanPhase.Artifacts"/> pour l'image du kit réseau).</param>
+    internal static PlanStep VerifyMountStep(PlanContext context, ImageTarget target, PlanPhase phase = PlanPhase.Mount) => new()
+    {
+        Id = context.StepId("mount.verify"),
+        Title = $"Vérifications avant le montage de {target.Label}",
+        Phase = phase,
+        TargetLabel = target.Label,
+        Actions =
+        [
+            new CreateDirectoryAction(target.MountDirectory) { Description = "Dossier de montage" },
+
+            // Winre.wim, dans l'édition montée, est vérifié par le script qui le copie.
+            target.Kind == ImageTargetKind.WinRE
+                ? Script(
+                    context,
+                    "Vérification du dossier de montage (local, NTFS, vide)",
+                    "vérifications avant montage",
+                    "Assert-NtlikeMountDirectory -Path $NtlMountDir",
+                    ("NtlMountDir", target.MountDirectory))
+                : Script(
+                    context,
+                    "Vérification du fichier image et du dossier de montage (local, NTFS, vide)",
+                    "vérifications avant montage",
+                    """
+                    Assert-NtlikeImageFile -Path $NtlImageFile
+                    Assert-NtlikeMountDirectory -Path $NtlMountDir
+                    """,
+                    ("NtlImageFile", target.ImageFile),
+                    ("NtlMountDir", target.MountDirectory)),
+        ],
+    };
+
     private static PlanStep MountStep(PlanContext context, ImageTarget target) => new()
     {
         Id = context.StepId("mount"),
@@ -328,21 +369,7 @@ public static partial class ImagePlanner
         Phase = PlanPhase.Mount,
         TargetLabel = target.Label,
         IsLongRunning = true,
-        Actions =
-        [
-            new CreateDirectoryAction(target.MountDirectory) { Description = "Dossier de montage" },
-            Script(
-                context,
-                "Vérification du fichier image et du dossier de montage (local, NTFS, vide)",
-                "vérifications avant montage",
-                """
-                Assert-NtlikeImageFile -Path $NtlImageFile
-                Assert-NtlikeMountDirectory -Path $NtlMountDir
-                """,
-                ("NtlImageFile", target.ImageFile),
-                ("NtlMountDir", target.MountDirectory)),
-            DismCommand.Create(context, DismArgs.MountImage(target.ImageFile, target.Index, target.MountDirectory), $"Montage de {target.Label}"),
-        ],
+        Actions = [DismCommand.Create(context, DismArgs.MountImage(target.ImageFile, target.Index, target.MountDirectory), $"Montage de {target.Label}")],
         OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, null)),
     };
 
@@ -359,16 +386,14 @@ public static partial class ImagePlanner
             IsLongRunning = true,
             Actions =
             [
-                new CreateDirectoryAction(target.MountDirectory) { Description = "Dossier de montage" },
                 Script(
                     context,
-                    "Copie de Winre.wim hors de l'édition montée et vérification du dossier de montage",
+                    "Copie de Winre.wim hors de l'édition montée",
                     "copie de travail de Winre.wim",
                     Template("WinReCopyOut.ps1"),
                     ("NtlWinRe", target.ImageFile),
                     ("NtlWorkDir", work),
                     ("NtlWorkCopy", copy),
-                    ("NtlMountDir", target.MountDirectory),
                     ("NtlShared", target.SharedImageFile)),
                 DismCommand.Create(context, DismArgs.MountImage(copy, target.Index, target.MountDirectory), $"Montage de la copie de {target.Label}"),
             ],
@@ -1104,17 +1129,22 @@ public static partial class ImagePlanner
         {
             Script(
                 context,
-                $"Suppression des anciens fichiers {stem}*.swm",
+                $"Suppression des parties d'un découpage précédent ({stem}.swm, {stem}2.swm…)",
                 "suppression des anciens fichiers découpés",
                 """
                 New-NtlikeDirectory -Path $NtlDirectory
                 foreach ($part in @(Get-ChildItem -LiteralPath $NtlDirectory -Filter $NtlFilter -File -Force)) {
+                    if ($part.Name -notmatch $NtlPartPattern) {
+                        Write-Warning ('Fichier d''une autre image conservé : ' + $part.FullName + '. Le motif ' + $NtlFilter + ' de l''image découpée le désigne aussi : déplacez-le avant de déployer cette image.')
+                        continue
+                    }
                     $part.IsReadOnly = $false
                     Remove-Item -LiteralPath $part.FullName -Force
                 }
                 """,
                 ("NtlDirectory", directory),
-                ("NtlFilter", stem + "*.swm")),
+                ("NtlFilter", stem + "*.swm"),
+                ("NtlPartPattern", "^" + Regex.Escape(stem) + @"[0-9]*\.swm$")),
             DismCommand.Create(
                 context,
                 DismArgs.SplitImage(layout.WorkingImage, layout.FinalImage, Math.Max(1, context.Preset.Output.SplitSizeMb)),

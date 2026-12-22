@@ -59,4 +59,10 @@ public static class UpdateIssueCodes
 
     /// <summary>Mise à jour cumulative appliquée de nouveau après l'activation de .NET Framework 3.5 (information).</summary>
     public const string CumulativeReapplied = "NTL-UPD-018";
+
+    /// <summary>
+    /// Mise à jour dynamique du programme d'installation développée dans le support alors que boot.wim #2, dont setup.exe et
+    /// setuphost.exe doivent être les mêmes, n'est pas traité (avertissement).
+    /// </summary>
+    public const string SetupUpdateWithoutBootImage = "NTL-UPD-019";
 }

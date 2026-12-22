@@ -26,7 +26,7 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Components/PlanningSupport.cs` (interne) | Aides communes aux trois planificateurs (problèmes sans doublon, chemins, architecture et build connues, scripts CRLF). |
 | `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
 | `Updates/UpdateScheduler.cs` (interne) | Calcul pur du calendrier d'intégration d'une image. |
-| `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-018`. |
+| `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-019`. |
 | `src/Ntlike.Core/Drivers/InfParser.cs` | `InfParser`, `InfDocument`, `InfLine`. |
 | `Drivers/InfDriverInfo.cs` | `InfDriverInfo`, `DriverScanner`, `DriverScanResult`. |
 | `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010`. |
@@ -115,7 +115,10 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 
 - refusé (`NTL-COMP-004`) : chemin absolu (lecteur, flux de données alternatif), réseau, jeton, éléments `.` et `..`,
   caractères interdits ou de contrôle, noms de périphériques réservés, noms courts 8.3, espaces ou points en bordure,
-  jokers ailleurs que dans le dernier élément ;
+  jokers ailleurs que dans le dernier élément, liens de compatibilité de Windows (`ImagePathGuard.CompatibilityLinks` :
+  `Documents and Settings`, `Users\All Users`, `ProgramData\Start Menu`…, dont les noms français). La cible de ces jonctions
+  est un chemin absolu (`C:\ProgramData`) : dans une image montée, elle peut être un dossier de l'ordinateur. Le message
+  indique le chemin réel à utiliser ;
 - refusé (`NTL-COMP-005`) : racine de l'image, dossiers indispensables et leurs parents (`Windows`, `System32`,
   `SysWOW64`, pilotes, `Program Files`, `ProgramData`, profils… : leur contenu reste supprimable), arborescences entières
   (`Windows\WinSxS`, `Windows\servicing`, `Windows\System32\config`, `DriverStore`, `Boot`, `EFI`…), fichiers critiques
@@ -125,7 +128,8 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 Les chemins acceptés produisent un avertissement unique (`NTL-COMP-006`, aucun contrôle de dépendances). Un chemin exact
 devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Un joker dans le dernier élément devient
 un script PowerShell 5.1 qui énumère le dossier parent, prend possession par le SID du groupe Administrateurs
-(`*S-1-5-32-544`, indépendant de la langue) et supprime chaque élément correspondant.
+(`*S-1-5-32-544`, indépendant de la langue) et supprime chaque élément correspondant ; d'un lien (jonction, lien
+symbolique), seul le lien est modifié (`icacls /L`) et supprimé, jamais sa cible.
 
 ## Ajouts : fonctionnalités, capacités, applications
 
@@ -206,10 +210,11 @@ préparé pour install.wim quand le preset ne connaît aucune autre mise à jour
 dépendances de l'ADK, puis `lp.cab`, puis les langues des composants), paquet combiné une seconde fois (strict), autres
 paquets, nettoyage.
 
-Après une mise à jour cumulative de l'image d'installation (index 2), `sources\setup.exe` et `sources\setuphost.exe`
-(Windows 11 24H2 et ultérieurs) sont copiés de boot.wim vers le support (`setup-files`, phase `Media`), dont les versions
-doivent rester celles de boot.wim : procédure Microsoft « Media Refresh » de Windows IoT Enterprise. Un fichier absent de
-boot.wim est laissé tel quel dans le support. L'étape vient après la mise à jour dynamique du programme d'installation.
+Après une mise à jour cumulative de l'image d'installation (index 2), ou quand une mise à jour dynamique du programme
+d'installation a été développée dans le support, `sources\setup.exe` et `sources\setuphost.exe` (Windows 11 24H2 et
+ultérieurs) sont copiés de boot.wim vers le support (`setup-files`, phase `Media`), dont les versions doivent rester celles
+de boot.wim : procédure Microsoft « Media Refresh » de Windows IoT Enterprise et exemple Microsoft de mise à jour dynamique.
+Un fichier absent de boot.wim est laissé tel quel dans le support.
 
 ### Procédure des points de contrôle (Windows 11 24H2 et ultérieur)
 
@@ -235,7 +240,10 @@ mise à jour cumulative ; .NET et la nouvelle application de la mise à jour cum
 
 Un paquet de type `SetupDynamicUpdate` (.cab uniquement) est développé une seule fois, avec la première édition traitée
 (`PlanContext.IsFirstEdition`) : `expand.exe "<cab>" -F:* "<support>\sources"` (`setup-du`, phase `Media`), avec
-l'expand.exe du système (`IToolLocator.ExpandPath`). Sans support, il est ignoré (`NTL-UPD-010`).
+l'expand.exe du système (`IToolLocator.ExpandPath`). Sans support, il est ignoré (`NTL-UPD-010`) ; d'une autre architecture
+que l'édition, il l'est aussi (`NTL-UPD-006`), sauf si l'image réunit plusieurs architectures. Il peut remplacer `setup.exe`
+et `setuphost.exe`, repris ensuite de boot.wim (voir ci-dessus) : quand boot.wim (index 2) n'est pas traité, un
+avertissement le signale (`NTL-UPD-019`).
 
 ### Entrées non lisibles
 
@@ -299,7 +307,7 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-UPD-003` | Erreur (avertissement si non vérifiable) | Extension autre que .msu/.cab ; Setup DU qui n'est pas un .cab. |
 | `NTL-UPD-004` | Avertissement | Dossier sans .msu ni .cab. |
 | `NTL-UPD-005` | Information / Avertissement | Paquets non applicables à l'image / à aucune cible. |
-| `NTL-UPD-006` | Avertissement | Architecture différente de l'image. |
+| `NTL-UPD-006` | Avertissement | Architecture différente de l'image (ou du support pour le Setup DU). |
 | `NTL-UPD-007` | Avertissement | Type non reconnu (traité comme « autre »). |
 | `NTL-UPD-008` | Avertissement | Plusieurs mises à jour cumulatives avant 24H2. |
 | `NTL-UPD-009` | Information | Dossier non parcouru, passé tel quel à DISM. |
@@ -311,6 +319,7 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-UPD-016` | Avertissement | Mise à jour cumulative cible ambiguë. |
 | `NTL-UPD-017` | Information | Cible et points de contrôle copiés dans un dossier dédié. |
 | `NTL-UPD-018` | Information | Mise à jour cumulative appliquée de nouveau après NetFx3. |
+| `NTL-UPD-019` | Avertissement | Setup DU développé sans que boot.wim (index 2), dont setup.exe et setuphost.exe doivent être les mêmes, soit traité. |
 | `NTL-DRV-001` / `002` | Erreur | Source sans chemin / introuvable (ou `{media}` sans support). |
 | `NTL-DRV-003` | Avertissement | Dossier sans .inf. |
 | `NTL-DRV-004` / `008` | Avertissement | Pilotes écartés pour l'architecture / tous écartés. |
@@ -381,8 +390,9 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 - Aucun accès direct au disque à la planification : toutes les lectures passent par `IPlanInputs` ; les fichiers INF
   sont des données non fiables, analysées sans évaluation ni exécution (un fichier est lu en entier en mémoire).
 - Les composants protégés ne peuvent pas être supprimés, même par un motif large ; un motif sans partie fixe est refusé.
-- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, noms 8.3 qui pourraient contourner les
-  contrôles) et les emplacements indispensables ; la suppression par joker reste confinée au dossier parent indiqué.
+- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, liens de compatibilité de Windows, noms 8.3 qui
+  pourraient contourner les contrôles) et les emplacements indispensables ; la suppression par joker reste confinée au
+  dossier parent indiqué et ne suit aucun lien.
 - Les scripts PowerShell générés (copie des points de contrôle, suppression par joker) ciblent Windows PowerShell 5.1,
   utilisent `-LiteralPath`, des littéraux entre apostrophes échappés et des fins de ligne CRLF ; ils sont validés par
   les tests. Les sorties d'erreur d'`icacls` n'interrompent pas le script (comportement de PowerShell 5.1 avec sortie

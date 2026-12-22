@@ -332,6 +332,34 @@ public class FinalizeInstallImageTests
     }
 
     [Fact]
+    public void Split_RemovesOnlyThePartsOfThePreviousSplit()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        // Dossier Output commun à plusieurs constructions : « Win11 (Pro) » et « Win11 (Pro)-Édu » commencent de la même façon.
+        var request = TestContexts.WimRequest(@"D:\Images\Win11 (Pro).wim", 1);
+        var (steps, _) = Finalize(Preset(o => { o.SplitImage = true; o.RebuildImage = false; }), request);
+        using var ps = new PowerShellHarness();
+        var first = ps.CreateFile("1", "Output", "Win11 (Pro).swm");
+        ps.CreateFile("2", "Output", "Win11 (Pro)2.swm");
+        ps.CreateFile("12", "Output", "Win11 (Pro)12.swm");
+        var other = ps.CreateFile("autre image", "Output", "Win11 (Pro)-Édu.swm");
+        var unrelated = ps.CreateFile("autre image", "Output", "install.swm");
+        File.SetAttributes(first, FileAttributes.ReadOnly);
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(steps).Actions[0]).Script
+            .Replace(@"'C:\NTLike\Output'", $"'{ps.PathOf("Output")}'", StringComparison.Ordinal);
+
+        var run = ps.RunScript(script);
+
+        run.AssertSucceeded();
+        Assert.Equal(new[] { other, unrelated }.Order(StringComparer.Ordinal), Directory.GetFiles(ps.PathOf("Output")).Order(StringComparer.Ordinal));
+        Assert.Contains("Fichier d'une autre image conservé : " + other, run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Split_WithRecoveryCompression_IsAnError()
     {
         var (_, context) = Finalize(Preset(o => { o.SplitImage = true; o.Compression = CompressionKind.Recovery; }), Iso(true, 6));

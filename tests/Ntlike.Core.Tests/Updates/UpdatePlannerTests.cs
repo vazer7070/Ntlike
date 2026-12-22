@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Components;
@@ -309,9 +310,42 @@ public class UpdatePlannerTests
         Assert.Contains(@"$media = 'C:\NTLike\Media\sources'", script.Script, StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script.Script);
 
-        // Sans mise à jour cumulative, les fichiers du support correspondent déjà à ceux de boot.wim.
+        // Sans mise à jour cumulative ni mise à jour dynamique, les fichiers du support correspondent déjà à ceux de boot.wim.
         var components = Updates(new UpdatePackage { Path = @"D:\OC\WinPE-WMI.cab", Targets = ImageTargets.Boot });
         Assert.DoesNotContain("setup-files", UpdatePlanner.IntegrateUpdates(Context(components, Files(@"D:\OC\WinPE-WMI.cab"), ImageTargetKind.BootSetup)).Select(Name));
+    }
+
+    [Fact]
+    public void BootSetup_TakesTheSetupFilesBackAfterASetupDynamicUpdate()
+    {
+        const string cab = @"D:\Updates\SetupDU\windows11.0-kb5050576-x64_bbbb.cab";
+        const string other = @"D:\Updates\SetupDU\windows11.0-kb5050576-arm64_cccc.cab";
+        var preset = Updates(new UpdatePackage { Path = cab });
+
+        // Même sans aucun paquet pour boot.wim : la mise à jour dynamique a pu remplacer setup.exe et setuphost.exe du support.
+        var setup = Assert.Single(UpdatePlanner.IntegrateUpdates(Context(preset, Files(cab), ImageTargetKind.BootSetup)));
+
+        Assert.Equal("setup-files", Name(setup));
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(Context(preset, Files(cab), ImageTargetKind.BootWinPE)));
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(Context(Updates(new UpdatePackage { Path = other }), Files(other), ImageTargetKind.BootSetup)));
+    }
+
+    [Fact]
+    public void PlanBuilder_TakesTheSetupFilesFromBootWimAfterTheSetupDynamicUpdate()
+    {
+        const string cab = @"D:\Updates\SetupDU\windows11.0-kb5050576-x64_bbbb.cab";
+        var preset = Updates(new UpdatePackage { Path = cab });
+        preset.BootImage.Enabled = true;
+        var request = TestContexts.IsoRequest(6);
+        request.KnownImages = [TestContexts.Windows11Pro(6, 26100)];
+
+        var plan = new PlanBuilder().Build(preset, request);
+
+        PlanAssert.WellFormed(plan.Steps);
+        var ids = plan.Steps.Select(s => s.Id[..s.Id.LastIndexOf(':')]).ToList();
+        Assert.InRange(ids.IndexOf("install#6:setup-du"), 0, ids.IndexOf("boot#2:mount") - 1);
+        Assert.InRange(ids.IndexOf("boot#2:setup-files"), ids.IndexOf("boot#2:mount") + 1, ids.IndexOf("boot#2:unmount") - 1);
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.SetupUpdateWithoutBootImage);
     }
 
     [Fact]
@@ -423,6 +457,46 @@ public class UpdatePlannerTests
         var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
 
         Assert.Equal(@"C:\Windows\System32\expand.exe", Assert.IsType<RunProcessAction>(Assert.Single(step.Actions)).FileName);
+    }
+
+    [Theory]
+    [InlineData(false, true, "bootImage.enabled")]
+    [InlineData(true, false, "bootImage.processSetup")]
+    [InlineData(true, true, null)]
+    public void SetupDynamicUpdate_WithoutBootWim_WarnsAboutDifferentSetupFiles(bool enabled, bool processSetup, string? path)
+    {
+        const string cab = @"D:\Updates\SetupDU\windows11.0-kb5050576-x64_bbbb.cab";
+        var preset = Updates(new UpdatePackage { Path = cab });
+        preset.BootImage.Enabled = enabled;
+        preset.BootImage.ProcessSetup = processSetup;
+        var context = Context(preset, Files(cab));
+
+        Assert.Equal("setup-du", Name(Assert.Single(UpdatePlanner.IntegrateUpdates(context))));
+
+        var warnings = context.Issues.Where(i => i.Code == UpdateIssueCodes.SetupUpdateWithoutBootImage).ToList();
+        Assert.Equal(path is null ? [] : [path], warnings.Select(w => w.Path));
+        Assert.All(warnings, w => Assert.Equal(IssueSeverity.Warning, w.Severity));
+    }
+
+    [Fact]
+    public void SetupDynamicUpdate_OfAnotherArchitecture_IsNotExpandedIntoTheMedia()
+    {
+        const string cab = @"D:\Updates\SetupDU\windows11.0-kb5050576-arm64_bbbb.cab";
+        var context = Context(Updates(new UpdatePackage { Path = cab }), Files(cab));
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
+        var warning = Assert.Single(context.Issues, i => i.Severity == IssueSeverity.Warning);
+        Assert.Equal(UpdateIssueCodes.ArchitectureMismatch, warning.Code);
+        Assert.Contains("ignoré pour le support (x64)", warning.Message, StringComparison.Ordinal);
+
+        // Plusieurs architectures dans install.wim : celle du programme d'installation n'est pas connue.
+        var request = TestContexts.IsoRequest(1);
+        request.KnownImages =
+        [
+            TestContexts.Windows11Pro(1, 26100),
+            new WimImageInfo { Index = 2, Name = "Windows 11 Professionnel ARM64", Architecture = ImageArchitecture.Arm64, Build = 26100 },
+        ];
+        Assert.Equal("setup-du", Name(Assert.Single(UpdatePlanner.IntegrateUpdates(Context(Updates(new UpdatePackage { Path = cab }), Files(cab), request: request)))));
     }
 
     [Fact]
@@ -620,5 +694,23 @@ public class UpdatePlannerTests
         var ids = plan.Steps.Select(s => s.Id[..s.Id.LastIndexOf(':')]).ToList();
         Assert.Single(ids, i => i.EndsWith(":setup-files", StringComparison.Ordinal));
         Assert.InRange(ids.IndexOf("boot#2:setup-files"), ids.IndexOf("boot#2:updates-cu") + 1, ids.IndexOf("boot#2:unmount") - 1);
+    }
+
+    [Fact]
+    public void PlanBuilder_FiltersWinREPackagesOnTheArchitectureOfItsEdition()
+    {
+        // Fichier de plusieurs architectures : la première édition connue est x86, celle qui est traitée est x64.
+        const string safeOS = @"D:\Updates\windows10.0-kb5042320-x64.cab";
+        var preset = Updates(new UpdatePackage { Path = safeOS, Kind = UpdateKind.SafeOS, Targets = ImageTargets.WinRE });
+        preset.BootImage.ServiceWinRE = true;
+        var x86 = TestContexts.Windows11Pro(1, 19045);
+        x86.Architecture = ImageArchitecture.X86;
+        var request = TestContexts.WimRequest(indexes: [2]);
+        request.KnownImages = [x86, TestContexts.Windows11Pro(2, 19045)];
+
+        var plan = new PlanBuilder(inputs: Files(safeOS)).Build(preset, request);
+
+        Assert.Equal([AddPackage(safeOS, "WinRE")], plan.Steps.Where(s => s.Id.Contains(":updates-", StringComparison.Ordinal)).DismArguments());
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.ArchitectureMismatch);
     }
 }

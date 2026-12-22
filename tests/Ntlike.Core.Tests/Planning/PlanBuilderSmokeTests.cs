@@ -1,5 +1,6 @@
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Planning;
 
@@ -43,6 +44,20 @@ public class PlanBuilderSmokeTests
         var second = new PlanBuilder().Build(new Preset(), IsoRequest());
 
         Assert.Equal(first.Steps.Select(s => s.Id), second.Steps.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void ResolveEditions_KeepsTheFirstInformationOfARepeatedIndex()
+    {
+        var first = TestContexts.Windows11Pro(1);
+        var request = TestContexts.IsoRequest();
+        request.KnownImages = [first, TestContexts.Windows11Pro(1), TestContexts.Windows11Pro(6)];
+
+        var editions = PlanBuilder.ResolveEditions(request);
+
+        Assert.Equal([1, 6], editions.Select(e => e.Index));
+        Assert.Same(first, editions[0].Info);
+        Assert.False(new PlanBuilder().Build(new Preset(), request).HasErrors);
     }
 
     [Theory]

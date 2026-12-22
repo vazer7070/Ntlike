@@ -121,7 +121,8 @@ modèles `Templates/Dism`. Les commandes DISM directes passent par `DismCommand.
 | | `global:dism.cleanup` | Prepare | `/Cleanup-Mountpoints`, `OnFailure = Continue` et `AllowFailure` ; absent si l'image est déjà montée. |
 | | `global:install.prepare` | Prepare | ISO ou dossier de support : script `PrepareMedia.ps1`. |
 | | `global:install.convert` | Prepare | Source .esd ou .swm : conversion en `Output\<nom>.wim`. |
-| `Mount` | `<portée>:mount` | Mount | Ouvre la portée de la cible ; retour arrière : `/Unmount-Image /Discard` (2 nouvelles tentatives en cas d'échec) puis `/Cleanup-Mountpoints`. |
+| `Mount` | `<portée>:mount.verify` | Mount | Vérification du fichier image et du dossier de montage, sans portée : un dossier occupé par une autre image arrête le plan sans que le retour arrière démonte cette image. Le kit réseau reprend cette étape (`ImagePlanner.VerifyMountStep`, phase `Artifacts`). |
+| | `<portée>:mount` | Mount | Ouvre la portée de la cible ; retour arrière : `/Unmount-Image /Discard` (2 nouvelles tentatives en cas d'échec) puis `/Cleanup-Mountpoints`. |
 | | `install#n:mount.check` | Mount | Image déjà montée (`Target.AlreadyMounted`) : script `CheckMounted.ps1`, aucune portée. |
 | `ApplySettings` | `install#n:settings.intl` | Settings | Édition d'installation uniquement. |
 | | `install#n:settings.associations` | Settings | `/Import-DefaultAppAssociations`. |
@@ -140,9 +141,11 @@ base (26200 et les canaux Insider 26xxx par 26100, 22631 par 22621, 19042 à 190
 avertissement si l'une des versions est inconnue.
 
 Les étapes longues (`IsLongRunning`) sont les conversions, montages, démontages, exports, découpages et la
-reconstruction de boot.wim. Chaque montage vérifie d'abord le fichier image (présent, attribut lecture seule retiré :
-les fichiers copiés depuis un ISO sont en lecture seule) et le dossier de montage (pas un partage réseau, créé au
-besoin, vide, sur un volume NTFS).
+reconstruction de boot.wim. Avant chaque montage, une étape à part (`mount.verify`) contrôle le fichier image (présent,
+attribut lecture seule retiré : les fichiers copiés depuis un ISO sont en lecture seule) et le dossier de montage (pas un
+partage réseau, créé au besoin, vide, sur un volume NTFS). Elle n'ouvre pas de portée : si une image est déjà montée dans ce
+dossier (par l'utilisateur, une exécution interrompue ou une autre en cours), le plan s'arrête et cette image reste montée,
+avec ses modifications. Le message d'erreur indique comment la démonter.
 
 ### 4.2 Préparation de install.wim
 
@@ -224,8 +227,9 @@ Ordre des opérations :
    éditions traitées si `RemoveOtherEditions` ; sinon toutes les éditions connues (`BuildRequest.KnownImages`),
    vérifiées à l'exécution avant l'export (`Assert-NtlikeImageIndexes`) ; sinon (éditions inconnues) toutes les
    éditions trouvées à l'exécution. Compression : `Output.Compression` (ESD : `recovery`).
-3. **Découpage** (`install.split`) : anciens `<nom>*.swm` supprimés, `/Split-Image /FileSize:<SplitSizeMb>`, puis
-   suppression du .wim de travail lorsqu'il appartient à NTLike.
+3. **Découpage** (`install.split`) : parties d'un découpage précédent supprimées (`<nom>.swm`, `<nom>2.swm`… seulement :
+   un autre fichier désigné par `<nom>*.swm`, par exemple une autre image du dossier Output, est conservé avec un
+   avertissement), `/Split-Image /FileSize:<SplitSizeMb>`, puis suppression du .wim de travail lorsqu'il appartient à NTLike.
 
 Après la finalisation, `context.InstallImagePath` désigne le fichier final (install.esd ou première partie .swm le
 cas échéant).
