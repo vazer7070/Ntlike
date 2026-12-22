@@ -204,10 +204,17 @@ public static partial class UpdateAnalyzer
             }
 
             context.EndEdition();
+
+            // La mise à jour cumulative est souvent appliquée plusieurs fois : ses détails ne sont donnés que la première fois.
+            var shown = new HashSet<string>(StringComparer.Ordinal);
             result.Add(new UpdateOrderImage(
                 title,
                 reason is null ? null : $"Ces étapes ne seront pas exécutées : {reason}.",
-                steps.Select((s, i) => new UpdateOrderStep(i + 1, s.Title, Details(s), s.Phase != PlanPhase.EnableFeatures && !s.Id.Contains("capabilit", StringComparison.Ordinal))).ToList()));
+                steps.Select((s, i) => new UpdateOrderStep(
+                    i + 1,
+                    IntegrationText.WithoutHash(s.Title),
+                    Details(s).Where(shown.Add).ToList(),
+                    s.Phase != PlanPhase.EnableFeatures && !s.Id.Contains("capabilit", StringComparison.Ordinal))).ToList()));
         }
     }
 
@@ -236,13 +243,16 @@ public static partial class UpdateAnalyzer
     private static List<string> Details(PlanStep step)
     {
         const string add = "Ajoute ";
+        const string capability = "la capacité ";
+        var isList = step.Actions.All(a => a.Description?.StartsWith(add, StringComparison.Ordinal) == true);
         var descriptions = step.Actions
             .Select(a => a.Description)
             .OfType<string>()
             .Where(d => !(d.StartsWith(add, StringComparison.Ordinal) && step.Title.Contains(d[add.Length..], StringComparison.Ordinal)))
-            .Select(d => d.StartsWith(add, StringComparison.Ordinal) && step.Actions.Count > 1 && step.Actions.All(a => a.Description?.StartsWith(add, StringComparison.Ordinal) == true)
-                ? d[add.Length..]
+            .Select(d => d.StartsWith(add + capability, StringComparison.Ordinal) ? d[(add.Length + capability.Length)..]
+                : isList && step.Actions.Count > 1 ? d[add.Length..]
                 : d)
+            .Select(IntegrationText.WithoutHash)
             .ToList();
         if (descriptions.Count > MaxDetails)
         {

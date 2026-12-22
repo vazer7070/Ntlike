@@ -45,8 +45,8 @@ public sealed partial class UpdatesViewModel : PageViewModel
         };
         session.PropertyChanged += (_, e) =>
         {
-            // « Enregistrer sous » change la valeur de {preset} ; l'édition et la source changent sur d'autres pages.
-            if (e.PropertyName is nameof(ProjectSession.PresetPath))
+            // « Enregistrer sous » change la valeur de {preset} ; l'ouverture d'une source peut se terminer page affichée.
+            if (e.PropertyName is nameof(ProjectSession.PresetPath) or nameof(ProjectSession.MediaRoot) or nameof(ProjectSession.SelectedEdition))
             {
                 AnalyzeIfActive();
             }
@@ -245,7 +245,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
 
     [RelayCommand]
     private void AddFiles() =>
-        AddPaths(_dialogs.OpenFiles("Ajouter des mises à jour", UpdatePackageItem.UpdatesFilter, InitialDirectory()));
+        AddPaths(_dialogs.OpenFiles("Ajouter des mises à jour", UpdatePackageItem.FileFilter, InitialDirectory()));
 
     [RelayCommand]
     private void AddFolder()

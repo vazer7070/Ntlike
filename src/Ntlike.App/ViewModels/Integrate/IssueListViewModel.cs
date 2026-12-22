@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.Services.Integrate;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Integrate;
@@ -9,12 +10,7 @@ namespace Ntlike.App.ViewModels.Integrate;
 public sealed record IssueLine(IssueSeverity Severity, string Message, string? Code = null)
 {
     /// <summary>Icône de la gravité (en plus de la couleur).</summary>
-    public string Glyph => Severity switch
-    {
-        IssueSeverity.Error => "\uE783",
-        IssueSeverity.Warning => "\uE7BA",
-        _ => "\uE946",
-    };
+    public string Glyph => GlyphFor(Severity);
 
     /// <summary>Gravité et code, pour l'infobulle.</summary>
     public string ToolTip => Severity switch
@@ -24,10 +20,18 @@ public sealed record IssueLine(IssueSeverity Severity, string Message, string? C
         _ => "Information",
     } + (Code is null ? string.Empty : $" ({Code})");
 
+    public static string GlyphFor(IssueSeverity severity) => severity switch
+    {
+        IssueSeverity.Error => "\uE783",
+        IssueSeverity.Warning => "\uE7BA",
+        _ => "\uE946",
+    };
+
+    /// <summary>Remarque du moteur, avec le vocabulaire de l'interface.</summary>
     public static IssueLine From(ValidationIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
-        return new IssueLine(issue.Severity, issue.Message, issue.Code);
+        return new IssueLine(issue.Severity, IntegrationText.ForInterface(issue.Message), issue.Code);
     }
 }
 
@@ -41,12 +45,6 @@ public sealed class IssueListViewModel : ObservableObject
 
     /// <summary>Gravité la plus haute, ou null sans remarque.</summary>
     public IssueSeverity? Highest => Items.Count == 0 ? null : Items.Max(i => i.Severity);
-
-    /// <summary>Erreur ou avertissement à signaler dans une liste (les informations ne le sont pas).</summary>
-    public bool NeedsAttention => Highest >= IssueSeverity.Warning;
-
-    /// <summary>Icône de la remarque la plus grave.</summary>
-    public string? Glyph => Items.FirstOrDefault()?.Glyph;
 
     /// <summary>Tous les messages, un par ligne (infobulle).</summary>
     public string? Text => Items.Count == 0 ? null : string.Join("\n", Items.Select(i => i.Message));

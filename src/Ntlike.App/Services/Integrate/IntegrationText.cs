@@ -1,10 +1,39 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Imaging;
 
 namespace Ntlike.App.Services.Integrate;
 
 /// <summary>Mises en forme communes aux pages « Intégrer ».</summary>
-internal static class IntegrationText
+internal static partial class IntegrationText
 {
+    /// <summary>Noms de propriétés du fichier preset cités par les messages du moteur, et leur équivalent à l'écran.</summary>
+    private static readonly (string PropertyName, string Label)[] InterfaceTerms =
+    [
+        ("« kind » (ServicingStack, SafeOS, SetupDynamicUpdate, LanguagePack…)", "son type"),
+        ("Indiquez « kind » = Checkpoint pour les points de contrôle", "Choisissez le type « Mise à jour cumulative de point de contrôle » pour les autres"),
+        ("« recurse » est désactivé", "« Parcourir les sous-dossiers » est décoché"),
+        ("« recurse »", "« Parcourir les sous-dossiers »"),
+        ("activez « bootImage.serviceWinRE »", "activez le traitement de WinRE dans la page « Images de démarrage »"),
+        ("(« features.addCapabilities »)", "de la page « Ajouts »"),
+        ("« resetBase » n'a d'effet qu'avec « startComponentCleanup » (dism /StartComponentCleanup /ResetBase)", "« Rendre les mises à jour définitives » n'a d'effet qu'avec le nettoyage du magasin"),
+        (" (« capabilitySource »)", string.Empty),
+        ("« capabilitySource »", "« Dossier source »"),
+        ("« featureSource »", "« Dossier source »"),
+        (" (« packagePath »)", string.Empty),
+        (" (« path »)", string.Empty),
+    ];
+
+    /// <summary>Remplace les noms de propriétés JSON d'un message par les libellés de l'interface.</summary>
+    public static string ForInterface(string message)
+    {
+        foreach (var (name, label) in InterfaceTerms)
+        {
+            message = message.Replace(name, label, StringComparison.Ordinal);
+        }
+
+        return message;
+    }
+
     /// <summary>« 1 paquet », « 3 paquets ».</summary>
     public static string Count(int count, string singular, string? plural = null) =>
         $"{count} {(count > 1 ? plural ?? singular + "s" : singular)}";
@@ -21,6 +50,12 @@ internal static class IntegrationText
         _ => null,
     };
 
+    /// <summary>
+    /// Retire l'empreinte ajoutée par le catalogue Microsoft Update aux noms de fichiers
+    /// (<c>windows11.0-kb5043080-x64_9534…83e8.msu</c>), illisible et sans intérêt à l'écran.
+    /// </summary>
+    public static string WithoutHash(string text) => CatalogHash().Replace(text, string.Empty);
+
     /// <summary>Liste tronquée : « a, b … et 3 autres ».</summary>
     public static string Join(IReadOnlyList<string> items, int max = 5)
     {
@@ -32,4 +67,7 @@ internal static class IntegrationText
         var rest = items.Count - max;
         return string.Join(", ", items.Take(max)) + $" … et {rest} autre{(rest > 1 ? "s" : string.Empty)}";
     }
+
+    [GeneratedRegex(@"_[0-9a-f]{40}(?=\.(?:msu|cab)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CatalogHash();
 }

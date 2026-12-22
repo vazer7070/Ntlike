@@ -10,74 +10,51 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Integrate;
 
-/// <summary>Fichier de mise à jour trouvé, avec son type.</summary>
+/// <summary>Fichier de mise à jour trouvé dans un dossier, avec son type.</summary>
 public sealed record UpdateFileLine(string Name, string Kind, string Path);
 
 /// <summary>Ligne de la liste des mises à jour : un <see cref="UpdatePackage"/> du preset et ce que l'analyse en sait.</summary>
-public sealed partial class UpdatePackageItem : ObservableObject
+public sealed partial class UpdatePackageItem : IntegrationItem
 {
+    /// <summary>Filtre des boîtes de dialogue.</summary>
+    internal const string FileFilter = "Mises à jour Windows (*.msu;*.cab)|*.msu;*.cab|Tous les fichiers (*.*)|*.*";
+
     private const int MaxListedFiles = 200;
 
     private static readonly IReadOnlyList<Choice<UpdateKind>> Kinds = Choices.ForEnum<UpdateKind>(
         kind => kind == UpdateKind.Auto ? "Détection automatique" : IntegrationText.Capitalize(UpdateClassifier.KindLabel(kind)));
 
-    private readonly Action _changed;
+    /// <summary>Remarques déjà données par le champ « Emplacement » (chemin vide).</summary>
+    private static readonly HashSet<string> PathCodes = new(StringComparer.Ordinal) { "NTL-UPD-001", "NTL-PRESET-026" };
+
     private readonly Action<UpdatePackageItem> _orderChanged;
     private string _orderText;
 
     /// <param name="changed">Appelé après chaque modification.</param>
     /// <param name="orderChanged">Appelé en plus quand l'ordre imposé change.</param>
     internal UpdatePackageItem(UpdatePackage model, IDialogService dialogs, Func<IntegrationPaths> paths, Action changed, Action<UpdatePackageItem> orderChanged)
+        : base(changed)
     {
         Model = model;
-        _changed = changed;
         _orderChanged = orderChanged;
         _orderText = FormatOrder(model.Order);
-        Path = new PathFieldViewModel(() => model.Path, value => model.Path = value ?? string.Empty, OnPathChanged, dialogs, paths)
+        Path = new PathFieldViewModel(() => model.Path, value => model.Path = value ?? string.Empty, PathChanged, dialogs, paths)
         {
             Label = "Mise à jour",
             Placeholder = @"ex. {preset}\MisesAJour ou D:\MAJ\windows11.0-kb5043080-x64.msu",
-            FileFilter = UpdatesFilter,
+            FileFilter = FileFilter,
             AllowFolder = true,
             Validate = path => path.Length == 0 ? "Indiquez un fichier .msu ou .cab, ou un dossier." : null,
         };
-        Targets = new ImageTargetsViewModel(() => model.Targets, value => model.Targets = value, changed);
+        Targets = new ImageTargetsViewModel(() => model.Targets, value => model.Targets = value, Changed);
         ApplyAnalysis(null);
     }
 
-    /// <summary>Filtre des boîtes de dialogue.</summary>
-    internal const string UpdatesFilter = "Mises à jour Windows (*.msu;*.cab)|*.msu;*.cab|Tous les fichiers (*.*)|*.*";
-
     internal UpdatePackage Model { get; }
-
-    public PathFieldViewModel Path { get; }
 
     public ImageTargetsViewModel Targets { get; }
 
-    /// <summary>Remarques sur ce paquet.</summary>
-    public IssueListViewModel Issues { get; } = new();
-
     public IReadOnlyList<Choice<UpdateKind>> KindChoices => Kinds;
-
-    /// <summary>Nom du fichier ou du dossier.</summary>
-    public string Name => WinPath.GetFileName(Model.Path) is { Length: > 0 } name ? name : Model.Path.Length > 0 ? Model.Path : "(chemin à indiquer)";
-
-    /// <summary>Emplacement, pour distinguer deux paquets de même nom.</summary>
-    public string? Location => WinPath.GetDirectoryName(Model.Path);
-
-    public bool Enabled
-    {
-        get => Model.Enabled;
-        set
-        {
-            if (Model.Enabled != value)
-            {
-                Model.Enabled = value;
-                OnPropertyChanged();
-                _changed();
-            }
-        }
-    }
 
     public UpdateKind Kind
     {
@@ -88,7 +65,7 @@ public sealed partial class UpdatePackageItem : ObservableObject
             {
                 Model.Kind = value;
                 OnPropertyChanged();
-                _changed();
+                Changed();
             }
         }
     }
@@ -102,7 +79,7 @@ public sealed partial class UpdatePackageItem : ObservableObject
             {
                 Model.Recurse = value;
                 OnPropertyChanged();
-                _changed();
+                Changed();
             }
         }
     }
@@ -123,7 +100,7 @@ public sealed partial class UpdatePackageItem : ObservableObject
             {
                 Model.Order = ParseOrder(_orderText);
                 OnPropertyChanged(nameof(Order));
-                _changed();
+                Changed();
                 _orderChanged(this);
             }
         }
@@ -156,6 +133,14 @@ public sealed partial class UpdatePackageItem : ObservableObject
     /// <summary>Contenu d'un dossier.</summary>
     [ObservableProperty]
     private IReadOnlyList<UpdateFileLine> _files = [];
+
+    private protected override string ModelPath => Model.Path;
+
+    private protected override bool ModelEnabled
+    {
+        get => Model.Enabled;
+        set => Model.Enabled = value;
+    }
 
     /// <summary>Relit l'ordre imposé (renumérotation de la liste).</summary>
     internal void RefreshOrder()
@@ -199,40 +184,36 @@ public sealed partial class UpdatePackageItem : ObservableObject
             Files = [];
         }
 
-        Issues.Set(analysis is null ? [] : StateIssues(analysis).Concat(analysis.Issues.Select(IssueLine.From)));
+        Issues.Set(analysis is null ? [] : [.. StateIssues(analysis), .. analysis.Issues.Where(i => !PathCodes.Contains(i.Code)).Select(IssueLine.From)]);
     }
 
-    private static IEnumerable<IssueLine> StateIssues(UpdatePackageAnalysis analysis)
+    private IEnumerable<IssueLine> StateIssues(UpdatePackageAnalysis analysis)
     {
-        if (analysis is { State: UpdatePathState.Unknown, Path: null } && analysis.Issues.Count == 0)
+        if (analysis.Path is null && IntegrationPaths.UsesMedia(Model.Path))
         {
             yield return new IssueLine(IssueSeverity.Info, "Le chemin dépend d'un support qui n'est pas ouvert : le contenu n'a pas pu être vérifié.");
         }
-        else if (analysis is { State: UpdatePathState.Missing } && analysis.Issues.All(i => i.Severity < IssueSeverity.Error))
+        else if (analysis.State == UpdatePathState.Missing && analysis.Issues.All(i => i.Severity < IssueSeverity.Error))
         {
-            yield return new IssueLine(IssueSeverity.Warning, "Fichier ou dossier introuvable sur cet ordinateur.");
+            // Un élément désactivé n'est pas utilisé : son absence n'est qu'une information.
+            yield return new IssueLine(Enabled ? IssueSeverity.Warning : IssueSeverity.Info, "Fichier ou dossier introuvable sur cet ordinateur.");
         }
     }
 
     private void ShowFile(UpdateFileInfo file)
     {
-        KindText = IntegrationText.Capitalize(UpdateClassifier.KindLabel(file.Kind));
+        KindText = file.IsFolder && file.KindSource == UpdateKindSource.Default ? "Dossier" : IntegrationText.Capitalize(UpdateClassifier.KindLabel(file.Kind));
         KbText = file.KbNumber is { } kb ? $"KB{kb}" : null;
         ArchitectureText = IntegrationText.Architecture(file.Architecture);
-        Detection = $"{KindText} — " + file.KindSource switch
+        Detection = file switch
         {
-            UpdateKindSource.Explicit => "type choisi ci-contre.",
-            UpdateKindSource.FileName => "d'après le nom du fichier.",
-            UpdateKindSource.Folder => "d'après le nom du dossier.",
-            _ when file.IsFolder => "le contenu du dossier sera classé fichier par fichier.",
-            _ when file.Kind == UpdateKind.Cumulative => "par défaut pour un fichier .msu ; précisez le type si le nom est trompeur.",
-            _ => "type non reconnu ; précisez-le si besoin.",
+            { KindSource: UpdateKindSource.Explicit } => null,
+            { KindSource: UpdateKindSource.FileName } => $"{KindText}, d'après le nom du fichier.",
+            { KindSource: UpdateKindSource.Folder } => $"{KindText}, d'après le nom du dossier.",
+            { IsFolder: true } => "Chaque fichier du dossier sera classé séparément.",
+            { Kind: UpdateKind.Cumulative } => "Mise à jour cumulative, supposée d'après l'extension .msu : précisez le type si ce n'est pas le cas.",
+            _ => "Type non reconnu : précisez-le si besoin.",
         };
-        if (file.IsFolder && file.KindSource == UpdateKindSource.Default)
-        {
-            KindText = "Dossier";
-        }
-
         Files = [];
     }
 
@@ -246,19 +227,17 @@ public sealed partial class UpdatePackageItem : ObservableObject
         var architectures = files.Select(f => IntegrationText.Architecture(f.Architecture)).OfType<string>().Distinct().ToList();
         ArchitectureText = architectures.Count == 0 ? null : string.Join(", ", architectures);
         Detection = files.Count == 0
-            ? "Aucun fichier .msu ou .cab dans ce dossier."
+            ? null
             : $"{IntegrationText.Count(files.Count, "paquet")} : " + string.Join(", ", kinds.Select(g => $"{UpdateClassifier.KindLabel(g.Key)} ({g.Count()})")) + ".";
         Files = files.Take(MaxListedFiles)
-            .Select(f => new UpdateFileLine(f.FileName, IntegrationText.Capitalize(UpdateClassifier.KindLabel(f.Kind)), f.Path))
+            .Select(f => new UpdateFileLine(IntegrationText.WithoutHash(f.FileName), IntegrationText.Capitalize(UpdateClassifier.KindLabel(f.Kind)), f.Path))
             .ToList();
     }
 
-    private void OnPathChanged()
+    private protected override void PathChanged()
     {
         ApplyAnalysis(null);
-        OnPropertyChanged(nameof(Name));
-        OnPropertyChanged(nameof(Location));
-        _changed();
+        base.PathChanged();
     }
 
     private static string FormatOrder(int? order) => order?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;

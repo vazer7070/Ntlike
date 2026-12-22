@@ -26,8 +26,8 @@ internal sealed class IntegrateScenarios : IGuiScenarioSource
             var root = CreateFiles();
             var preset = CreatePreset();
             preset.Updates.AutoOrder = false;
-            preset.Updates.Packages[0].Order = 10;
-            preset.Updates.Packages[1].Order = 20;
+            preset.Updates.Packages[3].Order = 10;
+            preset.Updates.Packages[0].Order = 20;
             host.Session.LoadPreset(preset, Path.Combine(root, "postes-atelier.ntlike.json"));
             SampleImage.Mount(host, dism);
         }),
