@@ -137,6 +137,8 @@ Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que 
   utiliser `PlanTextRenderer.DescribeAction(action, masker)` (jamais `RunProcessAction.Arguments` directement).
 - `Progress` : pourcentage (0–100) des actions dont la sortie est de type DISM (`RunProcessAction` et `PowerShellAction`
   avec `OutputKind = Dism`, actions dynamiques), au rythme où dism.exe redessine sa barre.
+- `Output` et `Warning` arrivent aussi **hors de toute étape** : avant le premier `StepStarted` (journal impossible à ouvrir,
+  reprise, ruches résiduelles déchargées, voir 1.10), puis après l'étape en échec, pendant les retours arrière.
 - Une exception levée par l'observateur est consignée dans le journal (cinq premières) puis ignorée.
 
 ### 1.6 Simulation (`WhatIf`)
@@ -445,7 +447,8 @@ Recommandations d'intégration :
   détaché ; `OutputLineSplitterTests` : découpage sur tous les cas de fin de ligne, quelles que soient les limites des blocs.
 - `PhysicalFileSystemTests` : octets exacts, lecture seule, fusion de dossiers, liens non suivis, énumération.
 - `DeleteOwnershipTests` : prise de possession d'un dossier qui contient de vrais liens (exécuteur et script) : aucun lien ne
-  reste au lancement des commandes récursives, cible intacte, dossiers qui refusent.
+  reste au lancement des commandes récursives, cible intacte, dossiers qui refusent. Un test propre à Windows lance les vrais
+  `takeown` et `icacls` et compare les droits de la cible d'une jonction avant et après.
 - `PowerShellScriptExporterTests` : validité **PowerShell 5.1** (`ScriptChecks.AssertPowerShell51`, analyse par l'AST de
   `pwsh`), déterminisme, en-tête, paramètres, secrets absents par défaut (y compris en Base64), littéraux piégés, registre,
   actions dynamiques, données sensibles signalées.

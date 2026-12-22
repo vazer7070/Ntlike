@@ -1,5 +1,8 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Utilities;
 using static Ntlike.Core.Tests.Execution.ScriptRuntime;
 
@@ -126,6 +129,40 @@ public sealed class DeleteOwnershipTests : IDisposable
             _runner.CommandLines);
         Assert.Empty(Directory.GetFileSystemEntries(_directory.Combine("image")));
         Assert.Equal("données de l'ordinateur", File.ReadAllText(Kept));
+    }
+
+    /// <summary>
+    /// Vrais <c>choice</c>, <c>takeown</c> et <c>icacls</c>, et une vraie jonction, dont la création n'exige aucun droit : ni le
+    /// propriétaire ni les droits de sa cible ne changent. Sans droits d'administrateur, l'échec de <c>takeown /A</c> est toléré.
+    /// </summary>
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Windows_tools_leave_the_target_of_a_junction_unchanged()
+    {
+        Directory.CreateDirectory(Host);
+        File.WriteAllText(Kept, "données de l'ordinateur");
+        var folder = Path.Combine(Documents, "sous dossier");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "a");
+        var runner = new ProcessRunner();
+        var files = new PhysicalFileSystem();
+        var junction = Path.Combine(folder, "My Music");
+        var created = await runner.RunAsync(new ProcessRequest("cmd.exe", $"/d /c mklink /J {CommandLine.QuoteAlways(junction)} {CommandLine.QuoteAlways(Host)}"));
+        Assert.True(created.ExitCode == 0, created.StandardError);
+        Assert.True(files.IsLink(junction));
+        var before = Rights();
+
+        var plan = TestPlans.Plan(TestPlans.Step("suppression", new DeletePathAction(Documents) { TakeOwnership = true }));
+        var result = await new PlanExecutor(runner, files, new FakeDismService()).ExecuteAsync(plan);
+
+        Assert.True(result.Success, result.Error);
+        Assert.False(Directory.Exists(Documents));
+        Assert.Equal("données de l'ordinateur", File.ReadAllText(Kept));
+        Assert.Equal(before, Rights());
+
+        // Propriétaire et droits de la cible et de son contenu.
+        string Rights() => string.Join('\n', new FileSystemSecurity[] { new DirectoryInfo(Host).GetAccessControl(), new FileInfo(Kept).GetAccessControl() }
+            .Select(security => security.GetSecurityDescriptorSddlForm(AccessControlSections.Owner | AccessControlSections.Access)));
     }
 
     [Fact]
