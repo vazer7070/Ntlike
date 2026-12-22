@@ -43,7 +43,17 @@ public class PresetValidatorRuleTests
         ["COMP-104 famille de frameworks"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.UI.Xaml.2.7"), "components.removeAppx[0]"),
         ["COMP-104 nom complet de framework"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs.120.00_12.0.21005.1_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
         ["COMP-104 motif englobant"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.Windows.*"), "components.removeAppx[0]"),
-        ["COMP-105 Store"] = new("NTL-COMP-105", Warning, p => p.Components.RemoveAppx.Add("Microsoft.WindowsStore*"), "components.removeAppx[0]"),
+        ["COMP-104 Store"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.WindowsStore*"), "components.removeAppx[0]"),
+        ["COMP-104 App Installer"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.AddRange(["Microsoft.BingWeather*", "Microsoft.DesktopAppInstaller"]), "components.removeAppx[1]"),
+        ["COMP-104 pile de maintenance"] = new("NTL-COMP-104", Error, p => p.Components.RemovePackages.Add("Package_for_ServicingStack*"), "components.removePackages[0]"),
+        ["COMP-105 Edge"] = new("NTL-COMP-105", Warning, p => p.Components.RemoveAppx.Add("Microsoft.MicrosoftEdge.Stable*"), "components.removeAppx[0]"),
+        ["COMP-105 mise à jour cumulative"] = new("NTL-COMP-105", Warning, p => p.Components.RemovePackages.Add("Package_for_RollupFix*"), "components.removePackages[0]"),
+        ["COMP-105 fonctionnalité"] = new("NTL-COMP-105", Warning, p => p.Components.DisableFeatures.Add("NetFx4-AdvSrvs"), "components.disableFeatures[0]"),
+        ["COMP-106 winget sans sa source"] = new("NTL-COMP-106", Error, p =>
+        {
+            p.Components.RemoveAppx.Add("Microsoft.Winget.Platform.Source*");
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip" });
+        }, "components.removeAppx"),
         ["COMP-106 winget sans App Installer"] = new("NTL-COMP-106", Error, p =>
         {
             p.Components.RemoveAppx.Add("Microsoft.DesktopAppInstaller*");
@@ -59,6 +69,9 @@ public class PresetValidatorRuleTests
         ["COMP-109 joker dans les profils"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Users\*"), "components.removePaths[0]"),
         ["COMP-109 motif englobant un dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add("Win*"), "components.removePaths[0]"),
         ["COMP-109 joker intermédiaire"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\*\*.dll"), "components.removePaths[0]"),
+        ["COMP-109 joker dans un dossier parent"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Users\*\AppData\Local\Microsoft\OneDrive"), "components.removePaths[0]"),
+        ["COMP-109 arborescence protégée"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\WinSxS\Backup"), "components.removePaths[0]"),
+        ["COMP-109 fichier indispensable"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\System32\cmd.exe"), "components.removePaths[0]"),
         ["COMP-110 activée et désactivée"] = new("NTL-COMP-110", Error, p =>
         {
             p.Features.EnableFeatures.Add("SMB1Protocol");

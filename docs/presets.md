@@ -125,7 +125,7 @@ Les tableaux ci-dessous décrivent les principales.
 | `removeFeaturePayload` | `false` | Supprime aussi les fichiers des fonctionnalités désactivées : les réactiver demandera une source. |
 | `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité (avancé, risqué). |
 | `unhidePackages` | `false` | Rend supprimables les paquets masqués ou permanents (risque d'image qui n'accepte plus les mises à jour). |
-| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`). Très risqué. |
+| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers dans le dernier élément seulement (`Windows\Web\Screen\img*.jpg`). Très risqué. |
 
 ### `features` : fonctionnalités, capacités et applications à ajouter
 
@@ -350,17 +350,26 @@ Les listes d'ajout (`features.enableFeatures`, `features.addCapabilities`) atten
 Pour éviter d'abîmer l'image, NTLike **refuse** :
 
 - les motifs presque entièrement composés de jokers (`*`, `*.*`, `?*`) ;
-- les applications système et les frameworks dont dépendent Windows et les applications : `Microsoft.VCLibs.*`,
-  `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.Framework.*`, `Microsoft.NET.Native.Runtime.*`,
-  `Microsoft.WindowsAppRuntime.*`, `Microsoft.Windows.ShellExperienceHost`, `Microsoft.Windows.StartMenuExperienceHost`,
-  `Microsoft.Windows.CloudExperienceHost`, `Microsoft.AAD.BrokerPlugin`, `MicrosoftWindows.Client.CBS`,
-  `Microsoft.SecHealthUI` — y compris par un motif plus large qui les engloberait (`Microsoft.Windows.*`) ;
+- les composants **protégés**, y compris par un motif plus large qui les engloberait (`Microsoft.Windows.*`, `*Store*`) :
+  - Microsoft Store (`Microsoft.WindowsStore`) et App Installer (`Microsoft.DesktopAppInstaller`, winget et paquets .msix) :
+    aucune réinstallation hors ligne n'est prise en charge et les applications intégrées ne seraient plus mises à jour ;
+  - frameworks : `Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.Framework.*`,
+    `Microsoft.NET.Native.Runtime.*`, `Microsoft.WindowsAppRuntime.*` ;
+  - applications système : `Microsoft.Windows.ShellExperienceHost`, `Microsoft.Windows.StartMenuExperienceHost`,
+    `Microsoft.Windows.CloudExperienceHost`, `Microsoft.AAD.BrokerPlugin`, `MicrosoftWindows.Client.CBS`,
+    `Microsoft.SecHealthUI` ;
+  - paquets de la pile de maintenance (`Package_for_ServicingStack*`) et de fondation
+    (`Microsoft-Windows-Foundation-Package~*`) ;
 - tout motif qui vise WebView2 ;
+- la source de winget (`Microsoft.Winget.Platform.Source`) et App Installer si des logiciels de la post-installation
+  utilisent winget ;
 - la suppression de fichiers hors de l'image, de dossiers indispensables (racine, `Windows`, `Windows\System32`,
-  `Windows\SysWOW64`, `Windows\WinSxS`, `Program Files`, `ProgramData`, `Users`…) ou d'une grande partie de leur contenu.
+  `Windows\SysWOW64`, `Windows\WinSxS`, `Program Files`, `ProgramData`, `Users`…), de fichiers indispensables au démarrage
+  ou à la post-installation (`Windows\System32\cmd.exe`…) ou d'une grande partie du contenu d'un dossier système ; un joker
+  n'est accepté que dans le dernier élément du chemin.
 
-Il **avertit** avant de supprimer le Microsoft Store, App Installer (winget), la source de winget ou Microsoft Edge, et
-refuse de supprimer App Installer si des logiciels de la post-installation utilisent winget.
+Il **avertit** avant de supprimer un composant dont dépendent d'autres fonctions : achats du Store, source de winget,
+Microsoft Edge, services avancés de .NET 4, mises à jour déjà intégrées (`Package_for_RollupFix`, `Package_for_KB…`).
 
 ## Secrets
 
@@ -745,12 +754,12 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-101` | Erreur | Entrée vide dans une liste de composants, de fonctionnalités, de capacités ou de fichiers. |
 | `NTL-COMP-102` | Erreur | Motif trop large (presque uniquement des jokers, par exemple `*`) dans une liste de suppression. |
 | `NTL-COMP-103` | Avertissement | Entrée en double (casse ignorée) dans une liste. |
-| `NTL-COMP-104` | Erreur | Le motif désigne une application système ou un framework à ne jamais supprimer : `Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.Framework.*`, `Microsoft.NET.Native.Runtime.*`, `Microsoft.WindowsAppRuntime.*`, shell, menu Démarrer, OOBE, connexion Entra, `MicrosoftWindows.Client.CBS`, Sécurité Windows (liste complète : [Motifs à jokers](#motifs-à-jokers)). |
-| `NTL-COMP-105` | Avertissement | Suppression d'une application dont dépendent d'autres fonctions : Microsoft Store, achats du Store, App Installer (winget), source de winget, Microsoft Edge. |
-| `NTL-COMP-106` | Erreur | App Installer (`Microsoft.DesktopAppInstaller`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
+| `NTL-COMP-104` | Erreur | Le motif désigne un composant protégé, à ne jamais supprimer : Microsoft Store, App Installer (winget), frameworks (`Microsoft.VCLibs.*`…), shell, menu Démarrer, OOBE, connexion Entra, Sécurité Windows, pile de maintenance, paquet de fondation (liste complète : [Motifs à jokers](#motifs-à-jokers)). |
+| `NTL-COMP-105` | Avertissement | Suppression ou désactivation d'un composant dont dépendent d'autres fonctions : achats du Store, source de winget, Microsoft Edge, services avancés de .NET 4, mises à jour intégrées. |
+| `NTL-COMP-106` | Erreur | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
 | `NTL-COMP-107` | Avertissement | Suppression de paquets du magasin de composants (`removePackages`) ou affichage des paquets masqués (`unhidePackages`) : l'image peut ne plus accepter les mises à jour. |
 | `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : opération très risquée, sans contrôle des dépendances. |
-| `NTL-COMP-109` | Erreur | Fichier à supprimer refusé : lettre de lecteur, chemin réseau, « .. », dossier indispensable (racine, `Windows`, `Windows\System32`, `Program Files`, `Users`…) ou motif qui en désignerait une grande partie (`Windows\System32\*.dll`). |
+| `NTL-COMP-109` | Erreur | Fichier à supprimer refusé : lettre de lecteur, chemin réseau, « .. », nom court 8.3, joker ailleurs que dans le dernier élément, dossier ou fichier indispensable (racine, `Windows`, `Windows\System32`, `Windows\WinSxS`, `Program Files`, `Users`…) ou motif qui en désignerait une grande partie (`Windows\System32\*.dll`). |
 | `NTL-COMP-110` | Erreur | Fonctionnalité à la fois activée (`features.enableFeatures`) et désactivée (`components.disableFeatures`). |
 | `NTL-COMP-111` | Erreur | Capacité à la fois ajoutée (`features.addCapabilities`) et supprimée (`components.removeCapabilities`). |
 | `NTL-COMP-112` | Erreur | .NET Framework 3.5 (`NetFx3`) activé sans source (`features.featureSource`). |

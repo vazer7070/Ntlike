@@ -224,7 +224,7 @@ post-installation, support, FOG, WDS, kit réseau.
 |---|---|
 | `PresetValidator.cs` | Point d'entrée, `PresetValidationContext`, outils communs (`Error`, `Warning`, `Info`, `Show`, `Items`…). |
 | `PresetValidator.General.cs` | `PRESET` (nom, version, énumérations et sections `null` d'un preset construit par programme, secrets, chemins et jetons). |
-| `PresetValidator.Components.cs` | `COMP`, `UPD`, `DRV` (motifs, composants protégés, chemins de l'image). |
+| `PresetValidator.Components.cs` | `COMP`, `UPD`, `DRV` (motifs ; composants protégés, risqués ou requis par winget : catalogues du module Composants ; chemins de l'image : `ImagePathGuard`). |
 | `PresetValidator.System.cs` | `REG`, `SVC`, `DISM` (langues, clavier, fuseau), `FILE`. |
 | `PresetValidator.Unattend.cs` | `UNATT` (et `NTL-PRESET-026` pour les pilotes de Windows PE). |
 | `PresetValidator.Domain.cs` | `DOM`, `POST`. |
@@ -309,7 +309,7 @@ LF, copies de `samples/` identiques. Les modèles référencent le schéma par `
 - `PresetSampleTests.CanonicalTweaks` fige les identifiants de réglages utilisés par les modèles et la documentation : après
   fusion avec le module B, vérifier qu'ils existent dans `Catalog/Data/tweaks.json`.
 - Le format des jetons FOG n'est vérifié que pour les jetons en clair (les autres ne sont connus qu'à la construction).
-- La validation suppose que le kit réseau traite l'image Windows PE de boot.wim (règles des cibles `bootWinPE`) et que les
-  motifs de `components.removePaths` sont pris en charge par le module Composants ; à confirmer après fusion.
+- La validation suppose que le kit réseau traite l'image Windows PE de boot.wim (règles des cibles `bootWinPE`) ; à confirmer
+  après fusion.
 - `NTL-DOM-124` (nom d'ordinateur non fixe avec une jonction hors ligne) est un rappel de prudence : NTLike ne lit pas le
   fichier `djoin` pour comparer les noms.

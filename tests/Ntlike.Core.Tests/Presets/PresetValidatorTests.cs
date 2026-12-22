@@ -156,7 +156,7 @@ public class PresetValidatorTests
     [InlineData(@"Windows\Temp\*")]
     [InlineData(@"Windows\System32\OneDriveSetup.exe")]
     [InlineData(@"Windows\System32\OneDrive*")]
-    [InlineData(@"Users\*\AppData\Local\Microsoft\OneDrive")]
+    [InlineData(@"Users\Default\AppData\Local\Microsoft\OneDrive")]
     [InlineData(@"Program Files (x86)\Microsoft\EdgeUpdate")]
     [InlineData(@"\Windows\Web\Wallpaper\Theme1\")]
     public void Validate_SpecificRemovedPath_IsAccepted(string path)
