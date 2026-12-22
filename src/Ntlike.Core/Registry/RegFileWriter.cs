@@ -9,7 +9,8 @@ namespace Ntlike.Core.Registry;
 /// <b>UTF-16 LE avec BOM</b> (<c>TextFileEncoding.Utf16LeBom</c>) puis à importer avec <c>reg import</c>.
 /// Les opérations consécutives sur une même clé partagent un en-tête ; l'ordre est conservé.
 /// Un .reg ne sait pas exprimer <see cref="RegistryOperation.OnlyIfKeyExists"/> : ces opérations sont écrites sans
-/// condition, l'appelant doit les traiter à part (ex. test <c>Test-Path</c> dans l'export PowerShell).
+/// condition, l'appelant doit les traiter à part (ex. test d'existence de la clé dans l'export PowerShell). De même,
+/// <c>reg import</c> crée toute clé citée entre crochets, y compris pour une simple suppression de valeur.
 /// </summary>
 public static class RegFileWriter
 {

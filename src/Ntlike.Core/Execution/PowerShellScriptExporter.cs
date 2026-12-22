@@ -1077,27 +1077,69 @@ public sealed class PowerShellScriptExporter
                 return exported;
             }).ToList();
 
-            var index = 0;
-            while (index < operations.Count)
+            foreach (var (guardKey, segment) in RegistryImports(operations))
             {
-                var conditional = operations[index].OnlyIfKeyExists;
-                var key = operations[index].Key;
-                var segment = operations.Skip(index)
-                    .TakeWhile(op => op.OnlyIfKeyExists == conditional
-                                     && (!conditional || string.Equals(op.Key, key, StringComparison.OrdinalIgnoreCase)))
-                    .ToList();
-                index += segment.Count;
-                if (!conditional)
+                if (guardKey is null)
                 {
                     WriteImport(code, segment, title, controlSets, parameters);
                     continue;
                 }
 
-                code.Line($"if (Test-NtlRegistryKey -Key {Literal(key)}{controlSets}) {{");
+                code.Line($"if (Test-NtlRegistryKey -Key {Literal(guardKey)}{controlSets}) {{");
                 var guarded = new CodeBlock();
                 WriteImport(guarded, segment, title + " (si la clé existe)", controlSets, parameters);
                 code.Append(guarded, 1);
                 code.Line("}");
+            }
+        }
+
+        /// <summary>
+        /// Découpe les opérations en imports successifs, de même effet que l'écriture native, qui les applique une par une.
+        /// Un fichier .reg crée toute clé citée entre crochets, même pour n'y supprimer qu'une valeur : une opération
+        /// <see cref="RegistryOperation.OnlyIfKeyExists"/>, ou une suppression de valeur dont la clé n'a pas été créée plus haut,
+        /// va dans un import gardé par un test d'existence de sa clé. La suppression de cette clé termine l'import gardé.
+        /// </summary>
+        private static IEnumerable<(string? GuardKey, IReadOnlyList<RegistryOperation> Operations)> RegistryImports(IEnumerable<RegistryOperation> operations)
+        {
+            var created = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var segment = new List<RegistryOperation>();
+            string? guardKey = null;
+            foreach (var operation in operations)
+            {
+                var key = RegFileWriter.FullKey(operation.Key);
+                var guarded = operation.OnlyIfKeyExists || (operation.Kind == RegistryOperationKind.DeleteValue && !created.Contains(key));
+                var nextGuard = guarded ? operation.Key : null;
+                if (segment.Count > 0
+                    && (!string.Equals(guardKey, nextGuard, StringComparison.OrdinalIgnoreCase)
+                        || (guarded && segment[^1].Kind == RegistryOperationKind.DeleteKey)))
+                {
+                    yield return (guardKey, segment);
+                    segment = [];
+                }
+
+                if (segment.Count == 0)
+                {
+                    guardKey = nextGuard;
+                }
+
+                segment.Add(operation);
+                if (operation.Kind == RegistryOperationKind.DeleteKey)
+                {
+                    // Une même clé peut s'écrire avec ou sans jeton {ControlSet} : plus aucune n'est tenue pour créée.
+                    created.Clear();
+                }
+                else if (!guarded)
+                {
+                    for (var end = key.Length; end > 0; end = key.LastIndexOf('\\', end - 1))
+                    {
+                        created.Add(key[..end]);
+                    }
+                }
+            }
+
+            if (segment.Count > 0)
+            {
+                yield return (guardKey, segment);
             }
         }
 

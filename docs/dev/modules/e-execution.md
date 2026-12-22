@@ -330,9 +330,12 @@ le « finally » de l'étape et les retours arrière s'exécutent (code 1).
 - Chaque `ApplyRegistryAction` est validée à l'export ; une opération invalide remplace l'import par un `throw` (rien n'est
   appliqué).
 - Les opérations deviennent un fichier .reg (`RegFileWriter`, UTF‑16 LE avec BOM) importé par `reg.exe import`. L'ordre est
-  conservé ; les séquences `OnlyIfKeyExists` sont gardées par `Test-NtlRegistryKey`.
-- `{ControlSet}` est résolu à l'exécution par `Get-NtlControlSet` (valeur `Current` de `Select`, 1 à défaut). Si une action
-  touche plusieurs ruches SYSTEM (image et WinPE), chacune reçoit son jeton (`{ControlSet#1}`, `{ControlSet#2}`).
+  conservé. `reg.exe import` crée toute clé citée entre crochets, même pour n'y supprimer qu'une valeur, ce que l'écriture native
+  ne fait pas : les opérations `OnlyIfKeyExists` et les suppressions de valeur dont la clé n'a pas été créée plus haut par la même
+  action vont dans des imports séparés, gardés par `Test-NtlRegistryKey`. La suppression de la clé termine l'import gardé.
+- `{ControlSet}` est résolu à l'exécution par `Get-NtlControlSet` (valeur `Current` de `Select`, 1 à défaut), dans les noms de
+  clés seulement : une donnée qui contient ce texte est écrite telle quelle, comme par l'exécuteur natif. Si une action touche
+  plusieurs ruches SYSTEM (image et WinPE), chacune reçoit son jeton (`{ControlSet#1}`, `{ControlSet#2}`).
 - Les clés sont lues par l'API .NET (`Open-NtlRegistryKey`), pas par le fournisseur `Registry::` : celui-ci remplace les `/`
   d'un nom de clé (`…\Content Type\text/xml`) par des `\`.
 - `UnhidePackagesAction` : script autonome (`RegistryPlanner.BuildUnhidePackagesScript`, API native par `Add-Type`), car ni
@@ -433,6 +436,8 @@ Recommandations d'intégration :
   échec, poursuite du plan) ; `StaleHiveTests` : ruches résiduelles, avec un reg.exe factice qui refuse un nom déjà pris.
 - `SensitiveRegistryValueTests` : valeurs de registre sensibles (journal, aperçu, export, import réel comparé octet par octet à
   l'écriture native pour chaque type).
+- `RegistryImportEquivalenceTests` : 1500 suites d'opérations tirées au sort (graine fixe) ; le registre obtenu par les imports du
+  script, avec la création des clés propre à reg.exe, est celui de l'écriture native.
 - `PlanActionCoverageTests` : réflexion sur `PlanAction` — tout type d'action doit être pris en charge par l'exécuteur, la
   simulation, l'aperçu et l'export ; un nouveau type sans exemple fait échouer le test.
 - `ProcessRunnerTests` : processus réels via `/bin/sh` (ignorés sous Windows) : flux, progression reçue au fil de l'eau (le

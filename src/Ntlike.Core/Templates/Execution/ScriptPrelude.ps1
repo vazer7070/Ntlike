@@ -1337,7 +1337,14 @@ function Import-NtlRegistry {
     if ($Base64) {
         $Content = $script:NtlUtf8.GetString([System.Convert]::FromBase64String(($Base64 -replace '\s', '')))
     }
-    $text = Resolve-NtlControlSetToken -Text ($Content -replace "`r?`n", "`r`n") -ControlSets $ControlSets
+    # Jeu de contrôle : remplacé dans les noms de clés seulement, jamais dans une donnée.
+    $lines = ($Content -replace "`r`n", "`n").Split([char]10)
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ($lines[$i].StartsWith('[', [System.StringComparison]::Ordinal)) {
+            $lines[$i] = Resolve-NtlControlSetToken -Text $lines[$i] -ControlSets $ControlSets
+        }
+    }
+    $text = $lines -join "`r`n"
     if ($null -ne $Sensitive) {
         $text = Resolve-NtlSensitiveData -Text $text -Parameters $Sensitive
     }
