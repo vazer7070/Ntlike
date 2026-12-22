@@ -1,0 +1,45 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.NetworkKitMenuPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="WdsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel Margin="0,0,8,0">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <deploy:WdsField Header="Emplacement">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Actualiser" Command="{Binding ReloadMenuCommand}" Margin="8,0,0,0" />
+          <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Locations}" SelectedValue="{Binding IsPublished}" Style="{StaticResource ChoiceBox}" MinWidth="170" />
+          <TextBlock Text="{Binding Folder}" Style="{StaticResource UnitText}" ToolTip="{Binding Folder}" />
+        </DockPanel>
+      </deploy:WdsField>
+      <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" ToolTip="{Binding ErrorDetail}" Margin="190,0,0,4" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    </StackPanel>
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,-8">
+      <Button Content="Enregistrer" Command="{Binding SaveMenuCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,16,8" />
+      <Button Content="Ajouter" Command="{Binding AddEntryCommand}" Style="{StaticResource ActionButton}" />
+      <Button Content="Retirer" Command="{Binding RemoveEntryCommand}" Style="{StaticResource ActionButton}" />
+      <Button Content="Choisir l'image…" Command="{Binding BrowseImageCommand}" Style="{StaticResource ActionButton}" />
+      <Button Content="Choisir les réponses…" Command="{Binding BrowseAnswerFileCommand}" Style="{StaticResource ActionButton}" />
+    </WrapPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding MenuWarning}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+               Visibility="{Binding MenuWarning, Converter={StaticResource NullToVisibility}}" />
+    <Grid>
+      <DataGrid ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" SelectionMode="Single" AutomationProperties.Name="Images ajoutées au menu">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Titre" Binding="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Width="1.2*" ElementStyle="{StaticResource CellText}" />
+          <DataGridTextColumn Header="Image" Binding="{Binding File, UpdateSourceTrigger=PropertyChanged}" Width="1.6*" ElementStyle="{StaticResource CellText}" />
+          <DataGridTextColumn Header="Index" Binding="{Binding Index, UpdateSourceTrigger=PropertyChanged}" Width="70" ElementStyle="{StaticResource CellText}" />
+          <DataGridTextColumn Header="Fichier de réponses" Binding="{Binding AnswerFile, UpdateSourceTrigger=PropertyChanged}" Width="1.4*" ElementStyle="{StaticResource CellText}" />
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="Aucune image ajoutée" Style="{StaticResource EmptyText}" Visibility="{Binding HasEntries, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

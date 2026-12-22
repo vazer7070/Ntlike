@@ -1,0 +1,71 @@
+<UserControl x:Class="Ntlike.Gui.Views.WdsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,8,8">
+      <DockPanel>
+        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" Content="Préparer pour WDS" VerticalAlignment="Center" Margin="0,0,24,0" />
+        <TextBlock DockPanel.Dock="Left" Text="Serveur" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <Button DockPanel.Dock="Right" Content="Lire l'état" Command="{Binding Server.ReadCommand}" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" MinWidth="110" Margin="12,0">
+          <Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center">
+            <Ellipse.Style>
+              <Style TargetType="Ellipse">
+                <Setter Property="Fill" Value="{StaticResource BorderStrongBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Server.State}" Value="Reading">
+                    <Setter Property="Fill" Value="{StaticResource InfoBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Server.State}" Value="Ready">
+                    <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Server.State}" Value="Incomplete">
+                    <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Server.State}" Value="Failed">
+                    <Setter Property="Fill" Value="{StaticResource DangerBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Ellipse.Style>
+          </Ellipse>
+          <TextBlock Text="{Binding Server.StateText}" VerticalAlignment="Center" />
+        </StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="420" />
+          </Grid.ColumnDefinitions>
+          <TextBox Text="{Binding Server.Server.Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Server.Server.Placeholder}" AutomationProperties.Name="Serveur WDS" />
+        </Grid>
+      </DockPanel>
+      <post:FieldIssueLine DataContext="{Binding Server.Server.Issue}" />
+      <StackPanel Margin="0,8,0,0" Visibility="{Binding Server.Error, Converter={StaticResource NullToVisibility}}">
+        <TextBlock Text="{Binding Server.Error}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
+        <Expander Header="Détail" Visibility="{Binding Server.ErrorDetail, Converter={StaticResource NullToVisibility}}">
+          <TextBox Text="{Binding Server.ErrorDetail, Mode=OneWay}" Style="{StaticResource CodeTextBox}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140" AutomationProperties.Name="Détail" />
+        </Expander>
+      </StackPanel>
+    </StackPanel>
+    <ContentControl DockPanel.Dock="Top" Content="{Binding Operation}" ContentTemplate="{StaticResource OperationTemplate}" Focusable="False" />
+    <Grid DockPanel.Dock="Bottom" Margin="0,8,8,0" Visibility="{Binding Server.Output, Converter={StaticResource NullToVisibility}}">
+      <TextBox Text="{Binding Server.Output, Mode=OneWay}" Style="{StaticResource CodeTextBox}" IsReadOnly="True" MaxHeight="180" AutomationProperties.Name="Sortie de wdsutil" />
+      <Button Content="&#xE711;" Command="{Binding Server.CloseOutputCommand}" Style="{StaticResource IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,20,0" AutomationProperties.Name="Fermer la sortie" />
+    </Grid>
+    <TabControl SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Import">
+        <ContentControl Content="{Binding Import}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Client">
+        <ContentControl Content="{Binding Client}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Serveur">
+        <ContentControl Content="{Binding Server}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Scripts">
+        <ContentControl Content="{Binding Scripts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

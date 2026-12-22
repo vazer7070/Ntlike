@@ -1,0 +1,45 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.NetworkKitDriversPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="WdsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel Margin="0,0,8,0">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <deploy:WdsField Header="Emplacement">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Actualiser" Command="{Binding RefreshCommand}" Margin="8,0,0,0" />
+          <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Locations}" SelectedValue="{Binding IsPublished}" Style="{StaticResource ChoiceBox}" MinWidth="170" />
+          <TextBlock Text="{Binding Folder}" Style="{StaticResource UnitText}" ToolTip="{Binding Folder}" />
+        </DockPanel>
+      </deploy:WdsField>
+      <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" ToolTip="{Binding ErrorDetail}" Margin="190,0,0,4" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+      <deploy:WdsField Header="Modèle">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Ajouter un dossier…" Command="{Binding AddDriversCommand}" Margin="8,0,0,0" />
+          <Button DockPanel.Dock="Right" Content="Tous les postes" Command="{Binding UseCommonCommand}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="OptiPlex 7090" AutomationProperties.Name="Modèle" />
+        </DockPanel>
+      </deploy:WdsField>
+    </StackPanel>
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,-8">
+      <Button Content="Supprimer" Command="{Binding RemoveDriversCommand}" Style="{StaticResource ActionButton}" />
+      <Button Content="Ouvrir le dossier" Command="{Binding OpenDriversCommand}" Style="{StaticResource ActionButton}" />
+    </WrapPanel>
+    <Grid>
+      <DataGrid ItemsSource="{Binding Drivers}" SelectedItem="{Binding SelectedDrivers}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Pilotes par modèle">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Modèle" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CellText}" />
+          <DataGridTextColumn Header="Fichiers .inf" Binding="{Binding InfCount}" Width="120" ElementStyle="{StaticResource CellText}" />
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="Aucun pilote" Style="{StaticResource EmptyText}" Visibility="{Binding HasDrivers, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,23 @@
+<UserControl x:Class="Ntlike.Gui.Views.NetworkKitView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <DockPanel>
+    <CheckBox DockPanel.Dock="Top" IsChecked="{Binding Enabled}" Content="Construire avec l'image" HorizontalAlignment="Left" Margin="0,0,0,10" />
+    <ContentControl DockPanel.Dock="Top" Content="{Binding Operation}" ContentTemplate="{StaticResource OperationTemplate}" Focusable="False" />
+    <TabControl SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Réglages">
+        <ContentControl Content="{Binding Settings}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Pilotes">
+        <deploy:NetworkKitDriversPane DataContext="{Binding Share}" />
+      </TabItem>
+      <TabItem Header="Menu">
+        <deploy:NetworkKitMenuPane DataContext="{Binding Share}" />
+      </TabItem>
+      <TabItem Header="Construction">
+        <ContentControl Content="{Binding Build}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>
