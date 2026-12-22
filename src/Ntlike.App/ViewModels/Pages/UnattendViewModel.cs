@@ -34,6 +34,12 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     [ObservableProperty]
     private FieldIssue? _pageIssue;
 
+    [ObservableProperty]
+    private FieldIssue? _commandsAttention;
+
+    [ObservableProperty]
+    private FieldIssue? _fragmentsAttention;
+
     public UnattendViewModel(
         ProjectSession session,
         UnattendChecker checker,
@@ -157,8 +163,13 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         IReadOnlyList<ValidationIssue> rest = issues.Where(i => i.Path?.StartsWith("unattend", StringComparison.OrdinalIgnoreCase) == true).Select(ForPage).ToList();
         foreach (var section in _sections)
         {
-            rest = section.ShowIssues(rest);
+            var others = section.ShowIssues(rest);
+            section.Attention = FieldIssue.Worst(rest.Except(others).Select(UnattendText.ToFieldIssue));
+            rest = others;
         }
+
+        General.Attention = FieldIssue.Worst([General.Attention, General.ComputerName.Attention]);
+        Disk.Attention = FieldIssue.Worst([Disk.Attention, Disk.PartitionIssue]);
 
         var located = rest.Select(Locate).ToList();
         Commands.SetIssues(located.OfType<LocatedIssue>().Where(i => i.Model is UnattendCommand));
@@ -168,6 +179,8 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
             fragment.CheckXml();
         }
 
+        CommandsAttention = FieldIssue.Worst(Commands.Items.Select(i => i.Attention));
+        FragmentsAttention = FieldIssue.Worst(Fragments.Items.Where(i => i.Enabled).Select(i => i.Attention));
         PageIssue = FieldIssue.Worst(rest.Where((_, i) => located[i] is null).Select(ToPageIssue));
     }
 

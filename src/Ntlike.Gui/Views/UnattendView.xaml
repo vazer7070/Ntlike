@@ -13,18 +13,58 @@
     <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding PageIssue}" />
     <TabControl SelectedIndex="{Binding SelectedTab}" Margin="0,8,0,0">
       <TabItem Header="Général">
+        <TabItem.HeaderTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding}" />
+              <unattend:TabMark DataContext="{Binding DataContext.General.Attention, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+            </StackPanel>
+          </DataTemplate>
+        </TabItem.HeaderTemplate>
         <unattend:GeneralSectionView DataContext="{Binding General}" />
       </TabItem>
       <TabItem Header="Disque">
+        <TabItem.HeaderTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding}" />
+              <unattend:TabMark DataContext="{Binding DataContext.Disk.Attention, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+            </StackPanel>
+          </DataTemplate>
+        </TabItem.HeaderTemplate>
         <unattend:DiskSectionView DataContext="{Binding Disk}" />
       </TabItem>
       <TabItem Header="Comptes">
+        <TabItem.HeaderTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding}" />
+              <unattend:TabMark DataContext="{Binding DataContext.Accounts.Attention, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+            </StackPanel>
+          </DataTemplate>
+        </TabItem.HeaderTemplate>
         <unattend:AccountsSectionView DataContext="{Binding Accounts}" />
       </TabItem>
       <TabItem Header="Système">
+        <TabItem.HeaderTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding}" />
+              <unattend:TabMark DataContext="{Binding DataContext.Windows.Attention, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+            </StackPanel>
+          </DataTemplate>
+        </TabItem.HeaderTemplate>
         <unattend:WindowsSectionView DataContext="{Binding Windows}" />
       </TabItem>
       <TabItem Header="Commandes">
+        <TabItem.HeaderTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding}" />
+              <unattend:TabMark DataContext="{Binding DataContext.CommandsAttention, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+            </StackPanel>
+          </DataTemplate>
+        </TabItem.HeaderTemplate>
         <DockPanel>
           <Button DockPanel.Dock="Top" Content="Nouvelle commande" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,0,0,8" Command="{Binding AddCommandCommand}" />
           <Grid>
@@ -41,6 +81,14 @@
         </DockPanel>
       </TabItem>
       <TabItem Header="XML">
+        <TabItem.HeaderTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding}" />
+              <unattend:TabMark DataContext="{Binding DataContext.FragmentsAttention, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+            </StackPanel>
+          </DataTemplate>
+        </TabItem.HeaderTemplate>
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
             <Button Content="Nouveau fragment" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding AddFragmentCommand}" />

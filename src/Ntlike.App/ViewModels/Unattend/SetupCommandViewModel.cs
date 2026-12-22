@@ -19,6 +19,10 @@ public sealed class SetupCommandViewModel : StagedItemViewModel
         _pass = pass;
         CommandLine = Field("commandLine", new("Commande", () => command.CommandLine, TextFieldViewModel.Free(v => command.CommandLine = v ?? string.Empty), OnEdited) { Placeholder = "cmd /c …" });
         Description = Field("description", new("Description", () => command.Description, TextFieldViewModel.Free(v => command.Description = v), OnEdited));
+        Reboot = Field("willReboot", new("Redémarrage", () => command.WillReboot, TextFieldViewModel.Free(v => command.WillReboot = v), OnEdited));
+        Reboots = UnattendText.Reboots.Any(r => string.Equals(r.Value, Known(command.WillReboot), StringComparison.OrdinalIgnoreCase))
+            ? UnattendText.Reboots
+            : [.. UnattendText.Reboots, new(command.WillReboot, command.WillReboot!)];
     }
 
     public override object Model => _command;
@@ -79,21 +83,25 @@ public sealed class SetupCommandViewModel : StagedItemViewModel
         }
     }
 
-    public IReadOnlyList<Choice<string?>> Reboots => UnattendText.Reboots;
+    /// <summary>Choix proposés, avec la valeur inconnue d'un preset écrit à la main.</summary>
+    public IReadOnlyList<Choice<string?>> Reboots { get; }
 
-    /// <summary>Redémarrage demandé par la commande ; une valeur inconnue reste dans le preset, signalée.</summary>
+    /// <summary>Redémarrage demandé par la commande.</summary>
     public string? WillReboot
     {
-        get => Reboots.FirstOrDefault(r => string.Equals(r.Value, _command.WillReboot?.Trim(), StringComparison.OrdinalIgnoreCase))?.Value;
+        get => Reboots.FirstOrDefault(r => string.Equals(r.Value, Known(_command.WillReboot), StringComparison.OrdinalIgnoreCase))?.Value;
         set
         {
-            if (value != _command.WillReboot)
+            if (value != WillReboot)
             {
-                _command.WillReboot = value;
-                OnEdited();
+                Reboot.Text = value ?? string.Empty;
+                OnPropertyChanged();
             }
         }
     }
+
+    /// <summary>Porte la remarque du redémarrage.</summary>
+    public TextFieldViewModel Reboot { get; }
 
     protected override string StageProperty => "pass";
 
@@ -119,4 +127,6 @@ public sealed class SetupCommandViewModel : StagedItemViewModel
         OnPropertyChanged(nameof(RequiresUserInput));
         OnPropertyChanged(nameof(WillReboot));
     }
+
+    private static string? Known(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

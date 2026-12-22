@@ -19,6 +19,7 @@
       <TextBlock Text="Redémarrage" Style="{StaticResource LabelText}" />
       <ComboBox ItemsSource="{Binding Reboots}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding WillReboot}"
                 infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Redémarrage" ToolTip="WillReboot" />
+      <post:FieldIssueLine DataContext="{Binding Reboot.Issue}" />
     </StackPanel>
     <CheckBox Content="Attend une saisie de l'utilisateur" Margin="0,12,0,0" IsChecked="{Binding RequiresUserInput}" ToolTip="RequiresUserInput"
               Visibility="{Binding IsFirstLogon, Converter={StaticResource BoolToVisibility}}" />

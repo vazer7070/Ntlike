@@ -20,6 +20,7 @@ public abstract class SectionViewModel : ObservableObject
     private readonly SecretStore _secrets;
     private readonly IssueMap _issues = new();
     private readonly List<Action> _reload = [];
+    private FieldIssue? _attention;
 
     /// <param name="changed">Appelé après chaque modification du preset.</param>
     protected SectionViewModel(ProjectSession session, SecretStore secrets, Action changed)
@@ -46,6 +47,13 @@ public abstract class SectionViewModel : ObservableObject
 
     /// <summary>Affiche les remarques de la section et renvoie celles qui ne la concernent pas.</summary>
     public virtual IReadOnlyList<ValidationIssue> ShowIssues(IReadOnlyList<ValidationIssue> issues) => _issues.Show(issues);
+
+    /// <summary>Remarque la plus grave de l'onglet, visible sans l'ouvrir.</summary>
+    public FieldIssue? Attention
+    {
+        get => _attention;
+        internal set => SetProperty(ref _attention, value);
+    }
 
     /// <summary>À appeler après chaque modification du preset.</summary>
     protected virtual void OnEdited() => _changed();

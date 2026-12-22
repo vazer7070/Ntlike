@@ -323,6 +323,24 @@ public class UnattendViewModelTests
     }
 
     [Fact]
+    public async Task Un_redemarrage_inconnu_reste_visible_et_signale()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.SpecializeCommands.Add(new UnattendCommand { CommandLine = "cmd /c ver", WillReboot = "Parfois" });
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+        var command = Assert.IsType<SetupCommandViewModel>(page.Commands.Items[0]);
+
+        Assert.Equal("Parfois", command.WillReboot);
+        Assert.Equal("Never, Always ou OnRequest attendu.", command.Reboot.Issue?.Message);
+        command.WillReboot = null;
+        await page.Check;
+        Assert.Null(preset.Unattend.SpecializeCommands[0].WillReboot);
+        Assert.Null(command.Reboot.Issue);
+    }
+
+    [Fact]
     public async Task Un_fragment_est_controle_pendant_la_saisie()
     {
         using var host = new UnattendHost();
@@ -383,6 +401,11 @@ public class UnattendViewModelTests
         Assert.NotNull(page.Accounts.Accounts[0].Name.Issue);
         Assert.NotNull(((SetupCommandViewModel)page.Commands.Items[0]).CommandLine.Issue);
         Assert.Null(page.PageIssue);
+        Assert.Equal(IssueSeverity.Error, page.General.Attention?.Severity);
+        Assert.NotNull(page.Accounts.Attention);
+        Assert.NotNull(page.CommandsAttention);
+        Assert.Null(page.Windows.Attention);
+        Assert.Null(page.FragmentsAttention);
 
         page.General.ProductKey.Field.Text = string.Empty;
         await page.Check;

@@ -29,6 +29,10 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
             preset.Unattend.EditionIndex = 42;
             preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
             preset.Unattend.ComputerName = "POSTE DE L'ATELIER/{SERIAL}";
+            preset.Unattend.LocalAccounts.Add(new() { Name = "Poste/1", Password = SecretValue.FromPlain("x") });
+            preset.Unattend.HidePasswords = false;
+            preset.Unattend.DisableUac = true;
+            preset.Unattend.SpecializeCommands.Add(new() { WillReboot = "Parfois" });
             preset.Domain.Mode = DomainJoinMode.Unattend;
             preset.Domain.Domain = "contoso";
             preset.Domain.OrganizationalUnit = "Postes/Atelier";
