@@ -305,6 +305,17 @@ annulation arrête tout.
 `FogWebSession` ouvre l'interface web avec `Publish.UserName` et `Publish.Password`, pour ce que l'API de FOG 1.8.1 ne permet pas :
 envoyer un WinPE, lire les snapins d'un groupe, donner des groupes à un profil d'inscription, lire la place des nœuds.
 
+Avant la construction, `CheckAsync` signale tout ce qui empêcherait la suite :
+
+| Opération | Contrôles |
+|---|---|
+| Publication | Connexion, certificat, compte ; ce que l'aperçu refuse déjà ; droits d'écriture nécessaires aux différences trouvées ; session web si elle sert ; groupe de stockage ; place des nœuds (avertissement). |
+| Pilotes par modèle | Clé SSH du serveur, compte, dossier inscriptible (sinon `sudo`), place contre la taille des dossiers locaux. |
+| Capture | Hyper-V, son service et son commutateur, nom de la machine ; connexion, compte, nom d'hôte et droits FOG. |
+
+`FogApiClient.HasRightAsync` lit un droit sans rien écrire : FOG contrôle la permission avant de lire le corps, et refuse ensuite
+celui qui n'est pas un objet.
+
 ### 3.7 Autres opérations
 
 | Besoin | Membres |
