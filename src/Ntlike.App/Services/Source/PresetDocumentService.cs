@@ -13,6 +13,9 @@ public sealed record PresetHealth(int Errors, int Warnings)
 {
     public bool HasIssues => Errors + Warnings > 0;
 
+    /// <summary>Problèmes, erreurs d'abord, un par ligne (les premiers seulement s'il y en a beaucoup) ; vide si tout va bien.</summary>
+    public string Details { get; init; } = string.Empty;
+
     /// <summary>« 2 erreurs et 1 avertissement ».</summary>
     public string Text
     {
@@ -46,6 +49,7 @@ public sealed class PresetDocumentService
     public const string FileFilter = "Presets NTLike (*.ntlike.json;*.json)|*.ntlike.json;*.json|Tous les fichiers (*.*)|*.*";
 
     private const int MaxListedIssues = 6;
+    private const int MaxHealthDetails = 10;
 
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -215,9 +219,18 @@ public sealed class PresetDocumentService
     public PresetHealth CheckHealth()
     {
         var issues = PresetValidator.Validate(_session.Preset, PresetValidationContexts.FromCatalogs(_session.SelectedEdition));
-        var health = new PresetHealth(
-            issues.Count(i => i.Severity == IssueSeverity.Error),
-            issues.Count(i => i.Severity == IssueSeverity.Warning));
+        var problems = issues.Where(i => i.Severity >= IssueSeverity.Warning).OrderByDescending(i => i.Severity).ToList();
+        var errors = problems.Count(i => i.Severity == IssueSeverity.Error);
+        var health = new PresetHealth(errors, problems.Count - errors)
+        {
+            Details = problems.Count switch
+            {
+                0 => string.Empty,
+                1 => problems[0].Message,
+                _ => string.Join('\n', problems.Take(MaxHealthDetails).Select(i => $"• {i.Message}"))
+                    + (problems.Count > MaxHealthDetails ? $"\n… et {problems.Count - MaxHealthDetails} autre(s)." : string.Empty),
+            },
+        };
         if (health.HasIssues && health != Health)
         {
             _log.Warning($"Vérification du preset : {health.Text}. Détails sur la page « Appliquer ».");

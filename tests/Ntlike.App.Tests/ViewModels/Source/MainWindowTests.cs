@@ -117,11 +117,29 @@ public sealed class MainWindowTests : IDisposable
         _main.OpenPresetFile(File1);
 
         Assert.StartsWith("Vérification du preset : ", _main.NoticeText, StringComparison.Ordinal);
-        Assert.Contains("empêchent son application", _main.NoticeText, StringComparison.Ordinal);
+        Assert.Contains("empêche l'application", _main.NoticeText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Error, _main.NoticeSeverity);
+        Assert.StartsWith("• ", _main.NoticeDetails, StringComparison.Ordinal);
+        Assert.Contains("nom/interdit", _main.NoticeDetails, StringComparison.Ordinal);
 
         _main.NewPresetCommand.Execute(null);
         Assert.Null(_main.NoticeText);
+    }
+
+    [Fact]
+    public void ASingleProblemIsShownInFull()
+    {
+        var preset = new Preset { Name = "Un seul problème" };
+        preset.Unattend.Enabled = true;
+        preset.Unattend.TimeZone = "Fuseau inexistant";
+        _files.OnLoad = _ => new LoadedPreset(preset, [], 1, false);
+
+        _main.OpenPresetFile(File1);
+
+        Assert.Contains("1 avertissement", _main.NoticeText, StringComparison.Ordinal);
+        Assert.Contains("Fuseau inexistant", _main.NoticeText, StringComparison.Ordinal);
+        Assert.Equal(IssueSeverity.Warning, _main.NoticeSeverity);
+        Assert.Null(_main.NoticeDetails);
     }
 
     [Fact]

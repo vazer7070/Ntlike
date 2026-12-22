@@ -128,6 +128,10 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string? _noticeText;
 
+    /// <summary>Problèmes résumés par l'avis, pour son infobulle ; null si l'avis dit déjà tout.</summary>
+    [ObservableProperty]
+    private string? _noticeDetails;
+
     [ObservableProperty]
     private IssueSeverity _noticeSeverity;
 
@@ -349,9 +353,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (health != _dismissedHealth)
         {
+            var isSingle = health.Errors + health.Warnings == 1;
             NoticeSeverity = health.Errors > 0 ? IssueSeverity.Error : IssueSeverity.Warning;
+            NoticeDetails = isSingle ? null : health.Details;
             NoticeText = $"Vérification du preset : {health.Text}."
-                + (health.Errors > 0 ? " Les erreurs empêchent son application." : string.Empty);
+                + (isSingle ? $" {health.Details}" : string.Empty)
+                + (health.Errors > 0 ? " Une erreur empêche l'application du preset." : string.Empty);
         }
     }
 

@@ -203,7 +203,7 @@
                   Visibility="{Binding CanShowIssues, Converter={StaticResource BoolToVisibility}}" />
           <TextBlock DockPanel.Dock="Left" Text="{Binding NoticeSeverity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="15"
                      Margin="0,0,10,0" Foreground="{Binding NoticeSeverity, Converter={StaticResource SeverityToBrush}}" />
-          <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip="{Binding NoticeDetails}" />
         </DockPanel>
       </Border>
 
@@ -253,7 +253,7 @@
           <Grid DockPanel.Dock="Right" Visibility="{Binding Busy.IsBusy, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
             <Button Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Command="{Binding ShowSourceCommand}"
                     ToolTip="{Binding Session.Mounted.MountDirectory}" Visibility="{Binding MountedText, Converter={StaticResource NullToVisibility}}">
-              <TextBlock Text="{Binding MountedText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="230" />
+              <TextBlock Text="{Binding MountedText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" />
             </Button>
           </Grid>
           <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0"

@@ -42,7 +42,7 @@ internal sealed class SourceScenarios : IGuiScenarioSource
             session.SelectedEdition = session.Editions[4];
         }),
 
-        // Édition montée en lecture-écriture, une autre sélectionnée ; montages laissés de côté ; dossier de travail peu commode.
+        // Édition montée en lecture-écriture, une autre sélectionnée ; montages laissés de côté ; preset avec des erreurs.
         new("source-restes", static (host, dism) =>
         {
             SampleImage.Mount(host, dism);
@@ -51,6 +51,7 @@ internal sealed class SourceScenarios : IGuiScenarioSource
             session.SelectedEdition = session.Editions[1];
             session.Settings.WorkspaceRoot = @"C:\NTLike";
             session.Settings.RecentSources.AddRange([SampleImage.MediaRoot, BackupImage]);
+            host.Get<WorkspaceViewModel>().AdkRootInput = @"D:\Outils\ADK";
             dism.Mounted.AddRange(
             [
                 Mounted(@"C:\NTLike\Mount\Browse2", SampleImage.InstallImage, 1, readWrite: false, "Needs Remount"),
@@ -58,6 +59,14 @@ internal sealed class SourceScenarios : IGuiScenarioSource
                 Mounted(@"D:\MDT\Montage", BackupImage, 1, readWrite: true, "Ok"),
             ]);
             ((FakeFileSystem)host.Get<IFileSystem>()).AddFile(@"C:\NTLike\Mount\Boot\Windows\System32\config\SYSTEM");
+
+            // Preset à corriger, au nom trop long pour la barre latérale : avis sous la barre d'outils.
+            var preset = new Preset { Name = "Postes de l'accueil et des salles de réunion 2026" };
+            preset.Unattend.Enabled = true;
+            preset.Unattend.TimeZone = "Fuseau inexistant";
+            session.LoadPreset(preset, @"D:\Presets\postes-accueil-et-salles-de-reunion-2026.ntlike.json");
+            session.MarkDirty();
+            host.Get<PresetDocumentService>().CheckHealth();
         }),
     ];
 
