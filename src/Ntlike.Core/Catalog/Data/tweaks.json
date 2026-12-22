@@ -272,7 +272,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "privacy.disable-clipboard-history",
@@ -317,7 +317,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
     },
     {
       "id": "privacy.limit-diagnostic-collection",
@@ -338,7 +338,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "privacy.disable-onesettings-downloads",
@@ -354,7 +354,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "privacy.disable-settings-sync",
@@ -409,7 +409,7 @@
           "data": "0"
         }
       ],
-      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool, Win10-Initial-Setup-Script"
+      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
     },
     {
       "id": "privacy.disable-voice-activation",
@@ -430,7 +430,7 @@
           "data": "2"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "stigviewer.com, winaero.com"
     },
     {
       "id": "privacy.disable-background-apps",
@@ -445,7 +445,7 @@
           "data": "2"
         }
       ],
-      "source": "Winhance, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "privacy.disable-camera",
@@ -460,7 +460,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "privacy.disable-lockscreen-camera",
@@ -515,7 +515,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
     },
     {
       "id": "privacy.disable-font-providers",
@@ -1194,7 +1194,7 @@
           "data": "0"
         }
       ],
-      "source": "STIG"
+      "source": "Win11Debloat, Winhance, learn.microsoft.com"
     },
     {
       "id": "shell.disable-widgets",
@@ -1337,7 +1337,7 @@
           "data": "2"
         }
       ],
-      "source": "Win11Debloat, Winhance, Sophia Script"
+      "source": "Win11Debloat, Winhance"
     },
     {
       "id": "shell.taskbar-clock-seconds",
@@ -1352,7 +1352,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Sophia Script, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.taskbar-all-tray-icons",
@@ -1368,7 +1368,7 @@
           "data": "0"
         }
       ],
-      "source": "Winhance, Sophia Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.taskbar-hide-people",
@@ -1384,7 +1384,7 @@
           "data": "0"
         }
       ],
-      "source": "Sophia Script, Win10-Initial-Setup-Script"
+      "source": "winaero.com, tenforums.com"
     },
     {
       "id": "shell.taskbar-no-store-pin",
@@ -1414,7 +1414,7 @@
           "data": "1"
         }
       ],
-      "source": "Sophia Script, Win10-Initial-Setup-Script"
+      "source": "winaero.com, tenforums.com"
     },
     {
       "id": "shell.start-hide-recent-documents",
@@ -1429,7 +1429,7 @@
           "data": "0"
         }
       ],
-      "source": "Winhance, Sophia Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.start-more-pins",
@@ -1445,7 +1445,7 @@
           "data": "1"
         }
       ],
-      "source": "Win11Debloat, Winhance, Sophia Script"
+      "source": "Win11Debloat, Winhance"
     },
     {
       "id": "shell.disable-notification-center",
@@ -1573,7 +1573,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Sophia Script, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.explorer-hide-recent",
@@ -1593,7 +1593,7 @@
           "data": "0"
         }
       ],
-      "source": "Winhance, Sophia Script, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.explorer-full-path",
@@ -1608,7 +1608,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.explorer-separate-process",
@@ -1623,7 +1623,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Sophia Script, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.explorer-compact-view",
@@ -1639,7 +1639,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Sophia Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.explorer-hide-gallery",
@@ -1686,7 +1686,7 @@
           "data": "1"
         }
       ],
-      "source": "Sophia Script, Win10-Initial-Setup-Script"
+      "source": "winaero.com, thewindowsclub.com"
     },
     {
       "id": "shell.no-network-thumbnail-cache",
@@ -1716,7 +1716,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "winaero.com"
     },
     {
       "id": "shell.no-new-app-alert",
@@ -1850,7 +1850,7 @@
           "data": "100"
         }
       ],
-      "source": "Winhance, Sophia Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.desktop-this-pc",
@@ -1865,7 +1865,7 @@
           "data": "0"
         }
       ],
-      "source": "Winhance, Sophia Script, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.hide-spotlight-icon",
@@ -1911,7 +1911,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Sophia Script, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "shell.disable-snap-layouts",
@@ -1942,7 +1942,7 @@
           "data": "0"
         }
       ],
-      "source": "Win11Debloat, Winhance, Sophia Script"
+      "source": "Win11Debloat, Winhance"
     },
     {
       "id": "shell.alt-tab-windows-only",
@@ -2073,7 +2073,7 @@
           "data": "0"
         }
       ],
-      "source": "Sophia Script, privacy.sexy"
+      "source": "winaero.com, thewindowsclub.com"
     },
     {
       "id": "shell.verbose-status",
@@ -2453,7 +2453,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "edge.disable-autofill",
@@ -2473,7 +2473,7 @@
           "data": "0"
         }
       ],
-      "source": "STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "edge.disable-sync",
@@ -2488,7 +2488,7 @@
           "data": "1"
         }
       ],
-      "source": "STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "edge.disable-sign-in",
@@ -2518,7 +2518,7 @@
           "data": "1"
         }
       ],
-      "source": "WinUtil, privacy.sexy"
+      "source": "WinUtil"
     },
     {
       "id": "edge.block-third-party-cookies",
@@ -2548,7 +2548,7 @@
           "data": "0"
         }
       ],
-      "source": "STIG"
+      "source": "WinUtil"
     },
     {
       "id": "edge.disable-inprivate",
@@ -2563,7 +2563,7 @@
           "data": "1"
         }
       ],
-      "source": "STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "edge.disable-guest-mode",
@@ -2578,7 +2578,7 @@
           "data": "0"
         }
       ],
-      "source": "STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "edge.enforce-smartscreen",
@@ -2606,7 +2606,7 @@
       "conflicts": [
         "security.disable-smartscreen"
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "edge.ie-mode",
@@ -2875,7 +2875,7 @@
           "data": "1"
         }
       ],
-      "source": "WinUtil, Win10-Initial-Setup-Script"
+      "source": "WinUtil"
     },
     {
       "id": "system.crash-details",
@@ -2890,7 +2890,7 @@
           "data": "1"
         }
       ],
-      "source": "WinUtil, Winhance, Sophia Script"
+      "source": "WinUtil, Winhance"
     },
     {
       "id": "system.crash-no-reboot",
@@ -2965,7 +2965,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "system.allow-sideloading",
@@ -3014,7 +3014,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Sophia Script"
+      "source": "Winhance"
     },
     {
       "id": "system.block-user-app-packages",
@@ -3029,7 +3029,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "update.exclude-drivers",
@@ -3262,16 +3262,11 @@
       "operations": [
         {
           "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
-          "name": "ManagePreviewBuilds",
-          "data": "1"
-        },
-        {
-          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
           "name": "ManagePreviewBuildsPolicyValue",
-          "data": "0"
+          "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "WindowsUpdate.admx"
     },
     {
       "id": "update.microsoft-products",
@@ -3563,7 +3558,7 @@
         }
       ],
       "setupCompleteScript": "Enable-PSRemoting -SkipNetworkProfileCheck -Force | Out-Null\nWrite-NtlikeLog -Message 'WinRM activé.'\n",
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "remote.allow-local-admin",
@@ -3931,7 +3926,7 @@
           "data": "2"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.disable-mdns",
@@ -3946,7 +3941,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "techcommunity.microsoft.com, woshub.com"
     },
     {
       "id": "security.disable-wpad",
@@ -3961,7 +3956,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.smb-signing-client",
@@ -3976,7 +3971,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.smb-signing-server",
@@ -3991,7 +3986,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.disable-smb1",
@@ -4020,7 +4015,7 @@
           "onlyIfKeyExists": true
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.block-smb-guest",
@@ -4053,7 +4048,7 @@
           "data": "5"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.ntlm-128-bit",
@@ -4085,7 +4080,7 @@
           "data": "536870912"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.audit-ntlm",
@@ -4108,7 +4103,7 @@
       "conflicts": [
         "security.block-ntlm-outbound"
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com, techcommunity.microsoft.com"
     },
     {
       "id": "security.block-ntlm-outbound",
@@ -4126,7 +4121,7 @@
       "conflicts": [
         "security.audit-ntlm"
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com, techcommunity.microsoft.com"
     },
     {
       "id": "security.restrict-anonymous",
@@ -4148,7 +4143,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.disable-old-tls",
@@ -4198,7 +4193,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.dotnet-strong-crypto",
@@ -4228,7 +4223,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.uac-always-notify",
@@ -4273,7 +4268,7 @@
       "conflicts": [
         "security.disable-uac"
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.uac-deny-standard-users",
@@ -4295,7 +4290,7 @@
           "data": "3"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.uac-builtin-admin",
@@ -4310,7 +4305,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.defender-pua",
@@ -4325,7 +4320,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "stigviewer.com"
     },
     {
       "id": "security.defender-cloud-block",
@@ -4340,7 +4335,7 @@
           "data": "2"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com, stigviewer.com"
     },
     {
       "id": "security.defender-network-protection",
@@ -4355,7 +4350,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "stigviewer.com"
     },
     {
       "id": "security.defender-controlled-folders",
@@ -4370,7 +4365,7 @@
           "data": "1"
         }
       ],
-      "source": "Sophia Script, Win10-Initial-Setup-Script, privacy.sexy"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "security.defender-attack-surface",
@@ -4403,7 +4398,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com, stigviewer.com"
     },
     {
       "id": "security.enforce-smartscreen",
@@ -4683,7 +4678,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "support.microsoft.com"
     },
     {
       "id": "gaming.disable-game-dvr",
@@ -4724,7 +4719,7 @@
           "data": "2"
         }
       ],
-      "source": "Winhance, Sophia Script"
+      "source": "Winhance"
     },
     {
       "id": "gaming.disable-mouse-acceleration",
@@ -4943,7 +4938,7 @@
           "data": "1"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "logon.require-ctrl-alt-del",
@@ -4961,7 +4956,7 @@
       "conflicts": [
         "server.no-ctrl-alt-del"
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "logon.lock-after-15-minutes",
@@ -4976,7 +4971,7 @@
           "data": "900"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "logon.hide-network-selection",
@@ -5036,7 +5031,7 @@
           "data": "3"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "tenforums.com, majorgeeks.com"
     },
     {
       "id": "logon.disable-fast-user-switching",
@@ -5081,7 +5076,7 @@
           "data": "1"
         }
       ],
-      "source": "Winhance, Win10-Initial-Setup-Script"
+      "source": "Winhance"
     },
     {
       "id": "logon.disable-blur",
@@ -5121,7 +5116,7 @@
           "data": "10"
         }
       ],
-      "source": "référentiels CIS et STIG"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "network.prefer-ipv4",
@@ -5139,7 +5134,7 @@
       "conflicts": [
         "network.disable-ipv6"
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "network.disable-ipv6",
@@ -5157,7 +5152,7 @@
       "conflicts": [
         "network.prefer-ipv4"
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "network.no-location-prompt",
@@ -5187,7 +5182,7 @@
         }
       ],
       "notes": "L'icône réseau peut indiquer « Pas d'Internet » et certains logiciels se croire hors connexion.",
-      "source": "Win10-Initial-Setup-Script, privacy.sexy"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "network.disable-connection-sharing",
@@ -5233,7 +5228,7 @@
           "data": "2"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com, tenable.com"
     },
     {
       "id": "network.disable-wifi-sense",
@@ -5328,7 +5323,7 @@
           "onlyIfKeyExists": true
         }
       ],
-      "source": "Win10-Initial-Setup-Script, D365BCOnAzureHelper"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "server.disable-shutdown-tracker",
@@ -5372,7 +5367,7 @@
       "conflicts": [
         "logon.require-ctrl-alt-del"
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com"
     },
     {
       "id": "server.shutdown-without-logon",
@@ -5397,7 +5392,7 @@
           "data": "0"
         }
       ],
-      "source": "référentiels CIS"
+      "source": "learn.microsoft.com, stigviewer.com"
     },
     {
       "id": "server.rdp-multiple-sessions",
