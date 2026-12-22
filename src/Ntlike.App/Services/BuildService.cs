@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Ntlike.App.Services.Downloads;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
@@ -197,6 +198,7 @@ public sealed class BuildService
 
         var busy = mode == OnlineUpdateMode.Download ? _services?.GetService(typeof(BusyService)) as BusyService : null;
         var progress = busy is null ? null : new BusyProgress(busy);
+        using var awake = busy is null ? null : (_services?.GetService(typeof(ISleepBlocker)) as ISleepBlocker)?.Begin();
         var result = await Task.Run(() => _onlineUpdates.ResolveAsync(preset, request, mode, progress, cancellationToken), cancellationToken);
         if (mode == OnlineUpdateMode.Download && result.Updates.Count > 0 && _services?.GetService(typeof(ActivityLog)) is ActivityLog log)
         {
