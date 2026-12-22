@@ -47,6 +47,17 @@ internal sealed class RemoveScenarios : IGuiScenarioSource
             RemoveTasks = { @"\Microsoft\Windows\Application Experience\*", @"!\Microsoft\Windows\Application Experience\StartupAppTask" },
             DisableTasks = { @"\Microsoft\Windows\Defrag\ScheduledDefrag" },
         },
+        Settings =
+        {
+            Files =
+            {
+                new FileCopy { Source = @"{preset}\fichiers\outils", Destination = @"ProgramData\Contoso\" },
+                new FileCopy { Source = @"{preset}\fichiers\notepad.exe", Destination = @"Windows\System32\notepad.exe" },
+                new FileCopy { Source = @"\\serveur\partage\guide.pdf", Destination = @"Users\Public\Desktop\", Targets = ImageTargets.Install | ImageTargets.WinRE },
+                new FileCopy { Destination = @"Windows\Web\Wallpaper\", Enabled = false },
+            },
+            OemFolder = @"{preset}\$OEM$",
+        },
         Additions =
         {
             Tasks =
