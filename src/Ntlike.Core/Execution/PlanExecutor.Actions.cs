@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -610,8 +611,8 @@ public sealed partial class PlanExecutor
         private async Task RunDismPatternAsync(StepContext context, DismPatternAction action, CancellationToken token)
         {
             var kind = DismPatternMatcher.KindLabel(action);
-            var patterns = DismPatternMatcher.NormalizePatterns(action.Patterns);
-            if (patterns.Count == 0)
+            var patterns = RemovalPatterns.Parse(action.Patterns).All;
+            if (patterns.All(RemovalPatterns.IsKeep))
             {
                 AddWarning(context, $"{ActionText.Title(action)} : aucun motif indiqué, action ignorée.");
                 return;
@@ -680,9 +681,7 @@ public sealed partial class PlanExecutor
                 }
             }
 
-            Log(
-                failures == 0 ? ExecutionLogLevel.Info : ExecutionLogLevel.Warning,
-                $"{ActionText.Title(action)} : {matches.Count - failures}/{matches.Count} réussi{(matches.Count - failures > 1 ? "s" : string.Empty)}.");
+            Note(ActionText.RemovalResult(action, matches.Count - failures, failures));
         }
 
         /// <summary>Dossier parent d'un chemin de l'hôte, sans tenir compte du séparateur (<c>\</c> ou <c>/</c>).</summary>
