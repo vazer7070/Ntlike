@@ -17,12 +17,14 @@ public sealed partial class SettingPathViewModel : CheckedInput
     private readonly string? _filter;
     private string _path = string.Empty;
 
+    /// <param name="example">Exemple affiché dans le champ vide.</param>
     /// <param name="filter">Filtre de fichiers, ou null pour choisir un dossier.</param>
     /// <param name="write">Écrit le chemin dans le preset (null si le champ est vide).</param>
     /// <param name="check">Contrôle d'un chemin non vide.</param>
     internal SettingPathViewModel(
         ICheckedInputOwner owner,
         string label,
+        string example,
         string? filter,
         IDialogService dialogs,
         PresetPathResolver paths,
@@ -31,6 +33,7 @@ public sealed partial class SettingPathViewModel : CheckedInput
         : base(owner)
     {
         Label = label;
+        Example = example;
         _filter = filter;
         _dialogs = dialogs;
         _paths = paths;
@@ -39,6 +42,9 @@ public sealed partial class SettingPathViewModel : CheckedInput
     }
 
     public override string Label { get; }
+
+    /// <summary>Exemple affiché dans le champ vide.</summary>
+    public string Example { get; }
 
     /// <summary>Texte du champ. Le preset reçoit le chemin sans espaces ni guillemets autour, ou null si le champ est vide.</summary>
     public string Path

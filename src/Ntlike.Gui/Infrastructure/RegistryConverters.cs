@@ -58,6 +58,38 @@ public sealed class SeverityToGlyphConverter : IValueConverter
 }
 
 /// <summary>
+/// Remplace les espaces des signes doubles français (« », :, ;, ?, !) par des espaces insécables, pour qu'un message ne soit pas
+/// coupé avant un signe dans une colonne étroite. Affichage seulement.
+/// </summary>
+[ValueConversion(typeof(string), typeof(string))]
+public sealed class FrenchSpacingConverter : IValueConverter
+{
+    private const char NoBreakSpace = '\u00A0';
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string text)
+        {
+            return value;
+        }
+
+        var characters = text.ToCharArray();
+        for (var i = 0; i < characters.Length; i++)
+        {
+            if (characters[i] == ' '
+                && ((i > 0 && characters[i - 1] == '«') || (i + 1 < characters.Length && characters[i + 1] is '»' or ':' or ';' or '?' or '!')))
+            {
+                characters[i] = NoBreakSpace;
+            }
+        }
+
+        return new string(characters);
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>
 /// Empêche la molette de changer la valeur d'une liste déroulante fermée (WPF le fait dès qu'elle a le focus) : le défilement
 /// est transmis au conteneur. Sans cela, faire défiler la page après un choix modifie ce choix en silence.
 /// </summary>

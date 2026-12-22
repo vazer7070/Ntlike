@@ -15,7 +15,7 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
     [
         new("registre", static (host, dism) =>
         {
-            Load(host, dism);
+            Load(host, dism, AddSettings);
             var tweaks = host.Get<TweaksViewModel>();
             tweaks.Checklist.SelectedItem = tweaks.Checklist.Find("remote.enable-rdp");
 
@@ -28,7 +28,7 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
         }),
         new("registre-erreurs", static (host, dism) =>
         {
-            Load(host, dism);
+            Load(host, dism, AddInvalidSettings);
             var tweaks = host.Get<TweaksViewModel>();
             tweaks.Checklist.SelectedItem = tweaks.Checklist.Find("interne.fond-ecran");
 
@@ -43,11 +43,13 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
         }),
     ];
 
-    private static void Load(TestHost host, FakeDismService dism)
+    private static void Load(TestHost host, FakeDismService dism, Action<Preset, string> addSettings)
     {
-        // De vrais fichiers : la page lit les .reg par PhysicalPlanInputs. Dossier fixe, réécrit à chaque passage.
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "ntlike-registre")).FullName;
-        host.Session.LoadPreset(CreatePreset(folder), Path.Combine(folder, "poste-atelier.ntlike.json"));
+        // De vrais fichiers, car les pages les lisent par PhysicalPlanInputs. Dossier propre au processus, réécrit à chaque passage.
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"ntlike-registre-{Environment.ProcessId}")).FullName;
+        var preset = CreatePreset(folder);
+        addSettings(preset, folder);
+        host.Session.LoadPreset(preset, Path.Combine(folder, "poste-atelier.ntlike.json"));
         SampleImage.Mount(host, dism);
     }
 
@@ -119,10 +121,94 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
         return preset;
     }
 
-    private static string WriteReg(string folder, string name, string content)
+    private static void AddSettings(Preset preset, string folder)
+    {
+        Write(folder, "associations.xml", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <DefaultAssociations>
+              <Association Identifier=".pdf" ProgId="ContosoReader" ApplicationName="Contoso Reader" />
+              <Association Identifier="https" ProgId="MSEdgeHTM" ApplicationName="Microsoft Edge" />
+            </DefaultAssociations>
+            """);
+        Write(folder, "LayoutModification.json", """{ "pinnedList": [] }""");
+        Write(folder, "fond-ecran.jpg", "image");
+        Write(folder, @"outils\inventaire.ps1", "# inventaire");
+        Write(folder, @"$OEM$\$$\Web\Screen\accueil.jpg", "image");
+        Write(folder, @"$OEM$\$1\Contoso\lisezmoi.txt", "Contoso");
+        File.WriteAllBytes(Path.Combine(folder, "logo.bmp"), BitmapHeader(120, 120));
+
+        preset.Settings = new SystemSettingsOptions
+        {
+            AllIntl = "fr-FR",
+            UserLocale = "fr-CH",
+            InputLocale = "040c:0000040c;0409:0000040c",
+            TimeZone = "Romance Standard Time",
+            DefaultAppAssociations = @"{preset}\associations.xml",
+            StartLayout = @"{preset}\LayoutModification.json",
+            Oem = new OemInformation
+            {
+                Manufacturer = "Contoso",
+                Model = "Poste atelier",
+                SupportPhone = "01 23 45 67 89",
+                SupportHours = "Du lundi au vendredi, de 8 h à 18 h",
+                SupportUrl = "https://support.contoso.example",
+                LogoPath = @"{preset}\logo.bmp",
+            },
+            Files =
+            {
+                new FileCopy { Source = @"{preset}\fond-ecran.jpg", Destination = @"Windows\Web\Wallpaper\" },
+                new FileCopy { Source = @"{preset}\outils", Destination = @"ProgramData\Contoso\Outils" },
+                new FileCopy { Source = @"\\srv-deploiement\ntlike\essai.txt", Destination = @"Users\Public\Desktop\", Enabled = false },
+            },
+            OemFolder = @"{preset}\$OEM$",
+        };
+    }
+
+    private static void AddInvalidSettings(Preset preset, string folder)
+    {
+        Write(folder, "associations.txt", "pdf = Contoso Reader");
+        Write(folder, "fond-ecran.jpg", "image");
+        preset.Unattend.Enabled = true;
+        preset.Settings = new SystemSettingsOptions
+        {
+            AllIntl = "français",
+            UILanguage = "de-DE",
+            SystemLocale = "fr-ZZ",
+            InputLocale = "azerty",
+            TimeZone = "Europe/Paris",
+            DefaultAppAssociations = @"{preset}\associations.txt",
+            StartLayout = @"D:\Modeles\LayoutModification.xml",
+            Oem = new OemInformation { Manufacturer = "Contoso", SupportUrl = "support.contoso.example", LogoPath = @"{preset}\fond-ecran.jpg" },
+            Files =
+            {
+                new FileCopy { Source = @"\\srv-deploiement\partage-des-techniciens\images\fonds\fond-ecran-du-siege-social-2027.jpg", Destination = @"Windows\Web\Wallpaper\" },
+                new FileCopy { Source = @"{preset}\fond-ecran.jpg", Destination = @"Windows\System32\config\" },
+                new FileCopy { Source = @"{preset}\fond-ecran.jpg" },
+            },
+            OemFolder = @"{preset}\oem-absent",
+        };
+    }
+
+    private static string WriteReg(string folder, string name, string content) =>
+        Write(folder, name, content.ReplaceLineEndings("\r\n") + "\r\n", Encoding.Unicode);
+
+    private static string Write(string folder, string name, string content, Encoding? encoding = null)
     {
         var path = Path.Combine(folder, name);
-        File.WriteAllText(path, content.ReplaceLineEndings("\r\n") + "\r\n", Encoding.Unicode);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         return path;
+    }
+
+    /// <summary>En-tête d'une image BMP 24 bits, suffisant pour vérifier ses dimensions.</summary>
+    private static byte[] BitmapHeader(int width, int height)
+    {
+        var bytes = new byte[54];
+        bytes[0] = (byte)'B';
+        bytes[1] = (byte)'M';
+        BitConverter.TryWriteBytes(bytes.AsSpan(14), 40);
+        BitConverter.TryWriteBytes(bytes.AsSpan(18), width);
+        BitConverter.TryWriteBytes(bytes.AsSpan(22), height);
+        return bytes;
     }
 }

@@ -66,6 +66,9 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
     /// <summary>Valeur proposée à la place d'une saisie inconnue (ex. « Paris »), ou null.</summary>
     public InternationalChoice? Suggestion { get; private set; }
 
+    /// <summary>Libellé du bouton qui adopte <see cref="Suggestion"/>, ou null.</summary>
+    public string? SuggestionText => Suggestion is { } s ? $"Utiliser « {s.Value} » : {s.Label}" : null;
+
     /// <summary>Problèmes signalés, du plus grave au moins grave.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -96,5 +99,6 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
         Suggestion = _suggest?.Invoke(_value);
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(Suggestion));
+        OnPropertyChanged(nameof(SuggestionText));
     }
 }

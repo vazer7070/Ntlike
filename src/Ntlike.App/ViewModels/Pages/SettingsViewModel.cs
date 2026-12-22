@@ -102,21 +102,25 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
         DefaultAppAssociations = Input(
             "Associations d'applications par défaut",
+            @"ex. {preset}\associations.xml",
             "Export d'associations (*.xml)|*.xml|Tous les fichiers (*.*)|*.*",
             (s, v) => s.DefaultAppAssociations = v,
             _inspector.CheckAssociationsAsync);
         StartLayout = Input(
             "Disposition du menu Démarrer",
+            @"ex. {preset}\LayoutModification.json",
             "Disposition du menu Démarrer (*.json;*.xml)|*.json;*.xml|Tous les fichiers (*.*)|*.*",
             (s, v) => s.StartLayout = v,
             _inspector.CheckStartLayoutAsync);
         OemFolder = Input(
             "Dossier $OEM$",
+            @"ex. {preset}\$OEM$",
             filter: null,
             (s, v) => s.OemFolder = v,
             _inspector.CheckOemFolderAsync);
         OemLogo = Input(
             "Logo du fabricant",
+            @"ex. {preset}\logo.bmp",
             "Images BMP (*.bmp)|*.bmp|Tous les fichiers (*.*)|*.*",
             (_, v) => WriteOem(o => o.LogoPath = v),
             _inspector.CheckOemLogoAsync);
@@ -221,6 +225,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         {
             var labels = _internationalPaths.Keys.Where(f => f.HasError).Select(f => f.Label)
                 .Concat(Inputs.Where(i => i.HasError).Select(i => i.Label))
+                .Distinct()
                 .ToList();
             return labels.Count == 0 ? null : $"À corriger avant de construire l'image : {string.Join(", ", labels.Select(l => char.ToLowerInvariant(l[0]) + l[1..]))}.";
         }
@@ -484,10 +489,11 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     private SettingPathViewModel Input(
         string label,
+        string example,
         string? filter,
         Action<SystemSettingsOptions, string?> write,
         Func<string, CancellationToken, Task<SettingCheck>> check) =>
-        new(this, label, filter, _dialogs, _paths, value => write(Settings, value), check);
+        new(this, label, example, filter, _dialogs, _paths, value => write(Settings, value), check);
 
     partial void OnManufacturerChanged(string value) => WriteOem(o => o.Manufacturer = Clean(value));
 
