@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -190,6 +191,8 @@ public static partial class PresetValidator
                 {
                     Warning("NTL-UPD-103", "updates.resetBase", "« resetBase » n'a d'effet qu'avec « startComponentCleanup ».");
                 }
+
+                CheckOnlineUpdates(updates.Online);
             }
 
             if (P.Drivers is not { } drivers)
@@ -226,6 +229,34 @@ public static partial class PresetValidator
                 {
                     Report(IssueSeverity.Warning, "NTL-DRV-105", path, DriverPlanner.BroadMessage(pattern));
                 }
+            }
+        }
+
+        private void CheckOnlineUpdates(OnlineUpdateOptions? online)
+        {
+            if (online is not { Enabled: true })
+            {
+                return;
+            }
+
+            if (online.Kinds is not { Count: > 0 } kinds)
+            {
+                Warning("NTL-UPD-020", "updates.online.kinds", "Mises à jour en ligne : aucun type n'est choisi, rien ne sera cherché.");
+                return;
+            }
+
+            for (var i = 0; i < kinds.Count; i++)
+            {
+                if (!UpdateAdvisor.Kinds.Contains(kinds[i]))
+                {
+                    Warning("NTL-UPD-021", Index("updates.online.kinds", i), $"Le type « {CamelCase(kinds[i].ToString())} » ne se cherche pas en ligne : il est ignoré.");
+                }
+            }
+
+            if (Has(online.Folder) && online.Folder.Trim() is var folder
+                && (folder.IndexOfAny(['"', '<', '>', '|', '?', '*']) >= 0 || folder.Any(char.IsControl)))
+            {
+                Error("NTL-UPD-022", "updates.online.folder", $"Dossier des mises à jour en ligne incorrect : {Brief(folder)}.");
             }
         }
 

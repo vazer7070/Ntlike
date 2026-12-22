@@ -106,6 +106,29 @@ public sealed class UpdateOptions
 
     /// <summary>Avec <c>/ResetBase</c> : réduit la taille, mais les mises à jour intégrées ne pourront plus être désinstallées.</summary>
     public bool ResetBase { get; set; }
+
+    /// <summary>Mises à jour cherchées chez Microsoft à chaque construction.</summary>
+    public OnlineUpdateOptions Online { get; set; } = new();
+}
+
+/// <summary>Mises à jour cherchées dans le catalogue Microsoft Update et téléchargées avant chaque construction.</summary>
+public sealed class OnlineUpdateOptions
+{
+    /// <summary>Ajoute à chaque construction les dernières mises à jour de la version de Windows traitée.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Types cherchés : <c>cumulative</c>, <c>dotNet</c>, <c>servicingStack</c>, <c>safeOS</c> (WinRE) et
+    /// <c>setupDynamicUpdate</c> (support). Un type dont l'image n'est pas traitée n'est pas cherché.
+    /// </summary>
+    public List<UpdateKind> Kinds { get; set; } =
+        [UpdateKind.Cumulative, UpdateKind.DotNet, UpdateKind.ServicingStack, UpdateKind.SafeOS, UpdateKind.SetupDynamicUpdate];
+
+    /// <summary>Accepte les préversions.</summary>
+    public bool IncludePreviews { get; set; }
+
+    /// <summary>Dossier des fichiers téléchargés ; null = <c>{workspace}\Updates</c>.</summary>
+    public string? Folder { get; set; }
 }
 
 /// <summary>Paquet de mise à jour à intégrer.</summary>

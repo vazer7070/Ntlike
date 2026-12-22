@@ -1,0 +1,329 @@
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Updates;
+
+namespace Ntlike.Core.Downloads.Updates;
+
+/// <summary>Image pour laquelle chercher des mises à jour.</summary>
+public sealed record UpdateTarget
+{
+    public required WindowsRelease Release { get; init; }
+
+    public required ImageArchitecture Architecture { get; init; }
+
+    /// <summary>Révision de l'image (<c>26200.<b>6584</b></c>), si elle est connue.</summary>
+    public int? Revision { get; init; }
+
+    /// <summary>Date de création de l'image, si elle est connue.</summary>
+    public DateOnly? Date { get; init; }
+
+    /// <summary>Nom affiché (<c>Windows 11 25H2 x64</c>).</summary>
+    public string Name => Release.Name + " " + ArchitectureText(Architecture);
+
+    /// <summary>Nom de dossier (<c>25H2-x64</c>, <c>Server2022-x64</c>).</summary>
+    public string FolderName => (Release.Family switch
+    {
+        WindowsFamily.Windows10 => "Windows10-",
+        WindowsFamily.Windows11 => "Windows11-",
+        _ => "Server",
+    } + Release.Label + "-" + ArchitectureText(Architecture)).Replace(' ', '-');
+
+    /// <summary>Cible d'une édition ; null si sa version ou son architecture n'est pas connue.</summary>
+    public static UpdateTarget? From(WimImageInfo image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return WindowsReleases.Find(image.Build, image.IsServer) is { } release
+            && image.Architecture is ImageArchitecture.Amd64 or ImageArchitecture.Arm64 or ImageArchitecture.X86
+            ? new UpdateTarget
+            {
+                Release = release,
+                Architecture = image.Architecture,
+                Revision = image.ServicePackBuild,
+                Date = image.Created is { } created ? DateOnly.FromDateTime(created) : null,
+            }
+            : null;
+    }
+
+    internal static string ArchitectureText(ImageArchitecture architecture) => architecture switch
+    {
+        ImageArchitecture.Amd64 => "x64",
+        ImageArchitecture.Arm64 => "arm64",
+        ImageArchitecture.X86 => "x86",
+        _ => "?",
+    };
+}
+
+/// <summary>Place d'une mise à jour par rapport à l'image.</summary>
+public enum UpdateAdviceState
+{
+    /// <summary>À ajouter.</summary>
+    Missing,
+
+    /// <summary>Déjà contenue dans l'image.</summary>
+    Included,
+
+    /// <summary>Rien dans le catalogue pour cette version.</summary>
+    NotFound,
+
+    /// <summary>Recherche impossible.</summary>
+    Failed,
+}
+
+/// <summary>Conseil pour un type de mise à jour.</summary>
+public sealed record UpdateAdvice
+{
+    public required UpdateKind Kind { get; init; }
+
+    public required UpdateAdviceState State { get; init; }
+
+    /// <summary>Mise à jour trouvée (à ajouter, ou déjà contenue).</summary>
+    public CatalogUpdate? Update { get; init; }
+
+    /// <summary>Titre analysé de <see cref="Update"/>.</summary>
+    public UpdateTitle? Title { get; init; }
+
+    /// <summary>Raison d'un échec.</summary>
+    public UpdateCatalogException? Error { get; init; }
+
+    /// <summary>Recherche à ouvrir dans le navigateur.</summary>
+    public required string Address { get; init; }
+}
+
+/// <summary>
+/// Mises à jour à avoir pour une image, d'après les titres du catalogue Microsoft Update : cumulative, .NET Framework, pile de
+/// maintenance, Safe OS (WinRE), programme d'installation (support).
+/// </summary>
+public sealed class UpdateAdvisor(IUpdateCatalog catalog)
+{
+    /// <summary>Pages lues au plus pour une recherche.</summary>
+    private const int MaxPages = 4;
+
+    /// <summary>Types proposés, dans l'ordre d'affichage.</summary>
+    public static IReadOnlyList<UpdateKind> Kinds { get; } =
+        [UpdateKind.Cumulative, UpdateKind.DotNet, UpdateKind.ServicingStack, UpdateKind.SafeOS, UpdateKind.SetupDynamicUpdate];
+
+    /// <summary>
+    /// Images d'un paquet de ce type parmi celles que le preset traite. Vide : le paquet ne servirait à rien avec ces réglages.
+    /// </summary>
+    public static ImageTargets Targets(UpdateKind kind, BootImageOptions? boot)
+    {
+        var processed = ImageTargets.Install;
+        if (boot is { Enabled: true })
+        {
+            processed |= (boot.ProcessWinPE ? ImageTargets.BootWinPE : ImageTargets.None) | (boot.ProcessSetup ? ImageTargets.BootSetup : ImageTargets.None);
+        }
+
+        if (boot is { ServiceWinRE: true })
+        {
+            processed |= ImageTargets.WinRE;
+        }
+
+        return kind == UpdateKind.SetupDynamicUpdate ? ImageTargets.Install : UpdateClassifier.ApplicableTargets(kind) & processed;
+    }
+
+    /// <summary>
+    /// Types utiles à une version : la pile de maintenance n'est plus un paquet séparé depuis Windows 11 et Windows Server 2022 ;
+    /// les mises à jour dynamiques n'existent pas avant Windows 10.
+    /// </summary>
+    public static bool Exists(UpdateKind kind, WindowsRelease release)
+    {
+        ArgumentNullException.ThrowIfNull(release);
+        return kind switch
+        {
+            UpdateKind.ServicingStack => release.Build < 20348,
+            UpdateKind.SafeOS or UpdateKind.SetupDynamicUpdate => release.Build >= 10240,
+            _ => Kinds.Contains(kind),
+        };
+    }
+
+    /// <summary>Texte cherché dans le catalogue.</summary>
+    public static string Query(UpdateKind kind, WindowsRelease release, ImageArchitecture architecture) => Query(kind, release, architecture, withVersion: true);
+
+    /// <summary>Cherche les mises à jour, une recherche après l'autre. Un échec est porté par son conseil.</summary>
+    /// <param name="target">Image.</param>
+    /// <param name="kinds">Types cherchés ; ceux qui n'existent pas pour cette version sont omis.</param>
+    /// <param name="includePreviews">Accepte les préversions.</param>
+    /// <param name="read">Origine acceptée.</param>
+    /// <param name="progress">Type en cours de recherche.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task<IReadOnlyList<UpdateAdvice>> AdviseAsync(
+        UpdateTarget target,
+        IEnumerable<UpdateKind>? kinds = null,
+        bool includePreviews = false,
+        CatalogRead read = CatalogRead.Normal,
+        IProgress<UpdateKind>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var wanted = (kinds ?? Kinds).ToHashSet();
+        var advices = new List<UpdateAdvice>();
+        IReadOnlyList<Candidate> cumulatives = [];
+        UpdateCatalogException? unreachable = null;
+        foreach (var kind in Kinds.Where(k => wanted.Contains(k) && Exists(k, target.Release)))
+        {
+            var address = catalog.SearchAddress(Query(kind, target.Release, target.Architecture));
+            if (unreachable is not null)
+            {
+                advices.Add(new UpdateAdvice { Kind = kind, State = UpdateAdviceState.Failed, Error = unreachable, Address = address });
+                continue;
+            }
+
+            progress?.Report(kind);
+            try
+            {
+                var found = await FindAsync(kind, target, includePreviews, read, cancellationToken).ConfigureAwait(false);
+                if (kind == UpdateKind.Cumulative)
+                {
+                    cumulatives = found;
+                }
+
+                advices.Add(found.Count == 0
+                    ? new UpdateAdvice { Kind = kind, State = UpdateAdviceState.NotFound, Address = address }
+                    : new UpdateAdvice
+                    {
+                        Kind = kind,
+                        Update = found[0].Update,
+                        Title = found[0].Title,
+                        State = IsIncluded(kind, found[0], target, cumulatives) ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
+                        Address = address,
+                    });
+            }
+            catch (UpdateCatalogException ex)
+            {
+                // Catalogue injoignable : inutile d'attendre un nouvel échec pour chaque type.
+                unreachable = ex.Kind == CatalogErrorKind.Network ? ex : null;
+                advices.Add(new UpdateAdvice { Kind = kind, State = UpdateAdviceState.Failed, Error = ex, Address = address });
+            }
+        }
+
+        return advices;
+    }
+
+    /// <summary>Mises à jour possibles, la meilleure d'abord.</summary>
+    private async Task<IReadOnlyList<Candidate>> FindAsync(UpdateKind kind, UpdateTarget target, bool includePreviews, CatalogRead read, CancellationToken cancellationToken)
+    {
+        foreach (var release in Family(target.Release))
+        {
+            foreach (var withVersion in release.Build is 10240 or 22000 ? new[] { true, false } : [true])
+            {
+                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, includePreviews, read, cancellationToken)
+                    .ConfigureAwait(false);
+                if (found.Count > 0)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return [];
+    }
+
+    private async Task<IReadOnlyList<Candidate>> SearchAsync(
+        string query, UpdateKind kind, WindowsRelease release, ImageArchitecture architecture, bool includePreviews, CatalogRead read, CancellationToken cancellationToken)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var found = new List<Candidate>();
+        var last = DateOnly.MaxValue;
+        var sorted = true;
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            CatalogSearchPage results;
+            try
+            {
+                results = await catalog.SearchAsync(query, page, read, cancellationToken).ConfigureAwait(false);
+            }
+            catch (UpdateCatalogException) when (page > 1 && found.Count > 0)
+            {
+                break;
+            }
+
+            var added = 0;
+            foreach (var update in results.Updates.Where(u => seen.Add(u.Id)))
+            {
+                added++;
+                var date = update.Date ?? last;
+                sorted &= date <= last;
+                last = date;
+                var title = UpdateTitle.Parse(update.Title, update.Products);
+                if (title.Kind == kind && title.IsFor(release, architecture) && (includePreviews || !title.IsPreview))
+                {
+                    found.Add(new Candidate(update, title));
+                }
+            }
+
+            // Résultats du plus récent au plus ancien : la première page qui convient suffit.
+            if (!results.HasMore || added == 0 || (found.Count > 0 && sorted))
+            {
+                break;
+            }
+        }
+
+        return found
+            .OrderByDescending(c => c.Update.Date)
+            .ThenByDescending(c => c.Title.Month, StringComparer.Ordinal)
+            .ThenByDescending(c => c.Title.Revision)
+            .ThenByDescending(c => c.Title.Kb)
+            .ToList();
+    }
+
+    private static bool IsIncluded(UpdateKind kind, Candidate best, UpdateTarget target, IReadOnlyList<Candidate> cumulatives)
+    {
+        if (kind == UpdateKind.Cumulative && best.Title.Revision is { } revision && target.Revision is { } current && current > 0)
+        {
+            return current >= revision;
+        }
+
+        if (best.Update.Date is not { } date)
+        {
+            return false;
+        }
+
+        if (target.Date is { } created && created >= date)
+        {
+            return true;
+        }
+
+        // Une cumulative au moins aussi récente que la pile de maintenance est déjà dans l'image : la pile aussi.
+        return kind == UpdateKind.ServicingStack && target.Revision is { } level
+            && cumulatives.Any(c => c.Title.Revision <= level && c.Update.Date >= date);
+    }
+
+    /// <summary>
+    /// Versions servies par les mêmes mises à jour, la version demandée d'abord : le catalogue ne nomme pas toujours les versions
+    /// activées par un petit paquet au-dessus d'une autre.
+    /// </summary>
+    private static IEnumerable<WindowsRelease> Family(WindowsRelease release)
+    {
+        int[] shared = release switch
+        {
+            { Family: WindowsFamily.Windows11, Build: 26300 or 26200 } => [26200, 26100],
+            { Family: WindowsFamily.Windows11, Build: 22631 } => [22621],
+            { Family: WindowsFamily.Windows10, Build: >= 19041 and <= 19045 } => [19045, 19044, 19043, 19042, 19041],
+            { Family: WindowsFamily.Windows10, Build: 18363 } => [18362],
+            _ => [],
+        };
+        return new[] { release }.Concat(shared.Where(b => b != release.Build).Select(b => WindowsReleases.Find(b, isServer: false)).OfType<WindowsRelease>());
+    }
+
+    private static string Query(UpdateKind kind, WindowsRelease release, ImageArchitecture architecture, bool withVersion)
+    {
+        var system = release switch
+        {
+            { Family: WindowsFamily.Server, Build: 26100 or 25398 or 20348 } => "Microsoft server operating system version " + UpdateTitle.VersionToken(release),
+            { Family: WindowsFamily.Server } => "Windows Server " + UpdateTitle.VersionToken(release),
+            _ => release.FamilyName + (withVersion ? " version " + release.Label : string.Empty),
+        };
+        var legacy = release.Build < 10240;
+        var name = kind switch
+        {
+            UpdateKind.Cumulative => legacy ? "Security Monthly Quality Rollup" : "-Dynamic Cumulative Update",
+            UpdateKind.DotNet => legacy ? "Security and Quality Rollup for .NET Framework" : "Cumulative Update for .NET Framework",
+            UpdateKind.ServicingStack => "Servicing Stack Update",
+            UpdateKind.SafeOS => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Safe OS Dynamic Update",
+            _ => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Setup Dynamic Update",
+        };
+        return $"{name} for {system} for {(architecture == ImageArchitecture.Arm64 ? "Arm64" : UpdateTarget.ArchitectureText(architecture))}";
+    }
+
+    private sealed record Candidate(CatalogUpdate Update, UpdateTitle Title);
+}

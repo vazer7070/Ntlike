@@ -1,0 +1,460 @@
+using System.Globalization;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Downloads.Updates;
+
+/// <summary>Ce que la préparation peut faire.</summary>
+public enum OnlineUpdateMode
+{
+    /// <summary>Aucun accès au réseau : dernières réponses du catalogue et derniers fichiers (aperçu, reprise).</summary>
+    Offline,
+
+    /// <summary>Cherche dans le catalogue, sans rien télécharger (simulation).</summary>
+    Search,
+
+    /// <summary>Cherche et télécharge ce qui manque (construction).</summary>
+    Download,
+}
+
+/// <summary>Avancement de la préparation.</summary>
+/// <param name="Text">Étape en cours, en une phrase.</param>
+/// <param name="Percent">Avancement (0 à 100) ; null s'il n'est pas connu.</param>
+public sealed record OnlineUpdateProgress(string Text, double? Percent = null);
+
+/// <summary>Mise à jour retenue pour la construction.</summary>
+/// <param name="Kind">Type.</param>
+/// <param name="Kb">Numéro KB.</param>
+/// <param name="Title">Titre d'origine.</param>
+/// <param name="Size">Taille annoncée, si elle est connue.</param>
+/// <param name="Paths">Fichiers, présents ou à venir.</param>
+/// <param name="IsPresent">Tous les fichiers sont là.</param>
+public sealed record OnlineUpdate(UpdateKind Kind, int? Kb, string Title, long? Size, IReadOnlyList<string> Paths, bool IsPresent)
+{
+    /// <summary>« KB5072033 (mise à jour cumulative) ».</summary>
+    public string Display => (Kb is { } kb ? $"KB{kb}" : Title) + $" ({UpdateClassifier.KindLabel(Kind)})";
+}
+
+/// <summary>Preset complété pour une construction.</summary>
+public sealed class OnlineUpdateResult
+{
+    /// <summary>Preset à planifier : l'original si rien n'est ajouté, sinon une copie complétée.</summary>
+    public required Preset Preset { get; init; }
+
+    /// <summary>Mises à jour ajoutées.</summary>
+    public IReadOnlyList<OnlineUpdate> Updates { get; init; } = [];
+
+    /// <summary>Problèmes à joindre à ceux du plan.</summary>
+    public IReadOnlyList<ValidationIssue> Issues { get; init; } = [];
+
+    /// <summary>Entrées du plan, où les fichiers à venir sont vus comme présents.</summary>
+    public IPlanInputs WrapInputs(IPlanInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        return Updates.Count == 0 || !inputs.IsAvailable ? inputs : new OnlinePlanInputs(inputs, Updates.SelectMany(u => u.Paths));
+    }
+}
+
+/// <summary>Complète un preset avec les dernières mises à jour, avant la planification.</summary>
+public interface IOnlineUpdateResolver
+{
+    /// <summary>Applique <c>updates.online</c> ; sans effet s'il n'est pas activé. Le preset reçu n'est pas modifié.</summary>
+    /// <exception cref="OperationCanceledException">Annulation ; ce qui est reçu est gardé.</exception>
+    Task<OnlineUpdateResult> ResolveAsync(
+        Preset preset, BuildRequest request, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress = null, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc cref="IOnlineUpdateResolver"/>
+public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader downloader) : IOnlineUpdateResolver
+{
+    private const string EnabledPath = "updates.online.enabled";
+    private const string KindsPath = "updates.online.kinds";
+
+    private const string WithoutThem = "Pour construire sans elles, désactivez « À chaque construction » (updates.online.enabled).";
+
+    /// <inheritdoc />
+    public async Task<OnlineUpdateResult> ResolveAsync(
+        Preset preset, BuildRequest request, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(request);
+        if (preset.Updates?.Online is not { Enabled: true } online)
+        {
+            return new OnlineUpdateResult { Preset = preset };
+        }
+
+        var issues = new List<ValidationIssue>();
+        if (FindTarget(request, issues) is not { } target || Root(online, request) is not { } root)
+        {
+            return new OnlineUpdateResult { Preset = preset, Issues = issues };
+        }
+
+        var kinds = UsefulKinds(preset, request, online, target, issues);
+        var store = UpdateStore.For(root, target);
+        var run = new Run(preset, target, online, store, mode, progress);
+        if (kinds.Count > 0)
+        {
+            await ResolveAsync(run, kinds, cancellationToken).ConfigureAwait(false);
+        }
+
+        Report(run, issues);
+        return new OnlineUpdateResult { Preset = run.Updates.Count == 0 ? preset : Complete(run), Updates = run.Updates, Issues = issues };
+    }
+
+    /// <summary>Racine des mises à jour d'un preset : dossier choisi, sinon celui de l'espace de travail ; null si le chemin est incorrect.</summary>
+    public static string? Root(OnlineUpdateOptions? online, BuildRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(online?.Folder))
+        {
+            return UpdateStore.DefaultRoot(request.WorkspaceRoot);
+        }
+
+        var layout = new WorkspaceLayout(request.WorkspaceRoot);
+        var preset = string.IsNullOrWhiteSpace(request.PresetDirectory) ? request.WorkspaceRoot : request.PresetDirectory;
+        var folder = online.Folder.Trim()
+            .Replace("{workspace}", request.WorkspaceRoot, StringComparison.OrdinalIgnoreCase)
+            .Replace("{temp}", layout.TempDirectory, StringComparison.OrdinalIgnoreCase)
+            .Replace("{output}", layout.OutputDirectory, StringComparison.OrdinalIgnoreCase)
+            .Replace("{preset}", preset, StringComparison.OrdinalIgnoreCase);
+        if (folder.IndexOfAny(['"', '<', '>', '|', '?', '*', '{', '}']) >= 0 || folder.Any(char.IsControl))
+        {
+            // Déjà signalé par le contrôle du preset.
+            return null;
+        }
+
+        return Path.IsPathRooted(folder) || WinPath.IsRooted(folder) ? folder : UpdateStore.Join(request.WorkspaceRoot, folder);
+    }
+
+    private static UpdateTarget? FindTarget(BuildRequest request, List<ValidationIssue> issues)
+    {
+        var editions = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
+        var targets = editions.Select(UpdateTarget.From).OfType<UpdateTarget>().ToList();
+        if (targets.Count == 0)
+        {
+            var build = editions.FirstOrDefault()?.Build;
+            issues.Add(new ValidationIssue(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.OnlineUnknownVersion,
+                build is null ? "Version de Windows de la source inconnue : mises à jour en ligne non cherchées." : $"Windows build {build} inconnu : mises à jour en ligne non cherchées.")
+            {
+                Path = EnabledPath,
+                Detail = build is null ? "Les éditions de la source n'ont pas été lues." : "Cherchez-les par texte ou par numéro KB, puis ajoutez-les aux paquets.",
+            });
+            return null;
+        }
+
+        var groups = targets.GroupBy(t => (t.Release, t.Architecture)).ToList();
+        var first = groups[0].First();
+        if (groups.Count > 1)
+        {
+            issues.Add(new ValidationIssue(
+                IssueSeverity.Warning, UpdateIssueCodes.OnlineSeveralVersions, $"Plusieurs versions de Windows : mises à jour en ligne pour {first.Name} seulement.")
+            {
+                Path = EnabledPath,
+                Detail = "Autres versions : " + string.Join(", ", groups.Skip(1).Select(g => g.First().Name)) + ". Construisez-les séparément.",
+            });
+        }
+
+        // L'édition la moins à jour décide.
+        return first with
+        {
+            Revision = groups[0].Any(t => t.Revision is null) ? null : groups[0].Min(t => t.Revision),
+            Date = groups[0].Any(t => t.Date is null) ? null : groups[0].Min(t => t.Date),
+        };
+    }
+
+    private static List<UpdateKind> UsefulKinds(Preset preset, BuildRequest request, OnlineUpdateOptions online, UpdateTarget target, List<ValidationIssue> issues)
+    {
+        var kept = new List<UpdateKind>();
+        var skipped = new List<UpdateKind>();
+        foreach (var kind in UpdateAdvisor.Kinds.Where(k => online.Kinds?.Contains(k) == true && UpdateAdvisor.Exists(k, target.Release)))
+        {
+            var noMedia = kind == UpdateKind.SetupDynamicUpdate && request.ResolveSourceKind() is SourceKind.Wim or SourceKind.Esd or SourceKind.Swm;
+            (noMedia || UpdateAdvisor.Targets(kind, preset.BootImage) == ImageTargets.None ? skipped : kept).Add(kind);
+        }
+
+        if (skipped.Count > 0)
+        {
+            issues.Add(new ValidationIssue(IssueSeverity.Info, UpdateIssueCodes.OnlineKindSkipped, "Non cherché en ligne : " + Labels(skipped) + ".")
+            {
+                Path = KindsPath,
+                Detail = "Safe OS demande le traitement de WinRE (bootImage.serviceWinRE) ; le programme d'installation, une ISO ou un dossier de support.",
+            });
+        }
+
+        return kept;
+    }
+
+    private async Task ResolveAsync(Run run, List<UpdateKind> kinds, CancellationToken cancellationToken)
+    {
+        var read = run.Mode == OnlineUpdateMode.Offline ? CatalogRead.CacheOnly : CatalogRead.Normal;
+        var advices = await new UpdateAdvisor(catalog).AdviseAsync(
+            run.Target,
+            kinds,
+            run.Online.IncludePreviews,
+            read,
+            run.Progress is null ? null : new Forward(kind => run.Progress.Report(new OnlineUpdateProgress($"Recherche : {UpdateClassifier.KindLabel(kind)}…"))),
+            cancellationToken).ConfigureAwait(false);
+        foreach (var advice in advices)
+        {
+            switch (advice.State)
+            {
+                case UpdateAdviceState.Included:
+                    run.Included.Add(Name(advice));
+                    break;
+                case UpdateAdviceState.NotFound:
+                    run.NotFound.Add(advice);
+                    break;
+                case UpdateAdviceState.Failed:
+                    UseLastFiles(run, advice.Kind, advice.Error!);
+                    break;
+                default:
+                    await AddAsync(run, advice, read, cancellationToken).ConfigureAwait(false);
+                    break;
+            }
+        }
+    }
+
+    private async Task AddAsync(Run run, UpdateAdvice advice, CatalogRead read, CancellationToken cancellationToken)
+    {
+        var update = advice.Update!;
+        var title = advice.Title!;
+        if (title.Kb is { } kb && run.Preset.Updates.Packages.Any(p => p is { Enabled: true } && p.Path?.Contains($"KB{kb}", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            run.InPreset.Add(Name(advice));
+            return;
+        }
+
+        try
+        {
+            if (run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored && run.Mode != OnlineUpdateMode.Download)
+            {
+                Add(run, stored);
+                return;
+            }
+
+            var files = UpdateStore.Select(await catalog.GetFilesAsync(update.Id, read, cancellationToken).ConfigureAwait(false), run.Target.Architecture);
+            if (run.Mode == OnlineUpdateMode.Download)
+            {
+                var name = title.Kb is { } number ? $"KB{number}" : title.Short;
+                var progress = run.Progress is null ? null : new DownloadForward(p => run.Progress.Report(Describe(name, p)));
+                Add(run, await run.Store.DownloadAsync(downloader, update, advice.Kind, files, progress, cancellationToken).ConfigureAwait(false));
+                return;
+            }
+
+            if (files.Count == 0)
+            {
+                throw new DownloadException(DownloadErrorKind.NotFound, "Le catalogue ne propose aucun fichier .msu ou .cab.");
+            }
+
+            var planned = new OnlineUpdate(
+                advice.Kind, title.Kb, update.Title, update.Size, files.Select(f => run.Store.PathOf(update, title, f.Name)).ToList(), IsPresent: false);
+            run.Updates.Add(planned);
+        }
+        catch (UpdateCatalogException ex) when (ex.Kind == CatalogErrorKind.NotCached)
+        {
+            // Aperçu : la mise à jour est connue, pas encore ses fichiers.
+            run.ToSearch.Add(Name(advice));
+        }
+        catch (Exception ex) when (ex is UpdateCatalogException or DownloadException)
+        {
+            UseLastFiles(run, advice.Kind, ex);
+        }
+    }
+
+    private static void Add(Run run, StoredUpdate stored) => run.Updates.Add(
+        new OnlineUpdate(stored.Kind, stored.Kb, stored.Title, stored.Files.Sum(f => f.Size), run.Store.PathsOf(stored), IsPresent: true));
+
+    private static void UseLastFiles(Run run, UpdateKind kind, Exception error)
+    {
+        var last = run.Stored.FirstOrDefault(u => u.Kind == kind && (run.Online.IncludePreviews || !UpdateTitle.Parse(u.Title).IsPreview));
+        if (last is not null)
+        {
+            Add(run, last);
+        }
+
+        if (error is UpdateCatalogException { Kind: CatalogErrorKind.NotCached })
+        {
+            if (last is null)
+            {
+                run.ToSearch.Add(UpdateClassifier.KindLabel(kind));
+            }
+
+            return;
+        }
+
+        run.Error ??= error;
+        (last is null ? run.Missing : run.LastUsed).Add(last is null ? UpdateClassifier.KindLabel(kind) : (last.Kb is { } kb ? $"KB{kb}" : UpdateClassifier.KindLabel(kind)) + (last.Date is { } date ? date.ToString(" 'du' dd/MM/yyyy", CultureInfo.InvariantCulture) : string.Empty));
+    }
+
+    private static void Report(Run run, List<ValidationIssue> issues)
+    {
+        void Add(IssueSeverity severity, string code, string message, string? detail, string path = EnabledPath) =>
+            issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+
+        var reason = run.Error is UpdateCatalogException { Address: { } address } failure ? $"{failure.Message} Page : {address}" : run.Error?.Message;
+        if (run.Missing.Count > 0)
+        {
+            Add(IssueSeverity.Error, UpdateIssueCodes.OnlineUnavailable, Shorten($"Mises à jour en ligne non obtenues : {Join(run.Missing)}."), $"{reason} {WithoutThem}");
+        }
+
+        if (run.LastUsed.Count > 0)
+        {
+            Add(IssueSeverity.Warning, UpdateIssueCodes.OnlineLastFilesUsed, Shorten($"Recherche impossible, derniers fichiers utilisés : {Join(run.LastUsed)}."), reason);
+        }
+
+        foreach (var advice in run.NotFound)
+        {
+            Add(
+                advice.Kind == UpdateKind.Cumulative ? IssueSeverity.Warning : IssueSeverity.Info,
+                UpdateIssueCodes.OnlineNotFound,
+                $"Rien dans le catalogue Microsoft pour {run.Target.Name} : {UpdateClassifier.KindLabel(advice.Kind)}.",
+                "Recherche : " + advice.Address,
+                KindsPath);
+        }
+
+        var planned = run.Updates.Where(u => !u.IsPresent).ToList();
+        if (planned.Count > 0)
+        {
+            Add(
+                IssueSeverity.Info,
+                UpdateIssueCodes.OnlineToDownload,
+                Shorten($"À télécharger au lancement : {Join(planned.Select(u => u.Display + (u.Size is { } size ? " " + DownloadText.Size(size) : string.Empty)))}."),
+                string.Join("\n", planned.Select(u => u.Title)));
+        }
+
+        if (run.ToSearch.Count > 0)
+        {
+            Add(IssueSeverity.Info, UpdateIssueCodes.OnlineToDownload, Shorten($"À chercher au lancement : {Join(run.ToSearch)}."), null);
+        }
+
+        if (run.Included.Count > 0)
+        {
+            Add(IssueSeverity.Info, UpdateIssueCodes.OnlineAlreadyThere, Shorten($"Déjà dans l'image : {Join(run.Included)}."), null);
+        }
+
+        if (run.InPreset.Count > 0)
+        {
+            Add(IssueSeverity.Info, UpdateIssueCodes.OnlineAlreadyThere, Shorten($"Déjà dans les paquets du preset : {Join(run.InPreset)}."), null);
+        }
+    }
+
+    /// <summary>Copie du preset avec les paquets trouvés, après ceux du preset.</summary>
+    private static Preset Complete(Run run)
+    {
+        var copy = PresetSerializer.Load(PresetSerializer.Save(run.Preset)).Preset;
+        foreach (var update in run.Updates)
+        {
+            copy.Updates.Packages.AddRange(UpdateStore.CreatePackages(
+                update.Kind, update.Kb, update.Paths, run.Target.Release.Build, UpdateAdvisor.Targets(update.Kind, run.Preset.BootImage)));
+        }
+
+        return copy;
+    }
+
+    private static OnlineUpdateProgress Describe(string name, DownloadProgress progress) => new(
+        (progress.Stage == DownloadStage.Verify ? $"Contrôle de {name}" : $"Téléchargement de {name} : {DownloadText.Amount(progress.Bytes, progress.Total)}")
+            + (progress.BytesPerSecond is { } rate ? $", {DownloadText.Rate(rate)}" : string.Empty)
+            + (progress.Notice is null ? string.Empty : $" – {progress.Notice}"),
+        progress.Percent);
+
+    private static string Name(UpdateAdvice advice) =>
+        (advice.Title?.Kb is { } kb ? $"KB{kb}" : advice.Title?.Short) + $" ({UpdateClassifier.KindLabel(advice.Kind)})";
+
+    private static string Labels(IEnumerable<UpdateKind> kinds) => Join(kinds.Select(UpdateClassifier.KindLabel));
+
+    private static string Join(IEnumerable<string> items) => string.Join(", ", items);
+
+    private static string Shorten(string message) => message.Length <= 120 ? message : message[..117] + "…";
+
+    private sealed class Run(Preset preset, UpdateTarget target, OnlineUpdateOptions online, UpdateStore store, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress)
+    {
+        public Preset Preset { get; } = preset;
+
+        public UpdateTarget Target { get; } = target;
+
+        public OnlineUpdateOptions Online { get; } = online;
+
+        public UpdateStore Store { get; } = store;
+
+        public OnlineUpdateMode Mode { get; } = mode;
+
+        public IProgress<OnlineUpdateProgress>? Progress { get; } = progress;
+
+        public IReadOnlyList<StoredUpdate> Stored { get; } = store.Read();
+
+        public List<OnlineUpdate> Updates { get; } = [];
+
+        public List<string> Included { get; } = [];
+
+        public List<string> InPreset { get; } = [];
+
+        public List<string> ToSearch { get; } = [];
+
+        public List<string> LastUsed { get; } = [];
+
+        public List<string> Missing { get; } = [];
+
+        public List<UpdateAdvice> NotFound { get; } = [];
+
+        public Exception? Error { get; set; }
+    }
+
+    private sealed class Forward(Action<UpdateKind> report) : IProgress<UpdateKind>
+    {
+        public void Report(UpdateKind value) => report(value);
+    }
+
+    private sealed class DownloadForward(Action<DownloadProgress> report) : IProgress<DownloadProgress>
+    {
+        public void Report(DownloadProgress value) => report(value);
+    }
+}
+
+/// <summary>Entrées du plan complétées par les mises à jour en ligne, téléchargées ou non.</summary>
+internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> paths) : IPlanInputs
+{
+    private readonly HashSet<string> _files = new(paths.Select(WinPath.Normalize), StringComparer.OrdinalIgnoreCase);
+
+    public bool IsAvailable => inner.IsAvailable;
+
+    public bool FileExists(string path) => _files.Contains(WinPath.Normalize(path)) || inner.FileExists(path);
+
+    public bool DirectoryExists(string path) => Owns(path) || inner.DirectoryExists(path);
+
+    public string? TryReadText(string path) => inner.TryReadText(path);
+
+    public byte[]? TryReadBytes(string path) => inner.TryReadBytes(path);
+
+    public long? GetFileSize(string path) => _files.Contains(WinPath.Normalize(path)) && !File.Exists(path) ? null : inner.GetFileSize(path);
+
+    public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
+    {
+        if (!Owns(directory))
+        {
+            return inner.EnumerateFiles(directory, searchPattern, recurse);
+        }
+
+        // Le dossier « KB… » peut ne pas exister encore ; s'il existe, son vrai contenu compte aussi.
+        var prefix = WinPath.TrimTrailingSeparator(WinPath.Normalize(directory)) + @"\";
+        var present = Directory.Exists(directory) ? inner.EnumerateFiles(directory, searchPattern, recurse) : [];
+        return present
+            .Select(WinPath.Normalize)
+            .Concat(_files.Where(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && (recurse || f.IndexOf('\\', prefix.Length) < 0)
+                && Wildcard.IsMatch(WinPath.GetFileName(f), searchPattern)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private bool Owns(string directory)
+    {
+        var path = WinPath.TrimTrailingSeparator(WinPath.Normalize(directory));
+        return _files.Any(f => WinPath.EqualsPath(WinPath.GetDirectoryName(f), path));
+    }
+}
