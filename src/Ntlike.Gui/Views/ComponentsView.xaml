@@ -21,8 +21,8 @@
                        Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
             <TextBlock Text="{Binding Notes, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
                        Visibility="{Binding Notes, Converter={StaticResource NullToVisibility}}" />
-            <TextBlock Text="{Binding Status}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
-                       Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                       Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}" />
             <ItemsControl ItemsSource="{Binding Identities}" Focusable="False" IsTabStop="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>

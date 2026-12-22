@@ -12,9 +12,9 @@
 
       <!-- Fiche d'une tâche à créer (TaskAdditionRow). -->
       <DataTemplate x:Key="AdditionTemplate">
-        <Grid>
+        <Grid Grid.IsSharedSizeScope="True">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" SharedSizeGroup="Labels" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
           <Grid.RowDefinitions>
@@ -37,14 +37,14 @@
             <RadioButton Content="Programme" IsChecked="{Binding UsesXml, Converter={StaticResource InverseBool}}" />
             <RadioButton Content="Fichier XML" IsChecked="{Binding UsesXml}" />
           </StackPanel>
-          <DockPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,3" Visibility="{Binding UsesXml, Converter={StaticResource BoolToVisibility}}">
+          <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,3" Visibility="{Binding UsesXml, Converter={StaticResource BoolToVisibility}}">
             <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseXmlCommand}" />
             <TextBox Text="{Binding XmlFile, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\taches\inventaire.xml"
                      AutomationProperties.Name="Fichier XML" />
           </DockPanel>
           <Grid Grid.Row="3" Grid.ColumnSpan="2" Visibility="{Binding UsesXml, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Labels" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>

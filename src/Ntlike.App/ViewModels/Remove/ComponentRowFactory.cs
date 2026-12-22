@@ -1,4 +1,3 @@
-using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Remove;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
@@ -28,7 +27,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
     {
         Bundle = bundle,
         Description = bundle.Description,
-        Notes = CatalogText.WithoutReferences(bundle.Notes),
+        Notes = RemoveText.Notes(bundle.Notes),
         Risk = bundle.Risk,
         Status = bundle.Id,
     };
@@ -173,7 +172,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
         bool isHidden = false) => new(owner, group, identity is null ? entry?.Name ?? name : name, identity ?? name, target)
         {
             Description = entry?.Description,
-            Notes = CatalogText.WithoutReferences(entry?.Notes),
+            Notes = RemoveText.Notes(entry?.Notes),
             Risk = entry?.Risk,
             Identities = identities,
             Status = status,
@@ -191,7 +190,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
             new RemovalTarget(e.PresetPatterns, [new RemovalUnit(e.PresetPatterns[0], pattern => CatalogMatcher.Matches(e, pattern))]))
         {
             Description = e.Description,
-            Notes = CatalogText.WithoutReferences(e.Notes),
+            Notes = RemoveText.Notes(e.Notes),
             Risk = e.Risk,
             IsInImage = contents is null,
             Identities = e.PresetPatterns,

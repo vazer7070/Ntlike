@@ -47,8 +47,6 @@ public sealed partial class ComponentRow : ObservableObject
 
     public string? Notes { get; init; }
 
-    public bool HasNotes => Notes is not null;
-
     /// <summary>Risque connu, ou null.</summary>
     public RiskLevel? Risk { get; init; }
 
@@ -58,8 +56,11 @@ public sealed partial class ComponentRow : ObservableObject
     /// <summary>Paquet que DISM ne montre pas.</summary>
     public bool IsHidden { get; init; }
 
-    /// <summary>État, version ou catégorie, affiché dans le détail.</summary>
+    /// <summary>État, version ou identifiant d'ensemble.</summary>
     public string? Status { get; init; }
+
+    /// <summary>État ou version ; rien pour un ensemble, dont c'est l'identifiant.</summary>
+    public string? Detail => IsBundle ? null : Status;
 
     /// <summary>Noms complets couverts par la ligne.</summary>
     public IReadOnlyList<string> Identities { get; init; } = [];
@@ -132,7 +133,7 @@ public sealed partial class ComponentRow : ObservableObject
     internal static string? ChoiceText(RemovalVerdict verdict, RemovalTarget target) => verdict switch
     {
         { State: RemovalState.Kept } => "Conservé",
-        { State: RemovalState.None } => null,
+        { State: RemovalState.None or RemovalState.Partial } => null,
         { Bundle: { } bundle } => bundle,
         { Pattern: { } pattern } when !target.Patterns.Contains(pattern, StringComparer.OrdinalIgnoreCase) => pattern,
         _ => null,

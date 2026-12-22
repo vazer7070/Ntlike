@@ -17,7 +17,7 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <DockPanel Margin="0,0,0,8">
-      <Button DockPanel.Dock="Right" Content="Retirer de la liste" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
+      <Button DockPanel.Dock="Right" Content="Supprimer" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
       <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddCommand}" />
       <ComboBox DockPanel.Dock="Left" Width="170" Margin="0,0,8,0" ItemsSource="{Binding Sources}" DisplayMemberPath="Label" SelectedItem="{Binding Source}"
                 infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Liste"

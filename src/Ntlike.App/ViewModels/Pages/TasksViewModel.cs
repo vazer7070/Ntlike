@@ -359,7 +359,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         var isFirst = _all.Count == 0;
         _roots = TaskTree.Build(this, tasks ?? KnownPaths().Select(p => new ImageTaskInfo(p)), tasks is not null);
         _all = Flatten(_roots).ToList();
-        SetExpanded(r => isFirst ? r.Level == 0 : expanded.Contains(r.Path));
+        SetExpanded(r => isFirst ? r.Level < 2 : expanded.Contains(r.Path));
         RefreshChoices();
     }
 

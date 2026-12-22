@@ -46,6 +46,7 @@ public static class RemoveServices
         services.TryAddSingleton<RemovalCatalogs>();
         services.TryAddSingleton<ComponentReader>();
         services.TryAddSingleton<ImagePathMatcher>();
+        services.TryAddSingleton<ImageFileExtractor>();
         services.TryAddSingleton<FileCopyChecker>();
     }
 }
