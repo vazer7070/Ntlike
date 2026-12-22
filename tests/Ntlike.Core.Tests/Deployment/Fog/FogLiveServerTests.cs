@@ -319,6 +319,15 @@ public class FogLiveServerTests
         Assert.Equal("NTLike WinPE (nouvelle version)", read!.Description);
         Assert.Equal(FogIpxe.WimbootScript("http://127.0.0.1/kit").Trim(), read.Params?.Replace("\r\n", "\n", StringComparison.Ordinal).Trim());
         Assert.Equal(FogPxeMenuVisibility.AllHosts, read.RegMenu);
+
+        // Menu réellement envoyé à un poste inconnu : le script est repris tel quel sous l'étiquette, avant les lignes de FOG.
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var parameters = new FormUrlEncodedContent(new Dictionary<string, string> { ["mac"] = RandomMac(), ["platform"] = "efi", ["arch"] = "x86_64" });
+        using var response = await http.PostAsync(new Uri(Variable("HTTP_URL") + "/service/ipxe/boot.php"), parameters);
+        var menu = (await response.Content.ReadAsStringAsync()).Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.Contains($"\nitem {name} NTLike WinPE (nouvelle version)\n", menu, StringComparison.Ordinal);
+        Assert.Contains($"\n:{name}\n{FogIpxe.WimbootScript("http://127.0.0.1/kit")}", menu, StringComparison.Ordinal);
+        Assert.Contains("\nset boot-url ", menu, StringComparison.Ordinal);
     }
 
     [LiveFogFact(NeedsSnapinStorage = true)]
