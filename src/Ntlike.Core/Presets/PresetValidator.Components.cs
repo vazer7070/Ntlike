@@ -279,7 +279,7 @@ public static partial class PresetValidator
                         continue;
                     }
 
-                    CheckTargets(package.Targets, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Show(package.Path)}");
+                    CheckTargets(package.Targets, ProcessesBootWinPE, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Show(package.Path)}");
                     if (Has(package.Path))
                     {
                         var extension = WinPath.GetExtension(package.Path.Trim());
@@ -313,7 +313,7 @@ public static partial class PresetValidator
             {
                 if (source.Enabled)
                 {
-                    CheckTargets(source.Targets, Index("drivers.sources", i) + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le dossier de pilotes {Show(source.Path)}");
+                    CheckTargets(source.Targets, ProcessesBootWinPE || KitTakesWinPEDrivers, Index("drivers.sources", i) + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le dossier de pilotes {Show(source.Path)}");
                 }
             }
 
@@ -340,7 +340,7 @@ public static partial class PresetValidator
             }
         }
 
-        private void CheckTargets(ImageTargets targets, string path, string noneCode, string unprocessedCode, string subject)
+        private void CheckTargets(ImageTargets targets, bool processesBootWinPE, string path, string noneCode, string unprocessedCode, string subject)
         {
             if ((targets & ImageTargets.All) == ImageTargets.None)
             {
@@ -354,14 +354,14 @@ public static partial class PresetValidator
                 ignored.Add("winRE (bootImage.serviceWinRE désactivé)");
             }
 
-            if (targets.HasFlag(ImageTargets.BootWinPE) && !ProcessesBootWinPE)
+            if (targets.HasFlag(ImageTargets.BootWinPE) && !processesBootWinPE)
             {
-                ignored.Add("bootWinPE (bootImage.processWinPE désactivé)");
+                ignored.Add("bootWinPE (bootImage.enabled ou bootImage.processWinPE désactivé)");
             }
 
             if (targets.HasFlag(ImageTargets.BootSetup) && !ProcessesBootSetup)
             {
-                ignored.Add("bootSetup (bootImage.processSetup désactivé)");
+                ignored.Add("bootSetup (bootImage.enabled ou bootImage.processSetup désactivé)");
             }
 
             if (ignored.Count > 0)

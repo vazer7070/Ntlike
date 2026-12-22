@@ -72,9 +72,9 @@ public static partial class PresetValidator
 
             if (P.BootImage is { } boot)
             {
-                if (boot.Enabled && !boot.ProcessWinPE && !boot.ProcessSetup && !boot.ServiceWinRE)
+                if (boot.Enabled && !boot.ProcessWinPE && !boot.ProcessSetup)
                 {
-                    Warning("NTL-MEDIA-107", "bootImage", "Traitement des images de démarrage activé sans image à traiter (processWinPE, processSetup, serviceWinRE).");
+                    Warning("NTL-MEDIA-107", "bootImage", "Traitement de boot.wim activé sans index à traiter : activez « processWinPE » ou « processSetup ».");
                 }
 
                 if (boot.BypassHardwareRequirements && !ProcessesBootSetup)

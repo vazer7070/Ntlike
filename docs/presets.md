@@ -154,7 +154,8 @@ Les tableaux ci-dessous décrivent les principales.
 `targets` désigne les images concernées : `install` (image d'installation), `winRE` (environnement de récupération contenu
 dans l'image d'installation), `bootWinPE` (boot.wim, index 1), `bootSetup` (boot.wim, index 2, programme d'installation),
 `boot` (les deux index de boot.wim), `all` (toutes). Les images de démarrage et de récupération ne sont traitées que si
-`bootImage` le demande (voir [`bootImage`](#bootimage-et-output--images-de-démarrage-et-support)).
+`bootImage` le demande (voir [`bootImage`](#bootimage-et-output--images-de-démarrage-et-support)). L'image Windows PE du kit
+de déploiement réseau reçoit aussi les pilotes (pas les mises à jour) qui visent `bootWinPE`.
 
 ### `registry` et `services` : registre et services
 
@@ -268,7 +269,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `bootImage.enabled` | `false` | Traite boot.wim (pilotes et mises à jour qui le visent, contournement des vérifications). |
 | `bootImage.processWinPE`, `bootImage.processSetup` | `true` | Index 1 (Windows PE) et index 2 (programme d'installation) de boot.wim. |
 | `bootImage.bypassHardwareRequirements` | `false` | Contourne les vérifications de Windows 11 dans le programme d'installation (index 2). |
-| `bootImage.serviceWinRE` | `false` | Traite l'environnement de récupération (Winre.wim) contenu dans l'image d'installation. |
+| `bootImage.serviceWinRE` | `false` | Traite l'environnement de récupération (Winre.wim) contenu dans l'image d'installation, même si `bootImage.enabled` vaut `false`. |
 | `output.rebuildImage` | `true` | Réexporte l'image pour récupérer l'espace libéré (recommandé). |
 | `output.compression` | `maximum` | `none`, `fast`, `maximum` (WIM standard) ou `recovery` (fichier .esd, plus petit, non montable). |
 | `output.removeOtherEditions` | `false` | Supprime les éditions qui n'ont pas été traitées. |
@@ -781,7 +782,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-DRV-101` | Erreur | Source de pilotes sans image cible. |
-| `NTL-DRV-102` | Avertissement | Source de pilotes visant une image qui ne sera pas traitée (voir `NTL-UPD-102`). |
+| `NTL-DRV-102` | Avertissement | Source de pilotes visant une image qui ne sera pas traitée (voir `NTL-UPD-102` ; le kit de déploiement réseau reçoit aussi les pilotes de `bootWinPE`). |
 | `NTL-DRV-103` | Avertissement | `forceUnsigned` : pilotes non signés acceptés ; Windows 64 bits refusera de les charger (hors mode test). |
 | `NTL-DRV-104` | Erreur | Entrée vide dans la liste des pilotes à supprimer. |
 | `NTL-DRV-105` | Erreur | Motif de suppression de pilotes trop large (par exemple `*.inf`). |
@@ -954,7 +955,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-MEDIA-103` | Erreur | Édition renommée plusieurs fois (même index). |
 | `NTL-MEDIA-104` | Erreur | Index d'édition à renommer inférieur à 1. |
 | `NTL-MEDIA-105` | Avertissement | Renommage sans nom ni description : sans effet. |
-| `NTL-MEDIA-107` | Avertissement | Traitement de boot.wim activé sans aucune image à traiter. |
+| `NTL-MEDIA-107` | Avertissement | Traitement de boot.wim activé (`bootImage.enabled`) sans index à traiter (`processWinPE`, `processSetup`). |
 | `NTL-MEDIA-108` | Avertissement | Contournement des exigences matérielles sans traitement du programme d'installation (boot.wim, index 2). |
 
 ### FOG

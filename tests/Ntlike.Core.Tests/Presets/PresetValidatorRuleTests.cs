@@ -280,6 +280,7 @@ public class PresetValidatorRuleTests
         ["MEDIA-104 index de renommage"] = new("NTL-MEDIA-104", Error, p => p.Output.Renames.Add(new EditionRename { Index = 0, Name = "A" }), "output.renames[0].index"),
         ["MEDIA-105 renommage vide"] = new("NTL-MEDIA-105", Warning, p => p.Output.Renames.Add(new EditionRename { Index = 1 }), "output.renames[0]"),
         ["MEDIA-107 rien à traiter"] = new("NTL-MEDIA-107", Warning, p => { p.BootImage.Enabled = true; p.BootImage.ProcessWinPE = false; p.BootImage.ProcessSetup = false; }, "bootImage"),
+        ["MEDIA-107 WinRE seul"] = new("NTL-MEDIA-107", Warning, p => p.BootImage = new BootImageOptions { Enabled = true, ProcessWinPE = false, ProcessSetup = false, ServiceWinRE = true }, "bootImage"),
         ["MEDIA-108 contournement ignoré"] = new("NTL-MEDIA-108", Warning, p => p.BootImage.BypassHardwareRequirements = true, "bootImage.bypassHardwareRequirements"),
         ["ISO-101 étiquette vide"] = new("NTL-ISO-101", Error, p => { p.Output.CreateIso = true; p.Output.IsoLabel = " "; }, "output.isoLabel"),
         ["ISO-102 étiquette trop longue"] = new("NTL-ISO-102", Error, p => { p.Output.CreateIso = true; p.Output.IsoLabel = new string('A', 33); }, "output.isoLabel"),

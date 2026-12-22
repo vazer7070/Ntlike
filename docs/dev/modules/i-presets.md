@@ -309,7 +309,5 @@ LF, copies de `samples/` identiques. Les modèles référencent le schéma par `
 - `PresetSampleTests.CanonicalTweaks` fige les identifiants de réglages utilisés par les modèles et la documentation : après
   fusion avec le module B, vérifier qu'ils existent dans `Catalog/Data/tweaks.json`.
 - Le format des jetons FOG n'est vérifié que pour les jetons en clair (les autres ne sont connus qu'à la construction).
-- La validation suppose que le kit réseau traite l'image Windows PE de boot.wim (règles des cibles `bootWinPE`) ; à confirmer
-  après fusion.
 - `NTL-DOM-124` (nom d'ordinateur non fixe avec une jonction hors ligne) est un rappel de prudence : NTLike ne lit pas le
   fichier `djoin` pour comparer les noms.

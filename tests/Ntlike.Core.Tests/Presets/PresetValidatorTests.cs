@@ -171,6 +171,39 @@ public class PresetValidatorTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Validate_WinREIsServicedWithoutBootWim(bool bootWim)
+    {
+        var preset = new Preset();
+        preset.BootImage.ServiceWinRE = true;
+        preset.BootImage.Enabled = bootWim;
+        preset.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.Install | ImageTargets.WinRE });
+        preset.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.Install | ImageTargets.WinRE });
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code is "NTL-DRV-102" or "NTL-UPD-102");
+    }
+
+    [Theory]
+    [InlineData(NetworkKitImageSource.Auto, false)]
+    [InlineData(NetworkKitImageSource.Adk, false)]
+    [InlineData(NetworkKitImageSource.MediaBootImage, false)]
+    [InlineData(NetworkKitImageSource.None, true)]
+    public void Validate_NetworkKitTakesTheDriversOfWinPEButNotTheUpdates(NetworkKitImageSource source, bool driversIgnored)
+    {
+        var preset = new Preset();
+        preset.Deployment.Network.Enabled = true;
+        preset.Deployment.Network.KitImageSource = source;
+        preset.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.BootWinPE });
+        preset.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.BootWinPE });
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.Equal(driversIgnored, issues.Any(i => i.Code == "NTL-DRV-102"));
+        Assert.Contains(issues, i => i.Code == "NTL-UPD-102");
+    }
+
+    [Theory]
     [InlineData("Microsoft.BingWeather*")]
     [InlineData("Microsoft.XboxApp")]
     [InlineData("Clipchamp.Clipchamp*")]

@@ -103,6 +103,9 @@ public sealed class BootImageOptions
     /// <summary>Écrit les clés LabConfig dans le registre de boot.wim (index 2) pour contourner les vérifications de Windows 11.</summary>
     public bool BypassHardwareRequirements { get; set; }
 
-    /// <summary>Traite Winre.wim contenu dans l'image d'installation (pilotes et mises à jour ciblant WinRE).</summary>
+    /// <summary>
+    /// Traite Winre.wim contenu dans l'image d'installation (pilotes et mises à jour ciblant WinRE), même si boot.wim n'est pas
+    /// traité (<see cref="Enabled"/>).
+    /// </summary>
     public bool ServiceWinRE { get; set; }
 }

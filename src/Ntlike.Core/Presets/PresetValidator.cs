@@ -92,11 +92,17 @@ public static partial class PresetValidator
         /// <summary>Le fichier de réponses produit est généré par NTLike (contributions injectées).</summary>
         private bool GeneratedAnswerFile => AnswerFileProduced && !UsesCustomAnswerFile;
 
-        private bool ProcessesBootWinPE => (P.BootImage is { Enabled: true, ProcessWinPE: true }) || NetworkEnabled;
+        private bool ProcessesBootWinPE => P.BootImage is { Enabled: true, ProcessWinPE: true };
 
         private bool ProcessesBootSetup => P.BootImage is { Enabled: true, ProcessSetup: true };
 
-        private bool ProcessesWinRE => P.BootImage is { Enabled: true, ServiceWinRE: true };
+        /// <summary>Winre.wim est dans l'image d'installation : il est traité même si boot.wim ne l'est pas.</summary>
+        private bool ProcessesWinRE => P.BootImage is { ServiceWinRE: true };
+
+        /// <summary>
+        /// Le kit réseau construit sa propre image Windows PE et y ajoute les pilotes (pas les mises à jour) qui visent bootWinPE.
+        /// </summary>
+        private bool KitTakesWinPEDrivers => NetworkEnabled && Network!.KitImageSource != NetworkKitImageSource.None;
 
         private int? Build => Context.TargetBuild;
 
