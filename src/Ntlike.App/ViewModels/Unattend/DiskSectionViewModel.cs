@@ -137,6 +137,17 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
     /// <summary>Fragment qui découpe le disque.</summary>
     private UnattendFragment? ActiveFragment => Options.Fragments.FirstOrDefault(f => f is { Enabled: true } && PartitionPlan.IsDiskFragment(f));
 
+    /// <summary>Un fragment qui découpe le disque remplace la disposition automatique : les deux se contrediraient.</summary>
+    public void OnFragmentsChanged()
+    {
+        if (ActiveFragment is not null)
+        {
+            Options.DiskLayout = DiskLayoutKind.None;
+        }
+
+        Load();
+    }
+
     protected override void OnEdited()
     {
         // Le numéro du disque et son effacement font partie du fragment.

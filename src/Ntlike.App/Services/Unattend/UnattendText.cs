@@ -85,7 +85,7 @@ internal static partial class UnattendText
         ["NTL-DOM-010"] = "Ce n'est pas un fichier de djoin /provision.",
         ["NTL-DOM-011"] = "Donnez au poste le nom du compte, en nom fixe.",
         ["NTL-DOM-012"] = "Un seul poste : ce fichier vaut pour un compte ordinateur.",
-        ["NTL-DOM-013"] = "Fichier de réponses nécessaire : activez-le sur sa page.",
+        ["NTL-DOM-013"] = "Le fichier de réponses est désactivé.",
         ["NTL-DOM-014"] = "En clair dans le fichier de réponses : compte limité à la jonction conseillé.",
         ["NTL-DOM-016"] = "Cette unité est dans un autre domaine.",
         ["NTL-DOM-018"] = "Valeur ramenée dans les limites acceptées.",
@@ -101,7 +101,7 @@ internal static partial class UnattendText
         ["NTL-DOM-106"] = "Nom de domaine invalide.",
         ["NTL-DOM-107"] = "Nom DNS complet conseillé, comme corp.contoso.local.",
         ["NTL-DOM-108"] = "Chemin invalide : OU=Postes,DC=contoso,DC=local attendu.",
-        ["NTL-DOM-109"] = "Fichier de réponses nécessaire : activez-le sur sa page.",
+        ["NTL-DOM-109"] = "Le fichier de réponses est désactivé.",
         ["NTL-DOM-110"] = "En clair dans le fichier de réponses.",
         ["NTL-DOM-111"] = "Fichier à indiquer.",
         ["NTL-DOM-114"] = "Valeur ramenée dans les limites acceptées.",
@@ -111,6 +111,8 @@ internal static partial class UnattendText
         ["NTL-DOM-122"] = "Gardé dans l'image jusqu'à la fin de la post-installation.",
         ["NTL-DOM-123"] = "Déploiement en série : tous les postes utiliseraient le même compte.",
         ["NTL-DOM-125"] = "Nom de domaine invalide.",
+        ["NTL-FOG-123"] = "Capture FOG : les postes déployés ne seront pas joints, seule la machine de référence le sera.",
+        ["NTL-WDS-108"] = "WDS n'accepte pas un fichier contenant ce mot de passe : choisissez « Après l'installation ».",
     };
 
     /// <summary>Informations utiles à l'utilisateur ; les autres ne décrivent que le fonctionnement normal.</summary>

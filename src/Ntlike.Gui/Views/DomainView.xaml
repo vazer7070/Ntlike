@@ -25,6 +25,8 @@
             <post:FieldIssueLine DataContext="{Binding ModeIssue.Issue}" />
           </StackPanel>
           <post:TextFieldView Grid.Column="2" DataContext="{Binding Workgroup}" />
+          <Button Grid.Column="2" Content="Activer le fichier de réponses" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,28,0,0"
+                  Command="{Binding EnableAnswerFileCommand}" Visibility="{Binding NeedsAnswerFile, Converter={StaticResource BoolToVisibility}}" />
         </Grid>
         <post:FieldIssueLine DataContext="{Binding PageIssue}" />
         <StackPanel Visibility="{Binding Join.HasDomain, Converter={StaticResource BoolToVisibility}}">

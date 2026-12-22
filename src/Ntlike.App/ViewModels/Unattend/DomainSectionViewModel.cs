@@ -12,7 +12,7 @@ namespace Ntlike.App.ViewModels.Unattend;
 
 /// <summary>Réglages de jonction (<c>domain</c>) ; seuls ceux du mode choisi sont affichés.</summary>
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Unattend.DomainSectionView</c>.</remarks>
-public sealed class DomainSectionViewModel : SectionViewModel
+public sealed partial class DomainSectionViewModel : SectionViewModel
 {
     private const string AdministratorsPath = "domain.localAdministrators";
 
@@ -110,7 +110,13 @@ public sealed class DomainSectionViewModel : SectionViewModel
     public OfflineBlobMethod BlobMethod
     {
         get => Domain.BlobMethod;
-        set => Write(Domain.BlobMethod, value, v => Domain.BlobMethod = v);
+        set
+        {
+            if (Write(Domain.BlobMethod, value, v => Domain.BlobMethod = v))
+            {
+                OnPropertyChanged(nameof(NeedsAnswerFile));
+            }
+        }
     }
 
     public IssueSlot BlobMethodIssue { get; }
@@ -143,6 +149,9 @@ public sealed class DomainSectionViewModel : SectionViewModel
 
     public bool IsPostSetup => Mode == DomainJoinMode.PostSetup;
 
+    /// <summary>La jonction passe par le fichier de réponses, qui est désactivé.</summary>
+    public bool NeedsAnswerFile => !Options.Enabled && (Mode == DomainJoinMode.Unattend || (IsOffline && Domain.BlobMethod == OfflineBlobMethod.Unattend));
+
     public bool HasComputer => Mode != DomainJoinMode.None;
 
     public override IReadOnlyList<ValidationIssue> ShowIssues(IReadOnlyList<ValidationIssue> issues)
@@ -157,6 +166,14 @@ public sealed class DomainSectionViewModel : SectionViewModel
         return rest.Where(i => !IsAdministrator(i)).ToList();
 
         static bool IsAdministrator(ValidationIssue issue) => UnattendText.ItemOf(issue.Path, AdministratorsPath) is not null;
+    }
+
+    [RelayCommand]
+    private void EnableAnswerFile()
+    {
+        Options.Enabled = true;
+        OnPropertyChanged(nameof(NeedsAnswerFile));
+        OnEdited();
     }
 
     private void RefreshMode()

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
 using Ntlike.Core.Execution;
@@ -28,7 +29,7 @@ public enum AnswerFileKind
 /// Fichier de réponses du preset, tel que la construction l'écrira : pour le support et l'image, les commandes ajoutées par les
 /// autres pages y figurent.
 /// </summary>
-public sealed class AnswerFileService
+public sealed partial class AnswerFileService
 {
     private readonly ProjectSession _session;
     private readonly BuildService _build;
@@ -52,7 +53,7 @@ public sealed class AnswerFileService
     public async Task<string> PreviewAsync(AnswerFileKind kind, CancellationToken cancellationToken = default)
     {
         var request = Capture();
-        return await Task.Run(() => AnswerFileMask.Apply(Generate(kind, request, MaskedSecrets.Instance)), cancellationToken).WaitAsync(cancellationToken);
+        return await Task.Run(() => Indentation().Replace(AnswerFileMask.Apply(Generate(kind, request, MaskedSecrets.Instance)), m => new string(' ', 2 * m.Length)), cancellationToken).WaitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -78,6 +79,10 @@ public sealed class AnswerFileService
 
         await Task.Run(() => _files.WriteAllText(path, Generate(kind, request, answers), UnattendDocument.FileEncoding), cancellationToken);
     }
+
+    /// <summary>Tabulations en début de ligne, trop larges à l'écran.</summary>
+    [GeneratedRegex(@"^\t+", RegexOptions.Multiline)]
+    private static partial Regex Indentation();
 
     private Request Capture()
     {

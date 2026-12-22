@@ -65,8 +65,8 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
             },
             () =>
             {
+                Disk.OnFragmentsChanged();
                 OnEdited();
-                Disk.Load();
             });
         session.Editions.CollectionChanged += (_, _) => General.RefreshEditions();
         Load();
@@ -168,7 +168,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
             fragment.CheckXml();
         }
 
-        PageIssue = FieldIssue.Worst(rest.Where((_, i) => located[i] is null).Select(UnattendText.ToFieldIssue));
+        PageIssue = FieldIssue.Worst(rest.Where((_, i) => located[i] is null).Select(ToPageIssue));
     }
 
     [RelayCommand]
@@ -242,6 +242,10 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
 
     /// <summary>Un fichier existant remplace toute la page : la remarque n'est pas propre à son champ.</summary>
     private static ValidationIssue ForPage(ValidationIssue issue) => issue.Code == "NTL-UNATT-103" ? issue with { Path = "unattend" } : issue;
+
+    /// <summary>Sur cette page, la jonction au domaine explique pourquoi le fichier est nécessaire.</summary>
+    private static FieldIssue? ToPageIssue(ValidationIssue issue) =>
+        UnattendText.ToFieldIssue(issue) is { } shown ? (issue.Code == "NTL-DOM-013" ? shown with { Message = "Nécessaire à la jonction au domaine." } : shown) : null;
 
     private LocatedIssue? Locate(ValidationIssue issue)
     {

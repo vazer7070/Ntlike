@@ -39,7 +39,7 @@ public sealed partial class GeneralSectionViewModel : SectionViewModel
             new(Text("unattend.timeZone", "Fuseau horaire", () => Options.TimeZone, v => Options.TimeZone = v ?? string.Empty), InternationalChoices.TimeZones, InternationalChoices.DescribeTimeZone, InternationalChoices.SuggestTimeZone),
         ];
         EditionIndex = Bind("unattend.editionIndex", new TextFieldViewModel("Index", () => Options.EditionIndex?.ToString(CultureInfo.InvariantCulture), SetEditionIndex, OnEdited));
-        EditionName = Text("unattend.editionName", "Nom de l'édition", () => Options.EditionName, v => Options.EditionName = v, "Nom dans install.wim");
+        EditionName = Text("unattend.editionName", "Nom de l'édition", () => Options.EditionName, SetEditionName, "Nom dans install.wim");
         ProductKey = new(
             Text("unattend.productKey", "Clé de produit", () => Options.ProductKey, v => Options.ProductKey = v?.ToUpperInvariant()),
             UnattendText.ProductKeys,
@@ -231,6 +231,20 @@ public sealed partial class GeneralSectionViewModel : SectionViewModel
         }
 
         return null;
+    }
+
+    private void SetEditionName(string? name)
+    {
+        _pendingEdition = ByName;
+        Options.EditionName = name;
+        if (name is not null && Options.EditionIndex is not null)
+        {
+            // L'index l'emporterait sur le nom saisi.
+            Options.EditionIndex = null;
+            EditionIndex.Reload();
+            EditionIndex.IsVisible = false;
+            OnPropertyChanged(nameof(Edition));
+        }
     }
 
     private string? SetCustomFile(string text)
