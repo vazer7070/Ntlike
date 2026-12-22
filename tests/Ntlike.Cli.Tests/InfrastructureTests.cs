@@ -57,7 +57,7 @@ public class InfrastructureTests
         var text = console.Output;
         Assert.Contains("(1/3)", text);
         Assert.Contains("Montage de l'édition 1", text);
-        Assert.Contains("contenu sensible masqué", text);
+        Assert.Contains(@"Écrire C:\x\unattend.xml (UTF-8, contenu sensible)", text);
         Assert.DoesNotContain("secret\n", text);
         Assert.Contains("40 %", text);
         Assert.Contains("Avertissement", text);

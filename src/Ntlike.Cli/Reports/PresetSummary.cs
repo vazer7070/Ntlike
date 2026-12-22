@@ -1,0 +1,363 @@
+using System.Globalization;
+using Ntlike.Cli.Commands.Catalog;
+using Ntlike.Core.Components;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
+
+namespace Ntlike.Cli.Reports;
+
+/// <summary>Effet d'un preset : groupe de réglages d'une section (<see cref="Items"/> vide = affirmation seule).</summary>
+internal sealed record PresetSummaryGroup(string Title, IReadOnlyList<string> Items);
+
+/// <summary>Section d'un preset qui change quelque chose. <see cref="Id"/> est le nom de la propriété JSON.</summary>
+internal sealed record PresetSummarySection(string Id, string Title, IReadOnlyList<PresetSummaryGroup> Groups);
+
+/// <summary>
+/// Résumé français de ce que change un preset. Seuls les réglages actifs apparaissent ; les secrets, le contenu des
+/// scripts, les lignes de commande et la clé de produit ne sont jamais repris.
+/// </summary>
+internal static class PresetSummary
+{
+    /// <summary>Sections actives, dans l'ordre du fichier.</summary>
+    public static IReadOnlyList<PresetSummarySection> Describe(Preset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        PresetSummarySection[] sections =
+        [
+            Section("components", "Suppression de composants", DescribeComponents(preset.Components)),
+            Section("features", "Fonctionnalités et applications ajoutées", DescribeFeatures(preset.Features)),
+            Section("updates", "Mises à jour", DescribeUpdates(preset.Updates)),
+            Section("drivers", "Pilotes", DescribeDrivers(preset.Drivers)),
+            Section("registry", "Registre", DescribeRegistry(preset.Registry)),
+            Section("services", "Services", DescribeServices(preset.Services)),
+            Section("settings", "Paramètres système", DescribeSettings(preset.Settings)),
+            Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend)),
+            Section("domain", "Domaine", DescribeDomain(preset.Domain)),
+            Section("postSetup", "Post-installation", DescribePostSetup(preset.PostSetup)),
+            Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
+            Section("output", "Image et support produits", DescribeOutput(preset.Output)),
+            Section("deployment.fog", "Intégration FOG", DescribeFog(preset.Deployment.Fog)),
+            Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
+            Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
+        ];
+        return sections.Where(s => s.Groups.Count > 0).ToList();
+    }
+
+    private static PresetSummarySection Section(string id, string title, IEnumerable<PresetSummaryGroup?> groups) =>
+        new(id, title, groups.OfType<PresetSummaryGroup>().ToList());
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeComponents(ComponentOptions options)
+    {
+        yield return List("Applications supprimées", options.RemoveAppx.Select(p => WithName(ComponentKind.Appx, p)));
+        yield return List("Capacités supprimées", options.RemoveCapabilities.Select(p => WithName(ComponentKind.Capability, p)));
+        yield return List(
+            options.RemoveFeaturePayload ? "Fonctionnalités désactivées, fichiers supprimés" : "Fonctionnalités désactivées",
+            options.DisableFeatures.Select(p => WithName(ComponentKind.Feature, p)));
+        yield return List("Paquets supprimés", options.RemovePackages.Select(p => WithName(ComponentKind.Package, p)));
+        yield return Statement(options.UnhidePackages && options.RemovePackages.Count > 0, "Paquets masqués rendus supprimables");
+        yield return List("Fichiers et dossiers supprimés", options.RemovePaths);
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeFeatures(FeatureOptions options)
+    {
+        yield return List("Fonctionnalités activées", options.EnableFeatures.Select(p => WithName(ComponentKind.Feature, p)));
+        yield return List("Capacités ajoutées", options.AddCapabilities.Select(p => WithName(ComponentKind.Capability, p)));
+        yield return List("Applications provisionnées", options.AddAppx.Where(a => a.Enabled).Select(a => a.PackagePath));
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeUpdates(UpdateOptions options)
+    {
+        yield return List("Mises à jour intégrées", options.Packages.Where(p => p.Enabled).Select(p => p.Path + Targets(p.Targets)));
+        yield return Statement(options.StartComponentCleanup, options.ResetBase
+            ? "Nettoyage du magasin de composants, mises à jour rendues définitives (resetBase)"
+            : "Nettoyage du magasin de composants");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeDrivers(DriverOptions options)
+    {
+        yield return List("Pilotes intégrés", options.Sources.Where(s => s.Enabled).Select(s =>
+            s.Path + (string.IsNullOrWhiteSpace(s.Label) ? string.Empty : $" — {s.Label}") + Targets(s.Targets)));
+        yield return Statement(options.ForceUnsigned && options.Sources.Exists(s => s.Enabled), "Pilotes non signés acceptés");
+        yield return List("Pilotes supprimés", options.RemoveDrivers.Select(d => d + Targets(options.RemoveDriverTargets)));
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeRegistry(RegistryOptions options)
+    {
+        yield return List("Réglages du catalogue", options.Tweaks.Select(id => TweakCatalog.Default.Find(id) is { } tweak ? $"{tweak.Id} — {tweak.Name}" : $"{id} — inconnu du catalogue"));
+        yield return List("Fichiers .reg", options.RegFiles);
+        yield return List("Opérations personnalisées", options.Operations.Select(DescribeOperation));
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeServices(ServiceOptions options)
+    {
+        yield return List("Mode de démarrage", options.Changes.Select(c =>
+        {
+            var name = ServiceCatalog.Default.FindByServiceName(c.Name)?.Name;
+            return $"{c.Name} : {CatalogShowCommand.StartModeLabel(c.StartMode)}{(name is null ? string.Empty : $" — {name}")}";
+        }));
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeSettings(SystemSettingsOptions options)
+    {
+        yield return Value("Langue, région et clavier", options.AllIntl);
+        yield return Value("Langue d'interface", options.UILanguage);
+        yield return Value("Paramètres régionaux du système", options.SystemLocale);
+        yield return Value("Paramètres régionaux de l'utilisateur", options.UserLocale);
+        yield return Value("Clavier", options.InputLocale);
+        yield return Value("Fuseau horaire", options.TimeZone);
+        yield return Value("Associations d'applications", options.DefaultAppAssociations);
+        yield return Value("Disposition du menu Démarrer", options.StartLayout);
+        if (options.Oem is { } oem)
+        {
+            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+            yield return Statement(values.Count > 0, "Informations OEM : " + string.Join(", ", values));
+        }
+
+        yield return List("Fichiers copiés dans l'image", options.Files.Where(f => f.Enabled).Select(f => $"{f.Source} -> {f.Destination}"));
+        yield return Value("Dossier $OEM$ fusionné", options.OemFolder);
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeUnattend(UnattendOptions options)
+    {
+        if (!options.Enabled)
+        {
+            yield break;
+        }
+
+        var destinations = new List<string>();
+        if (options.WriteToMedia)
+        {
+            destinations.Add("autounattend.xml du support");
+        }
+
+        if (options.EmbedInImage)
+        {
+            destinations.Add("unattend.xml de l'image");
+        }
+
+        yield return Statement(true, destinations.Count == 0 ? "Fichier de réponses produit (ni dans le support, ni dans l'image)" : "Fichier de réponses : " + string.Join(", ", destinations));
+        if (!string.IsNullOrWhiteSpace(options.CustomAnswerFile))
+        {
+            yield return Value("Fichier personnalisé utilisé tel quel", options.CustomAnswerFile);
+            yield break;
+        }
+
+        yield return Value("Édition", options.EditionIndex is { } index ? "index " + Number(index) : options.EditionName);
+        yield return Statement(!string.IsNullOrWhiteSpace(options.ProductKey), "Clé de produit indiquée");
+        yield return Statement(options.DiskLayout != DiskLayoutKind.None, $"Partitionnement automatique du disque {Number(options.DiskId)} : {DiskLayoutLabel(options.DiskLayout)}{(options.WipeDisk ? " (le disque est effacé)" : string.Empty)}");
+        yield return Statement(options.BypassHardwareRequirements, "Contournement des vérifications matérielles de Windows 11");
+        yield return Statement(true, options.ComputerNameMode switch
+        {
+            ComputerNameMode.Fixed => $"Nom de l'ordinateur : {options.ComputerName}",
+            ComputerNameMode.Pattern => $"Nom de l'ordinateur calculé sur le poste : {options.ComputerName}",
+            ComputerNameMode.Prompt => "Nom de l'ordinateur demandé pendant l'installation",
+            _ => "Nom de l'ordinateur aléatoire",
+        });
+        yield return List("Comptes locaux", options.LocalAccounts.Select(a => a.Name + (a.IsAdministrator ? " (administrateur)" : " (utilisateur)")));
+        yield return Statement(options.EnableBuiltInAdministrator, "Compte Administrateur intégré activé");
+        yield return Statement(options.AutoLogon.Enabled, $"Ouverture de session automatique : {options.AutoLogon.Username} ({Number(options.AutoLogon.LogonCount)} fois)");
+        yield return Statement(options.EnableRemoteDesktop, "Bureau à distance activé");
+        yield return Statement(options.DisableUac, "Contrôle de compte d'utilisateur (UAC) désactivé");
+        yield return Commands("Commandes de Windows PE", options.WinPECommands);
+        yield return Commands("Commandes de la passe specialize", options.SpecializeCommands);
+        yield return Commands("Commandes de première ouverture de session", options.FirstLogonCommands);
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeDomain(DomainJoinOptions options)
+    {
+        switch (options.Mode)
+        {
+            case DomainJoinMode.None:
+                yield break;
+            case DomainJoinMode.Workgroup:
+                yield return Value("Groupe de travail", options.Workgroup);
+                yield break;
+            case DomainJoinMode.OfflineBlob:
+                yield return Value("Jonction hors ligne avec le fichier", options.OfflineBlobFile);
+                break;
+            default:
+                var method = options.Mode switch
+                {
+                    DomainJoinMode.Unattend => "par le fichier de réponses",
+                    DomainJoinMode.FogClient => "par le client FOG",
+                    _ => "après l'installation",
+                };
+                yield return Statement(true, $"Jonction {method}{(string.IsNullOrWhiteSpace(options.Domain) ? string.Empty : $" : {options.Domain}")}");
+                break;
+        }
+
+        yield return Value("Unité d'organisation", options.OrganizationalUnit);
+        yield return List("Administrateurs locaux ajoutés", options.LocalAdministrators);
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribePostSetup(PostSetupOptions options)
+    {
+        yield return List("Logiciels", options.Software.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
+            $"{s.Name} — {SoftwareSource(s)}{PhaseSuffix(s.Phase)}"));
+        yield return List("Scripts", options.Scripts.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
+            $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{PhaseSuffix(s.Phase)}"));
+        yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeBootImage(BootImageOptions options)
+    {
+        if (options.Enabled)
+        {
+            var images = new[] { options.ProcessWinPE ? "Windows PE (index 1)" : null, options.ProcessSetup ? "programme d'installation (index 2)" : null }.OfType<string>().ToList();
+            yield return Statement(images.Count > 0, "boot.wim traité : " + string.Join(", ", images));
+            yield return Statement(options.BypassHardwareRequirements && options.ProcessSetup, "Contournement des vérifications matérielles dans le programme d'installation");
+        }
+
+        yield return Statement(options.ServiceWinRE, "Environnement de récupération (Winre.wim) traité");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeOutput(OutputOptions options)
+    {
+        yield return Statement(options.RebuildImage, $"Image réexportée, compression {CompressionLabel(options.Compression)}");
+        yield return Statement(options.RemoveOtherEditions, "Éditions non traitées supprimées");
+        yield return List("Éditions renommées", options.Renames.Select(r => $"index {Number(r.Index)} : {r.Name}"));
+        yield return Statement(options.SplitImage, $"Image découpée en fichiers de {Number(options.SplitSizeMb)} Mo au plus");
+        yield return Statement(options.CreateIso, $"ISO créée : {options.IsoPath ?? @"{workspace}\Output\<preset>.iso"} (étiquette {options.IsoLabel})");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeFog(FogOptions options)
+    {
+        if (!options.Enabled)
+        {
+            yield break;
+        }
+
+        yield return Value("Serveur", options.ServerUrl);
+        yield return Value("Image", options.ImageName);
+        yield return Statement(options.InstallClient, options.ClientKind == FogClientKind.Agent ? "Agent FOG installé dans l'image" : "Client FOG historique installé dans l'image");
+        yield return Statement(options.GenerateCaptureKit, "Kit de capture");
+        yield return Statement(options.GenerateIpxeMenu, "Menu iPXE");
+        yield return Statement(options.GenerateSnapins, "Snapins");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeWds(WdsOptions options)
+    {
+        if (!options.Enabled)
+        {
+            yield break;
+        }
+
+        yield return Value("Serveur", string.IsNullOrWhiteSpace(options.Server) ? "serveur local" : options.Server);
+        yield return Statement(options.ImportInstallImage, $"Image d'installation importée dans le groupe {options.ImageGroup}{(options.AttachUnattend ? ", avec son fichier de réponses" : string.Empty)}");
+        yield return Statement(options.ImportBootImage, "Image de démarrage importée");
+        yield return Statement(options.ConfigureClientUnattend, "Mode « mains libres » configuré");
+        yield return Statement(true, options.RunImport ? "Import exécuté à la fin de la construction" : "Scripts d'import produits, sans exécution");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeNetwork(NetworkDeployOptions options)
+    {
+        if (!options.Enabled)
+        {
+            yield break;
+        }
+
+        yield return Value("Partage", options.SharePath);
+        yield return Statement(true, $"Disque {Number(options.DiskId)} effacé et partitionné : {DiskLayoutLabel(options.DiskLayout)}{(options.ConfirmBeforeWipe ? ", après confirmation" : ", sans confirmation")}");
+        yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
+    }
+
+    /// <summary>« motif — noms du catalogue ».</summary>
+    private static string WithName(ComponentKind kind, string pattern)
+    {
+        const int shown = 3;
+        var names = CatalogMatcher.FindEntries(ComponentCatalogs.EntriesFor(kind), pattern).Select(e => e.Name).ToList();
+        return names.Count == 0
+            ? pattern
+            : $"{pattern} — {string.Join(", ", names.Take(shown))}{(names.Count > shown ? $" et {names.Count - shown} autre(s)" : string.Empty)}";
+    }
+
+    private static string DescribeOperation(RegistryOperation operation)
+    {
+        var target = string.IsNullOrEmpty(operation.Name) ? operation.Key : $@"{operation.Key}\{operation.Name}";
+        return operation.Kind switch
+        {
+            RegistryOperationKind.DeleteValue => $"suppression de la valeur {target}",
+            RegistryOperationKind.DeleteKey => $"suppression de la clé {operation.Key}",
+            RegistryOperationKind.CreateKey => $"création de la clé {operation.Key}",
+            _ => $"{target} = {(SecretMasker.IsSensitiveName(operation.Name) ? SecretMasker.Mask : Shorten(operation.Data))} ({operation.Type})",
+        };
+    }
+
+    private static string Shorten(string? value)
+    {
+        var line = (value ?? string.Empty).ReplaceLineEndings(" | ");
+        return line.Length > 80 ? line[..77] + "..." : line;
+    }
+
+    private static string SoftwareSource(SoftwareItem item) => item.Kind switch
+    {
+        SoftwareKind.Winget => $"winget {item.PackageId}",
+        SoftwareKind.Chocolatey => $"Chocolatey {item.PackageId}",
+        SoftwareKind.Command => "commande",
+        _ => string.IsNullOrWhiteSpace(item.Source) ? item.Kind.ToString() : item.Source,
+    };
+
+    private static string PhaseSuffix(PostSetupPhase phase) => phase switch
+    {
+        PostSetupPhase.FirstLogon => " (première ouverture de session)",
+        PostSetupPhase.EveryUserFirstLogon => " (première ouverture de session de chaque utilisateur)",
+        _ => string.Empty,
+    };
+
+    private static string Targets(ImageTargets targets)
+    {
+        if (targets == ImageTargets.Install)
+        {
+            return string.Empty;
+        }
+
+        var names = new List<string>();
+        Add(ImageTargets.Install, "installation");
+        Add(ImageTargets.WinRE, "récupération");
+        Add(ImageTargets.BootWinPE, "boot.wim Windows PE");
+        Add(ImageTargets.BootSetup, "boot.wim installation");
+        return names.Count == 0 ? " (aucune image)" : $" ({string.Join(", ", names)})";
+
+        void Add(ImageTargets target, string name)
+        {
+            if (targets.HasFlag(target))
+            {
+                names.Add(name);
+            }
+        }
+    }
+
+    private static string DiskLayoutLabel(DiskLayoutKind layout) => layout switch
+    {
+        DiskLayoutKind.UefiGpt => "UEFI/GPT",
+        DiskLayoutKind.UefiGptWithRecovery => "UEFI/GPT avec partition de récupération",
+        DiskLayoutKind.BiosMbr => "BIOS/MBR",
+        DiskLayoutKind.BiosMbrWithRecovery => "BIOS/MBR avec partition de récupération",
+        _ => "aucun",
+    };
+
+    private static string CompressionLabel(CompressionKind compression) => compression switch
+    {
+        CompressionKind.None => "aucune",
+        CompressionKind.Fast => "rapide",
+        CompressionKind.Maximum => "maximale (WIM)",
+        CompressionKind.Recovery => "récupération (ESD)",
+        _ => compression.ToString(),
+    };
+
+    private static PresetSummaryGroup? Commands(string title, IReadOnlyCollection<UnattendCommand> commands) =>
+        List(title, commands.OrderBy(c => c.Order).Select((c, i) => string.IsNullOrWhiteSpace(c.Description) ? $"commande {Number(i + 1)}" : c.Description));
+
+    private static PresetSummaryGroup? List(string title, IEnumerable<string> items)
+    {
+        var list = items.Where(i => !string.IsNullOrWhiteSpace(i)).ToList();
+        return list.Count == 0 ? null : new PresetSummaryGroup(title, list);
+    }
+
+    private static PresetSummaryGroup? Statement(bool active, string text) => active ? new PresetSummaryGroup(text, []) : null;
+
+    private static PresetSummaryGroup? Value(string label, string? value) => Statement(!string.IsNullOrWhiteSpace(value), $"{label} : {value}");
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

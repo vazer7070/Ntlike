@@ -7,10 +7,10 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli;
 
 /// <summary>
-/// Options communes aux commandes qui construisent un plan (aperçu, exécution, export de script) : preset, source,
-/// éditions et espace de travail.
+/// Options communes aux commandes qui planifient à partir d'un preset : preset, source, éditions, espace de travail et
+/// dossier du preset sur l'ordinateur de construction.
 /// </summary>
-public class BuildSettings : CommandSettings
+public abstract class PresetSourceSettings : CommandSettings
 {
     [CommandArgument(0, "<preset>")]
     [Description("Fichier preset (*.ntlike.json).")]
@@ -28,17 +28,12 @@ public class BuildSettings : CommandSettings
     [Description("Espace de travail (Media, Mount, Scratch, Temp, Logs, Output). Par défaut : C:\\NTLike.")]
     public string Workspace { get; set; } = @"C:\NTLike";
 
-    [CommandOption("--in-place")]
-    [Description("Pour un dossier de support : le modifier sur place au lieu de le copier dans l'espace de travail.")]
-    public bool InPlace { get; set; }
+    [CommandOption("--preset-dir <DOSSIER>")]
+    [Description("Dossier du preset sur l'ordinateur de construction (jeton {preset}), s'il diffère de celui du fichier : utile pour préparer un plan ou un script sur un autre ordinateur.")]
+    public string? PresetDirectory { get; set; }
 
-    [CommandOption("--iso <CHEMIN>")]
-    [Description("Chemin de l'ISO à créer (prioritaire sur le preset).")]
-    public string? IsoOutput { get; set; }
-
-    [CommandOption("--mounted <DOSSIER>")]
-    [Description("Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte (un seul index).")]
-    public string? MountedDirectory { get; set; }
+    /// <summary>Vrai si la commande exige <c>--source</c>.</summary>
+    protected virtual bool SourceRequired => true;
 
     public override ValidationResult Validate()
     {
@@ -47,7 +42,7 @@ public class BuildSettings : CommandSettings
             return ValidationResult.Error("Indiquez le fichier preset.");
         }
 
-        if (string.IsNullOrWhiteSpace(Source))
+        if (SourceRequired && string.IsNullOrWhiteSpace(Source))
         {
             return ValidationResult.Error("L'option --source est obligatoire (ISO, dossier de support ou fichier WIM/ESD/SWM).");
         }
@@ -57,11 +52,6 @@ public class BuildSettings : CommandSettings
             return ValidationResult.Error("Les index d'édition commencent à 1.");
         }
 
-        if (MountedDirectory is not null && Indexes.Length > 1)
-        {
-            return ValidationResult.Error("--mounted ne permet de traiter qu'une seule édition.");
-        }
-
         return string.IsNullOrWhiteSpace(Workspace)
             ? ValidationResult.Error("L'espace de travail (--workspace) ne peut pas être vide.")
             : ValidationResult.Success();
@@ -69,16 +59,45 @@ public class BuildSettings : CommandSettings
 
     /// <summary>Demande de construction correspondant aux options.</summary>
     /// <param name="knownImages">Éditions lues dans la source (architecture, build), si disponibles.</param>
-    /// <param name="presetDirectory">Dossier du preset (jeton <c>{preset}</c>) ; par défaut celui de <see cref="PresetPath"/>.</param>
-    public BuildRequest ToRequest(IReadOnlyList<WimImageInfo>? knownImages = null, string? presetDirectory = null) => new()
+    /// <param name="presetDirectory">Dossier du preset (jeton <c>{preset}</c>) ; par défaut <see cref="PresetDirectory"/>, sinon celui de <see cref="PresetPath"/>.</param>
+    public virtual BuildRequest ToRequest(IReadOnlyList<WimImageInfo>? knownImages = null, string? presetDirectory = null) => new()
     {
-        SourcePath = Source ?? string.Empty,
+        SourcePath = Source is null ? string.Empty : HostPaths.ToAbsolute(Source),
         Indexes = Indexes.Distinct().Order().ToList(),
-        WorkspaceRoot = Workspace,
-        CopySourceToWorkspace = !InPlace,
-        ExistingMountDirectory = MountedDirectory,
+        WorkspaceRoot = HostPaths.ToAbsolute(Workspace),
         KnownImages = knownImages?.ToList() ?? [],
-        IsoOutputPath = IsoOutput,
-        PresetDirectory = presetDirectory ?? Path.GetDirectoryName(Path.GetFullPath(PresetPath)),
+        PresetDirectory = presetDirectory ?? PresetDirectory ?? Path.GetDirectoryName(Path.GetFullPath(PresetPath)),
     };
+}
+
+/// <summary>Options des commandes qui construisent un plan complet (aperçu, exécution, export de script, contrôle).</summary>
+public class BuildSettings : PresetSourceSettings
+{
+    [CommandOption("--in-place")]
+    [Description("Pour un dossier de support : le modifier sur place au lieu de le copier dans l'espace de travail.")]
+    public bool InPlace { get; set; }
+
+    [CommandOption("--iso <CHEMIN>")]
+    [Description("Chemin de l'ISO à créer (prioritaire sur le preset). Le jeton {output} désigne le dossier Output de l'espace de travail.")]
+    public string? IsoOutput { get; set; }
+
+    [CommandOption("--mounted <DOSSIER>")]
+    [Description("Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte (un seul index).")]
+    public string? MountedDirectory { get; set; }
+
+    public override ValidationResult Validate() => base.Validate() is { Successful: false } error
+        ? error
+        : MountedDirectory is not null && Indexes.Length > 1
+            ? ValidationResult.Error("--mounted ne permet de traiter qu'une seule édition.")
+            : ValidationResult.Success();
+
+    /// <inheritdoc />
+    public override BuildRequest ToRequest(IReadOnlyList<WimImageInfo>? knownImages = null, string? presetDirectory = null)
+    {
+        var request = base.ToRequest(knownImages, presetDirectory);
+        request.CopySourceToWorkspace = !InPlace;
+        request.ExistingMountDirectory = MountedDirectory is null ? null : HostPaths.ToAbsolute(MountedDirectory);
+        request.IsoOutputPath = IsoOutput is null ? null : HostPaths.ToAbsoluteOrToken(IsoOutput);
+        return request;
+    }
 }

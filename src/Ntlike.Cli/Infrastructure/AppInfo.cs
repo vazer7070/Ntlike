@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Ntlike.Cli;
 
-/// <summary>Codes de sortie de <c>ntlike</c> (documentés dans docs/cli.md).</summary>
+/// <summary>Codes de sortie de <c>ntlike</c> (documentés dans docs/cli.md) : valeurs stables, seulement complétées.</summary>
 public static class ExitCodes
 {
     public const int Success = 0;
@@ -21,6 +21,15 @@ public static class ExitCodes
 
     /// <summary>Droits d'administrateur requis.</summary>
     public const int NotElevated = 5;
+
+    /// <summary>Opération réservée à Windows (DISM, DPAPI, WDS, montage d'un ISO).</summary>
+    public const int WindowsRequired = 6;
+
+    /// <summary>Le plan est allé jusqu'au bout, mais au moins une étape a échoué (<c>--continue-on-error</c>).</summary>
+    public const int CompletedWithErrors = 7;
+
+    /// <summary>Un service distant (serveur FOG) est injoignable, a refusé la requête ou une tâche surveillée n'a pas abouti.</summary>
+    public const int RemoteServiceFailed = 8;
 
     /// <summary>Opération annulée (Ctrl+C).</summary>
     public const int Cancelled = 130;
