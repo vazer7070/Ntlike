@@ -76,12 +76,14 @@ internal sealed class BuildCommand(
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
         }
 
+        // Une reprise garde les fichiers de la construction interrompue : le plan doit rester le même.
+        var online = settings.StartAt is not null ? OnlineUpdateMode.Offline : settings.WhatIf ? OnlineUpdateMode.Search : OnlineUpdateMode.Download;
+
         // Une simulation ne lit aucun secret ; une construction exige les éditions de la source et les vrais secrets.
         var options = new PlanPreparationOptions(settings.WhatIf ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: true, RequireInspection: !settings.WhatIf)
         {
-            // Une reprise garde les mises à jour de la construction interrompue : le plan doit rester le même.
-            OnlineUpdates = settings.OnlineUpdates(
-                settings.StartAt is not null ? OnlineUpdateMode.Offline : settings.WhatIf ? OnlineUpdateMode.Search : OnlineUpdateMode.Download),
+            OnlineUpdates = settings.OnlineUpdates(online),
+            DriverPacks = online,
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)

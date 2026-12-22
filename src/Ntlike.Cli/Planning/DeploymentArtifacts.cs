@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -88,8 +89,19 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
             AssumedPaths = host.IsWindows ? [] : [BuildHostToolLocator.AddonPath],
         };
         var prepared = await preparer.PrepareContextAsync(settings, options, prompts, progress, cancellationToken).ConfigureAwait(false);
+        configure(prepared.Preset, prepared.Notes);
+        if (kind == ArtifactKind.Fog)
+        {
+            // Pilotes des modèles seulement : ceux de l'image ne sont pas dans ces fichiers.
+            prepared.Preset.Drivers.Packs.Clear();
+        }
+
+        if (kind != ArtifactKind.Wds)
+        {
+            await preparer.ResolveDriverPacksAsync(prepared, OnlineUpdateMode.Search, progress, cancellationToken).ConfigureAwait(false);
+        }
+
         var preset = prepared.Preset;
-        configure(preset, prepared.Notes);
 
         var root = kind switch
         {
@@ -115,7 +127,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
 
         cancellationToken.ThrowIfCancellationRequested();
         var export = FindExport(prepared, steps, root, kind);
-        var issues = prepared.Loaded.Issues.Concat(FindIssues(prepared, resolver, kind)).Distinct().ToList();
+        var issues = prepared.Loaded.Issues.Concat(prepared.Packs?.Issues ?? []).Concat(FindIssues(prepared, resolver, kind)).Distinct().ToList();
         prepared.Secrets.ReportFailures(issues);
         return new ArtifactSet
         {
@@ -213,7 +225,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
     /// <summary>Étapes du plan complet qui n'écrivent que dans <paramref name="root"/>.</summary>
     private static List<PlanStep> PlanSteps(PreparedContext prepared, ISecretResolver secrets, string root)
     {
-        var plan = new PlanBuilder(prepared.Tools, prepared.Inputs).Build(prepared.Preset, prepared.Request, secrets, PresetValidationContexts.FromCatalogs(prepared.Request));
+        var plan = new PlanBuilder(prepared.Tools, prepared.PlanInputs).Build(prepared.Preset, prepared.Request, secrets, PresetValidationContexts.FromCatalogs(prepared.Request));
         return plan.Steps
             .Where(s => s.Phase == PlanPhase.Artifacts && s.Actions.Count > 0 && s.Actions.All(a => IsInside(a, root) || IsExport(a, root)))
             .ToList();
@@ -259,7 +271,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         var preset = PresetSerializer.Load(PresetSerializer.Save(prepared.Preset)).Preset;
         preset.Deployment.Fog.Enabled &= kind == ArtifactKind.Fog;
         preset.Deployment.Wds.Enabled &= kind == ArtifactKind.Wds;
-        var context = new PlanContext(preset, prepared.Request, new WorkspaceLayout(prepared.Request.WorkspaceRoot), secrets, prepared.Tools, prepared.Inputs);
+        var context = new PlanContext(preset, prepared.Request, new WorkspaceLayout(prepared.Request.WorkspaceRoot), secrets, prepared.Tools, prepared.PlanInputs);
         _ = DeploymentPlanner.CreateArtifacts(context).ToList();
 
         // Le kit réseau reste activé (FOG et WDS en dépendent), mais ses problèmes ne concernent que sa propre commande.

@@ -1,3 +1,4 @@
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -43,11 +44,17 @@ internal sealed class PreparedContext
     public required PresetLoadResult Loaded { get; init; }
 
     /// <summary>Preset chargé ; la commande peut l'adapter en mémoire (le fichier n'est jamais modifié).</summary>
-    public Preset Preset => Loaded.Preset;
+    public Preset Preset => Packs?.Preset ?? Loaded.Preset;
+
+    /// <summary>Packs de pilotes ajoutés par <see cref="PlanPreparer.ResolveDriverPacksAsync"/>.</summary>
+    public DriverPackResult? Packs { get; set; }
 
     public required BuildRequest Request { get; init; }
 
     public required HostPlanInputs Inputs { get; init; }
+
+    /// <summary>Entrées du plan, avec les packs de pilotes à venir.</summary>
+    public IPlanInputs PlanInputs => Packs?.WrapInputs(Inputs) ?? Inputs;
 
     public required IToolLocator Tools { get; init; }
 
@@ -59,7 +66,7 @@ internal sealed class PreparedContext
     /// <summary>Contexte des planificateurs du moteur.</summary>
     /// <param name="secrets">Résolveur ; celui de <see cref="Secrets"/> par défaut.</param>
     public PlanContext CreatePlanContext(ISecretResolver? secrets = null) =>
-        new(Preset, Request, new WorkspaceLayout(Request.WorkspaceRoot), secrets ?? Secrets.Resolver, Tools, Inputs);
+        new(Preset, Request, new WorkspaceLayout(Request.WorkspaceRoot), secrets ?? Secrets.Resolver, Tools, PlanInputs);
 }
 
 /// <summary>Options de préparation d'un plan.</summary>
@@ -76,6 +83,9 @@ internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSo
 
     /// <summary>Mises à jour en ligne (<c>updates.online</c>) : sans réseau, cherchées, ou téléchargées ; null = ignorées.</summary>
     public OnlineUpdateMode? OnlineUpdates { get; init; } = OnlineUpdateMode.Offline;
+
+    /// <summary>Packs de pilotes des constructeurs (<c>drivers.packs</c>, modèles de FOG) : sans réseau, cherchés, ou téléchargés.</summary>
+    public OnlineUpdateMode DriverPacks { get; init; } = OnlineUpdateMode.Offline;
 }
 
 /// <summary>
@@ -87,7 +97,8 @@ internal sealed class PlanPreparer(
     IToolLocator tools,
     SourceInspector inspector,
     IEnumerable<ISecretProtector> protectors,
-    IOnlineUpdateResolver onlineUpdates)
+    IOnlineUpdateResolver onlineUpdates,
+    IDriverPackResolver driverPacks)
 {
     /// <param name="settings">Options de la commande.</param>
     /// <param name="options">Options de préparation.</param>
@@ -112,8 +123,9 @@ internal sealed class PlanPreparer(
         var secrets = SecretSession.Create(options.Secrets, prompts, protectors, host, cancellationToken);
         var context = PresetValidationContexts.FromCatalogs(request);
         var online = await ResolveOnlineUpdatesAsync(loaded.Preset, request, options.OnlineUpdates, progress, cancellationToken).ConfigureAwait(false);
-        var plan = Build(online, request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
-        plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues]);
+        var packs = await driverPacks.ResolveAsync(online.Preset, request, options.DriverPacks, Steps(progress), cancellationToken).ConfigureAwait(false);
+        var plan = Build(packs.Preset, i => packs.WrapInputs(online.WrapInputs(i)), request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
+        plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues, .. packs.Issues]);
         secrets.ReportFailures(plan.Issues);
         cancellationToken.ThrowIfCancellationRequested();
         return new PreparedPlan
@@ -165,6 +177,13 @@ internal sealed class PlanPreparer(
             Secrets = SecretSession.Create(options.Secrets, prompts, protectors, host, cancellationToken),
             Notes = notes,
         };
+    }
+
+    /// <summary>Cherche ou télécharge les packs de pilotes d'un preset déjà adapté par sa commande.</summary>
+    public async Task ResolveDriverPacksAsync(PreparedContext prepared, OnlineUpdateMode mode, Action<string>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        prepared.Packs = await driverPacks.ResolveAsync(prepared.Preset, prepared.Request, mode, Steps(progress), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Lecture des fichiers d'entrée du preset adaptée à cet hôte.</summary>
@@ -219,9 +238,14 @@ internal sealed class PlanPreparer(
             return new OnlineUpdateResult { Preset = preset };
         }
 
-        // Une ligne par étape : ni les octets reçus, ni le débit.
+        return await onlineUpdates.ResolveAsync(preset, request, chosen, Steps(progress), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Une ligne par étape : ni les octets reçus, ni le débit.</summary>
+    private static Progress? Steps(Action<string>? progress)
+    {
         string? last = null;
-        var steps = progress is null ? null : new Progress(p =>
+        return progress is null ? null : new Progress(p =>
         {
             var step = p.Text.Split(" : ", 2) is [var name, _] && p.Percent is not null ? name + "…" : p.Text;
             if (step != last)
@@ -230,13 +254,12 @@ internal sealed class PlanPreparer(
                 progress(step);
             }
         });
-        return await onlineUpdates.ResolveAsync(preset, request, chosen, steps, cancellationToken).ConfigureAwait(false);
     }
 
-    private BuildPlan Build(OnlineUpdateResult online, BuildRequest request, PresetSourceSettings settings, IToolLocator planTools, ISecretResolver secrets, PresetValidationContext context, List<string> notes)
+    private BuildPlan Build(Preset preset, Func<IPlanInputs, IPlanInputs> wrap, BuildRequest request, PresetSourceSettings settings, IToolLocator planTools, ISecretResolver secrets, PresetValidationContext context, List<string> notes)
     {
         var inputs = CreateInputs(request, PresetFiles.DirectoryOf(settings.PresetPath));
-        var plan = new PlanBuilder(planTools, online.WrapInputs(inputs)).Build(online.Preset, request, secrets, context);
+        var plan = new PlanBuilder(planTools, wrap(inputs)).Build(preset, request, secrets, context);
         if (inputs.UnverifiablePaths.Count == 0)
         {
             return plan;
@@ -246,7 +269,7 @@ internal sealed class PlanPreparer(
         // reconstruit sans lecture des fichiers d'entrée (contrôles et énumérations reportés à l'exécution).
         notes.Add(
             "Chemins inaccessibles ici, non vérifiés : " + string.Join(", ", inputs.UnverifiablePaths) + ".");
-        return new PlanBuilder(planTools, NoPlanInputs.Instance).Build(online.Preset, request, secrets, context);
+        return new PlanBuilder(planTools, NoPlanInputs.Instance).Build(preset, request, secrets, context);
     }
 
     private sealed class Progress(Action<OnlineUpdateProgress> report) : IProgress<OnlineUpdateProgress>

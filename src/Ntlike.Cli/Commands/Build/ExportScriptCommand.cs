@@ -67,10 +67,12 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         // Sans contenu sensible à écrire, aucun secret n'est lu : le script les demandera à son lancement.
         var needsSecrets = settings.IncludeSecrets || settings.SensitiveDirectory is not null;
         var scriptTools = settings.Portable ? DefaultToolLocator.Instance : tools;
+        var online = host.IsWindows ? OnlineUpdateMode.Download : OnlineUpdateMode.Search;
         var options = new PlanPreparationOptions(needsSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
         {
             Tools = scriptTools,
-            OnlineUpdates = settings.OnlineUpdates(host.IsWindows ? OnlineUpdateMode.Download : OnlineUpdateMode.Search),
+            OnlineUpdates = settings.OnlineUpdates(online),
+            DriverPacks = online,
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)

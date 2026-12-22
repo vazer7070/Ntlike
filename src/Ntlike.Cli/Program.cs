@@ -146,6 +146,25 @@ public static class Program
                 .WithExample("updates", "get", "KB5072033", "--architecture", "amd64", "--output", @"D:\MAJ");
         });
 
+        config.AddBranch("drivers", drivers =>
+        {
+            drivers.SetDescription("Pilotes des constructeurs.");
+            drivers.AddExample("drivers", "packs", "search", "\"Latitude 5450\"");
+            drivers.AddBranch("packs", packs =>
+            {
+                packs.SetDescription("Cherche et télécharge les packs de pilotes de Dell, HP et Lenovo.");
+                packs.AddCommand<DriverPackSearchCommand>("search")
+                    .WithDescription("Cherche un modèle dans les catalogues des constructeurs.")
+                    .WithExample("drivers", "packs", "search", "\"Latitude 5450\"")
+                    .WithExample("drivers", "packs", "search", "21ML", "--os", "\"11 24H2\"", "--json")
+                    .WithExample("drivers", "packs", "search", "--this-computer");
+                packs.AddCommand<DriverPackGetCommand>("get")
+                    .WithDescription("Télécharge, vérifie et extrait le pack d'un modèle.")
+                    .WithExample("drivers", "packs", "get", "\"Latitude 5450\"", "--os", "\"11 24H2\"", "--output", @"D:\Pilotes")
+                    .WithExample("drivers", "packs", "get", "--manufacturer", "Dell", "--os", "\"PE 11\"", "--output", @"D:\Pilotes");
+            });
+        });
+
         config.AddBranch("software", software =>
         {
             software.SetDescription("Logiciels qu'un preset intègre à l'image.");

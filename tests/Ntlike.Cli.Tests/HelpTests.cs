@@ -17,6 +17,8 @@ public class HelpTests
         "download list",
         "download page",
         "download url",
+        "drivers packs get",
+        "drivers packs search",
         "export-script",
         "fog api",
         "fog artifacts",

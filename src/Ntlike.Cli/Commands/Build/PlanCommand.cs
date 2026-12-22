@@ -50,6 +50,7 @@ internal sealed class PlanCommand(IAnsiConsole console, ErrorConsole errors, Pla
         var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
         {
             OnlineUpdates = settings.OnlineUpdates(OnlineUpdateMode.Search),
+            DriverPacks = OnlineUpdateMode.Search,
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
