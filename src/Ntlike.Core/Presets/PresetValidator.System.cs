@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
 
@@ -10,8 +11,8 @@ public static partial class PresetValidator
     /// <summary>Réglages du catalogue qui affaiblissent la sécurité.</summary>
     internal static readonly (string Id, string Consequence)[] RiskyTweaks =
     [
-        ("security.disable-uac", "le contrôle de compte d'utilisateur est désactivé : tout programme s'exécute avec les droits administrateur"),
-        ("security.disable-smartscreen", "SmartScreen ne bloque plus les fichiers et sites malveillants connus"),
+        ("security.disable-uac", "tout programme obtient les droits administrateur sans confirmation"),
+        ("security.disable-smartscreen", "les fichiers et sites malveillants connus ne sont plus bloqués"),
     ];
 
     /// <summary>Services dont la désactivation casse une fonction importante de Windows.</summary>
@@ -47,7 +48,7 @@ public static partial class PresetValidator
 
     private static readonly string[] RemoteDesktopServices = ["TermService", "SessionEnv", "UmRdpService"];
 
-    [GeneratedRegex(@"^[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|[0-9]{3}))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|[0-9]{3}))?([-_][a-z0-9]{4,8})?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LanguageTag();
 
     [GeneratedRegex(@"^[0-9a-f]{4}:([0-9a-f]{8}|\{[0-9a-f-]{36}\}\{[0-9a-f-]{36}\})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -62,7 +63,7 @@ public static partial class PresetValidator
     [GeneratedRegex(@"^ControlSet\d{3}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ControlSetName();
 
-    /// <summary>Vrai si <paramref name="value"/> a la forme d'une langue Windows (ex. <c>fr-FR</c>, <c>sr-Latn-RS</c>).</summary>
+    /// <summary>Vrai si <paramref name="value"/> a la forme d'une langue Windows (ex. <c>fr-FR</c>, <c>sr-Latn-RS</c>, <c>ca-ES-valencia</c>).</summary>
     internal static bool IsLanguageTag(string value) => LanguageTag().IsMatch(value.Trim());
 
     /// <summary>Vrai si <paramref name="value"/> est une liste de dispositions de clavier (<c>040c:0000040c;0409:00000409</c> ou <c>fr-FR</c>).</summary>
@@ -102,30 +103,30 @@ public static partial class PresetValidator
                 {
                     if (!isKnown(id))
                     {
-                        Error("NTL-REG-102", path, $"Réglage inconnu du catalogue : {Show(id)}. Vérifiez l'orthographe (ex. « privacy.disable-telemetry »).");
+                        Error("NTL-REG-102", path, $"Réglage inconnu : {Show(id)}");
                         continue;
                     }
                 }
                 else if (!TweakId().IsMatch(id))
                 {
-                    Warning("NTL-REG-103", path, $"Identifiant de réglage inhabituel {Show(id)} : forme attendue « domaine.nom-du-reglage » en minuscules.");
+                    Warning("NTL-REG-103", path, $"Identifiant de réglage inhabituel : {Show(id)}");
                 }
 
                 foreach (var (riskyId, consequence) in RiskyTweaks)
                 {
                     if (string.Equals(id, riskyId, StringComparison.OrdinalIgnoreCase))
                     {
-                        Warning("NTL-REG-110", path, $"Réglage {Show(id)} déconseillé : {consequence}.");
+                        Warning("NTL-REG-110", path, $"Réglage {Brief(id)} : {consequence}.");
                     }
                 }
 
                 if (string.Equals(id, "oobe.bypass-nro", StringComparison.OrdinalIgnoreCase) && Build >= 26200)
                 {
-                    Warning(
+                    WarningDetailed(
                         "NTL-REG-111",
                         path,
-                        $"« oobe.bypass-nro » n'est plus fiable à partir de la build 26200 (cible : {Number(Build.Value)}) : définissez plutôt un "
-                        + "compte local dans le fichier de réponses (unattend.localAccounts).");
+                        "« oobe.bypass-nro » n'est plus fiable sur cette version de Windows.",
+                        $"Build {Number(Build.Value)} ; depuis la 26200, un compte local du fichier de réponses (unattend.localAccounts) évite le compte Microsoft.");
                 }
             }
 
@@ -152,37 +153,47 @@ public static partial class PresetValidator
             }
 
             var segments = operation.Key.Trim().Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            var root = segments[0].ToUpperInvariant();
             var second = segments.Length > 1 ? segments[1] : string.Empty;
-            string? problem = root switch
+            var translation = OfflineRegistryTranslator.TranslateKey(operation.Key);
+            if (!translation.IsSupported)
             {
-                "HKLM" or "HKEY_LOCAL_MACHINE" when second.Equals("SOFTWARE", StringComparison.OrdinalIgnoreCase)
-                    || second.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) => null,
-                "HKLM" or "HKEY_LOCAL_MACHINE" => "seules les ruches HKLM\\SOFTWARE et HKLM\\SYSTEM sont modifiables hors ligne",
-                "HKCU" or "HKEY_CURRENT_USER" or "HKCR" or "HKEY_CLASSES_ROOT" => null,
-                "HKU" or "HKEY_USERS" when second.Equals(".DEFAULT", StringComparison.OrdinalIgnoreCase) => null,
-                "HKU" or "HKEY_USERS" => "seul HKU\\.DEFAULT est disponible hors ligne (HKCU désigne le profil par défaut)",
-                _ => "racine inconnue (HKLM\\SOFTWARE, HKLM\\SYSTEM, HKCU, HKU\\.DEFAULT ou HKCR attendue)",
-            };
-            if (problem is not null)
-            {
-                Error("NTL-REG-107", path + ".key", $"Clé {Show(operation.Key)} : {problem}.");
+                ErrorDetailed("NTL-REG-107", path + ".key", translation.Issue?.Message ?? $"Clé absente de l'image : {Brief(operation.Key, 60)}", translation.Issue?.Detail);
                 return;
+            }
+
+            if (translation.Issue is { Code: RegistryIssueCodes.ProtectedHive } protectedHive)
+            {
+                WarningDetailed("NTL-REG-112", path + ".key", protectedHive.Message, protectedHive.Detail);
+            }
+
+            if (operation.Kind == RegistryOperationKind.DeleteKey && OfflineRegistryTranslator.IsEssentialKey(translation))
+            {
+                if (translation.HiveRelativeKey is { Length: 0 })
+                {
+                    Error("NTL-REG-114", path + ".key", $"La racine d'une ruche ne peut pas être supprimée : {Brief(operation.Key, 50)}");
+                    return;
+                }
+
+                WarningDetailed(
+                    "NTL-REG-113",
+                    path + ".key",
+                    $"Suppression d'une clé essentielle : {Brief(operation.Key, 60)}",
+                    "Windows ne démarrera probablement plus sans cette clé.");
             }
 
             if (second.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) && segments.Length > 2 && ControlSetName().IsMatch(segments[2]))
             {
                 // Conservée telle quelle par la planification : utile seulement si ce jeu de contrôle précis est visé.
-                Warning(
+                WarningDetailed(
                     "NTL-REG-108",
                     path + ".key",
-                    $"Clé {Show(operation.Key)} : utilisez « CurrentControlSet » plutôt que « {segments[2]} » (le jeu de contrôle actif, qui peut "
-                    + "différer dans une image capturée, est déterminé à la construction).");
+                    $"Clé écrite dans {segments[2]} seulement, pas dans le jeu de contrôle actif.",
+                    $"{operation.Key.Trim()} : CurrentControlSet désigne le jeu actif de l'image.");
             }
 
             if (operation.Kind == RegistryOperationKind.SetValue && RegistryDataProblem(operation.Type, operation.Data) is { } dataProblem)
             {
-                Error("NTL-REG-109", path + ".data", $"Valeur {Show(operation.Name ?? "(par défaut)")} de {Show(operation.Key)} : {dataProblem}.");
+                Error("NTL-REG-109", path + ".data", $"Valeur {Brief(operation.Name ?? "(par défaut)", 30)} : {dataProblem}.");
             }
         }
 
@@ -194,18 +205,18 @@ public static partial class PresetValidator
                 case RegistryValueType.DWord:
                     return value.Length == 0 ? "donnée DWORD manquante"
                         : IsRegistryNumber(value, 8) ? null
-                        : "DWORD attendu (entier de 0 à 4294967295 ou hexadécimal 0x00000000 à 0xFFFFFFFF)";
+                        : "DWORD attendu (0 à 4294967295, ou 0x0 à 0xFFFFFFFF)";
                 case RegistryValueType.QWord:
                     return value.Length == 0 ? "donnée QWORD manquante"
                         : IsRegistryNumber(value, 16) ? null
-                        : "QWORD attendu (entier positif ou hexadécimal de 16 chiffres au plus)";
+                        : "QWORD attendu (entier positif, ou 0x et 16 chiffres au plus)";
                 case RegistryValueType.Binary:
                     var bytes = value.Replace(" ", string.Empty, StringComparison.Ordinal);
                     var valid = bytes.Length == 0
                         || (bytes.Contains(',', StringComparison.Ordinal)
                             ? bytes.Split(',').All(b => b.Length is 1 or 2 && b.All(char.IsAsciiHexDigit))
                             : bytes.Length % 2 == 0 && bytes.All(char.IsAsciiHexDigit));
-                    return valid ? null : "binaire attendu en hexadécimal (« 01,ff,00 » ou « 01ff00 »)";
+                    return valid ? null : "octets hexadécimaux attendus (« 01,ff,00 » ou « 01ff00 »)";
                 default:
                     return null;
             }
@@ -246,13 +257,13 @@ public static partial class PresetValidator
                 var name = change.Name.Trim();
                 if (name.Length > 256 || name.IndexOfAny(['\\', '/']) >= 0)
                 {
-                    Error("NTL-SVC-102", path + ".name", $"Nom de service invalide {Show(name)} : nom court du service attendu (ex. « DiagTrack »), sans « \\ » ni « / ».");
+                    Error("NTL-SVC-102", path + ".name", $"Nom de service invalide : {Show(name)}");
                     continue;
                 }
 
                 if (!seen.Add(name))
                 {
-                    Warning("NTL-SVC-103", path + ".name", $"Le service {Show(name)} est modifié plusieurs fois : seule la dernière modification compte.");
+                    Warning("NTL-SVC-103", path + ".name", $"Service {Brief(name)} modifié plusieurs fois : la dernière modification compte.");
                 }
 
                 if (change.StartMode == ServiceStartMode.Disabled)
@@ -261,13 +272,13 @@ public static partial class PresetValidator
                     {
                         if (string.Equals(name, critical, StringComparison.OrdinalIgnoreCase))
                         {
-                            Warning("NTL-SVC-104", path + ".startMode", $"Désactiver {critical} casse une fonction de Windows : {function}.");
+                            Warning("NTL-SVC-104", path + ".startMode", $"Désactiver {critical} coupe : {function}.");
                         }
                     }
 
                     if (rdpWanted && RemoteDesktopServices.Contains(name, StringComparer.OrdinalIgnoreCase))
                     {
-                        Warning("NTL-SVC-106", path + ".startMode", $"Le Bureau à distance est activé mais le service {Show(name)} est désactivé : il ne fonctionnera pas.");
+                        Warning("NTL-SVC-106", path + ".startMode", $"Le Bureau à distance ne fonctionnera pas sans le service {Brief(name)}.");
                     }
                 }
 
@@ -276,7 +287,7 @@ public static partial class PresetValidator
                     Warning(
                         "NTL-SVC-105",
                         path + ".startMode",
-                        $"Mode de démarrage « {CamelCase(change.StartMode.ToString())} » pour {Show(name)} : réservé aux pilotes chargés au démarrage.");
+                        $"Mode « {CamelCase(change.StartMode.ToString())} » réservé aux pilotes : {Brief(name)} ne démarrera pas.");
                 }
             }
         }
@@ -297,7 +308,7 @@ public static partial class PresetValidator
 
             if (Has(settings.DefaultAppAssociations) && !WinPath.GetExtension(settings.DefaultAppAssociations.Trim()).Equals(".xml", StringComparison.OrdinalIgnoreCase))
             {
-                Warning("NTL-DISM-104", "settings.defaultAppAssociations", "Associations d'applications : fichier .xml attendu (exporté par dism /Export-DefaultAppAssociations).");
+                Warning("NTL-DISM-104", "settings.defaultAppAssociations", "Associations d'applications : fichier .xml attendu.");
             }
 
             if (Has(settings.StartLayout))
@@ -305,14 +316,14 @@ public static partial class PresetValidator
                 var extension = WinPath.GetExtension(settings.StartLayout.Trim()).ToLowerInvariant();
                 var problem = extension switch
                 {
-                    ".json" when Build is < 22000 => "un fichier .json ne s'applique qu'à Windows 11 (Windows 10 utilise LayoutModification.xml)",
-                    ".xml" when Build >= 22000 => "un fichier .xml ne s'applique qu'à Windows 10 (Windows 11 utilise LayoutModification.json)",
+                    ".json" when Build is < 22000 => "Windows 10 attend un fichier .xml",
+                    ".xml" when Build >= 22000 => "Windows 11 attend un fichier .json",
                     ".json" or ".xml" => null,
-                    _ => "fichier LayoutModification.json (Windows 11) ou .xml (Windows 10) attendu",
+                    _ => "fichier .json (Windows 11) ou .xml (Windows 10) attendu",
                 };
                 if (problem is not null)
                 {
-                    Warning("NTL-FILE-103", "settings.startLayout", $"Disposition du menu Démarrer : {problem}.");
+                    Warning("NTL-FILE-103", "settings.startLayout", $"Menu Démarrer : {problem}.");
                 }
             }
 
@@ -320,7 +331,7 @@ public static partial class PresetValidator
             {
                 if (Has(oem.SupportUrl) && !IsHttpUrl(oem.SupportUrl, out _))
                 {
-                    Warning("NTL-FILE-104", "settings.oem.supportUrl", $"Adresse du support {Show(oem.SupportUrl)} : URL http(s) complète attendue.");
+                    Warning("NTL-FILE-104", "settings.oem.supportUrl", $"Adresse du support {Brief(oem.SupportUrl)} : URL http ou https attendue.");
                 }
 
                 if (Has(oem.LogoPath) && !WinPath.GetExtension(oem.LogoPath.Trim()).Equals(".bmp", StringComparison.OrdinalIgnoreCase))
@@ -339,13 +350,74 @@ public static partial class PresetValidator
 
                 if (!Has(file.Destination))
                 {
-                    Error("NTL-FILE-102", path, $"Destination vide pour {Show(file.Source)} : indiquez un chemin relatif à la racine de l'image.");
+                    Error("NTL-FILE-102", path, $"Destination vide pour {Show(file.Source)}");
                 }
-                else if (ImageRelativePathProblem(file.Destination) is { } problem)
+                else if (DestinationProblem(file.Destination, out var destination) is { } problem)
                 {
-                    Error("NTL-FILE-102", path, $"Destination {Show(file.Destination)} refusée : {problem}.");
+                    ErrorDetailed("NTL-FILE-102", path, $"Destination : {problem}", $"« {file.Destination.Trim()} » : chemin relatif à la racine de l'image attendu (ex. Windows\\Web\\Wallpaper).");
                 }
+                else if (destination is not null && ImageDestinations.IsCritical(destination))
+                {
+                    WarningDetailed(
+                        "NTL-FILE-106",
+                        path,
+                        $"Emplacement critique de l'image : {ShortText.Path(destination, 80)}",
+                        "Ruches, magasin de composants, pilotes ou fichiers d'amorçage : un fichier inadapté rend l'image inutilisable ou bloque ses mises à jour.");
+                }
+
+                CheckFileTargets(file, Index("settings.files", i) + ".targets");
             }
+        }
+
+        private void CheckFileTargets(FileCopy file, string path)
+        {
+            var name = Brief(WinPath.GetFileName((file.Source ?? string.Empty).Trim()), 40);
+            if ((file.Targets & ImageTargets.All) == ImageTargets.None)
+            {
+                Error("NTL-FILE-107", path, $"{name} n'est copié dans aucune image.");
+                return;
+            }
+
+            var ignored = new List<string>();
+            if (file.Targets.HasFlag(ImageTargets.WinRE) && !ProcessesWinRE)
+            {
+                ignored.Add("WinRE");
+            }
+
+            if (file.Targets.HasFlag(ImageTargets.BootWinPE) && !ProcessesBootWinPE)
+            {
+                ignored.Add("Windows PE");
+            }
+
+            if (file.Targets.HasFlag(ImageTargets.BootSetup) && !ProcessesBootSetup)
+            {
+                ignored.Add("programme d'installation");
+            }
+
+            if (ignored.Count > 0)
+            {
+                WarningDetailed(
+                    "NTL-FILE-108",
+                    path,
+                    $"{name} ne sera pas copié dans : {string.Join(", ", ignored)}.",
+                    "Images non traitées : voir bootImage.enabled, processWinPE, processSetup et serviceWinRE.");
+            }
+        }
+
+        /// <summary>
+        /// Problème d'une destination dans l'image, ou null ; <paramref name="destination"/> reçoit le chemin normalisé (null si un
+        /// jeton empêche de le connaître).
+        /// </summary>
+        private static string? DestinationProblem(string value, out string? destination)
+        {
+            destination = null;
+            if (value.Contains('{'))
+            {
+                return ImageRelativePathProblem(value);
+            }
+
+            destination = ImageDestinations.TryNormalize(value, mountDirectory: null, out var error);
+            return error;
         }
 
         private void CheckLanguage(string? value, string path, string formatCode, string unknownCode)
@@ -357,7 +429,7 @@ public static partial class PresetValidator
 
             if (!Has(value) || !IsLanguageTag(value))
             {
-                Error(formatCode, path, $"Langue {Show(value)} invalide : forme attendue « fr-FR » (langue-RÉGION).");
+                Error(formatCode, path, $"Langue invalide : {Show(value)} (ex. fr-FR).");
             }
             else if (Context.IsKnownLocale is { } isKnown && !isKnown(value.Trim()))
             {
@@ -369,11 +441,11 @@ public static partial class PresetValidator
         {
             if (value is not null && (!Has(value) || !IsInputLocale(value)))
             {
-                Error(
+                ErrorDetailed(
                     code,
                     path,
-                    $"Disposition de clavier {Show(value)} invalide : forme attendue « 040c:0000040c » (identifiant de langue:clavier, "
-                    + "plusieurs séparées par « ; ») ou « fr-FR ».");
+                    $"Clavier invalide : {Show(value)} (ex. 040c:0000040c ou fr-FR).",
+                    "Plusieurs claviers sont séparés par des points-virgules.");
             }
         }
 
@@ -386,15 +458,15 @@ public static partial class PresetValidator
 
             if (Has(value) && value.Contains('/', StringComparison.Ordinal))
             {
-                Error(formatCode, path, $"Fuseau horaire {Show(value)} au format IANA : indiquez l'identifiant Windows (ex. « Romance Standard Time » pour Paris).");
+                Error(formatCode, path, $"Fuseau horaire {Brief(value)} : nom Windows attendu (ex. Romance Standard Time).");
             }
             else if (!Has(value) || !IsWindowsTimeZone(value))
             {
-                Error(formatCode, path, $"Fuseau horaire {Show(value)} invalide : identifiant Windows attendu (ex. « Romance Standard Time »).");
+                Error(formatCode, path, $"Fuseau horaire {Brief(value)} : nom Windows attendu (ex. Romance Standard Time).");
             }
             else if (Context.IsKnownTimeZone is { } isKnown && !isKnown(value.Trim()))
             {
-                Warning(unknownCode, path, $"Fuseau horaire {Show(value)} inconnu du catalogue (liste : tzutil /l).");
+                Warning(unknownCode, path, $"Fuseau horaire inconnu : {Show(value)}");
             }
         }
 

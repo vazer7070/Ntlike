@@ -104,14 +104,12 @@ public class OfflineRegistryTranslatorTests
         var issue = Assert.IsType<ValidationIssue>(translation.Issue);
         Assert.Equal(IssueSeverity.Info, issue.Severity);
         Assert.Equal(RegistryIssueCodes.ExplicitControlSet, issue.Code);
-        Assert.Contains("CurrentControlSet", issue.Message);
+        Assert.Contains("ControlSet002", issue.Message);
+        Assert.Contains("CurrentControlSet", issue.Detail);
     }
 
     [Theory]
-    [InlineData(@"HKLM\SAM\SAM\Domains", RegistryIssueCodes.UnsupportedHive)]
-    [InlineData(@"HKLM\SECURITY\Policy", RegistryIssueCodes.UnsupportedHive)]
     [InlineData(@"HKLM\HARDWARE\DESCRIPTION", RegistryIssueCodes.UnsupportedHive)]
-    [InlineData(@"HKLM\COMPONENTS\X", RegistryIssueCodes.UnsupportedHive)]
     [InlineData(@"HKLM\BCD00000000\Objects", RegistryIssueCodes.UnsupportedHive)]
     [InlineData(@"HKCC\Software", RegistryIssueCodes.UnsupportedHive)]
     [InlineData(@"HKEY_CURRENT_CONFIG\System", RegistryIssueCodes.UnsupportedHive)]
@@ -136,7 +134,25 @@ public class OfflineRegistryTranslatorTests
         var issue = Assert.IsType<ValidationIssue>(translation.Issue);
         Assert.Equal(IssueSeverity.Error, issue.Severity);
         Assert.Equal(code, issue.Code);
-        Assert.StartsWith("Clé de registre", issue.Message);
+        Assert.StartsWith("Clé ", issue.Message);
+        Assert.StartsWith(key, issue.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"HKLM\SAM\SAM\Domains", OfflineHiveKind.Sam, @"HKLM\NTLIKE_SAM\SAM\Domains")]
+    [InlineData(@"HKLM\Security\Policy", OfflineHiveKind.Security, @"HKLM\NTLIKE_SECURITY\Policy")]
+    [InlineData(@"HKLM\COMPONENTS\X", OfflineHiveKind.Components, @"HKLM\NTLIKE_COMPONENTS\X")]
+    [InlineData(@"HKLM\DRIVERS\DriverDatabase", OfflineHiveKind.Drivers, @"HKLM\NTLIKE_DRIVERS\DriverDatabase")]
+    [InlineData(@"HKLM\ELAM\Microsoft", OfflineHiveKind.Elam, @"HKLM\NTLIKE_ELAM\Microsoft")]
+    public void Hives_managed_by_windows_are_written_with_a_warning(string key, OfflineHiveKind hive, string expected)
+    {
+        var translation = OfflineRegistryTranslator.TranslateKey(key);
+
+        Assert.True(translation.IsSupported);
+        Assert.Equal(hive, translation.Hive);
+        Assert.Equal(expected, translation.OfflineKey);
+        var issue = Assert.IsType<ValidationIssue>(translation.Issue);
+        Assert.Equal((IssueSeverity.Warning, RegistryIssueCodes.ProtectedHive), (issue.Severity, issue.Code));
     }
 
     [Fact]
@@ -193,7 +209,7 @@ public class OfflineRegistryTranslatorTests
     {
         var result = OfflineRegistryTranslator.Translate(
         [
-            RegistryOperation.SetDword(@"HKLM\SAM\X", "A", 1),
+            RegistryOperation.SetDword(@"HKLM\HARDWARE\X", "A", 1),
             RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Control\X", "B", 1),
             RegistryOperation.SetDword(@"HKLM\SOFTWARE\X", "C", 1),
         ]);
@@ -208,12 +224,24 @@ public class OfflineRegistryTranslatorTests
 
     [Theory]
     [InlineData(@"HKLM\SOFTWARE")]
+    [InlineData(@"HKLM\SYSTEM")]
+    [InlineData(@"HKLM\SAM")]
+    [InlineData(@"HKCU")]
+    public void Deleting_a_hive_root_is_refused(string key)
+    {
+        var result = OfflineRegistryTranslator.Translate([RegistryOperation.DeleteKey(key)]);
+
+        Assert.True(result.HasErrors);
+        Assert.Contains(result.Issues, i => i.Code == RegistryIssueCodes.InvalidOperation && i.Message.Contains("racine", StringComparison.Ordinal));
+        Assert.Empty(result.OfflineOperations);
+    }
+
+    [Theory]
     [InlineData(@"HKLM\SOFTWARE\Microsoft")]
     [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion")]
     [InlineData(@"HKLM\SOFTWARE\Policies")]
     [InlineData(@"HKCR")]
     [InlineData(@"HKLM\SOFTWARE\Classes\CLSID")]
-    [InlineData(@"HKLM\SYSTEM")]
     [InlineData(@"HKLM\SYSTEM\CurrentControlSet")]
     [InlineData(@"HKLM\SYSTEM\CurrentControlSet\Services")]
     [InlineData(@"HKLM\SYSTEM\ControlSet001\Control")]
@@ -222,14 +250,13 @@ public class OfflineRegistryTranslatorTests
     [InlineData(@"HKCU\Control Panel")]
     [InlineData(@"HKU\.DEFAULT\Software\Microsoft")]
     [InlineData(@"HKCU\Software\Classes")]
-    public void Deleting_essential_keys_is_refused(string key)
+    public void Deleting_essential_keys_is_a_warning(string key)
     {
         var result = OfflineRegistryTranslator.Translate([RegistryOperation.DeleteKey(key)]);
 
-        Assert.True(result.HasErrors);
-        Assert.Contains(result.Issues, i => i.Code == RegistryIssueCodes.InvalidOperation && i.Message.Contains("clé essentielle", StringComparison.Ordinal));
-        Assert.Empty(result.OfflineOperations);
-        Assert.Empty(result.UserClassesOperations);
+        Assert.False(result.HasErrors);
+        Assert.Contains(result.Issues, i => i.Code == RegistryIssueCodes.EssentialKeyDeleted && i.Severity == IssueSeverity.Warning);
+        Assert.Single(result.OfflineOperations.Concat(result.UserClassesOperations));
     }
 
     [Theory]

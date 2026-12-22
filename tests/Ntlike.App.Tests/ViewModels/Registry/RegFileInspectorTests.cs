@@ -136,11 +136,13 @@ public class RegFileInspectorTests
         Assert.Equal(expected, RegistryOperationPreview.FormatData(type, data));
 
     [Fact]
-    public void DeletingAnEssentialKeyIsRefused()
+    public void DeletingAnEssentialKeyIsAWarningAndARootIsRefused()
     {
         var refused = RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE\Microsoft"));
-        Assert.True(refused.IsRefused);
+        Assert.False(refused.IsRefused);
+        Assert.Equal(IssueSeverity.Warning, refused.Severity);
         Assert.Contains("essentielle", refused.Message);
+        Assert.True(RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE")).IsRefused);
         Assert.False(RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE\Contoso")).IsRefused);
     }
 }

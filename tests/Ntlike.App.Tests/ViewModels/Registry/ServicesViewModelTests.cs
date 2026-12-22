@@ -300,11 +300,11 @@ public class ServicesViewModelTests
         var page = host.Get<ServicesViewModel>();
         host.Session.Settings.ConfirmRiskyRemovals = false;
         Choose(Row(page, "SessionEnv"), ServiceStartMode.Disabled);
-        Assert.DoesNotContain("Le Bureau à distance est activé", Row(page, "SessionEnv").Warning);
+        Assert.DoesNotContain("Le Bureau à distance ne fonctionnera pas", Row(page, "SessionEnv").Warning);
 
         host.Session.Preset.Registry.Tweaks.Add("remote.enable-rdp");
         page.OnActivatedAsync();
-        Assert.Contains("Le Bureau à distance est activé", Row(page, "SessionEnv").Warning);
+        Assert.Contains("Le Bureau à distance ne fonctionnera pas", Row(page, "SessionEnv").Warning);
     }
 
     [Fact]

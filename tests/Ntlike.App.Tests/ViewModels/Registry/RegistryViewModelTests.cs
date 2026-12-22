@@ -305,8 +305,8 @@ public class RegistryViewModelTests
     }
 
     [Theory]
-    [InlineData(@"HKLM\SAM\Domains", "ne peut pas être modifiée hors ligne")]
-    [InlineData(@"HKEY_USERS\S-1-5-21-1-2-3-1001\Software", "n'existe pas hors ligne")]
+    [InlineData(@"HKLM\HARDWARE\Domains", "n'existe pas dans une image")]
+    [InlineData(@"HKEY_USERS\S-1-5-21-1-2-3-1001\Software", "n'existe pas dans l'image")]
     [InlineData(@"HKXX\Software", "inconnue")]
     [InlineData("", "Indiquez la clé")]
     public void RefusedKeysAreExplainedNextToTheField(string key, string message)
@@ -350,7 +350,10 @@ public class RegistryViewModelTests
         SetKind(operation, RegistryOperationKind.CreateKey);
         Assert.True(operation is { HasValueName: false, HasData: false, IsValid: true });
         SetKind(operation, RegistryOperationKind.DeleteKey);
-        Assert.Contains("essentielle", operation.KeyError);
+        Assert.Contains("essentielle", operation.Problem);
+        Assert.True(operation.IsValid);
+        operation.Key = @"HKLM\SOFTWARE";
+        Assert.Contains("racine", operation.KeyError);
         operation.Key = @"HKLM\SOFTWARE\Contoso";
         Assert.True(operation.IsValid);
 
@@ -489,7 +492,7 @@ public class RegistryViewModelTests
             "Actif"=dword:00000001
             "Lien"=hex(6):01,00
 
-            [HKEY_LOCAL_MACHINE\SAM\Contoso]
+            [HKEY_LOCAL_MACHINE\HARDWARE\Contoso]
             "Non"="x"
             """));
         var page = host.Get<RegistryViewModel>();
@@ -505,7 +508,7 @@ public class RegistryViewModelTests
 
     [Theory]
     [InlineData("n'importe quoi", "Ligne 1")]
-    [InlineData(Header + "[HKEY_LOCAL_MACHINE\\SAM\\X]\r\n\"A\"=\"b\"\r\n", "aucune opération applicable")]
+    [InlineData(Header + "[HKEY_LOCAL_MACHINE\\HARDWARE\\X]\r\n\"A\"=\"b\"\r\n", "aucune opération applicable")]
     [InlineData(null, "introuvable")]
     public async Task AnImpossibleImportIsExplained(string? content, string message)
     {

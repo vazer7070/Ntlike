@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Registry;
@@ -79,7 +80,8 @@ public sealed class RegistryTranslation
 /// <item><c>HKCU\…</c> → profil par défaut (<c>Users\Default\NTUSER.DAT</c>, <c>HKLM\NTLIKE_DEFAULTUSER\…</c>), sauf
 /// <c>HKCU\Software\Classes\…</c> (UsrClass.dat) → script de première ouverture de session.</item>
 /// <item><c>HKU\.DEFAULT\…</c> (ou <c>HKU\S-1-5-18</c>) → ruche DEFAULT (<c>HKLM\NTLIKE_DEFAULT\…</c>).</item>
-/// <item>SAM, SECURITY, HARDWARE, COMPONENTS, DRIVERS, BCD, HKCC, autres profils et racines inconnues → erreur.</item>
+/// <item>SAM, SECURITY, COMPONENTS, DRIVERS et ELAM → <c>HKLM\NTLIKE_SAM\…</c>, etc., avec un avertissement.</item>
+/// <item>HARDWARE, BCD, HKCC, autres profils et racines inconnues, absents d'une image → erreur.</item>
 /// </list>
 /// Racines courtes ou longues, insensibles à la casse ; préfixes <c>Computer\</c>, <c>Ordinateur\</c>, <c>Registry::</c> et
 /// suffixe <c>:</c> (lecteur PowerShell) acceptés ; séparateurs en début et fin ignorés.
@@ -115,7 +117,18 @@ public static partial class OfflineRegistryTranslator
 
     private static readonly string[] EssentialUserClassesKeys = [@"Software\Classes", @"Software\Classes\CLSID"];
 
-    private static readonly string[] UnsupportedMachineHives = ["SAM", "SECURITY", "HARDWARE", "COMPONENTS", "DRIVERS", "BCD00000000", "SCHEMA", "ELAM"];
+    /// <summary>Ruches protégées : modifiables hors ligne, mais Windows les gère seul.</summary>
+    private static readonly Dictionary<string, OfflineHiveKind> ProtectedMachineHives = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SAM"] = OfflineHiveKind.Sam,
+        ["SECURITY"] = OfflineHiveKind.Security,
+        ["COMPONENTS"] = OfflineHiveKind.Components,
+        ["DRIVERS"] = OfflineHiveKind.Drivers,
+        ["ELAM"] = OfflineHiveKind.Elam,
+    };
+
+    /// <summary>Ruches construites au démarrage ou stockées ailleurs que dans l'image.</summary>
+    private static readonly string[] UnsupportedMachineHives = ["HARDWARE", "BCD00000000", "SCHEMA"];
 
     /// <summary>
     /// Traduit une clé. <paramref name="scope"/> distingue les ruches d'une autre image (ex. <c>PE</c> pour boot.wim :
@@ -158,7 +171,7 @@ public static partial class OfflineRegistryTranslator
             case "HKU":
                 if (segments.Length == 0)
                 {
-                    return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, "HKEY_USERS seul ne désigne aucune ruche : précisez .DEFAULT, ou utilisez HKCU pour le profil par défaut des nouveaux utilisateurs.");
+                    return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, "HKU seul ne désigne aucune ruche.", UsersDetail);
                 }
 
                 if (segments[0].Equals(".DEFAULT", StringComparison.OrdinalIgnoreCase) || segments[0].Equals("S-1-5-18", StringComparison.Ordinal))
@@ -170,13 +183,14 @@ public static partial class OfflineRegistryTranslator
                     key,
                     normalized,
                     RegistryIssueCodes.UnsupportedHive,
-                    $"HKEY_USERS\\{segments[0]} n'existe pas hors ligne : seule la ruche .DEFAULT (compte SYSTEM) est disponible ; utilisez HKCU pour le profil par défaut des nouveaux utilisateurs.");
+                    "ce profil n'existe pas dans l'image.",
+                    UsersDetail);
 
             case "HKCC":
-                return Unsupported(key, normalized, RegistryIssueCodes.UnsupportedHive, "HKEY_CURRENT_CONFIG est construit au démarrage et n'existe pas hors ligne.");
+                return Unsupported(key, normalized, RegistryIssueCodes.UnsupportedHive, "HKCC est construit au démarrage de Windows.");
 
             default:
-                return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, $"racine de registre inconnue « {root} ».");
+                return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, "racine inconnue (HKLM, HKCU, HKCR ou HKU).");
         }
     }
 
@@ -197,11 +211,20 @@ public static partial class OfflineRegistryTranslator
 
             if (operation.Kind == RegistryOperationKind.DeleteKey && IsEssentialKey(translation))
             {
+                var root = translation.HiveRelativeKey is { Length: 0 };
                 result.Issues.Add(new ValidationIssue(
-                    IssueSeverity.Error,
-                    RegistryIssueCodes.InvalidOperation,
-                    $"Suppression de la clé « {translation.NormalizedKey} » refusée : c'est une clé essentielle de la ruche (sa suppression rendrait l'image inutilisable)."));
-                continue;
+                    root ? IssueSeverity.Error : IssueSeverity.Warning,
+                    root ? RegistryIssueCodes.InvalidOperation : RegistryIssueCodes.EssentialKeyDeleted,
+                    root
+                        ? $"La racine d'une ruche ne peut pas être supprimée : {ShortText.Path(translation.NormalizedKey, 60)}"
+                        : $"Suppression d'une clé essentielle : {ShortText.Path(translation.NormalizedKey, 70)}")
+                {
+                    Detail = root ? null : "Windows ne démarrera probablement plus sans cette clé.",
+                });
+                if (root)
+                {
+                    continue;
+                }
             }
 
             switch (translation.Destination)
@@ -226,7 +249,7 @@ public static partial class OfflineRegistryTranslator
 
     /// <summary>
     /// Vrai si la clé est la racine d'une ruche ou l'une de ses clés structurantes (<c>Microsoft\Windows</c>, jeu de contrôle,
-    /// <c>Services</c>, <c>Software\Classes</c>…) : sa suppression est toujours refusée.
+    /// <c>Services</c>, <c>Software\Classes</c>…). Supprimer la racine est impossible ; supprimer une clé structurante est signalé.
     /// </summary>
     public static bool IsEssentialKey(RegistryKeyTranslation translation)
     {
@@ -261,7 +284,7 @@ public static partial class OfflineRegistryTranslator
     /// <summary>
     /// Pour une clé déjà traduite (<c>HKLM\NTLIKE_[PORTÉE_]RUCHE\…</c>, jeu de contrôle résolu ou non) : vrai si c'est la
     /// racine d'une ruche chargée ou l'une de ses clés structurantes (mêmes listes que <see cref="IsEssentialKey"/>).
-    /// Filet de sécurité de l'écriture native : la suppression de ces clés est refusée. Faux pour une clé hors des montages.
+    /// Faux pour une clé hors des montages.
     /// </summary>
     public static bool IsEssentialMountedKey(string key)
     {
@@ -301,6 +324,18 @@ public static partial class OfflineRegistryTranslator
         return essential.Any(k => k.Equals(generic, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Vrai si la clé est la racine d'une ruche chargée par NTLike (<c>HKLM\NTLIKE_SOFTWARE</c>) : elle ne peut pas être
+    /// supprimée, seulement déchargée.
+    /// </summary>
+    public static bool IsMountedRoot(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key.Trim().Split('\\', StringSplitOptions.RemoveEmptyEntries) is [var root, var mount]
+            && (root.Equals("HKLM", StringComparison.OrdinalIgnoreCase) || root.Equals("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase))
+            && mount.StartsWith(OfflineHives.MountPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Clé en ligne normalisée (racine courte), ou null si la clé est invalide.</summary>
     public static string? NormalizeKey(string key, bool forwardSlashIsSeparator = true) =>
         TryParse(key, forwardSlashIsSeparator, out var root, out var segments, out _) ? Join(root, segments) : null;
@@ -317,7 +352,7 @@ public static partial class OfflineRegistryTranslator
     {
         if (segments.Length == 0)
         {
-            return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, "HKEY_LOCAL_MACHINE seul ne désigne aucune ruche : précisez SOFTWARE ou SYSTEM.");
+            return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, "HKLM seul ne désigne aucune ruche.");
         }
 
         var hive = segments[0];
@@ -342,34 +377,39 @@ public static partial class OfflineRegistryTranslator
                     info = new ValidationIssue(
                         IssueSeverity.Info,
                         RegistryIssueCodes.ExplicitControlSet,
-                        $"La clé « {normalized} » cible explicitement {rest[0]} : conservée telle quelle, mais le jeu de contrôle actif d'une image capturée peut différer ; préférez HKLM\\SYSTEM\\CurrentControlSet (résolu d'après Select\\Current).");
+                        $"Clé écrite dans {rest[0]} seulement, pas dans le jeu de contrôle actif.")
+                    {
+                        Detail = $"{normalized} : HKLM\\SYSTEM\\CurrentControlSet désigne le jeu actif de l'image (Select\\Current).",
+                    };
                 }
             }
 
             var translation = Offline(key, normalized, OfflineHiveKind.System, rest, scope);
-            return info is null ? translation : new RegistryKeyTranslation
+            return info is null ? translation : WithIssue(translation, info);
+        }
+
+        if (ProtectedMachineHives.TryGetValue(hive, out var protectedHive))
+        {
+            return WithIssue(Offline(key, normalized, protectedHive, segments[1..], scope), new ValidationIssue(
+                IssueSeverity.Warning,
+                RegistryIssueCodes.ProtectedHive,
+                $"Écriture dans la ruche {hive.ToUpperInvariant()}, gérée par Windows.")
             {
-                SourceKey = translation.SourceKey,
-                NormalizedKey = translation.NormalizedKey,
-                Destination = translation.Destination,
-                Hive = translation.Hive,
-                OfflineKey = translation.OfflineKey,
-                HiveRelativeKey = translation.HiveRelativeKey,
-                Issue = info,
-            };
+                Detail = $"{normalized} : comptes, droits, magasin de composants ou pilotes ; une donnée incorrecte empêche Windows de démarrer.",
+            });
         }
 
         if (UnsupportedMachineHives.Any(h => h.Equals(hive, StringComparison.OrdinalIgnoreCase)))
         {
-            return Unsupported(key, normalized, RegistryIssueCodes.UnsupportedHive, $"la ruche HKEY_LOCAL_MACHINE\\{hive.ToUpperInvariant()} ne peut pas être modifiée hors ligne par NTLike (seules SOFTWARE et SYSTEM sont prises en charge).");
+            return Unsupported(key, normalized, RegistryIssueCodes.UnsupportedHive, $"HKLM\\{hive.ToUpperInvariant()} n'existe pas dans une image.");
         }
 
         if (hive.StartsWith(OfflineHives.MountPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, $"la clé « {normalized} » est déjà une clé de montage NTLike : indiquez le chemin « en ligne » (ex. HKLM\\SOFTWARE\\…), il est traduit automatiquement.");
+            return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, "nom réservé au montage de NTLike.", "Indiquez la clé du système démarré (HKLM\\SOFTWARE\\…) : elle est traduite vers l'image.");
         }
 
-        return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, $"HKEY_LOCAL_MACHINE\\{hive} n'est pas une ruche connue (attendu : SOFTWARE ou SYSTEM).");
+        return Unsupported(key, normalized, RegistryIssueCodes.InvalidKey, $"HKLM\\{ShortText.Cut(hive, 24)} n'est pas une ruche de Windows.");
     }
 
     private static RegistryKeyTranslation Offline(string key, string normalized, OfflineHiveKind hive, string[] rest, string? scope)
@@ -386,12 +426,25 @@ public static partial class OfflineRegistryTranslator
         };
     }
 
-    private static RegistryKeyTranslation Unsupported(string key, string? normalized, string code, string reason) => new()
+    private static RegistryKeyTranslation WithIssue(RegistryKeyTranslation translation, ValidationIssue issue) => new()
+    {
+        SourceKey = translation.SourceKey,
+        NormalizedKey = translation.NormalizedKey,
+        Destination = translation.Destination,
+        Hive = translation.Hive,
+        OfflineKey = translation.OfflineKey,
+        HiveRelativeKey = translation.HiveRelativeKey,
+        Issue = issue,
+    };
+
+    private const string UsersDetail = "HKU\\.DEFAULT est le compte SYSTEM ; HKCU est le profil par défaut des nouveaux utilisateurs.";
+
+    private static RegistryKeyTranslation Unsupported(string key, string? normalized, string code, string reason, string? detail = null) => new()
     {
         SourceKey = key,
         NormalizedKey = normalized,
         Destination = RegistryKeyDestination.Unsupported,
-        Issue = new ValidationIssue(IssueSeverity.Error, code, $"Clé de registre « {key} » refusée : {reason}"),
+        Issue = new ValidationIssue(IssueSeverity.Error, code, $"Clé {ShortText.Path(key, 48)} : {reason}") { Detail = detail is null ? key : $"{key}. {detail}" },
     };
 
     private static bool TryParse(string key, bool forwardSlashIsSeparator, out string root, out string[] segments, out string error)
@@ -443,7 +496,7 @@ public static partial class OfflineRegistryTranslator
             }
         }
 
-        error = $"racine de registre inconnue « {parts[0]} » (attendu : HKLM, HKCU, HKCR, HKU ou leur forme longue).";
+        error = "racine inconnue (HKLM, HKCU, HKCR ou HKU).";
         return false;
     }
 

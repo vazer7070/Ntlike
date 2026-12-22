@@ -200,7 +200,7 @@ public class RegistryPlannerTests
         var info = Assert.Single(context.WithCode(RegistryIssueCodes.UserClassesDeferred));
         Assert.Equal(IssueSeverity.Info, info.Severity);
         Assert.Equal("registry", info.Path);
-        Assert.Contains("1 opération(s)", info.Message);
+        Assert.Contains("(1)", info.Message);
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public class RegistryPlannerTests
         var hook = Assert.Single(context.Contributions.UserFirstLogonHooks);
         Assert.Contains(@"CreateSubKey('Software\Classes\MIME\Database\Content Type\text/x-ntlike')", hook.PowerShell);
         Assert.Contains(@"DeleteSubKeyTree('Software\Classes\ntlike.old', $false)", hook.PowerShell);
-        Assert.Contains("3 opération(s)", Assert.Single(context.WithCode(RegistryIssueCodes.UserClassesDeferred)).Message);
+        Assert.Contains("(3)", Assert.Single(context.WithCode(RegistryIssueCodes.UserClassesDeferred)).Message);
         ScriptChecks.AssertPowerShell51(hook.PowerShell);
     }
 
@@ -281,7 +281,7 @@ public class RegistryPlannerTests
 
         Assert.Empty(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
         var issue = AssertIssue(context, RegistryIssueCodes.TweakBuildNotApplicable, IssueSeverity.Warning, "registry.tweaks[0]", range);
-        Assert.Contains($"build {build}", issue.Message);
+        Assert.Contains($"build {build}", issue.Detail);
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class RegistryPlannerTests
 
         Assert.Empty(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
         var issue = AssertIssue(context, RegistryIssueCodes.TweakEditionNotApplicable, IssueSeverity.Warning, "registry.tweaks[0]", "Professional");
-        Assert.Contains("Enterprise, Education", issue.Message);
+        Assert.Contains("Enterprise, Education", issue.Detail);
     }
 
     [Fact]
@@ -333,8 +333,8 @@ public class RegistryPlannerTests
         Assert.Equal([("Enterprise", "1"), ("Level", "1")], Apply(step).Operations.Select(o => (o.Name!, o.Data!)));
         var issues = context.WithCode(RegistryIssueCodes.TweakEditionUnknown);
         Assert.Equal(2, issues.Count);
-        Assert.Contains("appliqué sans vérification", issues[0].Message);
-        Assert.Contains("la variante par défaut (sûre) est appliquée", issues[1].Message);
+        Assert.Contains("appliqué sans vérification", issues[0].Detail);
+        Assert.Contains("la variante par défaut (sûre) est appliquée", issues[1].Detail);
         Assert.Equal(["registry.tweaks[0]", "registry.tweaks[1]"], issues.Select(i => i.Path));
     }
 
@@ -374,7 +374,7 @@ public class RegistryPlannerTests
 
         Assert.Equal(3, Apply(step).Operations.Count);
         AssertIssue(context, RegistryIssueCodes.TweakUcpdProtected, IssueSeverity.Warning, "registry.tweaks[0]", "UCPD");
-        AssertIssue(context, RegistryIssueCodes.TweakCaveat, IssueSeverity.Warning, "registry.tweaks[1]", "Réglage « test.caveat » : à vérifier après l'installation.");
+        AssertIssue(context, RegistryIssueCodes.TweakCaveat, IssueSeverity.Warning, "registry.tweaks[1]", "à vérifier après l'installation.");
         AssertIssue(context, RegistryIssueCodes.TweakRisky, IssueSeverity.Warning, "registry.tweaks[2]", "risqué");
     }
 
@@ -386,8 +386,8 @@ public class RegistryPlannerTests
         var step = Assert.Single(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
 
         Assert.Equal(["2", "1"], Apply(step).Operations.Select(o => o.Data));
-        var issue = AssertIssue(context, RegistryIssueCodes.TweakConflict, IssueSeverity.Warning, "registry.tweaks", "« test.left », appliqué en dernier, l'emporte");
-        Assert.Contains("« test.right »", issue.Message);
+        var issue = AssertIssue(context, RegistryIssueCodes.TweakConflict, IssueSeverity.Warning, "registry.tweaks", "test.left l'emporte");
+        Assert.Contains("test.right", issue.Message);
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public class RegistryPlannerTests
 
         Assert.Empty(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
         AssertIssue(context, RegistryIssueCodes.RegFileNotFound, IssueSeverity.Error, "registry.regFiles[0]", @"D:\Reg\absent.reg");
-        AssertIssue(context, RegistryIssueCodes.RegFileEmpty, IssueSeverity.Warning, "registry.regFiles[1]", "Entrée vide");
+        AssertIssue(context, RegistryIssueCodes.RegFileEmpty, IssueSeverity.Warning, "registry.regFiles[1]", "vide");
     }
 
     [Fact]
@@ -513,7 +513,7 @@ public class RegistryPlannerTests
         var context = Install(RegFiles(@"D:\Reg\vide.reg"), inputs: new InMemoryPlanInputs().AddText(@"D:\Reg\vide.reg", Reg("; rien")));
 
         Assert.Empty(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
-        AssertIssue(context, RegistryIssueCodes.RegFileEmpty, IssueSeverity.Warning, "registry.regFiles[0]", "vide.reg ne contient aucune opération");
+        AssertIssue(context, RegistryIssueCodes.RegFileEmpty, IssueSeverity.Warning, "registry.regFiles[0]", "vide.reg ne contient aucune clé");
     }
 
     [Fact]
@@ -529,14 +529,18 @@ public class RegistryPlannerTests
     }
 
     [Fact]
-    public void Unsupported_keys_in_reg_files_are_errors()
+    public void Reg_files_may_write_protected_hives_but_not_missing_ones()
     {
-        var content = Reg(@"[HKEY_LOCAL_MACHINE\SAM\SAM\Domains]", "\"A\"=dword:00000001", @"[-HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft]");
+        var content = Reg(@"[HKEY_LOCAL_MACHINE\HARDWARE\X]", "\"A\"=dword:00000001", @"[HKEY_LOCAL_MACHINE\SAM\SAM\Domains]", "\"A\"=dword:00000001", @"[-HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft]");
         var context = Install(RegFiles(@"D:\Reg\interdit.reg"), inputs: new InMemoryPlanInputs().AddText(@"D:\Reg\interdit.reg", content));
 
-        Assert.Empty(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
-        AssertIssue(context, RegistryIssueCodes.UnsupportedHive, IssueSeverity.Error, "registry.regFiles[0]", "SAM");
-        AssertIssue(context, RegistryIssueCodes.InvalidOperation, IssueSeverity.Error, "registry.regFiles[0]", "clé essentielle");
+        var step = Assert.Single(RegistryPlanner.ApplyRegistry(context, Catalog, Services));
+
+        Assert.Equal([@"HKLM\NTLIKE_SAM\SAM\Domains", @"HKLM\NTLIKE_SOFTWARE\Microsoft"], Apply(step).Operations.Select(o => o.Key).Distinct());
+        PlanAssert.HivesAreBalanced([step]);
+        AssertIssue(context, RegistryIssueCodes.UnsupportedHive, IssueSeverity.Error, "registry.regFiles[0]", "HARDWARE");
+        AssertIssue(context, RegistryIssueCodes.ProtectedHive, IssueSeverity.Warning, "registry.regFiles[0]", "SAM");
+        AssertIssue(context, RegistryIssueCodes.EssentialKeyDeleted, IssueSeverity.Warning, "registry.regFiles[0]", "clé essentielle");
     }
 
     [Fact]
@@ -550,7 +554,7 @@ public class RegistryPlannerTests
                 Operations =
                 [
                     new RegistryOperation { Key = @"HKLM\SOFTWARE\X", Name = "Bad", Type = RegistryValueType.DWord, Data = "abc" },
-                    RegistryOperation.SetDword(@"HKLM\SECURITY\Policy", "A", 1),
+                    RegistryOperation.SetDword(@"HKLM\HARDWARE\Policy", "A", 1),
                     RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Control\X", "B", 1),
                     null!,
                     RegistryOperation.SetDword(@"hkey_local_machine/software/y", "C", 1),
@@ -563,7 +567,7 @@ public class RegistryPlannerTests
 
         Assert.Equal([@"HKLM\NTLIKE_SYSTEM\ControlSet001\Control\X", @"HKLM\NTLIKE_SOFTWARE\y"], Apply(step).Operations.Select(o => o.Key));
         AssertIssue(context, RegistryIssueCodes.InvalidOperation, IssueSeverity.Error, "registry.operations[0]", "Opération de registre invalide");
-        AssertIssue(context, RegistryIssueCodes.UnsupportedHive, IssueSeverity.Error, "registry.operations[1]", "SECURITY");
+        AssertIssue(context, RegistryIssueCodes.UnsupportedHive, IssueSeverity.Error, "registry.operations[1]", "HARDWARE");
         AssertIssue(context, RegistryIssueCodes.ExplicitControlSet, IssueSeverity.Info, "registry.operations[2]", "ControlSet001");
     }
 
@@ -656,7 +660,7 @@ public class RegistryPlannerTests
         Apply(step).Operations.Where(o => o.Name == "Start").Select(o => (o.Key, o.Data!)));
         AssertIssue(context, RegistryIssueCodes.InvalidServiceName, IssueSeverity.Error, "services.changes[0]", @"« Bad\Name »");
         var sensitive = AssertIssue(context, RegistryIssueCodes.SensitiveService, IssueSeverity.Warning, "services.changes[1]", "Recherche Windows");
-        Assert.EndsWith("Casse la recherche.", sensitive.Message);
+        Assert.EndsWith("Casse la recherche.", sensitive.Detail);
         AssertIssue(context, RegistryIssueCodes.DuplicateService, IssueSeverity.Warning, "services.changes[2]", "services.changes[4]");
         AssertIssue(context, RegistryIssueCodes.InvalidStartMode, IssueSeverity.Error, "services.changes[5]", "(9)");
         Assert.DoesNotContain(context.Issues, i => i.Code == RegistryIssueCodes.DriverStartMode);
@@ -719,7 +723,7 @@ public class RegistryPlannerTests
         RegistryPlanner.ApplyRegistry(context, Catalog, Services).ToList();
         RegistryPlanner.ApplyRegistry(context, Catalog, Services).ToList();
 
-        AssertIssue(context, RegistryIssueCodes.HardwareBypassNotApplied, IssueSeverity.Warning, "bootImage.bypassHardwareRequirements", "bootImage.enabled = false");
+        AssertIssue(context, RegistryIssueCodes.HardwareBypassNotApplied, IssueSeverity.Warning, "bootImage.bypassHardwareRequirements", "boot.wim n'est pas traité");
     }
 
     [Fact]
@@ -730,7 +734,7 @@ public class RegistryPlannerTests
 
         RegistryPlanner.ApplyRegistry(context, Catalog, Services).ToList();
 
-        AssertIssue(context, RegistryIssueCodes.HardwareBypassNotApplied, IssueSeverity.Warning, "bootImage.bypassHardwareRequirements", "support Windows complet");
+        AssertIssue(context, RegistryIssueCodes.HardwareBypassNotApplied, IssueSeverity.Warning, "bootImage.bypassHardwareRequirements", "la source n'a pas de boot.wim");
     }
 
     [Theory]
@@ -752,7 +756,7 @@ public class RegistryPlannerTests
             Assert.Equal(
                 Assert.Single(install.Issues).Message,
                 Assert.Single(winpe.Issues).Message);
-            Assert.Contains("bootImage.processSetup = false", install.Issues[0].Message);
+            Assert.Contains("le programme d'installation n'est pas traité", install.Issues[0].Message);
         }
     }
 
@@ -779,7 +783,7 @@ public class RegistryPlannerTests
             Assert.Equal("1", o.Data);
         });
         Assert.DoesNotContain(apply.Operations, o => o.Key.Contains("MoSetup", StringComparison.OrdinalIgnoreCase));
-        AssertIssue(context, RegistryIssueCodes.HardwareBypass, IssueSeverity.Warning, "bootImage.bypassHardwareRequirements", "non prise en charge");
+        AssertIssue(context, RegistryIssueCodes.HardwareBypass, IssueSeverity.Warning, "bootImage.bypassHardwareRequirements", "non pris en charge");
     }
 
     [Theory]
@@ -834,7 +838,7 @@ public class RegistryPlannerTests
         var action = Assert.IsType<UnhidePackagesAction>(step.Actions[^1]);
         Assert.Equal(@"HKLM\NTLIKE_SOFTWARE", action.SoftwareMountKey);
         Assert.Contains("paquets CBS supprimables", action.Description);
-        AssertIssue(context, RegistryIssueCodes.UnhidePackagesRisky, IssueSeverity.Warning, "components.unhidePackages", "risquée");
+        AssertIssue(context, RegistryIssueCodes.UnhidePackagesRisky, IssueSeverity.Warning, "components.unhidePackages", "au risque");
     }
 
     [Fact]
@@ -892,9 +896,10 @@ public class RegistryPlannerTests
         Assert.Equal(path, issue.Path);
         if (fragment is not null)
         {
-            Assert.Contains(fragment, issue.Message);
+            Assert.Contains(fragment, issue.Message + " " + issue.Detail, StringComparison.OrdinalIgnoreCase);
         }
 
+        Assert.InRange(issue.Message.Length, 1, 120);
         return issue;
     }
 }

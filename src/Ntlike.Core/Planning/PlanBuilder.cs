@@ -149,6 +149,7 @@ public sealed class PlanBuilder
                 Add(UpdatePlanner.IntegrateUpdates(context));
                 Add(RegistryPlanner.ApplyBootImageRegistry(context));
                 Add(DeploymentPlanner.ApplyToBootImage(context));
+                Add(FilesPlanner.CopyFiles(context));
                 Add(BuildCommandPlanner.At(context, kind == ImageTargetKind.BootWinPE ? BuildStage.WinPEMounted : BuildStage.SetupMounted));
                 Add(ImagePlanner.Unmount(context));
                 context.EndEdition();
@@ -211,6 +212,7 @@ public sealed class PlanBuilder
         add(ImagePlanner.Mount(context));
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
+        add(FilesPlanner.CopyFiles(context));
         add(BuildCommandPlanner.At(context, BuildStage.WinREMounted));
         add(ImagePlanner.Unmount(context));
         context.Target = install;

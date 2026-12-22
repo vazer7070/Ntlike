@@ -46,8 +46,9 @@ public enum BuildCommandKind
 
 /// <summary>
 /// Commande libre exécutée sur l'ordinateur de construction, sans contrôle ni restriction. Les jetons <c>{mount}</c>,
-/// <c>{media}</c>, <c>{workspace}</c>, <c>{output}</c>, <c>{temp}</c> et <c>{preset}</c> sont remplacés, et les mêmes chemins
-/// sont fournis en variables d'environnement (<c>NTLIKE_MOUNT</c>, <c>NTLIKE_MEDIA</c>…).
+/// <c>{media}</c>, <c>{workspace}</c>, <c>{output}</c>, <c>{temp}</c>, <c>{preset}</c>, <c>{index}</c>, <c>{edition}</c>,
+/// <c>{architecture}</c> et <c>{build}</c> sont remplacés, et les mêmes valeurs sont fournies en variables d'environnement
+/// (<c>NTLIKE_MOUNT</c>, <c>NTLIKE_MEDIA</c>…).
 /// </summary>
 public sealed class BuildCommandItem
 {
@@ -57,14 +58,20 @@ public sealed class BuildCommandItem
 
     public BuildCommandKind Kind { get; set; } = BuildCommandKind.PowerShell;
 
-    /// <summary>Script existant. Ignoré si <see cref="Content"/> est renseigné.</summary>
+    /// <summary>
+    /// Script ou programme existant ; pour <see cref="BuildCommandKind.Dism"/>, liste d'arguments. Ignoré si
+    /// <see cref="Content"/> est renseigné.
+    /// </summary>
     public string? Path { get; set; }
 
     /// <summary>Contenu en ligne.</summary>
     public string? Content { get; set; }
 
-    /// <summary>Arguments du script <see cref="Path"/>.</summary>
+    /// <summary>Arguments du script ou du programme.</summary>
     public string? Arguments { get; set; }
+
+    /// <summary>Codes de sortie considérés comme un succès.</summary>
+    public List<int> SuccessExitCodes { get; set; } = new() { 0 };
 
     /// <summary>Un échec n'interrompt pas la construction.</summary>
     public bool ContinueOnError { get; set; }

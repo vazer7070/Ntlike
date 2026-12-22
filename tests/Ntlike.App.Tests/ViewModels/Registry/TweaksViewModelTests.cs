@@ -304,7 +304,7 @@ public class TweaksViewModelTests
         var page = host.Get<TweaksViewModel>();
         host.Session.SelectedEdition = RegistryTestData.Windows11Pro(26200);
 
-        Assert.Contains("26200", Item(page, "oobe.bypass-nro").StatusNote);
+        Assert.Contains("n'est plus fiable", Item(page, "oobe.bypass-nro").StatusNote);
 
         // La mise en garde du catalogue et celle du validateur disent la même chose pour l'UAC : une seule est affichée.
         page.Checklist.SelectedItem = Item(page, "security.disable-uac");
