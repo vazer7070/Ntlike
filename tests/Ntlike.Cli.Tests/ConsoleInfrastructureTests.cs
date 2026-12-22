@@ -52,7 +52,7 @@ public class ConsoleInfrastructureTests
         Assert.Equal(ConsoleFactory.FallbackWidth, console.Profile.Width);
         Assert.False(console.Profile.Capabilities.Ansi);
         Assert.False(console.Profile.Capabilities.Interactive);
-        Assert.Equal("Erreur en couleur" + Environment.NewLine, writer.ToString());
+        Assert.Equal("Erreur en couleur\n", writer.ToString().ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -61,6 +61,21 @@ public class ConsoleInfrastructureTests
         using var writer = new StringWriter();
 
         Assert.False(ConsoleFactory.Create(writer, outputRedirected: false, inputRedirected: true).Profile.Capabilities.Interactive);
+    }
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    public void Prompts_UseTheErrorConsoleOnlyWhenTheOutputIsRedirected(bool outputInteractive, bool errorInteractive, bool expectedOnError)
+    {
+        var output = new TestConsole();
+        output.Profile.Capabilities.Interactive = outputInteractive;
+        var error = new TestConsole();
+        error.Profile.Capabilities.Interactive = errorInteractive;
+
+        Assert.Same(expectedOnError ? error : output, new ErrorConsole(error).ForPrompts(output));
     }
 
     [Fact]
