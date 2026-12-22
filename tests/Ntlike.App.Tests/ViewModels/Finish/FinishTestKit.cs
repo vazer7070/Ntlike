@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
@@ -63,6 +64,15 @@ internal sealed class FinishHost : IDisposable
 
     public T Get<T>()
         where T : notnull => Host.Get<T>();
+
+    /// <summary>Messages de ce type envoyés à partir de maintenant.</summary>
+    public List<T> Capture<T>()
+        where T : class
+    {
+        var messages = new List<T>();
+        Host.Messenger.Register<List<T>, T>(messages, static (list, message) => list.Add(message));
+        return messages;
+    }
 
     /// <summary>Source ISO dont les éditions sont connues (1 Famille, 2 Professionnel, 3 Éducation).</summary>
     public void OpenSource(string path = @"D:\ISO\Win11.iso", params int[] selected)
@@ -155,6 +165,9 @@ internal sealed class GateProcessRunner : IProcessRunner
     }
 
     public void Answer(string argumentText, int exitCode, params string[] lines) => _answers.Add((argumentText, exitCode, lines));
+
+    /// <summary>Toutes les commandes réussissent de nouveau.</summary>
+    public void ClearAnswers() => _answers.Clear();
 
     public async Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default)
     {
