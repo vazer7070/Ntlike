@@ -81,6 +81,11 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var root = HostPaths.ToAbsolute(settings.Directory);
+        if (!Directory.Exists(Path.Combine(root, "Windows")))
+        {
+            throw new CliException(ExitCodes.InvalidArguments, $"Aucun Windows dans ce dossier : {root}");
+        }
+
         var names = settings.Names;
         var sections = Sections.Where(s => names.Count == 0 || names.Contains(s.Name)).ToList();
         if (sections.Any(s => s.NeedsDism) && !(host.IsWindows && host.Elevation.IsElevated))
@@ -92,11 +97,6 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
 
             sections.RemoveAll(s => s.NeedsDism);
             errors.Console.WriteWarning("applications et fonctionnalités non lues : DISM demande Windows et un administrateur.");
-        }
-
-        if (!Directory.Exists(Path.Combine(root, "Windows")))
-        {
-            throw new CliException(ExitCodes.InvalidArguments, $"Aucun Windows dans ce dossier : {root}");
         }
 
         var all = new List<ImageItemJson>();

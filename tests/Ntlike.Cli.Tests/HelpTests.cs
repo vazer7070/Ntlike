@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Planning;
 
 namespace Ntlike.Cli.Tests;
 
@@ -99,6 +101,25 @@ public class HelpTests
         Assert.DoesNotContain("USAGE:", result.Output);
         var command = CommandModel.All.Single(c => c.Path == path);
         Assert.All(command.Options, option => Assert.Contains("--" + option.Long, result.Output));
+    }
+
+    /// <summary>Un script exporté lance « ntlike commande preset --yes --workspace dossier » pour ces actions.</summary>
+    [Fact]
+    public void HostedActions_NameACommandWithTheArgumentsOfTheScripts()
+    {
+        var names = typeof(HostedAction).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(HostedAction)) && !t.IsAbstract)
+            .Select(t => ((HostedAction)RuntimeHelpers.GetUninitializedObject(t)).Command)
+            .ToList();
+
+        Assert.NotEmpty(names);
+        Assert.All(names, name =>
+        {
+            var command = Assert.Single(CommandModel.Leaves, c => c.Path == name);
+            Assert.Equal("preset", Assert.Single(command.Arguments), ignoreCase: true);
+            Assert.Null(Assert.Single(command.Options, o => o.Long == "yes").Value);
+            Assert.NotNull(Assert.Single(command.Options, o => o.Long == "workspace").Value);
+        });
     }
 
     [Fact]

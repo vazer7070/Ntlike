@@ -215,6 +215,17 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, host.ExitCode);
     }
 
+    [Fact]
+    public void TaskStart_CaptureOfAGroupIsRefused()
+    {
+        _server.On("GET group", """{"data":[{"id":3,"name":"Salle 12"}]}""").On("GET group/3", """{"id":3,"name":"Salle 12"}""");
+
+        var result = Run("fog", "task", "start", "capture", "--group", "Salle 12", "--yes");
+
+        Assert.NotEqual(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("Une capture vise un seul hôte", result.Errors);
+    }
+
     [Theory]
     [InlineData("--cron", "0 22 * * 1-5", "C")]
     [InlineData("--at", "2026-12-24 22:00", "S")]

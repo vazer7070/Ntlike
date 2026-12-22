@@ -383,10 +383,6 @@ internal static class FogTaskKinds
 /// <summary>Options communes au lancement d'une tâche.</summary>
 internal abstract class FogTaskCreationSettings : FogTaskSettings
 {
-    [CommandOption("--group <GROUPE>")]
-    [Description("Vise tous les hôtes d'un groupe (nom ou numéro).")]
-    public string? Group { get; set; }
-
     [CommandOption("--image <IMAGE>")]
     [Description("Image à employer (nom ou numéro) ; par défaut celle de l'hôte.")]
     public string? Image { get; set; }
@@ -411,10 +407,6 @@ internal abstract class FogTaskCreationSettings : FogTaskSettings
     [Description("Répète la tâche (ex. \"0 22 * * 1-5\", heure du serveur).")]
     public string? Cron { get; set; }
 
-    [CommandOption("--replace")]
-    [Description("Avec --group : remplace les tâches en attente (sinon ces hôtes sont ignorés).")]
-    public bool Replace { get; set; }
-
     [CommandOption("--wait")]
     [Description("Attend la fin ; code de sortie 8 en cas d'échec ou d'annulation.")]
     public bool Wait { get; set; }
@@ -435,6 +427,9 @@ internal abstract class FogTaskCreationSettings : FogTaskSettings
     /// <summary>Hôte visé, ou null avec <c>--group</c>.</summary>
     internal abstract string? HostKey { get; }
 
+    /// <summary>Groupe visé, pour les tâches qui l'acceptent.</summary>
+    internal virtual string? GroupKey => null;
+
     internal abstract FogTaskOptions CreateOptions(int? imageId, int? snapinId);
 
     internal virtual string? SnapinKey => null;
@@ -443,11 +438,6 @@ internal abstract class FogTaskCreationSettings : FogTaskSettings
 
     public override ValidationResult Validate()
     {
-        if (string.IsNullOrWhiteSpace(HostKey) == string.IsNullOrWhiteSpace(Group))
-        {
-            return ValidationResult.Error("Indiquez soit un hôte (nom, adresse MAC ou numéro), soit --group <GROUPE>.");
-        }
-
         if (At is not null && Cron is not null)
         {
             return ValidationResult.Error("--at et --cron ne s'utilisent pas ensemble.");
@@ -479,6 +469,24 @@ internal abstract class FogTaskCreationSettings : FogTaskSettings
     }
 }
 
+/// <summary>Options d'une tâche qui vise un hôte ou un groupe.</summary>
+internal abstract class FogGroupTaskCreationSettings : FogTaskCreationSettings
+{
+    [CommandOption("--group <GROUPE>")]
+    [Description("Vise tous les hôtes d'un groupe (nom ou numéro).")]
+    public string? Group { get; set; }
+
+    [CommandOption("--replace")]
+    [Description("Avec --group : remplace les tâches en attente (sinon ces hôtes sont ignorés).")]
+    public bool Replace { get; set; }
+
+    internal override string? GroupKey => Group;
+
+    public override ValidationResult Validate() => string.IsNullOrWhiteSpace(HostKey) == string.IsNullOrWhiteSpace(Group)
+        ? ValidationResult.Error("Indiquez soit un hôte (nom, adresse MAC ou numéro), soit --group <GROUPE>.")
+        : base.Validate();
+}
+
 /// <summary>Lancement d'une tâche : cible et image vérifiées, confirmation, création, attente facultative.</summary>
 internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, ErrorConsole errors, FogConnector connector) : FogCommand<TSettings>(console, errors, connector)
     where TSettings : FogTaskCreationSettings
@@ -497,7 +505,7 @@ internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, 
         string name;
         FogHost? host = null;
         var image = chosen;
-        if (settings.Group is null)
+        if (settings.GroupKey is null)
         {
             host = await FogTasks.FindHostAsync(client, settings.HostKey!, cancellationToken).ConfigureAwait(false);
             if (usesImage && chosen is null)
@@ -517,7 +525,7 @@ internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, 
         }
         else
         {
-            var group = await FogNames.GroupAsync(client, settings.Group, cancellationToken).ConfigureAwait(false);
+            var group = await FogNames.GroupAsync(client, settings.GroupKey, cancellationToken).ConfigureAwait(false);
             target = FogTaskTarget.Group(group.Id!.Value);
             name = $"tous les hôtes de {group.Name}";
             label = "groupe " + FogLabels.Named(group.Name, group.Id.Value);
@@ -629,9 +637,9 @@ internal sealed class FogTaskCaptureCommand(IAnsiConsole console, ErrorConsole e
 {
     internal sealed class Settings : FogTaskCreationSettings
     {
-        [CommandArgument(0, "[hôte]")]
+        [CommandArgument(0, "<hôte>")]
         [Description("Hôte : nom, adresse MAC ou numéro.")]
-        public string? Host { get; set; }
+        public string Host { get; set; } = string.Empty;
 
         internal override string? HostKey => Host;
 
@@ -650,7 +658,7 @@ internal sealed class FogTaskCaptureCommand(IAnsiConsole console, ErrorConsole e
 internal sealed class FogTaskDeployCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
     : FogTaskCreationCommand<FogTaskDeployCommand.Settings>(console, errors, connector)
 {
-    internal sealed class Settings : FogTaskCreationSettings
+    internal sealed class Settings : FogGroupTaskCreationSettings
     {
         [CommandArgument(0, "[hôte]")]
         [Description("Hôte : nom, adresse MAC ou numéro.")]
@@ -678,7 +686,7 @@ internal sealed class FogTaskDeployCommand(IAnsiConsole console, ErrorConsole er
 internal sealed class FogTaskStartCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
     : FogTaskCreationCommand<FogTaskStartCommand.Settings>(console, errors, connector)
 {
-    internal sealed class Settings : FogTaskCreationSettings
+    internal sealed class Settings : FogGroupTaskCreationSettings
     {
         [CommandArgument(0, "<type>")]
         [Description("Type de tâche : nom (deploy, inventory, wipe…) ou numéro.")]

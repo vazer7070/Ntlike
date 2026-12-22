@@ -419,7 +419,8 @@ l'image est restée montée.
 
 ### `ntlike export-script`
 
-Exporte le plan en script Windows PowerShell 5.1 : l'ordinateur de construction n'a pas besoin de NTLike.
+Exporte le plan en script Windows PowerShell 5.1. L'ordinateur de construction n'a pas besoin de NTLike, sauf pour publier,
+capturer ou envoyer des pilotes sur FOG.
 
 | Option | Description |
 |---|---|
@@ -456,6 +457,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File construction.ps1 -Sensit
 | `-Transcript` | Transcription PowerShell. |
 | `-SensitiveContentDirectory <dossier>` | Dossier des fichiers sensibles. |
 | `-Sensitive1`, `-Sensitive2`… | Contenu sensible, en `SecureString`. |
+| `-NtlikePath <fichier>`, `-PresetPath <fichier>` | `ntlike.exe` et preset, pour les étapes FOG que NTLike exécute lui-même. |
 | `-AllowPlanErrors` | Exécute un plan en erreur (export avec `--allow-errors`). |
 
 ## Catalogues
@@ -889,12 +891,10 @@ Le disque de l'hôte **remplace** le contenu de son image au prochain démarrage
 |---|---|
 | `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
-| `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
 | `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-wol` | N'allume pas le poste par le réseau. |
-| `--replace` | Avec `--group` : remplace les tâches en attente (sinon ces hôtes sont ignorés). |
 | `--shutdown` | Éteint le poste à la fin. |
 | `--timeout <MINUTES>` | Durée maximale de l'attente ; la tâche continue ensuite. |
 | `--wait` | Attend la fin ; code de sortie 8 en cas d'échec ou d'annulation. |
