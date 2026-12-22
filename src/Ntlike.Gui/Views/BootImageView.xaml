@@ -13,7 +13,16 @@
 
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
-            <TextBlock Text="Images à traiter" Style="{StaticResource SectionTitleText}" Margin="0" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="150" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="Images à traiter" Style="{StaticResource SectionTitleText}" Margin="0" />
+              <TextBlock Grid.Column="1" Text="Pilotes" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
+              <TextBlock Grid.Column="2" Text="Mises à jour" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
+            </Grid>
             <ItemsControl ItemsSource="{Binding Targets}" Focusable="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>

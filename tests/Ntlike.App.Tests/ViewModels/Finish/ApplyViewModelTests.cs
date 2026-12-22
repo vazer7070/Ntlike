@@ -582,6 +582,7 @@ public class ApplyViewModelTests
         using var host = Ready();
         Mount(host, host.Workspace + @"\Mount\Install", readOnly: true);
         var page = await OpenAsync(host);
+        Assert.Empty(page.PreconditionIssues);
 
         await page.ApplyCommand.ExecuteAsync(null);
 

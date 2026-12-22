@@ -144,8 +144,13 @@ public sealed partial class ApplyViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(HasProblems))]
     private IReadOnlyList<PreconditionRow> _preconditionRows = [];
 
-    /// <summary>Prérequis à régler ; les autres ne sont pas annoncés.</summary>
-    public IReadOnlyList<PreconditionRow> PreconditionIssues => PreconditionRows.Where(p => p.Status != PreconditionStatus.Ok).ToList();
+    /// <summary>
+    /// Prérequis à régler ; les autres ne sont pas annoncés, ni l'image montée en lecture seule, que l'exécution démonte sans
+    /// rien perdre.
+    /// </summary>
+    public IReadOnlyList<PreconditionRow> PreconditionIssues => PreconditionRows
+        .Where(p => p.Status != PreconditionStatus.Ok && !(p.Item.Action == PreconditionAction.Unmount && Session.Mounted is not { ReadOnly: false }))
+        .ToList();
 
     /// <summary>Problèmes du preset et du plan, du plus grave au moins grave.</summary>
     [ObservableProperty]
@@ -153,7 +158,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     private IReadOnlyList<IssueGroup> _issueGroups = [];
 
     /// <summary>Quelque chose est à lire ou à régler avant de lancer.</summary>
-    public bool HasProblems => IssueGroups.Count > 0 || PreconditionRows.Any(p => p.Status != PreconditionStatus.Ok);
+    public bool HasProblems => IssueGroups.Count > 0 || PreconditionIssues.Count > 0;
 
     /// <summary>Continue avec l'étape suivante quand une étape échoue.</summary>
     [ObservableProperty]

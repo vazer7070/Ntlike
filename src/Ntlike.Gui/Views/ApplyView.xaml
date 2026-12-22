@@ -325,7 +325,7 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition MaxWidth="980" />
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource CardBorder}">
+            <Border Style="{StaticResource CardBorder}" VerticalAlignment="Top">
               <StackPanel>
                 <StackPanel Margin="0,0,0,12" Visibility="{Binding HasSensitiveFiles, Converter={StaticResource BoolToVisibility}}">
                   <TextBlock Text="Mots de passe" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
@@ -438,7 +438,7 @@
               </ListBox>
               <ListBox Margin="12,0,0,0" ItemsSource="{Binding Run.Output}" Style="{StaticResource ConsoleList}" Visibility="{Binding ShowOutput, Converter={StaticResource BoolToVisibility}}"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                       ScrollViewer.ScrollChanged="OnOutputScrollChanged" AutomationProperties.Name="Sortie de l'exécution">
+                       ScrollViewer.ScrollChanged="OnOutputScrollChanged" IsVisibleChanged="OnOutputVisibleChanged" AutomationProperties.Name="Sortie de l'exécution">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding Text}" Style="{StaticResource OutputLine}" />
