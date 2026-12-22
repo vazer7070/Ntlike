@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Planning;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -17,13 +18,16 @@ public static class CliServices
     {
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment, SystemHostEnvironment>();
-        services.AddSingleton<IToolLocator, WindowsToolLocator>();
+        services.AddSingleton<IToolLocator>(sp => sp.GetRequiredService<IHostEnvironment>().IsWindows ? new WindowsToolLocator() : DefaultToolLocator.Instance);
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
         services.AddSingleton(_ => new ErrorConsole(ConsoleFactory.CreateError()));
+        services.AddSingleton<IDismServiceFactory, DismServiceFactory>();
+        services.AddSingleton<SourceInspector>();
+        services.AddSingleton<PlanPreparer>();
         return services;
     }
 }

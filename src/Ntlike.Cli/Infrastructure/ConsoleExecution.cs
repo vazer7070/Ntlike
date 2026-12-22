@@ -11,16 +11,19 @@ public sealed class ConsoleExecutionObserver : IExecutionObserver
     private readonly IAnsiConsole _console;
     private readonly bool _verbose;
     private readonly SecretMasker _masker;
+    private readonly bool _simulation;
     private int _lastProgressDecile = -1;
 
     /// <param name="console">Console de sortie (injectée, jamais <c>AnsiConsole</c> statique).</param>
     /// <param name="verbose">Affiche les actions et la sortie des processus.</param>
     /// <param name="masker">Masqueur des secrets (valeurs résolues comprises) ; détection automatique seule par défaut.</param>
-    public ConsoleExecutionObserver(IAnsiConsole console, bool verbose = false, SecretMasker? masker = null)
+    /// <param name="simulation">Simulation : le titre de chaque action est toujours affiché.</param>
+    public ConsoleExecutionObserver(IAnsiConsole console, bool verbose = false, SecretMasker? masker = null, bool simulation = false)
     {
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _verbose = verbose;
         _masker = masker ?? SecretMasker.Default;
+        _simulation = simulation;
     }
 
     public void StepStarted(PlanStep step, int stepNumber, int stepCount)
@@ -33,7 +36,7 @@ public sealed class ConsoleExecutionObserver : IExecutionObserver
     public void ActionStarted(PlanStep step, PlanAction action)
     {
         _lastProgressDecile = -1;
-        if (_verbose)
+        if (_verbose || _simulation)
         {
             _console.WriteMarkupLine($"  [grey]→ {PlanTextRenderer.DescribeAction(action, _masker)}[/]");
         }

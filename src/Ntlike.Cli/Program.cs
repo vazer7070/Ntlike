@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands;
+using Ntlike.Cli.Commands.Build;
 using Spectre.Console.Cli;
 
 namespace Ntlike.Cli;
@@ -51,6 +52,30 @@ public static class Program
         // Une option mal orthographiée (« --what-iff ») doit être refusée, jamais ignorée.
         config.UseStrictParsing();
         config.SetExceptionHandler((exception, resolver) => ExceptionHandler.Handle(exception, resolver, errors));
+
+        config.AddCommand<PlanCommand>("plan")
+            .WithDescription("Construit le plan d'un preset et l'affiche, sans rien exécuter.")
+            .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--index", "6")
+            .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--commands")
+            .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--json", "-o", "plan.json");
+
+        config.AddCommand<BuildCommand>("build")
+            .WithDescription("Construit l'image décrite par un preset (Windows, administrateur) ; --what-if simule.")
+            .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--index", "6", "--iso", @"D:\ISO\Win11-perso.iso")
+            .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--yes", "--log", @"D:\Journaux\build.log")
+            .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--what-if");
+
+        config.AddCommand<ExportScriptCommand>("export-script")
+            .WithDescription("Exporte le plan d'un preset en script Windows PowerShell 5.1 autonome (.ps1).")
+            .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1")
+            .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--portable", "--preset-dir", @"D:\Presets")
+            .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--sensitive-dir", @"E:\Secrets");
+
+        config.AddCommand<ValidateCommand>("validate")
+            .WithDescription("Contrôle un preset et, avec --source, le plan qu'il produit.")
+            .WithExample("validate", "poste.ntlike.json")
+            .WithExample("validate", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--strict")
+            .WithExample("validate", "poste.ntlike.json", "--json");
 
         config.AddCommand<VersionCommand>("version")
             .WithDescription("Affiche la version de NTLike et l'environnement d'exécution.");

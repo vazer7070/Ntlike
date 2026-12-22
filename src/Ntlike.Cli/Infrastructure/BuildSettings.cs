@@ -33,12 +33,19 @@ public class BuildSettings : CommandSettings
     public bool InPlace { get; set; }
 
     [CommandOption("--iso <CHEMIN>")]
-    [Description("Chemin de l'ISO à créer (prioritaire sur le preset).")]
+    [Description("Chemin de l'ISO à créer (prioritaire sur le preset). Le jeton {output} désigne le dossier Output de l'espace de travail.")]
     public string? IsoOutput { get; set; }
 
     [CommandOption("--mounted <DOSSIER>")]
     [Description("Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte (un seul index).")]
     public string? MountedDirectory { get; set; }
+
+    [CommandOption("--preset-dir <DOSSIER>")]
+    [Description("Dossier du preset sur l'ordinateur de construction (jeton {preset}), s'il diffère de celui du fichier : utile pour préparer un plan ou un script sur un autre ordinateur.")]
+    public string? PresetDirectory { get; set; }
+
+    /// <summary>Vrai si la commande exige <c>--source</c>.</summary>
+    protected virtual bool SourceRequired => true;
 
     public override ValidationResult Validate()
     {
@@ -47,7 +54,7 @@ public class BuildSettings : CommandSettings
             return ValidationResult.Error("Indiquez le fichier preset.");
         }
 
-        if (string.IsNullOrWhiteSpace(Source))
+        if (SourceRequired && string.IsNullOrWhiteSpace(Source))
         {
             return ValidationResult.Error("L'option --source est obligatoire (ISO, dossier de support ou fichier WIM/ESD/SWM).");
         }
@@ -69,16 +76,16 @@ public class BuildSettings : CommandSettings
 
     /// <summary>Demande de construction correspondant aux options.</summary>
     /// <param name="knownImages">Éditions lues dans la source (architecture, build), si disponibles.</param>
-    /// <param name="presetDirectory">Dossier du preset (jeton <c>{preset}</c>) ; par défaut celui de <see cref="PresetPath"/>.</param>
+    /// <param name="presetDirectory">Dossier du preset (jeton <c>{preset}</c>) ; par défaut <see cref="PresetDirectory"/>, sinon celui de <see cref="PresetPath"/>.</param>
     public BuildRequest ToRequest(IReadOnlyList<WimImageInfo>? knownImages = null, string? presetDirectory = null) => new()
     {
-        SourcePath = Source ?? string.Empty,
+        SourcePath = Source is null ? string.Empty : HostPaths.ToAbsolute(Source),
         Indexes = Indexes.Distinct().Order().ToList(),
-        WorkspaceRoot = Workspace,
+        WorkspaceRoot = HostPaths.ToAbsolute(Workspace),
         CopySourceToWorkspace = !InPlace,
-        ExistingMountDirectory = MountedDirectory,
+        ExistingMountDirectory = MountedDirectory is null ? null : HostPaths.ToAbsolute(MountedDirectory),
         KnownImages = knownImages?.ToList() ?? [],
-        IsoOutputPath = IsoOutput,
-        PresetDirectory = presetDirectory ?? Path.GetDirectoryName(Path.GetFullPath(PresetPath)),
+        IsoOutputPath = IsoOutput is null ? null : HostPaths.ToAbsoluteOrToken(IsoOutput),
+        PresetDirectory = presetDirectory ?? PresetDirectory ?? Path.GetDirectoryName(Path.GetFullPath(PresetPath)),
     };
 }
