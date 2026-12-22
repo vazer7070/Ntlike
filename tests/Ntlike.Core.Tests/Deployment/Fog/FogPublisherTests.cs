@@ -1,0 +1,487 @@
+using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.TestSupport;
+using static Ntlike.Core.Deployment.Fog.Publishing.FogPublishOutcome;
+
+namespace Ntlike.Core.Tests.Deployment.Fog;
+
+/// <summary>Publication d'un preset, sur un serveur FOG en mémoire (<see cref="FogServerModel"/>).</summary>
+public sealed class FogPublisherTests : IDisposable
+{
+    private readonly FogServerModel _server = new();
+    private readonly TempDirectory _temp = new();
+    private readonly Preset _preset = new() { Name = "Poste standard" };
+    private bool _account = true;
+
+    public FogPublisherTests()
+    {
+        Fog.Enabled = true;
+        Fog.ServerUrl = FakeFogServer.ServerUrl;
+        Fog.ApiToken = SecretValue.FromPlain("fog_" + new string('a', 128));
+        Fog.Publish.Enabled = true;
+    }
+
+    private FogOptions Fog => _preset.Deployment.Fog;
+
+    public void Dispose()
+    {
+        _server.Dispose();
+        _temp.Dispose();
+    }
+
+    [Fact]
+    public async Task FullPreset_IsPreviewedThenPublished_AndASecondRunWritesNothing()
+    {
+        FullPreset();
+
+        var preview = await PreviewAsync();
+        Assert.True(preview.IsPreview);
+        Assert.Empty(_server.Writes);
+        Assert.All(preview.Items, i => Assert.True(i.Outcome is Created or Updated, i.ToString()));
+
+        var published = await PublishAsync();
+        Assert.False(published.HasFailures, string.Join('\n', published.Items));
+        Assert.Equal(preview.Items.Select(i => (i.Kind, i.Name, i.Outcome)), published.Items.Select(i => (i.Kind, i.Name, i.Outcome)));
+
+        _server.Writes.Clear();
+        _server.Bodies.Clear();
+        var again = await PublishAsync();
+        Assert.False(again.HasChanges, string.Join('\n', again.Items));
+        Assert.Equal("PUT setting/", Assert.Single(_server.Writes)[..12]);
+        Assert.Contains("secret-domaine", Assert.Single(_server.Bodies), StringComparison.Ordinal);
+        Assert.False((await PreviewAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task FullPreset_LeavesTheServerReadyToDeploy()
+    {
+        FullPreset();
+        await PublishAsync();
+
+        var image = _server.Named("image", "Poste standard");
+        Assert.Equal(10, (int)image["osID"]!);
+        Assert.Equal(6, (int)image["compress"]!);
+        var snapin = _server.Named("snapin", "Lecteur");
+        Assert.Equal("1", snapin["isEnabled"]!.ToString());
+        Assert.Equal("1", snapin["packtype"]!.ToString());
+        Assert.Equal("windows", snapin["os"]!.ToString());
+        Assert.Contains("3010=reboot", snapin["returnCodes"]!.ToString(), StringComparison.Ordinal);
+        var group = _server.Named("group", "Salle 1");
+        Assert.Equal("loglevel=4", group["kernelArgs"]!.ToString());
+        Assert.Equal([(int)snapin["id"]!], _server.GroupSnapins[(int)group["id"]!]);
+
+        Assert.Equal("corp.example.test", _server.Setting("FOG_AD_DEFAULT_DOMAINNAME"));
+        Assert.Equal("jonction", _server.Setting("FOG_AD_DEFAULT_USER"));
+        Assert.Equal("secret-domaine", _server.Setting("FOG_AD_DEFAULT_PASSWORD"));
+
+        var media = Assert.Single(_server.WinPE);
+        Assert.Equal("ntlike.winpe", media.Value.Name);
+        Assert.Equal(3, media.Value.Files.Count);
+        Assert.Equal(media.Key, (int)_server.Named("pxemenuoptions", "ntlike.winpe")["winpeID"]!);
+
+        var profile = _server.Named("regprofile", "Poste standard");
+        Assert.Equal("PC-***", profile["mask"]!.ToString());
+        Assert.Equal((int)image["id"]!, (int)profile["imageID"]!);
+        Assert.Equal([(int)_server.Named("group", "Inscrits")["id"]!], _server.ProfileGroups[(int)profile["id"]!]);
+        var entry = _server.Named("pxemenuoptions", "fog.reg.ntlike");
+        Assert.True((bool)entry["default"]!);
+        Assert.Equal(0, (int)entry["parent"]!);
+        Assert.Equal("10", _server.Setting("FOG_PXE_MENU_TIMEOUT"));
+        Assert.Equal("refind_efi", _server.Setting("FOG_EFI_BOOT_EXIT_TYPE"));
+    }
+
+    [Fact]
+    public async Task Secrets_AreNeverInTheReport()
+    {
+        FullPreset();
+        var lines = new List<string>();
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync(), await PublishAsync() })
+        {
+            lines.AddRange(report.Items.SelectMany(i => i.Changes.Select(c => c.ToString()).Concat(i.Notes).Concat(i.Warnings).Append(i.ToString())));
+        }
+
+        Assert.DoesNotContain(lines, l => l.Contains("secret-domaine", StringComparison.Ordinal) || l.Contains("mot-de-passe-web", StringComparison.Ordinal) || l.Contains("fog_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExistingImage_KeepsTheSettingsThePresetDoesNotGive()
+    {
+        var id = _server.Add("image", new JsonObject { ["name"] = "Poste standard", ["osID"] = 9, ["imageTypeID"] = 2, ["compress"] = 19, ["path"] = "ancien", ["isEnabled"] = "0" });
+        Fog.PartitionTypeId = 3;
+        Fog.StorageGroupId = 4;
+
+        var item = Assert.Single((await PublishAsync()).Items);
+
+        Assert.Equal(Updated, item.Outcome);
+        Assert.Equal(["système", "partitions", "groupe de stockage"], item.Changes.Select(c => c.Label));
+        Assert.Contains("désactivée sur le serveur", item.Notes);
+        var image = _server.Named("image", "Poste standard");
+        Assert.Equal((2, 19, "ancien"), ((int)image["imageTypeID"]!, (int)image["compress"]!, image["path"]!.ToString()));
+        Assert.Equal((10, 3), ((int)image["osID"]!, (int)image["imagePartitionTypeID"]!));
+        Assert.Equal(id, (int)Assert.Single(_server.All("imageassociation"))["imageID"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task Snapin_IsSentAgainOnlyWhenItsFilesChange()
+    {
+        var installer = Software("Lecteur", "version 1");
+        await PublishAsync();
+        var first = _server.Named("snapin", "Lecteur")["file"]!.ToString();
+        _server.Writes.Clear();
+
+        File.SetLastWriteTimeUtc(installer, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.False((await PublishAsync()).HasChanges);
+        Assert.Empty(_server.Writes);
+
+        File.WriteAllText(installer, "version 2");
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Snapin);
+        Assert.Equal("fichier", Assert.Single(item.Changes).Label);
+        Assert.Equal(["POST storagegroup/1/uploadsnapinfiles", "PUT snapin/" + item.Id], _server.Writes);
+        Assert.NotEqual(first, _server.Named("snapin", "Lecteur")["file"]!.ToString());
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task MissingInstaller_FailsAlone_AndTheNextRunResumes()
+    {
+        var installer = Software("Lecteur", "contenu");
+        Software("Bureautique", "autre contenu");
+        File.Delete(installer);
+
+        var first = await PublishAsync();
+        Assert.True(first.HasFailures);
+        Assert.Equal([Created, Failed, Created], first.Items.Select(i => i.Outcome));
+        Assert.Contains("fichier introuvable", first.Items[1].Error, StringComparison.Ordinal);
+
+        File.WriteAllText(installer, "contenu");
+        Assert.Equal([Unchanged, Created, Unchanged], (await PublishAsync()).Items.Select(i => i.Outcome));
+    }
+
+    [Fact]
+    public async Task ServerError_FailsOneElement_AndCancellationStopsAll()
+    {
+        Fog.Publish.Groups.Add("Salle 1");
+        _server.Intercept = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/image", StringComparison.Ordinal)
+            ? FakeFogServer.Problem(System.Net.HttpStatusCode.Forbidden, "auth.scope_missing", "Forbidden")
+            : null;
+        Assert.Equal([Failed, Created], (await PublishAsync()).Items.Select(i => i.Outcome));
+
+        using var source = new CancellationTokenSource();
+        _server.Intercept = r =>
+        {
+            source.Cancel();
+            return null;
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            using var client = _server.Client();
+            using var publisher = Publisher(client);
+            await publisher.PublishAsync(cancellationToken: source.Token);
+        });
+    }
+
+    [Fact]
+    public async Task LostConnection_StopsThePublication()
+    {
+        _server.Intercept = _ => throw new HttpRequestException(HttpRequestError.ConnectionError, "coupure");
+
+        await Assert.ThrowsAsync<FogConnectionException>(PublishAsync);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GroupHosts_ReceiveTheImageTheSnapinsAndTheDomain(bool account)
+    {
+        _account = account;
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.GroupSnapins[group] = [];
+        _server.AddHost("PC-1", group);
+        _server.AddHost("PC-2", group);
+        _server.AddHost("AUTRE");
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.GroupActiveDirectory = true;
+        Software("Lecteur", "contenu");
+        Domain();
+
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Group);
+
+        Assert.Equal(Updated, item.Outcome);
+        Assert.Contains(item.Changes, c => c.ToString().Contains("2 hôtes", StringComparison.Ordinal));
+        var image = (int)_server.Named("image", "Poste standard")["id"]!;
+        var host = _server.Named("host", "PC-2");
+        Assert.Equal(image, (int)host["imageID"]!);
+        Assert.Equal("1", host["useAD"]!.ToString());
+        Assert.Equal("OU=Postes,DC=corp,DC=example,DC=test", host["ADOU"]!.ToString());
+        Assert.Equal("secret-domaine", System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(host["ADPass"]!.ToString())));
+        Assert.Equal(0, (int)_server.Named("host", "AUTRE")["imageID"]!);
+        Assert.Single(_server.GroupSnapins[group]);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task RegistrationWithASerialNumber_UsesTheQuickRegistration()
+    {
+        _account = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.DefaultForUnknownHosts = true;
+        Fog.Registration.Groups.AddRange(["Salle 1", "Salle 2"]);
+
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
+
+        Assert.Contains("n'accepte qu'un groupe", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.Empty(_server.All("regprofile"));
+        Assert.Equal("PC-{SYSSERIAL}", _server.Setting("FOG_QUICKREG_SYS_NAME"));
+        Assert.Equal("1", _server.Setting("FOG_QUICKREG_AUTOPOP"));
+        Assert.Equal(_server.Named("image", "Poste standard")["id"]!.ToString(), _server.Setting("FOG_QUICKREG_IMG_ID"));
+        Assert.Equal(_server.Named("group", "Salle 1")["id"]!.ToString(), _server.Setting("FOG_QUICKREG_GROUP_ASSOC"));
+        var entry = _server.Named("pxemenuoptions", "ntlike.reg.ntlike");
+        Assert.Equal("mode=autoreg", entry["args"]!.ToString());
+        Assert.True((bool)entry["default"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+
+        Fog.Registration.DefaultForUnknownHosts = false;
+        Assert.True((await PublishAsync()).HasChanges);
+        Assert.False((bool)entry["default"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task DefaultEntry_WinsOverALaterOne()
+    {
+        var chosen = _server.Add("pxemenuoptions", new JsonObject { ["name"] = "outils", ["default"] = false, ["parent"] = 20 });
+        var later = _server.Add("pxemenuoptions", new JsonObject { ["name"] = "autre", ["default"] = true, ["parent"] = 0 });
+        Fog.Publish.CreateImage = false;
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = "outils";
+
+        await PublishAsync();
+
+        Assert.True(chosen < later);
+        Assert.True((bool)_server.Named("pxemenuoptions", "outils")["default"]!);
+        Assert.False((bool)_server.Named("pxemenuoptions", "autre")["default"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+
+        Fog.Menu.DefaultEntry = "absente";
+        Assert.Contains("n'existe pas", Assert.Single(Assert.Single((await PublishAsync()).Items).Warnings), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WinPE_SendsOnlyTheFilesThatChanged()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.UploadWinPE = true;
+        KitMedia();
+        await PublishAsync();
+        var hashes = Assert.Single(_server.WinPE).Value.Files.ToDictionary();
+
+        File.WriteAllText(_temp.Combine("Media", "sources", "boot.wim"), "nouveau WinPE");
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.WinPE);
+
+        Assert.Equal("boot.wim", Assert.Single(item.Changes).Label);
+        var after = Assert.Single(_server.WinPE).Value.Files;
+        Assert.Equal(hashes["winpebcd"], after["winpebcd"]);
+        Assert.NotEqual(hashes["winpewim"], after["winpewim"]);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task WinPEWithoutAccount_IsSkipped_OrUsesTheHostedFiles()
+    {
+        _account = false;
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.UploadWinPE = true;
+        KitMedia();
+
+        var skipped = Assert.Single((await PublishAsync()).Items);
+        Assert.Equal(Skipped, skipped.Outcome);
+        Assert.Single(skipped.Warnings);
+        Assert.Empty(_server.Writes);
+
+        Fog.IpxeFilesBaseUrl = "https://srv.example.test/kit";
+        Assert.Equal(Created, Assert.Single((await PublishAsync()).Items).Outcome);
+        Assert.Contains("https://srv.example.test/kit/boot.wim", _server.Named("pxemenuoptions", "ntlike.winpe")["params"]!.ToString(), StringComparison.Ordinal);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task Progress_GoesFromZeroToOneHundred_WithOneLinePerElement()
+    {
+        Fog.Publish.Groups.Add("Salle 1");
+        var steps = new List<FogPublishProgress>();
+        using var client = _server.Client();
+        using var publisher = Publisher(client);
+
+        await publisher.PublishAsync(new Recorder(steps));
+
+        Assert.Equal(steps.Select(s => s.Percent).Order(), steps.Select(s => s.Percent));
+        Assert.Equal((0, 100), (steps[0].Percent, steps[^1].Percent));
+        Assert.Equal(["Image « Poste standard » : créée", "Groupe « Salle 1 » : créé"], steps.Where(s => s.Finished is not null).Select(s => s.Finished!.ToString()));
+    }
+
+    [Theory]
+    [InlineData("jonction", null, "jonction")]
+    [InlineData("jonction", "corp.example.test", "jonction")]
+    [InlineData("jonction", "ADMIN", @"ADMIN\jonction")]
+    [InlineData(@"CORP\jonction", "ADMIN", @"CORP\jonction")]
+    [InlineData("jonction@corp.example.test", "ADMIN", "jonction@corp.example.test")]
+    public void JoinUser_KeepsTheAccountForm(string user, string? credentialDomain, string expected) =>
+        Assert.Equal(expected, FogPublisher.JoinUser(new DomainJoinOptions { Domain = "corp.example.test", Username = user, CredentialDomain = credentialDomain }));
+
+    // ----- Plan -----
+
+    [Fact]
+    public void Planner_AddsOnePublishStep_WithItsDetails()
+    {
+        FullPreset();
+        Fog.InstallClient = false;
+        var context = Deploy.Global(_preset);
+
+        var step = Assert.Single(FogPublishPlanner.Publish(context));
+
+        Assert.Equal(PlanPhase.Publish, step.Phase);
+        Assert.Equal(FailurePolicy.Continue, step.OnFailure);
+        var action = Assert.IsType<FogPublishAction>(Assert.Single(step.Actions));
+        Assert.Equal("fog publish", action.Command);
+        Assert.Contains("Image « Poste standard »", action.Details);
+        Assert.Contains("Snapin « Lecteur »", action.Details);
+        Assert.DoesNotContain("secret-domaine", action.ToString() + string.Join('\n', action.Details), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Planner_IsEmpty_WhenNothingIsAsked()
+    {
+        Fog.Publish.CreateImage = false;
+        Assert.Empty(FogPublishPlanner.Publish(Deploy.Global(_preset)));
+        Fog.Publish.CreateImage = true;
+        Fog.Publish.Enabled = false;
+        Assert.Empty(FogPublishPlanner.Publish(Deploy.Global(_preset)));
+    }
+
+    [Fact]
+    public async Task HostedAction_Publishes_AndReportsEachElement()
+    {
+        Fog.Publish.Groups.Add("Salle 1");
+        var observer = new RecordingObserver();
+
+        var result = await ExecuteAsync(observer);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("Groupe « Salle 1 » : créé", observer.Outputs);
+        Assert.Single(_server.All("image"));
+    }
+
+    [Fact]
+    public async Task HostedAction_FailsWithTheElementsThatFailed()
+    {
+        Fog.Publish.ActiveDirectoryDefaults = true;
+
+        var result = await ExecuteAsync(new RecordingObserver());
+
+        var step = Assert.Single(result.Steps);
+        Assert.Contains("Publication FOG incomplète", step.Error, StringComparison.Ordinal);
+        Assert.Contains("aucun domaine", step.Error, StringComparison.Ordinal);
+    }
+
+    private Task<ExecutionResult> ExecuteAsync(RecordingObserver observer)
+    {
+        var steps = FogPublishPlanner.Publish(Deploy.Global(_preset)).ToList();
+        var plan = TestPlans.Plan([.. steps]);
+        return new PlanExecutor(new FakeProcessRunner(), new InMemoryFileSystem(), new FakeDismService(), services: new Services(_server)).ExecuteAsync(plan, new ExecutionOptions(), observer);
+    }
+
+    private void FullPreset()
+    {
+        Fog.ImageCompression = 6;
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.GroupKernelArguments = "loglevel=4";
+        Fog.Publish.ActiveDirectoryDefaults = true;
+        Fog.Publish.UploadWinPE = true;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        Fog.Registration.DefaultForUnknownHosts = true;
+        Fog.Registration.Groups.Add("Inscrits");
+        Fog.Menu.Enabled = true;
+        Fog.Menu.TimeoutSeconds = 10;
+        Fog.Menu.EfiExitType = "refind_efi";
+        Software("Lecteur", "contenu");
+        Domain();
+        KitMedia();
+    }
+
+    private void Domain()
+    {
+        _preset.Domain.Domain = "corp.example.test";
+        _preset.Domain.OrganizationalUnit = "OU=Postes,DC=corp,DC=example,DC=test";
+        _preset.Domain.Username = "jonction";
+        _preset.Domain.Password = SecretValue.FromPlain("secret-domaine");
+    }
+
+    private string Software(string name, string content)
+    {
+        Fog.Publish.UploadSnapins = true;
+        var path = _temp.Combine(name + ".exe");
+        File.WriteAllText(path, content);
+        _preset.PostSetup.Software.Add(new SoftwareItem { Name = name, Kind = SoftwareKind.Exe, Source = path, Arguments = "/S" });
+        return path;
+    }
+
+    private void KitMedia()
+    {
+        Directory.CreateDirectory(_temp.Combine("Media", "Boot"));
+        Directory.CreateDirectory(_temp.Combine("Media", "sources"));
+        File.WriteAllText(_temp.Combine("Media", "Boot", "BCD"), "bcd");
+        File.WriteAllText(_temp.Combine("Media", "Boot", "boot.sdi"), "sdi");
+        File.WriteAllText(_temp.Combine("Media", "sources", "boot.wim"), "wim");
+    }
+
+    private FogPublisher Publisher(FogApiClient client) => new(
+        client,
+        _preset,
+        new FogPublishInputs { Build = 26200, WinPEMediaDirectory = _temp.Combine("Media") },
+        signIn: async _ => _account ? await _server.SignInAsync() : null);
+
+    private async Task<FogPublishReport> PreviewAsync()
+    {
+        SetAccount();
+        using var client = _server.Client();
+        using var publisher = Publisher(client);
+        return await publisher.PreviewAsync();
+    }
+
+    private async Task<FogPublishReport> PublishAsync()
+    {
+        SetAccount();
+        using var client = _server.Client();
+        using var publisher = Publisher(client);
+        return await publisher.PublishAsync();
+    }
+
+    private void SetAccount()
+    {
+        Fog.Publish.UserName = _account ? "admin" : null;
+        Fog.Publish.Password = _account ? SecretValue.FromPlain("mot-de-passe-web") : null;
+    }
+
+    private sealed class Recorder(List<FogPublishProgress> steps) : IProgress<FogPublishProgress>
+    {
+        public void Report(FogPublishProgress value) => steps.Add(value);
+    }
+
+    private sealed class Services(FogServerModel server) : FogConnector, IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(FogConnector) ? this : null;
+
+        public override Task<FogApiClient> ConnectAsync(FogApiClientOptions options, CancellationToken cancellationToken) => Task.FromResult(server.Client());
+
+        public override async Task<FogWebSession?> SignInAsync(FogPublishOptions publish, FogApiClientOptions options, CancellationToken cancellationToken) =>
+            FogWebSession.HasAccount(publish) ? await server.SignInAsync() : null;
+    }
+}

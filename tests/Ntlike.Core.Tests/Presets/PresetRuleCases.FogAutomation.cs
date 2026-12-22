@@ -1,0 +1,82 @@
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Tests.Presets;
+
+/// <summary>Publication, inscription des postes et menu PXE de FOG (<c>NTL-FOG-2xx</c>).</summary>
+internal sealed class FogAutomationRuleCases : IRuleCaseSource
+{
+    private const string Publish = "deployment.fog.publish.";
+    private const string Registration = "deployment.fog.registration.";
+    private const string Menu = "deployment.fog.menu.";
+
+    public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
+    {
+        ["FOG-201 compression"] = Error("NTL-FOG-201", "deployment.fog.imageCompression", p => Fog(p).ImageCompression = 23),
+        ["FOG-202 inscription sans publication"] = Warning("NTL-FOG-202", Publish + "enabled", p => Fog(p, publish: false).Registration.Enabled = true),
+        ["FOG-202 menu sans publication"] = Warning("NTL-FOG-202", Publish + "enabled", p => Fog(p, publish: false).Menu.Enabled = true),
+        ["FOG-203 publication sans jeton"] = Warning("NTL-FOG-203", "deployment.fog.apiToken", p => Fog(p).ApiToken = null),
+        ["FOG-204 snapins sans logiciel"] = Warning("NTL-FOG-204", Publish + "uploadSnapins", p => Fog(p).Publish.UploadSnapins = true),
+        ["FOG-205 WinPE sans kit"] = Warning("NTL-FOG-205", Publish + "uploadWinPE", p => Fog(p).Publish.UploadWinPE = true),
+        ["FOG-206 WinPE sans compte"] = Warning("NTL-FOG-206", Publish + "userName", p => Fog(p).Publish.UploadWinPE = true),
+        ["FOG-207 compte sans mot de passe"] = Warning("NTL-FOG-207", Publish + "password", p => Fog(p).Publish.UserName = "fog"),
+        ["FOG-207 mot de passe sans compte"] = Warning("NTL-FOG-207", Publish + "userName", p => Fog(p).Publish.Password = SecretValue.FromEnvironment("FOG_WEB")),
+        ["FOG-208 groupe vide"] = Error("NTL-FOG-208", Publish + "groups[1]", p => Fog(p).Publish.Groups.AddRange(["Salle 1", " "])),
+        ["FOG-208 groupe d'inscription trop long"] = Error("NTL-FOG-208", Registration + "groups[0]", p => Register(p).Groups.Add(new string('g', 51))),
+        ["FOG-209 Active Directory sans domaine"] = Warning("NTL-FOG-209", "domain.domain", p => Fog(p).Publish.ActiveDirectoryDefaults = true),
+        ["FOG-210 réglages sans groupe"] = Warning("NTL-FOG-210", Publish + "groups", p => Fog(p).Publish.GroupKernelArguments = "loglevel=7"),
+        ["FOG-211 identifiant de profil"] = Error("NTL-FOG-211", Registration + "slug", p => Register(p).Slug = "Salle A"),
+        ["FOG-212 premier numéro"] = Error("NTL-FOG-212", Registration + "nextNumber", p => Register(p).NextNumber = -1),
+        ["FOG-213 modèle vide"] = Error("NTL-FOG-213", Registration + "nameMask", p => Register(p).NameMask = " "),
+        ["FOG-214 caractère refusé"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "PC_***"),
+        ["FOG-214 nom trop long"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "SALLE-INFORMATIQUE-**"),
+        ["FOG-214 chiffres seuls"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "2026***"),
+        ["FOG-215 série et numéro"] = Warning("NTL-FOG-215", Registration + "nameMask", p => Register(p).NameMask = "{SYSSERIAL}-**"),
+        ["FOG-215 nom fixe"] = Warning("NTL-FOG-215", Registration + "nameMask", p => Register(p).NameMask = "POSTE"),
+        ["FOG-216 groupes sans compte"] = Warning("NTL-FOG-216", Registration + "groups", p =>
+        {
+            Register(p).NameMask = "PC-***";
+            p.Deployment.Fog.Registration.Groups.Add("Salle 1");
+        }),
+        ["FOG-217 plusieurs groupes"] = Warning("NTL-FOG-217", Registration + "groups", p => Register(p).Groups.AddRange(["Salle 1", "Salle 2"])),
+        ["FOG-218 clé de produit"] = Warning("NTL-FOG-218", Registration + "productKey", p => Register(p).ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T"),
+        ["FOG-219 sans aucune touche"] = Warning("NTL-FOG-219", Registration + "defaultForUnknownHosts", p => Register(p).DefaultForUnknownHosts = true),
+        ["FOG-220 durée du menu"] = Error("NTL-FOG-220", Menu + "timeoutSeconds", p => PxeMenu(p).TimeoutSeconds = -1),
+        ["FOG-221 démarrage inconnu"] = Error("NTL-FOG-221", Menu + "efiExitType", p => PxeMenu(p).EfiExitType = "refind"),
+        ["FOG-222 aucun menu"] = Warning("NTL-FOG-222", Menu + "noMenu", p =>
+        {
+            Register(p);
+            PxeMenu(p).NoMenu = true;
+        }),
+    };
+
+    private static RuleCase Error(string code, string path, Action<Preset> arrange) => new(code, IssueSeverity.Error, arrange, path);
+
+    private static RuleCase Warning(string code, string path, Action<Preset> arrange) => new(code, IssueSeverity.Warning, arrange, path);
+
+    private static FogOptions Fog(Preset preset, bool publish = true)
+    {
+        var fog = preset.Deployment.Fog;
+        fog.Enabled = true;
+        fog.ServerUrl = "https://fog.contoso.local/fog";
+        fog.ApiToken = SecretValue.FromEnvironment("FOG_API");
+        fog.InstallClient = false;
+        fog.Publish.Enabled = publish;
+        return fog;
+    }
+
+    private static FogRegistrationOptions Register(Preset preset)
+    {
+        var registration = Fog(preset).Registration;
+        registration.Enabled = true;
+        return registration;
+    }
+
+    private static FogMenuOptions PxeMenu(Preset preset)
+    {
+        var menu = Fog(preset).Menu;
+        menu.Enabled = true;
+        return menu;
+    }
+}

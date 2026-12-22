@@ -268,7 +268,7 @@ public sealed class FogApiException : Exception
         FogProblemCodes.OAuthInvalidClient => "identifiant ou secret du client OAuth refusé.",
         FogProblemCodes.OAuthInvalidScope => "portée OAuth refusée.",
         _ when scope is not null => $"portée manquante : {scope}.",
-        _ when (int)status >= 500 => "erreur interne du serveur (détail masqué) ; citez la référence à l'administrateur FOG.",
+        _ when (int)status >= 500 => "erreur interne du serveur.",
         _ => null,
     };
 }

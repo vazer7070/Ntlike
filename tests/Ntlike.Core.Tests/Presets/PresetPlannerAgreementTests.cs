@@ -47,6 +47,7 @@ public class PresetPlannerAgreementTests
         "NTL-DOM-109", "NTL-DOM-120",
         "NTL-DRV-101", "NTL-DRV-104", "NTL-DRV-105",
         "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
+        "NTL-FOG-201", "NTL-FOG-208", "NTL-FOG-211", "NTL-FOG-212", "NTL-FOG-213", "NTL-FOG-220", "NTL-FOG-221",
         "NTL-ISO-101", "NTL-ISO-102", "NTL-ISO-103",
         "NTL-MEDIA-103", "NTL-MEDIA-104",
         "NTL-POST-118",

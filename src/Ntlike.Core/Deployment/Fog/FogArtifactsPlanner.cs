@@ -59,12 +59,12 @@ internal static class FogArtifactsPlanner
 
         if (!FogServerAddress.TryParse(fog.ServerUrl, out var server) && !context.Issues.Any(i => i.Code == "NTL-FOG-001"))
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-001", $"URL du serveur FOG invalide : « {fog.ServerUrl} » ; le kit de capture demandera -FogServer pour créer la tâche de capture.", "Deployment.Fog.ServerUrl");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-001", $"Adresse du serveur FOG invalide : « {fog.ServerUrl} » ; le kit de capture demandera -FogServer.", "Deployment.Fog.ServerUrl");
         }
         var definition = FogImageDefinition.FromOptions(fog, context.Preset.Name, DeploymentSupport.Build(context), DeploymentSupport.IsServer(context));
         foreach (var error in definition.ValidateForCreate())
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-019", $"Définition de l'image FOG ({DeploymentLayout.FogImageDefinitionFileName}) : {error}", "Deployment.Fog.ImageName");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-019", $"Définition de l'image FOG : {error}", "Deployment.Fog.ImageName");
         }
 
         var imageName = definition.Name ?? context.Preset.Name;
@@ -83,7 +83,7 @@ internal static class FogArtifactsPlanner
 
         if (answer.MayContainSecrets)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-021", $"Le fichier de réponses du kit de capture {answer.SecretsClause} : conservez le kit sur un support protégé et non sur le disque capturé.", "Unattend");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-021", $"Le fichier de réponses du kit de capture {answer.SecretsClause} : protégez ce kit.", "Unattend");
         }
 
         return new PlanStep
@@ -113,77 +113,59 @@ internal static class FogArtifactsPlanner
         };
     }
 
-    /// <summary>Pourquoi sysprep ne doit pas être lancé sous le compte SYSTEM (celui des snapins).</summary>
-    private const string SysprepAsSystemWarning =
-        "Microsoft ne prend pas en charge sysprep sous le compte système local : sur Windows 11 24H2 et 25H2 et sur Windows Server 2025, "
-        + "l'inscription de certains paquets AppX est ignorée, puis `explorer.exe`, le menu Démarrer ou Paramètres peuvent échouer.";
-
     private static string CaptureReadme(PlanContext context, FogOptions fog, string imageName, int? osId, AnswerFile answer)
     {
+        var preset = context.Preset;
         var s = new StringBuilder();
-        s.Append("# Kit de capture FOG — ").Append(context.Preset.Name).Append("\n\n");
+        s.Append("# Kit de capture FOG — ").Append(preset.Name).Append("\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
-        s.Append("## Contenu\n\n");
-        s.Append("- `").Append(DeploymentLayout.CaptureScriptFileName).Append("` : prépare la machine de référence (client FOG, tâche de capture facultative) puis lance sysprep.\n");
-        s.Append("- `").Append(DeploymentLayout.SysprepAnswerFileName).Append("` : fichier de réponses passé à `sysprep /generalize /oobe /shutdown /unattend:`.\n");
-        s.Append("- `").Append(DeploymentLayout.FogImageDefinitionFileName).Append("` : définition de l'image FOG « ").Append(imageName).Append(" » (`POST /fog/api/v1/image`), créée par le script si elle n'existe pas.\n\n");
-        s.Append("## Procédure\n\n");
-        s.Append("1. Déployez l'image NTLike sur une machine de référence enregistrée dans FOG, puis personnalisez-la.\n");
-        s.Append("2. Copiez ce dossier sur une clé USB ou un partage : **pas sur le disque système**, qui serait capturé avec l'image.\n");
-        s.Append("3. Créez la tâche de capture : dans FOG (hôte, tâches de base, Capture) ou avec `-CreateCaptureTask` ; le jeton d'API FOG (Administration > API > API Tokens) est alors demandé, ou lu dans la variable `NTLIKE_FOG_TOKEN`, et n'est jamais écrit sur disque. L'API exige HTTPS.\n");
-        s.Append("4. Ouvrez une session d'administrateur sur la machine puis, dans une console PowerShell **ouverte en tant qu'administrateur** : `powershell.exe -ExecutionPolicy Bypass -File .\\").Append(DeploymentLayout.CaptureScriptFileName).Append(" -CreateCaptureTask`.\n");
-        s.Append("5. La machine s'arrête (`-Reboot` pour redémarrer) : démarrez-la sur le réseau (PXE) ; FOG capture le disque dans l'image « ").Append(imageName).Append(" ».\n\n");
-        s.Append("**Ne lancez jamais ce script, ni sysprep, depuis un snapin FOG, une tâche planifiée SYSTEM ou `SetupComplete.cmd`.** ").Append(SysprepAsSystemWarning).Append(" Le script refuse alors de lancer sysprep.\n\n");
-        s.Append("## Client FOG\n\n");
-        s.Append("- Agent FOG (`fog-agent`) : le service est arrêté et son identité (`%ProgramData%\\FOG\\agent\\key.pem`, `cert.pem`) supprimée, pour que chaque clone se réinscrive avec sa propre identité.\n");
-        s.Append("- Client historique (`FOGService`) : le service est arrêté avant sysprep.\n");
+        s.Append("1. Déployez l'image sur une machine de référence enregistrée dans FOG, puis personnalisez-la.\n");
+        s.Append("2. Copiez ce dossier sur une clé USB ou un partage, **pas sur le disque capturé**.\n");
+        s.Append("3. Dans une console PowerShell d'administrateur : `powershell.exe -ExecutionPolicy Bypass -File .\\").Append(DeploymentLayout.CaptureScriptFileName).Append(" -CreateCaptureTask`. ");
+        s.Append("Le jeton d'API de FOG est demandé, ou lu dans `NTLIKE_FOG_TOKEN`. Sans `-CreateCaptureTask`, créez la tâche dans FOG.\n");
+        s.Append("4. La machine s'arrête (`-Reboot` pour redémarrer) : démarrez-la par le réseau ; FOG capture l'image « ").Append(imageName).Append(" ».\n\n");
+        s.Append("**Ne lancez jamais ce script, ni sysprep, depuis un snapin FOG, une tâche planifiée SYSTEM ou `SetupComplete.cmd`** : ");
+        s.Append("sous le compte système, sysprep laisse des applications non inscrites sur Windows 11 24H2 et 25H2 et sur Windows Server 2025.\n\n");
+        s.Append("| Fichier | Contenu |\n|---|---|\n");
+        s.Append("| `").Append(DeploymentLayout.CaptureScriptFileName).Append("` | Prépare la machine puis lance sysprep |\n");
+        s.Append("| `").Append(DeploymentLayout.SysprepAnswerFileName).Append("` | Réponses de `sysprep /generalize /oobe /shutdown /unattend:` |\n");
+        s.Append("| `").Append(DeploymentLayout.FogImageDefinitionFileName).Append("` | Définition de l'image, créée par le script si elle manque |\n\n");
+
+        s.Append("## Postes déployés\n\n");
+        if (osId == FogOperatingSystems.Other)
+        {
+            s.Append("- **Ce preset demande le système 99** : FOG n'écrira aucun nom de poste et refusera une image redimensionnable ; corrigez `deployment.fog.osId`.\n");
+        }
+
+        s.Append("- FOG écrit le nom de l'hôte avant le premier démarrage si `FOG_CHANGE_HOSTNAME_EARLY` est actif ; sinon, le client FOG renomme le poste.\n");
+        if (preset.Unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Pattern } && preset.PostSetup.DeletePayloadWhenDone)
+        {
+            s.Append("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence.\n");
+        }
+
+        if (preset.Domain.Mode == DomainJoinMode.PostSetup)
+        {
+            s.Append("- **Jonction au domaine : les postes déployés ne seront pas joints** (`domain.mode` = `postSetup`) ; utilisez `fogClient` ou `unattend`.\n");
+        }
+
+        s.Append(preset.PostSetup.DeletePayloadWhenDone
+            ? "- La post-installation fait partie de l'image : elle n'est pas exécutée de nouveau, sauf la phase `everyUserFirstLogon`.\n"
+            : "- La post-installation sera exécutée de nouveau sur chaque poste ; pour l'éviter, supprimez `" + PostSetupPaths.ScriptOnTarget(PostSetupPaths.PostSetupScriptName) + "` de la machine de référence.\n");
         if (fog.DelayClientUntilSetupComplete)
         {
-            s.Append("- Le service est **désactivé** avant sysprep puis réactivé par `%WINDIR%\\Setup\\Scripts\\SetupComplete.cmd` (lignes ajoutées à la fin du fichier, avant son dernier `exit`), pour éviter un renommage ou une jonction avec l'identité de la machine de référence : `start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`, comme à leur installation.\n");
-            s.Append("- Windows n'exécute pas `SetupComplete.cmd` quand la clé de produit relève du canal OEM (éditions clientes hors Enterprise) : le client FOG resterait désactivé. Installez avec une clé de vente au détail, MAK ou KMS cliente.\n");
+            s.Append("- Le client FOG est désactivé avant sysprep, puis réactivé par `SetupComplete.cmd` ; Windows n'exécute pas ce fichier avec une clé OEM.\n");
         }
 
-        s.Append('\n');
-        s.Append("## Post-installation\n\n");
-        s.Append(context.Preset.PostSetup.DeletePayloadWhenDone
-            ? "- Logiciels, scripts et réglages ont été appliqués à la machine de référence : ils font partie de l'image et ne sont pas exécutés de nouveau sur les postes déployés, sauf ceux de la phase `everyUserFirstLogon`.\n"
-            : "- Le preset conserve les scripts de post-installation (`postSetup.deletePayloadWhenDone` désactivé) : `SetupComplete.cmd` les exécutera de nouveau sur chaque poste déployé. Pour l'éviter, supprimez `" + PostSetupPaths.ScriptOnTarget(PostSetupPaths.PostSetupScriptName) + "` de la machine de référence.\n");
-        if (context.Preset.Domain.Mode == DomainJoinMode.PostSetup)
-        {
-            s.Append("- **Jonction au domaine : les postes déployés ne seront pas joints.** Ce preset ne joint que la machine de référence (`domain.mode` = `postSetup`) ; confiez la jonction au client FOG (`fogClient`) ou au fichier de réponses (`unattend`).\n");
-        }
-
-        s.Append('\n');
-        s.Append("## Nom des postes déployés\n\n");
-        if (context.Preset.Unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Pattern } && context.Preset.PostSetup.DeletePayloadWhenDone)
-        {
-            s.Append("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence : les postes déployés reçoivent un nom aléatoire, puis celui de leur hôte FOG si le client est installé.\n");
-        }
-
-        s.Append("- Si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOG écrit le nom de l'hôte dans le registre du disque déployé, avant le premier démarrage. Il ne l'écrit que dans `ControlSet001` (`CurrentControlSet` n'existe pas hors ligne) et seulement pour une image enregistrée avec un système Windows.\n");
-        s.Append("- Avec le système « Other » (99), il n'écrit rien et refuse les images redimensionnables : enregistrez l'image avec 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server).");
-        s.Append(osId == FogOperatingSystems.Other ? " **Ce preset demande le système 99** : corrigez `deployment.fog.osId` ou `" + DeploymentLayout.FogImageDefinitionFileName + "` avant de créer l'image.\n" : "\n");
-        s.Append("- Il n'est pas vérifié que ce nom survive à la phase specialize d'une image généralisée, qui applique le nom du fichier de réponses : contrôlez le nom d'un premier poste déployé, ou laissez le client FOG le renommer.\n\n");
-        s.Append("## Vérifications avant sysprep\n\n");
-        s.Append("- BitLocker doit être désactivé sur le volume système (le script le vérifie).\n");
-        s.Append("- En cas d'échec de sysprep, consultez `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log` (applications Microsoft Store installées pour un seul utilisateur, notamment).\n\n");
-        s.Append("## Fichier de réponses\n\n");
+        s.Append("\n## Fichier de réponses\n\n");
         if (answer.MayContainSecrets)
         {
             s.Append("- Il ").Append(answer.SecretsClause).Append(", en clair ou simplement encodés : protégez ce kit.\n");
         }
 
-        s.Append("- Avant sysprep, le script supprime les anciennes copies présentes sur la machine de référence : elles seraient capturées avec l'image.\n");
-        if (context.Preset.PostSetup.CleanupAnswerFiles)
-        {
-            s.Append("- Windows garde une copie du fichier dans `%WINDIR%\\Panther` de chaque poste déployé. PostSetup.ps1 ne la supprime pas (il a été exécuté, puis supprimé, sur la machine de référence) : le script ajoute cette suppression à `SetupComplete.cmd`. Si le fichier ouvre une session automatiquement ou contient des commandes de première ouverture de session, une tâche planifiée la fait 30 minutes après l'ouverture de session.\n");
-            s.Append("- Supprimez cette copie vous-même si `SetupComplete.cmd` n'est pas exécuté (clé du canal OEM) ou si vous lancez sysprep à la main (`-SkipSysprep`).\n");
-        }
-        else
-        {
-            s.Append("- Windows garde une copie du fichier dans `%WINDIR%\\Panther` de chaque poste déployé. Le preset a désactivé son nettoyage (`postSetup.cleanupAnswerFiles`) : elle reste sur le disque, avec les secrets qu'elle contient.\n");
-        }
-
+        s.Append(preset.PostSetup.CleanupAnswerFiles
+            ? "- La copie que Windows garde dans `%WINDIR%\\Panther` est supprimée par `SetupComplete.cmd` ; avec une clé OEM ou `-SkipSysprep`, supprimez-la vous-même.\n"
+            : "- La copie que Windows garde dans `%WINDIR%\\Panther` reste sur chaque poste (`postSetup.cleanupAnswerFiles` désactivé).\n");
+        s.Append("\nÉchec de sysprep : voir `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log`.\n");
         return s.ToString();
     }
 
@@ -194,7 +176,7 @@ internal static class FogArtifactsPlanner
         var baseUrl = string.IsNullOrWhiteSpace(fog.IpxeFilesBaseUrl) ? null : fog.IpxeFilesBaseUrl.Trim();
         if (baseUrl is not null && !FogIpxe.IsValidBaseUrl(baseUrl))
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-FOG-016", $"URL des fichiers du kit pour iPXE invalide : « {baseUrl} » (http(s):// ou variable iPXE ${{…}}, ASCII sans espace).", "Deployment.Fog.IpxeFilesBaseUrl");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-FOG-016", $"Adresse du kit pour iPXE invalide : « {baseUrl} » (URL http(s) sans espace, ou ${{…}}).", "Deployment.Fog.IpxeFilesBaseUrl");
             return null;
         }
 
@@ -218,17 +200,17 @@ internal static class FogArtifactsPlanner
 
         if (!string.IsNullOrEmpty(fog.IpxeMenuDescription) && !ScriptText.IsAscii(fog.IpxeMenuDescription))
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-018", "Le libellé du menu iPXE contient des caractères non ASCII, que la console iPXE peut mal afficher.", "Deployment.Fog.IpxeMenuDescription");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-018", "Libellé du menu iPXE : la console iPXE affiche mal les caractères accentués.", "Deployment.Fog.IpxeMenuDescription");
         }
 
         if (kit.Enabled && kit.Architecture == ImageArchitecture.Arm64)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-029", "Le WinPE du kit est ARM64 : le démarrage par le wimboot de FOG n'est pas vérifié sur ARM64 (l'entrée iPXE vise les postes x64) ; démarrez plutôt le kit par son ISO ou une clé USB.", "Deployment.Fog.GenerateIpxeMenu");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-029", "WinPE du kit en ARM64 : son démarrage par FOG n'est pas vérifié, préférez l'ISO ou une clé USB.", "Deployment.Fog.GenerateIpxeMenu");
         }
 
         if (!kit.Enabled)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-022", "L'entrée iPXE démarre le WinPE du kit de déploiement réseau, qui n'est pas activé (Deployment.Network) : fournissez vous-même BCD, boot.sdi et boot.wim.", "Deployment.Fog.GenerateIpxeMenu");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-022", "Entrée iPXE sans kit de déploiement réseau : fournissez vous-même BCD, boot.sdi et boot.wim.", "Deployment.Fog.GenerateIpxeMenu");
         }
 
         var directory = DeploymentLayout.FogIpxeDirectory(context.Layout);
@@ -249,7 +231,7 @@ internal static class FogArtifactsPlanner
                 {
                     Description = "Définition de l'entrée de menu (POST /fog/api/v1/pxemenuoptions)",
                 },
-                new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), IpxeReadme(context, definition, baseUrl, kit))
+                new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), IpxeReadme(definition, baseUrl, kit))
                 {
                     Encoding = TextFileEncoding.Utf8Bom,
                     Description = "Mode d'emploi de l'entrée de menu iPXE",
@@ -258,13 +240,12 @@ internal static class FogArtifactsPlanner
         };
     }
 
-    private static string IpxeReadme(PlanContext context, FogPxeMenuEntryDefinition definition, string? baseUrl, NetworkKitInfo kit)
+    private static string IpxeReadme(FogPxeMenuEntryDefinition definition, string? baseUrl, NetworkKitInfo kit)
     {
         var s = new StringBuilder();
-        s.Append("# Démarrage du kit NTLike depuis le menu iPXE de FOG\n\n");
+        s.Append("# Kit réseau dans le menu PXE de FOG\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
-        s.Append("Le kit de déploiement réseau (WinPE) est démarré par wimboot, fourni et signé pour Secure Boot par FOG 1.8 (`${boot-url}/service/ipxe/wimboot`).\n\n");
-        s.Append("## Fichiers à héberger\n\n");
+        s.Append("La publication (`deployment.fog.publish.uploadWinPE`) fait tout cela par le réseau.\n\n");
         s.Append("| Fichier servi | Source |\n|---|---|\n");
         foreach (var (file, _) in FogIpxe.HostedFiles)
         {
@@ -272,23 +253,20 @@ internal static class FogArtifactsPlanner
             s.Append(kit.Enabled ? "`" + kit.HostedFileSource(file) + "`" : "votre WinPE").Append(" |\n");
         }
 
-        s.Append('\n');
-        s.Append("wimboot ne lit que les WIM compressés en LZX ou XPRESS (`/Compress:max` ou `fast`) : n'exportez pas boot.wim en `recovery`.\n\n");
-        s.Append("## Méthode 1 : média WinPE de FOG (recommandée)\n\n");
-        s.Append("1. Dans FOG : Imaging > Boot > WinPE Boot Media, téléversez `BCD`, `boot.sdi` et `boot.wim` (téléversement possible uniquement par l'interface web).\n");
-        s.Append("2. Créez l'entrée de menu `").Append(definition.Name).Append("` en choisissant ce média : FOG écrit lui-même le script wimboot. Par l'API : `POST /fog/api/v1/pxemenuoptions` avec `{\"name\":\"").Append(definition.Name).Append("\",\"regMenu\":2,\"winpeID\":<n° du média>}`.\n\n");
-        s.Append("## Méthode 2 : fichiers sur un serveur web\n\n");
-        s.Append("1. Copiez les fichiers dans le dossier servi à l'adresse `").Append(baseUrl ?? FogIpxe.DefaultFilesBaseUrl).Append("`");
+        s.Append("\nwimboot refuse un boot.wim compressé en `recovery`.\n\n");
+        s.Append("## Média WinPE de FOG\n\n");
+        s.Append("1. Imaging > Boot > WinPE Boot Media : envoyez `BCD`, `boot.sdi` et `boot.wim`.\n");
+        s.Append("2. Créez l'entrée de menu `").Append(definition.Name).Append("` avec ce média.\n\n");
+        s.Append("## Serveur web\n\n");
+        s.Append("1. Copiez les fichiers dans le dossier servi à l'adresse `").Append(baseUrl ?? FogIpxe.DefaultFilesBaseUrl).Append('`');
         if (baseUrl is null)
         {
-            s.Append(" (dossier `ntlike` sous la racine web de FOG, par exemple `/var/www/html/fog/ntlike` ou `/var/www/fog/ntlike` selon la distribution)");
+            s.Append(" (`ntlike` sous la racine web de FOG)");
         }
 
         s.Append(".\n");
-        s.Append("2. Créez l'entrée de menu (FOG Configuration > iPXE New Menu Entry, ou Imaging > Boot > iPXE Menu en 1.8.1) avec le nom `").Append(definition.Name).Append("` et, comme paramètres, le contenu de `").Append(DeploymentLayout.IpxeScriptFileName).Append("`. Par l'API : envoyez `").Append(DeploymentLayout.PxeMenuEntryFileName).Append("` à `POST /fog/api/v1/pxemenuoptions`.\n");
-        s.Append("3. Le script doit se terminer par `boot || goto MENU` : FOG ajoute ses propres lignes après lui.\n\n");
-        s.Append("```\n").Append(ScriptText.Lf(definition.Params ?? string.Empty)).Append("```\n");
-        _ = context;
+        s.Append("2. Créez l'entrée de menu `").Append(definition.Name).Append("` avec les paramètres de `").Append(DeploymentLayout.IpxeScriptFileName);
+        s.Append("`, ou envoyez `").Append(DeploymentLayout.PxeMenuEntryFileName).Append("` à `POST /fog/api/v1/pxemenuoptions`.\n");
         return s.ToString();
     }
 

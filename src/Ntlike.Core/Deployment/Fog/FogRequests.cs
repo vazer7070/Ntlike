@@ -224,7 +224,7 @@ public sealed class FogImageDefinition
         }
         else if (!IsValidPath(Path))
         {
-            errors.Add($"Le dossier de l'image FOG « {Path} » n'est pas valide (caractères de contrôle, « . », « .. » ou nom réservé).");
+            errors.Add($"Le dossier de l'image FOG « {Path} » n'est pas valide.");
         }
 
         if (OsId is null or <= 0)
@@ -648,7 +648,7 @@ public sealed class FogPxeMenuEntryDefinition
 
             if (Name.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
             {
-                errors.Add("Le nom de l'entrée du menu iPXE ne doit contenir ni espace ni caractère de contrôle (c'est une étiquette iPXE).");
+                errors.Add("Le nom de l'entrée du menu iPXE ne doit contenir ni espace ni caractère de contrôle.");
             }
         }
 

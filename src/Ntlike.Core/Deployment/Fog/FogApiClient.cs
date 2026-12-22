@@ -55,22 +55,19 @@ public sealed partial class FogApiClient : IDisposable
             if (!options.AllowInsecureHttp)
             {
                 throw new InvalidOperationException(
-                    $"Le serveur FOG {options.Server} est en HTTP : les identifiants d'API ne sont envoyés qu'en HTTPS. "
-                    + "Utilisez une URL https:// (recommandé) ou activez AllowInsecureHttp en connaissance de cause.");
+                    $"{options.Server} : NTLike n'envoie les identifiants de l'API qu'en HTTPS, sauf avec « allowInsecureHttp ».");
             }
 
-            Warn($"Identifiants d'API envoyés en clair (HTTP) au serveur FOG {options.Server} : ils peuvent être interceptés. "
-                + "FOG 1.8 les refuse d'ailleurs (auth.tls_required) sauf configuration explicite du serveur.");
+            Warn($"Identifiants de l'API envoyés en clair (HTTP) à {options.Server}.");
             if (options.Credentials is FogOAuthClientCredentials)
             {
-                Warn("FOG refuse toujours le point oauth/token en HTTP : utilisez HTTPS pour l'authentification OAuth.");
+                Warn("FOG refuse l'authentification OAuth en HTTP.");
             }
         }
 
         if (options.IgnoreCertificateErrors && options.EffectivePinnedFingerprint is null && handler is null)
         {
-            Warn("La vérification du certificat du serveur FOG est désactivée (IgnoreCertificateErrors) : connexion exposée à l'usurpation. "
-                + "Préférez l'épinglage de la racine de FOG (CaFingerprint).");
+            Warn("Certificat du serveur FOG non vérifié.");
         }
 
         var effectiveHandler = handler ?? RecordCertificateErrors(CreateHandler(options));
@@ -173,7 +170,7 @@ public sealed partial class FogApiClient : IDisposable
             var actual = FogCertificatePinning.ComputeFingerprint(certificate);
             certificate.Dispose();
             throw new FogCertificateException(
-                $"L'empreinte de l'autorité publiée par {server} ({actual}) ne correspond pas à l'empreinte épinglée : connexion refusée.");
+                $"L'autorité publiée par {server} n'a pas l'empreinte attendue : {actual}.");
         }
 
         return certificate;
@@ -197,12 +194,12 @@ public sealed partial class FogApiClient : IDisposable
         catch (HttpRequestException ex)
         {
             var reason = ex.StatusCode is { } status ? $"réponse {(int)status}" : FogConnectionException.FromRequest(server, ex).Message;
-            throw new FogCertificateException($"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {reason}", ex);
+            throw new FogCertificateException($"Certificat de l'autorité de FOG non téléchargé : {reason}", ex);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             throw new FogCertificateException(
-                $"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {FogConnectionException.FromTimeout(server, http.Timeout, ex).Message}", ex);
+                $"Certificat de l'autorité de FOG non téléchargé : {FogConnectionException.FromTimeout(server, http.Timeout, ex).Message}", ex);
         }
 
         try
@@ -610,7 +607,7 @@ public sealed partial class FogApiClient : IDisposable
         {
             throw new FogPreconditionException(
                 FogPreconditionReason.HostHasActiveTask,
-                $"L'hôte FOG « {host.Name} » a déjà une tâche active (n° {existing.Id}, {FogTaskStates.Describe(existing.StateId)}) : annulez-la ou attendez sa fin.",
+                $"L'hôte FOG « {host.Name} » a déjà une tâche active (n° {existing.Id}, {FogTaskStates.Describe(existing.StateId)}).",
                 existing.Id);
         }
     }
@@ -926,7 +923,7 @@ public sealed partial class FogApiClient : IDisposable
                         response.StatusCode,
                         null,
                         "Redirection",
-                        $"Le serveur FOG redirige la requête ({response.Headers.Location}) : l'API est peut-être désactivée (FOG_API_ENABLED) ou l'URL est incorrecte.");
+                        $"FOG redirige vers {response.Headers.Location} : API désactivée ou adresse incorrecte.");
                 }
 
                 error = await FogApiException.FromResponseAsync(response, cancellationToken).ConfigureAwait(false);

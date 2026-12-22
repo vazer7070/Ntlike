@@ -155,11 +155,11 @@ public class FogModelsTests
     }
 
     [Fact]
-    public void Problem_ServerError_ExplainsRedactedDetail()
+    public void Problem_ServerError_IsExplained()
     {
         var error = FogApiException.FromResponse(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500,"code":"server.internal","instance":"urn:fog:request:1"}""");
 
-        Assert.Contains("détail masqué", error.Message, StringComparison.Ordinal);
+        Assert.Contains("erreur interne du serveur", error.Message, StringComparison.Ordinal);
         Assert.False(error.IsRetryable);
     }
 
