@@ -24,7 +24,7 @@ internal static class ActionText
         RunProcessAction process => $"Exécuter {ProgramName(process.FileName)}",
         PowerShellAction script => $"Exécuter un script PowerShell ({Count(LineCount(script.Script), "ligne", "lignes")})",
         WriteTextFileAction file => $"Écrire {file.Path} ({TextFileEncodings.DisplayName(file.Encoding)}{(file.Sensitive ? ", contenu sensible" : string.Empty)})",
-        CopyAction copy => $"Copier {copy.Source} vers {copy.Destination}",
+        CopyAction copy => $"Copier {copy.Source} vers {copy.Destination}{(copy.Sensitive ? " (contenu sensible)" : string.Empty)}",
         CreateDirectoryAction directory => $"Créer le dossier {directory.Path}",
         DeletePathAction delete => $"Supprimer {delete.Path}",
         MessageAction message => OneLine(message.Message),
@@ -64,7 +64,10 @@ internal static class ActionText
                 AddIfAny(lines, Options(file.Overwrite ? null : "fichier existant conservé"));
                 break;
             case CopyAction copy:
-                AddIfAny(lines, Options(copy.Recurse ? "récursif" : "sans les sous-dossiers", copy.Overwrite ? "remplace les fichiers existants" : "conserve les fichiers existants"));
+                AddIfAny(lines, Options(
+                    copy.Recurse ? "récursif" : "sans les sous-dossiers",
+                    copy.Overwrite ? "remplace les fichiers existants" : "conserve les fichiers existants",
+                    copy.Sensitive ? "contenu sensible, jamais journalisé" : null));
                 break;
             case DeletePathAction delete:
                 AddIfAny(lines, Options(

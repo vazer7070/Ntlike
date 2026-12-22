@@ -309,6 +309,24 @@ public sealed class PowerShellScriptExporter
                     script.Line("    - …");
                 }
             }
+
+            var copies = SensitiveCopies();
+            if (copies.Count > 0)
+            {
+                script.Line(string.Empty);
+                script.Line("    Contenus sensibles copiés par ce script (absents du script, mais lisibles dans la source et dans la");
+                script.Line("    destination, à protéger) :");
+                foreach (var item in copies.Take(MaxListedSecrets))
+                {
+                    script.Line("    " + HelpText("- " + item));
+                }
+
+                if (copies.Count > MaxListedSecrets)
+                {
+                    script.Line("    - …");
+                }
+            }
+
             if (Comments && _plan.Issues.Count > 0)
             {
                 script.Line(string.Empty);
@@ -368,6 +386,16 @@ public sealed class PowerShellScriptExporter
 
             script.Line("#>");
         }
+
+        /// <summary>Copies de contenus sensibles (<see cref="CopyAction.Sensitive"/>) : source, destination et étape.</summary>
+        private List<string> SensitiveCopies() =>
+            _plan.Steps
+                .SelectMany(step => step.Actions.Concat(step.Finally).Concat(step.OpensScope?.Rollback ?? [])
+                    .OfType<CopyAction>()
+                    .Where(copy => copy.Sensitive)
+                    .Select(copy => $"{Mask(copy.Source)} vers {Mask(copy.Destination)} (étape {step.Id})"))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         /// <summary>
         /// Données sensibles écrites sans chiffrement dans le script : contenus sensibles inclus à la demande, valeurs de
@@ -648,7 +676,13 @@ public sealed class PowerShellScriptExporter
                     WriteFile(code, file);
                     break;
                 case CopyAction copy:
-                    code.Line($"Copy-NtlItem -Source {Literal(copy.Source)} -Destination {Literal(copy.Destination)} -Recurse {Bool(copy.Recurse)} -Overwrite {Bool(copy.Overwrite)}");
+                    if (copy.Sensitive && Comments)
+                    {
+                        code.Comment("Contenu sensible : copié depuis la source, absent de ce script et jamais journalisé.");
+                    }
+
+                    code.Line($"Copy-NtlItem -Source {Literal(copy.Source)} -Destination {Literal(copy.Destination)} -Recurse {Bool(copy.Recurse)} -Overwrite {Bool(copy.Overwrite)}"
+                              + (copy.Sensitive ? " -Sensitive" : string.Empty));
                     break;
                 case CreateDirectoryAction directory:
                     code.Line($"New-NtlDirectory -Path {Literal(directory.Path)}");
@@ -726,6 +760,11 @@ public sealed class PowerShellScriptExporter
             if (action.TimeoutSeconds is > 0)
             {
                 head.Append(" -TimeoutSeconds ").Append(action.TimeoutSeconds.Value.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (action.OutputKind == ProcessOutputKind.Dism)
+            {
+                head.Append(" -OutputKind Dism");
             }
 
             if (action.AllowFailure)

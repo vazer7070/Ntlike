@@ -323,6 +323,38 @@ public sealed class ExportedScriptRuntimeTests
         Assert.Single(Directory.GetFiles(directory.Combine("temp")));
     }
 
+    [Fact]
+    public void Dism_output_of_a_powershell_script_is_parsed_and_sensitive_copies_are_not_logged()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var source = directory.Combine("source.xml");
+        File.WriteAllText(source, $"<Password>{ExportTestPlans.Secret}</Password>");
+        var target = directory.Combine("media", "unattend.xml");
+        const string dismLines = "Write-Output '[==========                 18.0%                          ]'\nWrite-Output 'Error: 0x800f0950'\nWrite-Output 'Sources introuvables'\nexit 1";
+        var plan = TestPlans.Plan(
+            TestPlans.Step("copy", new CopyAction(source, target) { Sensitive = true }),
+            TestPlans.Step(
+                "dism",
+                new PowerShellAction(dismLines) { Description = "Avec analyse", AllowFailure = true, OutputKind = ProcessOutputKind.Dism },
+                new PowerShellAction(dismLines) { Description = "Sans analyse", AllowFailure = true }));
+
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Contains("Avec analyse : code de sortie 1 (erreur DISM 0x800f0950) ; dernières lignes : Error: 0x800f0950 | Sources introuvables — échec toléré.", run.Output);
+        Assert.Contains("Sans analyse : code de sortie 1 ; dernières lignes : [==========                 18.0%                          ] | Error: 0x800f0950 | Sources introuvables — échec toléré.", run.Output);
+        Assert.Equal(File.ReadAllText(source), File.ReadAllText(target));
+        var journal = File.ReadAllText(directory.Combine("journal.log"));
+        Assert.Contains($"Copié : {source} -> {target} (contenu sensible non journalisé)", journal);
+        Assert.Single(journal.Split('\n'), l => l.Contains("18.0%", StringComparison.Ordinal) && l.Contains("[SORTIE]", StringComparison.Ordinal));
+        Assert.DoesNotContain(ExportTestPlans.Secret, run.Output + run.Errors + journal);
+    }
+
     /// <summary>DISM factice : consigne ses arguments et simule les listes (/Format:List) et les suppressions.</summary>
     private const string FakeDism = """
         #!/bin/sh

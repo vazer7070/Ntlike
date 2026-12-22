@@ -578,7 +578,8 @@ function New-NtlTemporaryPath {
 # Script PowerShell d'une étape : écrit dans un fichier temporaire (UTF-8 avec
 # BOM) puis exécuté dans un processus powershell.exe distinct, comme le fait
 # l'exécuteur natif (exit, variables et préférences isolés). -NewLine rétablit
-# les fins de ligne d'origine du texte transmis par ici-chaîne.
+# les fins de ligne d'origine du texte transmis par ici-chaîne. -OutputKind Dism :
+# progression et lignes « Error: 0x... » de dism.exe lues dans la sortie du script.
 function Invoke-NtlPowerShellScript {
     param(
         [Parameter(Mandatory = $true)][string]$StepId,
@@ -587,6 +588,7 @@ function Invoke-NtlPowerShellScript {
         [ValidateSet('CRLF', 'LF')][string]$NewLine = 'CRLF',
         [string]$Description = 'Exécuter un script PowerShell',
         [int]$TimeoutSeconds = 0,
+        [ValidateSet('Plain', 'Dism')][string]$OutputKind = 'Plain',
         [switch]$AllowFailure
     )
     if ($Base64) {
@@ -603,7 +605,7 @@ function Invoke-NtlPowerShellScript {
     $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (ConvertTo-NtlArgument -Value $path)
     $script:NtlLastProcessOk = $false
     try {
-        Invoke-NtlProcess -FileName $script:NtlPowerShell -Arguments $arguments -Description $Description -TimeoutSeconds $TimeoutSeconds -AllowFailure:$AllowFailure
+        Invoke-NtlProcess -FileName $script:NtlPowerShell -Arguments $arguments -Description $Description -TimeoutSeconds $TimeoutSeconds -OutputKind $OutputKind -AllowFailure:$AllowFailure
     }
     finally {
         if ($script:NtlLastProcessOk) {
@@ -823,7 +825,8 @@ function Copy-NtlItem {
         [Parameter(Mandatory = $true)][string]$Source,
         [Parameter(Mandatory = $true)][string]$Destination,
         [bool]$Recurse = $true,
-        [bool]$Overwrite = $true
+        [bool]$Overwrite = $true,
+        [switch]$Sensitive
     )
     if ([System.IO.File]::Exists($Source)) {
         if ([System.IO.Directory]::Exists($Destination)) {
@@ -851,7 +854,11 @@ function Copy-NtlItem {
     else {
         throw ('Source introuvable : ' + $Source)
     }
-    Write-NtlLog -Message ('Copié : ' + $Source + ' -> ' + $Destination) -NoConsole
+    $detail = ''
+    if ($Sensitive) {
+        $detail = ' (contenu sensible non journalisé)'
+    }
+    Write-NtlLog -Message ('Copié : ' + $Source + ' -> ' + $Destination + $detail) -NoConsole
 }
 
 # Réponse « oui » localisée attendue par takeown /D (« O » en français, « Y »

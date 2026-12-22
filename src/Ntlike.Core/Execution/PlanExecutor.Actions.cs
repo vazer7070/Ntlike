@@ -219,6 +219,7 @@ public sealed partial class PlanExecutor
                 Description = ActionText.Title(action),
                 TimeoutSeconds = action.TimeoutSeconds,
                 AllowFailure = action.AllowFailure,
+                OutputKind = action.OutputKind,
             };
             var succeeded = false;
             try
@@ -330,7 +331,7 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"{ActionText.Title(action)} : source introuvable ({action.Source}).");
             }
 
-            Log(ExecutionLogLevel.Info, $"Copié : {action.Source} → {action.Destination}");
+            Log(ExecutionLogLevel.Info, $"Copié : {action.Source} → {action.Destination}" + (action.Sensitive ? " (contenu sensible non journalisé)" : string.Empty));
         }
 
         private async Task DeleteAsync(StepContext context, DeletePathAction action, CancellationToken token)

@@ -138,6 +138,29 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
+    public async Task PowerShell_action_can_declare_dism_output()
+    {
+        const string output = "Traitement de KB1.msu\n[==========                 18.0%                          ]\n[===========================100.0%==========================]\nError: 0x800f0950\nThe source files could not be found.";
+        _runner.On("-File", FakeProcessRunner.Exit(1, output));
+
+        var dism = await Execute(new PowerShellAction("& dism.exe /Add-Package") { Description = "Intégrer les mises à jour", OutputKind = ProcessOutputKind.Dism });
+
+        Assert.Equal([18.0, 100.0], _observer.ProgressValues);
+        Assert.DoesNotContain(_observer.Outputs, o => o.Contains("100.0%", StringComparison.Ordinal));
+        Assert.Contains("Traitement de KB1.msu", _observer.Outputs);
+        Assert.Equal(
+            "Intégrer les mises à jour : code de sortie 1 (erreur DISM 0x800f0950) ; dernières lignes : Traitement de KB1.msu | Error: 0x800f0950 | The source files could not be found.",
+            Assert.Single(dism.Steps).Error);
+
+        _observer.ProgressValues.Clear();
+        var plain = await Execute(new PowerShellAction("& dism.exe /Add-Package"));
+
+        Assert.Empty(_observer.ProgressValues);
+        Assert.Contains(_observer.Outputs, o => o.Contains("100.0%", StringComparison.Ordinal));
+        Assert.DoesNotContain("erreur DISM", Assert.Single(plain.Steps).Error);
+    }
+
+    [Fact]
     public async Task PowerShell_action_runs_a_temporary_utf8_bom_script()
     {
         PlanExecutorTestsHelpers.KeepWrittenScripts(_runner, _files, out var scripts);
@@ -216,6 +239,27 @@ public sealed class PlanExecutorActionTests
         Assert.True(_files.FileExists(@"C:\NTLike\Media\Payload\drivers\net.inf"));
         Assert.True(_files.FileExists(@"C:\NTLike\Output\docs\readme.txt"));
         Assert.False(_files.DirectoryExists(@"C:\NTLike\Temp\old"));
+    }
+
+    [Fact]
+    public async Task Sensitive_copy_is_copied_unchanged_and_flagged_in_the_log()
+    {
+        using var directory = new TempDirectory("ntlike-log-");
+        var logFile = directory.Combine("execution.log");
+        _files.AddFile(@"C:\Secrets\unattend.xml", "<Password>Secr3t</Password>").AddFile(@"C:\Payload\readme.txt", "y");
+        var plan = Plan(Step(
+            "copy",
+            new CopyAction(@"C:\Secrets\unattend.xml", @"C:\NTLike\Media\unattend.xml") { Sensitive = true },
+            new CopyAction(@"C:\Payload\readme.txt", @"C:\NTLike\Media\readme.txt")));
+
+        var result = await CreateExecutor().ExecuteAsync(plan, new ExecutionOptions { LogFile = logFile }, _observer);
+
+        Assert.True(result.Success);
+        Assert.Equal("<Password>Secr3t</Password>", _files.Files[@"C:\NTLike\Media\unattend.xml"].Content);
+        var log = await File.ReadAllLinesAsync(logFile);
+        Assert.Contains(log, l => l.EndsWith(@"Copié : C:\Secrets\unattend.xml → C:\NTLike\Media\unattend.xml (contenu sensible non journalisé)", StringComparison.Ordinal));
+        Assert.Contains(log, l => l.EndsWith(@"Copié : C:\Payload\readme.txt → C:\NTLike\Media\readme.txt", StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Concat(_observer.Outputs), l => l.Contains("Secr3t", StringComparison.Ordinal));
     }
 
     [Fact]

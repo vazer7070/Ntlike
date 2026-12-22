@@ -199,6 +199,35 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Sensitive_copies_are_flagged_in_the_help_and_the_body()
+    {
+        var plan = TestPlans.Plan(
+            new PlanStep
+            {
+                Id = "unattend",
+                Title = "Copier le fichier de réponses",
+                Actions =
+                [
+                    new CopyAction(@"D:\Secrets\unattend.xml", @"C:\NTLike\Media\unattend.xml") { Sensitive = true },
+                    new CopyAction(@"D:\Sources\readme.txt", @"C:\NTLike\Media\readme.txt"),
+                ],
+            });
+
+        var script = Exporter.Export(plan);
+        var lines = Lines(script);
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("    Contenus sensibles copiés par ce script (absents du script, mais lisibles dans la source et dans la", lines);
+        Assert.Equal(
+            [@"    - D:\Secrets\unattend.xml vers C:\NTLike\Media\unattend.xml (étape unattend)"],
+            lines.Where(l => l.StartsWith("    - ", StringComparison.Ordinal)));
+        Assert.Contains("            # Contenu sensible : copié depuis la source, absent de ce script et jamais journalisé.", lines);
+        Assert.Contains("            Copy-NtlItem -Source 'D:\\Secrets\\unattend.xml' -Destination 'C:\\NTLike\\Media\\unattend.xml' -Recurse $true -Overwrite $true -Sensitive", lines);
+        Assert.Contains("            Copy-NtlItem -Source 'D:\\Sources\\readme.txt' -Destination 'C:\\NTLike\\Media\\readme.txt' -Recurse $true -Overwrite $true", lines);
+        Assert.DoesNotContain("données sensibles non chiffrées", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Known_secret_values_are_masked_everywhere_but_in_the_transmitted_arguments()
     {
         const string secret = "Secr3t-Positionnel";
@@ -349,8 +378,12 @@ public sealed class PowerShellScriptExporterTests
 
         var styles = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step(
             "styles",
+            new PowerShellAction("& dism.exe /?") { Description = "DISM", TimeoutSeconds = 5, AllowFailure = true, OutputKind = ProcessOutputKind.Dism },
             new PowerShellAction("Write-Output 'LF'\nexit 0") { Description = "LF" },
             new PowerShellAction("Write-Output 'mixte'\r\nexit 0\n") { Description = "Mixte" }))));
+        Assert.Equal(
+            ["& dism.exe /?"],
+            HereString(styles, "            Invoke-NtlPowerShellScript -StepId 'styles' -Description 'DISM' -TimeoutSeconds 5 -OutputKind Dism -AllowFailure -Text @'"));
         Assert.Equal(
             ["Write-Output 'LF'", "exit 0"],
             HereString(styles, "            Invoke-NtlPowerShellScript -StepId 'styles' -Description 'LF' -NewLine LF -Text @'"));

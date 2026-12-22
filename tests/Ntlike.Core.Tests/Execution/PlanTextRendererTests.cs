@@ -186,6 +186,25 @@ public sealed class PlanTextRendererTests
     }
 
     [Fact]
+    public void Sensitive_copies_are_flagged()
+    {
+        var copy = new CopyAction(@"D:\Secrets\unattend.xml", @"C:\NTLike\Media\unattend.xml") { Sensitive = true };
+
+        Assert.Equal(@"Copier D:\Secrets\unattend.xml vers C:\NTLike\Media\unattend.xml (contenu sensible)", PlanTextRenderer.DescribeAction(copy));
+        Assert.Equal(["(récursif ; remplace les fichiers existants ; contenu sensible, jamais journalisé)"], PlanTextRenderer.DescribeActionDetails(copy));
+        Assert.Equal(["(récursif ; remplace les fichiers existants)"], PlanTextRenderer.DescribeActionDetails(copy with { Sensitive = false }));
+    }
+
+    [Fact]
+    public void Dism_output_of_a_script_does_not_change_its_preview()
+    {
+        var script = new PowerShellAction("& dism.exe /Add-Package\nexit $LASTEXITCODE") { TimeoutSeconds = 60 };
+
+        Assert.Equal(PlanTextRenderer.DescribeAction(script), PlanTextRenderer.DescribeAction(script with { OutputKind = ProcessOutputKind.Dism }));
+        Assert.Equal(PlanTextRenderer.DescribeActionDetails(script), PlanTextRenderer.DescribeActionDetails(script with { OutputKind = ProcessOutputKind.Dism }));
+    }
+
+    [Fact]
     public void Known_secret_values_are_masked_with_a_custom_masker()
     {
         const string secret = "Secr3t-Positionnel";
