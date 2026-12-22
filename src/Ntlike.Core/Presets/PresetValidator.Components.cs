@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using Ntlike.Core.Components;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Presets;
@@ -5,39 +7,9 @@ namespace Ntlike.Core.Presets;
 public static partial class PresetValidator
 {
     /// <summary>
-    /// Applications système et frameworks à ne jamais supprimer (dépendances du shell, de l'OOBE, de la sécurité et de
-    /// nombreuses applications) : noms représentatifs testés contre les motifs de suppression.
+    /// Dossiers de l'image (relatifs à sa racine, la racine comprise) où un motif sans partie fixe significative (<c>*.log</c>)
+    /// est refusé, en plus des contrôles d'<see cref="ImagePathGuard"/>.
     /// </summary>
-    internal static readonly string[] ProtectedAppx =
-    [
-        "Microsoft.VCLibs.140.00",
-        "Microsoft.VCLibs.140.00.UWPDesktop",
-        "Microsoft.UI.Xaml.2.8",
-        "Microsoft.NET.Native.Framework.2.2",
-        "Microsoft.NET.Native.Runtime.2.2",
-        "Microsoft.WindowsAppRuntime.1.5",
-        "Microsoft.Windows.ShellExperienceHost",
-        "Microsoft.Windows.StartMenuExperienceHost",
-        "Microsoft.Windows.CloudExperienceHost",
-        "Microsoft.AAD.BrokerPlugin",
-        "MicrosoftWindows.Client.CBS",
-        "Microsoft.SecHealthUI",
-    ];
-
-    /// <summary>
-    /// Familles de frameworks (début du nom de paquet) à ne jamais supprimer, quelle que soit leur version : un motif dont la
-    /// partie fixe (avant le premier joker) commence par l'un de ces noms est refusé.
-    /// </summary>
-    internal static readonly string[] ProtectedAppxFamilies =
-    [
-        "Microsoft.VCLibs.",
-        "Microsoft.UI.Xaml.",
-        "Microsoft.NET.Native.Framework.",
-        "Microsoft.NET.Native.Runtime.",
-        "Microsoft.WindowsAppRuntime.",
-    ];
-
-    /// <summary>Dossiers de l'image (relatifs à sa racine, la racine comprise) qu'aucune suppression de fichiers ne doit viser.</summary>
     internal static readonly string[] CriticalImageFolders =
     [
         string.Empty,
@@ -56,18 +28,6 @@ public static partial class PresetValidator
         "EFI",
     ];
 
-    /// <summary>Applications dont la suppression est possible mais lourde de conséquences.</summary>
-    internal static readonly (string Name, string Consequence)[] SensitiveAppx =
-    [
-        ("Microsoft.WindowsStore", "Microsoft Store : plus aucune application du Store ne pourra être installée ni mise à jour"),
-        ("Microsoft.StorePurchaseApp", "achats du Microsoft Store"),
-        ("Microsoft.DesktopAppInstaller", "App Installer : winget et l'installation de paquets .msix ne fonctionneront plus"),
-        ("Microsoft.Winget.Platform.Source", "source de paquets de winget"),
-        ("Microsoft.MicrosoftEdge.Stable", "Microsoft Edge, utilisé par des composants de Windows"),
-    ];
-
-    private const string AppInstaller = "Microsoft.DesktopAppInstaller";
-
     private sealed partial class Checker
     {
         private void CheckComponents()
@@ -80,7 +40,7 @@ public static partial class PresetValidator
                 CheckRemovalPatterns(components.RemoveCapabilities, "components.removeCapabilities", "des capacités à supprimer");
                 CheckRemovalPatterns(components.DisableFeatures, "components.disableFeatures", "des fonctionnalités à désactiver");
                 CheckRemovalPatterns(components.RemovePackages, "components.removePackages", "des paquets à supprimer");
-                CheckProtectedApps(components);
+                CheckRemovedComponents(components);
                 CheckRemovedPaths(components);
 
                 if (components.RemovePackages?.Count > 0)
@@ -182,54 +142,70 @@ public static partial class PresetValidator
             }
         }
 
-        private void CheckProtectedApps(ComponentOptions components)
+        /// <summary>
+        /// Composants désignés par les listes de suppression, d'après les catalogues : mêmes règles que le planificateur
+        /// (<see cref="ComponentPlanner"/>), qui fait autorité. Composant protégé : erreur ; composant risqué : avertissement ;
+        /// composant requis par winget alors que la post-installation l'utilise : erreur.
+        /// </summary>
+        private void CheckRemovedComponents(ComponentOptions components)
         {
-            var removesAppInstaller = false;
-            foreach (var (i, pattern) in Items(components.RemoveAppx))
+            var requiredByWinget = new List<string>();
+            foreach (var (kind, patterns, list) in new[]
             {
-                if (!Has(pattern))
+                (ComponentKind.Appx, components.RemoveAppx, "components.removeAppx"),
+                (ComponentKind.Capability, components.RemoveCapabilities, "components.removeCapabilities"),
+                (ComponentKind.Feature, components.DisableFeatures, "components.disableFeatures"),
+                (ComponentKind.Package, components.RemovePackages, "components.removePackages"),
+            })
+            {
+                foreach (var (i, pattern) in Items(patterns))
                 {
-                    continue;
-                }
-
-                var path = Index("components.removeAppx", i);
-                var protectedMatches = ProtectedAppx.Where(name => MatchesPackage(name, pattern)).ToList();
-                if (ProtectedFamily(pattern) is { } family && !protectedMatches.Any(name => name.StartsWith(family, StringComparison.OrdinalIgnoreCase)))
-                {
-                    protectedMatches.Insert(0, family + "*");
-                }
-
-                if (protectedMatches.Count > 0)
-                {
-                    Error(
-                        "NTL-COMP-104",
-                        path,
-                        $"Le motif {Show(pattern)} inclut des composants système ou frameworks à ne jamais supprimer "
-                        + $"({FormatList(protectedMatches.Take(3))}{(protectedMatches.Count > 3 ? "…" : string.Empty)}) : Windows ou des applications "
-                        + "ne fonctionneraient plus.");
-                    continue;
-                }
-
-                foreach (var (name, consequence) in SensitiveAppx)
-                {
-                    if (MatchesPackage(name, pattern))
+                    // Motif vide ou trop large : déjà refusé (NTL-COMP-101, NTL-COMP-102).
+                    if (!Has(pattern) || IsTooBroad(pattern, minimumLiteral: 3))
                     {
-                        Warning("NTL-COMP-105", path, $"Le motif {Show(pattern)} supprime {name} ({consequence}).");
+                        continue;
+                    }
+
+                    var path = Index(list, i);
+                    var hits = CatalogMatcher.FindEntries(kind, pattern).Where(e => e.Protected || e.AppliesToBuild(Build)).ToList();
+                    requiredByWinget.AddRange(hits.OfType<AppxCatalogEntry>().Where(e => e.RequiredByWinget).Select(Describe));
+
+                    var protectedEntries = CatalogMatcher.FindProtectedConflicts(kind, [pattern]).Select(c => Describe(c.Entry)).ToList();
+                    if (protectedEntries.Count > 0)
+                    {
+                        Error(
+                            "NTL-COMP-104",
+                            path,
+                            $"Le motif {Show(pattern)} désigne des composants protégés, à ne jamais supprimer "
+                            + $"({FormatList(protectedEntries.Take(3))}{(protectedEntries.Count > 3 ? "…" : string.Empty)}) : Windows, ses applications ou "
+                            + "sa maintenance ne fonctionneraient plus.");
+                        continue;
+                    }
+
+                    foreach (var entry in hits.Where(e => e.WarnsOnRemoval))
+                    {
+                        var notes = CatalogReference().Replace(entry.Notes ?? string.Empty, string.Empty).Trim();
+                        Warning(
+                            "NTL-COMP-105",
+                            path,
+                            $"Le motif {Show(pattern)} {(kind == ComponentKind.Feature ? "désactive" : "supprime")} {Describe(entry)}"
+                            + (notes.Length > 0 ? $" : {notes}" : ", composant dont dépendent d'autres fonctions."));
                     }
                 }
-
-                removesAppInstaller |= MatchesPackage(AppInstaller, pattern);
             }
 
-            if (removesAppInstaller && Items(P.PostSetup?.Software).Any(s => s.Item.Enabled && s.Item.Kind == SoftwareKind.Winget))
+            if (requiredByWinget.Count > 0 && Items(P.PostSetup?.Software).Any(s => s.Item.Enabled && s.Item.Kind == SoftwareKind.Winget))
             {
                 Error(
                     "NTL-COMP-106",
                     "components.removeAppx",
-                    "App Installer (Microsoft.DesktopAppInstaller) est supprimé alors que des logiciels sont installés avec winget : "
-                    + "ces installations échoueront.");
+                    $"Suppression de composants requis par winget ({FormatList(requiredByWinget.Distinct(StringComparer.Ordinal))}) alors que des logiciels "
+                    + "sont installés avec winget : ces installations échoueront.");
             }
         }
+
+        private static string Describe(ComponentCatalogEntry entry) =>
+            string.Equals(entry.Name, entry.PrimaryName, StringComparison.OrdinalIgnoreCase) ? entry.Name : $"{entry.Name} ({entry.PrimaryName})";
 
         private void CheckRemovedPaths(ComponentOptions components)
         {
@@ -252,24 +228,15 @@ public static partial class PresetValidator
                     continue;
                 }
 
-                var problem = ImageRelativePathProblem(value);
-                var normalized = WinPath.TrimTrailingSeparator(WinPath.Normalize(value.Trim())).TrimStart('\\');
-                if (problem is null && IsCriticalImageFolder(normalized))
-                {
-                    problem = "ce dossier est indispensable au système";
-                }
-
-                if (problem is null && IsTooBroad(normalized, minimumLiteral: 3))
+                // Même contrôle que le planificateur, puis refus des motifs trop larges qu'il accepterait.
+                var check = ImagePathGuard.Check(value);
+                var problem = check.Problem;
+                if (problem is null && IsTooBroad(check.RelativePath!, minimumLiteral: 3))
                 {
                     problem = "le motif désignerait une grande partie de l'image";
                 }
 
-                if (problem is null && Wildcard.HasWildcards(normalized) && CriticalImageFolders.Any(c => c.Length > 0 && Wildcard.IsMatch(c, normalized)))
-                {
-                    problem = "le motif inclut un dossier indispensable au système";
-                }
-
-                if (problem is null && IsBroadInCriticalFolder(normalized))
+                if (problem is null && IsBroadInCriticalFolder(check.RelativePath!))
                 {
                     problem = "le motif désignerait une grande partie d'un dossier indispensable au système (indiquez le début du nom avant le joker)";
                 }
@@ -280,9 +247,6 @@ public static partial class PresetValidator
                 }
             }
         }
-
-        private static bool IsCriticalImageFolder(string relative) =>
-            CriticalImageFolders.Any(c => string.Equals(c, relative, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Vrai si le dernier élément du chemin est un motif sans partie fixe significative (ex. <c>*</c>, <c>*.dll</c>) dans un
@@ -299,16 +263,7 @@ public static partial class PresetValidator
                 return false;
             }
 
-            return CriticalImageFolders.Any(c => Wildcard.IsMatch(c, parent));
-        }
-
-        /// <summary>Famille de frameworks protégée désignée par la partie fixe du motif (avant le premier joker), ou null.</summary>
-        private static string? ProtectedFamily(string pattern)
-        {
-            var trimmed = pattern.Trim();
-            var wildcard = trimmed.IndexOfAny(['*', '?']);
-            var literal = wildcard < 0 ? trimmed : trimmed[..wildcard];
-            return ProtectedAppxFamilies.FirstOrDefault(family => literal.StartsWith(family, StringComparison.OrdinalIgnoreCase));
+            return CriticalImageFolders.Contains(parent, StringComparer.OrdinalIgnoreCase);
         }
 
         private void CheckUpdatesAndDrivers()
@@ -324,7 +279,7 @@ public static partial class PresetValidator
                         continue;
                     }
 
-                    CheckTargets(package.Targets, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Show(package.Path)}");
+                    CheckTargets(package.Targets, ProcessesBootWinPE, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Show(package.Path)}");
                     if (Has(package.Path))
                     {
                         var extension = WinPath.GetExtension(package.Path.Trim());
@@ -358,7 +313,7 @@ public static partial class PresetValidator
             {
                 if (source.Enabled)
                 {
-                    CheckTargets(source.Targets, Index("drivers.sources", i) + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le dossier de pilotes {Show(source.Path)}");
+                    CheckTargets(source.Targets, ProcessesBootWinPE || KitTakesWinPEDrivers, Index("drivers.sources", i) + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le dossier de pilotes {Show(source.Path)}");
                 }
             }
 
@@ -385,7 +340,7 @@ public static partial class PresetValidator
             }
         }
 
-        private void CheckTargets(ImageTargets targets, string path, string noneCode, string unprocessedCode, string subject)
+        private void CheckTargets(ImageTargets targets, bool processesBootWinPE, string path, string noneCode, string unprocessedCode, string subject)
         {
             if ((targets & ImageTargets.All) == ImageTargets.None)
             {
@@ -399,14 +354,14 @@ public static partial class PresetValidator
                 ignored.Add("winRE (bootImage.serviceWinRE désactivé)");
             }
 
-            if (targets.HasFlag(ImageTargets.BootWinPE) && !ProcessesBootWinPE)
+            if (targets.HasFlag(ImageTargets.BootWinPE) && !processesBootWinPE)
             {
-                ignored.Add("bootWinPE (bootImage.processWinPE désactivé)");
+                ignored.Add("bootWinPE (bootImage.enabled ou bootImage.processWinPE désactivé)");
             }
 
             if (targets.HasFlag(ImageTargets.BootSetup) && !ProcessesBootSetup)
             {
-                ignored.Add("bootSetup (bootImage.processSetup désactivé)");
+                ignored.Add("bootSetup (bootImage.enabled ou bootImage.processSetup désactivé)");
             }
 
             if (ignored.Count > 0)
@@ -419,12 +374,9 @@ public static partial class PresetValidator
         private static bool IsTooBroad(string pattern, int minimumLiteral) =>
             pattern.Count(c => char.IsLetterOrDigit(c)) < minimumLiteral && Wildcard.HasWildcards(pattern);
 
-        /// <summary>Vrai si le motif désigne le paquet (nom ou nom complet <c>Nom_Version_…</c>).</summary>
-        private static bool MatchesPackage(string name, string pattern)
-        {
-            var p = pattern.Trim();
-            return Wildcard.IsMatch(name, p) || p.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase);
-        }
+        /// <summary>Renvoi à la note de recherche en fin de remarque d'un catalogue (<c>Réf. A63.</c>), inutile à l'utilisateur.</summary>
+        [GeneratedRegex(@"\s*Réf\. [A-Z]+[0-9]+\.?\s*$", RegexOptions.CultureInvariant)]
+        private static partial Regex CatalogReference();
 
         /// <summary>Vrai si deux motifs (ou noms) peuvent désigner le même élément.</summary>
         private static bool Overlaps(string a, string b) =>

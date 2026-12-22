@@ -1,19 +1,12 @@
-using System.Text.RegularExpressions;
+using Ntlike.Core.Domain;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Presets;
 
 public static partial class PresetValidator
 {
-    /// <summary>Caractères refusés dans un nom de groupe de travail.</summary>
-    internal const string WorkgroupForbiddenCharacters = "\"/\\[]:;|=,+*?<>";
-
-    [GeneratedRegex(@"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$", RegexOptions.CultureInvariant)]
-    private static partial Regex DomainName();
-
-    [GeneratedRegex(@"^(OU|CN)=[^,]+(,\s*(OU|CN|DC)=[^,]+)*,\s*DC=[^,]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DistinguishedName();
-
     private sealed partial class Checker
     {
         private void CheckDomain()
@@ -32,9 +25,9 @@ public static partial class PresetValidator
                     {
                         Error("NTL-DOM-101", "domain.workgroup", "Nom du groupe de travail manquant.");
                     }
-                    else if (workgroup.Length > 15 || workgroup.IndexOfAny(WorkgroupForbiddenCharacters.ToCharArray()) >= 0)
+                    else if (UnattendValidation.CheckWorkgroupName(workgroup) is { } workgroupProblem)
                     {
-                        Error("NTL-DOM-101", "domain.workgroup", $"Nom de groupe de travail {Show(workgroup)} invalide : 15 caractères au plus, sans \" / \\ [ ] : ; | = , + * ? < >.");
+                        Error("NTL-DOM-101", "domain.workgroup", $"Groupe de travail {Show(workgroup)} invalide : {workgroupProblem}.");
                     }
 
                     break;
@@ -58,11 +51,19 @@ public static partial class PresetValidator
                 case DomainJoinMode.FogClient:
                     if (!FogEnabled)
                     {
-                        Error("NTL-DOM-115", "domain.mode", "Jonction déléguée au client FOG alors que l'intégration FOG est désactivée (deployment.fog.enabled).");
+                        Warning(
+                            "NTL-DOM-115",
+                            "domain.mode",
+                            "Jonction déléguée au client FOG alors que l'intégration FOG est désactivée (deployment.fog.enabled) : elle n'aura lieu que si "
+                            + "l'image source contient déjà ce client ou s'il est installé autrement.");
                     }
                     else if (Fog!.InstallClient == false)
                     {
-                        Error("NTL-DOM-116", "deployment.fog.installClient", "Jonction déléguée au client FOG alors que le client FOG n'est pas installé (deployment.fog.installClient).");
+                        Warning(
+                            "NTL-DOM-116",
+                            "deployment.fog.installClient",
+                            "Jonction déléguée au client FOG, que ce preset n'installe pas (deployment.fog.installClient) : elle n'aura lieu que si l'image "
+                            + "source contient déjà ce client ou s'il est installé autrement.");
                     }
 
                     Info(
@@ -85,7 +86,18 @@ public static partial class PresetValidator
                         : "Cette méthode de jonction passe par le fichier de réponses, qui n'est pas produit : activez « unattend » (et « writeToMedia » ou « embedInImage »).");
             }
 
-            if (d.Mode == DomainJoinMode.Unattend)
+            if (d.Mode == DomainJoinMode.Unattend && d.UnsecureJoin)
+            {
+                if (IsSet(d.MachinePassword))
+                {
+                    Warning(
+                        "NTL-DOM-110",
+                        "domain.machinePassword",
+                        "Le mot de passe du compte ordinateur créé à l'avance sera écrit en clair dans le fichier de réponses (il n'est jamais masqué) : "
+                        + "supprimez le fichier après l'installation.");
+                }
+            }
+            else if (d.Mode == DomainJoinMode.Unattend)
             {
                 Warning(
                     "NTL-DOM-110",
@@ -101,9 +113,14 @@ public static partial class PresetValidator
                     Warning("NTL-DOM-113", "postSetup.waitForNetwork", "Jonction après installation sans attente du réseau : elle échouera si le réseau n'est pas encore disponible.");
                 }
 
-                if (d.RetryCount < 1 || d.RetryDelaySeconds < 0)
+                if (DomainJoinValidator.EffectiveRetryCount(d) is var count && count != d.RetryCount)
                 {
-                    Error("NTL-DOM-114", "domain.retryCount", "Nouvelles tentatives de jonction : au moins 1 tentative et un délai positif ou nul attendus.");
+                    Warning("NTL-DOM-114", "domain.retryCount", $"{Number(d.RetryCount)} tentatives de jonction : de 1 à 100 attendues, {Number(count)} sera utilisé.");
+                }
+
+                if (DomainJoinValidator.EffectiveRetryDelaySeconds(d) is var delay && delay != d.RetryDelaySeconds)
+                {
+                    Warning("NTL-DOM-114", "domain.retryDelaySeconds", $"Délai de {Number(d.RetryDelaySeconds)} s entre deux tentatives de jonction : de 0 à 3600 s attendu, {Number(delay)} s sera utilisé.");
                 }
 
                 Warning(
@@ -142,7 +159,7 @@ public static partial class PresetValidator
                 }
             }
 
-            CheckLocalAdministrators(d, joins);
+            CheckLocalAdministrators(d, joins && d.Mode != DomainJoinMode.FogClient);
         }
 
         /// <summary>Un blob de jonction hors ligne ne vaut que pour un poste : déploiement en série et nom d'ordinateur.</summary>
@@ -195,33 +212,44 @@ public static partial class PresetValidator
             {
                 Error("NTL-DOM-102", "domain.domain", "Nom du domaine manquant (ex. « corp.contoso.local »).");
             }
-            else if (!DomainName().IsMatch(domain))
+            else if (UnattendValidation.CheckDomainName(domain) is { } domainProblem)
             {
-                Error("NTL-DOM-106", "domain.domain", $"Nom de domaine {Show(domain)} invalide : nom DNS attendu (ex. « corp.contoso.local »).");
+                Error("NTL-DOM-106", "domain.domain", $"Nom de domaine {Show(domain)} refusé : {domainProblem}.");
             }
             else if (!domain.Contains('.', StringComparison.Ordinal))
             {
                 Warning("NTL-DOM-107", "domain.domain", $"Nom de domaine {Show(domain)} sur un seul niveau : préférez le nom DNS complet (ex. « corp.contoso.local »).");
             }
 
-            if (Has(d.OrganizationalUnit) && !DistinguishedName().IsMatch(d.OrganizationalUnit.Trim()))
+            if (Has(d.OrganizationalUnit) && UnattendValidation.CheckOrganizationalUnit(d.OrganizationalUnit.Trim()) is { } unitProblem)
             {
-                Warning("NTL-DOM-108", "domain.organizationalUnit", $"Unité d'organisation {Show(d.OrganizationalUnit)} : nom distinctif attendu (ex. « OU=Postes,DC=corp,DC=contoso,DC=local »).");
+                Error("NTL-DOM-108", "domain.organizationalUnit", $"Unité d'organisation {Show(d.OrganizationalUnit)} refusée : {unitProblem}. Exemple : « OU=Postes,DC=corp,DC=contoso,DC=local ».");
             }
         }
 
         private void CheckJoinCredentials(DomainJoinOptions d)
         {
+            // Compte ordinateur créé à l'avance (UnsecureJoin) : la jonction n'utilise aucun identifiant du domaine.
+            if (d is { Mode: DomainJoinMode.Unattend, UnsecureJoin: true })
+            {
+                return;
+            }
+
             if (!Has(d.Username))
             {
                 Error("NTL-DOM-103", "domain.username", "Compte de jonction manquant : indiquez un compte délégué aux seuls droits de jonction.");
             }
-            else if (d.Mode == DomainJoinMode.Unattend && d.Username.Contains('\\', StringComparison.Ordinal))
+            else if (UnattendValidation.CheckJoinUsername(d.Username) is { } userProblem)
             {
                 Error(
                     "NTL-DOM-105",
                     "domain.username",
-                    "La jonction par fichier de réponses refuse la forme DOMAINE\\compte : indiquez le nom seul (ou l'UPN) et, si besoin, « credentialDomain ».");
+                    $"Compte de jonction {Show(d.Username)} refusé : {userProblem}. Si le compte appartient à un autre domaine, indiquez-le dans « credentialDomain ».");
+            }
+
+            if (Has(d.CredentialDomain) && UnattendValidation.CheckDomainName(d.CredentialDomain.Trim()) is not null)
+            {
+                Error("NTL-DOM-125", "domain.credentialDomain", $"Domaine du compte de jonction {Show(d.CredentialDomain)} invalide : nom NetBIOS (« CORP ») ou DNS (« corp.contoso.local ») attendu.");
             }
 
             if (!IsSet(d.Password))
@@ -239,7 +267,11 @@ public static partial class PresetValidator
 
             if (!joins)
             {
-                Warning("NTL-DOM-118", "domain.localAdministrators", "Des comptes du domaine sont ajoutés aux administrateurs locaux sans jonction au domaine : ils ne seront pas résolus.");
+                Warning(
+                    "NTL-DOM-118",
+                    "domain.localAdministrators",
+                    "Comptes du domaine à ajouter aux administrateurs locaux : ignorés, car NTLike ne les ajoute qu'après une jonction par le fichier de réponses, "
+                    + "hors ligne ou après l'installation.");
             }
 
             foreach (var (i, member) in Items(members))
@@ -249,9 +281,10 @@ public static partial class PresetValidator
                 {
                     Error("NTL-DOM-120", path, "Entrée vide dans la liste des administrateurs locaux.");
                 }
-                else if (!member.Contains('\\', StringComparison.Ordinal) && !member.Contains('@', StringComparison.Ordinal))
+                else if (joins && DomainAccountName.TryParse(member, d.Domain) is null)
                 {
-                    Warning("NTL-DOM-119", path, $"Administrateur local {Show(member)} : indiquez « DOMAINE\\groupe » ou « groupe@domaine ».");
+                    // Un nom seul désigne un compte du domaine joint ; la jonction hors ligne peut ne pas l'indiquer.
+                    Warning("NTL-DOM-119", path, $"Administrateur local {Show(member)} ignoré : indiquez « DOMAINE\\groupe », « groupe@domaine » ou, si « domain » est renseigné, le nom seul.");
                 }
             }
         }
@@ -276,7 +309,7 @@ public static partial class PresetValidator
                 var label = Has(software.Name) ? Show(software.Name) : $"n° {Number(i + 1)}";
                 if (!Has(software.Name))
                 {
-                    Error("NTL-POST-101", path + ".name", "Logiciel sans nom.");
+                    Warning("NTL-POST-101", path + ".name", $"Logiciel {label} sans nom : les journaux lui donneront un nom générique (« Logiciel » et un numéro).");
                 }
                 else if (!softwareNames.Add(software.Name.Trim()))
                 {
@@ -294,9 +327,20 @@ public static partial class PresetValidator
                     case SoftwareKind.Winget or SoftwareKind.Chocolatey when !Has(software.PackageId):
                         Error("NTL-POST-104", path + ".packageId", $"Logiciel {label} : identifiant du paquet (« packageId ») manquant.");
                         break;
+                    case SoftwareKind.Winget or SoftwareKind.Chocolatey when !PostSetupAnalyzer.IsPackageId(software.PackageId!):
+                        Error("NTL-POST-123", path + ".packageId", $"Logiciel {label} : identifiant de paquet {Show(software.PackageId)} invalide (lettres, chiffres, « . », « _ », « + » et « - » uniquement).");
+                        break;
+                    case SoftwareKind.Winget or SoftwareKind.Chocolatey when Has(software.Version) && !PostSetupAnalyzer.IsPackageVersion(software.Version):
+                        Error("NTL-POST-123", path + ".version", $"Logiciel {label} : version de paquet {Show(software.Version)} invalide.");
+                        break;
                     case SoftwareKind.Command when !Has(software.Arguments) && !Has(source):
                         Error("NTL-POST-103", path + ".arguments", $"Logiciel {label} : ligne de commande manquante.");
                         break;
+                }
+
+                if (Has(software.Sha256) && !PostSetupAnalyzer.IsSha256(software.Sha256))
+                {
+                    Error("NTL-POST-122", path + ".sha256", $"Logiciel {label} : empreinte SHA-256 invalide (64 caractères hexadécimaux attendus).");
                 }
 
                 if (isUrl)
@@ -308,13 +352,21 @@ public static partial class PresetValidator
                     }
                     else if (uri.Scheme == Uri.UriSchemeHttp)
                     {
-                        Warning("NTL-POST-105", path + ".source", $"Logiciel {label} : téléchargement en http non chiffré, le fichier peut être altéré en chemin. Utilisez https.");
+                        Error("NTL-POST-105", path + ".source", $"Logiciel {label} : téléchargement en http refusé, le fichier pourrait être altéré en chemin. Utilisez https ou un fichier local.");
+                    }
+                    else if (!PostSetupAnalyzer.IsSafeHttpsUrl(source))
+                    {
+                        Error("NTL-POST-121", path + ".source", $"Logiciel {label} : l'adresse contient des identifiants, qui seraient écrits en clair dans l'image. Utilisez un fichier local.");
                     }
 
                     if (software.CopyWholeFolder)
                     {
-                        Error("NTL-POST-120", path + ".copyWholeFolder", $"Logiciel {label} : « copyWholeFolder » ne s'applique qu'à un fichier local, pas à une URL.");
+                        Warning("NTL-POST-120", path + ".copyWholeFolder", $"Logiciel {label} : « copyWholeFolder » est ignoré pour une URL (seul le fichier est téléchargé).");
                     }
+                }
+                else if (Has(source) && software.CopyWholeFolder && WinPath.IsRooted(source) && PostSetupAnalyzer.IsRootFolder(WinPath.GetDirectoryName(WinPath.Normalize(source))))
+                {
+                    Error("NTL-POST-124", path + ".copyWholeFolder", $"Logiciel {label} : « copyWholeFolder » copierait toute la racine du lecteur ou du partage. Placez l'installateur dans son propre dossier.");
                 }
                 else if (Has(source) && ExpectedExtensions(software.Kind) is { } extensions
                     && !extensions.Contains(WinPath.GetExtension(source), StringComparer.OrdinalIgnoreCase))
@@ -341,15 +393,16 @@ public static partial class PresetValidator
                         + "la machine y échouera. Utilisez « setupComplete ».");
                 }
 
-                if (software.TimeoutMinutes < 1)
-                {
-                    Error("NTL-POST-112", path + ".timeoutMinutes", $"Logiciel {label} : délai maximal d'au moins 1 minute attendu.");
-                }
-
+                CheckTimeout(software.TimeoutMinutes, path, $"Logiciel {label}");
                 if (software.SuccessExitCodes is not { Count: > 0 })
                 {
-                    Error("NTL-POST-113", path + ".successExitCodes", $"Logiciel {label} : aucun code de sortie de réussite (0, 3010, 1641 par défaut).");
+                    Warning("NTL-POST-113", path + ".successExitCodes", $"Logiciel {label} : aucun code de sortie de réussite, seul 0 sera accepté (0, 3010 et 1641 par défaut).");
                 }
+            }
+
+            if (Items(ps.Software).Any(s => s.Item is { Enabled: true, Kind: SoftwareKind.Chocolatey }) && !PostSetupAnalyzer.IsSafeHttpsUrl(ps.ChocolateyBootstrapUrl))
+            {
+                Error("NTL-POST-125", "postSetup.chocolateyBootstrapUrl", $"Script d'installation de Chocolatey {Show(ps.ChocolateyBootstrapUrl)} : URL https sans identifiants attendue.");
             }
 
             var scriptNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -364,7 +417,7 @@ public static partial class PresetValidator
                 var label = Has(script.Name) ? Show(script.Name) : $"n° {Number(i + 1)}";
                 if (!Has(script.Name))
                 {
-                    Error("NTL-POST-114", path + ".name", "Script sans nom.");
+                    Warning("NTL-POST-114", path + ".name", $"Script {label} sans nom : les journaux lui donneront un nom générique (« Script » et un numéro).");
                 }
                 else if (!scriptNames.Add(script.Name.Trim()))
                 {
@@ -388,6 +441,7 @@ public static partial class PresetValidator
                     }
                 }
 
+                CheckTimeout(script.TimeoutMinutes, path, $"Script {label}");
                 if (script.Phase == PostSetupPhase.FirstLogon)
                 {
                     firstLogon.Add(label);
@@ -396,22 +450,16 @@ public static partial class PresetValidator
 
             if (firstLogon.Count > 0 && !GeneratedAnswerFile)
             {
-                if (UsesCustomAnswerFile)
-                {
-                    Warning(
-                        "NTL-POST-110",
-                        "postSetup",
-                        $"Phase « firstLogon » ({FormatList(firstLogon)}) avec un fichier de réponses personnalisé : ajoutez-y vous-même l'appel "
-                        + "du script de première ouverture de session.");
-                }
-                else
-                {
-                    Error(
-                        "NTL-POST-109",
-                        "postSetup",
-                        $"Phase « firstLogon » ({FormatList(firstLogon)}) : elle passe par le fichier de réponses, qui n'est pas produit. "
-                        + "Activez « unattend » ou choisissez la phase « setupComplete ».");
-                }
+                Warning(
+                    UsesCustomAnswerFile ? "NTL-POST-110" : "NTL-POST-109",
+                    "postSetup",
+                    $"Phase « firstLogon » ({FormatList(firstLogon)}) "
+                    + (UsesCustomAnswerFile
+                        ? "avec un fichier de réponses personnalisé, dans lequel NTLike n'ajoute rien"
+                        : "sans fichier de réponses produit")
+                    + " : le script est lancé par une valeur RunOnce, donc à la première ouverture de session d'un administrateur seulement. Choisissez la phase "
+                    + "« setupComplete » si ces éléments n'ont pas besoin d'une session"
+                    + (UsesCustomAnswerFile ? "." : ", ou activez « unattend »."));
             }
 
             if (ps.WaitForNetwork && ps.NetworkTimeoutSeconds < 1)
@@ -419,9 +467,22 @@ public static partial class PresetValidator
                 Error("NTL-POST-118", "postSetup.networkTimeoutSeconds", "Délai d'attente du réseau d'au moins 1 seconde attendu.");
             }
 
-            if (!Has(ps.LogDirectory) || (!WinPath.IsRooted(ps.LogDirectory.Trim()) && !ps.LogDirectory.TrimStart().StartsWith('%')))
+            if (PostSetupAnalyzer.NormalizeLogDirectory(ps.LogDirectory) is null)
             {
-                Error("NTL-POST-119", "postSetup.logDirectory", $"Dossier des journaux {Show(ps.LogDirectory)} : chemin absolu attendu sur le poste (ex. « C:\\Windows\\Logs\\NTLike »).");
+                Warning(
+                    "NTL-POST-119",
+                    "postSetup.logDirectory",
+                    $"Dossier des journaux {Show(ps.LogDirectory)} refusé : chemin local absolu attendu, sans accent ni « & | < > ^ \" ! ». Le dossier par défaut "
+                    + $"sera utilisé ({PostSetupPaths.DefaultLogDirectory}).");
+            }
+        }
+
+        /// <summary>Délai maximal d'une étape : 0 ou moins signifie « illimité ».</summary>
+        private void CheckTimeout(int minutes, string path, string what)
+        {
+            if (minutes < 1)
+            {
+                Warning("NTL-POST-112", path + ".timeoutMinutes", $"{what} : délai illimité ; bloqué (fenêtre invisible en attente), il bloquerait toute la post-installation.");
             }
         }
 

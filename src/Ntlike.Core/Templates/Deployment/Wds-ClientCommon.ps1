@@ -8,7 +8,7 @@ function Write-NtlikeStep {
 function Test-NtlikeAnswerFileSecrets {
     # Un fichier publié sous REMINST est lisible par tout utilisateur du domaine : aucun mot de passe ni identifiant.
     param([string]$Content)
-    return $Content -match '<\s*([A-Za-z0-9_]+:)?(Password|AdministratorPassword|AccountData|Credentials)\b'
+    return $Content -match '<\s*([A-Za-z0-9_]+:)?([A-Za-z0-9]*Password|AccountData|Credentials)\b'
 }
 
 function Invoke-NtlikeOnWdsServer {

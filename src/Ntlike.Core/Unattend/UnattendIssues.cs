@@ -1,4 +1,6 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Unattend;
@@ -72,6 +74,7 @@ internal static class UnattendIssueCodes
     public const string WdsNotSupported = "NTL-UNATT-073";
     public const string WdsCredentials = "NTL-UNATT-074";
     public const string WdsImage = "NTL-UNATT-075";
+    public const string WdsProductKey = "NTL-UNATT-076";
 
     // ----- Réglages -----
     public const string CopyProfileWithoutSysprep = "NTL-UNATT-080";
@@ -85,10 +88,39 @@ internal static class UnattendIssueCodes
     public const string DeviceCleanupWithoutPersist = "NTL-UNATT-088";
 }
 
-/// <summary>Messages partagés par le générateur et les planificateurs (un même problème n'est ainsi signalé qu'une fois).</summary>
-internal static class UnattendIssueText
+/// <summary>
+/// Vérification du nom d'ordinateur du preset, partagée par le générateur et le planificateur de la jonction (un même
+/// problème n'est ainsi signalé qu'une fois).
+/// </summary>
+internal static class ComputerNameOption
 {
-    public static string InvalidComputerNamePattern(string error) => $"Modèle de nom d'ordinateur invalide : {error}.";
+    private const string Path = "unattend.computerName";
+
+    /// <summary>
+    /// Problème bloquant du nom fixe ou du modèle, ou null s'il est utilisable (ou si le mode n'en demande pas). Avec un
+    /// problème, le poste garde le nom aléatoire attribué par Windows.
+    /// </summary>
+    public static ValidationIssue? Check(UnattendOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var name = options.ComputerName?.Trim();
+        switch (options.ComputerNameMode)
+        {
+            case ComputerNameMode.Fixed when string.IsNullOrEmpty(name):
+                return Error(UnattendIssueCodes.ComputerNameMissing, "Mode « nom fixe » sans nom d'ordinateur : un nom aléatoire (*) est utilisé.");
+
+            case ComputerNameMode.Fixed when ComputerNameRules.Check(name) is { } reason:
+                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Nom d'ordinateur « {name} » invalide : {reason} ; un nom aléatoire (*) est utilisé.");
+
+            case ComputerNameMode.Pattern when UnattendValidation.CheckComputerNamePattern(name) is { } reason:
+                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Modèle de nom d'ordinateur invalide : {reason} ; un nom aléatoire (*) est utilisé.");
+
+            default:
+                return null;
+        }
+    }
+
+    private static ValidationIssue Error(string code, string message) => new(IssueSeverity.Error, code, message) { Path = Path };
 }
 
 /// <summary>Collecte des problèmes sans doublon (l'égalité des enregistrements <see cref="ValidationIssue"/> sert de clé).</summary>

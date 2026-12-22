@@ -122,7 +122,10 @@ public sealed class FogOptions
     /// <summary>Dossier de l'image sur le nœud de stockage ; null = dérivé du nom de l'image.</summary>
     public string? ImagePath { get; set; }
 
-    /// <summary>Système d'exploitation FOG (<c>osID</c>, ex. 10 = Windows 11) ; null = déduit de la build.</summary>
+    /// <summary>
+    /// Système d'exploitation FOG (<c>osID</c>, ex. 10 = Windows 11) ; null = déduit de la build. Avec 99 (« Other »), FOG
+    /// n'écrit pas le nom d'ordinateur hors ligne et refuse les images redimensionnables.
+    /// </summary>
     public int? OsId { get; set; }
 
     /// <summary>Type d'image FOG (<c>imageTypeID</c>) ; null = 1 (disque unique redimensionnable).</summary>
@@ -209,7 +212,8 @@ public sealed class WdsOptions
     public bool ImportInstallImage { get; set; } = true;
 
     /// <summary>
-    /// Index de l'image produite à importer ; null = 1 si les autres éditions sont supprimées, sinon première édition traitée.
+    /// Index à importer, dans l'image produite (renumérotée si les autres éditions sont supprimées) ; null = première édition
+    /// traitée.
     /// </summary>
     public int? InstallImageIndex { get; set; }
 
@@ -271,7 +275,10 @@ public sealed class NetworkDeployOptions
     /// <summary>Mot de passe du compte du partage, utilisé seulement avec <see cref="EmbedSharePassword"/> (sinon demandé au démarrage).</summary>
     public SecretValue? SharePassword { get; set; }
 
-    /// <summary>Disposition du disque créée par <c>deploy.cmd</c> (tailles EFI et récupération reprises des options Unattend).</summary>
+    /// <summary>
+    /// Disposition du disque créée par <c>deploy.cmd</c> (tailles des partitions EFI, système et de récupération reprises des
+    /// options Unattend).
+    /// </summary>
     public DiskLayoutKind DiskLayout { get; set; } = DiskLayoutKind.UefiGpt;
 
     /// <summary>Disque cible (numéro diskpart), entièrement effacé.</summary>
@@ -286,7 +293,10 @@ public sealed class NetworkDeployOptions
     /// <summary>Fichier image relatif au partage ; null = <c>Images\install.wim</c>.</summary>
     public string? ImageFileName { get; set; }
 
-    /// <summary>Index de l'image appliquée (<c>dism /Apply-Image /Index</c>).</summary>
+    /// <summary>
+    /// Index appliqué (<c>dism /Apply-Image /Index</c>), dans l'image produite (renumérotée si les autres éditions sont
+    /// supprimées).
+    /// </summary>
     public int ImageIndex { get; set; } = 1;
 
     /// <summary>
@@ -298,7 +308,10 @@ public sealed class NetworkDeployOptions
     /// <summary>Demande une confirmation (taper OUI) avant d'effacer le disque.</summary>
     public bool ConfirmBeforeWipe { get; set; } = true;
 
-    /// <summary>Choisit la disposition d'après le micrologiciel détecté (UEFI → GPT, BIOS → MBR) au lieu d'arrêter en cas de discordance.</summary>
+    /// <summary>
+    /// Choisit la disposition d'après le micrologiciel détecté (UEFI → GPT, BIOS → MBR, avec la partition de récupération
+    /// demandée par <see cref="DiskLayout"/>) au lieu d'arrêter en cas de discordance.
+    /// </summary>
     public bool AutoDetectFirmware { get; set; }
 
     /// <summary>

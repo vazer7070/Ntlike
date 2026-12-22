@@ -1,3 +1,5 @@
+using Ntlike.Core.Utilities;
+
 namespace Ntlike.Core.Unattend;
 
 /// <summary>
@@ -10,6 +12,8 @@ namespace Ntlike.Core.Unattend;
 /// carte réseau active (chiffres hexadécimaux), avec <c>n</c> : les n derniers caractères ; <c>{RANDOM[:n]}</c> n caractères
 /// aléatoires (6 par défaut, sans I, O, 0 ni 1). Le résultat est mis en majuscules, limité aux lettres, chiffres et tirets,
 /// tronqué à 15 caractères, débarrassé des tirets de début et de fin, et préfixé par <c>PC</c> s'il est vide ou numérique.
+/// Un résultat d'un seul caractère ou réservé (<see cref="ComputerNameRules.IsReserved"/>) est préfixé par <c>PC-</c>
+/// (<c>BA</c> donne <c>PC-BA</c>) : le nom calculé respecte toujours <see cref="ComputerNameRules"/>.
 /// </remarks>
 public static class ComputerNamePatternScript
 {
@@ -20,7 +24,7 @@ public static class ComputerNamePatternScript
     public const int DefaultRandomLength = 6;
 
     /// <summary>Définition de la fonction (aucune dépendance aux autres extraits).</summary>
-    public const string Definition = """
+    public const string Definition = $$"""
         function Get-NtlikeComputerNameFromPattern {
             param([Parameter(Mandatory = $true)][string]$Pattern)
             $serial = ''
@@ -58,6 +62,8 @@ public static class ComputerNamePatternScript
                 $name = 'PC' + $name
                 if ($name.Length -gt 15) { $name = $name.Substring(0, 15) }
             }
+            $reserved = '{{ComputerNameRules.ReservedNameList}}'.Split(' ')
+            if (($name.Length -lt 2) -or ($reserved -contains $name)) { $name = '{{ComputerNameRules.SafePrefix}}' + $name }
             return $name
         }
         """;

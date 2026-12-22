@@ -107,6 +107,32 @@ public static class ScriptChecks
         Assert.True(problems.Count == 0, "Script PowerShell non conforme :" + Environment.NewLine + string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>
+    /// Échoue si un extrait contenant un secret comporte l'un des mots qui font journaliser d'office un bloc de script par Windows
+    /// PowerShell (événement 4104, lisible par tout utilisateur connecté), même si la journalisation n'est pas activée.
+    /// </summary>
+    public static void AssertNoAutomaticScriptLogging(string script)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        var found = AutomaticallyLoggedWords.Where(w => script.Contains(w, StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.True(found.Count == 0, "Mots qui font journaliser le script d'office : " + string.Join(", ", found));
+    }
+
+    /// <summary>Mots de <c>ScriptBlock.CheckSuspiciousContent</c> (code source public de PowerShell), recherchés sans tenir compte de la casse.</summary>
+    private static readonly string[] AutomaticallyLoggedWords =
+        ("Add-Type DllImport DefineDynamicAssembly DefineDynamicModule DefineType DefineConstructor CreateType DefineLiteral DefineEnum DefineField ILGenerator "
+        + "Emit UnverifiableCodeAttribute DefinePInvokeMethod GetTypes GetAssemblies Methods Properties GetConstructor GetDefaultMembers GetEvent GetField "
+        + "GetInterface GetMember GetMethod GetNestedType GetProperties GetProperty InvokeMember MakeArrayType MakeByRefType MakeGenericType MakePointerType "
+        + "DeclaringMethod DeclaringType ReflectedType TypeHandle TypeInitializer UnderlyingSystemType InteropServices Marshal AllocHGlobal PtrToStructure "
+        + "StructureToPtr FreeHGlobal IntPtr MemoryStream DeflateStream FromBase64String EncodedCommand Bypass ToBase64String ExpandString GetPowerShell "
+        + "OpenProcess VirtualAlloc VirtualFree WriteProcessMemory CreateUserThread CloseHandle GetDelegateForFunctionPointer CreateThread memcpy LoadLibrary "
+        + "GetModuleHandle GetProcAddress VirtualProtect FreeLibrary ReadProcessMemory CreateRemoteThread AdjustTokenPrivileges WriteByte OpenThreadToken "
+        + "PtrToString ZeroFreeGlobalAllocUnicode GetTokenInformation SetThreadToken ImpersonateLoggedOnUser RevertToSelf GetLogonSessionData "
+        + "CreateProcessWithToken DuplicateTokenEx OpenWindowStation OpenDesktop MiniDumpWriteDump AddSecurityPackage EnumerateSecurityPackages GetProcessHandle "
+        + "DangerousGetHandle CryptoServiceProvider Cryptography RijndaelManaged CryptoStream CreateEncryptor CreateDecryptor TransformFinalBlock DeviceIoControl "
+        + "SetInformationProcess PasswordDeriveBytes GetAsyncKeyState GetKeyboardState GetForegroundWindow BindingFlags NonPublic ScriptBlockLogging "
+        + "LogPipelineExecutionDetails ProtectedEventLogging").Split(' ');
+
     /// <summary>Fichier .cmd/.bat : fins de ligne CRLF uniquement et ASCII (sauf <c>chcp 65001</c> en tête).</summary>
     public static void AssertBatchFile(string content)
     {

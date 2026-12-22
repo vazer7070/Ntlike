@@ -145,8 +145,11 @@ public class FogClientPlannerTests
 
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
         Assert.Contains("WEBADDRESS=\"fog.example.test\" WEBROOT=\"/fog\" HTTPS=\"1\" USETRAY=\"1\"", hook.PowerShell, StringComparison.Ordinal);
-        Assert.Contains("Set-Service -Name 'FOGService' -StartupType Automatic", hook.PowerShell, StringComparison.Ordinal);
-        Assert.Contains("Start-Service -Name 'FOGService'", hook.PowerShell, StringComparison.Ordinal);
+        // Windows PowerShell 5.1 ne connaît pas le démarrage différé (Set-Service) : sc.exe le rétablit avant le démarrage.
+        var delayed = hook.PowerShell.IndexOf("-FilePath (Join-Path $env:SystemRoot 'System32\\sc.exe') -ArgumentList 'config FOGService start= delayed-auto'", StringComparison.Ordinal);
+        Assert.True(delayed > 0);
+        Assert.True(delayed < hook.PowerShell.IndexOf("Start-Service -Name 'FOGService'", StringComparison.Ordinal));
+        Assert.DoesNotContain("Set-Service", hook.PowerShell, StringComparison.Ordinal);
         Assert.DoesNotContain("CAFINGERPRINT", hook.PowerShell, StringComparison.Ordinal);
         Assert.Contains("NTL-FOG-013", context.Codes(IssueSeverity.Info));
         Assert.DoesNotContain("NTL-FOG-014", context.Codes());

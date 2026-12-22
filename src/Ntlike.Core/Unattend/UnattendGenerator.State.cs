@@ -346,33 +346,20 @@ public sealed partial class UnattendGenerator
 
         private string? ResolveComputerName()
         {
+            if (ComputerNameOption.Check(Options) is { } issue)
+            {
+                Issues.Add(issue);
+                return "*";
+            }
+
             switch (Options.ComputerNameMode)
             {
                 case ComputerNameMode.Random:
                     return "*";
 
                 case ComputerNameMode.Fixed:
-                    var name = Options.ComputerName?.Trim();
-                    if (string.IsNullOrEmpty(name))
-                    {
-                        Issues.Error(
-                            UnattendIssueCodes.ComputerNameMissing,
-                            "Mode « nom fixe » sans nom d'ordinateur : un nom aléatoire (*) est utilisé.",
-                            "unattend.computerName");
-                        return "*";
-                    }
-
-                    if (UnattendValidation.CheckComputerName(name) is { } error)
-                    {
-                        Issues.Error(
-                            UnattendIssueCodes.ComputerNameInvalid,
-                            $"Nom d'ordinateur « {name} » invalide : {error} ; un nom aléatoire (*) est utilisé.",
-                            "unattend.computerName");
-                        return "*";
-                    }
-
-                    FixedComputerName = name;
-                    return name;
+                    FixedComputerName = Options.ComputerName!.Trim();
+                    return FixedComputerName;
 
                 case ComputerNameMode.Prompt:
                     Issues.Info(
@@ -382,22 +369,10 @@ public sealed partial class UnattendGenerator
                     return null;
 
                 case ComputerNameMode.Pattern:
-                    var pattern = Options.ComputerName?.Trim();
-                    if (UnattendValidation.CheckComputerNamePattern(pattern) is { } patternError)
-                    {
-                        Issues.Error(
-                            UnattendIssueCodes.ComputerNameInvalid,
-                            UnattendIssueText.InvalidComputerNamePattern(patternError),
-                            "unattend.computerName");
-                    }
-                    else
-                    {
-                        Issues.Info(
-                            UnattendIssueCodes.ComputerNamePattern,
-                            $"Nom calculé après l'installation selon le modèle « {pattern} » : un nom aléatoire (*) est utilisé pendant l'installation.",
-                            "unattend.computerName");
-                    }
-
+                    Issues.Info(
+                        UnattendIssueCodes.ComputerNamePattern,
+                        $"Nom calculé après l'installation selon le modèle « {Options.ComputerName!.Trim()} » : un nom aléatoire (*) est utilisé pendant l'installation.",
+                        "unattend.computerName");
                     return "*";
 
                 default:
@@ -465,6 +440,16 @@ public sealed partial class UnattendGenerator
             var entry = ProductKeyCatalog.FindByKey(key);
             if (entry is null)
             {
+                if (Request.Scenario == UnattendScenario.WdsClient)
+                {
+                    Issues.Warn(
+                        UnattendIssueCodes.WdsProductKey,
+                        "La clé de produit n'est pas écrite dans le fichier de réponses du client WDS, lisible par les postes du réseau sans authentification "
+                        + "(CVE-2026-0386) : indiquez-la dans le fichier de réponses de l'image ou activez Windows après le déploiement.",
+                        "unattend.productKey");
+                    return null;
+                }
+
                 // Clé non publiée (MAK, commerciale) : le fichier devient sensible.
                 MarkSecret();
             }

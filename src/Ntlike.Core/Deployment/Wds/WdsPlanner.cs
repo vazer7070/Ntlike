@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -126,7 +127,7 @@ internal static partial class WdsPlanner
     private sealed record CommonSettings(string ImageGroup, string? Server, bool UseRemoting, string StagingPath);
 
     /// <summary>Image d'installation à importer.</summary>
-    private sealed record InstallSettings(string ImagePath, int SourceIndex, string Name, string Description, string FileName, AnswerFile? Unattend, string? UnattendPath);
+    private sealed record InstallSettings(string ImagePath, int SourceIndex, string? EditionName, string Name, string Description, string FileName, AnswerFile? Unattend, string? UnattendPath);
 
     /// <summary>Image de démarrage à importer.</summary>
     private sealed record BootSettings(string ImagePath, string Name, string Description, string FileName, string? BootFolder, IReadOnlyList<string> DefaultArchitectures, bool FromInstallMedia);
@@ -205,10 +206,10 @@ internal static partial class WdsPlanner
 
     private static InstallSettings? InstallImage(PlanContext context, WdsOptions wds)
     {
-        var produced = DeploymentLayout.ProducedInstallImage(context);
-        if (wds.ImportInstallImage && !string.Equals(WinPath.GetExtension(produced), ".wim", StringComparison.OrdinalIgnoreCase))
+        var produced = ImagePlanner.DescribeFinalInstallImage(context);
+        if (wds.ImportInstallImage && produced.Format != InstallImageFormat.Wim)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-009", $"WDS n'importe que des fichiers .wim : l'image produite est {WinPath.GetFileName(produced)} (désactivez le découpage et la compression « recovery »).", "Output");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-009", $"WDS n'importe que des fichiers .wim : l'image produite est {WinPath.GetFileName(produced.Path)} (désactivez le découpage et la compression « recovery »).", "Output");
             return null;
         }
 
@@ -218,7 +219,7 @@ internal static partial class WdsPlanner
             return null;
         }
 
-        var index = wds.InstallImageIndex ?? (context.Preset.Output.RemoveOtherEditions ? 1 : DeploymentSupport.ProcessedIndexes(context).FirstOrDefault(1));
+        var index = InstallImageIndex(context, wds, produced);
         var name = string.IsNullOrWhiteSpace(wds.InstallImageName) ? context.Preset.Name : wds.InstallImageName.Trim();
         if (!WdsImageName().IsMatch(name))
         {
@@ -239,8 +240,9 @@ internal static partial class WdsPlanner
             }
             else if (unattend.Enabled || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile))
             {
-                var candidate = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-WDS-016", includeContributions: true);
-                if (candidate is { MayContainSecrets: true })
+                var deployed = DeploymentSupport.DeployedEdition(context, index);
+                var candidate = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-WDS-016", includeContributions: true, deployed);
+                if (candidate is { MayContainCredentials: true })
                 {
                     DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-WDS-005", "Le fichier de réponses de l'image contient (ou peut contenir) des mots de passe : il n'est pas associé dans WDS, qui le placerait sous REMINST, lisible par tout utilisateur du domaine. Faites la jonction et les comptes par la post-installation, ou intégrez le fichier à l'image.", "Deployment.Wds.AttachUnattend");
                 }
@@ -248,6 +250,10 @@ internal static partial class WdsPlanner
                 {
                     answer = candidate;
                     answerPath = WinPath.Combine(DeploymentLayout.WdsDirectory(context.Layout), ImageUnattendFileName);
+                    if (candidate.MayContainSecrets)
+                    {
+                        DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-WDS-019", $"Le fichier de réponses associé à l'image dans WDS {candidate.SecretsClause} : WDS le place sous REMINST, lisible par tout utilisateur du domaine. Préférez une clé KMS cliente (GVLK), publique, ou l'activation après le déploiement.", "Unattend.ProductKey");
+                    }
                 }
             }
             else
@@ -256,7 +262,33 @@ internal static partial class WdsPlanner
             }
         }
 
-        return new InstallSettings(produced, index, name, description, fileName, answer, answerPath);
+        var edition = produced.Editions.FirstOrDefault(e => e.FinalIndex == index)?.Name;
+        return new InstallSettings(produced.Path, index, edition, name, description, fileName, answer, answerPath);
+    }
+
+    /// <summary>Index importé, dans l'image produite : celui du preset, sinon celui de la première édition traitée.</summary>
+    private static int InstallImageIndex(PlanContext context, WdsOptions wds, FinalInstallImage produced)
+    {
+        const string path = "Deployment.Wds.InstallImageIndex";
+        if (wds.InstallImageIndex is { } requested)
+        {
+            if (wds.ImportInstallImage)
+            {
+                DeploymentSupport.CheckProducedIndex(context, produced, requested, "NTL-WDS-018", path);
+            }
+
+            return requested;
+        }
+
+        var processed = DeploymentSupport.ProcessedIndexes(context);
+        var index = processed.Select(produced.FinalIndexOf).FirstOrDefault(i => i is not null) ?? 1;
+        if (wds.ImportInstallImage && processed.Count > 1)
+        {
+            var editions = string.Join(", ", produced.Editions.Where(e => processed.Contains(e.SourceIndex)).Select(DeploymentSupport.Describe));
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-WDS-018", $"Une seule édition est importée dans WDS : l'index {index} de l'image produite, première édition traitée (éditions traitées : {editions}). Choisissez-en une autre avec InstallImageIndex.", path);
+        }
+
+        return index;
     }
 
     private static BootSettings? BootImage(PlanContext context, WdsOptions wds, NetworkKitInfo kit)
@@ -338,15 +370,21 @@ internal static partial class WdsPlanner
             ImageName = install.Name,
             FileName = install.FileName,
         };
-        var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.WdsClient, "NTL-WDS-017", includeContributions: false, settings);
+        var answer = DeploymentSupport.CreateAnswerFile(
+            context,
+            UnattendScenario.WdsClient,
+            "NTL-WDS-017",
+            includeContributions: false,
+            DeploymentSupport.DeployedEdition(context, install.SourceIndex),
+            settings);
         if (answer?.Content is not { } xml)
         {
             return null;
         }
 
-        if (DeploymentSupport.ContainsCredentialElements(xml))
+        if (answer.MayContainSecrets)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-004", "Le fichier de réponses du client WDS généré contient des identifiants : NTLike refuse de le publier (CVE-2026-0386).", "Deployment.Wds.ConfigureClientUnattend");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-004", $"Le fichier de réponses du client WDS généré {answer.SecretsClause} : NTLike refuse de le publier (CVE-2026-0386).", "Deployment.Wds.ConfigureClientUnattend");
             return null;
         }
 
@@ -446,7 +484,8 @@ internal static partial class WdsPlanner
         if (install is not null && wds.ImportInstallImage)
         {
             s.Append("### ").Append(DeploymentLayout.WdsInstallImageScriptFileName).Append("\n\n");
-            s.Append("Importe `").Append(install.ImagePath).Append("` (index ").Append(ScriptText.Int(install.SourceIndex)).Append(") dans le groupe « ")
+            s.Append("Importe `").Append(install.ImagePath).Append("` (index ").Append(ScriptText.Int(install.SourceIndex))
+                .Append(install.EditionName is { } edition ? ", édition « " + edition + " »" : string.Empty).Append(") dans le groupe « ")
                 .Append(common.ImageGroup).Append(" » sous le nom « ").Append(install.Name).Append(" » (`").Append(install.FileName).Append("`). ");
             s.Append("Le paramètre `-ImageName` d'Import-WdsInstallImage reçoit le NAME de l'index, lu dans les métadonnées du WIM (et non son DISPLAYNAME). ");
             s.Append(install.UnattendPath is null ? "Aucun fichier de réponses n'est associé. " : "Le fichier `" + ImageUnattendFileName + "` est associé à l'image (ImageUnattend.xml). ");
@@ -488,14 +527,14 @@ internal static partial class WdsPlanner
     }
 
     [GeneratedRegex(@"^[^\\/:*?""<>|\p{Cc}]{1,64}$", RegexOptions.CultureInvariant)]
-    private static partial Regex WdsName();
+    internal static partial Regex WdsName();
 
     [GeneratedRegex(@"^[^\p{Cc}]{1,128}$", RegexOptions.CultureInvariant)]
-    private static partial Regex WdsImageName();
+    internal static partial Regex WdsImageName();
 
     [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9.-]{0,252}[A-Za-z0-9])?$", RegexOptions.CultureInvariant)]
-    private static partial Regex HostName();
+    internal static partial Regex HostName();
 
     [GeneratedRegex(@"^[A-Za-z]:\\[^""*?<>|\p{Cc}]*$", RegexOptions.CultureInvariant)]
-    private static partial Regex LocalPath();
+    internal static partial Regex LocalPath();
 }

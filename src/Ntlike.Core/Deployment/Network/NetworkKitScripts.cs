@@ -10,7 +10,7 @@ namespace Ntlike.Core.Deployment.Network;
 /// <param name="KeyboardLayout">Disposition du clavier pour <c>wpeutil SetKeyboardLayout</c>, ou null.</param>
 /// <param name="NetworkTimeoutSeconds">Délai d'attente du réseau.</param>
 /// <param name="DiskId">Disque cible (numéro diskpart).</param>
-/// <param name="Layout">Disposition prévue (UEFI/GPT avec ou sans récupération, BIOS/MBR).</param>
+/// <param name="Layout">Disposition prévue (UEFI/GPT ou BIOS/MBR, avec ou sans partition de récupération).</param>
 /// <param name="AutoDetectFirmware">Adapte la disposition au micrologiciel détecté au lieu d'arrêter.</param>
 /// <param name="IncludeBiosLayout">Un script diskpart BIOS/MBR est fourni (disposition BIOS ou détection automatique hors ARM64).</param>
 /// <param name="ConfirmBeforeWipe">Demande de taper OUI avant d'effacer le disque.</param>
@@ -21,6 +21,7 @@ namespace Ntlike.Core.Deployment.Network;
 /// <param name="UseBootEx">Tente <c>bcdboot /bootex</c> (AC Windows UEFI CA 2023).</param>
 /// <param name="EfiSizeMb">Taille de la partition système EFI.</param>
 /// <param name="RecoverySizeMb">Taille de la partition de récupération.</param>
+/// <param name="SystemSizeMb">Taille de la partition système active (BIOS/MBR).</param>
 internal sealed record KitSettings(
     string SharePath,
     string? ShareUser,
@@ -38,10 +39,14 @@ internal sealed record KitSettings(
     int ImageIndex,
     bool UseBootEx,
     int EfiSizeMb,
-    int RecoverySizeMb)
+    int RecoverySizeMb,
+    int SystemSizeMb)
 {
     /// <summary>La disposition prévue est UEFI/GPT.</summary>
     public bool IsUefiLayout => Layout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery;
+
+    /// <summary>Partition de récupération demandée ; elle est aussi créée quand la disposition s'adapte au micrologiciel détecté.</summary>
+    public bool HasRecovery => Layout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
 
     /// <summary>L'image du partage est un jeu de fichiers .swm.</summary>
     public bool IsSplitImage => ImageRelativePath.EndsWith(".swm", StringComparison.OrdinalIgnoreCase);
@@ -70,6 +75,9 @@ internal static class NetworkKitScripts
 
     /// <summary>Type GPT d'une partition de récupération Windows.</summary>
     public const string RecoveryPartitionType = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
+
+    /// <summary>Type MBR d'une partition de récupération Windows (hexadécimal, forme attendue par <c>set id=</c>).</summary>
+    public const string RecoveryMbrPartitionType = "27";
 
     /// <summary><c>X:\Windows\System32\startnet.cmd</c> : réseau, connexion au partage, lancement de <c>deploy.cmd</c>.</summary>
     public static string Startnet(KitSettings settings)
@@ -104,6 +112,8 @@ internal static class NetworkKitScripts
         s.Line("echo ==== NTLike : deploiement reseau ====");
         s.Line("echo Attente du reseau, %NTL_TIMEOUT% secondes au plus...");
         s.Line(":ntl_wait_network");
+
+        // Seul le nom du protocole est cherché : le reste de la ligne (« Adresse IPv4 », « IPv4 Address »…) dépend de la langue du WinPE.
         s.Line("ipconfig | find \"IPv4\" | find /v \"169.254.\" >nul");
         s.Line("if not errorlevel 1 goto ntl_network_ready");
         s.Line("if %NTL_WAITED% GEQ %NTL_TIMEOUT% goto ntl_network_failed");
@@ -208,12 +218,10 @@ internal static class NetworkKitScripts
         if (settings.IsUefiLayout)
         {
             s.Line("set \"NTL_PART=%NTL_SRC%\\Scripts\\" + UefiDiskpartFileName + "\"");
-            s.Line("set \"NTL_RECOVERY=" + (settings.Layout == DiskLayoutKind.UefiGptWithRecovery ? "1" : "0") + "\"");
             s.Line("if \"%NTL_MODE%\"==\"UEFI\" goto ntl_layout_ok");
             if (settings.AutoDetectFirmware && settings.IncludeBiosLayout)
             {
                 s.Line("set \"NTL_PART=%NTL_SRC%\\Scripts\\" + BiosDiskpartFileName + "\"");
-                s.Line("set \"NTL_RECOVERY=0\"");
                 s.Line("call :ntl_log \"Micrologiciel BIOS detecte : disposition BIOS/MBR utilisee.\"");
                 s.Line("goto ntl_layout_ok");
             }
@@ -225,7 +233,6 @@ internal static class NetworkKitScripts
         else
         {
             s.Line("set \"NTL_PART=%NTL_SRC%\\Scripts\\" + BiosDiskpartFileName + "\"");
-            s.Line("set \"NTL_RECOVERY=0\"");
             s.Line("if \"%NTL_MODE%\"==\"BIOS\" goto ntl_layout_ok");
             if (settings.AutoDetectFirmware)
             {
@@ -300,9 +307,8 @@ internal static class NetworkKitScripts
         s.Line(":ntl_unattend_done");
 
         // Partition de récupération.
-        if (settings.Layout == DiskLayoutKind.UefiGptWithRecovery)
+        if (settings.HasRecovery)
         {
-            s.Line("if not \"%NTL_RECOVERY%\"==\"1\" goto ntl_recovery_done");
             s.Line("if not exist W:\\Windows\\System32\\Recovery\\Winre.wim goto ntl_no_winre");
             s.Line("call :ntl_log \"Configuration de Windows RE sur la partition de recuperation\"");
             s.Line("md R:\\Recovery\\WindowsRE");
@@ -406,7 +412,7 @@ internal static class NetworkKitScripts
     }
 
     /// <summary>Script diskpart UEFI/GPT : partition EFI (S:), MSR, Windows (W:) et, si demandé, récupération (R:).</summary>
-    public static string DiskpartUefi(KitSettings settings, bool recovery)
+    public static string DiskpartUefi(KitSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var s = new CmdBuilder();
@@ -419,29 +425,11 @@ internal static class NetworkKitScripts
         s.Line("format quick fs=fat32 label=\"System\"");
         s.Line("assign letter=\"S\"");
         s.Line("create partition msr size=16");
-        s.Line("create partition primary");
-        if (recovery)
-        {
-            s.Line("shrink minimum=" + ScriptText.Int(settings.RecoverySizeMb));
-        }
-
-        s.Line("format quick fs=ntfs label=\"Windows\"");
-        s.Line("assign letter=\"W\"");
-        if (recovery)
-        {
-            s.Line("create partition primary");
-            s.Line("format quick fs=ntfs label=\"Recovery\"");
-            s.Line("assign letter=\"R\"");
-            s.Line("set id=\"" + RecoveryPartitionType + "\"");
-            s.Line("gpt attributes=0x8000000000000001");
-        }
-
-        s.Line("list volume");
-        s.Line("exit");
+        AppendWindowsAndRecovery(s, settings, "set id=\"" + RecoveryPartitionType + "\"", "gpt attributes=0x8000000000000001");
         return s.ToString();
     }
 
-    /// <summary>Script diskpart BIOS/MBR : partition système active (S:) et Windows (W:).</summary>
+    /// <summary>Script diskpart BIOS/MBR : partition système active (S:), Windows (W:) et, si demandé, récupération (R:).</summary>
     public static string DiskpartBios(KitSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -450,16 +438,41 @@ internal static class NetworkKitScripts
         s.Line("rem Disposition BIOS/MBR du kit NTLike : le disque " + ScriptText.Int(settings.DiskId) + " est entierement efface.");
         s.Line("select disk " + ScriptText.Int(settings.DiskId));
         s.Line("clean");
-        s.Line("create partition primary size=100");
+        s.Line("create partition primary size=" + ScriptText.Int(settings.SystemSizeMb));
         s.Line("format quick fs=ntfs label=\"System\"");
         s.Line("assign letter=\"S\"");
         s.Line("active");
+        AppendWindowsAndRecovery(s, settings, "set id=" + RecoveryMbrPartitionType);
+        return s.ToString();
+    }
+
+    /// <summary>
+    /// Partition Windows (W:) sur l'espace restant et, si demandé, partition de récupération (R:) à la suite, marquée par
+    /// <paramref name="recoveryAttributes"/> (type et attributs propres à GPT ou à MBR).
+    /// </summary>
+    private static void AppendWindowsAndRecovery(CmdBuilder s, KitSettings settings, params string[] recoveryAttributes)
+    {
         s.Line("create partition primary");
+        if (settings.HasRecovery)
+        {
+            s.Line("shrink minimum=" + ScriptText.Int(settings.RecoverySizeMb));
+        }
+
         s.Line("format quick fs=ntfs label=\"Windows\"");
         s.Line("assign letter=\"W\"");
+        if (settings.HasRecovery)
+        {
+            s.Line("create partition primary");
+            s.Line("format quick fs=ntfs label=\"Recovery\"");
+            s.Line("assign letter=\"R\"");
+            foreach (var line in recoveryAttributes)
+            {
+                s.Line(line);
+            }
+        }
+
         s.Line("list volume");
         s.Line("exit");
-        return s.ToString();
     }
 
     /// <summary>Mode d'emploi du dossier <c>Drivers</c> du partage.</summary>

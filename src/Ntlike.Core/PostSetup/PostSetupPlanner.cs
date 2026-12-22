@@ -257,7 +257,7 @@ public static class PostSetupPlanner
             {
                 actions.Add(new CreateDirectoryAction(secretsRoot));
                 actions.Add(new RunProcessAction(
-                    "icacls.exe",
+                    context.Tools.IcaclsPath,
                     CommandLine.QuoteAlways(secretsRoot) + " /inheritance:r /grant:r " + CommandLine.QuoteAlways("*S-1-5-18:(OI)(CI)F") + " " + CommandLine.QuoteAlways("*S-1-5-32-544:(OI)(CI)F"))
                 {
                     Description = "Restreindre le dossier des secrets à SYSTEM et aux Administrateurs",
@@ -414,6 +414,7 @@ public static class PostSetupPlanner
         new(script.LocalSource!, context.InImage(WinPath.Combine(PayloadConventions.RootInImage, script.RelativePath)))
         {
             Recurse = false,
+            Sensitive = script.Sensitive,
             Description = $"Copier le script « {script.DisplayName} »",
         };
 }

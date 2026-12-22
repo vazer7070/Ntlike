@@ -22,7 +22,7 @@ public class NetworkKitScriptsTests
         DiskId: 0,
         Layout: layout,
         AutoDetectFirmware: autoDetect,
-        IncludeBiosLayout: layout == DiskLayoutKind.BiosMbr || autoDetect,
+        IncludeBiosLayout: layout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery || autoDetect,
         ConfirmBeforeWipe: confirm,
         DriversByModel: drivers,
         AutoReboot: reboot,
@@ -30,13 +30,15 @@ public class NetworkKitScriptsTests
         ImageIndex: 1,
         UseBootEx: bootEx,
         EfiSizeMb: 300,
-        RecoverySizeMb: 1024);
+        RecoverySizeMb: 1024,
+        SystemSizeMb: 500);
 
     private static KitSettings Variant(string name) => name switch
     {
         "uefi" => Settings(),
         "uefi-recovery-auto" => Settings(DiskLayoutKind.UefiGptWithRecovery, autoDetect: true),
         "bios-auto" => Settings(DiskLayoutKind.BiosMbr, autoDetect: true),
+        "bios-recovery" => Settings(DiskLayoutKind.BiosMbrWithRecovery),
         "unattended" => Settings(confirm: false, drivers: false, reboot: false),
         "bootex-swm" => Settings(bootEx: true, image: @"Images\install.swm"),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
@@ -46,6 +48,7 @@ public class NetworkKitScriptsTests
     [InlineData("uefi")]
     [InlineData("uefi-recovery-auto")]
     [InlineData("bios-auto")]
+    [InlineData("bios-recovery")]
     [InlineData("unattended")]
     [InlineData("bootex-swm")]
     public void AllScripts_AreAsciiWithCrlf(string name)
@@ -54,7 +57,7 @@ public class NetworkKitScriptsTests
 
         ScriptChecks.AssertBatchFile(NetworkKitScripts.Startnet(settings));
         ScriptChecks.AssertBatchFile(NetworkKitScripts.Deploy(settings));
-        ScriptChecks.AssertBatchFile(NetworkKitScripts.DiskpartUefi(settings, recovery: settings.Layout == DiskLayoutKind.UefiGptWithRecovery));
+        ScriptChecks.AssertBatchFile(NetworkKitScripts.DiskpartUefi(settings));
         ScriptChecks.AssertBatchFile(NetworkKitScripts.DiskpartBios(settings));
         Deploy.AssertCrlf(NetworkKitScripts.DriversReadme());
     }
@@ -117,14 +120,17 @@ public class NetworkKitScriptsTests
         Assert.DoesNotContain("goto ntl_fail_mismatch\r\n", deploy, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Deploy_BiosLayout_UsesTheMbrScript()
+    [Theory]
+    [InlineData(DiskLayoutKind.BiosMbr, false)]
+    [InlineData(DiskLayoutKind.BiosMbrWithRecovery, true)]
+    public void Deploy_BiosLayout_UsesTheMbrScript(DiskLayoutKind layout, bool recovery)
     {
-        var deploy = NetworkKitScripts.Deploy(Settings(DiskLayoutKind.BiosMbr));
+        var deploy = NetworkKitScripts.Deploy(Settings(layout));
 
         Assert.Contains("set \"NTL_PART=%NTL_SRC%\\Scripts\\diskpart-bios.txt\"", deploy, StringComparison.Ordinal);
         Assert.Contains("if \"%NTL_MODE%\"==\"BIOS\" goto ntl_layout_ok", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("diskpart-uefi.txt", deploy, StringComparison.Ordinal);
+        Assert.Equal(recovery, deploy.Contains("Reagentc.exe /Setreimage /Path R:\\Recovery\\WindowsRE", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -139,7 +145,7 @@ public class NetworkKitScriptsTests
     [Fact]
     public void Diskpart_Uefi_CreatesEfiMsrWindowsAndRecovery()
     {
-        var script = NetworkKitScripts.DiskpartUefi(Settings(DiskLayoutKind.UefiGptWithRecovery), recovery: true);
+        var script = NetworkKitScripts.DiskpartUefi(Settings(DiskLayoutKind.UefiGptWithRecovery));
 
         Assert.Equal(
             new[]
@@ -160,10 +166,27 @@ public class NetworkKitScriptsTests
         Assert.Equal(
             new[]
             {
-                "select disk 0", "clean", "create partition primary size=100", "format quick fs=ntfs label=\"System\"", "assign letter=\"S\"", "active",
+                "select disk 0", "clean", "create partition primary size=500", "format quick fs=ntfs label=\"System\"", "assign letter=\"S\"", "active",
                 "create partition primary", "format quick fs=ntfs label=\"Windows\"", "assign letter=\"W\"", "list volume", "exit",
             },
             script.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Where(l => !l.StartsWith("rem ", StringComparison.Ordinal)).ToArray());
+    }
+
+    [Theory]
+    [InlineData(DiskLayoutKind.BiosMbrWithRecovery, false)]
+    [InlineData(DiskLayoutKind.UefiGptWithRecovery, true)]
+    public void Diskpart_Bios_CreatesTheRecoveryPartitionAfterWindows(DiskLayoutKind layout, bool autoDetect)
+    {
+        var script = NetworkKitScripts.DiskpartBios(Settings(layout, autoDetect: autoDetect));
+
+        Assert.Equal(
+            new[]
+            {
+                "active", "create partition primary", "shrink minimum=1024", "format quick fs=ntfs label=\"Windows\"", "assign letter=\"W\"",
+                "create partition primary", "format quick fs=ntfs label=\"Recovery\"", "assign letter=\"R\"", "set id=27", "list volume", "exit",
+            },
+            script.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).SkipWhile(l => l != "active").ToArray());
+        Assert.DoesNotContain("gpt attributes", script, StringComparison.Ordinal);
     }
 
     [Fact]

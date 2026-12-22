@@ -3,6 +3,7 @@ using Ntlike.Core.Domain;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Deployment;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
@@ -78,8 +79,8 @@ public sealed class DomainPlannerTests
         Assert.Contains("$ntlRetryCount = 5", script, StringComparison.Ordinal);
         Assert.Contains("$ntlRetryDelay = 20", script, StringComparison.Ordinal);
         Assert.Contains("Wait-NtlikeNetwork -TimeoutSeconds 300", script, StringComparison.Ordinal);
-        Assert.Contains("_ldap._tcp.dc._msdcs.$ntlDomainName", script, StringComparison.Ordinal);
-        Assert.Contains("Invoke-NtlikeProcess -FilePath 'nltest.exe'", script, StringComparison.Ordinal);
+        Assert.Contains("_ldap._tcp.dc._msdcs.$DomainName", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("nltest", script, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(@"$ntlJoinUser = 'CORP\svc-join'", script, StringComparison.Ordinal);
         Assert.Contains("ConvertTo-SecureString -String 'J0in''Secret!' -AsPlainText -Force", script, StringComparison.Ordinal);
         Assert.Contains("$ntlJoinParameters['OUPath'] = 'OU=Postes,DC=corp,DC=contoso,DC=local'", script, StringComparison.Ordinal);
@@ -108,7 +109,7 @@ public sealed class DomainPlannerTests
 
         ScriptChecks.AssertPowerShell51(script);
         Assert.Contains("$ntlJoinUser = 'svc-join@corp.contoso.local'", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("OUPath", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("$ntlJoinParameters['OUPath'] =", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Add-LocalGroupMember", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Request-NtlikeReboot", script, StringComparison.Ordinal);
         Assert.False(context.Contributions.RebootRequired);
@@ -118,9 +119,9 @@ public sealed class DomainPlannerTests
     [Theory]
     [InlineData(ComputerNameMode.Fixed, "PC-0042", "$ntlDesiredName = 'PC-0042'")]
     [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}", "Get-NtlikeComputerNameFromPattern -Pattern 'PC-{SERIAL:6}'")]
-    [InlineData(ComputerNameMode.Random, null, "$ntlDesiredName = $ntlPendingName")]
-    [InlineData(ComputerNameMode.Prompt, null, "$ntlDesiredName = $ntlPendingName")]
-    public void Post_setup_hook_renames_consistently_with_the_naming_mode(ComputerNameMode mode, string? name, string expected)
+    [InlineData(ComputerNameMode.Random, null, null)]
+    [InlineData(ComputerNameMode.Prompt, null, null)]
+    public void Post_setup_hook_renames_consistently_with_the_naming_mode(ComputerNameMode mode, string? name, string? expected)
     {
         var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));
 
@@ -128,9 +129,64 @@ public sealed class DomainPlannerTests
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
         ScriptChecks.AssertPowerShell51(script);
-        Assert.Contains(expected, script, StringComparison.Ordinal);
-        Assert.Contains("$ntlJoinParameters['NewName'] = $ntlDesiredName", script, StringComparison.Ordinal);
+        Assert.Contains("Options = @('JoinWithNewName', 'AccountCreate')", script, StringComparison.Ordinal);
+        if (expected is null)
+        {
+            // Le poste garde son nom, ou le renommage déjà en attente (repris par JoinWithNewName).
+            Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(expected, script, StringComparison.Ordinal);
+            Assert.Contains("Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop", script, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("['NewName']", script, StringComparison.Ordinal);
         Assert.Equal(mode == ComputerNameMode.Pattern, script.Contains("function Get-NtlikeComputerNameFromPattern", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(ComputerNameMode.Fixed, "SERVER", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Fixed, "DC", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Fixed, "PC_42", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Fixed, " ", "NTL-UNATT-011")]
+    [InlineData(ComputerNameMode.Pattern, "PC-{SERIE}", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Pattern, null, "NTL-UNATT-010")]
+    public void Post_setup_hook_never_joins_with_an_invalid_name(ComputerNameMode mode, string? name, string code)
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Get-NtlikeComputerNameFromPattern", script, StringComparison.Ordinal);
+        Assert.Single(context.Issues, i => i.Code == code && i.Severity == IssueSeverity.Error && i.Path == "unattend.computerName");
+
+        // Le générateur du fichier de réponses signale le même problème : il n'apparaît qu'une fois dans le plan.
+        _ = UnattendPlanner.WriteMediaAnswerFile(context).ToList();
+        Assert.Single(context.Issues, i => i.Code == code);
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, @"D:\Reponses\unattend.xml")]
+    public void Post_setup_hook_ignores_the_name_of_an_unused_answer_file(bool enabled, string? customAnswerFile)
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin(), u =>
+        {
+            u.Enabled = enabled;
+            u.CustomAnswerFile = customAnswerFile;
+            u.ComputerNameMode = ComputerNameMode.Fixed;
+            u.ComputerName = "PC-0042";
+        }));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        Assert.DoesNotContain("PC-0042", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -201,6 +257,21 @@ public sealed class DomainPlannerTests
         Assert.False(hook.ContainsSecret);
         ScriptChecks.AssertPowerShell51(hook.PowerShell);
         Assert.Contains(@"@('CORP\Support')", hook.PowerShell, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Request_odj_uses_the_djoin_of_the_tool_locator()
+    {
+        const string djoin = @"C:\Windows\Sysnative\djoin.exe";
+        var inputs = new InMemoryPlanInputs().AddBytes(BlobFile, Encoding.Unicode.GetBytes(OfflineDomainBlobTests.SampleBlob + "\0"));
+        var context = TestContexts.Create(
+            PresetWith(OfflineJoin(OfflineBlobMethod.RequestOdj)),
+            tools: new FakeAdkTools { DjoinPath = djoin },
+            inputs: inputs);
+
+        var run = Assert.IsType<RunProcessAction>(Assert.Single(Assert.Single(DomainPlanner.ApplyOffline(context)).Actions));
+
+        Assert.Equal(djoin, run.FileName);
     }
 
     [Fact]
@@ -382,7 +453,7 @@ public sealed class DomainPlannerTests
         var fog = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient }, Pattern));
         _ = DomainPlanner.ApplyOffline(fog).ToList();
 
-        // La jonction après l'installation renomme elle-même le poste (Add-Computer -NewName).
+        // La jonction après l'installation renomme elle-même le poste.
         Assert.Equal([DomainPlanner.PostSetupJoinLabel], postSetup.Contributions.SetupCompleteHooks.Select(h => h.Label));
         Assert.Empty(unattend.Contributions.SetupCompleteHooks);
         Assert.Contains(unattend.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
@@ -399,7 +470,7 @@ public sealed class DomainPlannerTests
         {
             u.ComputerNameMode = ComputerNameMode.Pattern;
             u.ComputerName = "PC-{RANDOM}";
-            u.CustomAnswerFile = @"D:.xml";
+            u.CustomAnswerFile = @"D:\a.xml";
         }));
         _ = DomainPlanner.ApplyOffline(custom).ToList();
         var disabled = TestContexts.Create(PresetWith(new DomainJoinOptions(), u =>

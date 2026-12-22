@@ -139,7 +139,7 @@ internal static partial class NetworkKitPlanner
             ],
         });
 
-        return new NetworkKitArtifacts(steps, PublishStep(context));
+        return new NetworkKitArtifacts(steps, PublishStep(context, HoldsSecrets(steps, DeploymentLayout.NetworkKitShareDirectory(context.Layout))));
     }
 
     /// <summary>
@@ -175,7 +175,7 @@ internal static partial class NetworkKitPlanner
         void Info(string code, string message, string path) => DeploymentSupport.IssueOnce(context, IssueSeverity.Info, code, message, path);
 
         var share = (network.SharePath ?? string.Empty).Trim().TrimEnd('\\');
-        if (!UncPath().IsMatch(share))
+        if (!IsSharePath(share))
         {
             Error("NTL-NET-001", $"Partage du kit réseau invalide : « {network.SharePath} » (chemin UNC \\\\serveur\\partage attendu ; lettres, chiffres, espaces et . - _ $ uniquement).", "Deployment.Network.SharePath");
         }
@@ -230,13 +230,14 @@ internal static partial class NetworkKitPlanner
 
         if (network.DiskLayout == DiskLayoutKind.None)
         {
-            Error("NTL-NET-002", "Le kit réseau a besoin d'une disposition de disque (UefiGpt, UefiGptWithRecovery ou BiosMbr).", "Deployment.Network.DiskLayout");
+            Error("NTL-NET-002", "Le kit réseau a besoin d'une disposition de disque (UefiGpt, UefiGptWithRecovery, BiosMbr ou BiosMbrWithRecovery).", "Deployment.Network.DiskLayout");
         }
 
         var architecture = DeploymentSupport.Architecture(context);
-        if (architecture == ImageArchitecture.Arm64 && network.DiskLayout == DiskLayoutKind.BiosMbr)
+        var biosLayout = network.DiskLayout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery;
+        if (architecture == ImageArchitecture.Arm64 && biosLayout)
         {
-            Error("NTL-NET-019", "Les postes ARM64 démarrent uniquement en UEFI : la disposition BiosMbr est impossible.", "Deployment.Network.DiskLayout");
+            Error("NTL-NET-019", $"Les postes ARM64 démarrent uniquement en UEFI : la disposition {network.DiskLayout} est impossible.", "Deployment.Network.DiskLayout");
         }
 
         if (network.DiskId < 0)
@@ -250,20 +251,26 @@ internal static partial class NetworkKitPlanner
         }
         else
         {
-            CheckImageIndex(context, network.ImageIndex);
+            DeploymentSupport.CheckProducedIndex(context, ImagePlanner.DescribeFinalInstallImage(context), network.ImageIndex, "NTL-NET-021", "Deployment.Network.ImageIndex");
         }
 
         var unattend = context.Preset.Unattend;
         var efi = unattend.EfiPartitionSizeMb;
         var recovery = unattend.RecoveryPartitionSizeMb;
-        if (network.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery && efi is < 100 or > 4096)
+        var system = unattend.SystemPartitionSizeMb;
+        if (EfiPartitionSizeProblem(network, efi) is { } efiProblem)
         {
-            Error("NTL-NET-017", "Taille de la partition EFI invalide (Unattend.EfiPartitionSizeMb : 100 à 4096 Mo ; 260 au moins pour les disques 4Kn).", "Unattend.EfiPartitionSizeMb");
+            Error("NTL-NET-017", efiProblem, "Unattend.EfiPartitionSizeMb");
         }
 
-        if (network.DiskLayout == DiskLayoutKind.UefiGptWithRecovery && recovery is < 300 or > 32768)
+        if (SystemPartitionSizeProblem(network, system) is { } systemProblem)
         {
-            Error("NTL-NET-017", "Taille de la partition de récupération invalide (Unattend.RecoveryPartitionSizeMb : 300 à 32768 Mo).", "Unattend.RecoveryPartitionSizeMb");
+            Error("NTL-NET-017", systemProblem, "Unattend.SystemPartitionSizeMb");
+        }
+
+        if (RecoveryPartitionSizeProblem(network, recovery) is { } recoveryProblem)
+        {
+            Error("NTL-NET-017", recoveryProblem, "Unattend.RecoveryPartitionSizeMb");
         }
 
         var imagePath = ImagePath(context, network, Error, Warning);
@@ -296,7 +303,7 @@ internal static partial class NetworkKitPlanner
             network.DiskId,
             layout,
             network.AutoDetectFirmware,
-            IncludeBiosLayout: layout == DiskLayoutKind.BiosMbr || (network.AutoDetectFirmware && architecture != ImageArchitecture.Arm64),
+            IncludeBiosLayout: biosLayout || (network.AutoDetectFirmware && architecture != ImageArchitecture.Arm64),
             network.ConfirmBeforeWipe,
             network.DriversByModel,
             network.AutoReboot,
@@ -304,14 +311,52 @@ internal static partial class NetworkKitPlanner
             network.ImageIndex,
             network.UseBootEx,
             efi,
-            recovery);
+            recovery,
+            system);
     }
+
+    /// <summary>Chemin UNC <c>\\serveur\partage[\dossier]</c> utilisable tel quel dans les scripts du kit (cmd.exe).</summary>
+    internal static bool IsSharePath(string value) => UncPath().IsMatch(value.Trim().TrimEnd('\\'));
+
+    /// <summary>Chemin relatif au partage, sans composant vide, « . » ni « .. ».</summary>
+    internal static bool IsShareRelativePath(string value) =>
+        SafeRelativePath().IsMatch(value) && !value.Split('\\').Any(p => p is "" or "." or "..");
+
+    /// <summary>Nom de paquet d'un composant facultatif WinPE (<c>.cab</c> accepté) ; null s'il est invalide.</summary>
+    internal static string? OptionalComponentName(string? value)
+    {
+        var name = value?.Trim() ?? string.Empty;
+        if (name.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^4];
+        }
+
+        return ComponentName().IsMatch(name) ? name : null;
+    }
+
+    /// <summary>Taille de la partition EFI refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    internal static string? EfiPartitionSizeProblem(NetworkDeployOptions network, int size) =>
+        (network.AutoDetectFirmware || network.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery) && size is < 100 or > 4096
+            ? "Taille de la partition EFI invalide (Unattend.EfiPartitionSizeMb : 100 à 4096 Mo ; 260 au moins pour les disques 4Kn)."
+            : null;
+
+    /// <summary>Taille de la partition système BIOS/MBR refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    internal static string? SystemPartitionSizeProblem(NetworkDeployOptions network, int size) =>
+        (network.AutoDetectFirmware || network.DiskLayout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery) && size is < 100 or > 4096
+            ? "Taille de la partition système BIOS/MBR invalide (Unattend.SystemPartitionSizeMb : 100 à 4096 Mo)."
+            : null;
+
+    /// <summary>Taille de la partition de récupération refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    internal static string? RecoveryPartitionSizeProblem(NetworkDeployOptions network, int size) =>
+        network.DiskLayout is (DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery) && size is < 300 or > 32768
+            ? "Taille de la partition de récupération invalide (Unattend.RecoveryPartitionSizeMb : 300 à 32768 Mo)."
+            : null;
 
     private static string? ImagePath(PlanContext context, NetworkDeployOptions network, Action<string, string, string> error, Action<string, string, string> warning)
     {
         var relative = DeploymentLayout.ShareImageRelativePath(network);
         var extension = WinPath.GetExtension(relative).ToLowerInvariant();
-        if (!SafeRelativePath().IsMatch(relative) || relative.Split('\\').Any(p => p is "" or "." or "..") || extension is not (".wim" or ".esd" or ".swm"))
+        if (!IsShareRelativePath(relative) || extension is not (".wim" or ".esd" or ".swm"))
         {
             error("NTL-NET-016", $"ImageFileName invalide : « {network.ImageFileName} » (chemin relatif au partage, fichier .wim, .esd ou .swm ; lettres, chiffres, espaces et . - _ uniquement).", "Deployment.Network.ImageFileName");
             return null;
@@ -319,8 +364,13 @@ internal static partial class NetworkKitPlanner
 
         if (network.StageImage)
         {
-            var produced = WinPath.GetExtension(DeploymentLayout.ProducedInstallImage(context)).ToLowerInvariant();
-            if (produced is ".wim" or ".esd" or ".swm" && produced != extension)
+            var produced = ImagePlanner.DescribeFinalInstallImage(context).Format switch
+            {
+                InstallImageFormat.Esd => ".esd",
+                InstallImageFormat.Swm => ".swm",
+                _ => ".wim",
+            };
+            if (produced != extension)
             {
                 var adjusted = WinPath.ChangeExtension(relative, produced);
                 warning("NTL-NET-020", $"L'image produite est un fichier {produced} : elle est copiée sur le partage sous {adjusted}.", "Deployment.Network.ImageFileName");
@@ -329,27 +379,6 @@ internal static partial class NetworkKitPlanner
         }
 
         return relative;
-    }
-
-    private static void CheckImageIndex(PlanContext context, int index)
-    {
-        var request = context.Request;
-        if (request.Indexes.Count == 0 && request.KnownImages.Count == 0)
-        {
-            return;
-        }
-
-        var processed = DeploymentSupport.ProcessedIndexes(context);
-        var valid = context.Preset.Output.RemoveOtherEditions ? index <= processed.Count : processed.Contains(index) || request.KnownImages.Any(i => i.Index == index);
-        if (!valid)
-        {
-            DeploymentSupport.IssueOnce(
-                context,
-                IssueSeverity.Warning,
-                "NTL-NET-021",
-                $"Deployment.Network.ImageIndex = {index} ne correspond à aucune édition de l'image produite (éditions traitées : {string.Join(", ", processed)}).",
-                "Deployment.Network.ImageIndex");
-        }
     }
 
     private static string? KeyboardLayout(PlanContext context, NetworkDeployOptions network, Action<string, string, string> error)
@@ -405,13 +434,7 @@ internal static partial class NetworkKitPlanner
         var requested = new List<string>();
         foreach (var raw in network.WinPEOptionalComponents)
         {
-            var name = raw?.Trim() ?? string.Empty;
-            if (name.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
-            {
-                name = name[..^4];
-            }
-
-            if (!ComponentName().IsMatch(name))
+            if (OptionalComponentName(raw) is not { } name)
             {
                 DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-NET-022", $"Composant facultatif WinPE invalide : « {raw} » (nom de paquet de l'ADK attendu, ex. WinPE-WMI).", "Deployment.Network.WinPEOptionalComponents");
                 continue;
@@ -493,7 +516,7 @@ internal static partial class NetworkKitPlanner
         {
             actions.Add(new WriteTextFileAction(
                 WinPath.Combine(scripts, NetworkKitScripts.UefiDiskpartFileName),
-                NetworkKitScripts.DiskpartUefi(settings, recovery: settings.Layout == DiskLayoutKind.UefiGptWithRecovery))
+                NetworkKitScripts.DiskpartUefi(settings))
             {
                 Encoding = TextFileEncoding.Ascii,
                 Description = "Script diskpart UEFI/GPT",
@@ -518,7 +541,8 @@ internal static partial class NetworkKitPlanner
         var unattend = context.Preset.Unattend;
         if (!unattend.EmbedInImage && (unattend.Enabled || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
-            var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-NET-025", includeContributions: true);
+            var edition = DeploymentSupport.DeployedEdition(context, settings.ImageIndex);
+            var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-NET-025", includeContributions: true, edition);
             if (answer is null)
             {
                 return null;
@@ -526,7 +550,7 @@ internal static partial class NetworkKitPlanner
 
             if (answer.MayContainSecrets)
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-011", "Le fichier de réponses du partage (Unattend\\unattend.xml) contient des mots de passe : il est lisible par tout compte ayant accès au partage. Restreignez le partage au compte de déploiement ou intégrez le fichier à l'image.", "Unattend");
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-011", $"Le fichier de réponses du partage (Unattend\\unattend.xml) {answer.SecretsClause} : il est lisible par tout compte ayant accès au partage. Restreignez le partage au compte de déploiement ou intégrez le fichier à l'image.", "Unattend");
             }
 
             actions.Add(new CreateDirectoryAction(WinPath.Combine(share, "Unattend")) { Description = "Dossier du fichier de réponses" });
@@ -591,7 +615,16 @@ internal static partial class NetworkKitPlanner
         };
     }
 
-    private static PlanStep? PublishStep(PlanContext context)
+    /// <summary>Indique si un fichier sensible est écrit ou copié sous <paramref name="directory"/>.</summary>
+    private static bool HoldsSecrets(IEnumerable<PlanStep> steps, string directory) =>
+        steps.SelectMany(s => s.Actions).Any(a => a switch
+        {
+            WriteTextFileAction { Sensitive: true } file => WinPath.IsUnder(file.Path, directory),
+            CopyAction { Sensitive: true } copy => WinPath.IsUnder(copy.Destination, directory),
+            _ => false,
+        });
+
+    private static PlanStep? PublishStep(PlanContext context, bool sensitive)
     {
         var network = context.Preset.Deployment.Network;
         if (!network.PublishToShare)
@@ -612,6 +645,7 @@ internal static partial class NetworkKitPlanner
             [
                 new CopyAction(DeploymentLayout.NetworkKitShareDirectory(context.Layout), target)
                 {
+                    Sensitive = sensitive,
                     Description = $"Copie de l'arborescence du partage vers {target}",
                 },
             ],
@@ -857,7 +891,9 @@ internal static partial class NetworkKitPlanner
         s.Append("## Contenu\n\n");
         s.Append("- `Share\\` : arborescence à copier sur le partage").Append(context.Preset.Deployment.Network.PublishToShare ? " (copiée automatiquement à la fin de la construction)" : string.Empty).Append(" :\n");
         s.Append("  - `Scripts\\deploy.cmd` et les scripts diskpart ;\n");
-        s.Append("  - `").Append(settings.ImageRelativePath).Append("` : image appliquée (index ").Append(ScriptText.Int(settings.ImageIndex)).Append(')')
+        var edition = ImagePlanner.DescribeFinalInstallImage(context).Editions.FirstOrDefault(e => e.FinalIndex == settings.ImageIndex)?.Name;
+        s.Append("  - `").Append(settings.ImageRelativePath).Append("` : image appliquée (index ").Append(ScriptText.Int(settings.ImageIndex))
+            .Append(edition is null ? string.Empty : ", édition « " + edition + " »").Append(')')
             .Append(context.Preset.Deployment.Network.StageImage ? ", copiée par la construction" : ", **à copier vous-même**").Append(" ;\n");
         s.Append("  - `Drivers\\<modèle>\\` et `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("\\` : pilotes ajoutés à Windows selon le modèle détecté (voir `Drivers\\README.txt`) ;\n");
         s.Append("  - `Unattend\\unattend.xml` (s'il est présent) : copié dans `W:\\Windows\\Panther\\unattend.xml` (passes specialize et oobeSystem).\n");
@@ -893,6 +929,7 @@ internal static partial class NetworkKitPlanner
         {
             DiskLayoutKind.UefiGptWithRecovery => "UEFI/GPT avec partition de récupération",
             DiskLayoutKind.BiosMbr => "BIOS/MBR",
+            DiskLayoutKind.BiosMbrWithRecovery => "BIOS/MBR avec partition de récupération",
             _ => "UEFI/GPT",
         });
         s.Append(settings.AutoDetectFirmware ? ", adaptée au mode de démarrage détecté.\n" : " ; arrêt sans rien modifier si le poste a démarré dans l'autre mode.\n");
@@ -905,7 +942,7 @@ internal static partial class NetworkKitPlanner
             s.Append("2. **Aucune confirmation** n'est demandée avant d'effacer le disque.\n");
         }
 
-        s.Append("3. `diskpart` (lettres S: système, W: Windows").Append(settings.Layout == DiskLayoutKind.UefiGptWithRecovery ? ", R: récupération" : string.Empty).Append("), puis `dism /Apply-Image`.\n");
+        s.Append("3. `diskpart` (lettres S: système, W: Windows").Append(settings.HasRecovery ? ", R: récupération" : string.Empty).Append("), puis `dism /Apply-Image`.\n");
         s.Append("4. Pilotes : `Drivers\\<SystemProductName>` puis `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("` (`dism /Add-Driver /Recurse`).\n");
         s.Append("5. Fichier de réponses, Windows RE (disposition avec récupération), puis `bcdboot W:\\Windows /s S: /f UEFI|BIOS`");
         s.Append(settings.UseBootEx ? " avec `/bootex` si `W:\\Windows\\Boot\\EFI_EX` existe et si la base db du micrologiciel contient l'AC « Windows UEFI CA 2023 » (vérifiée par PowerShell dans WinPE)" : string.Empty).Append(".\n");
@@ -954,16 +991,16 @@ internal static partial class NetworkKitPlanner
     }
 
     [GeneratedRegex(@"^\\\\[A-Za-z0-9._-]+(\\[A-Za-z0-9 ._$-]+)+$", RegexOptions.CultureInvariant)]
-    private static partial Regex UncPath();
+    internal static partial Regex UncPath();
 
     [GeneratedRegex(@"^[A-Za-z0-9 ._@\\-]+$", RegexOptions.CultureInvariant)]
-    private static partial Regex AccountName();
+    internal static partial Regex AccountName();
 
     [GeneratedRegex(@"^[A-Za-z0-9 ._\\-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex SafeRelativePath();
 
     [GeneratedRegex(@"^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{8}$", RegexOptions.CultureInvariant)]
-    private static partial Regex KeyboardLayoutId();
+    internal static partial Regex KeyboardLayoutId();
 
     [GeneratedRegex(@"^WinPE-[A-Za-z0-9-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex ComponentName();

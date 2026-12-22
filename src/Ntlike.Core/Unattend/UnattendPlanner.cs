@@ -1,5 +1,6 @@
 using System.Xml;
 using System.Xml.Linq;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -177,15 +178,16 @@ public static class UnattendPlanner
     }
 
     /// <summary>
-    /// Édition installée par <c>autounattend.xml</c> : <c>EditionIndex</c>, sinon <c>EditionName</c> (nom d'origine ou nom
-    /// renommé des éditions connues), sinon l'unique édition traitée. L'index est recalculé quand les éditions non traitées
-    /// sont supprimées (<c>Output.RemoveOtherEditions</c>) : les éditions conservées gardent leur ordre d'origine.
+    /// Édition installée par <c>autounattend.xml</c> : <c>EditionIndex</c>, sinon <c>EditionName</c> (nom dans l'image finale,
+    /// sinon nom d'origine), sinon l'unique édition traitée. L'index final et les noms viennent de
+    /// <see cref="ImagePlanner.DescribeFinalInstallImage"/>, qui renumérote les éditions quand d'autres sont supprimées
+    /// (<c>Output.RemoveOtherEditions</c>).
     /// </summary>
     public static MediaEditionSelection SelectMediaEdition(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var options = context.Preset.Unattend;
-        var removeOthers = context.Preset.Output.RemoveOtherEditions;
+        var final = ImagePlanner.DescribeFinalInstallImage(context);
         var processed = PlanBuilder.ResolveEditions(context.Request);
         var known = context.Request.KnownImages;
         var none = new MediaEditionSelection(null, null, null);
@@ -219,9 +221,9 @@ public static class UnattendPlanner
         else if (!string.IsNullOrWhiteSpace(options.EditionName))
         {
             var name = options.EditionName.Trim();
-            var match = known.FirstOrDefault(i => string.Equals(FinalName(context, i), name, StringComparison.OrdinalIgnoreCase))
-                ?? known.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (match is null)
+            requested = final.Editions.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))?.SourceIndex
+                ?? known.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))?.Index;
+            if (requested is null)
             {
                 PlanIssues.AddOnce(
                     context,
@@ -233,19 +235,29 @@ public static class UnattendPlanner
                     "unattend.editionName");
                 return none;
             }
-
-            requested = match.Index;
         }
 
         if (requested is { } selected)
         {
             var info = processed.FirstOrDefault(e => e.Index == selected).Info ?? known.FirstOrDefault(i => i.Index == selected);
-            if (processed.Any(e => e.Index == selected))
+            var finalIndex = final.FinalIndexOf(selected);
+            if (known.Count > 0 && info is null)
             {
-                return new MediaEditionSelection(FinalIndex(processed, selected, removeOthers), selected, info);
+                PlanIssues.AddOnce(
+                    context,
+                    IssueSeverity.Warning,
+                    UnattendIssueCodes.EditionUnknown,
+                    $"L'image n'a pas d'édition n°{selected} (éditions : {string.Join(", ", known.Select(i => i.Index).Order())}) : l'édition sera demandée pendant l'installation.",
+                    "unattend.editionIndex");
+                return none;
             }
 
-            if (removeOthers)
+            if (processed.Any(e => e.Index == selected))
+            {
+                return new MediaEditionSelection(finalIndex, selected, info);
+            }
+
+            if (finalIndex is null)
             {
                 PlanIssues.AddOnce(
                     context,
@@ -263,23 +275,22 @@ public static class UnattendPlanner
                 UnattendIssueCodes.EditionNotProcessed,
                 $"L'édition n°{selected} choisie pour l'installation n'est pas traitée par ce preset : elle est installée sans personnalisation.",
                 "unattend.editionIndex");
-            return new MediaEditionSelection(selected, selected, info);
+            return new MediaEditionSelection(finalIndex, selected, info);
         }
 
         // Aucune sélection demandée : l'unique édition traitée est retenue si elle est connue avec certitude.
-        var certain = context.Request.Indexes.Count > 0 || known.Count > 0 || removeOthers;
-        if (processed.Count == 1 && certain)
+        var certain = context.Request.Indexes.Count > 0 || known.Count > 0 || context.Preset.Output.RemoveOtherEditions;
+        if (processed.Count == 1 && certain && final.FinalIndexOf(processed[0].Index) is { } onlyIndex)
         {
             var only = processed[0];
-            var finalIndex = FinalIndex(processed, only.Index, removeOthers);
             PlanIssues.AddOnce(
                 context,
                 IssueSeverity.Info,
                 UnattendIssueCodes.EditionSelection,
                 $"Édition installée par autounattend.xml : n°{only.Index}{(only.Info?.Name is { Length: > 0 } n ? $" ({n})" : string.Empty)}, "
-                + $"seule édition traitée (index {finalIndex} dans l'image finale).",
+                + $"seule édition traitée (index {onlyIndex} dans l'image finale).",
                 "unattend.editionIndex");
-            return new MediaEditionSelection(finalIndex, only.Index, only.Info);
+            return new MediaEditionSelection(onlyIndex, only.Index, only.Info);
         }
 
         PlanIssues.AddOnce(
@@ -291,13 +302,6 @@ public static class UnattendPlanner
         return none;
     }
 
-    private static int FinalIndex(IReadOnlyList<(int Index, WimImageInfo? Info)> processed, int index, bool removeOthers) =>
-        removeOthers ? 1 + processed.Count(e => e.Index < index) : index;
-
-    private static string? FinalName(PlanContext context, WimImageInfo image) =>
-        context.Preset.Output.Renames.FirstOrDefault(r => r.Index == image.Index && !string.IsNullOrWhiteSpace(r.Name))?.Name?.Trim()
-        ?? image.Name;
-
     private static ImageArchitecture GuessArchitecture(BuildRequest request)
     {
         var known = request.KnownImages.Select(i => i.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown);
@@ -305,7 +309,7 @@ public static class UnattendPlanner
     }
 
     /// <summary>Blob de jonction hors ligne à insérer dans le fichier (méthode Unattend), lu par <see cref="DomainBlobInput"/>.</summary>
-    private static string? ReadBlob(PlanContext context, out bool reported)
+    internal static string? ReadBlob(PlanContext context, out bool reported)
     {
         reported = false;
         var domain = context.Preset.Domain;
@@ -331,12 +335,17 @@ public static class UnattendPlanner
         return read.Blob;
     }
 
-    private static UnattendDocument Generate(PlanContext context, UnattendRequest request, bool blobReported)
+    /// <summary>Génère un fichier de réponses et consigne ses problèmes, une seule fois chacun.</summary>
+    /// <param name="context">Contexte de planification.</param>
+    /// <param name="request">Demande de génération.</param>
+    /// <param name="blobReported">L'absence du blob de jonction est déjà signalée (voir <see cref="ReadBlob"/>).</param>
+    /// <param name="ignoredCodes">Codes que l'appelant signale déjà en d'autres termes.</param>
+    internal static UnattendDocument Generate(PlanContext context, UnattendRequest request, bool blobReported, IReadOnlyCollection<string>? ignoredCodes = null)
     {
         var document = new UnattendGenerator().GenerateDocument(request);
-        PlanIssues.AddOnce(context, blobReported
-            ? document.Issues.Where(i => i.Code != DomainIssueCodes.BlobNotProvided)
-            : document.Issues);
+        PlanIssues.AddOnce(
+            context,
+            document.Issues.Where(i => !(blobReported && i.Code == DomainIssueCodes.BlobNotProvided) && ignoredCodes?.Contains(i.Code) != true));
         return document;
     }
 
@@ -345,6 +354,7 @@ public static class UnattendPlanner
     {
         var options = context.Preset.Unattend;
         var source = context.ExpandTokens(options.CustomAnswerFile!.Trim());
+        var secrets = AnswerFileSecrets.Unverified;
         if (context.Inputs.IsAvailable)
         {
             if (!context.Inputs.FileExists(source))
@@ -361,7 +371,7 @@ public static class UnattendPlanner
             var bytes = context.Inputs.TryReadBytes(source);
             var hasWindowsPE = false;
             var error = bytes is null ? "fichier illisible" : CheckCustomAnswerFile(bytes, out hasWindowsPE);
-            if (error is not null)
+            if (bytes is null || error is not null)
             {
                 PlanIssues.AddOnce(
                     context,
@@ -372,6 +382,7 @@ public static class UnattendPlanner
                 return [];
             }
 
+            secrets = AnswerFileSecretScan.Find(PlanInputText.Decode(bytes));
             if (media && !hasWindowsPE)
             {
                 PlanIssues.AddOnce(
@@ -409,6 +420,7 @@ public static class UnattendPlanner
                 "unattend.customAnswerFile");
         }
 
+        var copy = new CopyAction(source, destination) { Recurse = false, Overwrite = true, Sensitive = secrets != AnswerFileSecrets.None };
         return
         [
             new PlanStep
@@ -417,9 +429,7 @@ public static class UnattendPlanner
                 Title = media ? "Fichier de réponses personnalisé du support (autounattend.xml)" : "Fichier de réponses personnalisé intégré (Windows\\Panther\\unattend.xml)",
                 Phase = media ? PlanPhase.Media : PlanPhase.Unattend,
                 TargetLabel = context.Target?.Label,
-                Actions = WinPath.GetDirectoryName(destination) is { } parent
-                    ? [new CreateDirectoryAction(parent), new CopyAction(source, destination) { Recurse = false, Overwrite = true }]
-                    : [new CopyAction(source, destination) { Recurse = false, Overwrite = true }],
+                Actions = WinPath.GetDirectoryName(destination) is { } parent ? [new CreateDirectoryAction(parent), copy] : [copy],
             },
         ];
     }

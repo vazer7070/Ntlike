@@ -157,6 +157,69 @@ public class PostSetupLibraryTests
     }
 
     [Fact]
+    public void Process_SensitiveArgumentsAreNeverLoggedOutsideASensitiveStep()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            class TestProcess {
+                [int]$Handle = 1
+                [int]$ExitCode = 5
+                [bool]$HasExited = $true
+                [bool] WaitForExit([int]$Milliseconds) { return $true }
+                [void] WaitForExit() { }
+            }
+
+            function Start-Process {
+                param([string]$FilePath, [string]$ArgumentList, [string]$RedirectStandardOutput, [string]$RedirectStandardError, [switch]$PassThru, [switch]$NoNewWindow)
+                [System.IO.File]::WriteAllText($RedirectStandardOutput, "sortie : $ArgumentList")
+                [System.IO.File]::WriteAllText($RedirectStandardError, "erreur : $ArgumentList")
+                $script:TestOutput = $RedirectStandardOutput
+                return [TestProcess]::new()
+            }
+
+            function Test-Call {
+                param([hashtable]$Parameters)
+                $before = [System.IO.File]::ReadAllText($script:NtlikeLogFile).Length
+                $failure = $null
+                try { $null = Invoke-NtlikeProcess -FilePath 'C:\Outils\outil.exe' -ArgumentList '/jeton secret-7419' -SuccessExitCodes @(0) @Parameters } catch { $failure = $_.Exception.Message }
+                return [ordered]@{
+                    Failure = $failure
+                    Log = [System.IO.File]::ReadAllText($script:NtlikeLogFile).Substring($before)
+                    OutputKept = (Test-Path -LiteralPath $script:TestOutput)
+                    InTemp = ((Split-Path -Parent $script:TestOutput) -eq $TestTemp)
+                }
+            }
+
+            $TestTemp = Join-Path $TestRoot 'temp'
+            $env:TEMP = $TestTemp
+            $script:NtlikeLogFile = Join-Path $TestRoot 'journal.log'
+            [System.IO.File]::WriteAllText($script:NtlikeLogFile, '')
+            $script:Results.Clear = Test-Call -Parameters @{}
+            $script:Results.Masked = Test-Call -Parameters @{ SensitiveArguments = $true }
+            """);
+
+        var clear = result.GetProperty("Clear");
+        Assert.Contains("/jeton secret-7419", clear.GetProperty("Log").GetString());
+        Assert.Contains("| sortie : /jeton secret-7419", clear.GetProperty("Log").GetString());
+        Assert.True(clear.GetProperty("OutputKept").GetBoolean());
+        Assert.False(clear.GetProperty("InTemp").GetBoolean());
+
+        var masked = result.GetProperty("Masked");
+        var log = masked.GetProperty("Log").GetString();
+        Assert.DoesNotContain("secret-7419", log);
+        Assert.Contains("(arguments masqués)", log);
+        Assert.Contains("Code de sortie de", log);
+        Assert.False(masked.GetProperty("OutputKept").GetBoolean());
+        Assert.True(masked.GetProperty("InTemp").GetBoolean());
+        Assert.StartsWith("Code de sortie inattendu 5", masked.GetProperty("Failure").GetString());
+        Assert.DoesNotContain("secret-7419", masked.GetProperty("Failure").GetString());
+    }
+
+    [Fact]
     public void AnswerFileCleanup_WaitsUntilTheFirstLogonNoLongerNeedsTheAnswerFile()
     {
         if (!ScriptChecks.PowerShellAvailable)

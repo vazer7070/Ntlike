@@ -75,6 +75,9 @@ public static partial class PresetValidator
 
         private bool NetworkEnabled => Network?.Enabled == true;
 
+        /// <summary>Une machine de référence est capturée par FOG : les postes déployés sont des copies passées par sysprep.</summary>
+        private bool FogCaptureKit => FogEnabled && Fog!.GenerateCaptureKit;
+
         private bool UnattendEnabled => U?.Enabled == true;
 
         /// <summary>Un fichier personnalisé remplace le fichier généré (utilisé tel quel).</summary>
@@ -87,16 +90,28 @@ public static partial class PresetValidator
                 || U.WriteToMedia
                 || (WdsEnabled && Wds!.AttachUnattend)
                 || NetworkEnabled
-                || (FogEnabled && Fog!.GenerateCaptureKit));
+                || FogCaptureKit);
 
         /// <summary>Le fichier de réponses produit est généré par NTLike (contributions injectées).</summary>
         private bool GeneratedAnswerFile => AnswerFileProduced && !UsesCustomAnswerFile;
 
-        private bool ProcessesBootWinPE => (P.BootImage is { Enabled: true, ProcessWinPE: true }) || NetworkEnabled;
+        /// <summary>
+        /// Le fichier de réponses généré contient un mot de passe de jonction : compte du domaine, ou compte ordinateur créé à l'avance.
+        /// </summary>
+        private bool JoinPasswordInAnswerFile =>
+            GeneratedAnswerFile && P.Domain is { Mode: DomainJoinMode.Unattend } d && (!d.UnsecureJoin || IsSet(d.MachinePassword));
+
+        private bool ProcessesBootWinPE => P.BootImage is { Enabled: true, ProcessWinPE: true };
 
         private bool ProcessesBootSetup => P.BootImage is { Enabled: true, ProcessSetup: true };
 
-        private bool ProcessesWinRE => P.BootImage is { Enabled: true, ServiceWinRE: true };
+        /// <summary>Winre.wim est dans l'image d'installation : il est traité même si boot.wim ne l'est pas.</summary>
+        private bool ProcessesWinRE => P.BootImage is { ServiceWinRE: true };
+
+        /// <summary>
+        /// Le kit réseau construit sa propre image Windows PE et y ajoute les pilotes (pas les mises à jour) qui visent bootWinPE.
+        /// </summary>
+        private bool KitTakesWinPEDrivers => NetworkEnabled && Network!.KitImageSource != NetworkKitImageSource.None;
 
         private int? Build => Context.TargetBuild;
 

@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -97,8 +98,8 @@ public class PresetValidatorTests
     [Theory]
     [InlineData("api")]
     [InlineData("api-bearer")]
-    [InlineData("user-bearer")]
-    public void Validate_SingleFogTokenThatMaySuffice_IsNotReported(string variant)
+    [InlineData("oauth")]
+    public void Validate_FogCredentialsThatMaySuffice_AreNotReported(string variant)
     {
         var preset = new Preset();
         var fog = preset.Deployment.Fog;
@@ -113,13 +114,27 @@ public class PresetValidatorTests
                 fog.ApiToken = SecretValue.FromPlain(BearerToken);
                 break;
             default:
-                fog.UserToken = SecretValue.FromPlain(BearerToken);
+                fog.OAuthClientId = "ntlike";
+                fog.OAuthClientSecret = SecretValue.FromEnvironment("NTLIKE_FOG_OAUTH_SECRET");
                 break;
         }
 
         var issues = PresetValidator.Validate(preset);
 
         Assert.DoesNotContain(issues, i => i.Code is "NTL-FOG-105" or "NTL-FOG-106");
+        Assert.NotNull(FogCredentials.FromPreset(fog));
+    }
+
+    /// <summary>Un jeton porteur rangé dans « userToken » n'est jamais utilisé : seul « apiToken » est envoyé en porteur.</summary>
+    [Fact]
+    public void Validate_BearerTokenStoredAsUserToken_IsReported()
+    {
+        var preset = new Preset();
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.UserToken = SecretValue.FromPlain(BearerToken);
+
+        Assert.Contains(PresetValidator.Validate(preset), i => i is { Code: "NTL-FOG-106", Path: "deployment.fog.apiToken" });
+        Assert.Null(FogCredentials.FromPreset(preset.Deployment.Fog));
     }
 
     [Fact]
@@ -156,7 +171,7 @@ public class PresetValidatorTests
     [InlineData(@"Windows\Temp\*")]
     [InlineData(@"Windows\System32\OneDriveSetup.exe")]
     [InlineData(@"Windows\System32\OneDrive*")]
-    [InlineData(@"Users\*\AppData\Local\Microsoft\OneDrive")]
+    [InlineData(@"Users\Default\AppData\Local\Microsoft\OneDrive")]
     [InlineData(@"Program Files (x86)\Microsoft\EdgeUpdate")]
     [InlineData(@"\Windows\Web\Wallpaper\Theme1\")]
     public void Validate_SpecificRemovedPath_IsAccepted(string path)
@@ -168,6 +183,39 @@ public class PresetValidatorTests
 
         Assert.DoesNotContain(issues, i => i.Code == "NTL-COMP-109");
         Assert.Contains(issues, i => i.Code == "NTL-COMP-108");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Validate_WinREIsServicedWithoutBootWim(bool bootWim)
+    {
+        var preset = new Preset();
+        preset.BootImage.ServiceWinRE = true;
+        preset.BootImage.Enabled = bootWim;
+        preset.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.Install | ImageTargets.WinRE });
+        preset.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.Install | ImageTargets.WinRE });
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code is "NTL-DRV-102" or "NTL-UPD-102");
+    }
+
+    [Theory]
+    [InlineData(NetworkKitImageSource.Auto, false)]
+    [InlineData(NetworkKitImageSource.Adk, false)]
+    [InlineData(NetworkKitImageSource.MediaBootImage, false)]
+    [InlineData(NetworkKitImageSource.None, true)]
+    public void Validate_NetworkKitTakesTheDriversOfWinPEButNotTheUpdates(NetworkKitImageSource source, bool driversIgnored)
+    {
+        var preset = new Preset();
+        preset.Deployment.Network.Enabled = true;
+        preset.Deployment.Network.KitImageSource = source;
+        preset.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.BootWinPE });
+        preset.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.BootWinPE });
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.Equal(driversIgnored, issues.Any(i => i.Code == "NTL-DRV-102"));
+        Assert.Contains(issues, i => i.Code == "NTL-UPD-102");
     }
 
     [Theory]
@@ -183,17 +231,54 @@ public class PresetValidatorTests
         Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code is "NTL-COMP-104" or "NTL-COMP-105");
     }
 
-    [Fact]
-    public void Validate_FixedNameWithWdsWithoutAnswerFile_IsNotReported()
+    /// <summary>Le nom fixe n'atteint les postes installés par WDS que si le fichier de réponses est associé ou intégré à l'image.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void Validate_FixedNameWithWds_IsReportedWhenTheAnswerFileReachesTheImage(bool attach, bool embed, bool reported)
     {
         var preset = new Preset();
         preset.Unattend.Enabled = true;
         preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
         preset.Unattend.ComputerName = "PC-01";
+        preset.Unattend.EmbedInImage = embed;
         preset.Deployment.Wds.Enabled = true;
-        preset.Deployment.Wds.AttachUnattend = false;
+        preset.Deployment.Wds.AttachUnattend = attach;
 
-        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code == "NTL-UNATT-149");
+        Assert.Equal(reported, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-UNATT-149"));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(@"C:\Kit\boot.wim", false)]
+    public void Validate_BootImageGivenByTheUser_IsNotTheOneOfTheMedia(string? bootImage, bool reported)
+    {
+        var preset = new Preset();
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.ImportBootImage = true;
+        preset.Deployment.Wds.BootImagePath = bootImage;
+
+        Assert.Equal(reported, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-WDS-111"));
+    }
+
+    /// <summary>Sans capture, ou si la post-installation est conservée, chaque poste est joint et nommé par le preset.</summary>
+    [Theory]
+    [InlineData(true, true, new[] { "NTL-FOG-123", "NTL-FOG-124" })]
+    [InlineData(true, false, new[] { "NTL-FOG-123" })]
+    [InlineData(false, true, new string[0])]
+    public void Post_setup_join_and_name_pattern_do_not_reach_the_copies_of_a_captured_machine(bool capture, bool deletePayload, string[] expected)
+    {
+        var preset = new Preset { Name = "Référence" };
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.GenerateCaptureKit = capture;
+        preset.Domain.Mode = DomainJoinMode.PostSetup;
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+        preset.Unattend.ComputerName = "PC-{SERIAL:8}";
+        preset.PostSetup.DeletePayloadWhenDone = deletePayload;
+
+        Assert.Equal(expected, PresetValidator.Validate(preset).Select(i => i.Code).Where(c => c is "NTL-FOG-123" or "NTL-FOG-124"));
     }
 
     [Fact]

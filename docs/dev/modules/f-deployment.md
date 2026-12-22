@@ -163,9 +163,15 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 - **Extrait de post-installation** (`PostSetupHook`, `ContinueOnError = true`) : étape `Final`, ordre 900 avec
   `DelayClientUntilSetupComplete` (après les logiciels et la jonction au domaine), sinon `BeforeSoftware`, ordre 100.
   Il attend le réseau, lance `msiexec` par `Invoke-NtlikeProcess` (codes 0, 3010, 1641 ; redémarrage demandé si
-  nécessaire), vérifie la présence du service, supprime le MSI téléchargé.
-- **Jeton** : `ContainsSecret = true` quand un jeton est intégré ; il est masqué dans le journal MSI détaillé et les
-  variables sont supprimées après usage (voir la section 7 pour la limite liée à `Invoke-NtlikeProcess`).
+  nécessaire), vérifie la présence du service, supprime le MSI téléchargé. Le MSI du client historique installe
+  `FOGService` sans le démarrer : l'extrait remet son démarrage automatique différé
+  (`sc.exe config FOGService start= delayed-auto` ; `Set-Service` de Windows PowerShell 5.1 ne connaît pas ce type) puis le
+  démarre. L'agent `fog-agent` garde le démarrage automatique (`auto`) de son propre MSI.
+- **Jeton** : `ContainsSecret = true` quand un jeton est intégré, et `Invoke-NtlikeProcess -SensitiveArguments` : ni la
+  ligne de commande de `msiexec` ni sa sortie ne sont journalisées. Le journal MSI détaillé, qui reprend cette ligne de
+  commande, est d'abord écrit dans `Scripts\Secrets` (réservé à SYSTEM et aux Administrateurs) ; seule sa copie sans le
+  jeton arrive dans le dossier des journaux (`fog-client-install.log`), même après un échec. Une étape sensible masque aussi
+  le message de l'exception : l'extrait en écrit lui-même la cause, sans le jeton.
 - **Jonction au domaine déléguée** (`Domain.Mode = FogClient`) : `NTL-FOG-027` (informations à renseigner dans FOG) ou
   `NTL-FOG-026` si le client n'est pas installé.
 
@@ -173,16 +179,59 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 
 `GenerateCaptureKit` (par défaut). `prepare-capture.ps1` (Windows PowerShell 5.1) :
 
-1. vérifications : droits d'administrateur, BitLocker, fichier de réponses ;
+1. vérifications : droits d'administrateur, compte (voir ci-dessous), BitLocker, fichier de réponses ;
 2. avec `-CreateCaptureTask` : hôte retrouvé par son adresse MAC, image associée ou créée d'après `fog-image.json`,
    aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
    variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque ;
 3. client FOG : arrêt du service, suppression de l'identité de l'agent (chaque clone se réinscrit) et, avec
-   `DelayClientUntilSetupComplete`, désactivation du service et réactivation depuis `SetupComplete.cmd` ;
-4. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
+   `DelayClientUntilSetupComplete`, désactivation du service et réactivation depuis `SetupComplete.cmd`, avec le type de
+   démarrage d'origine (`start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`). L'agent attend lui-même la
+   fin de l'installation, mais cela ne suffit pas : il cherche `ImageState` dans `SYSTEM\Setup\State` et la considère comme
+   terminée si la valeur est absente, alors que Windows l'écrit, semble-t-il, dans
+   `SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State` (non vérifié) ;
+4. fichiers de réponses (ci-dessous) ;
+5. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
+
+**Compte** : le script se lance depuis la session d'un administrateur, dans une console élevée, jamais depuis un snapin
+FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
+(Windows 11 24H2 et 25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, `explorer.exe`, le menu
+Démarrer et Paramètres peuvent ensuite échouer). Sous SYSTEM (`S-1-5-18`), le script s'arrête avant toute modification, sauf
+avec `-SkipSysprep`. Les README du kit et des snapins le rappellent, un logiciel qui lance sysprep n'est pas converti en
+snapin (`NTL-FOG-020`) et un script ou un logiciel de la phase SetupComplete qui le lance est signalé (`NTL-POST-042`).
+
+**SetupComplete.cmd** : rien n'est exécuté après `exit`. Les lignes de réactivation sont donc insérées avant la ligne
+`exit` ou `goto :eof` qui termine le fichier (celui de NTLike finit par `exit /b 0`), sinon ajoutées à la fin ; un `exit`
+ou un `shutdown` situé plus haut donne un avertissement. Le reste du fichier est réécrit octet pour octet et une seconde
+exécution n'ajoute rien. Windows n'exécute pas SetupComplete.cmd avec une clé du canal OEM (`NTL-POST-033`) : le service
+resterait alors désactivé, ce que le README du kit indique.
+
+Les lignes ajoutées supposent que Windows exécute SetupComplete.cmd à chaque déploiement d'une image passée par
+`sysprep /generalize /oobe` (non vérifié sur un poste réel).
+
+**Fichiers de réponses** : la post-installation s'exécute sur la machine de référence, puis PostSetup.ps1 est supprimé ; elle ne
+peut donc pas nettoyer les postes déployés.
+
+- Avant sysprep, les anciennes copies de la machine de référence sont supprimées (mêmes chemins que la post-installation, sauf le
+  fichier passé à sysprep) : elles seraient capturées avec l'image, et une copie de `Panther\Unattend` passerait avant celle de
+  sysprep dans l'ordre de recherche de Windows.
+- Si `PostSetup.CleanupAnswerFiles` est actif, une ligne de SetupComplete.cmd supprime la copie que Windows garde sur chaque
+  poste déployé, avant de réactiver le client FOG (qui peut redémarrer le poste). Si le fichier contient `FirstLogonCommands`,
+  `LogonCommands` ou `AutoLogon`, SetupComplete.cmd crée plutôt une tâche SYSTEM (`\NTLike\AnswerFileCleanup`, à l'ouverture de
+  session + 30 min) qui supprime la copie puis se supprime. Rien n'est ajouté avec `-SkipSysprep`.
+
+**Jonction et noms** : pour la même raison, une jonction `PostSetup` et un modèle de nom (`Pattern`) ne concernent que la machine
+de référence (`NTL-FOG-123`, `NTL-FOG-124`) ; le README du kit le rappelle.
+
+**Nom des postes** : si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOS écrit le nom de l'hôte
+dans la ruche SYSTEM du disque déployé, avant le premier démarrage. Seules les valeurs de `ControlSet001` sont écrites
+(`CurrentControlSet` n'existe pas dans une ruche hors ligne) et seulement pour les systèmes Windows de FOG. Pour une image
+enregistrée avec le système « Other » (`osID` 99), FOS n'écrit rien et refuse la capture et le déploiement d'une image
+redimensionnable (type 1, celui de NTLike par défaut) : le validateur le signale (`NTL-FOG-122`) et le README aussi.
+Il n'est pas vérifié que ce nom survive à la phase specialize d'une image généralisée.
 
 `unattend-sysprep.xml` vient du générateur de fichiers de réponses (scénario `Sysprep`) ou d'un fichier personnalisé
-copié tel quel ; il est marqué `Sensitive` et signalé (`NTL-FOG-021`) s'il peut contenir des mots de passe.
+copié tel quel ; il est marqué `Sensitive` et signalé (`NTL-FOG-021`) s'il contient, ou peut contenir, des mots de passe, des
+identifiants ou une clé de produit non publiée (section 7).
 
 ### 3.4 Entrée de menu iPXE (`{output}\FOG\Ipxe`)
 
@@ -208,7 +257,8 @@ La base des fichiers est `IpxeFilesBaseUrl` (sinon `${boot-url}/ntlike`) ; le sc
 local) devient un paquet zip (`packtype` = 1) : dossier du logiciel, enveloppe ASCII `ntlike-install.cmd` (commande
 silencieuse, codes de retour acceptés) et archive créée par `System.IO.Compression.ZipFile` à l'exécution.
 `snapins.json` donne les champs de `snapin/createwithfile` (`rw` = `cmd.exe`, `rwa` = `/c "[FOG_SNAPIN_PATH]\ntlike-install.cmd"`,
-délai) ; les noms de dossiers sont rendus uniques. Les logiciels non convertibles sont signalés (`NTL-FOG-020`).
+délai) ; les noms de dossiers sont rendus uniques. Les logiciels non convertibles sont signalés (`NTL-FOG-020`), y compris
+ceux qui lancent sysprep : le client FOG exécute les snapins sous le compte SYSTEM (section 3.3).
 
 ## 4. Windows Deployment Services (`{output}\WDS`)
 
@@ -220,14 +270,18 @@ Scripts (Windows PowerShell 5.1, module `WDS` du serveur) :
 
 | Script | Rôle |
 |---|---|
-| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) seulement s'il ne contient aucun mot de passe. |
+| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) seulement s'il ne contient ni mot de passe ni identifiant. |
 | `Import-NtlikeBootImage.ps1` | `ImportBootImage` : WinPE du kit (par défaut) ou `BootImagePath`, `Import-WdsBootImage`, `-SetAsDefault` (`wdsutil /Set-Server /BootImage`, x64). `NTL-WDS-006` à la planification si l'image est le boot.wim d'un support Windows (bloqué par WDS pour Windows 11). |
 | `Set-NtlikeWdsClientUnattend.ps1` | `ConfigureClientUnattend` : copie de `NTLike-WdsClient.xml` dans `RemoteInstall\WdsClientUnattend` et `wdsutil /Set-Server /WdsUnattend /Policy:Enabled` (UEFI x64, BIOS x64 avec `IncludeBiosClients`). |
 
 Paramètres communs : `-Server` et `-UseRemoting` (le travail est fait dans un bloc `Invoke-Command`, chemins résolus
-sur le serveur) et `-Credential` ; les scripts d'import ont aussi `-Replace` et `-KeepStaging`. L'image importée est `DeploymentLayout.ProducedInstallImage`
-(WIM uniquement : `NTL-WDS-009` pour un ESD ou des SWM), index `InstallImageIndex` (sinon 1 si les autres éditions sont
-supprimées, sinon la première édition traitée).
+sur le serveur) et `-Credential` ; les scripts d'import ont aussi `-Replace` et `-KeepStaging`.
+
+L'image importée est celle que décrit `ImagePlanner.DescribeFinalInstallImage` (chemin, format, éditions et leurs index
+après la finalisation) : WIM uniquement (`NTL-WDS-009` pour un ESD ou des SWM). `InstallImageIndex` est un index **de
+l'image produite**, renumérotée si `Output.RemoveOtherEditions` supprime des éditions ; sans valeur, c'est la première
+édition traitée (`NTL-WDS-018` indique laquelle s'il y en a plusieurs). Un index qui ne désigne aucune édition, ou une
+édition non traitée par le preset, est signalé (`NTL-WDS-018`).
 
 **Mode « mains libres » (`AllowHandsFreeFunctionality`)** — clé
 `HKLM\SYSTEM\CurrentControlSet\Services\WdsServer\Providers\WdsImgSrv\Unattend` (0 = sûr, 1 = non sûr, absente =
@@ -253,7 +307,8 @@ Activé par `Deployment.Network.Enabled`.
 ### 5.1 Partage
 
 `Share\` est préparé localement puis, avec `PublishToShare`, copié vers `SharePath` (`net-publish`). L'image est copiée
-dans `Images\` (`StageImage`, nom `ImageFileName` sinon celui de l'image produite ; fichiers .swm compris), le fichier
+dans `Images\` (`StageImage`, nom `ImageFileName` avec l'extension du format produit, `NTL-NET-020` ; fichiers .swm compris ;
+source : le chemin donné par `ImagePlanner.DescribeFinalInstallImage`), le fichier
 de réponses dans `Unattend\unattend.xml` (sauf s'il est intégré à l'image), les pilotes par modèle sont à déposer dans
 `Drivers\<SystemProductName>\` (pilotes communs : `Drivers\Common\`).
 
@@ -270,9 +325,12 @@ avertissement `NTL-NET-004`), ou compte et mot de passe demandés si `ShareUser`
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
 2. confirmation (taper `OUI`) avant d'effacer le disque `DiskId` (`ConfirmBeforeWipe`) ;
-3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`, récupération `R:` avec `UefiGptWithRecovery`) ou BIOS/MBR ;
-   tailles reprises de `Unattend.EfiPartitionSizeMb` et `RecoveryPartitionSizeMb` ;
-4. `dism /Apply-Image` (index `ImageIndex`, `/SWMFile` pour une image découpée) ;
+3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`) ou BIOS/MBR (système actif `S:`, Windows `W:`), avec une partition
+   de récupération `R:` à la suite pour `UefiGptWithRecovery` et `BiosMbrWithRecovery` (type GPT de Windows RE, ou `27` en
+   MBR ; elle est aussi créée quand `AutoDetectFirmware` change de disposition) ; tailles reprises de
+   `Unattend.EfiPartitionSizeMb`, `SystemPartitionSizeMb` et `RecoveryPartitionSizeMb` ;
+4. `dism /Apply-Image` (index `ImageIndex` de l'image produite, `/SWMFile` pour une image découpée) ; un index absent de
+   l'image, ou une édition que le preset ne traite pas, est signalé à la planification (`NTL-NET-021`) ;
 5. pilotes du modèle (`SystemProductName` lu dans le registre du WinPE) puis pilotes communs (`dism /Add-Driver /Recurse`,
    échec non bloquant) ;
 6. fichier de réponses copié dans `W:\Windows\Panther\unattend.xml` ;
@@ -316,13 +374,22 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
   `AllowHandsFreeFunctionality = 1` uniquement avec la double condition preset + `-Force` manuel ; NTLike ne l'écrit
   jamais lui-même.
 - **REMINST** : WDS place le fichier de réponses de l'image sous `RemoteInstall`, lisible par tout utilisateur du
-  domaine ; NTLike ne l'associe que s'il ne contient aucun mot de passe (`NTL-WDS-005`) et n'y place aucun identifiant.
-- **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits avec
-  `WriteTextFileAction.Sensitive = true` (jamais journalisés) : `startnet.cmd` avec mot de passe intégré, fichiers de
-  réponses avec mots de passe. Aucun secret n'apparaît dans un commentaire, un titre d'étape ou un message de problème.
-- **Jeton de l'agent FOG** : intégré au script de post-installation (`ContainsSecret`), masqué dans le journal MSI,
-  supprimé avec la charge utile en fin d'installation. Préférez un jeton à durée et nombre d'usages limités
-  (`NTL-FOG-015`).
+  domaine ; NTLike ne l'associe que s'il ne contient ni mot de passe ni identifiant (`NTL-WDS-005`). Une clé de produit non
+  publiée (MAK, clé commerciale) n'empêche pas l'association, mais elle est signalée (`NTL-WDS-019`). Le fichier du client
+  WDS, lisible sans authentification, ne la reçoit jamais (`NTL-UNATT-076`).
+- **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits
+  (`WriteTextFileAction`) ou copiés (`CopyAction`) avec `Sensitive = true` et ne sont jamais journalisés : `startnet.cmd` avec
+  mot de passe intégré, fichiers de réponses avec secrets, publication du partage qui en contient un. Aucun secret
+  n'apparaît dans un commentaire, un titre d'étape ou un message de problème.
+- **Secrets d'un fichier de réponses** : `AnswerFile.Secrets` distingue les mots de passe et identifiants, la clé de produit
+  non publiée et le contenu non lu pendant la planification, traité comme s'il contenait des mots de passe. La recherche est
+  celle du module Unattend (`AnswerFileSecretScan`) ; `Test-NtlikeAnswerFileSecrets`, dans les scripts WDS, applique la même
+  règle aux fichiers donnés à la main.
+- **Jeton de l'agent FOG** : écrit seulement dans l'extrait sensible `Scripts\Secrets\Hook-NN-….ps1`, supprimé juste après
+  son exécution. Il n'apparaît dans aucun journal (PostSetup.log, transcription, journal MSI) ni dans une action non
+  sensible du plan. `msiexec` le reçoit sur sa ligne de commande : le temps de l'installation, un autre processus peut la
+  lire, et un poste qui audite la création des processus avec leur ligne de commande (événement 4688) la garde dans son
+  journal de sécurité. Préférez un jeton à durée et nombre d'usages limités (`NTL-FOG-015`).
 - **Mot de passe du partage intégré** : lisible par quiconque obtient le WinPE (PXE, HTTP, clé USB) ; à réserver à un
   compte dédié en lecture seule sur ce seul partage. Le boot.wim du support n'est jamais modifié par le kit, l'ISO
   produite ne contient donc pas ce mot de passe.
@@ -336,15 +403,20 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 |---|---|
 | `NTL-FOG-001` à `NTL-FOG-015` | Client FOG dans l'image : URL du serveur (001, 014), adresse du client (002), source et empreinte du MSI (003 à 007), autorité de FOG (008 à 010), jeton d'inscription (011, 015), architecture (012), options ignorées par le client historique (013). |
 | `NTL-FOG-016` à `NTL-FOG-018`, `NTL-FOG-022`, `NTL-FOG-029` | Entrée iPXE : URL des fichiers, nom réservé ou script invalide, libellé non ASCII, kit non activé, kit ARM64. |
-| `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec mots de passe, fichier de réponses impossible à produire. |
+| `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec des secrets, fichier de réponses impossible à produire. |
 | `NTL-FOG-020`, `NTL-FOG-023` à `NTL-FOG-025` | Snapins : logiciel non convertible, aucun snapin, client non installé, fichier introuvable. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
-| `NTL-WDS-001` à `NTL-WDS-017` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms et index (010), dossier de transit (014), fichier de réponses du client (017). |
+| `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
 | `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |
 
 Les messages sont en français et indiquent l'option du preset concernée (`Path` du problème). Les planificateurs sont
 appelés pour chaque édition : les problèmes sont émis une seule fois (`IssueOnce`).
+
+Les fichiers de réponses des artefacts sont générés comme ceux de l'image et du support, avec les informations de l'édition
+déployée et le blob de jonction hors ligne ; les problèmes de la génération (`NTL-UNATT-*`, `NTL-DOM-*`, `NTL-SECRET-001`)
+sont consignés, sauf les remarques générales sur le client WDS (`NTL-UNATT-073` à `075`), que `NTL-WDS-012` et `013`
+donnent déjà.
 
 ## 9. Tests
 
@@ -354,29 +426,41 @@ kit réseau (étapes, ordre, portées, encodages, fichiers sensibles, validation
 (`startnet.cmd`, `deploy.cmd`, diskpart) ; garde-fous WDS (16 combinaisons d'options : jamais d'écriture du registre
 sans dérogation, jamais `-Force` depuis NTLike). Chaque script PowerShell généré est validé pour Windows PowerShell
 5.1 par `ScriptChecks.AssertPowerShell51` (analyse syntaxique par pwsh si présent, obligatoire avec
-`NTLIKE_REQUIRE_PWSH=1`). Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
+`NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec pwsh et des commandes Windows
+simulées (compte SYSTEM refusé, ordre des étapes, nettoyage des fichiers de réponses, lignes insérées dans SetupComplete.cmd). `FogClientTokenTests` exécute
+PostSetup.ps1 avec un `msiexec` simulé qui recopie sa ligne de commande dans son journal et sur ses sorties, puis cherche le
+jeton dans tous les fichiers du poste. `ProducedImageTests` construit des plans complets (support ISO, image seule WIM, ESD
+ou SWM ; éditions supprimées ; sorties WIM, ESD et SWM) et vérifie que `autounattend.xml`, l'import WDS et le kit réseau
+désignent le même fichier et le même index. `DeploymentAnswerFileTests` vérifie les secrets, les problèmes et le blob de
+jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
 
 ## 10. Limites
 
 - Fichiers de réponses, pilotes et image finale dépendent d'autres modules (générateur de fichiers de réponses,
   `DriverPlanner`, `ImagePlanner`) ; ce module ne fait que les placer.
 - Rien n'a été exécuté contre un vrai serveur FOG, un serveur WDS ou un WinPE : les scripts générés sont validés
-  syntaxiquement, pas exécutés. Le comportement de wimboot (BCD, boot.sdi), de `bcdboot /bootex` et de FOG 1.8 suit la
+  syntaxiquement et, pour `prepare-capture.ps1`, exécutés avec des commandes simulées. Le comportement de wimboot (BCD, boot.sdi), de `bcdboot /bootex` et de FOG 1.8 suit la
   documentation de recherche.
+- `startnet.cmd` reconnaît une adresse par le nom « IPv4 » dans la sortie d'`ipconfig`, le reste de la ligne étant traduit
+  selon la langue du WinPE. Ce nom de protocole n'est traduit dans aucune langue de Windows connue (non vérifié pour toutes).
 - L'entrée iPXE vise les postes x64 (BIOS et UEFI) ; ARM64 non vérifié (`NTL-FOG-029`). Le module WinPE x86 de l'ADK
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.
 - Un seul disque cible ; BitLocker, disques dynamiques et stockage RAID non gérés par `deploy.cmd`.
-- Le format final de l'image (WIM, ESD, SWM) est déduit des options `Output` (`DeploymentLayout.ProducedInstallImage`).
+- `ImageIndex` (kit réseau) vaut 1 par défaut, même si l'édition 1 n'est pas traitée : `NTL-NET-021` le signale quand les
+  éditions de la source sont connues.
 - `-SetAsDefault` (image de démarrage WDS par défaut) ne concerne que x64.
 - Les codes de succès des snapins sont indicatifs (`snapins.json`) : FOG les applique selon sa propre configuration.
 - `CAFINGERPRINT` est transmis tel que fourni (format attendu par l'agent FOG).
-- `Invoke-NtlikeProcess` (module de post-installation) peut journaliser ses arguments : la ligne de commande msiexec
-  contient le jeton d'inscription de l'agent FOG (demande d'évolution ci-dessous).
 
 ## 11. Demandes d'évolution de l'ossature
 
-1. `Invoke-NtlikeProcess` : ne pas journaliser `-ArgumentList` pour un extrait `ContainsSecret`, ou offrir un commutateur
-   `-SensitiveArguments`.
-2. `ImagePlanner` : exposer le chemin et le format réels de l'image d'installation produite (aujourd'hui déduits des
-   options `Output`).
-3. `TestSupport` : un `IToolLocator` simulé commun (ADK, oscdimg) pour les modules qui en dépendent.
+Réglées depuis :
+
+- `Invoke-NtlikeProcess -SensitiveArguments` et le masquage des arguments dans un extrait `ContainsSecret` (module
+  Post-installation) ;
+- chemin, format et index réels de l'image produite : `ImagePlanner.DescribeFinalInstallImage` (module Image), utilisé
+  par WDS, le kit réseau et `DeploymentLayout.ProducedInstallImage`.
+
+Reste :
+
+1. `TestSupport` : un `IToolLocator` simulé commun (ADK, oscdimg) pour les modules qui en dépendent.

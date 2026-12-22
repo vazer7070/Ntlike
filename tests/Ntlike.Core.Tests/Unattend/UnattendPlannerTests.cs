@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -170,13 +171,17 @@ public sealed class UnattendPlannerTests
 
     // ----- Sélection de l'édition -----
 
+    /// <summary>Support de six éditions (numérotées sans trou, comme dans un vrai install.wim).</summary>
     private static BuildRequest MultiEditionRequest(params int[] indexes)
     {
         var request = TestContexts.IsoRequest(indexes);
         request.KnownImages =
         [
             Rename(TestContexts.Windows11Pro(1, 26200), "Windows 11 Famille", "Core"),
+            Rename(TestContexts.Windows11Pro(2, 26200), "Windows 11 Famille N", "CoreN"),
             Rename(TestContexts.Windows11Pro(3, 26200), "Windows 11 Éducation", "Education"),
+            Rename(TestContexts.Windows11Pro(4, 26200), "Windows 11 Éducation N", "EducationN"),
+            Rename(TestContexts.Windows11Pro(5, 26200), "Windows 11 Professionnel Éducation", "ProfessionalEducation"),
             TestContexts.Windows11Pro(6, 26200),
         ];
         return request;
@@ -254,6 +259,60 @@ public sealed class UnattendPlannerTests
         Assert.Equal(6, UnattendPlanner.SelectMediaEdition(TestContexts.Create(original, MultiEditionRequest(3, 6), kind: null)).FinalIndex);
     }
 
+    [Theory]
+    [InlineData(CompressionKind.Maximum, false)]
+    [InlineData(CompressionKind.Recovery, false)]
+    [InlineData(CompressionKind.Maximum, true)]
+    public void Final_index_is_the_one_of_the_image_module_for_every_output_format(CompressionKind compression, bool split)
+    {
+        foreach (var removeOthers in new[] { false, true })
+        {
+            var preset = PresetWith(u => u.EditionName = "Poste élève", p =>
+            {
+                p.Output.Compression = compression;
+                p.Output.SplitImage = split;
+                p.Output.RemoveOtherEditions = removeOthers;
+                p.Output.Renames.Add(new EditionRename { Index = 6, Name = "Poste élève" });
+            });
+            var context = TestContexts.Create(preset, MultiEditionRequest(6, 3), kind: null);
+
+            var selection = UnattendPlanner.SelectMediaEdition(context);
+
+            Assert.Equal(ImagePlanner.DescribeFinalInstallImage(context).FinalIndexOf(6), selection.FinalIndex);
+            Assert.Equal(removeOthers ? 2 : 6, selection.FinalIndex);
+            Assert.Equal(6, selection.SourceIndex);
+        }
+    }
+
+    [Fact]
+    public void Last_rename_of_an_edition_gives_its_final_name()
+    {
+        // Le module Image applique le dernier renommage d'un même index : c'est ce nom que porte l'image finale.
+        var preset = PresetWith(u => u.EditionName = "Poste enseignant", p =>
+        {
+            p.Output.Renames.Add(new EditionRename { Index = 3, Name = "Poste élève" });
+            p.Output.Renames.Add(new EditionRename { Index = 3, Name = "Poste enseignant" });
+        });
+
+        Assert.Equal(3, UnattendPlanner.SelectMediaEdition(TestContexts.Create(preset, MultiEditionRequest(3, 6), kind: null)).FinalIndex);
+        preset.Unattend.EditionName = "Poste élève";
+        Assert.Null(UnattendPlanner.SelectMediaEdition(TestContexts.Create(preset, MultiEditionRequest(3, 6), kind: null)).FinalIndex);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Index_beyond_the_editions_of_the_image_leaves_the_choice_to_setup(bool removeOthers)
+    {
+        var preset = PresetWith(u => u.EditionIndex = 9, p => p.Output.RemoveOtherEditions = removeOthers);
+        var context = TestContexts.Create(preset, MultiEditionRequest(6), kind: null);
+
+        Assert.Null(UnattendPlanner.SelectMediaEdition(context).FinalIndex);
+        var issue = Assert.Single(context.Issues, i => i.Code == "NTL-UNATT-033");
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
+        Assert.Contains("L'image n'a pas d'édition n°9 (éditions : 1, 2, 3, 4, 5, 6)", issue.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Unknown_edition_name_leaves_the_choice_to_setup()
     {
@@ -286,6 +345,7 @@ public sealed class UnattendPlannerTests
         var request = TestContexts.IsoRequest(2);
         request.KnownImages =
         [
+            new WimImageInfo { Index = 1, Name = "Windows Server 2025 SERVERSTANDARDCORE", Architecture = ImageArchitecture.Amd64, Build = 26100, EditionId = "ServerStandard", InstallationType = "Server Core" },
             new WimImageInfo { Index = 2, Name = "Windows Server 2025 SERVERSTANDARD", Architecture = ImageArchitecture.Amd64, Build = 26100, EditionId = "ServerStandard", InstallationType = "Server" },
         ];
         var context = TestContexts.Create(PresetWith(), request, kind: null);
@@ -322,6 +382,35 @@ public sealed class UnattendPlannerTests
             steps.Single().Actions);
         Assert.Contains(context.Issues, i => i.Code == "NTL-UNATT-004" && i.Severity == IssueSeverity.Info);
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("<UserAccounts><AdministratorPassword><Value>x</Value></AdministratorPassword></UserAccounts>", true)]
+    [InlineData("<Identification><MachinePassword>x</MachinePassword></Identification>", true)]
+    [InlineData("<ProductKey>ABCDE-FGHIJ-KLMNO-PQRST-UVWXY</ProductKey>", true)]
+    [InlineData("<ComputerName>PC-01</ComputerName>", false)]
+    public void Custom_file_with_secrets_is_copied_as_sensitive(string element, bool sensitive)
+    {
+        // UTF-16 avec BOM : encodage écrit par certains éditeurs.
+        var xml = "<?xml version=\"1.0\" encoding=\"utf-16\"?><unattend xmlns=\"urn:schemas-microsoft-com:unattend\"><settings pass=\"specialize\">" + element + "</settings></unattend>";
+        var inputs = new InMemoryPlanInputs().AddBytes(CustomFile, [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)]);
+        var context = TestContexts.Create(PresetWith(u => { u.EmbedInImage = true; u.CustomAnswerFile = CustomFile; }), inputs: inputs);
+
+        var embedded = Assert.Single(UnattendPlanner.EmbedInImage(context).ActionsOf<CopyAction>());
+        var media = Assert.Single(UnattendPlanner.WriteMediaAnswerFile(context).ActionsOf<CopyAction>());
+
+        Assert.Equal(sensitive, embedded.Sensitive);
+        Assert.Equal(sensitive, media.Sensitive);
+        Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Custom_file_that_cannot_be_read_while_planning_is_copied_as_sensitive()
+    {
+        var context = TestContexts.Create(PresetWith(u => { u.EmbedInImage = true; u.CustomAnswerFile = CustomFile; }));
+
+        Assert.True(Assert.Single(UnattendPlanner.EmbedInImage(context).ActionsOf<CopyAction>()).Sensitive);
+        Assert.Contains(context.Issues, i => i.Code == "NTL-UNATT-003");
     }
 
     [Fact]

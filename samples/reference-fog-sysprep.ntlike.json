@@ -2,7 +2,7 @@
   "$schema": "../docs/presets.schema.json",
   "schemaVersion": 1,
   "name": "Référence FOG (capture sysprep)",
-  "description": "Image de référence installée depuis le support puis capturée par FOG : client FOG en https (activé après SetupComplete), kit de capture (sysprep et tâche de capture par l'API), jetons lus dans des variables d'environnement, chiffrement automatique du disque désactivé. Les postes déployés sont joints au domaine par le client FOG.",
+  "description": "Image de référence installée depuis le support puis capturée par FOG : agent FOG en https (MSI à placer dans le dossier FOG, à côté du preset ; activé après SetupComplete), kit de capture (sysprep et tâche de capture par l'API), jetons lus dans des variables d'environnement, chiffrement automatique du disque désactivé. Les postes déployés sont joints au domaine par le client FOG.",
   "author": "NTLike",
   "registry": {
     "tweaks": [
@@ -43,6 +43,7 @@
       "apiToken": { "storage": "environment", "data": "NTLIKE_FOG_API_TOKEN" },
       "userToken": { "storage": "environment", "data": "NTLIKE_FOG_USER_TOKEN" },
       "installClient": true,
+      "clientMsiPath": "{preset}\\FOG\\fog-agent-x64.msi",
       "clientServerAddress": "fog.contoso.local",
       "clientHttps": true,
       "delayClientUntilSetupComplete": true,

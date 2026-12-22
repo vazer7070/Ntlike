@@ -1,0 +1,355 @@
+using Ntlike.Core.Domain;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.PostSetup;
+using Ntlike.Core.Tests.TestSupport;
+
+namespace Ntlike.Core.Tests.Domain;
+
+/// <summary>
+/// Comportement de l'extrait de jonction après l'installation, exécuté par <c>pwsh</c> avec des commandes simulées : noms,
+/// comptes existants (2224, 2732), erreurs définitives et nouvelles tentatives, sans dépendance à la langue de Windows.
+/// </summary>
+public sealed class DomainJoinScriptTests
+{
+    private const string Password = "J0in'Secret!";
+
+    /// <summary>
+    /// Commandes de Windows et fonctions de PostSetup.ps1 simulées. <c>$failures</c> : code d'erreur de chaque jonction
+    /// successive (0 = succès) ; <c>$machine</c> : état du poste ; <c>NTL_TEST_LOG_CODE</c> : code écrit par Windows dans
+    /// netsetup.log, le message ne donnant alors qu'un texte inconnu.
+    /// </summary>
+    private const string Mocks = """
+        $ErrorActionPreference = 'Stop'
+        $env:SystemRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ntl-join-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemRoot 'debug') -Force
+        $machine = @{ PartOfDomain = $false; Domain = 'WORKGROUP'; Active = 'DESKTOP-A1B2C3D'; Pending = 'DESKTOP-A1B2C3D' }
+        $script:joins = 0
+        function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Write-Output "LOG|$Level|$Message" }
+        function Wait-NtlikeNetwork { param([int]$TimeoutSeconds) return $true }
+        function Request-NtlikeReboot { Write-Output 'REBOOT' }
+        function Start-Sleep { param([int]$Seconds) Write-Output "SLEEP|$Seconds" }
+        function Get-CimInstance { param([string]$ClassName) [pscustomobject]@{ PartOfDomain = $machine.PartOfDomain; Domain = $machine.Domain } }
+        function Get-ItemProperty {
+            param([string]$Path, [string]$Name)
+            if ($Path -like '*\ActiveComputerName') { return [pscustomobject]@{ ComputerName = $machine.Active } }
+            return [pscustomobject]@{ ComputerName = $machine.Pending }
+        }
+        function Resolve-DnsName {
+            param([string]$Name, [string]$Type, [switch]$DnsOnly, $ErrorAction)
+            throw "Nom introuvable : $Name"
+        }
+        function Rename-Computer {
+            param([string]$NewName, [switch]$Force, $ErrorAction)
+            if ($env:NTL_TEST_RENAME_FAILS) { throw 'renommage refusé' }
+            Write-Output "RENAME|$NewName"
+            $machine.Pending = $NewName
+        }
+        function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) Write-Output "ADMIN|$Member" }
+        function Add-Computer {
+            param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
+            $code = 0
+            if ($script:joins -lt $failures.Count) { $code = $failures[$script:joins] }
+            $script:joins++
+            Write-Output "JOIN|$($Options -join '+')|$OUPath|$($machine.Pending)"
+            if ($code -eq 0) { return }
+            $text = [System.ComponentModel.Win32Exception]::new([int]$code).Message
+            if ($env:NTL_TEST_LOG_CODE) {
+                $text = 'texte inconnu'
+                Add-Content -LiteralPath (Join-Path $env:SystemRoot 'debug/netsetup.log') -Value "12/22/2026 10:00:00:000 NetpDoDomainJoin: status: 0x$($code.ToString('x'))"
+            }
+            throw [System.InvalidOperationException]::new("L'ordinateur n'a pas pu joindre le domaine, message d'erreur : $text")
+        }
+
+        """;
+
+    private static PostSetupJoinSettings Settings(ComputerNameMode mode = ComputerNameMode.Fixed, string? name = "PC-0042") => new(
+        "corp.contoso.local",
+        @"CORP\svc-join",
+        Password,
+        "OU=Postes,DC=corp,DC=contoso,DC=local",
+        mode,
+        name,
+        RetryCount: 3,
+        RetryDelaySeconds: 20,
+        NetworkTimeoutSeconds: 300,
+        [@"CORP\Support"],
+        Reboot: true);
+
+    private static IReadOnlyList<string> Run(PostSetupJoinSettings settings, string failures, string setup = "", IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var script = Mocks
+            + "$failures = @(" + failures + ")\r\n" + setup + "\r\n"
+            + "try {\r\n" + DomainJoinScripts.PostSetupJoin(settings) + "Write-Output 'FIN'\r\n}\r\n"
+            + "catch { Write-Output \"THROW|$($_.Exception.Message)\" }\r\n"
+            + "finally { Remove-Item -LiteralPath $env:SystemRoot -Recurse -Force }\r\n";
+        var run = PowerShellRunner.Run(script, environment);
+        Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
+        Assert.DoesNotContain(Password, run.StandardOutput, StringComparison.Ordinal);
+        return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private static IEnumerable<string> Joins(IEnumerable<string> output) => output.Where(l => l.StartsWith("JOIN|", StringComparison.Ordinal));
+
+    [Fact]
+    public void The_computer_is_renamed_first_and_joins_once_under_its_final_name()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var output = Run(Settings(), "0");
+
+        Assert.Equal(
+            ["RENAME|PC-0042", "JOIN|JoinWithNewName+AccountCreate|OU=Postes,DC=corp,DC=contoso,DC=local|PC-0042", @"ADMIN|CORP\Support", "REBOOT", "FIN"],
+            output.Where(l => !l.StartsWith("LOG|", StringComparison.Ordinal) && !l.StartsWith("SLEEP|", StringComparison.Ordinal)));
+        Assert.Contains("LOG|Info|Poste joint au domaine corp.contoso.local.", output);
+    }
+
+    [Theory]
+    [InlineData("$machine.Pending = 'PC-0042'", "PC-0042")]
+    [InlineData("$machine.PartOfDomain = $true; $machine.Domain = 'ancien.local'", "DESKTOP-A1B2C3D")]
+    public void The_computer_is_not_renamed_twice_nor_while_it_belongs_to_another_domain(string setup, string joinedAs)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var output = Run(Settings(), "0", setup);
+
+        Assert.DoesNotContain(output, l => l.StartsWith("RENAME|", StringComparison.Ordinal));
+        Assert.EndsWith("|" + joinedAs, Assert.Single(Joins(output)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_member_of_the_domain_is_left_alone()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var output = Run(Settings(), "0", "$machine.PartOfDomain = $true; $machine.Domain = 'CORP.contoso.local'");
+
+        Assert.Equal(["LOG|Info|Le poste est déjà membre du domaine corp.contoso.local : jonction ignorée.", "FIN"], output);
+    }
+
+    [Fact]
+    public void A_failed_rename_stops_the_join_and_is_explained()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var output = Run(Settings(), "0", environment: new Dictionary<string, string> { ["NTL_TEST_RENAME_FAILS"] = "1" });
+
+        Assert.Empty(Joins(output));
+        Assert.Contains(output, l => l.StartsWith("LOG|Error|Le poste ne peut pas être renommé PC-0042", StringComparison.Ordinal) && l.Contains("renommage refusé", StringComparison.Ordinal));
+        Assert.Contains("THROW|renommage refusé", output);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_blocked_account_reuse_is_never_retried_and_is_explained(bool codeOnlyInWindowsLog)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var output = Run(Settings(), "2732, 0", environment: codeOnlyInWindowsLog ? new Dictionary<string, string> { ["NTL_TEST_LOG_CODE"] = "1" } : null);
+
+        Assert.Single(Joins(output));
+        Assert.Contains("LOG|Error|" + DomainJoinScripts.AccountReuseExplanation, output);
+        Assert.Contains(output, l => l.StartsWith("THROW|Jonction au domaine corp.contoso.local impossible", StringComparison.Ordinal));
+        Assert.Contains(output, l => l.StartsWith("LOG|Error|", StringComparison.Ordinal) && l.Contains("netsetup.log", StringComparison.Ordinal));
+        Assert.DoesNotContain("REBOOT", output);
+        Assert.DoesNotContain(output, l => l.StartsWith("ADMIN|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_existing_account_is_retried_once_without_creation_nor_unit()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var reused = Run(Settings(), "2224, 0");
+        var blocked = Run(Settings(), "2224, 2732, 0");
+        var stubborn = Run(Settings(), "2224, 2224, 2224, 2224, 2224, 2224");
+
+        Assert.Equal(["JOIN|JoinWithNewName+AccountCreate|OU=Postes,DC=corp,DC=contoso,DC=local|PC-0042", "JOIN|JoinWithNewName||PC-0042"], Joins(reused));
+        Assert.Contains("REBOOT", reused);
+        Assert.Equal(2, Joins(blocked).Count());
+        Assert.Contains("LOG|Error|" + DomainJoinScripts.AccountReuseExplanation, blocked);
+
+        // La tentative sans création n'est pas décomptée ; ensuite, les tentatives restantes sont faites comme pour toute autre erreur.
+        Assert.Equal(4, Joins(stubborn).Count());
+        Assert.Contains(stubborn, l => l.StartsWith("THROW|", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1326)]
+    [InlineData(1330)]
+    [InlineData(1331)]
+    [InlineData(1907)]
+    [InlineData(1909)]
+    [InlineData(8557)]
+    public void Errors_that_a_retry_cannot_fix_stop_the_join(int code)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var output = Run(Settings(), code + ", 0");
+
+        Assert.Single(Joins(output));
+        Assert.Contains("LOG|Error|" + DomainJoinScripts.FinalJoinErrors.Single(e => e.Code == code).Explanation, output);
+    }
+
+    [Fact]
+    public void Transient_errors_are_retried_after_a_delay()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var recovered = Run(Settings(), "1355, 1722, 0");
+        var failed = Run(Settings(), "1355, 1355, 1355, 0");
+
+        Assert.Equal(3, Joins(recovered).Count());
+        Assert.All(Joins(recovered), l => Assert.Contains("+AccountCreate|OU=Postes", l, StringComparison.Ordinal));
+        Assert.Contains("REBOOT", recovered);
+        Assert.Equal(3, Joins(failed).Count());
+        Assert.Contains(failed, l => l.StartsWith("THROW|", StringComparison.Ordinal));
+
+        // Deux attentes entre les recherches de contrôleur, puis deux entre les trois jonctions.
+        Assert.Equal(4, failed.Count(l => l == "SLEEP|20"));
+    }
+
+    [Fact]
+    public void An_unreachable_controller_does_not_prevent_the_join()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        // Nom de plus de 255 caractères : refusé avant toute requête DNS (test sans réseau).
+        const string Dns = """
+            function Resolve-DnsName {
+                param([string]$Name, [string]$Type, [switch]$DnsOnly, $ErrorAction)
+                [pscustomobject]@{ Type = 'A'; Priority = 0; NameTarget = $null }
+                [pscustomobject]@{ Type = 'SRV'; Priority = 10; NameTarget = 'x' * 300 }
+            }
+            """;
+
+        var output = Run(Settings(ComputerNameMode.Random, null), "0", Dns);
+
+        Assert.Contains(output, l => l.StartsWith("LOG|Warning|Aucun contrôleur de domaine testé ne répond", StringComparison.Ordinal));
+        Assert.DoesNotContain(output, l => l.StartsWith("SLEEP|", StringComparison.Ordinal));
+        Assert.Single(Joins(output));
+        Assert.Contains("FIN", output);
+    }
+
+    [Fact]
+    public void Controllers_are_listed_by_priority_and_ports_are_tested_without_any_tool()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string Script = """
+            function Resolve-DnsName {
+                param([string]$Name, [string]$Type, [switch]$DnsOnly, $ErrorAction)
+                [pscustomobject]@{ Type = 'SRV'; Priority = 10; NameTarget = 'dc2.corp.contoso.local.' }
+                [pscustomobject]@{ Type = 'SOA'; Priority = 0; NameTarget = 'autre' }
+                [pscustomobject]@{ Type = 'SRV'; Priority = 0; NameTarget = "dc1.$Name.$Type" }
+            }
+            Write-Output ((Get-NtlikeDomainController -DomainName 'corp.contoso.local') -join ' ')
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $port = $listener.LocalEndpoint.Port
+            Write-Output "ouvert=$(Test-NtlikeTcpPort -HostName '127.0.0.1' -Port $port)"
+            $listener.Stop()
+            Write-Output "ferme=$(Test-NtlikeTcpPort -HostName '127.0.0.1' -Port $port)"
+            Write-Output "inconnu=$(Test-NtlikeTcpPort -HostName ('x' * 300) -Port 389)"
+            """;
+
+        var run = PowerShellRunner.Run(DomainJoinScripts.JoinFunctions + "\r\n" + Script);
+
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal(
+            ["dc1._ldap._tcp.dc._msdcs.corp.contoso.local.SRV dc2.corp.contoso.local", "ouvert=True", "ferme=False", "inconnu=False"],
+            run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public void The_error_code_comes_from_the_message_or_from_the_new_lines_of_the_windows_log()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string Script = """
+            $log = Join-Path ([System.IO.Path]::GetTempPath()) ('ntl-netsetup-' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Write-Output "absent=$(Get-NtlikeJoinErrorCode -Message 'x' -KnownCodes 2224, 2732 -LogPath $log -LogOffset 0)"
+                Set-Content -LiteralPath $log -Value 'NetpDoDomainJoin: status: 0x8b0'
+                $offset = (Get-Item -LiteralPath $log).Length
+                Write-Output "ancien=$(Get-NtlikeJoinErrorCode -Message 'x' -KnownCodes 2224, 2732 -LogPath $log -LogOffset $offset)"
+                Add-Content -LiteralPath $log -Value 'NetpDoDomainJoin: status: 0x54b', 'NetpProvisionComputerAccount: LDAP creation failed: 0x5', 'NetpDoDomainJoin: status: 0xaac'
+                Write-Output "nouveau=$(Get-NtlikeJoinErrorCode -Message 'x' -KnownCodes 2224, 2732 -LogPath $log -LogOffset $offset)"
+                Write-Output "remplace=$(Get-NtlikeJoinErrorCode -Message 'x' -KnownCodes 2224, 2732 -LogPath $log -LogOffset 100000)"
+                $text = [System.ComponentModel.Win32Exception]::new(2224).Message
+                Write-Output "message=$(Get-NtlikeJoinErrorCode -Message "avant $text après" -KnownCodes 2732, 2224 -LogPath $log -LogOffset 0)"
+            }
+            finally { Remove-Item -LiteralPath $log -Force }
+            """;
+
+        var run = PowerShellRunner.Run(DomainJoinScripts.JoinFunctions + "\r\n" + Script);
+
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal(
+            ["absent=0", "ancien=0", "nouveau=2732", "remplace=2732", "message=2224"],
+            run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public void The_reuse_explanation_lists_the_documented_conditions_and_never_calls_ownership_sufficient()
+    {
+        var text = DomainJoinScripts.AccountReuseExplanation;
+
+        Assert.Contains("0xaac", text, StringComparison.Ordinal);
+        Assert.Contains("a lui-même créé ce compte", text, StringComparison.Ordinal);
+        Assert.Contains("Admins du domaine, Administrateurs de l'entreprise ou Administrateurs", text, StringComparison.Ordinal);
+        Assert.Contains("Domain controller: Allow computer account re-use during domain join", text, StringComparison.Ordinal);
+        Assert.Contains("Être propriétaire du compte ne suffit pas", text, StringComparison.Ordinal);
+        Assert.Equal(2732, DomainJoinScripts.FinalJoinErrors[0].Code);
+        Assert.DoesNotContain(DomainJoinScripts.FinalJoinErrors, e => e.Code == DomainJoinScripts.AccountExistsError);
+    }
+
+    [Theory]
+    [InlineData(ComputerNameMode.Fixed, "PC-0042")]
+    [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}")]
+    [InlineData(ComputerNameMode.Random, null)]
+    public void The_script_reads_no_localized_tool_output_and_does_not_trigger_automatic_logging(ComputerNameMode mode, string? name)
+    {
+        var script = DomainJoinScripts.PostSetupJoin(Settings(mode, name));
+
+        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertNoAutomaticScriptLogging(script);
+        Assert.DoesNotMatch(@"(?i)\b(nltest|netdom|net|ping|nslookup|ipconfig)(\.exe)?\s", script);
+        Assert.Equal(script.Split('\n').Length, script.Split("\r\n").Length);
+    }
+}

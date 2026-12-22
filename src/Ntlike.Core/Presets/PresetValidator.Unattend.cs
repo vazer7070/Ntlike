@@ -213,7 +213,17 @@ public static partial class PresetValidator
                 Error("NTL-UNATT-112", "unattend.efiPartitionSizeMb", $"Partition système EFI de {Number(u.EfiPartitionSizeMb)} Mo : 100 Mo au minimum (260 Mo pour les disques 4K natifs).");
             }
 
-            if (u.DiskLayout == DiskLayoutKind.UefiGptWithRecovery && u.RecoveryPartitionSizeMb < 500)
+            if (u.DiskLayout is (DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery) && u.SystemPartitionSizeMb < 100)
+            {
+                Error("NTL-UNATT-112", "unattend.systemPartitionSizeMb", $"Partition système (BIOS) de {Number(u.SystemPartitionSizeMb)} Mo : 100 Mo au minimum.");
+            }
+
+            var recovery = u.DiskLayout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
+            if (recovery && u.RecoveryPartitionSizeMb < 1)
+            {
+                Error("NTL-UNATT-112", "unattend.recoveryPartitionSizeMb", $"Taille de la partition de récupération invalide ({Number(u.RecoveryPartitionSizeMb)} Mo).");
+            }
+            else if (recovery && u.RecoveryPartitionSizeMb < 500)
             {
                 Warning(
                     "NTL-UNATT-148",
@@ -254,22 +264,21 @@ public static partial class PresetValidator
                     }
                     else
                     {
-                        var wdsAnswerFile = WdsEnabled && Wds!.AttachUnattend;
-                        if (wdsAnswerFile || NetworkEnabled)
+                        (string? Deployment, string? Advice) serial =
+                            WdsEnabled && (Wds!.AttachUnattend || u.EmbedInImage) ? ("un déploiement WDS", "« pattern » ou « random »")
+                            : NetworkEnabled ? ("un déploiement par le kit réseau", "« pattern » ou « random »")
+                            : FogCaptureKit ? ("une image de référence capturée par FOG", "« random » (le client FOG donne ensuite au poste le nom de son hôte)")
+                            : default;
+                        if (serial.Deployment is not null)
                         {
                             Warning(
                                 "NTL-UNATT-149",
                                 path,
-                                $"Nom d'ordinateur fixe {Show(name)} avec un déploiement {(wdsAnswerFile ? "WDS" : "par le kit réseau")} : tous les postes "
-                                + "installés porteront ce nom (conflits sur le réseau et dans le domaine). Préférez le mode « pattern » ou « random ».");
+                                $"Nom d'ordinateur fixe {Show(name)} avec {serial.Deployment} : tous les postes installés porteront ce nom "
+                                + $"(conflits sur le réseau et dans le domaine). Préférez le mode {serial.Advice}.");
                         }
 
-                        CheckNetBiosName(name, name.Length, isPattern: false);
-                        if (name.All(char.IsAsciiDigit))
-                        {
-                            Error("NTL-UNATT-116", path, $"Nom d'ordinateur {Show(name)} invalide : il ne peut pas être composé uniquement de chiffres.");
-                        }
-
+                        CheckFixedComputerName(name);
                         var account = Items(u.LocalAccounts).FirstOrDefault(a => string.Equals(a.Item.Name?.Trim(), name, StringComparison.OrdinalIgnoreCase)).Item;
                         if (account is not null)
                         {
@@ -290,7 +299,7 @@ public static partial class PresetValidator
                     var length = NameToken().Replace(name, string.Empty).Length;
                     foreach (Match token in tokens)
                     {
-                        var format = NameTokenFormat().Match(token.Groups[1].Value.Trim());
+                        var format = NameTokenFormat().Match(token.Groups[1].Value);
                         if (!format.Success)
                         {
                             Error("NTL-UNATT-120", path, $"Jeton {Show(token.Value)} inconnu dans le modèle : {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}} attendu.");
@@ -308,41 +317,73 @@ public static partial class PresetValidator
 
                     if (tokens.Count == 0)
                     {
-                        Warning("NTL-UNATT-121", path, $"Le modèle {Show(name)} ne contient aucun jeton : tous les postes porteront le même nom.");
+                        Error("NTL-UNATT-121", path, $"Le modèle {Show(name)} ne contient aucun jeton ({{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}}) : choisissez le mode « fixed » pour un nom fixe.");
                     }
 
-                    CheckNetBiosName(NameToken().Replace(name, string.Empty), length, isPattern: true);
+                    if (length > ComputerNameRules.MaxLength)
+                    {
+                        Error(
+                            "NTL-UNATT-114",
+                            path,
+                            $"Le modèle prévoit des noms de {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum (limite NetBIOS).");
+                    }
+
+                    CheckComputerNameCharacters(NameToken().Replace(name, string.Empty));
                     break;
             }
         }
 
-        private void CheckNetBiosName(string literal, int length, bool isPattern)
+        /// <summary>Nom fixe : règles communes de <see cref="ComputerNameRules"/>, un code par règle.</summary>
+        private void CheckFixedComputerName(string name)
         {
             const string path = "unattend.computerName";
-            if (length > 15)
+            foreach (var problem in ComputerNameRules.Problems(name))
             {
-                Error(
-                    "NTL-UNATT-114",
-                    path,
-                    isPattern
-                        ? $"Le modèle produit des noms d'au moins {Number(length)} caractères : 15 au maximum (limite NetBIOS)."
-                        : $"Nom d'ordinateur de {Number(length)} caractères : 15 au maximum (limite NetBIOS).");
-            }
+                switch (problem)
+                {
+                    case ComputerNameProblem.TooLong:
+                        Error("NTL-UNATT-114", path, $"Nom d'ordinateur de {Number(name.Length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum (limite NetBIOS).");
+                        break;
 
-            var forbidden = literal.Where(c => char.IsWhiteSpace(c) || char.IsControl(c) || ComputerNameForbiddenCharacters.Contains(c)).Distinct().ToList();
+                    case ComputerNameProblem.TooShort:
+                        Error("NTL-UNATT-150", path, $"Nom d'ordinateur {Show(name)} trop court : {Number(ComputerNameRules.MinLength)} caractères au minimum (nom d'hôte DNS).");
+                        break;
+
+                    case ComputerNameProblem.InvalidCharacters:
+                        CheckComputerNameCharacters(name);
+                        break;
+
+                    case ComputerNameProblem.EdgeHyphen:
+                        Error("NTL-UNATT-118", path, $"Nom d'ordinateur {Show(name)} invalide : il ne peut ni commencer ni se terminer par un tiret.");
+                        break;
+
+                    case ComputerNameProblem.DigitsOnly:
+                        Error("NTL-UNATT-116", path, $"Nom d'ordinateur {Show(name)} invalide : il ne peut pas être composé uniquement de chiffres.");
+                        break;
+
+                    case ComputerNameProblem.Reserved:
+                        Error("NTL-UNATT-151", path, $"Nom d'ordinateur refusé : {ComputerNameRules.Describe(name, problem)}. Choisissez un autre nom (ex. {Show(ComputerNameRules.SafePrefix + name.ToUpperInvariant())}).");
+                        break;
+                }
+            }
+        }
+
+        /// <summary>Caractères du nom fixe ou du texte fixe d'un modèle.</summary>
+        private void CheckComputerNameCharacters(string text)
+        {
+            const string path = "unattend.computerName";
+            var forbidden = text.Where(c => char.IsWhiteSpace(c) || char.IsControl(c) || ComputerNameForbiddenCharacters.Contains(c)).Distinct().ToList();
             if (forbidden.Count > 0)
             {
                 var shown = FormatList(forbidden.Select(c => char.IsWhiteSpace(c) ? "espace" : "« " + c + " »"));
                 Error("NTL-UNATT-115", path, $"Caractères interdits dans le nom d'ordinateur : {shown}. Utilisez lettres, chiffres et tirets.");
-                return;
             }
-
-            if (literal.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') || literal.StartsWith('-') || (!isPattern && literal.EndsWith('-')))
+            else if (!text.All(ComputerNameRules.IsAllowedCharacter))
             {
-                Warning(
+                Error(
                     "NTL-UNATT-118",
                     path,
-                    "Nom d'ordinateur non conforme au DNS (lettres non ASCII, « _ », tiret initial ou final) : il peut poser problème sur le réseau.");
+                    "Nom d'ordinateur non conforme au DNS (lettre accentuée, « _ »…) : utilisez uniquement des lettres non accentuées, des chiffres et des tirets.");
             }
         }
 

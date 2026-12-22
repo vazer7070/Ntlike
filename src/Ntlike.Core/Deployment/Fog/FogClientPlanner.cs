@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -273,6 +274,7 @@ internal static class FogClientPlanner
     {
         var q = ScriptText.PsQuote;
         var payload = PayloadConventions.DeploymentFolder + "\\" + PayloadFolder + "\\";
+        var secret = settings.Token is not null;
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append('\n');
 
@@ -280,21 +282,19 @@ internal static class FogClientPlanner
             ? "# NTLike : installation de l'agent FOG (service fog-agent), propriétés MSI SERVER, CA, CAFINGERPRINT et TOKEN."
             : "# NTLike : installation du client historique FOG (service FOGService), propriétés MSI WEBADDRESS, WEBROOT, HTTPS et USETRAY.");
         Line("$fogDownloaded = $false");
-        if (settings.PayloadMsiName is not null)
+        Line("$fogMsi = " + (settings.PayloadMsiName is not null
+            ? "Join-Path $NtlikeRoot " + q(payload + settings.PayloadMsiName)
+            : "Join-Path $env:TEMP 'ntlike-fog-client.msi'"));
+        Line("try {");
+        if (settings.PayloadMsiName is null)
         {
-            Line("$fogMsi = Join-Path $NtlikeRoot " + q(payload + settings.PayloadMsiName));
-        }
-        else
-        {
-            Line("$fogMsi = Join-Path $env:TEMP 'ntlike-fog-client.msi'");
-            Line($"if (-not (Wait-NtlikeNetwork -TimeoutSeconds {ScriptText.Int(settings.NetworkTimeoutSeconds)})) {{ throw 'Réseau indisponible : téléchargement du client FOG impossible.' }}");
-            Line("[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12");
-            Line("Write-NtlikeLog -Message ('Téléchargement du client FOG : ' + " + q(settings.DownloadUrl) + ")");
-            Line("Invoke-WebRequest -Uri " + q(settings.DownloadUrl) + " -OutFile $fogMsi -UseBasicParsing");
-            Line("$fogDownloaded = $true");
+            Line($"    if (-not (Wait-NtlikeNetwork -TimeoutSeconds {ScriptText.Int(settings.NetworkTimeoutSeconds)})) {{ throw 'Réseau indisponible : téléchargement du client FOG impossible.' }}");
+            Line("    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12");
+            Line("    Write-NtlikeLog -Message ('Téléchargement du client FOG : ' + " + q(settings.DownloadUrl) + ")");
+            Line("    $fogDownloaded = $true");
+            Line("    Invoke-WebRequest -Uri " + q(settings.DownloadUrl) + " -OutFile $fogMsi -UseBasicParsing");
         }
 
-        Line("try {");
         Line("    if (-not (Test-Path -LiteralPath $fogMsi)) { throw ('MSI du client FOG introuvable : ' + $fogMsi) }");
         if (settings.ExpectedSha256 is not null)
         {
@@ -323,7 +323,11 @@ internal static class FogClientPlanner
 
             if (settings.Token is not null)
             {
+                // Le journal MSI détaillé reprend la ligne de commande : le jeton n'est jamais écrit dans le dossier des journaux.
                 Line("    $fogToken = " + q(settings.Token));
+                Line("    $fogSecrets = Join-Path $NtlikeRoot " + q(PayloadConventions.ScriptsFolder + "\\" + PostSetupPaths.SecretsFolder));
+                Line("    $null = New-Item -ItemType Directory -Path $fogSecrets -Force");
+                Line("    $fogRawLog = Join-Path $fogSecrets 'fog-client-install.log'");
             }
 
             var parts = new List<string> { q(" SERVER=\"" + serverUrl + "\"") };
@@ -352,29 +356,30 @@ internal static class FogClientPlanner
                 + "\" USETRAY=\"" + (settings.Tray ? "1" : "0") + "\"");
         }
 
-        Line("    $fogArguments = '/i \"' + $fogMsi + '\" /qn' + " + properties + " + ' /l*v \"' + $fogLog + '\"'");
-        Line("    try {");
-        Line("        $fogExit = Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\msiexec.exe') -ArgumentList $fogArguments -SuccessExitCodes @(0, 3010, 1641) -TimeoutMinutes 20");
-        Line("        if ($fogExit -eq 3010 -or $fogExit -eq 1641) { Request-NtlikeReboot }");
-        Line("    }");
-        Line("    finally {");
-        if (settings.Token is not null)
+        Line("    $fogArguments = '/i \"' + $fogMsi + '\" /qn' + " + properties + " + ' /l*v \"' + " + (secret ? "$fogRawLog" : "$fogLog") + " + '\"'");
+        var install = "$fogExit = Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\msiexec.exe') -ArgumentList $fogArguments -SuccessExitCodes @(0, 3010, 1641) -TimeoutMinutes 20"
+            + (secret ? " -SensitiveArguments" : string.Empty);
+        const string Reboot = "if ($fogExit -eq 3010 -or $fogExit -eq 1641) { Request-NtlikeReboot }";
+        if (secret)
         {
-            Line("        # Le journal MSI détaillé reprend les propriétés de la ligne de commande : le jeton y est masqué.");
-            Line("        if (Test-Path -LiteralPath $fogLog) {");
-            Line("            $fogLogText = Get-Content -LiteralPath $fogLog -Raw");
-            Line("            if ($null -ne $fogLogText -and $fogLogText.Contains($fogToken)) {");
-            Line("                Set-Content -LiteralPath $fogLog -Value $fogLogText.Replace($fogToken, '********') -Encoding Unicode");
-            Line("            }");
+            Line("    try {");
+            Line("        " + install);
+            Line("        " + Reboot);
+            Line("    }");
+            Line("    finally {");
+            Line("        # Le journal MSI détaillé reprend la ligne de commande : sa copie lisible est écrite sans le jeton.");
+            Line("        if (Test-Path -LiteralPath $fogRawLog) {");
+            Line("            [System.IO.File]::WriteAllText($fogLog, [System.IO.File]::ReadAllText($fogRawLog).Replace($fogToken, '********'), [System.Text.Encoding]::Unicode)");
+            Line("            Remove-Item -LiteralPath $fogRawLog -Force");
             Line("        }");
-            Line("        Remove-Variable -Name fogToken, fogArguments -ErrorAction SilentlyContinue");
+            Line("    }");
         }
         else
         {
-            Line("        Remove-Variable -Name fogArguments -ErrorAction SilentlyContinue");
+            Line("    " + install);
+            Line("    " + Reboot);
         }
 
-        Line("    }");
         if (settings.Agent)
         {
             Line($"    if (-not (Get-Service -Name '{AgentServiceName}' -ErrorAction SilentlyContinue)) {{ throw 'Service fog-agent absent après l''installation de l''agent FOG.' }}");
@@ -382,14 +387,26 @@ internal static class FogClientPlanner
         }
         else
         {
-            Line("    # Le MSI du client historique ne démarre pas le service.");
-            Line($"    Set-Service -Name '{LegacyServiceName}' -StartupType Automatic");
+            Line("    # Le MSI du client historique installe le service en démarrage automatique différé, sans le démarrer.");
+            Line($"    $null = Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\sc.exe') -ArgumentList 'config {LegacyServiceName} start= delayed-auto' -SuccessExitCodes @(0) -TimeoutMinutes 2");
             Line($"    Start-Service -Name '{LegacyServiceName}'");
             Line("    Write-NtlikeLog -Message 'Client historique FOG installé et démarré (service FOGService).'");
         }
 
         Line("}");
+        if (secret)
+        {
+            Line("catch {");
+            Line("    # Étape sensible : NTLike ne journalise pas le message de l'exception. Il est écrit ici, sans le jeton.");
+            Line("    $fogMessage = $_.Exception.Message");
+            Line("    if ($fogToken) { $fogMessage = $fogMessage.Replace($fogToken, '********') }");
+            Line("    Write-NtlikeLog -Message ('Client FOG : ' + $fogMessage) -Level Error");
+            Line("    throw");
+            Line("}");
+        }
+
         Line("finally {");
+        Line("    Remove-Variable -Name " + (secret ? "fogToken, fogArguments" : "fogArguments") + " -ErrorAction SilentlyContinue");
         Line("    if ($fogDownloaded) { Remove-Item -LiteralPath $fogMsi -Force -ErrorAction SilentlyContinue }");
         Line("}");
         return s.ToString();

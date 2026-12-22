@@ -82,9 +82,10 @@ public class WdsPlannerTests
     }
 
     [Theory]
-    [InlineData(null, false, 6)]
-    [InlineData(null, true, 1)]
-    [InlineData(3, false, 3)]
+    [InlineData(null, false, 6)] // première édition traitée, dans l'ordre demandé
+    [InlineData(null, true, 2)] // la même édition, renumérotée après la suppression des autres (4 → 1, 6 → 2)
+    [InlineData(4, false, 4)]
+    [InlineData(1, true, 1)]
     public void InstallImageIndex_FollowsTheProducedImage(int? configured, bool removeOthers, int expected)
     {
         var context = Deploy.Global(
@@ -94,6 +95,24 @@ public class WdsPlannerTests
         var steps = Plan(context);
 
         Assert.Contains("[int]$SourceIndex = " + expected + ",", steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("NTL-WDS-018", context.Codes(IssueSeverity.Warning));
+        Assert.Equal(configured is null, context.Codes(IssueSeverity.Info).Contains("NTL-WDS-018"));
+    }
+
+    [Theory]
+    [InlineData(3, false, "désigne une édition que ce preset ne traite pas")]
+    [InlineData(3, true, "ne correspond à aucune édition de l'image produite")]
+    public void InstallImageIndex_OutsideTheProcessedEditions_IsReported(int configured, bool removeOthers, string reason)
+    {
+        var context = Deploy.Global(
+            WdsPreset(w => w.InstallImageIndex = configured, p => p.Output.RemoveOtherEditions = removeOthers),
+            TestContexts.IsoRequest(6, 4));
+
+        _ = Plan(context);
+
+        var issue = Assert.Single(context.Issues, i => i.Code == "NTL-WDS-018");
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
+        Assert.Contains(reason, issue.Message, StringComparison.Ordinal);
     }
 
     [Fact]

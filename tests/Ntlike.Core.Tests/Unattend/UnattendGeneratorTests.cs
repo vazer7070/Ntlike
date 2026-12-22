@@ -773,6 +773,23 @@ public sealed class UnattendGeneratorTests
     }
 
     [Fact]
+    public void Wds_client_never_receives_an_unpublished_product_key()
+    {
+        var options = UnattendTestData.Minimal();
+        options.ProductKey = "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY";
+        var custom = UnattendTestData.Generate(UnattendScenario.WdsClient, options);
+
+        options.ProductKey = "W269N-WFGWX-YVC9B-4J6C9-T83GX";
+        var published = UnattendTestData.Generate(UnattendScenario.WdsClient, options);
+
+        Assert.DoesNotContain("ABCDE", custom.Text, StringComparison.Ordinal);
+        Assert.False(custom.ContainsSecrets);
+        Assert.Contains("NTL-UNATT-076", custom.Issues.Codes(IssueSeverity.Warning));
+        Assert.Equal("W269N-WFGWX-YVC9B-4J6C9-T83GX", published.RequiredComponent("windowsPE", Setup).Value("UserData/ProductKey/Key"));
+        Assert.DoesNotContain("NTL-UNATT-076", published.Issues.Codes());
+    }
+
+    [Fact]
     public void Wds_account_without_password_omits_the_password_element()
     {
         var document = UnattendTestData.Generate(

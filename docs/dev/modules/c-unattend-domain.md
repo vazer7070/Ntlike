@@ -18,6 +18,7 @@ passe, disque, édition, jonction) et `docs/dev/research/wds.md` (client WDS, CV
 | `src/Ntlike.Core/Unattend/UnattendDiskLayout.cs` | Dispositions de disque (`DiskConfiguration`, `InstallTo`). |
 | `src/Ntlike.Core/Unattend/UnattendCommandList.cs` | Fusion, validation et numérotation des commandes. |
 | `src/Ntlike.Core/Unattend/UnattendPassword.cs` | Masquage `PlainText=false` des mots de passe. |
+| `src/Ntlike.Core/Unattend/AnswerFileSecrets.cs` | Recherche des secrets dans le texte d'un fichier de réponses généré ou personnalisé (mots de passe, identifiants, blob, clé de produit non publiée). |
 | `src/Ntlike.Core/Unattend/UnattendValidation.cs` | Règles de validation réutilisables par la CLI et la GUI. |
 | `src/Ntlike.Core/Unattend/UnattendCatalogs.cs` | Catalogues des langues, fuseaux horaires et clés génériques. |
 | `src/Ntlike.Core/Unattend/UnattendPlanner.cs` | Placement des fichiers (image, support), sélection de l'édition, fichier personnalisé. |
@@ -59,8 +60,8 @@ ajoutés sans doublon (`PlanIssues.AddOnce`, égalité des `ValidationIssue`).
 |---|---|---|---|
 | Fichier intégré | `unattend.embed` | `Unattend` | `WriteTextFileAction(<montage>\Windows\Panther\unattend.xml)`, UTF-8 sans BOM, `Sensitive` si secret |
 | Fichier du support | `unattend.media` | `Media` | `WriteTextFileAction(<support>\autounattend.xml)`, idem |
-| Fichier personnalisé | `unattend.embed-custom`, `unattend.media-custom` | `Unattend`, `Media` | `CreateDirectoryAction` + `CopyAction` |
-| Jonction hors ligne | `domain.requestodj` | `Domain` | `RunProcessAction("djoin.exe", "/requestodj /loadfile <blob> /windowspath <montage>\Windows")` |
+| Fichier personnalisé | `unattend.embed-custom`, `unattend.media-custom` | `Unattend`, `Media` | `CreateDirectoryAction` + `CopyAction`, `Sensitive` si le fichier contient un secret ou n'a pas pu être lu |
+| Jonction hors ligne | `domain.requestodj` | `Domain` | `RunProcessAction(Tools.DjoinPath, "/requestodj /loadfile <blob> /windowspath <montage>\Windows")` |
 
 ## 3. Générateur
 
@@ -182,6 +183,9 @@ d'égalité), puis contributions des autres modules (même tri) ; renumérotatio
 - Clé du preset : format vérifié (NTL-UNATT-030) et comparée au catalogue des clés génériques (NTL-UNATT-031 si la GVLK
   ne correspond pas à l'édition visée). Sans clé : avec `AutoProductKey`, une édition Windows Server sélectionnée reçoit
   la GVLK publiée par Microsoft (NTL-UNATT-035 : activation par un serveur KMS) ; sinon `<Key />` vide.
+- Édition cliente sans clé : aucune GVLK n'est écrite, même avec `AutoProductKey`. Elle éviterait que Windows ignore
+  SetupComplete.cmd à cause d'une clé du canal OEM (`NTL-POST-033`), mais remplacerait l'activation OEM ou numérique du poste
+  par une activation KMS. Un parc activé en volume indique sa clé dans `ProductKey`.
 
 ### 3.8 Client WDS
 
@@ -189,7 +193,9 @@ d'égalité), puis contributions des autres modules (même tri) ; renumérotatio
 `Password` est omis et le client demande les identifiants), image (`ImageName`, `ImageGroup`, `Filename` ; sans image,
 NTL-UNATT-075). Toujours signalés : les paramètres `WindowsDeploymentServices` ne s'appliquent pas à Windows 11
 (NTL-UNATT-073, build ≥ 22000) et, depuis les mises à jour du 14 avril 2026 (CVE-2026-0386), WDS ne transmet plus ce
-fichier par défaut (déploiement « mains libres » désactivé ; NTL-UNATT-074).
+fichier par défaut (déploiement « mains libres » désactivé ; NTL-UNATT-074). Le fichier étant lisible sans
+authentification quand il est transmis, une clé de produit absente du catalogue des clés publiées (MAK, clé commerciale)
+n'y est jamais écrite (NTL-UNATT-076).
 
 ## 4. Planificateurs
 
@@ -209,14 +215,18 @@ Actif si `Unattend.Enabled && WriteToMedia`. Scénario `MediaInstall`, architect
 Info)` :
 
 1. `EditionIndex` (prioritaire sur `EditionName`, NTL-UNATT-036 ; < 1 : NTL-UNATT-037 et aucune sélection).
-2. `EditionName` : comparé au nom final (`Output.Renames`) puis au nom d'origine des éditions connues
+2. `EditionName` : comparé au nom dans l'image finale (`Output.Renames`), puis au nom d'origine des éditions connues
    (`BuildRequest.KnownImages`) ; introuvable ou non vérifiable : NTL-UNATT-033 et aucune sélection.
-3. Édition traitée : index final = index d'origine, ou, avec `Output.RemoveOtherEditions`, 1 + nombre d'éditions traitées
-   d'index inférieur (**hypothèse** : les éditions conservées gardent leur ordre d'origine).
-4. Édition non traitée : supprimée par `RemoveOtherEditions` → NTL-UNATT-032 (erreur) et aucune sélection ; conservée →
+3. Édition absente des éditions connues : NTL-UNATT-033 et aucune sélection.
+4. Édition traitée : son index final.
+5. Édition non traitée : supprimée par `RemoveOtherEditions` → NTL-UNATT-032 (erreur) et aucune sélection ; conservée →
    NTL-UNATT-032 (avertissement), installée sans personnalisation.
-5. Sans sélection : l'unique édition traitée est retenue si elle est connue avec certitude (index demandés, éditions
+6. Sans sélection : l'unique édition traitée est retenue si elle est connue avec certitude (index demandés, éditions
    connues ou `RemoveOtherEditions`), NTL-UNATT-034 ; sinon l'édition est demandée pendant l'installation (NTL-UNATT-034).
+
+Index finaux et noms viennent de `ImagePlanner.DescribeFinalInstallImage` (module Image), seule source de la
+renumérotation : les options `EditionIndex` et `EditionName` désignent les éditions de l'image **source**, et l'index
+écrit dans `autounattend.xml` est celui de l'image **produite**.
 
 ### 4.3 Fichier personnalisé
 
@@ -239,7 +249,7 @@ fois au plan).
 | `Unattend` | `UnattendedJoin` dans la passe specialize du fichier généré (identifiants en clair, NTL-DOM-014 ; ou `UnsecureJoin`, NTL-DOM-023) | sans fichier généré : NTL-DOM-013 ; fichier personnalisé : NTL-DOM-029 |
 | `OfflineBlob` + `Unattend` | blob inséré dans `Identification/Provisioning/AccountData` (specialize) | blob lu par `Inputs` (NTL-DOM-008 à 010) ; entrées non lisibles : NTL-DOM-033 |
 | `OfflineBlob` + `RequestOdj` | étape `djoin /requestodj /loadfile … /windowspath <montage>\Windows` ; le blob n'est jamais copié dans l'image (NTL-DOM-031) | blob non UTF-16 : NTL-DOM-034 ; extrait des administrateurs locaux si demandé |
-| `PostSetup` | extrait final secret : attente du réseau, découverte d'un contrôleur (SRV DNS puis `nltest /dsgetdc`), `Add-Computer` avec unité d'organisation, renommage et nouvelles tentatives, administrateurs locaux, redémarrage | secret indisponible : NTL-SECRET-001 ; sans redémarrage : NTL-DOM-035 |
+| `PostSetup` | extrait final secret : attente du réseau, découverte d'un contrôleur (SRV DNS, puis TCP 389 et 445), renommage, `Add-Computer` avec unité d'organisation et nouvelles tentatives, administrateurs locaux, redémarrage (§ 4.5) | secret indisponible : NTL-SECRET-001 ; sans redémarrage : NTL-DOM-035 |
 | `FogClient` | rien : le client FOG (module Déploiement) joint le poste avec les paramètres AD de l'hôte | NTL-DOM-017, 022, 027 |
 
 Comptes de jonction : un UPN (`nom@domaine`) est utilisé tel quel ; sinon `CredentialDomain\nom` (domaine du compte,
@@ -250,8 +260,7 @@ NetBIOS ou DNS, par défaut le domaine joint). Administrateurs locaux (`LocalAdm
 ### 4.5 Extraits de post-installation
 
 Tous en Windows PowerShell 5.1, exécutés en SYSTEM dans le script principal du module Post-installation ; des
-fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Invoke-NtlikeProcess` et
-`Request-NtlikeReboot`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
+fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork` et `Request-NtlikeReboot`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
 insérés dans le script principal) et préfixent leurs variables par `$ntl`.
 
 | Libellé (constante de `DomainPlanner`) | Étape | Ordre | Secret | Redémarrage |
@@ -262,7 +271,41 @@ insérés dans le script principal) et préfixent leurs variables par `$ntl`.
 | `WorkgroupLabel` « Groupe de travail » | `Final` | `JoinHookOrder` (-100) | non | si le groupe change |
 
 L'extrait de jonction met les variables du mot de passe à `$null` après usage ; le script qui l'inclut est écrit
-`Sensitive` et supprimé du poste par le module Post-installation (`ContainsSecret`).
+`Sensitive` et supprimé du poste par le module Post-installation (`ContainsSecret`). Il ne contient aucun des mots qui font
+journaliser d'office un bloc de script par Windows PowerShell (événement 4104, lisible par tout utilisateur connecté) :
+`ScriptChecks.AssertNoAutomaticScriptLogging` le vérifie. Si une stratégie active la journalisation des blocs de script, le
+mot de passe de jonction figure en revanche dans le journal d'événements du poste.
+
+**Déroulement de la jonction** (`DomainJoinScripts.PostSetupJoin`), sans dépendance à la langue de Windows (aucune sortie
+d'outil n'est lue : ni `nltest`, ni `netdom`, dont les textes sont traduits) :
+
+1. Contrôleurs de domaine : `Resolve-DnsName` sur `_ldap._tcp.dc._msdcs.<domaine>` (SRV), avec les tentatives et le délai du
+   preset, puis connexion TCP aux ports 389 et 445. Sans réponse, un avertissement est journalisé et la jonction est tentée :
+   Windows choisit lui-même son contrôleur.
+2. Nom : `Rename-Computer`, puis `Add-Computer` avec `Options = JoinWithNewName, AccountCreate` (exemple 10 de la
+   documentation d'`Add-Computer`) : le poste est joint directement sous son nom définitif, avec un seul redémarrage.
+   `Add-Computer -NewName` joindrait le poste sous son nom provisoire, puis renommerait le compte dans l'annuaire : après une
+   réinstallation, ce renommage échoue parce que l'ancien compte du poste existe encore (2224), et les tentatives suivantes
+   échouent parce que le poste est déjà membre du domaine. Un membre d'un autre domaine n'est pas renommé avant la jonction ;
+   un renommage impossible arrête la jonction.
+3. Erreurs : `Add-Computer` ne donne que le texte traduit du code. L'extrait le compare aux textes que le même processus
+   obtient pour les codes connus (`Win32Exception`) ; à défaut, il lit le code dans les lignes ajoutées à
+   `%SystemRoot%\debug\netsetup.log`, qui n'est jamais traduit.
+
+| Code | Traitement |
+|---|---|
+| 2732 (0xaac, `NERR_AccountReuseBlockedByPolicy`) | définitif : aucune nouvelle tentative, les conditions de réutilisation sont expliquées dans le journal |
+| 1326, 1330, 1331, 1907, 1909 (identifiants refusés, compte expiré, désactivé ou verrouillé) | définitif : insister verrouillerait le compte de jonction |
+| 8557 (quota de comptes ordinateurs ou droit manquant) | définitif |
+| 2224 (`NERR_UserExists`) | une tentative supplémentaire, non décomptée, sans `AccountCreate` ni unité d'organisation (le compte reste où il est) |
+| autres | nouvelle tentative après `RetryDelaySeconds`, `RetryCount` fois au plus |
+
+**Réutilisation d'un compte ordinateur** (durcissement du 11 octobre 2022, KB5020276, « Failure when you use an existing
+computer account to join a domain ») : Windows ne l'accepte que si l'utilisateur qui joint le poste a **créé** le compte, si le
+compte a été créé par un membre des groupes Admins du domaine, Administrateurs de l'entreprise ou Administrateurs, ou si le
+propriétaire du compte figure dans la stratégie de groupe « Domain controller: Allow computer account re-use during domain
+join » (mises à jour du 14 mars 2023 ou ultérieures sur les postes et les contrôleurs). Être propriétaire du compte ne suffit
+donc pas.
 
 ### 4.6 Modèle de nom (`ComputerNameMode.Pattern`)
 
@@ -273,27 +316,44 @@ l'installation par `Get-NtlikeComputerNameFromPattern` (`ComputerNamePatternScri
   IP active), `{RANDOM[:n]}` (n caractères parmi `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 6 par défaut) ; `:n` garde les n
   derniers caractères (1 à 15) ; jetons insensibles à la casse ;
 - résultat en majuscules, réduit à `[A-Z0-9-]`, tronqué à 15 caractères, tirets de début et de fin retirés ; un nom
-  vide ou uniquement numérique est préfixé par `PC` ; une valeur matérielle illisible donne une chaîne vide.
+  vide ou uniquement numérique est préfixé par `PC` ; un nom d'un seul caractère ou réservé est préfixé par `PC-` (`BA`
+  donne `PC-BA`) : le nom calculé respecte toujours les règles du § 5 ; une valeur matérielle illisible donne une chaîne
+  vide.
 
 Qui renomme :
 
 | Jonction | Renommage |
 |---|---|
 | `None`, `Workgroup` | extrait `Early` « Nom de l'ordinateur » : `Rename-Computer -NewName … -Force` puis redémarrage ; un renommage déjà en attente est conservé ; un membre d'un domaine n'est pas renommé |
-| `PostSetup` | l'extrait de jonction (`Add-Computer -NewName`), le renommage en attente éventuel étant prioritaire |
+| `PostSetup` | l'extrait de jonction (`Rename-Computer` avant la jonction, § 4.5), le renommage en attente éventuel étant prioritaire |
 | `Unattend`, `OfflineBlob`, `FogClient` | aucun (NTL-DOM-020 : renommer un membre du domaine exige des identifiants ; NTL-DOM-011 : nom du blob ; NTL-DOM-027 : FOG impose le nom) |
 
 Un modèle invalide est une erreur (NTL-UNATT-010) et aucun extrait n'est ajouté ; un fichier personnalisé ou
-`Unattend.Enabled = false` désactive le renommage.
+`Unattend.Enabled = false` désactive le renommage. Les mêmes règles valent pour l'extrait de jonction : un nom fixe ou un
+modèle invalide (NTL-UNATT-010, NTL-UNATT-011), ou ceux d'une section `unattend` désactivée ou remplacée par un fichier
+personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel (ou en attente).
 
 ## 5. Nom de l'ordinateur
 
 | `ComputerNameMode` | `ComputerName` écrit |
 |---|---|
 | `Random` | `*` |
-| `Fixed` | le nom (1 à 15 caractères : lettres non accentuées, chiffres et tirets, ni tiret en tête ou en fin, pas uniquement des chiffres ; invalide ou absent : `*`, NTL-UNATT-010/011) |
+| `Fixed` | le nom (règles ci-dessous ; invalide ou absent : `*`, NTL-UNATT-010/011) |
 | `Prompt` | aucun (l'OOBE le demande ou Windows en génère un selon la version, NTL-UNATT-013) |
 | `Pattern` | `*`, puis renommage (§ 4.6) |
+
+Règles communes : `Ntlike.Core.Utilities.ComputerNameRules`, utilisées par `UnattendValidation.CheckComputerName`,
+`PresetValidator`, `DomainPlanner` et le script du § 4.6 (qui reprend la même liste de noms réservés). Elles suivent « Naming
+conventions in Active Directory for computers, domains, sites, and OUs » (Microsoft Learn), le nom NetBIOS d'un poste étant
+aussi son nom d'hôte DNS :
+
+- 2 à 15 caractères parmi `[A-Za-z0-9-]`, ni tiret en tête ou en fin, ni uniquement des chiffres ;
+- pas une des 66 chaînes SID de deux lettres du langage SDDL (« SID Strings », `BA`, `SY`, `DC`…), ni `GATEWAY`, `GW` ou
+  `TAC` (RFC 952), ni un mot réservé de Windows (19 mots sans espace : `SERVER`, `DOMAIN`, `USERS`…).
+
+`Problems` renvoie tous les problèmes (un code du validateur par règle), `Check` la raison en français. Un modèle
+(`CheckComputerNamePattern`) doit contenir au moins un jeton et prévoir 15 caractères au plus (texte fixe et longueurs des
+jetons ; un jeton sans longueur compte pour un caractère).
 
 ## 6. Catalogues
 
@@ -388,6 +448,7 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 073 | Avertissement | Paramètres WDS sans effet sur Windows 11. |
 | 074 | Info / Avert. | Identifiants WDS : absents, sans mot de passe, en clair ; CVE-2026-0386. |
 | 075 | Avertissement | Aucune image WDS indiquée. |
+| 076 | Avertissement | Clé de produit non publiée : omise du fichier du client WDS. |
 | 080 | Info | `CopyProfile` hors scénario sysprep (ignoré). |
 | 081 | Avertissement | `BypassNRO` peu fiable (un compte local suffit à éviter le compte Microsoft). |
 | 082 | Avertissement | Contrôle de compte d'utilisateur désactivé. |
@@ -449,21 +510,27 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
   les commentaires des scripts ou `ToString()` (`PostSetupJoinSettings`, `DomainBlobRead`, `OfflineBlobContent`).
 - Le programme d'installation efface les mots de passe de domaine et les clés de produit de sa copie mise en cache après
   chaque passe, mais `Windows\Panther\unattend.xml`, `unattend-original.xml` et les copies de sysprep restent sur le
-  poste : leur suppression relève du nettoyage du module Post-installation (`CleanupAnswerFiles`). Un
-  `autounattend.xml` reste sur le support : protéger l'ISO ou la clé.
+  poste : leur suppression relève du nettoyage du module Post-installation (`CleanupAnswerFiles`). Le contenu exact
+  d'`unattend-original.xml` et les droits du dossier Panther n'ont pas été vérifiés : ces copies sont traitées comme lisibles
+  par tout utilisateur du poste. Un `autounattend.xml` reste sur le support : protéger l'ISO ou la clé.
 - Le blob djoin est un secret machine (mot de passe du compte ordinateur) : la méthode `RequestOdj` l'applique depuis le
   poste de construction sans le copier dans l'image ; la méthode `Unattend` l'insère dans le fichier de réponses (fichier
   sensible). Un blob ne vaut que pour un poste.
-- Fichier personnalisé : lu sans DTD ni résolution externe (`DtdProcessing.Prohibit`, `XmlResolver = null`). Il est
-  copié par `CopyAction`, qui ne porte pas d'indicateur `Sensitive` (voir § 11).
+- Fichier personnalisé : lu sans DTD ni résolution externe (`DtdProcessing.Prohibit`, `XmlResolver = null`). La copie
+  (`CopyAction`) est marquée `Sensitive` si `AnswerFileSecretScan` y trouve un élément `…Password`, `AccountData` ou
+  `Credentials` (commentaires compris) ou une clé de produit non publiée, ou si le fichier n'a pas pu être lu pendant la
+  planification. Un mot de passe écrit dans une commande (`net user`, script) n'est pas reconnu.
 - WDS : depuis le 14 avril 2026 (CVE-2026-0386), le déploiement « mains libres » est désactivé par défaut ; le réactiver
   expose le fichier du client et ses identifiants à tout client du réseau.
 
 ## 10. Limites connues
 
 - Les fichiers produits sont validés par des tests de structure et de contenu, pas par le programme d'installation de
-  Windows (aucun Windows dans l'environnement de test) ; les extraits PowerShell ne sont vérifiés que syntaxiquement
-  (AST de `pwsh`, constructions PowerShell 7 refusées) et la fonction de nom par modèle n'est exécutée qu'avec `pwsh`.
+  Windows (aucun Windows dans l'environnement de test) ; la syntaxe des extraits PowerShell est vérifiée (AST de `pwsh`,
+  constructions PowerShell 7 refusées), la jonction et le nom par modèle sont exécutés par `pwsh` avec des commandes simulées,
+  jamais sur un vrai domaine.
+- Administrateurs locaux ajoutés juste après la jonction, avant le redémarrage : la résolution des noms du domaine peut
+  échouer ; l'échec est journalisé comme un avertissement et n'annule pas la jonction.
 - Windows 11 24H2 et suivants : des échecs de `DiskConfiguration`/`InstallTo` sont signalés par la communauté
   (NTL-UNATT-045) ; non reproduits ici.
 - Partition de récupération en tête (exemple Microsoft) : les mises à jour de WinRE ne peuvent pas l'agrandir ; ses
@@ -472,7 +539,6 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - `BypassHardwareRequirements` n'écrit que les trois valeurs LabConfig relevées dans les sources (TPM, démarrage
   sécurisé, mémoire vive) ; la description de l'option cite aussi le processeur et le stockage, pour lesquels aucune
   valeur n'est écrite.
-- Index final de l'édition avec `RemoveOtherEditions` : hypothèse d'un ordre d'origine conservé par le module Image.
 - Le fichier du support reçoit les contributions de la dernière édition d'install.wim traitée : avec plusieurs éditions
   aux contributions différentes, seules celles de la dernière sont dans `autounattend.xml` (les fichiers intégrés à
   chaque édition restent exacts).
@@ -484,7 +550,16 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; la valeur `{SERIAL}`
   d'une machine virtuelle ou d'un BIOS mal renseigné peut être générique (même nom sur plusieurs postes).
 - Paramètres du client WDS sans effet sur Windows 11 (limite de Microsoft).
-- `djoin.exe` est appelé par son nom (outil du système hôte, pas d'entrée dans `IToolLocator`).
+- Noms de fichiers : aucune règle de nom par passe n'est supposée. Le fichier s'appelle `autounattend.xml` à la racine du
+  support, `unattend.xml` dans `Windows\Panther` ; celui de sysprep est désigné par son chemin complet (`/unattend:`).
+- Jonction hors ligne : `djoin /requestodj` sur une image montée (sans `/localos`) et `Provisioning/AccountData` dans la passe
+  specialize suivent la documentation, sans essai réel. Le fichier contient `Provisioning` ou `Credentials`, jamais les deux :
+  leur priorité, non établie, n'intervient donc pas. `TimeoutPeriodInMinutes` n'est pas écrit (délai par défaut de Windows).
+- Extrait de jonction : les propriétés des enregistrements renvoyés par `Resolve-DnsName` (`Type`, `Priority`, `NameTarget`)
+  n'ont pas été vérifiées sur Windows. Si elles manquaient, l'extrait ne trouverait aucun contrôleur, le signalerait et
+  tenterait quand même la jonction.
+- `AutoLogon` et `FirstLogonCommands` : noms et comportement de la documentation, non vérifiés sur 24H2 et 25H2 (exécution
+  successive des commandes, élévation).
 
 ## 11. Tronc commun
 
@@ -493,12 +568,11 @@ d'install.wim. Auparavant, le traitement du `boot.wim` (après les éditions d'i
 `autounattend.xml` perdait les commandes des modules Déploiement et Post-installation. Seul ce module lit
 `LastEditionContributions`.
 
+Réglée depuis : index final d'une édition après `RemoveOtherEditions`, donné par
+`ImagePlanner.DescribeFinalInstallImage` (§ 4.2).
+
 Demandes d'évolution :
 
-- `CopyAction.Sensitive` (ou équivalent) pour copier un fichier personnalisé contenant des secrets sans le journaliser.
-- Une aide du module Image donnant l'index final d'une édition après `RemoveOtherEditions` (au lieu de l'hypothèse du
-  § 4.2).
-- Une entrée `IToolLocator` pour `djoin.exe`.
 - Une validation commune de la longueur des commandes générées par les autres modules avant leur contribution (la limite
   de 259 caractères est appliquée ici, mais l'erreur arrive tard).
 - Module Post-installation : ne pas renommer le poste de son côté quand `Unattend.ComputerNameMode = Pattern` ;
@@ -515,7 +589,10 @@ Demandes d'évolution :
   ordre des passes, nettoyage des caractères interdits ;
 - validations, masquage des mots de passe (aller-retour), catalogues (identifiants uniques, formats, sources) ;
 - chaque réglage du générateur par passe, commandes (fusion, renumérotation, limites, longueur des commandes générées) ;
+- secrets d'un fichier de réponses (`AnswerFileSecretScanTests`) : même règle dans le module et dans les scripts WDS ;
 - planificateurs : placement, sensibilité, fichier personnalisé, sélection de l'édition, contributions, jonction par
   mode, extraits (syntaxe PowerShell 5.1 via `ScriptChecks.AssertPowerShell51`, absence d'`exit`), renommage par
   modèle, décodage des blobs djoin ;
-- fonction de nom par modèle exécutée par `pwsh` quand il est installé (valeurs matérielles vides hors Windows).
+- fonction de nom par modèle exécutée par `pwsh` quand il est installé (valeurs matérielles vides hors Windows) ;
+- jonction exécutée par `pwsh` avec des commandes simulées (`DomainJoinScriptTests`) : ordre renommage puis jonction, codes
+  2732 et 2224, erreurs définitives et passagères, code lu dans `netsetup.log`, test des ports sans outil.
