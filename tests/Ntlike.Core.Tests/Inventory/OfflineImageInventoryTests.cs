@@ -88,6 +88,9 @@ public sealed class OfflineImageInventoryTests : IDisposable
         cache.Key(@"Tasks\{0B1D4B4E-0000-0000-0000-000000000001}").Set("Author", @"$(@%SystemRoot%\system32\sc.dll,-501)");
         cache.Key(@"Tree\Registre seul").Set("Id", "{0B1D4B4E-0000-0000-0000-000000000002}");
         cache.Key(@"Tasks\{0B1D4B4E-0000-0000-0000-000000000002}").Raw("Actions", 3, ExecAction("sc.exe", "start x")).Raw("Triggers", 3, Triggers(enabled: false));
+        cache.Key(@"Logon\{0B1D4B4E-0000-0000-0000-000000000001}");
+        cache.Key(@"Logon\{0B1D4B4E-0000-0000-0000-000000000002}");
+        cache.Key(@"Maintenance\{0b1d4b4e-0000-0000-0000-000000000002}");
         _image.Write(@"Windows\System32\Tasks\Microsoft\Windows\Application Experience\Appraiser", TaskXml(
             @"$(@%SystemRoot%\system32\sc.dll,-502)",
             "<BootTrigger/><LogonTrigger><Enabled>false</Enabled></LogonTrigger>"
@@ -109,6 +112,7 @@ public sealed class OfflineImageInventoryTests : IDisposable
         Assert.Equal("{0B1D4B4E-0000-0000-0000-000000000001}", appraiser.Id);
         Assert.Equal((false, null), (found[@"\Fichier seul"].Enabled, found[@"\Fichier seul"].Id));
         Assert.Equal((false, "sc.exe start x", false), (found[@"\Registre seul"].Enabled, found[@"\Registre seul"].Action, found[@"\Registre seul"].HasDefinitionFile));
+        Assert.Equal(["Ouverture de session", "Maintenance automatique"], found[@"\Registre seul"].Triggers);
         Assert.True(found[@"\Abîmée"].HasDefinitionFile);
     }
 

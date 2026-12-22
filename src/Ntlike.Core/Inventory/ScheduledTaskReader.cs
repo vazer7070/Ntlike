@@ -17,20 +17,27 @@ internal sealed class ScheduledTaskReader(ImageFileTree files, ImageHives hives,
     private const string TaskFolder = @"Windows\System32\Tasks";
     private const string CacheKey = @"Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache";
     private const int MaxFolderDepth = 32;
+    private const string BootText = "Démarrage";
+    private const string LogonText = "Ouverture de session";
+    private const string MaintenanceText = "Maintenance automatique";
     private const ushort ExecAction = 0x6666;
     private const ushort ComAction = 0x7777;
+
+    /// <summary>Clés du cache qui listent les tâches selon leur déclenchement : seule indication quand la définition XML manque.</summary>
+    private static readonly (string Key, string Trigger)[] CachedStarts = [("Boot", BootText), ("Logon", LogonText), ("Maintenance", MaintenanceText)];
 
     public IReadOnlyList<ImageTaskInfo> Read(CancellationToken cancellationToken)
     {
         var tasks = new SortedDictionary<string, ImageTaskInfo>(StringComparer.OrdinalIgnoreCase);
         var cache = hives.TryOpen(OfflineHiveKind.Software)?.OpenKey(CacheKey);
         var definitions = cache?.OpenSubKey("Tasks")?.EnumerateSubKeys().GroupBy(k => TrimId(k.Name), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase) ?? [];
+        var starts = CachedStarts.Select(s => (s.Trigger, Ids: (cache?.OpenSubKey(s.Key)?.EnumerateSubKeys() ?? []).Select(k => TrimId(k.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase))).ToList();
         if (cache?.OpenSubKey("Tree") is { } tree)
         {
             foreach (var (path, id) in Tree(tree, string.Empty, 0))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var task = new ImageTaskInfo(path) { Id = id };
+                var task = new ImageTaskInfo(path) { Id = id, Triggers = [.. starts.Where(s => s.Ids.Contains(id)).Select(s => s.Trigger)] };
                 tasks[path] = definitions.TryGetValue(id, out var definition) ? FromRegistry(task, definition) : task;
             }
         }
@@ -67,7 +74,7 @@ internal sealed class ScheduledTaskReader(ImageFileTree files, ImageHives hives,
         var triggers = (Child(root, "Triggers")?.Elements() ?? []).Where(t => !IsFalse(Child(t, "Enabled"))).Select(DescribeTrigger).Distinct().ToList();
         if (Child(settings, "MaintenanceSettings") is not null)
         {
-            triggers.Add("Maintenance automatique");
+            triggers.Add(MaintenanceText);
         }
 
         return task with
@@ -203,8 +210,8 @@ internal sealed class ScheduledTaskReader(ImageFileTree files, ImageHives hives,
 
     private static string DescribeTrigger(XElement trigger) => trigger.Name.LocalName switch
     {
-        "BootTrigger" => "Démarrage",
-        "LogonTrigger" => "Ouverture de session",
+        "BootTrigger" => BootText,
+        "LogonTrigger" => LogonText,
         "IdleTrigger" => "Inactivité",
         "RegistrationTrigger" => "Inscription de la tâche",
         "EventTrigger" => "Événement",
