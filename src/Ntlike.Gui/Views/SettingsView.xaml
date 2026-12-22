@@ -1,0 +1,249 @@
+<UserControl x:Class="Ntlike.Gui.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <UserControl.Resources>
+    <infra:CheckResultToGlyphConverter x:Key="SeverityToGlyph" />
+    <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
+
+    <!-- Problème d'un champ (ValidationIssue). -->
+    <DataTemplate x:Key="IssueTemplate">
+      <DockPanel Margin="0,2,0,0">
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}"
+                   FontSize="13" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+        <TextBlock Text="{Binding Message, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
+      </DockPanel>
+    </DataTemplate>
+
+    <!-- Problèmes et effet d'une saisie contrôlée en arrière-plan (CheckedInput). -->
+    <DataTemplate x:Key="CheckTemplate">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource IssueTemplate}" Focusable="False" />
+        <DockPanel Margin="0,2,0,0" Visibility="{Binding Effect, Converter={StaticResource NullToVisibility}}">
+          <TextBlock DockPanel.Dock="Left" Text="{Binding EffectStatus, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}"
+                     FontSize="13" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{Binding EffectStatus, Converter={StaticResource SeverityToBrush}}" />
+          <TextBlock Text="{Binding Effect, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" />
+        </DockPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Valeur proposée par une liste (InternationalChoice). -->
+    <DataTemplate x:Key="ChoiceTemplate">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{StaticResource TextSecondaryBrush}" Margin="24,0,0,0" />
+        <TextBlock Text="{Binding Label}" />
+      </DockPanel>
+    </DataTemplate>
+
+    <!-- Paramètre international (InternationalFieldViewModel) : libellé, liste modifiable, traduction ou problème. -->
+    <DataTemplate x:Key="InternationalTemplate">
+      <Grid Margin="0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="170" />
+          <ColumnDefinition Width="230" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,7,12,0" />
+        <ComboBox Grid.Column="1" VerticalAlignment="Top" IsEditable="True" MaxDropDownHeight="340" TextSearch.TextPath="Value"
+                  ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ChoiceTemplate}"
+                  Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" infra:ComboBoxWheel.PassThrough="True"
+                  ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Label}" />
+        <StackPanel Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Description, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}"
+                     Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource IssueTemplate}" Focusable="False" />
+          <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="17,2,0,0" Command="{Binding UseSuggestionCommand}"
+                  Visibility="{Binding SuggestionText, Converter={StaticResource NullToVisibility}}">
+            <TextBlock Text="{Binding SuggestionText, Converter={StaticResource FrenchSpacing}}" FontSize="12" TextWrapping="Wrap" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+
+    <!-- Fichier ou dossier (SettingPathViewModel) : saisie, bouton de choix et résultat du contrôle. -->
+    <DataTemplate x:Key="PathTemplate">
+      <StackPanel>
+        <DockPanel Margin="0,0,0,2">
+          <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseCommand}" />
+          <TextBox Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Example}"
+                   ToolTip="Chemin sur cet ordinateur. {preset} désigne le dossier du preset." AutomationProperties.Name="{Binding Label}" />
+        </DockPanel>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CheckTemplate}" Focusable="False" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Copie vers l'image (FileCopyViewModel). -->
+    <DataTemplate x:Key="FileCopyTemplate">
+      <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,10">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <CheckBox IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"
+                    ToolTip="Décochez pour garder cette copie dans le preset sans la faire." AutomationProperties.Name="Copie active" />
+          <TextBlock Grid.Column="1" Text="Source" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="2" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Fichier ou dossier de cet ordinateur"
+                   ToolTip="Fichier ou dossier de cet ordinateur. {preset} désigne le dossier du preset." AutomationProperties.Name="Source" />
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="8,0,0,0">
+            <Button Content="Fichier…" Command="{Binding BrowseFileCommand}" />
+            <Button Content="Dossier…" Margin="8,0,0,0" Command="{Binding BrowseFolderCommand}" />
+          </StackPanel>
+          <Button Grid.Column="4" Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" ToolTip="Retirer cette copie" AutomationProperties.Name="Retirer cette copie"
+                  Command="{Binding DataContext.RemoveFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+            <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="14" />
+          </Button>
+
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="Destination" VerticalAlignment="Center" Margin="0,8,12,0" />
+          <ComboBox Grid.Row="1" Grid.Column="2" Margin="0,8,0,0" IsEditable="True" TextSearch.TextPath="Value"
+                    ItemsSource="{Binding Destinations}" Text="{Binding Destination, UpdateSourceTrigger=PropertyChanged}"
+                    infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Destination"
+                    ToolTip="Chemin relatif à la racine de l'image. Terminé par « \ » : dossier dans lequel la source est copiée sous son nom.">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel>
+                  <TextBlock Text="{Binding Value}" />
+                  <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" FontWeight="Normal" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Grid.Row="1" Grid.Column="3" Content="Dans l'image…" Margin="8,8,0,0" HorizontalAlignment="Stretch" Command="{Binding BrowseDestinationCommand}"
+                  ToolTip="Choisit un dossier de l'image montée." ToolTipService.ShowOnDisabled="True" />
+          <ContentControl Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,4,0,0" Content="{Binding}" ContentTemplate="{StaticResource CheckTemplate}" Focusable="False" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <!-- Colonne bornée plutôt que MaxWidth : la largeur des cartes ne dépend pas de leur texte, qui change pendant la saisie. -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <Border Style="{StaticResource WarningBanner}" Visibility="{Binding ProblemsText, Converter={StaticResource NullToVisibility}}">
+          <TextBlock Text="{Binding ProblemsText, Converter={StaticResource FrenchSpacing}}" TextWrapping="Wrap" />
+        </Border>
+
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Langue, région et fuseau horaire" Style="{StaticResource SectionTitleText}" />
+            <TextBlock Text="{Binding LanguagesText, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,8" />
+            <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,8" Visibility="{Binding HasAnswerFile, Converter={StaticResource BoolToVisibility}}">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Voir le fichier de réponses" Style="{StaticResource LinkButton}" VerticalAlignment="Center"
+                        Margin="12,0,0,0" Command="{Binding GoToAnswerFileCommand}" />
+                <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"
+                           Text="Ce preset produit un fichier de réponses : la langue, le clavier et le fuseau horaire qu'il contient remplacent ceux-ci pendant l'installation." />
+              </DockPanel>
+            </Border>
+            <ContentControl Content="{Binding AllIntl}" ContentTemplate="{StaticResource InternationalTemplate}" Focusable="False" />
+            <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Margin="0,6" />
+            <ContentControl Content="{Binding UILanguage}" ContentTemplate="{StaticResource InternationalTemplate}" Focusable="False" />
+            <ContentControl Content="{Binding UserLocale}" ContentTemplate="{StaticResource InternationalTemplate}" Focusable="False" />
+            <ContentControl Content="{Binding SystemLocale}" ContentTemplate="{StaticResource InternationalTemplate}" Focusable="False" />
+            <ContentControl Content="{Binding InputLocale}" ContentTemplate="{StaticResource InternationalTemplate}" Focusable="False" />
+            <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Margin="0,6" />
+            <ContentControl Content="{Binding TimeZone}" ContentTemplate="{StaticResource InternationalTemplate}" Focusable="False" />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Applications par défaut et menu Démarrer" Style="{StaticResource SectionTitleText}" />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,12"
+                       Text="Ces deux fichiers préparent les nouveaux comptes : les profils déjà créés ne changent pas." />
+
+            <TextBlock Text="Associations d'applications par défaut" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
+            <ContentControl Content="{Binding DefaultAppAssociations}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,4">
+              <Run Text="Pour produire ce fichier : choisissez les applications par défaut sur un poste de référence, puis lancez cette commande en administrateur." />
+              <Run Text="{Binding StatusMessage, Mode=OneWay}" Foreground="{StaticResource SuccessBrush}" />
+            </TextBlock>
+            <DockPanel Margin="0,0,0,16">
+              <Button DockPanel.Dock="Right" Content="Copier" Margin="8,0,0,0" ToolTip="Copie la commande dans le Presse-papiers." Command="{Binding CopyExportCommandCommand}" />
+              <TextBox Text="{Binding ExportCommandText, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                       AutomationProperties.Name="Commande d'export des associations" />
+            </DockPanel>
+
+            <TextBlock Text="Disposition du menu Démarrer" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
+            <ContentControl Content="{Binding StartLayout}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                       Text="LayoutModification.json pour Windows 11, LayoutModification.xml pour Windows 10." />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Tout effacer" Style="{StaticResource LinkButton}" VerticalAlignment="Top" Command="{Binding ClearOemCommand}" />
+              <TextBlock Text="Informations du fabricant" Style="{StaticResource SectionTitleText}" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                       Text="Coordonnées du support affichées par Windows dans Paramètres &gt; Système &gt; Informations." />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="110" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBlock Text="Fabricant" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Margin="0,4,16,4" Text="{Binding Manufacturer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fabricant" infra:Placeholder.Text="ex. Contoso" />
+              <TextBlock Grid.Column="2" Text="Modèle" VerticalAlignment="Center" />
+              <TextBox Grid.Column="3" Margin="0,4" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modèle" infra:Placeholder.Text="ex. Poste bureautique" />
+              <TextBlock Grid.Row="1" Text="Téléphone" VerticalAlignment="Center" />
+              <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,16,4" Text="{Binding SupportPhone, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Téléphone du support" infra:Placeholder.Text="ex. 01 23 45 67 89" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="Horaires" VerticalAlignment="Center" />
+              <TextBox Grid.Row="1" Grid.Column="3" Margin="0,4" Text="{Binding SupportHours, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Horaires du support" infra:Placeholder.Text="ex. 8 h à 18 h" />
+              <TextBlock Grid.Row="2" Text="Site du support" VerticalAlignment="Top" Margin="0,11,0,0" />
+              <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4">
+                <TextBox Text="{Binding SupportUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Site du support" infra:Placeholder.Text="ex. https://support.contoso.example" />
+                <TextBlock Text="{Binding SupportUrlProblem, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Visibility="{Binding SupportUrlProblem, Converter={StaticResource NullToVisibility}}" />
+              </StackPanel>
+              <TextBlock Grid.Row="3" Text="Logo" VerticalAlignment="Top" Margin="0,11,0,0" ToolTip="Image BMP de 120 × 120 pixels" />
+              <ContentControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4,0,0" Content="{Binding OemLogo}"
+                              ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
+            </Grid>
+            <TextBlock Style="{StaticResource CaptionText}" Margin="110,6,0,0" Text="Image BMP de 120 × 120 pixels." />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Fichiers à copier dans l'image" Style="{StaticResource SectionTitleText}" />
+            <TextBlock Style="{StaticResource CaptionText}"
+                       Text="La destination est relative à la racine de l'image. Terminée par « \ », elle désigne le dossier qui reçoit la source sous son nom ; sinon, c'est le chemin complet du fichier ou du dossier créé." />
+            <ItemsControl ItemsSource="{Binding Files}" ItemTemplate="{StaticResource FileCopyTemplate}" Focusable="False" />
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <Button Content="Ajouter des fichiers…" Command="{Binding AddFilesCommand}" />
+              <Button Content="Ajouter un dossier…" Margin="8,0,0,0" Command="{Binding AddFolderCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="Dossier $OEM$" Style="{StaticResource LabelText}" Margin="0,20,0,4" />
+            <ContentControl Content="{Binding OemFolder}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                       Text="Dossier d'un support d'installation personnalisé, fusionné dans l'image : $$ correspond au dossier Windows et $1 à la racine du lecteur système. Les autres sous-dossiers sont ignorés." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>
