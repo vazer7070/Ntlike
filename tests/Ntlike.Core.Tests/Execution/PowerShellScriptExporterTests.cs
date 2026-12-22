@@ -91,6 +91,34 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Stale_hives_are_cleared_at_the_start_and_before_each_load()
+    {
+        var lines = Lines(Exporter.Export(ExportTestPlans.Rich())).Select(l => l.Trim()).ToArray();
+
+        var start = Array.IndexOf(lines, "Initialize-NtlRun");
+        Assert.Equal("if (-not $script:NtlRefused) {", lines[start + 1]);
+        Assert.Equal("Clear-NtlInterruptedHives", lines[start + 2]);
+        Assert.Contains("$script:NtlMountDirectory = 'C:\\NTLike\\Mount'", lines);
+        var mounts = Assert.Single(lines, l => l.StartsWith("$script:NtlHiveMounts = @('HKLM\\NTLIKE_SOFTWARE', ", StringComparison.Ordinal));
+        Assert.All(OfflineHives.AllMountedRoots, root => Assert.Contains($"'{root}'", mounts));
+
+        var loads = Enumerable.Range(0, lines.Length)
+            .Where(i => lines[i].StartsWith("Invoke-NtlProcess ", StringComparison.Ordinal) && lines[i].Contains("-Arguments 'load ", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(loads);
+        Assert.All(loads, i => Assert.StartsWith("Clear-NtlStaleHive -MountKey 'HKLM\\NTLIKE_", lines[i - 1]));
+        Assert.Equal(loads.Count, lines.Count(l => l.StartsWith("Clear-NtlStaleHive -MountKey ", StringComparison.Ordinal)));
+
+        // Plan sans image montée ni ruche : rien à chercher.
+        var plain = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("x"))))).Select(l => l.Trim()).ToArray();
+        Assert.DoesNotContain("Clear-NtlInterruptedHives", plain);
+
+        // Ruche chargée hors des noms de NTLike : aucun déchargement.
+        var foreign = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step("a", new RunProcessAction("reg.exe", "load HKLM\\AUTRE \"C:\\x\"")))));
+        Assert.DoesNotContain(foreign, l => l.Trim().StartsWith("Clear-NtlStaleHive -MountKey ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Plan_with_errors_is_refused_unless_explicitly_allowed()
     {
         var plan = TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("x")));

@@ -37,7 +37,11 @@ public enum FailurePolicy
     Continue,
 }
 
-/// <summary>Ouverture d'une portée (ex. image montée). Les actions de retour arrière sont exécutées si le plan est interrompu.</summary>
+/// <summary>
+/// Ouverture d'une portée (ex. image montée). Les actions de retour arrière sont exécutées, une seule fois, si le plan est
+/// interrompu avant la fermeture de la portée, y compris au milieu de l'étape d'ouverture : elles doivent supporter un état
+/// partiel (image non montée, montage incomplet).
+/// </summary>
 public sealed record ScopeOpen(string ScopeId, IReadOnlyList<PlanAction> Rollback);
 
 /// <summary>Fermeture normale d'une portée.</summary>

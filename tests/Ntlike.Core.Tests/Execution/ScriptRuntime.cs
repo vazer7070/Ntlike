@@ -73,11 +73,11 @@ public static class ScriptRuntime
         return false;
     }
 
-    /// <summary>Outils du script : DISM factice éventuel et <c>pwsh</c> à la place de <c>powershell.exe</c>.</summary>
-    public static TestTools Tools(string? dismPath = null) => new()
+    /// <summary>Outils du script : DISM et reg.exe factices éventuels, <c>pwsh</c> à la place de <c>powershell.exe</c>.</summary>
+    public static TestTools Tools(string? dismPath = null, string? regPath = null) => new()
     {
         DismPath = dismPath ?? "dism-absent",
-        RegPath = "reg-absent",
+        RegPath = regPath ?? "reg-absent",
         PowerShellPath = Pwsh,
     };
 
@@ -85,7 +85,20 @@ public static class ScriptRuntime
     public static ScriptRun Export(BuildPlan plan, TempDirectory directory, ScriptExportOptions? options = null, params string[] arguments)
     {
         var script = new PowerShellScriptExporter().Export(plan, options ?? new ScriptExportOptions { RequireAdministrator = false, Tools = Tools() });
-        return Run(script, directory, ["-LogPath", directory.Combine("journal.log"), "-TempDirectory", directory.Combine("temp"), .. arguments]);
+        return RunLocal(script, directory, arguments);
+    }
+
+    /// <summary>Exécute un script exporté avec un journal et un dossier temporaire locaux.</summary>
+    public static ScriptRun RunLocal(string script, TempDirectory directory, params string[] arguments) =>
+        Run(script, directory, ["-LogPath", directory.Combine("journal.log"), "-TempDirectory", directory.Combine("temp"), .. arguments]);
+
+    /// <summary>Insère du code entre les fonctions communes et le plan : il peut remplacer des fonctions propres à Windows.</summary>
+    public static string InsertBeforePlan(string script, string code)
+    {
+        const string start = "try {\r\n    Initialize-NtlRun";
+        var index = script.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(index > 0 && script.IndexOf(start, index + 1, StringComparison.Ordinal) < 0, "Début du plan introuvable dans le script exporté.");
+        return script[..index] + code + "\r\n" + script[index..];
     }
 
     /// <summary>Enregistre le script (UTF-8 avec BOM) puis l'exécute par <c>pwsh -NoProfile -NonInteractive -File</c>.</summary>

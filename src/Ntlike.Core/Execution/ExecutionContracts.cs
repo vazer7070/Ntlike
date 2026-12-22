@@ -64,7 +64,11 @@ public sealed class ExecutionOptions
     /// <summary>Simulation : aucune action n'est exécutée, chaque action est seulement journalisée.</summary>
     public bool WhatIf { get; init; }
 
-    /// <summary>Poursuit après une étape en échec même si sa politique est Abort.</summary>
+    /// <summary>
+    /// Poursuit après une étape en échec même si sa politique est Abort. Si l'étape en échec devait ouvrir ou fermer une portée
+    /// (montage, démontage d'une image), la portée est annulée aussitôt et ses étapes restantes ne sont pas exécutées
+    /// (<see cref="StepOutcome.NotRun"/>).
+    /// </summary>
     public bool ContinueOnError { get; init; }
 
     /// <summary>Fichier journal texte (null = pas de fichier).</summary>
@@ -115,7 +119,10 @@ public enum StepOutcome
     /// <summary>Interrompue par une annulation.</summary>
     Cancelled,
 
-    /// <summary>Non exécutée : le plan s'est arrêté avant (échec, annulation ou exécution refusée).</summary>
+    /// <summary>
+    /// Non exécutée : le plan s'est arrêté avant (échec, annulation ou exécution refusée), ou l'image de l'étape n'a pas pu
+    /// être montée alors que le plan continue malgré l'échec (<see cref="ExecutionOptions.ContinueOnError"/>).
+    /// </summary>
     NotRun,
 }
 

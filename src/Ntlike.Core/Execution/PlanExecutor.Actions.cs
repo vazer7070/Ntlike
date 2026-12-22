@@ -42,6 +42,11 @@ public sealed partial class PlanExecutor
                 switch (action)
                 {
                     case RunProcessAction process:
+                        if (RegCommands.LoadedMountKey(process) is { } mountKey)
+                        {
+                            await ReleaseStaleHiveAsync(context, mountKey, token).ConfigureAwait(false);
+                        }
+
                         await RunProcessAsync(context, process, token).ConfigureAwait(false);
                         break;
                     case PowerShellAction script:
@@ -461,6 +466,88 @@ public sealed partial class PlanExecutor
 
             Note($"{ActionText.Count(operations.Count, "opération", "opérations")} de registre appliquée{(operations.Count > 1 ? "s" : string.Empty)}.");
         }
+
+        /// <summary>
+        /// Avant un <c>reg load</c> sous un nom de NTLike : décharge la ruche qui occupe déjà ce nom (exécution précédente
+        /// interrompue, déchargement antérieur en échec), faute de quoi le chargement échouerait. Un échec est toléré : le
+        /// chargement qui suit signale la vraie erreur.
+        /// </summary>
+        private async Task ReleaseStaleHiveAsync(StepContext context, string mountKey, CancellationToken token)
+        {
+            if (_owner._registry is not { IsAvailable: true } registry)
+            {
+                return;
+            }
+
+            string? file;
+            try
+            {
+                if (!registry.KeyExists(mountKey))
+                {
+                    return;
+                }
+
+                file = LoadedHiveFile(registry, mountKey);
+            }
+            catch (Exception ex)
+            {
+                Log(ExecutionLogLevel.Warning, $"État de {mountKey} indéterminé ({ex.Message}) : chargement tenté tel quel.");
+                return;
+            }
+
+            if (file is null || OfflineHives.IsLoadedFrom(file, _plan.Layout.MountDirectory))
+            {
+                Note($"Une ruche est déjà chargée sous {mountKey}{(file is null ? string.Empty : $" ({file})")}, reste d'une exécution interrompue : déchargement préalable.");
+            }
+            else
+            {
+                AddWarning(context, $"La ruche d'un autre dossier de montage est déjà chargée sous {mountKey} ({file}) : déchargement préalable. Deux exécutions simultanées sur le même ordinateur ne sont pas prises en charge.");
+            }
+
+            await UnloadStaleHiveAsync(context, mountKey, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Au début du plan : décharge les ruches qu'une exécution interrompue a laissées chargées depuis le dossier de montage
+        /// de cet espace de travail. Leur fichier resterait sinon verrouillé, ce qui empêche de démonter l'image. Les ruches
+        /// d'un autre espace de travail ne sont pas touchées à ce stade.
+        /// </summary>
+        private async Task ReleaseInterruptedHivesAsync(StepContext context)
+        {
+            if (_owner._registry is not { IsAvailable: true } registry)
+            {
+                return;
+            }
+
+            foreach (var mountKey in OfflineHives.AllMountedRoots)
+            {
+                string? file;
+                try
+                {
+                    file = LoadedHiveFile(registry, mountKey);
+                }
+                catch (Exception ex)
+                {
+                    Log(ExecutionLogLevel.Info, $"Ruches restées chargées : recherche impossible ({ex.Message}).");
+                    return;
+                }
+
+                if (OfflineHives.IsLoadedFrom(file, _plan.Layout.MountDirectory))
+                {
+                    Note($"La ruche {mountKey} ({file}) est restée chargée après une exécution interrompue : déchargement.");
+                    await UnloadStaleHiveAsync(context, mountKey, _cancellation).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static string? LoadedHiveFile(IRegistryEditor registry, string mountKey) =>
+            registry.ReadString(OfflineHives.LoadedHivesKey, OfflineHives.LoadedHiveValueName(mountKey));
+
+        private async Task UnloadStaleHiveAsync(StepContext context, string mountKey, CancellationToken token) =>
+            await RunProcessAsync(
+                context,
+                RegCommands.Unload(_owner._tools, mountKey) with { Description = $"Décharger la ruche résiduelle {mountKey}", AllowFailure = true },
+                token).ConfigureAwait(false);
 
         private IRegistryEditor RequireRegistry(PlanAction action) =>
             _owner._registry is { IsAvailable: true } registry

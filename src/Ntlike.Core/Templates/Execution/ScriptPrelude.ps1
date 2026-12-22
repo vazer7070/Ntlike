@@ -17,6 +17,7 @@ $script:NtlRollbackErrors = New-Object System.Collections.ArrayList
 $script:NtlFailedSteps = New-Object System.Collections.ArrayList
 $script:NtlSensitiveValues = @{}
 $script:NtlStartNumber = 1
+$script:NtlAbandonedUntil = 0
 $script:NtlRefused = $false
 $script:NtlStopped = $false
 $script:NtlCompleted = $false
@@ -1065,6 +1066,95 @@ function Import-NtlRegistry {
     }
 }
 
+# Fichier d'une ruche chargée (chemin NT : \Device\HarddiskVolume3\...), d'après la
+# liste des ruches tenue par Windows ; $null si aucune ruche n'est chargée sous ce nom.
+function Get-NtlLoadedHiveFile {
+    param([Parameter(Mandatory = $true)][string]$MountKey)
+    $handle = Open-NtlRegistryKey -Key 'HKLM\SYSTEM\CurrentControlSet\Control\hivelist'
+    if ($null -eq $handle) {
+        return $null
+    }
+    try {
+        return $handle.GetValue('\REGISTRY\MACHINE\' + $MountKey.Substring($MountKey.IndexOf('\') + 1))
+    }
+    finally {
+        $handle.Close()
+    }
+}
+
+# Vrai si le fichier de la ruche se trouve dans le dossier de montage du plan. Le volume
+# n'est pas comparé : un chemin NT ne donne pas la lettre de lecteur.
+function Test-NtlHiveOfPlan {
+    param([AllowEmptyString()][string]$File)
+    if (-not $File) {
+        return $false
+    }
+    $path = $File -replace '^(\\Device\\[^\\]+|\\\?\?\\)', '' -replace '^[A-Za-z]:', ''
+    $root = ($script:NtlMountDirectory -replace '^[A-Za-z]:', '').TrimEnd([char]92)
+    return ($root.Length -gt 0 -and $path.StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase))
+}
+
+function Dismount-NtlStaleHive {
+    param([Parameter(Mandatory = $true)][string]$MountKey)
+    Invoke-NtlProcess -FileName $script:NtlReg -Arguments ('unload "' + $MountKey + '"') -Description ('Décharger la ruche résiduelle ' + $MountKey) -Retries 5 -RetryDelaySeconds 2 -AllowFailure
+}
+
+# Avant un « reg load » : décharge la ruche qui occupe déjà ce nom (exécution
+# interrompue), faute de quoi le chargement échouerait. Un échec est toléré : le
+# chargement qui suit signale la vraie erreur.
+function Clear-NtlStaleHive {
+    param([Parameter(Mandatory = $true)][string]$MountKey)
+    try {
+        if (-not (Test-NtlKeyExists -Key $MountKey)) {
+            return
+        }
+        $file = Get-NtlLoadedHiveFile -MountKey $MountKey
+    }
+    catch {
+        Write-NtlLog -Message ('État de ' + $MountKey + ' indéterminé (' + (Get-NtlErrorText $_) + ') : chargement tenté tel quel.') -NoConsole
+        return
+    }
+    if (-not $file) {
+        Write-NtlLog -Message ('Une ruche est déjà chargée sous ' + $MountKey + ', reste d''une exécution interrompue : déchargement préalable.')
+    }
+    elseif (Test-NtlHiveOfPlan -File $file) {
+        Write-NtlLog -Message ('Une ruche est déjà chargée sous ' + $MountKey + ' (' + $file + '), reste d''une exécution interrompue : déchargement préalable.')
+    }
+    else {
+        Add-NtlWarning -Message ('La ruche d''un autre dossier de montage est déjà chargée sous ' + $MountKey + ' (' + $file + ') : déchargement préalable. Deux exécutions simultanées sur le même ordinateur ne sont pas prises en charge.')
+    }
+    Dismount-NtlStaleHive -MountKey $MountKey
+}
+
+# Au début du plan : décharge les ruches qu'une exécution interrompue a laissées
+# chargées depuis le dossier de montage. Leur fichier resterait sinon verrouillé, ce
+# qui empêche de démonter l'image. Rien à faire à la reprise dans une image montée.
+function Clear-NtlInterruptedHives {
+    $open = Get-NtlEnclosingScopes -Number $script:NtlStartNumber
+    if ($open.Count -gt 0) {
+        return
+    }
+    foreach ($mountKey in $script:NtlHiveMounts) {
+        try {
+            $file = Get-NtlLoadedHiveFile -MountKey $mountKey
+        }
+        catch {
+            Write-NtlLog -Message ('Ruches restées chargées : recherche impossible (' + (Get-NtlErrorText $_) + ').') -NoConsole
+            return
+        }
+        if (Test-NtlHiveOfPlan -File $file) {
+            Write-NtlLog -Message ('La ruche ' + $mountKey + ' (' + $file + ') est restée chargée après une exécution interrompue : déchargement.')
+            try {
+                Dismount-NtlStaleHive -MountKey $mountKey
+            }
+            catch [System.OperationCanceledException] {
+                # L'annulation est traitée avant la première étape.
+                return
+            }
+        }
+    }
+}
+
 # ----- Actions DISM dynamiques ---------------------------------------------
 
 # Blocs « Clé : Valeur » de dism.exe /English (séparés par des lignes vides).
@@ -1257,14 +1347,45 @@ function Get-NtlOutcomeText {
     }
 }
 
-function Remove-NtlScope {
+# Position de la dernière portée ouverte portant cet identifiant, ou -1.
+function Get-NtlScopeIndex {
     param([string]$Id)
     for ($i = $script:NtlScopes.Count - 1; $i -ge 0; $i--) {
         if ($script:NtlScopes[$i]['Id'] -ceq $Id) {
-            $script:NtlScopes.RemoveAt($i)
-            return
+            return $i
         }
     }
+    return -1
+}
+
+function Remove-NtlScope {
+    param([string]$Id)
+    $index = Get-NtlScopeIndex -Id $Id
+    if ($index -ge 0) {
+        $script:NtlScopes.RemoveAt($index)
+    }
+}
+
+# Numéro de l'étape qui ferme la portée ouverte par l'étape $Number, ou de la
+# dernière étape du plan si la portée n'est jamais fermée.
+function Get-NtlLastStepOfScope {
+    param([int]$Number, [string]$Id)
+    $depth = 0
+    foreach ($step in $script:NtlSteps) {
+        if ($step['Number'] -lt $Number) {
+            continue
+        }
+        if ($step['Opens'] -ceq $Id) {
+            $depth++
+        }
+        if ($step['Closes'] -ceq $Id) {
+            $depth--
+            if ($depth -eq 0) {
+                return $step['Number']
+            }
+        }
+    }
+    return $script:NtlStepCount
 }
 
 # Portées englobant une étape (de la plus externe à la plus interne).
@@ -1299,15 +1420,21 @@ function Get-NtlSafeResumeStep {
     return $Id
 }
 
-# Retour arrière des portées ouvertes, de la plus interne à la plus externe ;
-# les erreurs sont consignées sans interrompre les actions suivantes.
+# Retour arrière des portées ouvertes, de la plus interne à celle de position
+# $DownTo (la plus externe par défaut) ; les erreurs sont consignées sans interrompre
+# les actions suivantes. Chaque action est décomptée avant d'être lancée : si le script
+# est interrompu ici, Close-NtlRun exécute les actions restantes, jamais deux fois la même.
 function Invoke-NtlRollback {
+    param([int]$DownTo = 0)
     $script:NtlCleanupDepth++
     try {
-        for ($i = $script:NtlScopes.Count - 1; $i -ge 0; $i--) {
-            $scope = $script:NtlScopes[$i]
+        while ($script:NtlScopes.Count -gt $DownTo) {
+            $scope = $script:NtlScopes[$script:NtlScopes.Count - 1]
             Write-NtlLog -Message ('Retour arrière de la portée « ' + $scope['Id'] + ' » (ouverte par l''étape ' + $scope['Step'] + ').')
-            foreach ($block in $scope['Rollback']) {
+            $blocks = @($scope['Rollback'])
+            while ($scope['Done'] -lt $blocks.Count) {
+                $block = $blocks[$scope['Done']]
+                $scope['Done']++
                 try {
                     & $block
                 }
@@ -1317,11 +1444,36 @@ function Invoke-NtlRollback {
                     Write-NtlLog -Message $text -Level Error
                 }
             }
+            $script:NtlScopes.RemoveAt($script:NtlScopes.Count - 1)
         }
-        $script:NtlScopes.Clear()
     }
     finally {
         $script:NtlCleanupDepth--
+    }
+}
+
+# Le plan continue après l'échec d'une étape qui devait ouvrir ou fermer une portée :
+# celle-ci est abandonnée (retour arrière immédiat) et ses étapes restantes ne sont pas
+# exécutées, car elles écriraient dans un dossier où aucune image n'est montée.
+function Skip-NtlScope {
+    param([int]$Number, [string]$OpensScope, [string]$ClosesScope)
+    if ($OpensScope) {
+        $last = Get-NtlLastStepOfScope -Number $Number -Id $OpensScope
+        $index = Get-NtlScopeIndex -Id $OpensScope
+        if ($index -ge 0) {
+            Invoke-NtlRollback -DownTo $index
+        }
+        if ($last -gt $Number) {
+            $skipped = @($script:NtlSteps | Where-Object { $_['Number'] -gt $Number -and $_['Number'] -le $last })
+            Write-NtlLog -Message ('Portée « ' + $OpensScope + ' » non ouverte : ' + (Format-NtlCount -Count $skipped.Count -Singular 'étape non exécutée' -Plural 'étapes non exécutées') + ' (' + (($skipped | ForEach-Object { $_['Id'] }) -join ', ') + ').') -Level Warning
+            $script:NtlAbandonedUntil = $last
+        }
+    }
+    if ($ClosesScope) {
+        $index = Get-NtlScopeIndex -Id $ClosesScope
+        if ($index -ge 0) {
+            Invoke-NtlRollback -DownTo $index
+        }
     }
 }
 
@@ -1366,13 +1518,13 @@ function Invoke-NtlStep {
         [scriptblock]$Body = {},
         [scriptblock[]]$Finally = @()
     )
-    if ($script:NtlStopped) {
+    if ($script:NtlStopped -or $Number -le $script:NtlAbandonedUntil) {
         Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
         return
     }
     if ($Number -lt $script:NtlStartNumber) {
         if ($OpensScope) {
-            [void]$script:NtlScopes.Add(@{ Id = $OpensScope; Step = $Id; Rollback = $Rollback; Resumed = $true })
+            [void]$script:NtlScopes.Add(@{ Id = $OpensScope; Step = $Id; Rollback = $Rollback; Done = 0; Resumed = $true })
         }
         if ($ClosesScope) {
             Remove-NtlScope -Id $ClosesScope
@@ -1395,7 +1547,7 @@ function Invoke-NtlStep {
     Write-NtlLog -Message $header
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     if ($OpensScope) {
-        [void]$script:NtlScopes.Add(@{ Id = $OpensScope; Step = $Id; Rollback = $Rollback; Resumed = $false })
+        [void]$script:NtlScopes.Add(@{ Id = $OpensScope; Step = $Id; Rollback = $Rollback; Done = 0; Resumed = $false })
         Write-NtlLog -Message ('Ouverture de la portée « ' + $OpensScope + ' ».') -NoConsole
     }
     $failure = $null
@@ -1477,6 +1629,7 @@ function Invoke-NtlStep {
             $why = 'étape facultative'
         }
         Write-NtlLog -Message ('L''étape « ' + $Title + ' » [' + $Id + '] a échoué : poursuite du plan (' + $why + ').') -Level Warning
+        Skip-NtlScope -Number $Number -OpensScope $OpensScope -ClosesScope $ClosesScope
     }
 }
 

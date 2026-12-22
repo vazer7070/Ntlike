@@ -482,6 +482,8 @@ public sealed class PowerShellScriptExporter
             script.Line("$script:NtlDism = " + Literal(_tools.DismPath));
             script.Line("$script:NtlReg = " + Literal(_tools.RegPath));
             script.Line("$script:NtlPowerShell = " + Literal(_tools.PowerShellPath));
+            script.Line("$script:NtlMountDirectory = " + Literal(_plan.Layout.MountDirectory));
+            script.Line("$script:NtlHiveMounts = " + StringArray(OfflineHives.AllMountedRoots));
             script.Line("$script:NtlPlanErrors = " + StringArray(Errors.Select(IssueText)));
             if (StepCount == 0)
             {
@@ -534,6 +536,11 @@ public sealed class PowerShellScriptExporter
             script.Line("try {");
             script.Line("    Initialize-NtlRun" + (_plan.HasErrors ? " -AllowPlanErrors:$AllowPlanErrors" : string.Empty));
             script.Line("    if (-not $script:NtlRefused) {");
+            if (MountsImages())
+            {
+                script.Line("        Clear-NtlInterruptedHives");
+            }
+
             var steps = new CodeBlock();
             for (var i = 0; i < StepCount; i++)
             {
@@ -565,6 +572,14 @@ public sealed class PowerShellScriptExporter
             script.Line("}");
             script.Line("exit $script:NtlExitCode");
         }
+
+        /// <summary>
+        /// Vrai si le plan ouvre une portée (image montée) ou charge une ruche : les ruches laissées chargées par une
+        /// exécution interrompue le gêneraient. Sinon, leur recherche est omise du script.
+        /// </summary>
+        private bool MountsImages() =>
+            _plan.Steps.Any(step => step.OpensScope is not null
+                                    || step.Actions.OfType<RunProcessAction>().Any(process => RegCommands.LoadedMountKey(process) is not null));
 
         private void WriteStep(CodeBlock code, PlanStep step, int number)
         {
@@ -670,6 +685,11 @@ public sealed class PowerShellScriptExporter
             switch (action)
             {
                 case RunProcessAction process:
+                    if (RegCommands.LoadedMountKey(process) is { } mountKey)
+                    {
+                        code.Line("Clear-NtlStaleHive -MountKey " + Literal(mountKey));
+                    }
+
                     WriteProcess(code, process);
                     break;
                 case PowerShellAction script:

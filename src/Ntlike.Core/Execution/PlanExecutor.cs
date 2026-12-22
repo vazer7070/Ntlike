@@ -18,14 +18,21 @@ namespace Ntlike.Core.Execution;
 /// <item>Portées : ouvertes au début de l'étape d'ouverture, fermées à la réussite de l'étape de fermeture (voir
 /// <see cref="PlanScopes"/>). Sur échec (politique <see cref="FailurePolicy.Abort"/>) ou annulation, les retours arrière
 /// des portées ouvertes s'exécutent de la plus interne à la plus externe (erreurs consignées dans
-/// <see cref="ExecutionResult.RollbackErrors"/>, jamais levées), puis l'exécution s'arrête. Une portée encore ouverte
-/// à la fin du plan est aussi refermée par son retour arrière (avertissement).</item>
+/// <see cref="ExecutionResult.RollbackErrors"/>, jamais levées), puis l'exécution s'arrête. Une étape d'ouverture
+/// interrompue est donc annulée aussi, et le retour arrière d'une portée ne s'exécute jamais deux fois.</item>
+/// <item>Si le plan continue (<see cref="FailurePolicy.Continue"/>, <see cref="ExecutionOptions.ContinueOnError"/>) après
+/// l'échec de l'étape d'ouverture ou de fermeture d'une portée, celle-ci est abandonnée : retour arrière immédiat, et ses
+/// étapes restantes ne sont pas exécutées (elles écriraient dans un dossier où aucune image n'est montée). Une portée
+/// encore ouverte à la fin du plan est refermée par son retour arrière (avertissement).</item>
 /// <item>Reprise (<see cref="ExecutionOptions.StartAtStepId"/>) : les étapes précédentes sont ignorées. Reprendre à
 /// l'intérieur d'une portée dont l'étape d'ouverture serait ignorée est refusé, sauf
 /// <see cref="ExecutionOptions.ResumeInOpenScopes"/> (l'image est certifiée toujours montée).</item>
 /// <item>Simulation (<see cref="ExecutionOptions.WhatIf"/>) : aucun processus, aucun accès au système de fichiers, à
 /// DISM ou au registre ; chaque action est décrite (secrets masqués, motifs des actions dynamiques). Seul le journal
 /// demandé (<see cref="ExecutionOptions.LogFile"/>) est écrit.</item>
+/// <item>Ruches résiduelles : une ruche <c>HKLM\NTLIKE_*</c> restée chargée après une exécution interrompue est déchargée au
+/// début du plan (si son fichier se trouve dans le dossier de montage de l'espace de travail) et avant tout
+/// <c>reg load</c> sous le même nom. Deux exécutions simultanées sur le même ordinateur ne sont pas prises en charge.</item>
 /// </list>
 /// </remarks>
 public sealed partial class PlanExecutor
@@ -230,6 +237,18 @@ public sealed partial class PlanExecutor
             var stop = StopReason.None;
             var nextIndex = steps.Count;
             PlanStep? stoppedStep = null;
+            if (!WhatIf && _scopes.Count == 0 && startIndex < steps.Count)
+            {
+                try
+                {
+                    await ReleaseInterruptedHivesAsync(new StepContext(steps[startIndex], new List<string>())).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+                {
+                    // L'annulation est traitée avant la première étape.
+                }
+            }
+
             for (var i = 0; i < steps.Count; i++)
             {
                 var step = steps[i];
@@ -269,6 +288,7 @@ public sealed partial class PlanExecutor
                     var why = step.OnFailure == FailurePolicy.Continue ? "étape facultative" : "poursuite demandée malgré les erreurs";
                     _observer.Warning($"L'étape « {step.Title} » [{step.Id}] a échoué : poursuite du plan ({why}).");
                     Log(ExecutionLogLevel.Warning, $"Poursuite du plan après l'échec de l'étape {step.Id} ({why}).");
+                    i = await AbandonScopesAsync(step, i).ConfigureAwait(false);
                 }
             }
 
@@ -396,7 +416,7 @@ public sealed partial class PlanExecutor
 
             if (result.Outcome is StepOutcome.Succeeded or StepOutcome.SucceededWithWarnings && step.ClosesScope is { } closed)
             {
-                var scopeIndex = _scopes.FindLastIndex(s => string.Equals(s.Scope.ScopeId, closed.ScopeId, StringComparison.Ordinal));
+                var scopeIndex = ScopeIndex(closed.ScopeId);
                 if (scopeIndex >= 0)
                 {
                     _scopes.RemoveAt(scopeIndex);
@@ -414,12 +434,62 @@ public sealed partial class PlanExecutor
             return result;
         }
 
-        /// <summary>Retour arrière des portées ouvertes, de la plus interne à la plus externe (erreurs consignées).</summary>
-        private async Task RollbackAsync()
+        /// <summary>
+        /// Le plan continue après l'échec de <paramref name="step"/> : une portée que cette étape devait ouvrir ou fermer est
+        /// abandonnée (retour arrière immédiat), et ses étapes restantes, fermeture comprise, ne sont pas exécutées.
+        /// </summary>
+        /// <returns>Index de la dernière étape traitée (<paramref name="index"/> si aucune étape n'est écartée).</returns>
+        private async Task<int> AbandonScopesAsync(PlanStep step, int index)
         {
-            for (var i = _scopes.Count - 1; i >= 0; i--)
+            var last = index;
+            if (step.OpensScope is { } opened)
             {
-                var scope = _scopes[i];
+                last = PlanScopes.LastStepOf(_plan.Steps, index);
+                await RollbackScopeAsync(opened.ScopeId).ConfigureAwait(false);
+                if (last > index)
+                {
+                    var skipped = _plan.Steps.Skip(index + 1).Take(last - index).ToList();
+                    var warning = $"Portée « {opened.ScopeId} » non ouverte : {ActionText.Count(skipped.Count, "étape non exécutée", "étapes non exécutées")} ({string.Join(", ", skipped.Select(s => s.Id))}).";
+                    _observer.Warning(warning);
+                    Log(ExecutionLogLevel.Warning, warning);
+                    foreach (var other in skipped)
+                    {
+                        MarkNotExecuted(other, StepOutcome.NotRun);
+                    }
+                }
+            }
+
+            if (step.ClosesScope is { } closed)
+            {
+                await RollbackScopeAsync(closed.ScopeId).ConfigureAwait(false);
+            }
+
+            return last;
+        }
+
+        /// <summary>Position de la dernière portée ouverte portant cet identifiant, ou -1.</summary>
+        private int ScopeIndex(string scopeId) => _scopes.FindLastIndex(s => string.Equals(s.Scope.ScopeId, scopeId, StringComparison.Ordinal));
+
+        /// <summary>Retour arrière d'une portée et de celles qu'elle contient ; sans effet si elle n'est pas ouverte.</summary>
+        private async Task RollbackScopeAsync(string scopeId)
+        {
+            var index = ScopeIndex(scopeId);
+            if (index >= 0)
+            {
+                await RollbackAsync(index).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Retour arrière des portées ouvertes, de la plus interne à celle d'index <paramref name="downTo"/> (par défaut la plus
+        /// externe) ; les erreurs sont consignées. Chaque portée est retirée avant son retour arrière : il ne s'exécute qu'une fois.
+        /// </summary>
+        private async Task RollbackAsync(int downTo = 0)
+        {
+            while (_scopes.Count > downTo)
+            {
+                var scope = _scopes[^1];
+                _scopes.RemoveAt(_scopes.Count - 1);
                 Note($"Retour arrière de la portée « {scope.Scope.ScopeId} » (ouverte par l'étape {scope.Step.Id}).");
                 var context = new StepContext(scope.Step, new List<string>());
                 foreach (var action in scope.Scope.Rollback)
@@ -437,8 +507,6 @@ public sealed partial class PlanExecutor
                     }
                 }
             }
-
-            _scopes.Clear();
         }
 
         private void MarkNotExecuted(PlanStep step, StepOutcome outcome)
