@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -61,6 +62,10 @@ public sealed class FogContext(
     public IPlanInputs Inputs { get; } = inputs;
 
     public IServiceProvider Services { get; } = services;
+
+    /// <summary>Boîte de choix d'un pack de pilotes.</summary>
+    public IDriverPackPicker Packs { get; } =
+        services.GetService(typeof(IDriverPackPicker)) as IDriverPackPicker ?? new NoDriverPackPicker();
 
     public FogOperation CreateOperation() => new(Log, Dispatcher);
 }

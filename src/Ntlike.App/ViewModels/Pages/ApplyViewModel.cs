@@ -11,6 +11,7 @@ using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
@@ -543,10 +544,10 @@ public sealed partial class ApplyViewModel : PageViewModel
             }
 
             var cancellation = new CancellationTokenSource();
-            if (mode == SensitiveContentMode.AskAtLaunch && Session.Preset.Updates.Online is { Enabled: true })
+            if (mode == SensitiveContentMode.AskAtLaunch && (Session.Preset.Updates.Online is { Enabled: true } || DriverPackResolver.IsRequested(Session.Preset)))
             {
-                // Le script désigne des fichiers : les mises à jour en ligne doivent être là.
-                using (_busy.Begin("Mises à jour en ligne…", cancellation))
+                // Le script désigne des fichiers : les mises à jour en ligne et les packs de pilotes doivent être là.
+                using (_busy.Begin("Téléchargements…", cancellation))
                 {
                     await _build.DownloadOnlineUpdatesAsync(cancellation.Token);
                     plan = await _build.CreatePlanAsync(CreateRequest(), preview: true, cancellation.Token);

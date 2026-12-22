@@ -15,7 +15,7 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
   nomme le poste en cause et la question indique l'image envoyée.
-- **Pilotes** : `FogDriversViewModel.AddModel(modèle, dossier)` ajoute ou complète une ligne. « Envoyer maintenant » n'a pas besoin d'image ouverte.
+- **Pilotes** : `FogDriversViewModel.AddModel(modèle, dossier)` ajoute ou complète une ligne. « Pack… » ouvre `IDriverPackPicker` ; le pack est téléchargé à l'envoi ou à la construction, et un dossier saisi passe avant lui. « Envoyer maintenant » n'a pas besoin d'image ouverte.
 - **PXE** : les fichiers sont calculés à chaque modification ; « Générer » les écrit. Un nom de serveur n'est résolu qu'à ce moment-là.
 - **Diagnostic par une carte** (`PxeCardNetwork`) : la demande DHCP part de l'adresse de la carte ; les transferts suivent les routes du système.
 

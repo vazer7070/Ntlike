@@ -86,6 +86,9 @@
         </integrate:FillPanel>
       </ScrollViewer>
     </TabItem>
+    <TabItem Header="Par modèle" IsSelected="{Binding Packs.IsSelected, Mode=OneWayToSource}">
+      <ContentControl Content="{Binding Packs}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
     <TabItem Header="Contenu">
       <ContentControl Content="{Binding Contents}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
