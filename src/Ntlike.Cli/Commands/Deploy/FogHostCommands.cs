@@ -367,7 +367,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
         public string CsvPath { get; set; } = string.Empty;
 
         [CommandOption("--column <CHAMP=COLONNE>")]
-        [Description("nom, mac, description, image, groupes, snapins, domaine ou ou = titre ou rang de la colonne ; répétable.")]
+        [Description("Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable.")]
         public string[] Columns { get; set; } = [];
 
         [CommandOption("--update")]

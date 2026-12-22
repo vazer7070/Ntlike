@@ -432,20 +432,20 @@ internal sealed class FogRegistrationSetCommand(IAnsiConsole console, ErrorConso
         [Description("Image des postes (nom ou numéro).")]
         public string? Image { get; set; }
 
-        [CommandOption("--deploy <OUI|NON>")]
-        [Description("Déploie l'image dès l'inscription.")]
+        [CommandOption("--deploy <CHOIX>")]
+        [Description("Déploie l'image dès l'inscription (oui ou non).")]
         public string? Deploy { get; set; }
 
-        [CommandOption("--menu <OUI|NON>")]
-        [Description("Entrée du profil dans le menu PXE.")]
+        [CommandOption("--menu <CHOIX>")]
+        [Description("Entrée du profil dans le menu PXE (oui ou non).")]
         public string? Menu { get; set; }
 
-        [CommandOption("--firmware-key <OUI|NON>")]
-        [Description("Enregistre la clé de produit lue dans le firmware.")]
+        [CommandOption("--firmware-key <CHOIX>")]
+        [Description("Enregistre la clé de produit lue dans le firmware (oui ou non).")]
         public string? FirmwareKey { get; set; }
 
-        [CommandOption("--enabled <OUI|NON>")]
-        [Description("Profil actif.")]
+        [CommandOption("--enabled <CHOIX>")]
+        [Description("Profil actif (oui ou non).")]
         public string? IsEnabled { get; set; }
 
         public override ValidationResult Validate() =>

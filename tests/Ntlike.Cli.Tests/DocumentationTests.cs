@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
+using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Presets;
@@ -55,7 +56,26 @@ public partial class DocumentationTests
         [typeof(PresetSecretJson)] = "preset show",
         [typeof(FogConnectionJson)] = "fog test",
         [typeof(FogImageJson)] = "fog images",
-        [typeof(FogHostJson)] = "fog hosts",
+        [typeof(FogHostJson)] = "fog hosts list",
+        [typeof(FogHostImportJson)] = "fog hosts import",
+        [typeof(FogStatusJson)] = "fog status",
+        [typeof(FogServiceJson)] = "fog status",
+        [typeof(FogNodeJson)] = "fog status",
+        [typeof(FogPublishJson)] = "fog publish",
+        [typeof(FogPublishItemJson)] = "fog publish",
+        [typeof(FogGroupJson)] = "fog groups",
+        [typeof(FogSnapinJson)] = "fog snapins",
+        [typeof(FogMenuEntryJson)] = "fog menu list",
+        [typeof(FogRegistrationJson)] = "fog registration list",
+        [typeof(FogScheduledTaskJson)] = "fog task scheduled",
+        [typeof(FogMulticastSessionJson)] = "fog task multicast",
+        [typeof(FogTaskHistoryJson)] = "fog task history",
+        [typeof(PxeTestJson)] = "pxe test",
+        [typeof(PxeCheckJson)] = "pxe test",
+        [typeof(PxeOfferJson)] = "pxe test",
+        [typeof(ImageItemJson)] = "image inventory",
+        [typeof(DownloadImageJson)] = "download list",
+        [typeof(DownloadResultJson)] = "download get",
         [typeof(FogTaskJson)] = "fog task list",
         [typeof(WdsStatusJson)] = "wds status",
         [typeof(WdsInstallImageJson)] = "wds status",
@@ -454,7 +474,7 @@ public partial class DocumentationTests
     [GeneratedRegex(@"`(?<code>[^`\n]+)`")]
     private static partial Regex CodeSpan();
 
-    [GeneratedRegex(@"^--(?<name>[A-Za-z][A-Za-z-]*)(?:[ =]<(?<value>[^>]+)>.*|[ =].*)?$")]
+    [GeneratedRegex(@"^--(?<name>[A-Za-z][A-Za-z0-9-]*)(?:[ =]<(?<value>[^>]+)>.*|[ =].*)?$")]
     private static partial Regex LongOption();
 
     [GeneratedRegex(@"^-(?<name>[a-z])$")]
