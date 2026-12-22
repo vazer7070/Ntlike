@@ -68,7 +68,7 @@ public sealed partial class AdditionListViewModel : ObservableObject
     public IReadOnlyList<Choice<Func<object>>> Templates { get; init; } = [];
 
     /// <summary>Texte de la liste <see cref="Templates"/>.</summary>
-    public string? TemplatesText { get; init; }
+    public string TemplatesText { get; init; } = string.Empty;
 
     public bool HasTemplates => Templates.Count > 0;
 

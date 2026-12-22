@@ -92,8 +92,10 @@ public sealed partial class MediaViewModel : AdditionPageViewModel
             SelectedTab = FilesTab;
         }
 
+        // Le contenu du support n'attend pas l'examen des fichiers ajoutés.
+        var opening = Explorer.OpenAsync();
         await base.OnActivatedAsync();
-        await Explorer.OpenAsync();
+        await opening;
     }
 
     public override void OnDeactivated()
