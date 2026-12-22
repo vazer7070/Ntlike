@@ -64,6 +64,29 @@ internal sealed class TestHttpServer : IAsyncDisposable
     /// <summary>Client identique à celui du programme, sans le proxy du poste.</summary>
     public static HttpClient CreateClient() => DownloadHttp.Configure(new HttpClient(new SocketsHttpHandler { UseProxy = false }));
 
+    /// <summary>
+    /// Client qui trouve sur ce serveur toutes les adresses d'Internet (<c>https://hôte/chemin</c> → <c>/hôte/chemin</c>) : aucune demande ne
+    /// sort du poste, même après une redirection.
+    /// </summary>
+    public HttpClient CreateMirror(bool followRedirects) => DownloadHttp.Configure(new HttpClient(new MirrorHandler(Address, followRedirects)));
+
+    /// <summary>Sert un texte à une adresse d'Internet.</summary>
+    public void Serve(string address, string text) => Files[PathOf(address)] = new ServedFile { Content = Encoding.UTF8.GetBytes(text), ContentType = "text/html" };
+
+    /// <summary>Redirige une adresse d'Internet.</summary>
+    public void Redirect(string address, string target) => Files[PathOf(address)] = new ServedFile { Content = [], Location = target };
+
+    /// <summary>Nombre de demandes reçues pour une adresse d'Internet.</summary>
+    public int Hits(string address)
+    {
+        lock (Requests)
+        {
+            return Requests.Count(r => r.Path == PathOf(address));
+        }
+    }
+
+    public static string PathOf(string address) => new Uri(address) is var uri ? "/" + uri.Host + uri.PathAndQuery : string.Empty;
+
     public async ValueTask DisposeAsync()
     {
         if (_loop.IsCompleted)
@@ -198,6 +221,33 @@ internal sealed class TestHttpServer : IAsyncDisposable
 
     private async Task HeadAsync(NetworkStream stream, int status, params string[] headers) =>
         await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} X\r\nConnection: close\r\n{string.Join("\r\n", headers)}\r\n\r\n"), _stop.Token);
+}
+
+/// <summary>Envoie chaque demande au serveur d'essai ; les adresses qui y mènent déjà restent telles quelles.</summary>
+internal sealed class MirrorHandler(string server, bool followRedirects) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var address = request.RequestUri!;
+        for (var hop = 0; ; hop++)
+        {
+            using var copy = new HttpRequestMessage(request.Method, address.AbsoluteUri.StartsWith(server, StringComparison.Ordinal) ? address.AbsoluteUri : server + TestHttpServer.PathOf(address.AbsoluteUri));
+            foreach (var header in request.Headers)
+            {
+                copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            var response = await base.SendAsync(copy, cancellationToken);
+            response.RequestMessage = new HttpRequestMessage(request.Method, address);
+            if (!followRedirects || response.Headers.Location is not { } location || hop == 10)
+            {
+                return response;
+            }
+
+            address = new Uri(address, location);
+            response.Dispose();
+        }
+    }
 }
 
 /// <summary>Dossier temporaire et contenus d'essai.</summary>

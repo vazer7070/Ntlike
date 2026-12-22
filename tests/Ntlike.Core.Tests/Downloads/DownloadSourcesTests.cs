@@ -17,6 +17,7 @@ public sealed class DownloadSourcesTests
         var addresses = Sources.Catalogs.SelectMany(c => new[] { c.Address, c.Page })
             .Concat(Images.SelectMany(i => new[] { i.Address, i.PageAddress }))
             .Concat(Sources.Pages.Select(p => p.Address))
+            .Concat(Sources.Evaluations.SelectMany(e => new[] { e.Address, e.Page }))
             .OfType<string>()
             .ToList();
         Assert.NotEmpty(addresses);
@@ -44,6 +45,25 @@ public sealed class DownloadSourcesTests
             Assert.True(i.Build is null || WindowsReleases.Find(MediaCatalogParser.BuildKey(i.Build).Build, i.Family == WindowsFamily.Server)?.Label == i.Version);
         });
         Assert.All(Enum.GetValues<WindowsFamily>(), f => Assert.NotNull(Sources.PageOf(f)));
+    }
+
+    /// <summary>Aucune adresse datée n'est livrée : un catalogue vient d'une page ou d'une redirection de Microsoft, ou de l'index.</summary>
+    [Fact]
+    public void Catalogues_are_found_at_run_time()
+    {
+        Assert.All(Sources.Catalogs, c => Assert.StartsWith(c.Address is null ? "https://www.microsoft.com/" : "https://go.microsoft.com/fwlink/", c.Address ?? c.Page, StringComparison.Ordinal));
+        Assert.Equal("https", new Uri(Sources.Index!).Scheme);
+        Assert.All(Sources.Releases, r => Assert.Contains(WindowsReleases.All, w => w.Family == r.Family && w.Label == r.Version));
+        Assert.Equal(Sources.Releases.Count, Sources.Releases.Distinct().Count());
+    }
+
+    [Fact]
+    public void Evaluation_pages_cover_the_known_versions()
+    {
+        Assert.All(Sources.Evaluations, e => Assert.All(e.Versions, v => Assert.Contains(WindowsReleases.All, r => r.Family == e.Family && r.Label == v)));
+        Assert.All(
+            Images.Where(i => i is { EvaluationDays: not null, PageAddress: not null }),
+            i => Assert.Contains(Sources.EvaluationsOf(i.Family), e => e.Page == i.PageAddress && e.Versions.Contains(i.Version)));
     }
 
     [Fact]

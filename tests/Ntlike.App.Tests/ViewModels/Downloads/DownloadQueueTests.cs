@@ -24,9 +24,42 @@ public class DownloadQueueTests
         Assert.Empty(bench.Queue.Items);
         Assert.Equal(1, changes);
         Assert.Equal(["win.image.json", "win.iso"], bench.FileNames);
-        Assert.Contains("Image prête : win.iso.", bench.LogText);
+        Assert.Contains("Image prête : win.iso, non vérifiable sans empreinte.", bench.LogText);
         Assert.Equal((false, null, null, 0), (bench.Queue.IsActive, bench.Queue.Name, bench.Queue.Text, bench.Queue.PendingCount));
         Assert.Equal(0, bench.Sleep.Active);
+    });
+
+    [Fact]
+    public void Status_bar_follows_the_download() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        var activity = Assert.Single(bench.Source.Host.Main.Activities.OfType<DownloadActivity>());
+        var changes = new HashSet<string?>();
+        activity.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        Assert.Equal((false, null, null), (activity.IsActive, activity.Text, activity.Percent));
+
+        bench.Server.Gate.Reset();
+        bench.Queue.Add(bench.Serve("a.iso"), null, false);
+        await UiLoop.UntilAsync(() => activity.Percent >= 50);
+        Assert.Equal((true, "a.iso"), (activity.IsActive, activity.Text));
+        Assert.Equal(["IsActive", "Percent", "Text"], changes.Order(StringComparer.Ordinal));
+        bench.Source.Host.Main.ShowActivityCommand.Execute(activity);
+        Assert.Same(bench.Page, bench.Source.Host.Main.SelectedPage);
+
+        bench.Server.Gate.Set();
+        await bench.Queue.WhenIdleAsync();
+        Assert.False(activity.IsActive);
+    });
+
+    [Fact]
+    public void Unfinished_downloads_are_back_when_the_window_opens() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Queue.Library.Add(bench.Serve("a.iso"));
+        await bench.Source.Host.Main.InitializeAsync();
+        Assert.Equal(DownloadItemState.Paused, Assert.Single(bench.Queue.Items).State);
+        Assert.Equal(1, bench.Queue.PendingCount);
+        Assert.Empty(bench.Server.Requests);
     });
 
     [Fact]

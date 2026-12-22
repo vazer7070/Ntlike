@@ -9,9 +9,11 @@ public sealed class DownloadCatalogServiceTests : IAsyncLifetime
 {
     private readonly DownloadSandbox _sandbox = new();
     private readonly TestHttpServer _server = new();
-    private readonly HttpClient _client = TestHttpServer.CreateClient();
+    private readonly HttpClient _client;
     private readonly ManualTime _time = new();
     private readonly ExtractingRunner _runner = new();
+
+    public DownloadCatalogServiceTests() => _client = _server.CreateMirror(followRedirects: true);
 
     public Task InitializeAsync() => Task.CompletedTask;
 

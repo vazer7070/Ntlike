@@ -24,6 +24,21 @@ public sealed class FakeDownloadCatalogs : IDownloadCatalogs
 
     public List<string> Imports { get; } = [];
 
+    /// <summary>Versions de l'index des versions anciennes de Windows 11 ; vide = l'index n'est pas proposé.</summary>
+    public List<string> Older { get; } = [];
+
+    /// <summary>Versions sans fichier : la lecture de leur catalogue échoue.</summary>
+    public HashSet<string> Missing { get; } = [];
+
+    /// <summary>Versions dont la page d'évaluation reste à lire.</summary>
+    public List<string> UnreadEvaluations { get; } = [];
+
+    /// <summary>Raison de l'échec des pages d'évaluation.</summary>
+    public string? EvaluationError { get; set; }
+
+    /// <summary>L'index des versions anciennes a été lu.</summary>
+    public bool IsOlderRead { get; private set; }
+
     /// <summary>Exécuté à chaque lecture ou import (attente, panne).</summary>
     public Func<CancellationToken, Task> Before { get; set; } = static _ => Task.CompletedTask;
 
@@ -31,7 +46,74 @@ public sealed class FakeDownloadCatalogs : IDownloadCatalogs
     {
         Reads.Add(family + (refresh ? "+" : string.Empty));
         await Before(cancellationToken);
-        return new DownloadCatalog(family, Images.Where(i => i.Family == family).ToList(), family == WindowsFamily.Windows11 ? States.ToList() : []);
+        return Compose(family);
+    }
+
+    public async Task<DownloadCatalog> LoadOlderAsync(WindowsFamily family, CancellationToken cancellationToken)
+    {
+        Reads.Add(family + " anciennes");
+        await Before(cancellationToken);
+        IsOlderRead = true;
+        return Compose(family);
+    }
+
+    public async Task<DownloadCatalog> LoadVersionAsync(WindowsFamily family, string version, CancellationToken cancellationToken)
+    {
+        Reads.Add($"{family} {version}");
+        await Before(cancellationToken);
+        if (Missing.Contains(version))
+        {
+            States.Add(new MediaCatalogState("older-" + version, version, null, "Microsoft ne propose plus le catalogue de cette version.", Page11));
+        }
+        else
+        {
+            Images.Add(Image(version, "22631.2861", "fr-FR", DownloadEditionFamily.Consumer));
+            Images.Add(Image(version, "22631.2861", "en-US", DownloadEditionFamily.Business));
+        }
+
+        return Compose(family);
+    }
+
+    public async Task<DownloadCatalog> LoadEvaluationsAsync(WindowsFamily family, string version, bool refresh, CancellationToken cancellationToken)
+    {
+        Reads.Add($"{family} {version} évaluations{(refresh ? "+" : string.Empty)}");
+        await Before(cancellationToken);
+        UnreadEvaluations.Remove(version);
+        if (EvaluationError is null)
+        {
+            foreach (var language in new[] { "de-DE", "en-US", "fr-FR" })
+            {
+                Images.RemoveAll(i => i.Family == family && i.Version == version && i.Language == language && i.EvaluationDays is not null);
+                Images.Add(Image(version, null, language, family == WindowsFamily.Server ? DownloadEditionFamily.Server : DownloadEditionFamily.Enterprise) with
+                {
+                    Id = $"{family}-{version}-eval-{language}",
+                    Family = family,
+                    EditionLabel = family == WindowsFamily.Server ? "Standard, Datacenter" : "Entreprise",
+                    EvaluationDays = family == WindowsFamily.Server ? 180 : 90,
+                    Format = DownloadFormat.Iso,
+                    Size = null,
+                    Sha1 = null,
+                    PageAddress = EvaluationPage,
+                });
+            }
+        }
+
+        return Compose(family, version);
+    }
+
+    private DownloadCatalog Compose(WindowsFamily family, string? evaluated = null)
+    {
+        var is11 = family == WindowsFamily.Windows11;
+        return new DownloadCatalog(
+            family,
+            Images.Where(i => i.Family == family).ToList(),
+            is11 ? States.ToList() : [],
+            is11 && IsOlderRead ? Older.Where(v => States.TrueForAll(s => s.Version != v)).ToList() : null)
+        {
+            HasOlderVersions = is11 && Older.Count > 0 && !IsOlderRead,
+            UnreadEvaluations = UnreadEvaluations.ToList(),
+            Evaluations = evaluated is null ? [] : [new MediaCatalogState("eval", evaluated, null, EvaluationError, EvaluationPage)],
+        };
     }
 
     public async Task<IReadOnlyList<DownloadableImage>> ImportAsync(string addressOrFile, CancellationToken cancellationToken)

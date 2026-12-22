@@ -268,7 +268,7 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
             }
             else
             {
-                _log.Success($"Image prête : {item.Title}.");
+                _log.Success($"Image prête : {item.Title}{(result?.Entry?.IsVerified == false ? ", non vérifiable sans empreinte" : string.Empty)}.");
             }
         }
         else if (error is OperationCanceledException)

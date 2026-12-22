@@ -230,10 +230,16 @@ public static partial class MediaCatalogParser
     internal static string? LanguageIn(string fileName)
     {
         var matches = LanguagePattern().Matches(fileName);
-        return matches.Count > 0 ? NormalizeLanguage(matches[^1].Groups["tag"].Value) : null;
+        return matches.Count == 0 ? null : matches[^1].Groups["tag"].Value.ToLowerInvariant() switch
+        {
+            // Codes de pays employés à la place de la langue par le Centre d'évaluation.
+            "jp-jp" => "ja-JP",
+            "cn-tw" => "zh-TW",
+            var tag => NormalizeLanguage(tag),
+        };
     }
 
-    private static ImageArchitecture? ArchitectureIn(string fileName) =>
+    internal static ImageArchitecture? ArchitectureIn(string fileName) =>
         fileName.Contains("ARM64", StringComparison.OrdinalIgnoreCase) || fileName.Contains("A64FRE", StringComparison.OrdinalIgnoreCase) ? ImageArchitecture.Arm64
         : fileName.Contains("x64", StringComparison.OrdinalIgnoreCase) ? ImageArchitecture.Amd64
         : fileName.Contains("x86", StringComparison.OrdinalIgnoreCase) ? ImageArchitecture.X86

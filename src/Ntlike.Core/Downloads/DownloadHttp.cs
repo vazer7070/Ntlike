@@ -16,11 +16,12 @@ public static class DownloadHttp
     /// Client à garder pour toute la durée du programme : proxy du système avec les identifiants de la session, redirections,
     /// aucun délai global (chaque lecture a le sien).
     /// </summary>
-    public static HttpClient CreateClient()
+    /// <param name="followRedirects">Faux pour lire la destination d'une redirection sans la suivre.</param>
+    public static HttpClient CreateClient(bool followRedirects = true)
     {
         var handler = new SocketsHttpHandler
         {
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = followRedirects,
             MaxAutomaticRedirections = 10,
             AutomaticDecompression = DecompressionMethods.None,
             ConnectTimeout = TimeSpan.FromSeconds(30),
@@ -45,6 +46,28 @@ public static class DownloadHttp
     /// <summary>Lit une adresse http ou https ; null sinon.</summary>
     internal static Uri? ParseAddress(string? address) =>
         Uri.TryCreate(address?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null;
+
+    /// <summary>Première destination d'une redirection, sans la suivre ; null si l'adresse ne redirige pas ou n'existe plus.</summary>
+    /// <exception cref="DownloadException">Serveur injoignable ou en erreur.</exception>
+    internal static async Task<Uri?> GetRedirectAsync(HttpClient client, Uri address, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, address);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.ProxyAuthenticationRequired
+                or >= HttpStatusCode.InternalServerError)
+            {
+                throw FromStatus(response.StatusCode);
+            }
+
+            return response.Headers.Location is { } location ? new Uri(address, location) : null;
+        }
+        catch (Exception ex) when (IsNetworkError(ex))
+        {
+            throw FromNetwork(ex);
+        }
+    }
 
     /// <summary>Contenu d'un petit fichier.</summary>
     internal static async Task<byte[]> GetBytesAsync(HttpClient client, HttpRequestMessage request, long maxSize, CancellationToken cancellationToken)

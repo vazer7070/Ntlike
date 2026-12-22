@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Downloads;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Imaging;
@@ -27,7 +28,37 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
             var catalogs = (FakeDownloadCatalogs)host.Get<IDownloadCatalogs>();
             catalogs.Images.RemoveAll(i => i.Family == WindowsFamily.Windows11);
         }),
+
+        // Index des versions anciennes lu, version choisie sans catalogue.
+        new("version-ancienne-absente", static (host, _) =>
+        {
+            var catalogs = (FakeDownloadCatalogs)host.Get<IDownloadCatalogs>();
+            catalogs.Older.AddRange(["23H2", "21H2"]);
+            catalogs.Missing.Add("21H2");
+            Choose(host, choice => choice.SelectedVersion = choice.Versions[^1]);
+            Choose(host, choice => choice.SelectedVersion = choice.Versions.Single(v => v.Label == "21H2"));
+        }),
+
+        // Évaluations de Windows Server lues dans toutes les langues.
+        new("evaluations", static (host, _) =>
+        {
+            ((FakeDownloadCatalogs)host.Get<IDownloadCatalogs>()).UnreadEvaluations.Add("2025");
+            Choose(host, choice => choice.SelectedFamily = choice.Families[2]);
+        }),
     ];
+
+    /// <summary>Fait un choix une fois les listes lues, et attend celles qui en dépendent.</summary>
+    private static void Choose(TestHost host, Action<DownloadChoiceViewModel> choose)
+    {
+        var choice = host.Get<DownloadViewModel>().Choice;
+        choice.PreferredLanguage = "fr-FR";
+        _ = choice.EnsureLoadedAsync();
+        choose(choice);
+        if (choice.IsLoading)
+        {
+            throw new InvalidOperationException("Les catalogues d'essai répondent tout de suite.");
+        }
+    }
 
     private static ImageLibrary OpenLibrary(TestHost host)
     {
@@ -137,5 +168,44 @@ public class DownloadPageTests
                 $"Windows 11 | 26H2 | Allemand (Allemagne) | x64 | {editions}",
             ],
             steps);
+    }
+
+    /// <summary>« Versions plus anciennes… » n'est jamais affiché comme un choix : la liste revient à la version, s'enrichit et se rouvre.</summary>
+    [Fact]
+    public void OlderVersionsReopenTheList()
+    {
+        var (shown, items, isOpen, errors) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get(GuiScenario.Empty), new Size(1320, 860));
+            var catalogs = (FakeDownloadCatalogs)session.Host.Get<IDownloadCatalogs>();
+            catalogs.Older.AddRange(["23H2", "21H2"]);
+            var page = session.Host.Get<DownloadViewModel>();
+            page.Choice.PreferredLanguage = "fr-FR";
+            session.Host.Main.SelectedPage = page;
+            WpfHost.PumpWhile(() => page.IsBusy || page.Choice.Image is null, TimeSpan.FromSeconds(5));
+            WpfHost.Pump(TimeSpan.FromMilliseconds(150));
+
+            var release = new TaskCompletionSource();
+            catalogs.Before = _ => release.Task;
+            var box = LayoutAudit.VisibleElements(Application.Current.Windows.OfType<MainWindow>().Single()).OfType<ComboBox>().ElementAt(1);
+            var texts = new List<string?>();
+            box.IsDropDownOpen = true;
+            box.SelectedIndex = box.Items.Count - 1;
+            box.IsDropDownOpen = false;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(150));
+            texts.Add(box.SelectedItem?.ToString());
+            release.SetResult();
+            WpfHost.PumpWhile(() => page.IsBusy, TimeSpan.FromSeconds(5));
+            WpfHost.Pump(TimeSpan.FromMilliseconds(150));
+            texts.Add(box.SelectedItem?.ToString());
+            var open = box.IsDropDownOpen;
+            box.IsDropDownOpen = false;
+            return (texts, box.Items.Cast<object>().Select(i => i.ToString()).ToList(), open, session.TakeExceptions());
+        });
+
+        Assert.Empty(errors);
+        Assert.Equal(["26H2", "26H2"], shown);
+        Assert.Equal(["26H2", "25H2 (indisponible)", "24H2", "23H2", "22H2", "21H2"], items);
+        Assert.True(isOpen);
     }
 }

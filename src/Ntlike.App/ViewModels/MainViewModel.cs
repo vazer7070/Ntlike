@@ -203,7 +203,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanShowIssues => Pages.Any(p => p.GetType().Name == IssuesPage);
 
     /// <summary>
-    /// Active la première page, puis cherche en arrière-plan les montages laissés par une session interrompue (sous Windows, avec
+    /// Active la première page, retrouve les activités inachevées, puis cherche en arrière-plan les montages laissés par une session interrompue (sous Windows, avec
     /// les droits d'administrateur).
     /// </summary>
     public async Task InitializeAsync()
@@ -211,6 +211,18 @@ public sealed partial class MainViewModel : ObservableObject
         if (SelectedPage is not null)
         {
             await SelectedPage.OnActivatedAsync().ConfigureAwait(true);
+        }
+
+        foreach (var activity in Activities)
+        {
+            try
+            {
+                await activity.RestoreAsync().ConfigureAwait(true);
+            }
+            catch (Exception ex) when (SourceErrors.IsExpected(ex))
+            {
+                Log.Warning($"Reprise impossible : {SourceErrors.DescribeForLog(ex)}");
+            }
         }
 
         if (HostRequirements.ExplainMissing(_host) is not null)

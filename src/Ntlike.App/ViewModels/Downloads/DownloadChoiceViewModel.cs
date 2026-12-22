@@ -11,11 +11,18 @@ namespace Ntlike.App.ViewModels.Downloads;
 
 /// <summary>
 /// Choix d'une image : système, version, langue, architecture, éditions. Chaque liste dépend des précédentes ; ce que
-/// l'utilisateur a choisi est gardé tant que la liste le contient.
+/// l'utilisateur a choisi est gardé tant que la liste le contient. « Versions plus anciennes… » et « Évaluations… » lisent une
+/// source de plus, puis laissent la place à ce qu'elle contient.
 /// </summary>
 public sealed partial class DownloadChoiceViewModel : ObservableObject
 {
     private static readonly StringComparer LabelOrder = StringComparer.Create(CultureInfo.GetCultureInfo("fr-FR"), ignoreCase: true);
+
+    private static readonly Choice<DownloadVersion> OlderVersions = new(new DownloadVersion(string.Empty, false), "Versions plus anciennes…");
+
+    private static readonly Choice<DownloadableImage> Evaluations = new(
+        new DownloadableImage { Id = string.Empty, Family = WindowsFamily.Windows11, Version = string.Empty, Language = string.Empty, EditionLabel = string.Empty },
+        "Évaluations…");
 
     private readonly IDownloadCatalogs _source;
     private readonly DownloadQueue _queue;
@@ -34,11 +41,21 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
     private string? _wantedLanguage;
     private ImageArchitecture _wantedArchitecture = ImageArchitecture.Amd64;
     private DownloadEditionFamily? _wantedEdition;
+    private bool _lacksEvaluation;
 
-    /// <summary>Lecture des catalogues en cours.</summary>
+    /// <summary>Lecture d'une source en cours ; ce qui est déjà connu reste utilisable.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Notice))]
+    [NotifyPropertyChangedFor(nameof(Notice), nameof(ActionText), nameof(ShowsPageLink), nameof(CanStart), nameof(IsLoadingVersions))]
     private bool _isLoading;
+
+    /// <summary>La lecture en cours remplit la liste des éditions, et non celle des versions.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoadingVersions))]
+    private bool _isLoadingEvaluations;
+
+    /// <summary>Liste des versions dépliée : elle se rouvre quand les versions anciennes sont connues.</summary>
+    [ObservableProperty]
+    private bool _isVersionListOpen;
 
     /// <summary>Échec imprévu de la dernière lecture.</summary>
     [ObservableProperty]
@@ -85,6 +102,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             _family = value;
             _wantedVersion = null;
             _wantedEdition = null;
+            _lacksEvaluation = false;
             Error = null;
             Rebuild();
             _ = EnsureLoadedAsync();
@@ -94,7 +112,20 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
     public Choice<DownloadVersion>? SelectedVersion
     {
         get => _version;
-        set => Choose(value, _version, v => _wantedVersion = v.Version);
+        set
+        {
+            if (value == OlderVersions && !_isRebuilding)
+            {
+                _ = LoadOlderAsync();
+                return;
+            }
+
+            Choose(value, _version, v => _wantedVersion = v.Version);
+            if (NeedsDetails)
+            {
+                _ = ReadAsync(null);
+            }
+        }
     }
 
     public Choice<string>? SelectedLanguage
@@ -119,8 +150,15 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
                 return;
             }
 
+            if (value == Evaluations)
+            {
+                _ = LoadEvaluationsAsync();
+                return;
+            }
+
             _edition = value;
             _wantedEdition = value.Value.EditionFamily;
+            _lacksEvaluation = false;
             NotifySelection();
         }
     }
@@ -131,7 +169,13 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
     /// <summary>L'image se télécharge directement ; sinon le bouton ouvre la page Microsoft.</summary>
     public bool CanDownload => Image is { IsDownloadable: true };
 
-    public string ActionText => CanDownload || (Image is null && !HasVersions) ? "Télécharger" : "Ouvrir la page Microsoft";
+    /// <summary>La lecture en cours remplit la liste des versions ou celles qui en dépendent.</summary>
+    public bool IsLoadingVersions => IsLoading && !IsLoadingEvaluations;
+
+    /// <summary>Le bouton principal a un effet : télécharger, ou ouvrir la page Microsoft.</summary>
+    public bool CanStart => CanDownload || (HasVersions && PageAddress is not null && !(IsLoading && Image is null));
+
+    public string ActionText => CanDownload || (Image is null && (IsLoading || !HasVersions)) ? "Télécharger" : "Ouvrir la page Microsoft";
 
     /// <summary>Le lien « Page Microsoft » complète le bouton « Télécharger ».</summary>
     public bool ShowsPageLink => ActionText == "Télécharger";
@@ -153,10 +197,12 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             var current = Catalog?.Catalogs.FirstOrDefault(s => s.Version is null && s.Error is not null)?.Error;
             return IsLoading ? null
                 : Error is not null ? Error
-                : _version is { Value.IsAvailable: false } ? MissingCatalog?.Error ?? "Aucun fichier connu pour cette version."
+                : _version is { Value: { IsAvailable: false, IsAnnounced: false } } ? MissingCatalog?.Error ?? "Aucun fichier connu pour cette version."
                 : Image is { IsEncrypted: true } ? "Fichier chiffré par Microsoft : inutilisable."
                 : Image is { Address: null } ? "Collez ci-dessous l'adresse obtenue sur la page Microsoft."
+                : _lacksEvaluation ? EvaluationError ?? "Aucune évaluation dans cette langue."
                 : MissingCatalog is { } missing ? "Autres éditions : " + missing.Error
+                : _family.Value == WindowsFamily.Server && EvaluationError is { } error ? "Autres langues : " + error
                 : current is not null ? current
                 : Image is { Format: DownloadFormat.Esd } ? _queue.PreparationBlocker
                 : null;
@@ -172,11 +218,22 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             ? catalog.Catalogs.FirstOrDefault(s => !s.IsAvailable && s.Error is not null && version.Equals(s.Version, StringComparison.OrdinalIgnoreCase))
             : null;
 
+    /// <summary>Raison de l'échec d'une page d'évaluation de la version choisie.</summary>
+    private string? EvaluationError =>
+        Catalog?.Evaluations.FirstOrDefault(s => s.Error is not null && s.Version == _version?.Value.Version)?.Error;
+
+    /// <summary>La version choisie est connue de nom seulement, ou ses langues restent à lire sur la page du Centre d'évaluation.</summary>
+    private bool NeedsDetails => _version is { Value: { } version } && (version.IsAnnounced || (_family.Value == WindowsFamily.Server && HasUnreadEvaluation));
+
+    private bool HasUnreadEvaluation => _version is { Value.Version: { } version } && Catalog?.UnreadEvaluations.Contains(version) == true;
+
     private DownloadCatalog? Catalog => _catalogs.GetValueOrDefault(_family.Value);
 
     /// <summary>Lit les catalogues du système choisi s'ils ne l'ont pas encore été, ou si aucun n'a répondu.</summary>
     public Task EnsureLoadedAsync() =>
-        Catalog is { } catalog && (catalog.Catalogs.Count == 0 || catalog.Catalogs.Any(c => c.IsAvailable)) ? Task.CompletedTask : LoadAsync(refresh: false);
+        Catalog is not { } catalog || (catalog.Catalogs.Count > 0 && !catalog.Catalogs.Any(c => c.IsAvailable)) ? LoadAsync(refresh: false)
+        : NeedsDetails && !IsLoading ? ReadAsync(null)
+        : Task.CompletedTask;
 
     /// <summary>Affiche les images d'un catalogue que l'utilisateur vient d'ajouter.</summary>
     public async Task ShowAsync(DownloadableImage image)
@@ -193,25 +250,97 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
     [RelayCommand]
     private Task RefreshAsync() => LoadAsync(refresh: true);
 
-    private async Task LoadAsync(bool refresh)
+    private Task LoadAsync(bool refresh)
+    {
+        var family = _family.Value;
+        return ReadAsync(token => _source.LoadAsync(family, refresh, token), refresh);
+    }
+
+    /// <summary>Ajoute les versions anciennes et rouvre la liste ; le choix ne change pas.</summary>
+    private async Task LoadOlderAsync()
+    {
+        // La liste déroulante vient d'afficher « Versions plus anciennes… » : elle revient à la version choisie.
+        OnPropertyChanged(nameof(SelectedVersion));
+        var family = _family.Value;
+        var count = Versions.Count;
+        var isRead = await ReadAsync(token => _source.LoadOlderAsync(family, token)).ConfigureAwait(true);
+        IsVersionListOpen = isRead && _family.Value == family && Catalog is { HasOlderVersions: false } && Versions.Count >= count;
+    }
+
+    /// <summary>Lit les pages d'évaluation de la version choisie, puis choisit la première évaluation trouvée.</summary>
+    private async Task LoadEvaluationsAsync()
+    {
+        OnPropertyChanged(nameof(SelectedEdition));
+        if (_version?.Value.Version is not { } version)
+        {
+            return;
+        }
+
+        var family = _family.Value;
+        var isRead = await ReadAsync(token => _source.LoadEvaluationsAsync(family, version, refresh: false, token), isEditionList: true).ConfigureAwait(true);
+        if (!isRead || _family.Value != family || _version?.Value.Version != version)
+        {
+            return;
+        }
+
+        if (Editions.FirstOrDefault(e => e.Value.EvaluationDays is not null) is { } evaluation)
+        {
+            SelectedEdition = evaluation;
+        }
+        else
+        {
+            _lacksEvaluation = true;
+            NotifySelection();
+        }
+    }
+
+    /// <summary>Lit une source, puis ce qui manque à la version choisie ; une nouvelle lecture remplace la précédente.</summary>
+    /// <param name="read">Lecture ; null pour ne compléter que la version choisie.</param>
+    /// <param name="refresh">Relit aussi la page d'évaluation affichée.</param>
+    /// <param name="isEditionList">La lecture remplit la liste des éditions.</param>
+    /// <returns>Vrai si la lecture est allée à son terme.</returns>
+    private async Task<bool> ReadAsync(Func<CancellationToken, Task<DownloadCatalog>>? read, bool refresh = false, bool isEditionList = false)
     {
         // Pas de Dispose : la lecture remplacée peut encore s'en servir, et la source n'a pas de minuterie.
         _loading?.Cancel();
         var loading = _loading = new CancellationTokenSource();
         var family = _family.Value;
+        var isEvaluation = refresh && (family == WindowsFamily.Server || Image?.EvaluationDays is not null);
         Error = null;
+        IsLoadingEvaluations = isEditionList;
         IsLoading = true;
         try
         {
-            var catalog = await _source.LoadAsync(family, refresh, loading.Token).ConfigureAwait(true);
-            if (loading == _loading)
+            if (read is not null)
             {
+                var catalog = await read(loading.Token).ConfigureAwait(true);
+                if (loading != _loading)
+                {
+                    return false;
+                }
+
+                _catalogs[family] = catalog;
+                Rebuild();
+            }
+
+            if (_version is { Value: { } version } && (NeedsDetails || isEvaluation))
+            {
+                var catalog = version.IsAnnounced && !isEvaluation
+                    ? await _source.LoadVersionAsync(family, version.Version, loading.Token).ConfigureAwait(true)
+                    : await _source.LoadEvaluationsAsync(family, version.Version, refresh, loading.Token).ConfigureAwait(true);
+                if (loading != _loading)
+                {
+                    return false;
+                }
+
                 _catalogs[family] = catalog;
             }
+
+            return true;
         }
         catch (OperationCanceledException) when (loading.IsCancellationRequested)
         {
-            return;
+            return false;
         }
         catch (Exception ex) when (ex is DownloadException || SourceErrors.IsExpected(ex))
         {
@@ -219,12 +348,15 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             {
                 Error = ex.Message;
             }
+
+            return false;
         }
         finally
         {
             if (loading == _loading)
             {
                 IsLoading = false;
+                IsLoadingEvaluations = false;
                 Rebuild();
             }
         }
@@ -238,6 +370,8 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         }
 
         remember(value.Value);
+        _lacksEvaluation = false;
+        Error = null;
         Rebuild();
     }
 
@@ -246,8 +380,9 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         _isRebuilding = true;
         try
         {
-            Versions = Replace(Versions, (Catalog?.Versions ?? []).Select(v => new Choice<DownloadVersion>(v, v.IsAvailable ? v.Version : v.Version + " (indisponible)")), nameof(Versions));
-            _version = Versions.FirstOrDefault(v => v.Value.Version == _wantedVersion) ?? Versions.FirstOrDefault(v => v.Value.IsAvailable) ?? Versions.FirstOrDefault();
+            Versions = Replace(Versions, (Catalog?.Versions ?? []).Select(v => new Choice<DownloadVersion>(v, v.IsAvailable || v.IsAnnounced ? v.Version : v.Version + " (indisponible)"))
+                .Concat(Catalog is { HasOlderVersions: true } ? [OlderVersions] : []), nameof(Versions));
+            _version = Versions.FirstOrDefault(v => v.Value.Version == _wantedVersion) ?? Versions.FirstOrDefault(v => v.Value.IsAvailable) ?? Versions.FirstOrDefault(v => v != OlderVersions);
 
             var images = Catalog?.Find(new DownloadQuery { Version = _version?.Value.Version ?? "-" }) ?? [];
             Languages = Replace(
@@ -269,11 +404,12 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             var repeated = images.GroupBy(i => i.EditionText).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
             Editions = Replace(
                 Editions,
-                images.OrderBy(i => i.EditionFamily).Select(i => new Choice<DownloadableImage>(i, repeated.Contains(i.EditionText) && i.Build is not null ? $"{i.EditionText} · {i.Build}" : i.EditionText)),
+                images.OrderBy(i => i.EditionFamily).Select(i => new Choice<DownloadableImage>(i, repeated.Contains(i.EditionText) && i.Build is not null ? $"{i.EditionText} · {i.Build}" : i.EditionText))
+                    .Concat(images.Count > 0 && _family.Value != WindowsFamily.Server && HasUnreadEvaluation ? [Evaluations] : []),
                 nameof(Editions));
             _edition = Editions.FirstOrDefault(e => e.Value.EditionFamily == _wantedEdition)
-                ?? Editions.FirstOrDefault(e => !e.Value.IsEncrypted)
-                ?? Editions.FirstOrDefault();
+                ?? Editions.FirstOrDefault(e => !e.Value.IsEncrypted && e != Evaluations)
+                ?? Editions.FirstOrDefault(e => e != Evaluations);
 
             foreach (var list in _changedLists)
             {
@@ -326,6 +462,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedEdition));
         OnPropertyChanged(nameof(Image));
         OnPropertyChanged(nameof(CanDownload));
+        OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(ActionText));
         OnPropertyChanged(nameof(ShowsPageLink));
         OnPropertyChanged(nameof(SizeText));

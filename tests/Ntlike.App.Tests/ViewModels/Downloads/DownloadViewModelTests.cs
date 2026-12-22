@@ -1,4 +1,3 @@
-using Ntlike.App.Messages;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.Infrastructure;
@@ -7,7 +6,6 @@ using Ntlike.App.ViewModels.Downloads;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Imaging;
-using CommunityToolkit.Mvvm.Messaging;
 
 namespace Ntlike.App.Tests.ViewModels.Downloads;
 
@@ -335,53 +333,175 @@ public class DownloadViewModelTests
     });
 
     [Fact]
-    public void Use_opens_the_image_as_source() => UiLoop.Run(async loop =>
+    public void Use_hands_the_image_to_the_source_page() => UiLoop.Run(async loop =>
     {
         using var bench = new DownloadBench(loop);
         bench.Source.AddMedia();
         var main = bench.Source.Host.Main;
-        await bench.Page.UseCommand.ExecuteAsync(Row(SourceTestBench.MediaFolder));
+        bench.Page.UseCommand.Execute(Row(SourceTestBench.MediaFolder));
+        var source = Assert.IsType<SourceViewModel>(main.SelectedPage);
+        await source.OpenPathCommand.ExecutionTask!;
         Assert.Equal(SourceTestBench.MediaFolder, bench.Source.Session.SourcePath);
         Assert.Equal(3, bench.Source.Session.Editions.Count);
-        Assert.IsType<SourceViewModel>(main.SelectedPage);
         Assert.Empty(bench.Source.Dialogs.Messages);
     });
 
-    [Theory]
-    [InlineData(false, true, "L'ouverture d'une image demande de relancer NTLike en administrateur.")]
-    [InlineData(true, false, "")]
-    public void Use_checks_the_rights_and_the_file(bool elevated, bool warns, string text) => UiLoop.Run(async loop =>
+    // ----- Versions anciennes et évaluations -----
+
+    [Fact]
+    public void Older_versions_are_read_on_demand() => UiLoop.Run(async loop =>
     {
         using var bench = new DownloadBench(loop);
-        bench.Source.Machine.IsElevated = elevated;
-        var asked = new List<string>();
-        bench.Source.Host.Messenger.Register<NavigateToPageNamedRequest>(asked, (r, m) => ((List<string>)r).Add(m.PageTypeName));
-        await bench.Page.UseCommand.ExecuteAsync(Row(@"D:\Absent"));
-        var message = Assert.Single(bench.Source.Dialogs.Messages);
-        Assert.Equal(warns ? "warning" : "error", message.Kind);
-        Assert.Contains(text, message.Message);
-        Assert.Empty(asked);
-        Assert.Null(bench.Source.Session.SourcePath);
+        bench.Catalogs.Older.AddRange(["23H2", "21H2"]);
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        Assert.Equal(["26H2", "25H2 (indisponible)", "24H2", "22H2", "Versions plus anciennes…"], choice.Versions.Select(v => v.Label));
+        Assert.Equal("26H2", choice.SelectedVersion!.Label);
+
+        // La liste s'enrichit et se rouvre ; le choix ne change pas, et l'image choisie reste téléchargeable pendant la lecture.
+        var release = new TaskCompletionSource();
+        bench.Catalogs.Before = _ => release.Task;
+        choice.SelectedVersion = choice.Versions[^1];
+        Assert.Equal((true, true, false, "26H2"), (choice.IsLoadingVersions, bench.Page.StartCommand.CanExecute(null), choice.IsVersionListOpen, choice.SelectedVersion.Label));
+        release.SetResult();
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal(["26H2", "25H2 (indisponible)", "24H2", "23H2", "22H2", "21H2"], choice.Versions.Select(v => v.Label));
+        Assert.Equal(("26H2", true), (choice.SelectedVersion.Label, choice.IsVersionListOpen));
+
+        // Le catalogue d'une version n'est lu que lorsqu'elle est choisie.
+        release = new TaskCompletionSource();
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "23H2");
+        Assert.Equal((null, "Télécharger", false), (choice.Image, choice.ActionText, bench.Page.StartCommand.CanExecute(null)));
+        release.SetResult();
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal(("23H2", "23H2-22631.2861-fr-FR-Amd64-Consumer"), (choice.SelectedVersion.Label, choice.Image!.Id));
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "26H2");
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "23H2");
+        Assert.Equal(["Windows11", "Windows11 anciennes", "Windows11 23H2"], bench.Catalogs.Reads);
+    });
+
+    [Fact]
+    public void Older_version_without_file_keeps_its_line_and_its_page() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Catalogs.Older.Add("21H2");
+        bench.Catalogs.Missing.Add("21H2");
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        choice.SelectedVersion = choice.Versions[^1];
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "21H2");
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal(("21H2 (indisponible)", "Ouvrir la page Microsoft"), (choice.SelectedVersion.Label, choice.ActionText));
+        Assert.Equal("Microsoft ne propose plus le catalogue de cette version.", choice.Notice);
+        bench.Page.StartCommand.Execute(null);
+        Assert.Equal(["adresse " + FakeDownloadCatalogs.Page11], bench.Source.Shell.Calls);
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "26H2");
+        Assert.Null(choice.Notice);
+    });
+
+    [Fact]
+    public void Unreachable_index_is_told_and_can_be_asked_again() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Catalogs.Older.Add("21H2");
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        bench.Catalogs.Before = static _ => throw new DownloadException(DownloadErrorKind.Network, "Serveur injoignable.");
+        choice.SelectedVersion = choice.Versions[^1];
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal(("Serveur injoignable.", false, "26H2"), (choice.Notice, choice.IsVersionListOpen, choice.SelectedVersion.Label));
+        Assert.True(bench.Page.StartCommand.CanExecute(null));
+        Assert.Equal("Versions plus anciennes…", choice.Versions[^1].Label);
+
+        bench.Catalogs.Before = static _ => Task.CompletedTask;
+        choice.SelectedVersion = choice.Versions[^1];
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Null(choice.Notice);
+        Assert.Equal("21H2", choice.Versions[^1].Label);
+    });
+
+    [Fact]
+    public void Another_choice_replaces_a_slow_reading() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Catalogs.Older.AddRange(["23H2", "21H2"]);
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        choice.SelectedVersion = choice.Versions[^1];
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        var isCancelled = false;
+        bench.Catalogs.Before = async token =>
+        {
+            bench.Catalogs.Before = static _ => Task.CompletedTask;
+            using (token.Register(() => isCancelled = true))
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
+        };
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "23H2");
+        choice.SelectedVersion = choice.Versions.Single(v => v.Label == "21H2");
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.True(isCancelled);
+        Assert.Equal(("21H2", "21H2"), (choice.SelectedVersion.Label, choice.Image!.Version));
+        Assert.Null(choice.Notice);
+    });
+
+    [Fact]
+    public void Server_version_reads_its_evaluation_page() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Catalogs.UnreadEvaluations.Add("2025");
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        choice.SelectedFamily = choice.Families[2];
+        await UiLoop.UntilAsync(() => !choice.IsLoading && choice.Image?.Address is not null);
+        Assert.Equal(["de-DE", "en-US", "fr-FR"], choice.Languages.Select(l => l.Value).Order(StringComparer.Ordinal));
+        Assert.Equal(("fr-FR", "Télécharger"), (choice.SelectedLanguage!.Value, choice.ActionText));
+        await choice.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(["Windows11", "Server", "Server 2025 évaluations", "Server+", "Server 2025 évaluations+"], bench.Catalogs.Reads);
+    });
+
+    [Fact]
+    public void Unreadable_server_page_is_told_beside_the_known_languages() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Catalogs.UnreadEvaluations.Add("2025");
+        bench.Catalogs.EvaluationError = "Fichier introuvable sur le serveur (404).";
+        bench.Catalogs.Images.RemoveAll(i => i.Id == "server");
+        bench.Catalogs.Images.Add(FakeDownloadCatalogs.Image("2025", "26100.32230", "en-US", DownloadEditionFamily.Server) with { Family = WindowsFamily.Server, Format = DownloadFormat.Iso });
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        choice.SelectedFamily = choice.Families[2];
+        await UiLoop.UntilAsync(() => !choice.IsLoading && choice.Image is not null);
+        Assert.Equal("Autres langues : Fichier introuvable sur le serveur (404).", choice.Notice);
+        Assert.True(bench.Page.StartCommand.CanExecute(null));
     });
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Use_asks_before_releasing_a_mounted_image(bool accepted) => UiLoop.Run(async loop =>
+    [InlineData("fr-FR", null, "Entreprise (90 jours)", null)]
+    [InlineData("fr-CA", null, "Famille, Professionnel, Éducation", "Aucune évaluation dans cette langue.")]
+    [InlineData("fr-FR", "La page Microsoft ne répond pas.", "Famille, Professionnel, Éducation", "La page Microsoft ne répond pas.")]
+    public void Client_evaluations_are_read_on_demand(string language, string? error, string edition, string? notice) => UiLoop.Run(async loop =>
     {
         using var bench = new DownloadBench(loop);
-        bench.Source.AddMedia().AddMedia(@"D:\Autre");
-        await bench.Page.UseCommand.ExecuteAsync(Row(SourceTestBench.MediaFolder));
-        await bench.Source.Host.Get<SourceViewModel>().MountCommand.ExecuteAsync(null);
-        Assert.True(bench.Source.Session.IsMounted);
-        bench.Source.Dialogs.Messages.Clear();
-        bench.Source.Dialogs.ConfirmAnswer = accepted;
-
-        await bench.Page.UseCommand.ExecuteAsync(Row(@"D:\Autre"));
-
-        Assert.Equal("confirm", Assert.Single(bench.Source.Dialogs.Messages).Kind);
-        Assert.Equal(accepted ? @"D:\Autre" : SourceTestBench.MediaFolder, bench.Source.Session.SourcePath);
-        Assert.Equal(!accepted, bench.Source.Session.IsMounted);
+        bench.Catalogs.UnreadEvaluations.Add("26H2");
+        bench.Catalogs.EvaluationError = error;
+        bench.Page.Choice.PreferredLanguage = language;
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        Assert.Equal("Évaluations…", choice.Editions[^1].Label);
+        Assert.Equal("Famille, Professionnel, Éducation", choice.SelectedEdition!.Label);
+        var release = new TaskCompletionSource();
+        bench.Catalogs.Before = _ => release.Task;
+        choice.SelectedEdition = choice.Editions[^1];
+        Assert.Equal((true, false, "Famille, Professionnel, Éducation"), (choice.IsLoadingEvaluations, choice.IsLoadingVersions, choice.SelectedEdition.Label));
+        release.SetResult();
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal((edition, notice), (choice.SelectedEdition.Label, choice.Notice));
+        Assert.DoesNotContain(choice.Editions, e => e.Label == "Évaluations…");
+        choice.SelectedEdition = choice.Editions[1];
+        Assert.Null(choice.Notice);
     });
 
     [Fact]
