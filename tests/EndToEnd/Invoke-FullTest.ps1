@@ -4,7 +4,7 @@
 .DESCRIPTION
   -Variant extreme retire tous les ensembles du catalogue, toutes les applications et réduit le magasin de composants.
   -ExportedScript construit l'image avec le script exporté (Windows PowerShell 5.1) au lieu de NTLike.
-  -DownloadId télécharge l'image de départ avec NTLike (« ntlike download get »).
+  -DownloadId télécharge l'image de départ avec NTLike (« ntlike download get »), dans la langue -DownloadLanguage.
   À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
   Rien n'est modifié en dehors du dossier de travail, sauf avec -Wds (rôle WDS) et -Install (Hyper-V, DHCP, NAT) : réservez ces
   options à une machine jetable. -Domain ajoute un contrôleur de domaine d'essai (Samba, dans une machine virtuelle) que le poste
@@ -17,6 +17,7 @@ param(
     [Parameter(Mandatory)] [string] $Program,
     [string] $Image,
     [string] $DownloadId,
+    [string] $DownloadLanguage = 'fr-FR',
     [int] $Index = 1,
     [ValidateSet('complet', 'extreme')] [string] $Variant = 'complet',
     [switch] $ExportedScript,
@@ -44,7 +45,7 @@ foreach ($secret in $env:NTLIKE_ESSAI_MOTDEPASSE, $env:NTLIKE_ESSAI_MOTDEPASSE_D
 Write-Section 'Image de départ'
 if ($DownloadId) {
     $Image = Join-Path $WorkDirectory 'source.iso'
-    $code = Invoke-Logged $Program @('download', 'get', $DownloadId, '--output', $Image, '--yes') -LogFile (Join-Path $report 'telechargement.txt')
+    $code = Invoke-Logged $Program @('download', 'get', $DownloadId, '--language', $DownloadLanguage, '--output', $Image, '--yes') -LogFile (Join-Path $report 'telechargement.txt')
     Add-Check 'ntlike download get' $(if ($code -eq 0 -and (Test-Path -LiteralPath $Image)) { 'OK' } else { 'ECHEC' }) "code $code"
 }
 elseif ($Image -match '^https://') {
