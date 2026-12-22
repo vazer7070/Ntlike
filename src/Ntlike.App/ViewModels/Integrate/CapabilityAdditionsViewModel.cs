@@ -58,7 +58,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         Checklist.ItemChanged += OnItemChanged;
         Identities = new StringListEditorViewModel(() => Options.AddCapabilities, OnIdentitiesChanged, CapabilityNames.Validate)
         {
-            Hint = "Autre capacité : identité exacte, comme OpenSSH.Server~~~~0.0.1.0 ou Language.Basic~~~de-DE~0.0.1.0.",
+            Hint = "Identité exacte, par exemple OpenSSH.Server~~~~0.0.1.0.",
             EmptyText = "Aucune capacité à ajouter.",
         };
         Source = new PathFieldViewModel(

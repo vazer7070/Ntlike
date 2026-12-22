@@ -222,7 +222,8 @@ public sealed partial class AppPackageItem : IntegrationItem
 
     private void WriteRegions()
     {
-        var list = _regionList.Trim();
+        // DISM attend une liste sans espace ; la saisie, elle, reste telle quelle.
+        var list = string.Concat(_regionList.Where(c => !char.IsWhiteSpace(c))).Trim(';');
         var regions = RegionMode switch
         {
             AppRegionMode.All => AllRegions,

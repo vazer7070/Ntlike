@@ -24,6 +24,9 @@ internal static class AppPackageFiles
 {
     private const string FrameworkTag = "framework";
 
+    /// <summary>Sous-dossier où Visual Studio et winget rangent les bibliothèques d'une application, par architecture ou non.</summary>
+    private const string DependenciesFolder = "Dependencies";
+
     /// <summary>Extensions des paquets acceptés par <c>dism /Add-ProvisionedAppxPackage</c>.</summary>
     public static readonly IReadOnlyList<string> Extensions = [".msix", ".msixbundle", ".appx", ".appxbundle"];
 
@@ -38,8 +41,17 @@ internal static class AppPackageFiles
         }
 
         return !IsPackage(path) ? AppFileRole.Other
-            : CatalogMatcher.FindAppx(NameOf(path))?.Tags.Contains(FrameworkTag, StringComparer.OrdinalIgnoreCase) == true ? AppFileRole.Framework
-            : AppFileRole.Package;
+            : IsInDependenciesFolder(path) || CatalogMatcher.FindAppx(NameOf(path))?.Tags.Contains(FrameworkTag, StringComparer.OrdinalIgnoreCase) == true
+                ? AppFileRole.Framework
+                : AppFileRole.Package;
+    }
+
+    /// <summary>Dossiers où chercher les bibliothèques livrées avec une application : communes, puis propres à l'architecture.</summary>
+    /// <param name="folder">Dossier de l'application.</param>
+    public static IReadOnlyList<string> DependencyFolders(string folder, ImageArchitecture architecture)
+    {
+        var root = WinPath.Combine(folder, DependenciesFolder);
+        return IntegrationText.Architecture(architecture) is { } name ? [root, WinPath.Combine(root, name)] : [root];
     }
 
     /// <summary>Architecture annoncée par le nom du fichier ; inconnue s'il n'en cite aucune ou plusieurs (paquet groupé).</summary>
@@ -69,6 +81,12 @@ internal static class AppPackageFiles
         (ImageArchitecture.Amd64, ImageArchitecture.X86) => true,
         _ => false,
     };
+
+    private static bool IsInDependenciesFolder(string path) =>
+        WinPath.GetDirectoryName(path) is { } folder
+            && (IsDependenciesFolder(folder) || (WinPath.GetDirectoryName(folder) is { } parent && IsDependenciesFolder(parent)));
+
+    private static bool IsDependenciesFolder(string folder) => WinPath.GetFileName(folder).Equals(DependenciesFolder, StringComparison.OrdinalIgnoreCase);
 
     private static string NameOf(string path)
     {

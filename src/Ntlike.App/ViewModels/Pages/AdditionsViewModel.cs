@@ -196,9 +196,9 @@ public sealed partial class AdditionsViewModel : PageViewModel
     [RelayCommand]
     private Task RefreshAsync() => Analyze(TimeSpan.Zero);
 
-    /// <summary>Remplace un dossier par les fichiers utiles qu'il contient (sans ses sous-dossiers).</summary>
+    /// <summary>Remplace un dossier par les fichiers utiles qu'il contient, avec ceux de son sous-dossier « Dependencies ».</summary>
     /// <param name="rejected">Reçoit les fichiers d'un autre type et les dossiers sans application.</param>
-    private IEnumerable<string> Expand(string path, List<string> rejected)
+    private IReadOnlyList<string> Expand(string path, List<string> rejected)
     {
         if (AppPackageFiles.RoleOf(path) != AppFileRole.Other)
         {
@@ -208,9 +208,12 @@ public sealed partial class AdditionsViewModel : PageViewModel
         try
         {
             var files = _inputs.EnumerateFiles(path, "*", recurse: false).Where(f => AppPackageFiles.RoleOf(f) != AppFileRole.Other).ToList();
-            if (files.Any(AppPackageFiles.IsPackage))
+            if (files.Where(AppPackageFiles.IsPackage).ToList() is { Count: > 0 } packages)
             {
-                return files;
+                var dependencies = AppPackageFiles.DependencyFolders(path, DependencyArchitecture(packages))
+                    .SelectMany(folder => _inputs.EnumerateFiles(folder, "*", recurse: false))
+                    .Where(AppPackageFiles.IsPackage);
+                return [.. files, .. dependencies];
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -221,6 +224,11 @@ public sealed partial class AdditionsViewModel : PageViewModel
         rejected.Add(path);
         return [];
     }
+
+    /// <summary>Architecture des bibliothèques à joindre : celle annoncée par le paquet, sinon celle de l'édition choisie, sinon x64.</summary>
+    private ImageArchitecture DependencyArchitecture(IReadOnlyList<string> packages) =>
+        packages.Select(AppPackageFiles.ArchitectureOf).Append(Session.SelectedEdition?.Architecture ?? ImageArchitecture.Unknown)
+            .FirstOrDefault(a => a != ImageArchitecture.Unknown, ImageArchitecture.Amd64);
 
     /// <summary>Ajoute un paquet et le sélectionne ; un paquet déjà présent est seulement sélectionné.</summary>
     private bool Add(string path)

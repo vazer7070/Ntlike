@@ -34,7 +34,7 @@ internal readonly record struct CapabilityIdentity(string Name, string Language)
 /// </summary>
 internal static class CapabilityNames
 {
-    public const string RemoteAdministration = "Administration à distance (RSAT)";
+    public const string RemoteAdministration = "Outils RSAT";
 
     public const string Languages = "Langues";
 

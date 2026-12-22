@@ -83,7 +83,7 @@ internal sealed class IntegrateHost : IDisposable
         Host = new TestHost(services =>
         {
             services.AddSingleton<IDismService>(Dism);
-            services.AddSingleton(inputs ?? Inputs);
+            services.AddSingleton(inputs ?? new DriveRootPlanInputs(Inputs));
         });
     }
 
@@ -136,6 +136,30 @@ internal sealed class IntegrateHost : IDisposable
         where T : PageViewModel => Host.Main.Pages.OfType<T>().Single();
 
     public void Dispose() => Host.Dispose();
+}
+
+/// <summary>
+/// Entrées en mémoire où la racine d'un lecteur (<c>E:\</c>, une image ISO montée) est un dossier, comme sur un vrai disque :
+/// <see cref="InMemoryPlanInputs"/> ne la reconnaît que sans son séparateur final.
+/// </summary>
+internal sealed class DriveRootPlanInputs(InMemoryPlanInputs files) : IPlanInputs
+{
+    public bool IsAvailable => files.IsAvailable;
+
+    public bool FileExists(string path) => files.FileExists(path);
+
+    public bool DirectoryExists(string path) => files.DirectoryExists(WithoutSeparator(path));
+
+    public string? TryReadText(string path) => files.TryReadText(path);
+
+    public byte[]? TryReadBytes(string path) => files.TryReadBytes(path);
+
+    public long? GetFileSize(string path) => files.GetFileSize(path);
+
+    public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse) =>
+        files.EnumerateFiles(WithoutSeparator(directory), searchPattern, recurse);
+
+    private static string WithoutSeparator(string path) => path is [_, ':', '\\'] ? path[..2] : path;
 }
 
 /// <summary>Entrées dont la lecture échoue ou se bloque (dossier réseau coupé…).</summary>
