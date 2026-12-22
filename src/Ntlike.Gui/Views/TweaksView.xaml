@@ -18,7 +18,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <WrapPanel Margin="0,3,0,0">
-                  <TextBlock Text="{Binding ValueName}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"
+                  <TextBlock Text="{Binding ValueName}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"
                              Visibility="{Binding HasValue, Converter={StaticResource BoolToVisibility}}" />
                   <TextBlock Text="{Binding Effect}" Style="{StaticResource MonoText}" TextWrapping="Wrap" VerticalAlignment="Center"
                              Foreground="{StaticResource TextSecondaryBrush}" />
@@ -155,13 +155,16 @@
     </Grid>
 
     <!-- Fenêtre étroite : détail repliable sous la liste. -->
-    <Expander Grid.Row="3" Header="Détail du réglage sélectionné" Margin="0,8,0,0"
+    <Expander Grid.Row="3" Margin="0,8,0,0"
               Visibility="{Binding ActualWidth, ElementName=Root, Converter={StaticResource WidthToVisibility}, ConverterParameter=-900}">
+      <Expander.Header>
+        <TextBlock Text="{Binding DetailsHeader}" TextTrimming="CharacterEllipsis" />
+      </Expander.Header>
       <Grid>
         <TextBlock Style="{StaticResource CaptionText}"
                    Text="Sélectionnez un réglage pour voir son effet et les valeurs de registre qui seront écrites dans l'image."
                    Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="150" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="132" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}">
           <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Margin="0,0,12,0" Focusable="False" />
         </ScrollViewer>
       </Grid>

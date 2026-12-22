@@ -59,10 +59,13 @@ public sealed partial class TweaksViewModel : PageViewModel
 
     /// <summary>Détail du réglage sélectionné, ou null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDetails))]
+    [NotifyPropertyChangedFor(nameof(HasDetails), nameof(DetailsHeader))]
     private TweakDetails? _details;
 
     public bool HasDetails => Details is not null;
+
+    /// <summary>En-tête du détail repliable (fenêtre étroite).</summary>
+    public string DetailsHeader => Details is null ? "Détail du réglage" : $"Détail : {Details.Name}";
 
     /// <summary>Vrai si une édition est choisie ou montée : les limites de build et d'édition sont vérifiées.</summary>
     public bool HasTarget => TargetEdition.Of(Session) is not null;
@@ -89,7 +92,9 @@ public sealed partial class TweaksViewModel : PageViewModel
         Checklist.SetChecked(i => selected.Contains(i.Id));
         StatusMessage = null;
         RefreshNotes();
-        Checklist.SelectedItem = selectedId is null ? null : Checklist.Find(selectedId);
+
+        // Un réglage est toujours sélectionné : le détail montre d'emblée ce que la page fait.
+        Checklist.SelectedItem = (selectedId is null ? null : Checklist.Find(selectedId)) ?? Checklist.AllItems.FirstOrDefault();
         UpdateDetails();
         RecommendedCommand.NotifyCanExecuteChanged();
     }
@@ -244,7 +249,7 @@ public sealed partial class TweaksViewModel : PageViewModel
         Description = entry.Description,
         Category = entry.Category,
         Risk = entry.Risk,
-        Notes = entry.Notes,
+        Notes = CatalogText.WithoutReferences(entry.Notes),
         Tag = entry,
         Keywords = [.. entry.Tags, .. entry.AllOperations().SelectMany(o => new[] { o.Key, o.Name ?? string.Empty }).Distinct(StringComparer.OrdinalIgnoreCase)],
     };
@@ -452,7 +457,7 @@ public sealed class TweakDetails
     public RiskLevel Risk => Item.Risk;
 
     /// <summary>Remarques techniques du catalogue.</summary>
-    public string? Notes => Entry?.Notes;
+    public string? Notes => Item.Notes;
 
     /// <summary>Raison pour laquelle le réglage ne s'applique pas à l'édition visée, ou null.</summary>
     public string? NotApplicableReason { get; init; }
