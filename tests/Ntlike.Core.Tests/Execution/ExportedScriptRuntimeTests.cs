@@ -288,6 +288,7 @@ public sealed class ExportedScriptRuntimeTests
                 "scripts",
                 new PowerShellAction($"Set-Content -LiteralPath {PowerShellCode.Literal(marker)} -Value 'écrit' -Encoding utf8\r\nWrite-Output \"Bonjour l'équipe\"\r\nexit 0"),
                 new PowerShellAction("Write-Output 'échec'\nexit 4") { AllowFailure = true },
+                new PowerShellAction("Write-Output 'AVERTISSEMENT : service requis'\nexit 0"),
                 // Le fichier temporaire garde les fins de ligne du script d'origine, comme avec l'exécuteur natif.
                 new PowerShellAction("$texte = [System.IO.File]::ReadAllText($PSCommandPath)\nif ($texte.Contains(\"`r\")) { exit 7 }\nexit 0"),
                 new PowerShellAction("$texte = [System.IO.File]::ReadAllText($PSCommandPath)\r\nif (-not $texte.Contains(\"`r`n\")) { exit 8 }\r\nexit 0")));
@@ -319,6 +320,7 @@ public sealed class ExportedScriptRuntimeTests
         Assert.Contains("(erreur DISM 0x80070005)", run.Output);
         Assert.Contains("Aucun élément ne correspond aux motifs « Absent* » parmi les paquets", run.Output);
         Assert.Contains("Bonjour l'équipe", run.Output);
+        Assert.Single(run.Output.Split('\n'), l => l.Contains("AVERTISSEMENT : service requis", StringComparison.Ordinal));
         Assert.Contains("code de sortie 4 ; dernières lignes : échec — échec toléré.", run.Output);
         Assert.Equal("écrit", File.ReadAllText(marker).Trim());
         Assert.Single(Directory.GetFiles(directory.Combine("temp")));

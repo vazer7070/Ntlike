@@ -50,6 +50,9 @@ public sealed record RunProcessAction(string FileName, string Arguments) : PlanA
 /// <param name="Script">Script compatible Windows PowerShell 5.1. Doit lever une erreur (throw / exit non nul) en cas d'échec.</param>
 public sealed record PowerShellAction(string Script) : PlanAction
 {
+    /// <summary>Début d'une ligne de sortie que l'exécution transforme en avertissement de l'étape.</summary>
+    public const string WarningPrefix = "AVERTISSEMENT : ";
+
     public int? TimeoutSeconds { get; init; }
 
     public bool AllowFailure { get; init; }

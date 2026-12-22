@@ -143,6 +143,11 @@ public sealed partial class PlanExecutor
                     failure = DescribeException(ex);
                 }
 
+                foreach (var warning in tracker.Warnings)
+                {
+                    AddWarning(context, warning);
+                }
+
                 if (result is not null)
                 {
                     if (result.TimedOut)
@@ -722,6 +727,9 @@ public sealed partial class PlanExecutor
 
             public string? DismErrorCode { get; private set; }
 
+            /// <summary>Avertissements écrits par le programme (<see cref="PowerShellAction.WarningPrefix"/>).</summary>
+            public System.Collections.Concurrent.ConcurrentQueue<string> Warnings { get; } = new();
+
             public IReadOnlyList<string> LastLines => _lastLines.ToList();
 
             public void OnLine(string line)
@@ -746,6 +754,12 @@ public sealed partial class PlanExecutor
                 }
 
                 var text = line.TrimEnd();
+                if (text.StartsWith(PowerShellAction.WarningPrefix, StringComparison.Ordinal))
+                {
+                    Warnings.Enqueue(text[PowerShellAction.WarningPrefix.Length..]);
+                    return;
+                }
+
                 _lastLines.Enqueue(text);
                 while (_lastLines.Count > FailureContextLines)
                 {

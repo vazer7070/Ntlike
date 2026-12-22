@@ -328,6 +328,10 @@ function Receive-NtlProcessLine {
         return
     }
     $text = $Line.TrimEnd()
+    if ($text.StartsWith('AVERTISSEMENT : ', [System.StringComparison]::Ordinal)) {
+        Add-NtlWarning -Message $text.Substring(16)
+        return
+    }
     $Run['Tail'].Add($text)
     if ($Run['Tail'].Count -gt 3) {
         $Run['Tail'].RemoveAt(0)
