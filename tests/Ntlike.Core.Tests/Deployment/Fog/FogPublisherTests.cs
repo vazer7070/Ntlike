@@ -54,7 +54,7 @@ public sealed class FogPublisherTests : IDisposable
         var again = await PublishAsync();
         Assert.False(again.HasChanges, string.Join('\n', again.Items));
         Assert.Equal("PUT setting/", Assert.Single(_server.Writes)[..12]);
-        Assert.Contains("secret-domaine", Assert.Single(_server.Bodies), StringComparison.Ordinal);
+        Assert.Contains(Convert.ToBase64String("secret-domaine"u8), Assert.Single(_server.Bodies), StringComparison.Ordinal);
         Assert.False((await PreviewAsync()).HasChanges);
     }
 
@@ -78,7 +78,7 @@ public sealed class FogPublisherTests : IDisposable
 
         Assert.Equal("corp.example.test", _server.Setting("FOG_AD_DEFAULT_DOMAINNAME"));
         Assert.Equal("jonction", _server.Setting("FOG_AD_DEFAULT_USER"));
-        Assert.Equal("secret-domaine", _server.Setting("FOG_AD_DEFAULT_PASSWORD"));
+        Assert.Equal(Convert.ToBase64String("secret-domaine"u8), _server.Setting("FOG_AD_DEFAULT_PASSWORD"));
 
         var media = Assert.Single(_server.WinPE);
         Assert.Equal("ntlike.winpe", media.Value.Name);

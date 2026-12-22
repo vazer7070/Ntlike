@@ -44,14 +44,40 @@ Windows n'a jamais démarré : sysprep est inutile. `FogCapturePlanner.CaptureOn
 
 ## 5. Tests
 
-- Configurations : contenu, encodage et syntaxe PowerShell 5.1. Pendant le développement, `dhcpd -t`, `kea-dhcp4 -t` et
-  `dnsmasq --test` ont accepté les fichiers, et `PxeProbe` a reçu le bon fichier pour chaque type dans un réseau isolé.
+- Configurations : contenu, encodage et syntaxe PowerShell 5.1.
 - Pilotes : scripts exécutés sous bash avec des commandes simulées ; accès SSH contre un vrai sshd local s'il est présent.
 - Capture : client FOG simulé, et `[LiveFogFact]` contre un serveur réel.
+- `tests/EndToEnd/fog/pxe/essai.sh` : tout ce qui suit, dans un réseau isolé, avec un serveur FOG 1.8.1 et des postes QEMU (hors CI).
+
+| Point | Prouvé par |
+|---|---|
+| Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
+| `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
+| Secure Boot | OVMF avec les clés de Microsoft charge `secureboot/snponly-shimx64.efi`, puis le menu |
+| `PxeProbe` | mêmes fichiers que les postes pour les trois serveurs ; fichier absent : erreur du diagnostic et échec du poste |
+| Entrée WinPE | `wimboot`, `bcd`, `boot.sdi`, `boot.wim` lus par HTTP, dans cet ordre ; `wimboot` lance `bootmgfw.efi` de l'image |
+| FOS | hôte enregistré par NTLike, capture puis déploiement par NFS, en BIOS ; démarrage de FOS en UEFI |
+| `install.sh` et `ntlike.drivers` | script lu par FOS, modèle SMBIOS reconnu, dossier copié, `SetupComplete.cmd` existant conservé |
+| `FogCaptureAction` | attente, en cours, pourcentages, fin ; annulation : tâche annulée, hôte retiré |
+| Mot de passe de jonction | réponse que FOG prépare pour son client (`HostnameChanger`), hôte et réglage par défaut |
+
+Mesures avec un `boot.wim` de 97 Mo, processeur émulé : 9 s par HTTP en UEFI, 40 s en BIOS (`undionly`). TFTP ne sert que les
+petits fichiers, par blocs de 1468 octets.
+
+FOG relit un mot de passe enregistré (`decodeStoredText`) : un texte qui contient « | » est perdu, un texte lisible en base64 est
+décodé. NTLike envoie donc toujours du base64. FOG chiffre ensuite la réponse avec la clé de session de son client, et n'y met le
+mot de passe que si cette clé est approuvée : première connexion dans les 24 h après un déploiement, ou accord sur la page de l'hôte.
 
 ## 6. Limites
 
 - Les pilotes de `/images/drivers` ne sont pas recopiés par FOG sur les autres nœuds de stockage.
 - La capture exige Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG.
-- Le script du DHCP de Windows, la création du disque et la machine Hyper-V n'ont pas été exécutés sur un vrai Windows.
 - Sous Windows, le pare-feu doit laisser entrer les réponses DHCP (UDP 68) pendant le diagnostic.
+- `httpBootUrl` exige que le serveur web publie le dossier TFTP : l'installeur de FOG ne le fait pas.
+
+Reste à essayer :
+
+- le script du DHCP de Windows, la création du disque et la machine Hyper-V, sur un vrai Windows ;
+- un vrai WinPE (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;
+- un disque GPT avec ses partitions EFI et de récupération : l'essai emploie un disque MBR d'une partition NTFS ;
+- l'installation des pilotes déposés, par Windows, et la jonction par le client FOG.

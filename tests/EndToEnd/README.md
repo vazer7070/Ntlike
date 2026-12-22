@@ -50,3 +50,8 @@ sudo tests/EndToEnd/fog/stop-fog.sh /tmp/fog-server
 
 Le script installe des identifiants et un compte local : utilisez une machine jetable, jamais votre serveur FOG. Dans
 GitHub Actions, c'est le mode **fog** de l'essai complet (quelques minutes de machine Linux).
+
+## Démarrage réseau
+
+`fog/pxe/essai.sh` fait démarrer par le réseau des postes virtuels, dans un réseau isolé, avec les fichiers écrits par NTLike :
+voir [fog/pxe/README.md](fog/pxe/README.md). Environ 15 minutes, jamais dans GitHub Actions.
