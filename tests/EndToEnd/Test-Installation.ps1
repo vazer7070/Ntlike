@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Installe l'ISO produite dans une machine virtuelle Hyper-V, sans intervention, puis contrôle le poste obtenu.
+  Avec -VirtualDisk, la machine démarre directement sur le disque virtuel produit (ouvert en lecture seule).
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
@@ -9,7 +10,8 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $Iso,
+    [string] $Iso,
+    [string] $VirtualDisk,
     [Parameter(Mandatory)] [string] $Preset,
     [Parameter(Mandatory)] [string] $WorkDirectory,
     [Parameter(Mandatory)] [string] $ReportDirectory,
@@ -18,13 +20,16 @@ param(
     [switch] $KeepMachine
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'Removals.ps1')
 $name = 'ntlike-essai'
+$inputs = Split-Path -Parent $Preset
 $options = [IO.File]::ReadAllText($Preset, (New-Object System.Text.UTF8Encoding $false)) | ConvertFrom-Json
 $account = $options.unattend.localAccounts[0].name
 $joins = "$($options.domain.mode)" -eq 'postSetup'
 $password = ConvertTo-SecureString $env:NTLIKE_ESSAI_MOTDEPASSE -AsPlainText -Force
 $credential = New-Object System.Management.Automation.PSCredential $account, $password
-$screens = Join-Path $ReportDirectory 'ecrans'
+$part = if ($VirtualDisk) { 'disque-virtuel' } else { 'installation' }
+$screens = Join-Path $ReportDirectory "ecrans-$part"
 New-Item -ItemType Directory -Force -Path $screens, $WorkDirectory | Out-Null
 $script:lastScreen = $null
 
@@ -59,11 +64,11 @@ try {
     Write-Section 'Création de la machine virtuelle'
     $disk = Join-Path $WorkDirectory 'disque.vhdx'
     if (Test-Path -LiteralPath $disk) { Remove-Item -LiteralPath $disk -Force }
-    New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null
+    if ($VirtualDisk) { New-VHD -Path $disk -ParentPath $VirtualDisk -Differencing | Out-Null } else { New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null }
     New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -SwitchName $script:NetworkName -Path $WorkDirectory | Out-Null
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
-    Add-VMDvdDrive -VMName $name -Path $Iso
-    Set-VMFirmware -VMName $name -FirstBootDevice (Get-VMDvdDrive -VMName $name) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+    if (-not $VirtualDisk) { Add-VMDvdDrive -VMName $name -Path $Iso }
+    Set-VMFirmware -VMName $name -FirstBootDevice $(if ($VirtualDisk) { Get-VMHardDiskDrive -VMName $name } else { Get-VMDvdDrive -VMName $name }) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
     Start-VM -Name $name
     $started = Get-Date
     $limit = $started.AddMinutes($TimeoutMinutes)
@@ -92,6 +97,21 @@ try {
     Confirm-That 'Windows est installé et la première session est terminée' { [bool]$done } ('en {0:N0} min' -f ((Get-Date) - $started).TotalMinutes)
     if (-not $session) { throw "Aucune session possible avec le compte $account." }
 
+    Write-Section 'Redémarrage'
+    Start-Sleep -Seconds 60
+    $bootTime = { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('s') }
+    $before = "$(Invoke-Guest $bootTime)"
+    Restart-VM -Name $name -Force
+    Confirm-That 'Le poste redémarre' {
+        $restartLimit = (Get-Date).AddMinutes(10)
+        while ((Get-Date) -lt $restartLimit) {
+            Start-Sleep -Seconds 10
+            try { if ("$(Invoke-Guest $bootTime)" -gt $before) { return $true } } catch { }
+        }
+        'aucune session en 10 minutes'
+    }
+    Show-Screen 'redemarrage' -Always
+
     Write-Section 'Contrôle du poste'
     Start-Sleep -Seconds 60
     $json = Invoke-Guest {
@@ -113,7 +133,7 @@ try {
             Recuperation = (& reagentc.exe /info | Out-String)
             Applications = @(Get-AppxPackage -AllUsers | ForEach-Object Name | Sort-Object -Unique)
             Fonctionnalites = @(Get-WindowsOptionalFeature -Online | Where-Object FeatureName -in 'TelnetClient', 'NetFx3', 'WorkFolders-Client' | ForEach-Object { "$($_.FeatureName)=$($_.State)" })
-            Services = @(Get-Service DiagTrack, MapsBroker, RemoteRegistry, WSearch, TermService -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)=$($_.StartType)" })
+            Services = @(Get-Service SysMain, RemoteRegistry, WSearch, TermService -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)=$($_.StartType)" })
             Pilotes = @(Get-WindowsDriver -Online | ForEach-Object { Split-Path -Leaf $_.OriginalFileName })
             Logiciels = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" })
             BureauDistance = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').fDenyTSConnections
@@ -123,15 +143,38 @@ try {
             Reponses = @('C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\unattend-original.xml', 'C:\Windows\System32\Sysprep\unattend.xml', 'C:\unattend.xml' | Where-Object { Test-Path -LiteralPath $_ })
             Charge = @(Get-ChildItem 'C:\Windows\Setup\NTLike' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
             Taches = @(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
+            EcranOuverture = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -ErrorAction SilentlyContinue | ForEach-Object { $_.LockScreenImagePath; $_.LockScreenImage }) -join ' ')".Trim()
+            FondEcran = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Control Panel\Desktop" -ErrorAction SilentlyContinue).WallPaper)"
+            Variables = @('NTLIKE_ESSAI', 'Path' | ForEach-Object { '{0}={1}' -f $_, [Environment]::GetEnvironmentVariable($_, 'Machine') })
+            Autorisation = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp').UserAuthentication
+            CertificatsRacine = @(Get-ChildItem Cert:\LocalMachine\Root | ForEach-Object Thumbprint)
+            CertificatsPersonnels = @(Get-ChildItem Cert:\LocalMachine\My | ForEach-Object { '{0} {1}' -f $_.Subject, $_.HasPrivateKey })
+            Hote = "$((Resolve-DnsName essai-hote.ntlike.test -Type A -ErrorAction SilentlyContinue).IPAddress)"
+            Parefeu = @(Get-NetFirewallRule -DisplayName 'Essai*' -ErrorAction SilentlyContinue | ForEach-Object { '{0} {1} {2} {3}' -f $_.DisplayName, $_.Direction, $_.Action, "$(($_ | Get-NetFirewallPortFilter).LocalPort -join ',')" })
+            ServiceAjoute = "$(Get-CimInstance Win32_Service -Filter "Name='EssaiService'" | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.DisplayName, $_.StartMode, $_.StartName, $_.PathName })"
+            TachesEssai = @(Get-ScheduledTask -TaskPath '\Essai\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
+            Polices = @(Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | Where-Object Name -like 'Abel*' | ForEach-Object Name)
+            Imprimantes = @(Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { '{0} | {1} | {2}' -f $_.Name, $_.DriverName, $_.PortName })
+            StrategieOrdinateur = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\NTLike\Essai' -ErrorAction SilentlyContinue).Ordinateur)"
+            StrategieUtilisateur = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Software\Policies\NTLike\Essai" -ErrorAction SilentlyContinue).Utilisateur)"
+            Alimentation = (& powercfg.exe /getactivescheme | Out-String)
+            Hibernation = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power').HibernateEnabled
+            ProfilsWifi = @(Get-ChildItem 'C:\ProgramData\Microsoft\Wlansvc\Profiles' -Recurse -File -Force -ErrorAction SilentlyContinue).Count
+            ErreursServices = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Level = 1, 2 } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Message)" } | Sort-Object -Unique)
+            ErreursTaches = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-TaskScheduler/Operational'; Level = 1, 2 } -MaxEvents 40 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Message)" } | Sort-Object -Unique)
+            ToutesTaches = @(Get-ScheduledTask | ForEach-Object { '{0}{1}|{2}' -f $_.TaskPath, $_.TaskName, $_.State })
+            TousServices = @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services' | ForEach-Object PSChildName)
+            ApplicationsSysteme = @(Get-ChildItem 'C:\Windows\SystemApps' -Directory -Force | ForEach-Object Name)
+            PilotesOrigine = @(Get-ChildItem 'C:\Windows\INF' -Filter *.inf -File -Force | ForEach-Object Name)
             Adresses = @(Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object IPAddress)
             ErreursInstallation = "$(Get-Content 'C:\Windows\Panther\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)$(Get-Content 'C:\Windows\Panther\UnattendGC\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)"
             Journaux = @(Get-ChildItem 'C:\Windows\Logs\NTLike', 'C:\Windows\debug\netsetup.log' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object { [ordered]@{ Nom = $_.Name; Texte = (Read-Log $_.FullName) } })
         } | ConvertTo-Json -Depth 6
     }
     $facts = "$json" | ConvertFrom-Json
-    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'poste.json'), "$json", (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory "poste-$part.json"), "$json", (New-Object System.Text.UTF8Encoding $false))
     foreach ($property in $facts.PSObject.Properties) {
-        if ($property.Name -eq 'Journaux') { continue }
+        if ($property.Name -in 'Journaux', 'ToutesTaches', 'TousServices', 'ApplicationsSysteme', 'PilotesOrigine', 'CertificatsRacine') { continue }
         Write-Host ('  {0} : {1}' -f $property.Name, ((@($property.Value) | ForEach-Object { "$_".Trim() }) -join ' | '))
     }
     foreach ($log in $facts.Journaux) { Write-Host ''; Write-Host "--- $($log.Nom)"; Write-Host $log.Texte }
@@ -143,7 +186,7 @@ try {
         Confirm-That "Compte ordinateur dans l'unité d'organisation, sous son nom définitif" {
             $computers = @(Find-DomainComputer '*')
             $found = $computers | Where-Object { $_.Nom -eq $facts.Ordinateur -and $_.Chemin -eq "CN=$($facts.Ordinateur),$($options.domain.organizationalUnit)" -and $_.NomDns -eq "$($facts.Ordinateur).$($options.domain.domain)" }
-            if ($found -and $computers.Count -eq 1) { $true } else { ($computers | ForEach-Object { "$($_.Chemin) ($($_.NomDns))" }) -join ' ; ' }
+            if ($found -and ($VirtualDisk -or $computers.Count -eq 1)) { $true } else { ($computers | ForEach-Object { "$($_.Chemin) ($($_.NomDns))" }) -join ' ; ' }
         }
         foreach ($group in $options.domain.localAdministrators) { Confirm-That "Administrateur local venu du domaine : $group" { if ($group -in $facts.Administrateurs) { $true } else { $facts.Administrateurs -join ', ' } } }
         Confirm-That 'Session ouverte avec un compte du domaine' {
@@ -165,18 +208,57 @@ try {
         $member = @($facts.Administrateurs | Where-Object { $_ -like "*\$($user.name)" }).Count -eq 1
         Confirm-That "Compte $($user.name) $(if ($user.isAdministrator) { 'administrateur' } else { 'standard' })" { $member -eq [bool]$user.isAdministrator }
     }
-    Confirm-That 'Partition de récupération active' { if ($facts.Recuperation -match 'Enabled|Activé') { $true } else { $facts.Recuperation } }
+    $recovery = @(Get-RemovalBundles $options $build | Where-Object id -eq 'windows-re').Count -eq 0
+    if ($recovery) { Confirm-That 'Partition de récupération active' { if ($facts.Recuperation -match 'Enabled|Activé') { $true } else { $facts.Recuperation } } }
     Confirm-Equal 'Bureau à distance autorisé' 0 $facts.BureauDistance
-    foreach ($pattern in $options.components.removeAppx) { Confirm-That "Application absente du poste : $pattern" { $left = @($facts.Applications | Where-Object { $_ -like $pattern }); if ($left) { $left -join ', ' } else { $true } } }
+
+    Write-Section 'Retraits toujours effectifs'
+    $build = [int]($facts.Version -split '\.')[2]
+    Confirm-Removed 'Applications absentes' $facts.Applications (Get-RemovalPatterns $options 'removeAppx' $build)
+    Confirm-Removed 'Applications système absentes' $facts.ApplicationsSysteme (Get-RemovalPatterns $options 'removeSystemApps' $build)
+    Confirm-Removed 'Tâches absentes' $facts.ToutesTaches (Get-RemovalPatterns $options 'removeTasks' $build) { ($_ -split '\|')[0] }
+    Confirm-Removed 'Services absents' $facts.TousServices (Get-RemovalPatterns $options 'removeServices' $build)
+    Confirm-Removed "Pilotes d'origine absents" $facts.PilotesOrigine (Get-RemovalPatterns $options 'removeInboxDrivers' $build)
+    foreach ($task in $options.components.disableTasks) { Confirm-That "Tâche désactivée : $task" { $state = $facts.ToutesTaches | Where-Object { ($_ -split '\|')[0] -like $task }; if ("$state" -like '*|Disabled') { $true } else { "$state" } } }
+    $paths = @(Get-RemovalPatterns $options 'removePaths' $build | Where-Object { $_ -notlike '!*' })
+    Confirm-That 'Fichiers et dossiers absents' {
+        $left = @(Invoke-Guest { param([string[]] $Paths) $Paths | ForEach-Object { Get-Item -Path (Join-Path 'C:\' $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object FullName } @(, $paths))
+        if ($left) { $left -join ', ' } else { $true }
+    }
+
+    Write-Section 'Ajouts'
+    $root = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [IO.File]::ReadAllBytes((Join-Path $inputs 'Certificats\racine.cer')))
+    Confirm-That 'Certificat racine approuvé' { $root.Thumbprint -in $facts.CertificatsRacine }
+    Confirm-That 'Certificat du poste avec sa clé' { 'CN=NTLike Essai Poste True' -in $facts.CertificatsPersonnels }
+    Confirm-Equal 'Fichier hosts' $options.additions.hosts[0].address $facts.Hote
+    foreach ($rule in $options.additions.firewallRules) { Confirm-That "Règle du pare-feu : $($rule.name)" { @($facts.Parefeu | Where-Object { $_ -like "$($rule.name) *" }).Count -eq 1 } }
+    Confirm-That 'Variable NTLIKE_ESSAI' { "NTLIKE_ESSAI=$($options.additions.environmentVariables[0].value)" -in $facts.Variables }
+    Confirm-That 'Variable Path complétée' { $path = $facts.Variables | Where-Object { $_ -like 'Path=*' }; if ($path -like '*C:\Windows\system32;*' -and $path.Contains('C:\Essai\outils')) { $true } else { $path } }
+    Confirm-That 'Service ajouté' { if ($facts.ServiceAjoute -like "$($options.additions.services[0].displayName)|Manual|NT AUTHORITY\LocalService|*") { $true } else { $facts.ServiceAjoute } }
+    foreach ($task in 'Démarrage', 'Importée') { Confirm-That "Tâche ajoutée : $task" { @($facts.TachesEssai | Where-Object { $_ -like "$task *" }).Count -eq 1 } }
+    Confirm-That 'Police utilisable' { 'Abel' -in $facts.Polices }
+    if ($options.additions.printers) { Confirm-That 'Imprimante ajoutée' { $found = @($facts.Imprimantes | Where-Object { $_ -like "$($options.additions.printers[0].name) | *" }); if ($found.Count -eq 1) { $true } else { $facts.Imprimantes -join ' ; ' } } }
+    Confirm-Equal "Stratégie de l'ordinateur" 1 $facts.StrategieOrdinateur
+    Confirm-Equal "Stratégie de l'utilisateur" 'stratégie é' $facts.StrategieUtilisateur
+    Confirm-That "Mode d'alimentation" { if ($facts.Alimentation -match '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') { $true } else { $facts.Alimentation } }
+    Confirm-Equal 'Veille prolongée désactivée' 0 $facts.Hibernation
+    Confirm-That "Fond d'écran" { if ($facts.FondEcran) { $true } else { 'non défini' } } $facts.FondEcran
+    Confirm-That "Écran de verrouillage" { if ($facts.EcranOuverture) { $true } else { 'non défini' } } $facts.EcranOuverture
+    Confirm-Equal 'Fragment du fichier de réponses (authentification réseau du Bureau à distance)' 0 $facts.Autorisation
+
+    Write-Section 'Personnalisation et post-installation'
     foreach ($expected in 'TelnetClient=Enabled', 'NetFx3=Enabled', 'WorkFolders-Client=Disabled') { Confirm-That "Fonctionnalité $expected" { @($facts.Fonctionnalites | Where-Object { $_ -like "$expected*" }).Count -eq 1 } }
-    foreach ($expected in 'DiagTrack=Disabled', 'MapsBroker=Disabled', 'RemoteRegistry=Manual') { Confirm-That "Service $expected" { $expected -in $facts.Services } }
+    foreach ($expected in 'SysMain=Disabled', 'RemoteRegistry=Manual') { Confirm-That "Service $expected" { $expected -in $facts.Services } }
     Confirm-Equal 'Extensions de fichiers visibles' 0 $facts.ExtensionsVisibles
-    foreach ($file in 'specialize.txt', 'premiere-session.txt', 'commande.txt', 'systeme.txt', 'session-cmd.txt', 'racine.txt', 'lisez-moi.txt', 'été.txt') {
+    foreach ($file in 'specialize.txt', 'premiere-session.txt', 'commande.txt', 'systeme.txt', 'session-cmd.txt', 'racine.txt', 'lisez-moi.txt', 'été.txt', 'tache-demarrage.txt', 'tache-importee.txt') {
         Confirm-That "Témoin $file" { @($facts.Essai | Where-Object { $_ -like "*\$file : *" }).Count -ge 1 }
     }
     Confirm-That 'Script système exécuté par SYSTEM' { $line = $facts.Essai | Where-Object { $_ -like '*systeme.txt*' }; if ($line -match 'Syst|SYSTEM') { $true } else { "$line" } }
     foreach ($path in 'C:\Program Files\7-Zip\7z.exe', 'C:\Essai\7-Zip\7z.exe') { Confirm-That "Logiciel installé : $path" { $path -in $facts.SeptZip } }
-    foreach ($software in 'PuTTY', 'Notepad++') { Confirm-That "Logiciel installé depuis Internet : $software" { @($facts.Logiciels | Where-Object { $_.Contains($software) }).Count -ge 1 } }
+    foreach ($software in $options.postSetup.software | Where-Object kind -in 'winget', 'chocolatey') {
+        $short = ($software.name -split ' \(')[0]
+        Confirm-That "Logiciel installé depuis Internet : $($software.name)" { @($facts.Logiciels | Where-Object { $_.Contains($short) }).Count -ge 1 }
+    }
     foreach ($result in $facts.Journaux | Where-Object Nom -like '*.result.json') {
         Confirm-That "Étapes réussies : $($result.Nom)" {
             $steps = @(($result.Texte | ConvertFrom-Json).steps | Where-Object { $_.status -eq 'Failed' })
@@ -213,4 +295,4 @@ finally {
         Remove-VM -Name $name -Force -ErrorAction SilentlyContinue
     }
 }
-exit [Math]::Min(1, (Save-Checks $ReportDirectory 'installation'))
+exit [Math]::Min(1, (Save-Checks $ReportDirectory $part))

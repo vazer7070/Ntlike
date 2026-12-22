@@ -11,9 +11,12 @@ param(
     [int] $Index = 1
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'Removals.ps1')
 $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $options = [IO.File]::ReadAllText($Preset, $utf8) | ConvertFrom-Json
+$output = Split-Path -Parent $Iso
+$inputs = Split-Path -Parent $Preset
 $dism = "$env:SystemRoot\System32\dism.exe"
 $mount = Join-Path $WorkDirectory 'montage'
 $scratch = Join-Path $WorkDirectory 'temporaire'
@@ -47,6 +50,18 @@ function Convert-Key([string] $Key) {
         '^HKCR\\(.*)$' { return "ESSAI_SOFTWARE\Classes\$($Matches[1])" }
     }
     return $null
+}
+
+# Tâches planifiées de l'image : chemin et identifiant (les définitions sont dans le registre, pas dans des fichiers).
+function Get-TaskTree([string] $Path, [string] $Name) {
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($Path)
+    if ($null -eq $key) { return }
+    try {
+        $id = "$($key.GetValue('Id'))".TrimEnd([char]0)
+        if ($id) { [pscustomobject]@{ Chemin = $Name; Id = $id } }
+        foreach ($child in $key.GetSubKeyNames()) { Get-TaskTree "$Path\$child" "$Name\$child" }
+    }
+    finally { $key.Close() }
 }
 
 function Get-RawValue([string] $Path, [string] $Name) {
@@ -106,6 +121,19 @@ try {
     foreach ($file in 'autounattend.xml', 'setup.exe', 'bootmgr', 'bootmgr.efi', 'efi\boot\bootx64.efi', 'boot\etfsboot.com', 'sources\boot.wim', 'sources\install.wim') {
         Confirm-That "Le support contient $file" { Test-Path -LiteralPath (Join-Path $media $file) }
     }
+    foreach ($file in $options.media.files) {
+        Confirm-That "Ajouté au support : $($file.destination)" { @(Get-ChildItem -LiteralPath (Join-Path $media $file.destination) -Recurse -File).Count -gt 0 }
+    }
+    foreach ($path in $options.media.removePaths) { Confirm-That "Retiré du support : $path" { @(Get-Item -Path (Join-Path $media $path) -ErrorAction SilentlyContinue).Count -eq 0 } }
+
+    Write-Section 'Commandes libres'
+    $steps = Join-Path $output 'etapes.txt'
+    $trace = @(if (Test-Path -LiteralPath $steps) { [IO.File]::ReadAllLines($steps) | ForEach-Object { ($_ -split '\|')[0] } })
+    Write-Host ('Témoins : ' + ($trace -join ', '))
+    foreach ($command in $options.commands | Where-Object path) { Confirm-That "Commande $($command.stage) exécutée" { @($trace | Where-Object { $_ -eq $command.stage }).Count -eq 1 } }
+    Confirm-That 'La première commande est « beforeBuild », la dernière « afterBuild »' { if ($trace.Count -gt 1 -and $trace[0] -eq 'beforeBuild' -and $trace[-1] -eq 'afterBuild') { $true } else { $trace -join ', ' } }
+    Confirm-That "Le témoin de « mediaReady » est dans l'ISO" { Test-Path -LiteralPath (Join-Path $media 'commande.txt') }
+
     $answer = Join-Path $media 'autounattend.xml'
     if (Test-Path -LiteralPath $answer) {
         Confirm-That 'autounattend.xml est lisible et contient les passes attendues' {
@@ -129,21 +157,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Montage impossible ($LASTEXITCODE)." }
     & $dism /English "/Image:$mount" /Cleanup-Image /CheckHealth | Write-Host
 
+    $build = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $mount 'Windows\System32\ntoskrnl.exe')).ProductBuildPart
+    Write-Host ("Ensembles retirés pour la version {0} : {1}" -f $build, (@(Get-RemovalBundles $options $build | ForEach-Object id) -join ', '))
     $appx = @(Get-AppxProvisionedPackage -Path $mount)
     Write-Host ('Applications provisionnées restantes ({0}) : {1}' -f $appx.Count, (($appx.DisplayName | Sort-Object) -join ', '))
-    foreach ($pattern in $options.components.removeAppx) {
-        Confirm-That "Application retirée : $pattern" { $left = @($appx | Where-Object { $_.DisplayName -like $pattern -or $_.PackageName -like $pattern }); if ($left) { $left.PackageName -join ', ' } else { $true } }
+    $appPatterns = @(Get-RemovalPatterns $options 'removeAppx' $build)
+    Confirm-Removed 'Applications retirées' $appx $appPatterns { $_.DisplayName; $_.PackageName }
+    foreach ($name in 'Microsoft.WindowsStore', 'Microsoft.BingWeather') {
+        if ($name -notin @(Get-Remaining $name $appPatterns)) { Confirm-That "Application conservée : $name" { @($appx | Where-Object DisplayName -eq $name).Count -eq 1 } }
     }
-    Confirm-That 'Le Microsoft Store est conservé' { @($appx | Where-Object DisplayName -eq 'Microsoft.WindowsStore').Count -eq 1 }
 
-    $capabilities = @(Get-WindowsCapability -Path $mount)
-    foreach ($pattern in $options.components.removeCapabilities) {
-        Confirm-That "Capacité retirée : $pattern" { $left = @($capabilities | Where-Object { $_.Name -like $pattern -and "$($_.State)" -eq 'Installed' }); if ($left) { $left.Name -join ', ' } else { $true } }
-    }
+    $capabilities = @(Get-WindowsCapability -Path $mount | Where-Object { "$($_.State)" -eq 'Installed' })
+    Confirm-Removed 'Capacités retirées' $capabilities (Get-RemovalPatterns $options 'removeCapabilities' $build) { $_.Name }
+    $packages = @(Get-WindowsPackage -Path $mount | Where-Object { "$($_.PackageState)" -eq 'Installed' })
+    Confirm-Removed 'Paquets retirés' $packages (Get-RemovalPatterns $options 'removePackages' $build) { $_.PackageName }
+    $folders = @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\SystemApps') -Directory -Force | ForEach-Object Name)
+    Confirm-Removed 'Applications système retirées' $folders (Get-RemovalPatterns $options 'removeSystemApps' $build)
     $features = @(Get-WindowsOptionalFeature -Path $mount)
-    foreach ($name in $options.components.disableFeatures) {
-        Confirm-That "Fonctionnalité désactivée : $name" { $f = $features | Where-Object FeatureName -eq $name; if (-not $f) { "absente de l'image" } elseif ("$($f.State)" -like '*Disabled*' -or "$($f.State)" -like 'DisablePending*') { $true } else { "état $($f.State)" } }
-    }
+    Confirm-Removed 'Fonctionnalités désactivées' @($features | Where-Object { "$($_.State)" -like 'Enable*' }) (Get-RemovalPatterns $options 'disableFeatures' $build) { $_.FeatureName }
     foreach ($name in $options.features.enableFeatures) {
         Confirm-That "Fonctionnalité activée : $name" { $f = $features | Where-Object FeatureName -eq $name; if (-not $f) { "absente de l'image" } elseif ("$($f.State)" -like 'Enable*') { $true } else { "état $($f.State)" } }
     }
@@ -154,10 +185,35 @@ try {
     }
 
     Write-Section 'Fichiers'
-    foreach ($path in $options.components.removePaths) { Confirm-That "Fichier supprimé : $path" { -not (Test-Path -LiteralPath (Join-Path $mount $path)) } }
+    $paths = @(Get-RemovalPatterns $options 'removePaths' $build)
+    $left = @($paths | Where-Object { $_ -notlike '!*' } | ForEach-Object { Get-Item -Path (Join-Path $mount $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object { $_.FullName.Substring($mount.Length + 1) })
+    if ($left) { Add-Check 'Fichiers et dossiers supprimés' 'ECHEC' ($left -join ', ') } else { Add-Check 'Fichiers et dossiers supprimés' 'OK' "$($paths.Count) motif(s)" }
+    $inf = @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\INF') -Filter *.inf -File -Force | ForEach-Object Name)
+    $store = @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\System32\DriverStore\FileRepository') -Directory -Force | ForEach-Object { $_.Name -replace '(\.inf)_.*$', '$1' })
+    $inbox = @(Get-RemovalPatterns $options 'removeInboxDrivers' $build)
+    Confirm-Removed "Pilotes d'origine retirés (INF)" $inf $inbox
+    Confirm-Removed "Pilotes d'origine retirés (magasin)" $store $inbox
+    Confirm-That "Pilote d'origine conservé : mdmgen.inf" { ('mdmgen.inf' -in $inf) -and ('mdmgen.inf' -in $store) }
+    $hosts = [IO.File]::ReadAllLines((Join-Path $mount 'Windows\System32\drivers\etc\hosts'))
+    foreach ($entry in $options.additions.hosts) { Confirm-That "Fichier hosts : $($entry.address)" { @($hosts | Where-Object { ($_ -split '\s+' | Where-Object { $_ }) -join ' ' -eq "$($entry.address) $($entry.names -join ' ')" }).Count -eq 1 } }
+    $shell = New-Object -ComObject WScript.Shell
+    $places = @{ publicDesktop = 'Users\Public\Desktop'; startMenu = 'ProgramData\Microsoft\Windows\Start Menu\Programs'; startup = 'ProgramData\Microsoft\Windows\Start Menu\Programs\Startup' }
+    foreach ($shortcut in $options.additions.shortcuts) {
+        Confirm-That "Raccourci $($shortcut.name)" {
+            $folder = Join-Path $mount $places[$(if ($shortcut.location) { $shortcut.location } else { 'publicDesktop' })]
+            $file = Get-ChildItem -LiteralPath $folder -File -Force | Where-Object { $_.BaseName -eq $shortcut.name }
+            if (-not $file) { return "absent de $folder" }
+            if ($file.Extension -eq '.url') { return $(if ([IO.File]::ReadAllText($file.FullName).Contains($shortcut.target)) { $true } else { [IO.File]::ReadAllText($file.FullName) }) }
+            $link = $shell.CreateShortcut($file.FullName)
+            Write-Host ('  {0} {1} ({2})' -f $link.TargetPath, $link.Arguments, $link.WorkingDirectory)
+            if ((Split-Path -Leaf $link.TargetPath) -eq (Split-Path -Leaf $shortcut.target) -and "$($link.Arguments)" -eq "$($shortcut.arguments)" -and "$($link.WorkingDirectory)" -eq "$($shortcut.workingDirectory)") { $true } else { "$($link.TargetPath) $($link.Arguments)" }
+        }
+    }
+    Confirm-That 'Police copiée' { Test-Path -LiteralPath (Join-Path $mount 'Windows\Fonts\Abel-Regular.ttf') }
     foreach ($path in 'Essai\Fichiers\lisez-moi.txt', 'Essai\Fichiers\Sous dossier\été.txt', 'Windows\Web\Essai\dossier-windows.txt', 'Essai\racine.txt',
         'Windows\Setup\Scripts\SetupComplete.cmd', 'Windows\Setup\NTLike\Scripts\PostSetup.ps1', 'Windows\Setup\NTLike\Scripts\FirstLogon.ps1',
-        'Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1', 'Users\Default\AppData\Local\Microsoft\Windows\Shell\LayoutModification.json') {
+        'Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1', 'Users\Default\AppData\Local\Microsoft\Windows\Shell\LayoutModification.json',
+        'Essai\partout.txt', 'Essai\commande-imageMounted.txt', 'Essai\commande-registryLoaded.txt', 'Essai\commande-cmd.txt') {
         Confirm-That "L'image contient $path" { Test-Path -LiteralPath (Join-Path $mount $path) }
     }
     foreach ($script in @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Setup') -Recurse -Filter *.ps1 -ErrorAction SilentlyContinue)) {
@@ -180,6 +236,24 @@ try {
     $script:controlSet = 'ControlSet{0:d3}' -f (Get-RawValue 'ESSAI_SYSTEM\Select' 'Current').Value
     $edition = (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'EditionID').Value
     $build = [int](Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'CurrentBuildNumber').Value
+    foreach ($bundle in Get-RemovalBundles $options $build) {
+        $problems = @(@($bundle.registry) | Where-Object { $_ } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })
+        if ($problems) { Add-Check "Registre de l'ensemble $($bundle.id)" 'ECHEC' ($problems -join ' ; ') } elseif ($bundle.registry) { Add-Check "Registre de l'ensemble $($bundle.id)" 'OK' }
+    }
+    $schedule = 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache'
+    $tree = @(Get-TaskTree "$schedule\Tree" '')
+    $taskPatterns = @(Get-RemovalPatterns $options 'removeTasks' $build)
+    Write-Host "$($tree.Count) tâches planifiées restantes"
+    Confirm-Removed 'Tâches retirées (arborescence)' $tree $taskPatterns { $_.Chemin }
+    $known = @($tree | ForEach-Object Id)
+    $orphans = @(@([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("$schedule\Tasks").GetSubKeyNames()) | ForEach-Object { [pscustomobject]@{ Id = $_; Chemin = "$((Get-RawValue "$schedule\Tasks\$_" 'Path').Value)" } } | Where-Object { $_.Id.TrimEnd([char]0) -notin $known })
+    Confirm-Removed 'Tâches retirées (définitions)' $orphans $taskPatterns { $_.Chemin }
+    Confirm-That 'Tâche conservée par « ! »' { @($tree | Where-Object Chemin -eq '\Microsoft\Windows\Shell\IndexerAutomaticMaintenance').Count -eq 1 }
+    foreach ($set in @([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SYSTEM').GetSubKeyNames() | Where-Object { $_ -like 'ControlSet*' })) {
+        Confirm-Removed "Services retirés ($set)" @([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("ESSAI_SYSTEM\$set\Services").GetSubKeyNames()) (Get-RemovalPatterns $options 'removeServices' $build)
+    }
+    $inboxApps = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\InboxApplications')
+    Confirm-Removed 'Applications système retirées (registre)' @($inboxApps.GetSubKeyNames()) (Get-RemovalPatterns $options 'removeSystemApps' $build)
     Write-Host "Édition $edition, build $build, jeu de contrôle $script:controlSet"
 
     $catalog = [IO.File]::ReadAllText((Join-Path $repository 'src\Ntlike.Core\Catalog\Data\tweaks.json'), $utf8) | ConvertFrom-Json
@@ -223,11 +297,38 @@ try {
     Confirm-Equal 'Fabricant OEM' $options.settings.oem.manufacturer (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\OEMInformation' 'Manufacturer').Value
     Confirm-That 'Logo OEM présent' { $logo = (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\OEMInformation' 'Logo').Value; $file = "$logo" -replace '^(%SystemDrive%|C:)\\', '' -replace '^%SystemRoot%', 'Windows' -replace '^%windir%', 'Windows'; if (Test-Path -LiteralPath (Join-Path $mount $file)) { $true } else { "introuvable : $logo" } }
     Confirm-Equal 'Fuseau horaire hors ligne' 'Romance Standard Time' (Get-RawValue "ESSAI_SYSTEM\$script:controlSet\Control\TimeZoneInformation" 'TimeZoneKeyName').Value
+
+    Write-Section 'Ajouts hors ligne'
+    Confirm-Equal 'Commande « registryLoaded »' 'registryLoaded' (Get-RawValue 'ESSAI_SOFTWARE\NTLike\Commande' 'Etape').Value
+    $root = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [IO.File]::ReadAllBytes((Join-Path $inputs 'Certificats\racine.cer')))
+    Confirm-That 'Certificat racine' { $null -ne (Get-RawValue "ESSAI_SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\$($root.Thumbprint)" 'Blob') }
+    $rules = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("ESSAI_SYSTEM\$script:controlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules")
+    foreach ($rule in $options.additions.firewallRules) {
+        Confirm-That "Règle du pare-feu : $($rule.name)" { $line = @($rules.GetValueNames() | ForEach-Object { "$($rules.GetValue($_))" } | Where-Object { $_.Contains("|Name=$($rule.name)|") }); if ($line.Count -eq 1) { Write-Host "  $($line[0])"; $true } else { "$($line.Count) valeur(s)" } }
+    }
+    $environment = "ESSAI_SYSTEM\$script:controlSet\Control\Session Manager\Environment"
+    foreach ($variable in $options.additions.environmentVariables) {
+        $current = Get-RawValue $environment $variable.name
+        if ($variable.mode -eq 'append') { Confirm-That "Variable $($variable.name) complétée" { if ($current.Kind -eq 'ExpandString' -and $current.Value -like '%SystemRoot%\system32;*' -and ($current.Value -split ';') -contains $variable.value) { $true } else { "$($current.Kind) : $($current.Value)" } } }
+        else { Confirm-Equal "Variable $($variable.name)" $variable.value $current.Value }
+    }
+    foreach ($service in $options.additions.services) {
+        $path = "ESSAI_SYSTEM\$script:controlSet\Services\$($service.name)"
+        Confirm-That "Service créé : $($service.name)" {
+            $found = 'ImagePath', 'Start', 'Type', 'ObjectName', 'DisplayName', 'DependOnService' | ForEach-Object { (Get-RawValue $path $_).Value }
+            Write-Host "  $($found -join ' | ')"
+            ((Get-RawValue $path 'ImagePath').Value -eq $service.commandLine) -and ((Get-RawValue $path 'Start').Value -eq $modes[$service.startMode]) -and ((Get-RawValue $path 'ObjectName').Value -eq 'NT AUTHORITY\LocalService')
+        }
+    }
+    $fonts = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts')
+    Confirm-That 'Police déclarée' { $names = @($fonts.GetValueNames() | Where-Object { "$($fonts.GetValue($_))" -eq 'Abel-Regular.ttf' }); if ($names.Count -eq 1) { Write-Host "  $($names[0])"; $true } else { "$($names.Count) valeur(s)" } }
+    Confirm-Equal "Stratégie de l'ordinateur" 1 (Get-RawValue 'ESSAI_SOFTWARE\Policies\NTLike\Essai' 'Ordinateur').Value
+    Confirm-That "Stratégies visibles dans l'éditeur (Registry.pol)" { (Test-Path -LiteralPath (Join-Path $mount 'Windows\System32\GroupPolicy\Machine\Registry.pol')) -and (Test-Path -LiteralPath (Join-Path $mount 'Windows\System32\GroupPolicy\User\Registry.pol')) }
     Dismount-Hives
 
     Write-Section 'Environnement de récupération'
     $winre = Join-Path $mount 'Windows\System32\Recovery\Winre.wim'
-    Confirm-That 'Winre.wim est présent' { Test-Path -LiteralPath $winre }
+    if (@(Get-RemovalBundles $options $build | Where-Object id -eq 'windows-re').Count -eq 0) { Confirm-That 'Winre.wim est présent' { Test-Path -LiteralPath $winre } }
     if (Test-Path -LiteralPath $winre) {
         $copy = Join-Path $scratch 'Winre.wim'
         Copy-Item -LiteralPath $winre -Destination $copy -Force
@@ -238,10 +339,27 @@ try {
         try {
             $list = @(Get-WindowsDriver -Path $mountRe)
             foreach ($name in $expectedDrivers) { Confirm-That "Pilote dans WinRE : $name" { @($list | Where-Object { (Split-Path -Leaf $_.OriginalFileName) -eq $name }).Count -ge 1 } }
+            foreach ($file in 'partout.txt', 'commande-winREMounted.txt') { Confirm-That "WinRE contient $file" { Test-Path -LiteralPath (Join-Path $mountRe "Essai\$file") } }
         }
         finally { & $dism /English /Unmount-Image "/MountDir:$mountRe" /Discard /Quiet }
     }
     & $dism /English /Unmount-Image "/MountDir:$mount" /Discard /Quiet
+
+    if ($options.output.virtualDisk.enabled) {
+        Write-Section 'Disque virtuel'
+        $file = Join-Path $output 'essai.vhdx'
+        Confirm-That 'Le disque virtuel existe' { Test-Path -LiteralPath $file } $file
+        if (Test-Path -LiteralPath $file) {
+            $number = (Mount-DiskImage -ImagePath $file -Access ReadOnly -PassThru | Get-DiskImage).Number
+            try {
+                $partitions = @(Get-Partition -DiskNumber $number)
+                $partitions | ForEach-Object { '  {0} : {1}, {2:N0} Mo' -f $_.PartitionNumber, $_.Type, ($_.Size / 1MB) } | Write-Host
+                foreach ($type in 'System', 'Reserved', 'Basic', 'Recovery') { Confirm-That "Partition $type" { @($partitions | Where-Object { "$($_.Type)" -eq $type }).Count -eq 1 } }
+                Confirm-Equal 'Taille du disque virtuel (Go)' $options.output.virtualDisk.sizeGb ([Math]::Round((Get-Disk -Number $number).Size / 1GB))
+            }
+            finally { Dismount-DiskImage -ImagePath $file | Out-Null }
+        }
+    }
 
     Write-Section 'Images de démarrage'
     foreach ($bootIndex in 1, 2) {
@@ -250,6 +368,7 @@ try {
         try {
             $list = @(Get-WindowsDriver -Path $mount)
             foreach ($name in $expectedDrivers) { Confirm-That "Pilote dans boot.wim, index $bootIndex : $name" { @($list | Where-Object { (Split-Path -Leaf $_.OriginalFileName) -eq $name }).Count -ge 1 } }
+            foreach ($file in 'partout.txt', $(if ($bootIndex -eq 1) { 'commande-winPEMounted.txt' } else { 'commande-setupMounted.txt' })) { Confirm-That "boot.wim, index $bootIndex, contient $file" { Test-Path -LiteralPath (Join-Path $mount "Essai\$file") } }
             if ($bootIndex -eq 2) {
                 Mount-Hive 'SYSTEM' (Join-Path $mount 'Windows\System32\config\SYSTEM')
                 foreach ($value in 'BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck') { Confirm-That "Contournement : $value" { (Get-RawValue 'ESSAI_SYSTEM\Setup\LabConfig' $value).Value -eq 1 } }
