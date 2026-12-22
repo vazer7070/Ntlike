@@ -352,7 +352,7 @@ internal static class PostSetupScriptGenerator
             sb.Append(Indent).Append(Indent).Append("Invoke-NtlikeStep -Name ('Logiciel reporté : ' + $script:NtlikeDeferredItem.Name) -ScriptBlock { Install-NtlikeSoftware -Item $script:NtlikeDeferredItem }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append("$last = $script:NtlikeSteps[$index]").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append("foreach ($entry in @($script:NtlikeDeferredState.Items | Where-Object { $_.Key -eq $key })) {").Append(NewLine);
-            sb.Append(Indent).Append(Indent).Append(Indent).Append("if ($last.Status -eq 'Succeeded') { $entry.Status = 'Done' }").Append(NewLine);
+            sb.Append(Indent).Append(Indent).Append(Indent).Append("if (@('Succeeded', 'Skipped') -contains $last.Status) { $entry.Status = 'Done' }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append(Indent).Append("elseif ($last.Status -eq 'Failed') { $entry.Status = 'Failed'; $entry.Reason = [string]$last.Message }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append(Indent).Append("else { $entry.Reason = [string]$last.Message }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append('}').Append(NewLine).Append(NewLine);
@@ -650,7 +650,7 @@ internal static class PostSetupScriptGenerator
                 s.Item.ContinueOnError,
                 "Install-NtlikeSoftware -Item $script:NtlikeSoftware[" + PowerShellLiteral.Quote(s.Key) + "]",
                 restart: s.Execution.RestartAfter,
-                item: "$script:NtlikeSoftware[" + PowerShellLiteral.Quote(s.Key) + "]",
+                item: s.Detection is null ? null : "$script:NtlikeSoftware[" + PowerShellLiteral.Quote(s.Key) + "]",
                 level: level);
         }
     }

@@ -186,7 +186,7 @@ public class PostSetupScriptTests
         Assert.Contains("if (Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) {", body);
         Assert.Contains("if (-not (Test-NtlikeElevated)) {", body);
         Assert.Contains("Wait-NtlikeNetwork -TimeoutSeconds 120 -HostName @('cdn.winget.microsoft.com')", body);
-        Assert.Contains("Set-NtlikeRunMarker -Path $script:NtlikeRunMarker", body);
+        Assert.Contains("Complete-NtlikeFirstLogon -RetryMessage ", body);
         Assert.Contains("Exit-NtlikeMutex -Mutex $mutex", body);
         Assert.Contains("$script:NtlikeRunMarker = [Environment]::ExpandEnvironmentVariables('%ProgramData%\\NTLike\\State\\FirstLogon.done')", Preview(preset).FileContent("FirstLogon.ps1"));
     }
@@ -198,7 +198,7 @@ public class PostSetupScriptTests
 
         Assert.Contains("install --id {0} --exact --source winget --scope {1} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", script);
         Assert.Contains("Microsoft.DesktopAppInstaller_*_{0}__8wekyb3d8bbwe", script);
-        Assert.Contains("/qn /norestart /l*v", script);
+        Assert.Contains("/l*v \"{0}\"", script);
         Assert.Contains("PackageId = '7zip.7zip'", script);
     }
 
@@ -217,7 +217,7 @@ public class PostSetupScriptTests
         var preview = Preview(preset);
 
         Assert.Contains(
-            "Invoke-NtlikeStep -Name 'Attente du réseau' -ContinueOnError $true -ScriptBlock { $script:NtlikeNetworkAvailable = Wait-NtlikeNetwork -TimeoutSeconds 90 -HostName @('cdn.winget.microsoft.com', 'community.chocolatey.org', 'download.example.org') }",
+            "Invoke-NtlikeStep -Name 'Attente du réseau' -ContinueOnError $true -Repeat -ScriptBlock { $script:NtlikeNetworkAvailable = Wait-NtlikeNetwork -TimeoutSeconds 90 -HostName @('cdn.winget.microsoft.com', 'community.chocolatey.org', 'download.example.org') }",
             preview.FileContent("PostSetup.ps1"));
         var deferred = preview.FileContent("Deferred.ps1");
         Assert.Contains("$script:NtlikeDeferredOrder = @('01-paquet', '02-git', '03-telecharge')", deferred);

@@ -1,0 +1,662 @@
+using System.Text;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
+using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
+
+namespace Ntlike.Core.Tests.PostSetup;
+
+/// <summary>
+/// Exécute les scripts générés avec de faux installateurs (scripts PowerShell lancés dans de vrais processus) : codes de
+/// sortie, délai, conditions, détection, arguments secrets, dossier de travail et redémarrages intermédiaires.
+/// </summary>
+public class PostSetupExecutionTests
+{
+    /// <summary>Faux installateur : ajoute son nom et ses arguments à calls.txt, puis renvoie un code.</summary>
+    private const string Record = "[System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'calls.txt'), ('{0}|{1}|{2}' -f (Split-Path -Leaf $PSCommandPath), ($args -join ' '), (Split-Path -Leaf (Get-Location).Path)) + \"`n\")\r\n";
+
+    /// <summary>Ordinateur simulé : portable Lenovo sous Windows 11 Professionnel ; valeurs de registre dans $TestValues.</summary>
+    private const string Computer = """
+        $TestValues = @{
+            'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion|EditionID' = 'Professional'
+            'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion|CurrentBuildNumber' = '26200'
+        }
+        $env:COMPUTERNAME = 'PC-ATELIER-01'
+        $env:PROCESSOR_ARCHITECTURE = 'AMD64'
+        $env:PROCESSOR_ARCHITEW6432 = ''
+        function Get-NtlikeRegistryValue {
+            param([string]$Key, $Name, [int]$View = 64)
+            $entry = '{0}|{1}' -f $Key, $Name
+            if ($TestValues.ContainsKey($entry)) { return @{ Exists = $true; Data = $TestValues[$entry] } }
+            return $null
+        }
+        function Get-CimInstance {
+            [CmdletBinding()]
+            param([string]$ClassName)
+            switch ($ClassName) {
+                'Win32_ComputerSystem' { return [pscustomobject]@{ Manufacturer = 'LENOVO'; Model = '21CBCTO1WW'; SystemFamily = 'ThinkPad X1 Carbon Gen 10'; SystemSKUNumber = 'LENOVO_MT_21CB'; PCSystemType = 2 } }
+                'Win32_ComputerSystemProduct' { return [pscustomobject]@{ Name = '21CBCTO1WW'; Version = 'ThinkPad X1 Carbon Gen 10' } }
+                'Win32_SystemEnclosure' { return [pscustomobject]@{ ChassisTypes = @(10) } }
+            }
+        }
+        """;
+
+    [Fact]
+    public void Installers_SuccessFailureCustomCodesTimeoutAndWorkingDirectory()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Réussi"), i => i.Arguments = "/mode silencieux"));
+                p.PostSetup.Software.Add(Installer("Raté"));
+                p.PostSetup.Software.Add(With(Installer("Particulier"), i => i.SuccessExitCodes = [0, 42]));
+                p.PostSetup.Software.Add(With(Installer("Dossier"), i => i.WorkingDirectory = "sous-dossier"));
+                p.PostSetup.Software.Add(With(Installer("Dossier absent"), i => i.WorkingDirectory = "absent"));
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Code 3010", Content = "exit 3010" });
+            },
+            [("reussi", Record), ("rate", Record + "exit 5"), ("particulier", Record + "exit 42"), ("dossier", Record), ("dossier-absent", Record)]);
+        Directory.CreateDirectory(sandbox.Payload("Software", "04-dossier", "sous-dossier"));
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 1, run.StandardOutput + run.StandardError);
+        Assert.Equal(
+            [
+                ("Logiciel 01 : Réussi", "Succeeded"),
+                ("Logiciel 02 : Raté", "Failed"),
+                ("Logiciel 03 : Particulier", "Succeeded"),
+                ("Logiciel 04 : Dossier", "Succeeded"),
+                ("Logiciel 05 : Dossier absent", "Failed"),
+                ("Script 01 : Code 3010", "Succeeded"),
+            ],
+            sandbox.Steps().Take(6));
+        Assert.Equal(
+            ["reussi.ps1|/mode silencieux|01-reussi", "rate.ps1||02-rate", "particulier.ps1||03-particulier", "dossier.ps1||sous-dossier"],
+            Calls(sandbox));
+        Assert.Contains("Dossier de travail introuvable", sandbox.Log());
+        Assert.True(sandbox.Result().GetProperty("rebootRequested").GetBoolean());
+        Assert.Equal(0, sandbox.Restarts);
+        Assert.False(sandbox.ResumeRegistered());
+    }
+
+    [Fact]
+    public void Installer_StoppedAfterItsTimeout()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Bloqué"), i => i.TimeoutMinutes = 7));
+                p.PostSetup.Software.Add(Installer("Suivant"));
+            },
+            [("bloque", Record + "Start-Sleep -Seconds 100"), ("suivant", Record)],
+            // Une minute est l'unité du délai : la doublure remplace 7 minutes par quatre secondes.
+            """
+            $original = (Get-Command Invoke-NtlikeProcess).ScriptBlock.ToString()
+            Set-Item -Path function:Invoke-NtlikeProcess -Value ([ScriptBlock]::Create($original.Replace('$TimeoutMinutes * 60000', '$(if ($TimeoutMinutes -eq 7) { 4000 } else { 60000 })')))
+            """);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 1, run.StandardOutput + run.StandardError);
+        Assert.Equal([("Logiciel 01 : Bloqué", "Failed"), ("Logiciel 02 : Suivant", "Succeeded")], sandbox.Steps().Take(2));
+        Assert.Contains("7 min", sandbox.Log());
+    }
+
+    [Fact]
+    public void Conditions_AreEvaluatedOnTheComputer()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        (string Name, DeploymentConditions Conditions, bool Met)[] cases =
+        [
+            ("Architecture oui", new() { Architectures = [ImageArchitecture.Amd64] }, true),
+            ("Architecture non", new() { Architectures = [ImageArchitecture.Arm64] }, false),
+            ("Edition oui", new() { Editions = ["Enterprise*", "professional"] }, true),
+            ("Edition non", new() { Editions = ["Core*"] }, false),
+            ("Build oui", new() { MinimumBuild = 22000, MaximumBuild = 26200 }, true),
+            ("Build trop ancien", new() { MinimumBuild = 26201 }, false),
+            ("Build trop recent", new() { MaximumBuild = 19045 }, false),
+            ("Fabricant et modele", new() { Manufacturers = ["Dell*", "Lenovo"], Models = ["thinkpad x1*"] }, true),
+            ("Modele type", new() { Models = ["21CB??????"] }, true),
+            ("Modele non", new() { Manufacturers = ["Lenovo"], Models = ["ThinkPad"] }, false),
+            ("Portable", new() { ComputerKinds = [ComputerKind.Laptop] }, true),
+            ("Fixe ou machine virtuelle", new() { ComputerKinds = [ComputerKind.Desktop, ComputerKind.VirtualMachine] }, false),
+            ("Nom oui", new() { ComputerNames = ["PC-ATELIER-*"] }, true),
+            ("Nom non", new() { ComputerNames = ["PC-COMPTA-*"] }, false),
+        ];
+        using var sandbox = Create(
+            p =>
+            {
+                foreach (var (name, conditions, _) in cases)
+                {
+                    p.PostSetup.Scripts.Add(new ScriptItem { Name = name, Content = "Write-Output ok", Conditions = conditions });
+                }
+
+                p.PostSetup.Software.Add(With(Installer("Reserve"), i => i.Conditions = new DeploymentConditions { Models = ["OptiPlex*"] }));
+            },
+            [("reserve", Record)],
+            Computer);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var expected = cases.Select((c, i) => ($"Script {i + 1:00} : {c.Name}", c.Met ? "Succeeded" : "Skipped")).Prepend(("Logiciel 01 : Reserve", "Skipped"));
+        Assert.Equal(expected, sandbox.Steps().Take(cases.Length + 1));
+        Assert.Empty(Calls(sandbox));
+        Assert.Contains("Ignoré, condition non remplie : modèle 21CBCTO1WW / ThinkPad X1 Carbon Gen 10", sandbox.Log());
+        Assert.Contains("Ignoré, condition non remplie : build 26200.", sandbox.Log());
+    }
+
+    [Theory]
+    [InlineData("VMware, Inc.", "VMware7,1", 1, "VirtualMachine")]
+    [InlineData("Microsoft Corporation", "Virtual Machine", 3, "VirtualMachine")]
+    [InlineData("Microsoft Corporation", "Surface Laptop 5", 9, "Laptop")]
+    [InlineData("QEMU", "Standard PC (Q35 + ICH9, 2009)", 1, "VirtualMachine")]
+    [InlineData("Dell Inc.", "OptiPlex 7010", 3, "Desktop")]
+    public void ComputerKind_IsDeducedFromTheFirmware(string manufacturer, string model, int chassis, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var doubles = Computer
+            .Replace("'LENOVO'", "'" + manufacturer + "'", StringComparison.Ordinal)
+            .Replace("Model = '21CBCTO1WW'; SystemFamily = 'ThinkPad X1 Carbon Gen 10'", "Model = '" + model + "'; SystemFamily = $null", StringComparison.Ordinal)
+            .Replace("@(10)", "@(" + chassis + ")", StringComparison.Ordinal);
+        using var sandbox = Create(
+            p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Type", Content = "Write-Output ok", Conditions = new DeploymentConditions { ComputerKinds = [Enum.Parse<ComputerKind>(expected)] } }),
+            [],
+            doubles);
+
+        sandbox.Run();
+
+        Assert.Equal(("Script 01 : Type", "Succeeded"), sandbox.Steps()[0]);
+    }
+
+    [Fact]
+    public void Detection_SkipsWhatIsPresentAndFailsWhatIsStillMissing()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string code = "{11111111-2222-3333-4444-555555555555}";
+        const string uninstall = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + code;
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(Detected("Msi present", new() { Kind = DetectionKind.Msi, ProductCode = code, MinimumVersion = "24.7" }));
+                p.PostSetup.Software.Add(Detected("Msi trop ancien", new() { Kind = DetectionKind.Msi, ProductCode = code, MinimumVersion = "24.10" }));
+                p.PostSetup.Software.Add(Detected("Fichier cree", new() { Kind = DetectionKind.File, Path = @"%ProgramData%/cree.txt" }));
+                p.PostSetup.Software.Add(Detected("Registre present", new() { Kind = DetectionKind.Registry, RegistryKey = @"HKLM\SOFTWARE\Contoso", ValueName = "Canal", ValueData = "stable" }));
+                p.PostSetup.Software.Add(Detected("Registre autre", new() { Kind = DetectionKind.Registry, RegistryKey = @"HKLM\SOFTWARE\Contoso", ValueName = "Canal", ValueData = "beta" }));
+                p.PostSetup.Software.Add(Detected("Script present", new() { Kind = DetectionKind.Script, Script = "'trouvé'\nexit 0" }));
+                p.PostSetup.Software.Add(Detected("Script faux", new() { Kind = DetectionKind.Script, Script = "Test-Path -LiteralPath (Join-Path $env:ProgramData 'jamais')" }));
+                p.PostSetup.Software.Add(Detected("Script en echec", new() { Kind = DetectionKind.Script, Script = "'trouvé'; exit 1" }));
+            },
+            [
+                ("msi-present", Record), ("msi-trop-ancien", Record), ("fichier-cree", Record + "[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'cree.txt'), 'x')"),
+                ("registre-present", Record), ("registre-autre", Record), ("script-present", Record), ("script-faux", Record), ("script-en-echec", Record),
+            ],
+            Computer + "\r\n$TestValues['" + uninstall + "|DisplayVersion'] = '24.08.00.0'\r\n$TestValues['HKLM\\SOFTWARE\\Contoso|Canal'] = 'stable'");
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 1, run.StandardOutput + run.StandardError);
+        Assert.Equal(
+            ["Skipped", "Failed", "Succeeded", "Skipped", "Failed", "Skipped", "Failed", "Failed"],
+            sandbox.Steps().Take(8).Select(s => s.Status));
+        Assert.Equal(
+            ["msi-trop-ancien.ps1", "fichier-cree.ps1", "registre-autre.ps1", "script-faux.ps1", "script-en-echec.ps1"],
+            Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Contains("Ignoré : le logiciel est déjà présent.", sandbox.Log());
+        Assert.Contains("Installation terminée, mais le logiciel n'est pas détecté.", sandbox.Log());
+    }
+
+    [Fact]
+    public void SecretArguments_ReachTheInstallerAndLeaveNoTrace()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        // Le faux installateur ne conserve qu'une empreinte : le secret ne doit rester dans aucun fichier.
+        const string hash = "$bytes = [System.Text.Encoding]::UTF8.GetBytes($args -join ' ')\r\n"
+            + "$text = [BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')\r\n"
+            + "[System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'calls.txt'), $text + \"`n\")\r\n"
+            + "Write-Output ('reçu : ' + ($args -join ' '))\r\n";
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.DeletePayloadWhenDone = false;
+                p.PostSetup.Software.Add(With(Installer("Antivirus"), i => (i.Arguments, i.SecretArguments) = ("/cle={secret} /s", SecretValue.FromPlain(Secret))));
+                p.PostSetup.Software.Add(With(Installer("Raté"), i => (i.Arguments, i.SecretArguments) = ("/s", SecretValue.FromPlain(Secret))));
+                p.PostSetup.Software.Add(With(Installer("Exclu"), i => (i.SecretArguments, i.Conditions) = (SecretValue.FromPlain(Secret), new DeploymentConditions { ComputerNames = ["AUTRE"] })));
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Script", Content = hash, SecretArguments = SecretValue.FromPlain(Secret) });
+            },
+            [("antivirus", hash), ("rate", hash + "exit 9"), ("exclu", hash)],
+            Computer);
+        Assert.Equal(4, sandbox.FilesContaining(Secret).Count);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 1, run.StandardOutput + run.StandardError);
+        Assert.Equal(["Succeeded", "Failed", "Skipped", "Succeeded"], sandbox.Steps().Take(4).Select(s => s.Status));
+        Assert.Equal([Sha("/cle=" + Secret + " /s"), Sha("/s " + Secret), Sha(Secret)], Calls(sandbox));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+        Assert.DoesNotContain(Secret, run.StandardOutput + run.StandardError);
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
+    }
+
+    [Fact]
+    public void SecretArguments_MsiHasNoWindowsInstallerLogAndMasksTheCommandLine()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(new SoftwareItem { Name = "Secret", Kind = SoftwareKind.Msi, Source = @"D:\Installers\app.msi", Arguments = "SERVER=srv", SecretArguments = SecretValue.FromPlain("TOKEN=" + Secret) });
+                p.PostSetup.Software.Add(new SoftwareItem { Name = "Clair", Kind = SoftwareKind.Msi, Source = @"D:\Installers\app.msi", Arguments = "SERVER=srv" });
+                p.PostSetup.Software.Add(new SoftwareItem { Name = "Reglages", Kind = SoftwareKind.Registry, Source = @"D:\Installers\r.reg", RegistryView = RegistryBitness.Bits32 });
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Cles", Kind = ScriptKind.Registry, Content = "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\n\"A\"=\"é\"" });
+            },
+            [],
+            """
+            function Invoke-NtlikeProcess {
+                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow, [switch]$SensitiveArguments)
+                $line = ('{0} {1}' -f ($FilePath -split '[\\/]')[-1], $ArgumentList).Replace($TestRoot, 'R').Replace('\', '/')
+                Write-NtlikeLog -Message ('PROCESSUS masqué={0} secret={1} {2}' -f [bool]$SensitiveArguments, $line.Contains('TOKEN='), ($line -replace 'TOKEN=\S+', '***'))
+                return 0
+            }
+            """);
+        sandbox.Write(@"Software\01-secret\app.msi", "x");
+        sandbox.Write(@"Software\02-clair\app.msi", "x");
+        sandbox.Write(@"Software\03-reglages\r.reg", "x");
+        Assert.Equal([0xFF, 0xFE], File.ReadAllBytes(sandbox.Payload("Scripts", "Custom", "01-cles.reg")).Take(2));
+        Assert.StartsWith("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n", File.ReadAllText(sandbox.Payload("Scripts", "Custom", "01-cles.reg")), StringComparison.Ordinal);
+
+        sandbox.Run();
+
+        var calls = sandbox.Log().Split("\r\n").Where(l => l.Contains("PROCESSUS", StringComparison.Ordinal)).Select(l => l[(l.IndexOf("PROCESSUS", StringComparison.Ordinal) + 10)..]).ToList();
+        Assert.Equal(
+            [
+                "masqué=True secret=True msiexec.exe /i \"R/payload/Software/01-secret/app.msi\" /qn /norestart SERVER=srv ***",
+                "masqué=False secret=False msiexec.exe /i \"R/payload/Software/02-clair/app.msi\" /qn /norestart /l*v \"R/logs/msi-02-clair.log\" SERVER=srv",
+                "masqué=False secret=False reg.exe import \"R/payload/Software/03-reglages/r.reg\" /reg:32",
+                "masqué=False secret=False reg.exe import \"R/payload/Scripts/Custom/01-cles.reg\" /reg:64",
+            ],
+            calls);
+        Assert.All(sandbox.Steps(), s => Assert.Equal("Succeeded", s.Status));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    [Fact]
+    public void EmbeddedPackage_RunsWithoutWingetAndFallsBackWhenAbsent()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Winget("App", "Contoso.App"), i => (i.Embed, i.SecretArguments) = (true, SecretValue.FromPlain("KEY=" + Secret))));
+                p.PostSetup.Software.Add(With(Winget("Absent", "Contoso.Absent"), i => i.Embed = true));
+            },
+            [],
+            """
+            function Install-NtlikeWingetPackage { param($Item) Write-NtlikeLog -Message ('WINGET ' + $Item.PackageId) }
+            function Invoke-NtlikeProcess {
+                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow, [switch]$SensitiveArguments)
+                $line = ('{0} {1}' -f ($FilePath -split '[\\/]')[-1], $ArgumentList).Replace($TestRoot, 'R').Replace('\', '/')
+                Write-NtlikeLog -Message ('PROCESSUS {0} [{1}] masqué={2}' -f ($line -replace 'KEY=\S+', '***'), ($SuccessExitCodes -join ','), [bool]$SensitiveArguments)
+                if ($FilePath -like '*app.exe') { return 77 }
+                return 0
+            }
+            """);
+        sandbox.Write(@"Software\01-app\Dependencies\vc.msi", "x");
+        sandbox.Write(@"Software\01-app\app.exe", "app");
+        sandbox.Write(
+            @"Software\01-app\ntlike-package.json",
+            """{"id":"Contoso.App","version":"2.1","installers":[{"file":"Dependencies\\vc.msi","kind":"Msi","arguments":"A=1","successExitCodes":[],"rebootExitCodes":[],"sha256":null,"main":false},{"file":"app.exe","kind":"Exe","arguments":"/S","successExitCodes":[12],"rebootExitCodes":[77],"sha256":"""
+                + "\"" + Sha("app") + "\",\"main\":true}]}");
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var log = sandbox.Log();
+        Assert.Contains("PROCESSUS msiexec.exe /i \"R/payload/Software/01-app/Dependencies/vc.msi\" /qn /norestart /l*v \"R/logs/msi-01-app-vc.log\" A=1 [0,3010,1641] masqué=False", log);
+        Assert.Contains("PROCESSUS app.exe /S *** [0,3010,1641,12,77] masqué=True", log);
+        Assert.Contains("Redémarrage demandé : App a renvoyé 77", log);
+        Assert.Contains("WINGET Contoso.Absent", log);
+        Assert.DoesNotContain("WINGET Contoso.App", log);
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    [Fact]
+    public void DeferredItem_KeepsItsSecretUntilItIsInstalled()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Winget("App", "Contoso.App"), i => i.SecretArguments = SecretValue.FromPlain(Secret)));
+                p.PostSetup.Software.Add(With(Winget("Présent", "Contoso.Present"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.File, Path = "%ProgramData%/present.txt" }));
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Autre", Content = "exit 0", SecretArguments = SecretValue.FromPlain("autre-" + Secret) });
+            },
+            [],
+            """
+            function Register-NtlikeDeferredTask { }
+            function Unregister-NtlikeDeferredTask { Write-NtlikeLog -Message 'TACHE SUPPRIMEE' }
+            function Test-NtlikeLogonSince { return $true }
+            function Wait-NtlikeNetwork { return $true }
+            function Install-NtlikeWingetPackage {
+                param($Item)
+                if ($script:NtlikeContext -eq 'System') { Request-NtlikeDeferral -Item $Item -Reason 'winget absent'; return }
+                Write-NtlikeLog -Message ('REÇU {0}' -f (Get-NtlikeItemArguments -Item $Item).Length)
+            }
+            """);
+
+        sandbox.Run();
+
+        Assert.Equal(["Deferred", "Deferred", "Succeeded"], sandbox.Steps().Take(3).Select(s => s.Status));
+        Assert.EndsWith("Software-01-app.txt", Assert.Single(sandbox.FilesContaining(Secret)), StringComparison.Ordinal);
+
+        Directory.CreateDirectory(Path.Combine(sandbox.Root, "programdata"));
+        File.WriteAllText(Path.Combine(sandbox.Root, "programdata", "present.txt"), "x");
+        var run = sandbox.Run(PostSetupPaths.DeferredScriptName);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var log = sandbox.Log("Deferred");
+        Assert.Contains("REÇU " + Secret.Length, log);
+        Assert.Contains("Ignoré : le logiciel est déjà présent.", log);
+        Assert.Contains("TACHE SUPPRIMEE", log);
+        Assert.Empty(sandbox.FilesContaining(Secret));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
+    }
+
+    [Fact]
+    public void RestartAfter_ResumesInOrderWithTheSameLogAndCleansUpOnlyAtTheEnd()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(Installer("Premier"));
+                p.PostSetup.Software.Add(With(Installer("Pilote"), i => i.RestartAfter = RestartBehavior.Always));
+                p.PostSetup.Software.Add(With(Installer("Correctif"), i => i.RestartAfter = RestartBehavior.WhenRequested));
+                p.PostSetup.Software.Add(With(Installer("Sans demande"), i => i.RestartAfter = RestartBehavior.WhenRequested));
+                p.PostSetup.Software.Add(With(Installer("Dernier"), i => i.SecretArguments = SecretValue.FromPlain(Secret)));
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Réglages", Content = "exit 1641", RestartAfter = RestartBehavior.WhenRequested });
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Fin", Content = "Write-Output 'marqueur-fin'" });
+            },
+            [("premier", Record), ("pilote", Record), ("correctif", Record + "exit 3010"), ("sans-demande", Record), ("dernier", "if ($args.Count -ne 1) { exit 6 }")]);
+
+        var first = sandbox.Run();
+
+        Assert.True(first.ExitCode == 0, first.StandardOutput + first.StandardError);
+        Assert.Equal(1, sandbox.Restarts);
+        Assert.True(sandbox.ResumeRegistered());
+        Assert.True(sandbox.Result().GetProperty("restartPending").GetBoolean());
+        Assert.Equal(2, sandbox.Steps().Count);
+        Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
+        Assert.True(File.Exists(sandbox.Payload("Scripts", "PostSetup.ps1")));
+        Assert.Single(sandbox.FilesContaining(Secret));
+
+        sandbox.Run(resume: true);
+        Assert.Equal(2, sandbox.Restarts);
+        sandbox.Run(resume: true);
+        Assert.Equal(3, sandbox.Restarts);
+        var last = sandbox.Run(resume: true);
+
+        Assert.True(last.ExitCode == 0, last.StandardOutput + last.StandardError);
+        Assert.Equal(3, sandbox.Restarts);
+        Assert.Equal(["premier.ps1", "pilote.ps1", "correctif.ps1", "sans-demande.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Equal(
+            [
+                "Logiciel 01 : Premier", "Logiciel 02 : Pilote", "Logiciel 03 : Correctif", "Logiciel 04 : Sans demande", "Logiciel 05 : Dernier",
+                "Script 01 : Réglages", "Script 02 : Fin", "Suppression de la charge utile", "Redémarrage",
+            ],
+            sandbox.Steps().Select(s => s.Name));
+        Assert.All(sandbox.Steps(), s => Assert.Equal("Succeeded", s.Status));
+        var result = sandbox.Result();
+        Assert.False(result.GetProperty("restartPending").GetBoolean());
+        Assert.Equal(3, result.GetProperty("restarts").GetInt32());
+        // Les redémarrages demandés ont eu lieu : plus rien à demander à la fin.
+        Assert.False(result.GetProperty("rebootRequested").GetBoolean());
+        Assert.Contains("Reprise après redémarrage (3 sur 10) : 6 étape(s) déjà terminée(s).", sandbox.Log());
+        Assert.True(IndexOf(sandbox.Log(), "Redémarrage intermédiaire 1 sur 10 après « Logiciel 02 : Pilote »") < IndexOf(sandbox.Log(), ">>> Logiciel 03 : Correctif"));
+        Assert.False(sandbox.ResumeRegistered());
+        Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
+        Assert.False(File.Exists(sandbox.Payload("Scripts", "PostSetup.ps1")));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    [Fact]
+    public void RestartAfter_StopsAtTheMaximumAndRestartsAtTheEnd()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.MaximumRestarts = 2;
+                foreach (var name in new[] { "un", "deux", "trois", "quatre" })
+                {
+                    p.PostSetup.Software.Add(With(Installer(name), i => i.RestartAfter = RestartBehavior.WhenRequested));
+                }
+            },
+            [("un", Record + "exit 3010"), ("deux", Record + "exit 3010"), ("trois", Record + "exit 3010"), ("quatre", Record + "exit 1641")]);
+
+        var runs = sandbox.RunWithRestarts();
+
+        Assert.Equal(3, runs.Count);
+        Assert.Equal(4, Calls(sandbox).Count);
+        Assert.All(sandbox.Steps(), s => Assert.Equal("Succeeded", s.Status));
+        Assert.True(sandbox.Result().GetProperty("rebootRequested").GetBoolean());
+        Assert.Equal(1, Occurrences(sandbox.Log(), "Nombre maximal de redémarrages atteint (2)"));
+        Assert.False(sandbox.ResumeRegistered());
+    }
+
+    [Fact]
+    public void RestartAfter_FailedOrSkippedItemDoesNotRestart()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Raté"), i => i.RestartAfter = RestartBehavior.Always));
+                p.PostSetup.Software.Add(With(Installer("Exclu"), i => (i.RestartAfter, i.Conditions) = (RestartBehavior.Always, new DeploymentConditions { MinimumBuild = 30000 })));
+                p.PostSetup.Software.Add(Installer("Suivant"));
+            },
+            [("rate", "exit 5"), ("exclu", Record), ("suivant", Record)],
+            Computer);
+
+        sandbox.Run();
+
+        Assert.Equal(["Failed", "Skipped", "Succeeded"], sandbox.Steps().Take(3).Select(s => s.Status));
+        Assert.Equal(0, sandbox.Restarts);
+        Assert.False(sandbox.ResumeRegistered());
+        Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
+    }
+
+    [Theory]
+    [InlineData("attendu", "Succeeded", "elle est considérée comme terminée")]
+    [InlineData("detecte", "Succeeded", "le logiciel est détecté")]
+    [InlineData("non-detecte", "Failed", "interrompue par un redémarrage, et logiciel non détecté")]
+    [InlineData("inattendu", "Failed", "interrompue par un redémarrage de l'ordinateur")]
+    public void InstallerThatRestartsByItself_IsNotRunAgain(string scenario, string expected, string message)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        // L'arrêt brutal du poste : le processus de PostSetup.ps1 est arrêté pendant l'installation.
+        const string crash = Record + "[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'brutal.txt'), 'x')\r\nStop-Process -Id ([int][System.IO.File]::ReadAllText((Join-Path $env:ProgramData 'pid.txt'))) -Force\r\nStart-Sleep -Milliseconds 200";
+        var item = Installer("Brutal");
+        item.RestartAfter = scenario == "inattendu" ? RestartBehavior.AtEnd : RestartBehavior.WhenRequested;
+        if (scenario is "detecte" or "non-detecte")
+        {
+            item.Detection = new SoftwareDetection { Kind = DetectionKind.File, Path = scenario == "detecte" ? "%ProgramData%/brutal.txt" : "%ProgramData%/absent.txt" };
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Premier"), i => i.RestartAfter = RestartBehavior.WhenRequested));
+                p.PostSetup.Software.Add(item);
+                p.PostSetup.Software.Add(Installer("Suivant"));
+            },
+            [("premier", Record), ("brutal", crash), ("suivant", Record)],
+            "$null = New-Item -ItemType Directory -Path $env:ProgramData -Force\n[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'pid.txt'), [string]$PID)");
+        sandbox.Run();
+        Assert.False(File.Exists(Path.Combine(sandbox.Logs, "PostSetup.result.json")));
+        Assert.True(sandbox.ResumeRegistered());
+
+        var run = sandbox.Run(resume: true);
+
+        Assert.Equal(["Succeeded", expected, "Succeeded"], sandbox.Steps().Take(3).Select(s => s.Status));
+        Assert.Equal(["premier.ps1", "brutal.ps1", "suivant.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Contains(message, sandbox.Log());
+        Assert.Equal(1, sandbox.Result().GetProperty("restarts").GetInt32());
+        Assert.False(sandbox.ResumeRegistered());
+        Assert.True(run.ExitCode == (expected == "Failed" ? 1 : 0), run.StandardOutput + run.StandardError);
+    }
+
+    [Fact]
+    public void Resume_WithoutProgressDoesNothing()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(p => p.PostSetup.Software.Add(With(Installer("Un"), i => i.RestartAfter = RestartBehavior.Always)), [("un", Record)]);
+
+        var run = sandbox.Run(resume: true);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Empty(Calls(sandbox));
+        Assert.Contains("aucun avancement n'est enregistré", sandbox.Log());
+        Assert.False(File.Exists(Path.Combine(sandbox.Logs, "PostSetup.result.json")));
+    }
+
+    [Fact]
+    public void FirstLogon_WaitsForPostSetupAndResumesAfterItsOwnRestarts()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Machine"), i => i.RestartAfter = RestartBehavior.Always));
+                p.PostSetup.Software.Add(With(Installer("Session"), i => (i.Phase, i.RestartAfter) = (PostSetupPhase.FirstLogon, RestartBehavior.Always)));
+                p.PostSetup.Software.Add(With(Installer("Apres"), i => (i.Phase, i.SecretArguments) = (PostSetupPhase.FirstLogon, SecretValue.FromPlain(Secret))));
+            },
+            [("machine", Record), ("session", Record), ("apres", "exit 0")],
+            """
+            function Test-NtlikeElevated { return $true }
+            function Start-Sleep {
+                param($Seconds, $Milliseconds)
+                # PostSetup.ps1 se termine pendant l'attente.
+                if ($script:NtlikeScriptName -eq 'FirstLogon') { Remove-Item -LiteralPath (Get-NtlikeProgressPath -Name 'PostSetup') -ErrorAction SilentlyContinue }
+            }
+            """);
+        sandbox.Run();
+        Assert.Equal(1, sandbox.Restarts);
+
+        var runs = sandbox.RunWithRestarts(PostSetupPaths.FirstLogonScriptName);
+
+        Assert.Equal(2, runs.Count);
+        Assert.True(runs[^1].ExitCode == 0, runs[^1].StandardOutput + runs[^1].StandardError);
+        Assert.Equal(["machine.ps1", "session.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        var log = sandbox.Log("FirstLogon");
+        Assert.True(IndexOf(log, "La phase SetupComplete est terminée.") < IndexOf(log, ">>> Logiciel 02 : Session"));
+        Assert.All(sandbox.Steps("FirstLogon"), s => Assert.Equal("Succeeded", s.Status));
+        Assert.False(sandbox.ResumeRegistered("FirstLogon"));
+        Assert.Single(Directory.EnumerateFiles(sandbox.Root, "*FirstLogon.done", SearchOption.AllDirectories));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    private static PostSetupSandbox Create(Action<Preset> configure, IReadOnlyList<(string Slug, string Code)> installers, string doubles = "")
+    {
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.WaitForNetwork = false;
+            p.PostSetup.CleanupAnswerFiles = false;
+            p.PostSetup.RebootWhenDone = false;
+            configure(p);
+        });
+        var sandbox = new PostSetupSandbox(Context(preset), doubles);
+        for (var i = 0; i < installers.Count; i++)
+        {
+            sandbox.Write($@"Software\{i + 1:00}-{installers[i].Slug}\{installers[i].Slug}.ps1", installers[i].Code, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        }
+
+        return sandbox;
+    }
+
+    private static SoftwareItem Installer(string name) =>
+        new() { Name = name, Kind = SoftwareKind.PowerShell, Source = @"D:\Installers\" + PostSetupNames.Slug(name, "x") + ".ps1" };
+
+    private static SoftwareItem Detected(string name, SoftwareDetection detection) => With(Installer(name), i => i.Detection = detection);
+
+    private static SoftwareItem With(SoftwareItem item, Action<SoftwareItem> change)
+    {
+        change(item);
+        return item;
+    }
+
+    private static List<string> Calls(PostSetupSandbox sandbox)
+    {
+        var path = Path.Combine(sandbox.Root, "programdata", "calls.txt");
+        return File.Exists(path) ? [.. File.ReadAllLines(path)] : [];
+    }
+
+    private static int Occurrences(string text, string value) => text.Split(value).Length - 1;
+
+    private static string Sha(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+}

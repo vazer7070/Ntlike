@@ -309,7 +309,7 @@ function Invoke-NtlikeStep {
     $canRestart = $false
     if ($number -gt 0) {
         if (($RestartAfter -ne 'AtEnd') -and (-not $interrupted)) { $canRestart = Enable-NtlikeResume }
-        if ($script:NtlikeResumeArmed) { Save-NtlikeProgress -Running $number }
+        if ($script:NtlikeResumeArmed) { Save-NtlikeProgress -Running $(if ($Repeat) { 0 } else { $number }) }
     }
 
     Write-NtlikeLog -Message ('>>> {0}' -f $Name)

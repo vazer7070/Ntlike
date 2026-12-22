@@ -18,9 +18,9 @@ internal static class PowerShellRunner
     /// sinon la page de codes OEM de la console (437, 850…) et les accents ne sont pas relus correctement.
     /// </summary>
     private const string Utf8Launcher = """
-        param([Parameter(Mandatory = $true)][string]$Path)
+        param([Parameter(Mandatory = $true)][string]$Path, [switch]$Resume)
         [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        & $Path
+        if ($Resume) { & $Path -Resume } else { & $Path }
         exit $LASTEXITCODE
         """;
 
@@ -45,8 +45,8 @@ internal static class PowerShellRunner
         }
     }
 
-    /// <summary>Exécute un fichier .ps1 existant (sortie console en UTF-8, délai maximal de deux minutes).</summary>
-    public static PowerShellRun RunFile(string path, IReadOnlyDictionary<string, string>? environment = null)
+    /// <summary>Exécute un fichier .ps1 existant (sortie console en UTF-8, délai maximal de deux minutes), avec <c>-Resume</c> ou non.</summary>
+    public static PowerShellRun RunFile(string path, IReadOnlyDictionary<string, string>? environment = null, bool resume = false)
     {
         var pwsh = Pwsh.Value ?? throw new InvalidOperationException("pwsh est introuvable.");
         var launcherDirectory = Directory.CreateTempSubdirectory("ntlike-pwsh-launcher-");
@@ -54,7 +54,7 @@ internal static class PowerShellRunner
         {
             var launcher = Path.Combine(launcherDirectory.FullName, "launcher.ps1");
             File.WriteAllText(launcher, Utf8Launcher, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            return Start(pwsh, launcher, path, environment);
+            return Start(pwsh, launcher, path, environment, resume);
         }
         finally
         {
@@ -62,9 +62,10 @@ internal static class PowerShellRunner
         }
     }
 
-    private static PowerShellRun Start(string pwsh, string launcher, string path, IReadOnlyDictionary<string, string>? environment)
+    private static PowerShellRun Start(string pwsh, string launcher, string path, IReadOnlyDictionary<string, string>? environment, bool resume)
     {
-        var start = new ProcessStartInfo(pwsh, ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", launcher, path])
+        string[] arguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", launcher, path, .. resume ? new[] { "-Resume" } : []];
+        var start = new ProcessStartInfo(pwsh, arguments)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

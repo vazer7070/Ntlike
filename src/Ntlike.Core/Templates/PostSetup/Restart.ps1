@@ -113,7 +113,12 @@ function Restore-NtlikeProgress {
     }
 
     # Un redémarrage que NTLike n'a pas lancé compte aussi.
-    if ($script:NtlikeInterruptedStep -gt 0) { $script:NtlikeRestartCount++ }
+    if ($script:NtlikeInterruptedStep -gt 0) {
+        $script:NtlikeRestartCount++
+        # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
+        Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
+    }
+
     $script:NtlikeResumeArmed = $true
     Write-NtlikeLog -Message ('Reprise après redémarrage ({0} sur {1}) : {2} étape(s) déjà terminée(s).' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $script:NtlikeDoneSteps.Count)
     return $true
@@ -176,6 +181,7 @@ function Enable-NtlikeResume {
     if ($script:NtlikeResumeArmed) { return $true }
     if ($script:NtlikeResumeRefused) { return $false }
     try {
+        Save-NtlikeProgress
         Register-NtlikeResume
         $script:NtlikeResumeArmed = $true
         Write-NtlikeLog -Message 'Reprise après redémarrage préparée.'
@@ -183,6 +189,7 @@ function Enable-NtlikeResume {
     }
     catch {
         $script:NtlikeResumeRefused = $true
+        Remove-Item -LiteralPath (Get-NtlikeProgressPath) -Force -ErrorAction SilentlyContinue
         Write-NtlikeLog -Message ('Reprise impossible à préparer ({0}) : la suite continue sans redémarrer.' -f $_.Exception.Message) -Level Warning
         return $false
     }
@@ -214,7 +221,6 @@ function Wait-NtlikePostSetup {
 
     if (-not (Test-NtlikeResumePending -Name 'PostSetup')) { return }
     $null = Enable-NtlikeResume
-    Save-NtlikeProgress
     Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     while (Test-NtlikeResumePending -Name 'PostSetup') {
