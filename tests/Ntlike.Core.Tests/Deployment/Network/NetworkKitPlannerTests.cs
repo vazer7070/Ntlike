@@ -619,16 +619,44 @@ public class NetworkKitPlannerTests
         Assert.Contains("NTL-NET-017", context.Codes(IssueSeverity.Error));
     }
 
-    [Fact]
-    public void ImageIndex_NotAmongTheEditions_IsReported()
+    [Theory]
+    [InlineData(2, false, null)]
+    [InlineData(1, false, "désigne une édition que ce preset ne traite pas (Windows 11 Famille) : elle serait déployée sans personnalisation. Éditions traitées, par index dans l'image produite : 2 (Windows 11 Pro).")]
+    [InlineData(3, false, "ne correspond à aucune édition de l'image produite")]
+    [InlineData(1, true, null)]
+    [InlineData(2, true, "ne correspond à aucune édition de l'image produite. Éditions traitées, par index dans l'image produite : 1 (Windows 11 Pro).")]
+    public void ImageIndex_IsCheckedAgainstTheProducedImage(int index, bool removeOthers, string? problem)
     {
-        var request = TestContexts.IsoRequest(6);
-        request.KnownImages.Add(TestContexts.Windows11Pro());
-        var context = Deploy.Global(KitPreset(n => n.ImageIndex = 3), request);
+        var home = TestContexts.Windows11Pro(index: 1);
+        home.Name = "Windows 11 Famille";
+        var request = TestContexts.IsoRequest(2);
+        request.KnownImages = [home, TestContexts.Windows11Pro(index: 2)];
+        var context = Deploy.Global(KitPreset(n => n.ImageIndex = index, p => p.Output.RemoveOtherEditions = removeOthers), request);
+
+        var steps = Plan(context);
+
+        Assert.Contains("set \"NTL_INDEX=" + index + "\"", steps.OutputFile(Share + @"\Scripts\deploy.cmd").Content, StringComparison.Ordinal);
+        if (problem is null)
+        {
+            Assert.DoesNotContain("NTL-NET-021", context.Codes());
+            Assert.Contains("(index " + index + ", édition « Windows 11 Pro »)", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
+        }
+        else
+        {
+            var issue = Assert.Single(context.Issues, i => i.Code == "NTL-NET-021");
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Contains(problem, issue.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ImageIndex_IsNotCheckedWhenTheSourceIsUnknown()
+    {
+        var context = Deploy.Global(KitPreset(n => n.ImageIndex = 3), TestContexts.IsoRequest());
 
         _ = Plan(context);
 
-        Assert.Contains("NTL-NET-021", context.Codes(IssueSeverity.Warning));
+        Assert.DoesNotContain("NTL-NET-021", context.Codes());
     }
 
     [Fact]

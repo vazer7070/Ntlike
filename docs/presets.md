@@ -203,7 +203,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |
 | `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). |
 | `productKey` | — | Clé de produit (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), par exemple une clé d'installation générique. |
-| `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire). |
+| `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire), désignée dans l'image **source** ; `editionName` accepte aussi le nouveau nom donné par `output.renames`. NTLike écrit l'index de l'image produite, renumérotée si `output.removeOtherEditions` supprime des éditions. |
 | `diskLayout` | `none` | Partitionnement automatique : `none`, `uefiGpt`, `uefiGptWithRecovery` ou `biosMbr`. |
 | `diskId`, `wipeDisk` | `0`, `true` | Disque à partitionner et effacement préalable. |
 | `efiPartitionSizeMb`, `recoveryPartitionSizeMb` | `300`, `1024` | Tailles des partitions EFI et de récupération (Mo). |
@@ -301,7 +301,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). |
 | `network.diskLayout`, `network.diskId` | `uefiGpt`, `0` | Partitionnement du disque du poste (effacé). |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
-| `network.imageFileName`, `network.imageIndex` | `Images\install.wim`, `1` | Fichier image (relatif au partage) et édition à appliquer. |
+| `network.imageFileName`, `network.imageIndex` | `Images\install.wim`, `1` | Fichier image (relatif au partage) et index à appliquer, dans l'image **produite** (renumérotée si `output.removeOtherEditions` supprime des éditions). |
 
 ## Chemins et jetons
 

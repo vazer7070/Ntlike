@@ -250,7 +250,7 @@ internal static partial class NetworkKitPlanner
         }
         else
         {
-            CheckImageIndex(context, network.ImageIndex);
+            DeploymentSupport.CheckProducedIndex(context, ImagePlanner.DescribeFinalInstallImage(context), network.ImageIndex, "NTL-NET-021", "Deployment.Network.ImageIndex");
         }
 
         var unattend = context.Preset.Unattend;
@@ -319,8 +319,13 @@ internal static partial class NetworkKitPlanner
 
         if (network.StageImage)
         {
-            var produced = WinPath.GetExtension(DeploymentLayout.ProducedInstallImage(context)).ToLowerInvariant();
-            if (produced is ".wim" or ".esd" or ".swm" && produced != extension)
+            var produced = ImagePlanner.DescribeFinalInstallImage(context).Format switch
+            {
+                InstallImageFormat.Esd => ".esd",
+                InstallImageFormat.Swm => ".swm",
+                _ => ".wim",
+            };
+            if (produced != extension)
             {
                 var adjusted = WinPath.ChangeExtension(relative, produced);
                 warning("NTL-NET-020", $"L'image produite est un fichier {produced} : elle est copiée sur le partage sous {adjusted}.", "Deployment.Network.ImageFileName");
@@ -329,27 +334,6 @@ internal static partial class NetworkKitPlanner
         }
 
         return relative;
-    }
-
-    private static void CheckImageIndex(PlanContext context, int index)
-    {
-        var request = context.Request;
-        if (request.Indexes.Count == 0 && request.KnownImages.Count == 0)
-        {
-            return;
-        }
-
-        var processed = DeploymentSupport.ProcessedIndexes(context);
-        var valid = context.Preset.Output.RemoveOtherEditions ? index <= processed.Count : processed.Contains(index) || request.KnownImages.Any(i => i.Index == index);
-        if (!valid)
-        {
-            DeploymentSupport.IssueOnce(
-                context,
-                IssueSeverity.Warning,
-                "NTL-NET-021",
-                $"Deployment.Network.ImageIndex = {index} ne correspond à aucune édition de l'image produite (éditions traitées : {string.Join(", ", processed)}).",
-                "Deployment.Network.ImageIndex");
-        }
     }
 
     private static string? KeyboardLayout(PlanContext context, NetworkDeployOptions network, Action<string, string, string> error)
@@ -854,7 +838,9 @@ internal static partial class NetworkKitPlanner
         s.Append("## Contenu\n\n");
         s.Append("- `Share\\` : arborescence à copier sur le partage").Append(context.Preset.Deployment.Network.PublishToShare ? " (copiée automatiquement à la fin de la construction)" : string.Empty).Append(" :\n");
         s.Append("  - `Scripts\\deploy.cmd` et les scripts diskpart ;\n");
-        s.Append("  - `").Append(settings.ImageRelativePath).Append("` : image appliquée (index ").Append(ScriptText.Int(settings.ImageIndex)).Append(')')
+        var edition = ImagePlanner.DescribeFinalInstallImage(context).Editions.FirstOrDefault(e => e.FinalIndex == settings.ImageIndex)?.Name;
+        s.Append("  - `").Append(settings.ImageRelativePath).Append("` : image appliquée (index ").Append(ScriptText.Int(settings.ImageIndex))
+            .Append(edition is null ? string.Empty : ", édition « " + edition + " »").Append(')')
             .Append(context.Preset.Deployment.Network.StageImage ? ", copiée par la construction" : ", **à copier vous-même**").Append(" ;\n");
         s.Append("  - `Drivers\\<modèle>\\` et `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("\\` : pilotes ajoutés à Windows selon le modèle détecté (voir `Drivers\\README.txt`) ;\n");
         s.Append("  - `Unattend\\unattend.xml` (s'il est présent) : copié dans `W:\\Windows\\Panther\\unattend.xml` (passes specialize et oobeSystem).\n");

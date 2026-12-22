@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -102,21 +103,13 @@ public static class DeploymentLayout
     }
 
     /// <summary>
-    /// Image d'installation produite par le plan : <see cref="PlanContext.InstallImagePath"/>, avec l'extension
-    /// <c>.swm</c> si l'image est découpée et <c>.esd</c> pour une compression « recovery ».
+    /// Image d'installation produite par le plan (install.wim, install.esd ou premier fichier .swm), d'après
+    /// <see cref="ImagePlanner.DescribeFinalInstallImage"/> : même résultat avant et après la finalisation.
     /// </summary>
     public static string ProducedInstallImage(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var output = context.Preset.Output;
-        if (output.SplitImage)
-        {
-            return WinPath.ChangeExtension(context.InstallImagePath, ".swm");
-        }
-
-        return output.Compression == CompressionKind.Recovery
-            ? WinPath.ChangeExtension(context.InstallImagePath, ".esd")
-            : context.InstallImagePath;
+        return ImagePlanner.DescribeFinalInstallImage(context).Path;
     }
 
     private static string Under(WorkspaceLayout layout, string folder)

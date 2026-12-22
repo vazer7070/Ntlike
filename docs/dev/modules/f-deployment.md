@@ -245,9 +245,13 @@ Scripts (Windows PowerShell 5.1, module `WDS` du serveur) :
 | `Set-NtlikeWdsClientUnattend.ps1` | `ConfigureClientUnattend` : copie de `NTLike-WdsClient.xml` dans `RemoteInstall\WdsClientUnattend` et `wdsutil /Set-Server /WdsUnattend /Policy:Enabled` (UEFI x64, BIOS x64 avec `IncludeBiosClients`). |
 
 Paramètres communs : `-Server` et `-UseRemoting` (le travail est fait dans un bloc `Invoke-Command`, chemins résolus
-sur le serveur) et `-Credential` ; les scripts d'import ont aussi `-Replace` et `-KeepStaging`. L'image importée est `DeploymentLayout.ProducedInstallImage`
-(WIM uniquement : `NTL-WDS-009` pour un ESD ou des SWM), index `InstallImageIndex` (sinon 1 si les autres éditions sont
-supprimées, sinon la première édition traitée).
+sur le serveur) et `-Credential` ; les scripts d'import ont aussi `-Replace` et `-KeepStaging`.
+
+L'image importée est celle que décrit `ImagePlanner.DescribeFinalInstallImage` (chemin, format, éditions et leurs index
+après la finalisation) : WIM uniquement (`NTL-WDS-009` pour un ESD ou des SWM). `InstallImageIndex` est un index **de
+l'image produite**, renumérotée si `Output.RemoveOtherEditions` supprime des éditions ; sans valeur, c'est la première
+édition traitée (`NTL-WDS-018` indique laquelle s'il y en a plusieurs). Un index qui ne désigne aucune édition, ou une
+édition non traitée par le preset, est signalé (`NTL-WDS-018`).
 
 **Mode « mains libres » (`AllowHandsFreeFunctionality`)** — clé
 `HKLM\SYSTEM\CurrentControlSet\Services\WdsServer\Providers\WdsImgSrv\Unattend` (0 = sûr, 1 = non sûr, absente =
@@ -273,7 +277,8 @@ Activé par `Deployment.Network.Enabled`.
 ### 5.1 Partage
 
 `Share\` est préparé localement puis, avec `PublishToShare`, copié vers `SharePath` (`net-publish`). L'image est copiée
-dans `Images\` (`StageImage`, nom `ImageFileName` sinon celui de l'image produite ; fichiers .swm compris), le fichier
+dans `Images\` (`StageImage`, nom `ImageFileName` avec l'extension du format produit, `NTL-NET-020` ; fichiers .swm compris ;
+source : le chemin donné par `ImagePlanner.DescribeFinalInstallImage`), le fichier
 de réponses dans `Unattend\unattend.xml` (sauf s'il est intégré à l'image), les pilotes par modèle sont à déposer dans
 `Drivers\<SystemProductName>\` (pilotes communs : `Drivers\Common\`).
 
@@ -292,7 +297,8 @@ avertissement `NTL-NET-004`), ou compte et mot de passe demandés si `ShareUser`
 2. confirmation (taper `OUI`) avant d'effacer le disque `DiskId` (`ConfirmBeforeWipe`) ;
 3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`, récupération `R:` avec `UefiGptWithRecovery`) ou BIOS/MBR ;
    tailles reprises de `Unattend.EfiPartitionSizeMb` et `RecoveryPartitionSizeMb` ;
-4. `dism /Apply-Image` (index `ImageIndex`, `/SWMFile` pour une image découpée) ;
+4. `dism /Apply-Image` (index `ImageIndex` de l'image produite, `/SWMFile` pour une image découpée) ; un index absent de
+   l'image, ou une édition que le preset ne traite pas, est signalé à la planification (`NTL-NET-021`) ;
 5. pilotes du modèle (`SystemProductName` lu dans le registre du WinPE) puis pilotes communs (`dism /Add-Driver /Recurse`,
    échec non bloquant) ;
 6. fichier de réponses copié dans `W:\Windows\Panther\unattend.xml` ;
@@ -361,7 +367,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec mots de passe, fichier de réponses impossible à produire. |
 | `NTL-FOG-020`, `NTL-FOG-023` à `NTL-FOG-025` | Snapins : logiciel non convertible, aucun snapin, client non installé, fichier introuvable. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
-| `NTL-WDS-001` à `NTL-WDS-017` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms et index (010), dossier de transit (014), fichier de réponses du client (017). |
+| `NTL-WDS-001` à `NTL-WDS-018` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
 | `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |
 
@@ -379,7 +385,9 @@ sans dérogation, jamais `-Force` depuis NTLike). Chaque script PowerShell gén�
 `NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec pwsh et des commandes Windows
 simulées (compte SYSTEM refusé, ordre des étapes, lignes insérées dans SetupComplete.cmd). `FogClientTokenTests` exécute
 PostSetup.ps1 avec un `msiexec` simulé qui recopie sa ligne de commande dans son journal et sur ses sorties, puis cherche le
-jeton dans tous les fichiers du poste. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
+jeton dans tous les fichiers du poste. `ProducedImageTests` construit des plans complets (support ISO, image seule WIM, ESD
+ou SWM ; éditions supprimées ; sorties WIM, ESD et SWM) et vérifie que `autounattend.xml`, l'import WDS et le kit réseau
+désignent le même fichier et le même index. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
 
 ## 10. Limites
 
@@ -391,16 +399,21 @@ jeton dans tous les fichiers du poste. Aucun test n'exige Windows, DISM, l'ADK, 
 - L'entrée iPXE vise les postes x64 (BIOS et UEFI) ; ARM64 non vérifié (`NTL-FOG-029`). Le module WinPE x86 de l'ADK
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.
 - Un seul disque cible ; BitLocker, disques dynamiques et stockage RAID non gérés par `deploy.cmd`.
-- Le format final de l'image (WIM, ESD, SWM) est déduit des options `Output` (`DeploymentLayout.ProducedInstallImage`).
+- `ImageIndex` (kit réseau) vaut 1 par défaut, même si l'édition 1 n'est pas traitée : `NTL-NET-021` le signale quand les
+  éditions de la source sont connues.
 - `-SetAsDefault` (image de démarrage WDS par défaut) ne concerne que x64.
 - Les codes de succès des snapins sont indicatifs (`snapins.json`) : FOG les applique selon sa propre configuration.
 - `CAFINGERPRINT` est transmis tel que fourni (format attendu par l'agent FOG).
 
 ## 11. Demandes d'évolution de l'ossature
 
-Réglée depuis : `Invoke-NtlikeProcess -SensitiveArguments` et le masquage des arguments dans un extrait `ContainsSecret`
-(module Post-installation).
+Réglées depuis :
 
-1. `ImagePlanner` : exposer le chemin et le format réels de l'image d'installation produite (aujourd'hui déduits des
-   options `Output`).
-2. `TestSupport` : un `IToolLocator` simulé commun (ADK, oscdimg) pour les modules qui en dépendent.
+- `Invoke-NtlikeProcess -SensitiveArguments` et le masquage des arguments dans un extrait `ContainsSecret` (module
+  Post-installation) ;
+- chemin, format et index réels de l'image produite : `ImagePlanner.DescribeFinalInstallImage` (module Image), utilisé
+  par WDS, le kit réseau et `DeploymentLayout.ProducedInstallImage`.
+
+Reste :
+
+1. `TestSupport` : un `IToolLocator` simulé commun (ADK, oscdimg) pour les modules qui en dépendent.

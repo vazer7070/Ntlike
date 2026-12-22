@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -87,9 +88,44 @@ internal static partial class DeploymentSupport
         context.Request.KnownImages.Any(i => string.Equals(i.InstallationType, "Server", StringComparison.OrdinalIgnoreCase)
             || (i.InstallationType?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) ?? false));
 
-    /// <summary>Index des éditions traitées par le plan (demandées, sinon connues, sinon 1).</summary>
+    /// <summary>Index source des éditions traitées par le plan (demandées, sinon connues, sinon 1).</summary>
     public static IReadOnlyList<int> ProcessedIndexes(PlanContext context) =>
         PlanBuilder.ResolveEditions(context.Request).Select(e => e.Index).ToList();
+
+    /// <summary>
+    /// Consigne un avertissement si l'index demandé dans l'image produite ne désigne aucune édition, ou désigne une édition que
+    /// le preset ne traite pas (elle serait déployée sans personnalisation). Rien n'est signalé si la source est inconnue.
+    /// </summary>
+    /// <param name="context">Contexte de planification.</param>
+    /// <param name="final">Image produite.</param>
+    /// <param name="index">Index dans l'image produite.</param>
+    /// <param name="issueCode">Code du problème.</param>
+    /// <param name="path">Option du preset qui donne l'index.</param>
+    public static void CheckProducedIndex(PlanContext context, FinalInstallImage final, int index, string issueCode, string path)
+    {
+        if (context.Request.Indexes.Count == 0 && context.Request.KnownImages.Count == 0)
+        {
+            return;
+        }
+
+        var processed = ProcessedIndexes(context);
+        var edition = final.Editions.FirstOrDefault(e => e.FinalIndex == index);
+        if (edition is not null && processed.Contains(edition.SourceIndex))
+        {
+            return;
+        }
+
+        var expected = final.Editions.Where(e => processed.Contains(e.SourceIndex)).Select(Describe).ToList();
+        var hint = expected.Count == 0 ? string.Empty : $" Éditions traitées, par index dans l'image produite : {string.Join(", ", expected)}.";
+        var problem = edition is null && (final.EditionsComplete || !final.KeepsAllEditions)
+            ? "ne correspond à aucune édition de l'image produite"
+            : "désigne une édition que ce preset ne traite pas" + (edition?.Name is { } name ? $" ({name})" : string.Empty) + " : elle serait déployée sans personnalisation";
+        IssueOnce(context, IssueSeverity.Warning, issueCode, $"{path} = {index} {problem}.{hint}", path);
+    }
+
+    /// <summary>Édition de l'image produite : index final et nom s'il est connu, ex. <c>2 (Windows 11 Pro)</c>.</summary>
+    public static string Describe(FinalEdition edition) =>
+        ScriptText.Int(edition.FinalIndex) + (edition.Name is { } name ? $" ({name})" : string.Empty);
 
     /// <summary>Nom de dossier ADK / WinPE de l'architecture (<c>amd64</c>, <c>arm64</c>, <c>x86</c>).</summary>
     public static string AdkArchitecture(ImageArchitecture architecture) => architecture switch

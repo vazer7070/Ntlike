@@ -212,7 +212,8 @@ public sealed class WdsOptions
     public bool ImportInstallImage { get; set; } = true;
 
     /// <summary>
-    /// Index de l'image produite à importer ; null = 1 si les autres éditions sont supprimées, sinon première édition traitée.
+    /// Index à importer, dans l'image produite (renumérotée si les autres éditions sont supprimées) ; null = première édition
+    /// traitée.
     /// </summary>
     public int? InstallImageIndex { get; set; }
 
@@ -289,7 +290,10 @@ public sealed class NetworkDeployOptions
     /// <summary>Fichier image relatif au partage ; null = <c>Images\install.wim</c>.</summary>
     public string? ImageFileName { get; set; }
 
-    /// <summary>Index de l'image appliquée (<c>dism /Apply-Image /Index</c>).</summary>
+    /// <summary>
+    /// Index appliqué (<c>dism /Apply-Image /Index</c>), dans l'image produite (renumérotée si les autres éditions sont
+    /// supprimées).
+    /// </summary>
     public int ImageIndex { get; set; } = 1;
 
     /// <summary>

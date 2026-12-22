@@ -209,14 +209,18 @@ Actif si `Unattend.Enabled && WriteToMedia`. Scénario `MediaInstall`, architect
 Info)` :
 
 1. `EditionIndex` (prioritaire sur `EditionName`, NTL-UNATT-036 ; < 1 : NTL-UNATT-037 et aucune sélection).
-2. `EditionName` : comparé au nom final (`Output.Renames`) puis au nom d'origine des éditions connues
+2. `EditionName` : comparé au nom dans l'image finale (`Output.Renames`), puis au nom d'origine des éditions connues
    (`BuildRequest.KnownImages`) ; introuvable ou non vérifiable : NTL-UNATT-033 et aucune sélection.
-3. Édition traitée : index final = index d'origine, ou, avec `Output.RemoveOtherEditions`, 1 + nombre d'éditions traitées
-   d'index inférieur (**hypothèse** : les éditions conservées gardent leur ordre d'origine).
-4. Édition non traitée : supprimée par `RemoveOtherEditions` → NTL-UNATT-032 (erreur) et aucune sélection ; conservée →
+3. Édition absente des éditions connues : NTL-UNATT-033 et aucune sélection.
+4. Édition traitée : son index final.
+5. Édition non traitée : supprimée par `RemoveOtherEditions` → NTL-UNATT-032 (erreur) et aucune sélection ; conservée →
    NTL-UNATT-032 (avertissement), installée sans personnalisation.
-5. Sans sélection : l'unique édition traitée est retenue si elle est connue avec certitude (index demandés, éditions
+6. Sans sélection : l'unique édition traitée est retenue si elle est connue avec certitude (index demandés, éditions
    connues ou `RemoveOtherEditions`), NTL-UNATT-034 ; sinon l'édition est demandée pendant l'installation (NTL-UNATT-034).
+
+Index finaux et noms viennent de `ImagePlanner.DescribeFinalInstallImage` (module Image), seule source de la
+renumérotation : les options `EditionIndex` et `EditionName` désignent les éditions de l'image **source**, et l'index
+écrit dans `autounattend.xml` est celui de l'image **produite**.
 
 ### 4.3 Fichier personnalisé
 
@@ -525,7 +529,6 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - `BypassHardwareRequirements` n'écrit que les trois valeurs LabConfig relevées dans les sources (TPM, démarrage
   sécurisé, mémoire vive) ; la description de l'option cite aussi le processeur et le stockage, pour lesquels aucune
   valeur n'est écrite.
-- Index final de l'édition avec `RemoveOtherEditions` : hypothèse d'un ordre d'origine conservé par le module Image.
 - Le fichier du support reçoit les contributions de la dernière édition d'install.wim traitée : avec plusieurs éditions
   aux contributions différentes, seules celles de la dernière sont dans `autounattend.xml` (les fichiers intégrés à
   chaque édition restent exacts).
@@ -546,11 +549,12 @@ d'install.wim. Auparavant, le traitement du `boot.wim` (après les éditions d'i
 `autounattend.xml` perdait les commandes des modules Déploiement et Post-installation. Seul ce module lit
 `LastEditionContributions`.
 
+Réglée depuis : index final d'une édition après `RemoveOtherEditions`, donné par
+`ImagePlanner.DescribeFinalInstallImage` (§ 4.2).
+
 Demandes d'évolution :
 
 - `CopyAction.Sensitive` (ou équivalent) pour copier un fichier personnalisé contenant des secrets sans le journaliser.
-- Une aide du module Image donnant l'index final d'une édition après `RemoveOtherEditions` (au lieu de l'hypothèse du
-  § 4.2).
 - Une entrée `IToolLocator` pour `djoin.exe`.
 - Une validation commune de la longueur des commandes générées par les autres modules avant leur contribution (la limite
   de 259 caractères est appliquée ici, mais l'erreur arrive tard).
