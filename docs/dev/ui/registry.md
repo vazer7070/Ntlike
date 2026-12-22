@@ -44,7 +44,7 @@
 
 ## Limites
 
-- Un réglage sans valeur inverse ni valeur par défaut connue ne peut pas être désactivé en lot.
+- Un réglage irréversible (`Irreversible` : valeur d'origine inconnue) n'a pas de case « Désactiver ».
 - `HKLM\SAM`, `HKLM\SECURITY` et les profils autres que le profil par défaut ne sont pas proposés par l'explorateur.
 - Les sources en `{media}`, `{mount}` et `{temp}` ne sont vérifiées qu'à la construction.
 - Pas de glisser-déposer de fichiers .reg : Windows le bloque depuis un Explorateur non administrateur.
