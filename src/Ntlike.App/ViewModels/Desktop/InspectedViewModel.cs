@@ -73,6 +73,9 @@ public abstract partial class InspectedViewModel : ObservableObject
 
     protected AdditionServices Services { get; }
 
+    /// <summary>Propriété à côté de laquelle se montrent les remarques sur l'élément entier ; vide : en tête.</summary>
+    protected virtual string MainProperty => string.Empty;
+
     /// <summary>Les remarques d'un élément désactivé ne concernent pas la construction.</summary>
     protected virtual bool ShowsIssues => true;
 
@@ -154,15 +157,19 @@ public abstract partial class InspectedViewModel : ObservableObject
     protected SecretInputViewModel Secret(string property, string label, Func<SecretValue?> read, Action<SecretValue?> write)
     {
         var secret = new SecretInputViewModel(label, Services.Secrets, read, write, OnEdited);
-        Track(property, issue => secret.Issue = issue, () => secret.IsVisible ? secret.Issue : null);
+        Track(property, issue => secret.Issue = Named(issue, read() is null or { IsEmpty: true }), () => secret.IsVisible ? secret.Issue : null);
         return secret;
     }
 
     protected TextFieldViewModel Track(string property, TextFieldViewModel field)
     {
-        Track(property, field.SetChecked, () => field.IsVisible ? field.Issue : null);
+        Track(property, issue => field.SetChecked(Named(issue, string.IsNullOrWhiteSpace(field.Text))), () => field.IsVisible ? field.Issue : null);
         return field;
     }
+
+    /// <summary>« À indiquer. » pour l'erreur d'un champ vide : le message du moteur citerait une valeur absente.</summary>
+    private static FieldIssue? Named(FieldIssue? issue, bool isEmpty) =>
+        isEmpty && issue is { Severity: IssueSeverity.Error } ? issue with { Message = DesktopText.Missing } : issue;
 
     private void Track(string property, Action<FieldIssue?> show, Func<FieldIssue?> read)
     {
@@ -173,7 +180,7 @@ public abstract partial class InspectedViewModel : ObservableObject
     /// <summary>Une remarque par champ, la plus grave ; les autres propriétés sont regroupées sous l'élément.</summary>
     private void ShowIssues(IReadOnlyList<AdditionIssue> issues)
     {
-        var byProperty = issues.ToLookup(i => _targets.ContainsKey(i.Property) ? i.Property : string.Empty, i => i.Issue);
+        var byProperty = issues.ToLookup(i => _targets.ContainsKey(i.Property) ? i.Property : i.Property.Length == 0 ? MainProperty : string.Empty, i => i.Issue);
         foreach (var (property, show) in _targets)
         {
             show(Pick(byProperty[property]));

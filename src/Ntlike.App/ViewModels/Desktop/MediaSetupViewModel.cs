@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Desktop;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
@@ -178,9 +177,6 @@ public sealed partial class MediaSetupViewModel : InspectedViewModel
             VolumeLicense = sections.GetValueOrDefault("VL") == "1",
         };
     }
-
-    [RelayCommand]
-    private void ClearKey() => ProductKey.Text = string.Empty;
 
     private static string? ChannelName(LicenseChannel channel) => channel switch
     {

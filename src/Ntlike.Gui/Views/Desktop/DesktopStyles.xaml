@@ -22,7 +22,8 @@
   <!-- Action secondaire d'un champ, alignée sur lui. -->
   <Style x:Key="FieldLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
     <Setter Property="HorizontalAlignment" Value="Left" />
-    <Setter Property="Margin" Value="-4,2,0,0" />
+    <Setter Property="Padding" Value="0,2" />
+    <Setter Property="Margin" Value="0,2,0,0" />
   </Style>
 
   <!-- Valeur lue dans un fichier, sélectionnable pour être copiée. -->

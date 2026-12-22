@@ -58,6 +58,8 @@ public sealed partial class MediaFileViewModel : AdditionRowViewModel
         }
     }
 
+    protected override string MainProperty => "source";
+
     protected override string? NameText => WinPath.GetFileName(_item.Source.TrimEnd('\\', '/'));
 
     protected override string? SearchText => _item.Source;

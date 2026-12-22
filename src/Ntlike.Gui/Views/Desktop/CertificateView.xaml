@@ -14,8 +14,8 @@
   </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
-    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <post:TextFieldView DataContext="{Binding File}" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <TextBlock Text="Magasin" Style="{StaticResource LabelText}" />
     <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Stores}" SelectedValue="{Binding Store}" AutomationProperties.Name="Magasin" />
     <post:FieldIssueLine DataContext="{Binding StoreIssue.Issue}" />

@@ -14,7 +14,6 @@
   </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
-    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <StackPanel Orientation="Horizontal">
       <RadioButton Content="Saisie" Margin="0,0,16,0" IsChecked="{Binding UseForm}" />
       <RadioButton Content="Fichier XML" IsChecked="{Binding UseFile}" />
@@ -23,6 +22,7 @@
     <TextBlock Style="{StaticResource CaptionText}" Margin="0,6,0,0" Visibility="{Binding Profile, Converter={StaticResource NullToVisibility}}">
       <Run Text="{Binding Profile.Ssid, Mode=OneWay}" /><Run Text=" – " /><Run Text="{Binding Profile.Security, Mode=OneWay}" />
     </TextBlock>
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <post:TextFieldView DataContext="{Binding Ssid}" />
     <StackPanel Visibility="{Binding UseForm, Converter={StaticResource BoolToVisibility}}">
       <TextBlock Text="Sécurité" Style="{StaticResource LabelText}" />
