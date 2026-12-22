@@ -12,7 +12,7 @@ namespace Ntlike.App.ViewModels.Pages;
 /// </summary>
 public sealed partial class RegistryOperationViewModel : ObservableObject
 {
-    private const string PlainSecretRemark = "Cette donnée semble secrète : elle est enregistrée en clair dans le preset, puis dans l'image.";
+    private const string PlainSecretRemark = "Donnée enregistrée en clair dans le preset et dans l'image.";
 
     private readonly Action<RegistryOperationViewModel> _edited;
     private string _key;
@@ -88,6 +88,7 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasValueName));
             OnPropertyChanged(nameof(HasData));
+            RaiseInput();
             _edited(this);
         }
     }
@@ -106,6 +107,7 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
             Operation.Data = CleanData(value.Value, _data);
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsMultiLine));
+            RaiseInput();
             OnPropertyChanged(nameof(DataHint));
             OnPropertyChanged(nameof(DataExample));
             _edited(this);
@@ -135,6 +137,7 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
             if (SetProperty(ref _valueName, value ?? string.Empty))
             {
                 Operation.Name = _valueName.Length == 0 ? null : _valueName;
+                RaiseInput();
                 _edited(this);
             }
         }
@@ -180,6 +183,28 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
         }
     }
 
+    /// <summary>La donnée est masquée dans l'interface, le journal et les scripts exportés.</summary>
+    public bool Sensitive
+    {
+        get => Operation.Sensitive;
+        set
+        {
+            if (Operation.Sensitive != value)
+            {
+                Operation.Sensitive = value;
+                OnPropertyChanged();
+                RaiseInput();
+                _edited(this);
+            }
+        }
+    }
+
+    /// <summary>La donnée se saisit dans un champ masqué. Ne dépend pas d'elle : le champ ne change pas pendant la frappe.</summary>
+    public bool HidesInput => HasData && (Operation.Sensitive || RegistryOperationPreview.LooksSecret(Operation.Name, Operation.Type, "?"));
+
+    /// <summary>La donnée se saisit dans un champ ordinaire.</summary>
+    public bool ShowsInput => HasData && !HidesInput;
+
     /// <summary>L'action porte sur une valeur nommée.</summary>
     public bool HasValueName => Operation.Kind is RegistryOperationKind.SetValue or RegistryOperationKind.DeleteValue;
 
@@ -193,21 +218,21 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
     public string DataHint => Operation.Type switch
     {
         RegistryValueType.String => "Texte, sans guillemets.",
-        RegistryValueType.ExpandString => "Texte avec des variables d'environnement, remplacées à la lecture (%SystemRoot%, %ProgramFiles%…).",
-        RegistryValueType.MultiString => "Liste de textes : un élément par ligne.",
-        RegistryValueType.DWord => "Nombre décimal (0 à 4294967295) ou hexadécimal (0x…).",
-        RegistryValueType.QWord => "Nombre décimal ou hexadécimal (0x…, 16 chiffres au plus).",
-        _ => "Octets en hexadécimal : 01,ff,00 ou 01ff00 (texte « hex:… » d'un fichier .reg accepté).",
+        RegistryValueType.ExpandString => "Texte avec des variables (%SystemRoot%…).",
+        RegistryValueType.MultiString => "Un élément par ligne.",
+        RegistryValueType.DWord => "Nombre décimal ou hexadécimal (0x…).",
+        RegistryValueType.QWord => "Nombre décimal ou hexadécimal (0x…).",
+        _ => "Octets en hexadécimal.",
     };
 
     /// <summary>Exemple affiché dans le champ vide.</summary>
     public string DataExample => Operation.Type switch
     {
         RegistryValueType.String => "texte",
-        RegistryValueType.ExpandString => @"ex. %SystemRoot%\Web",
+        RegistryValueType.ExpandString => @"%SystemRoot%\Web",
         RegistryValueType.MultiString => "un élément par ligne",
-        RegistryValueType.DWord or RegistryValueType.QWord => "ex. 1 ou 0x1f",
-        _ => "ex. 01,ff,00",
+        RegistryValueType.DWord or RegistryValueType.QWord => "1 ou 0x1f",
+        _ => "01,ff,00",
     };
 
     public bool IsValid => KeyError is null && DataError is null;
@@ -215,14 +240,17 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
     /// <summary>Gravité affichée dans la liste.</summary>
     public IssueSeverity Severity => !IsValid ? IssueSeverity.Error
         : Preview.IsRefused ? IssueSeverity.Info
-        : Preview.HidesData ? IssueSeverity.Warning
+        : IsPlainSecret ? IssueSeverity.Warning
         : Preview.Severity;
 
     /// <summary>Erreur ou remarque à afficher dans la liste, ou null.</summary>
     public string? Problem => KeyError ?? DataError ?? Remark;
 
     /// <summary>Remarque qui ne bloque pas la construction (clé à surveiller, secret en clair), ou null.</summary>
-    public string? Remark => !IsValid ? null : Preview.HidesData ? PlainSecretRemark : Preview.Message;
+    public string? Remark => !IsValid ? null : IsPlainSecret ? PlainSecretRemark : Preview.Message;
+
+    /// <summary>Secret que l'utilisateur n'a pas marqué comme tel.</summary>
+    private bool IsPlainSecret => Preview.HidesData && !Operation.Sensitive;
 
     /// <summary>Remplace la clé saisie par sa forme normalisée (<c>HKEY_LOCAL_MACHINE</c> ou <c>HKLM:</c> deviennent <c>HKLM</c>).</summary>
     public void NormalizeKey()
@@ -243,11 +271,17 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
         OnPropertyChanged(nameof(Remark));
     }
 
+    private void RaiseInput()
+    {
+        OnPropertyChanged(nameof(HidesInput));
+        OnPropertyChanged(nameof(ShowsInput));
+    }
+
     private string? FindKeyError(IReadOnlyCollection<ValidationIssue> issues)
     {
         if (string.IsNullOrWhiteSpace(Operation.Key))
         {
-            return @"Indiquez la clé, par exemple HKLM\SOFTWARE\Contoso.";
+            return "Clé à indiquer.";
         }
 
         return !Preview.Translation.IsSupported || (Operation.Kind == RegistryOperationKind.DeleteKey && Preview.IsRefused)
@@ -264,7 +298,7 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
 
         if (Operation.Type is RegistryValueType.DWord or RegistryValueType.QWord && string.IsNullOrWhiteSpace(Operation.Data))
         {
-            return "Indiquez un nombre, décimal ou hexadécimal (0x…).";
+            return "Nombre à indiquer.";
         }
 
         // La clé est vérifiée à part : seule la donnée est jugée ici.
