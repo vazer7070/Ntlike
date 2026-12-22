@@ -66,16 +66,19 @@ public abstract class IntegrationItem : ObservableObject
     /// <summary>Erreur ou avertissement à signaler dans la liste.</summary>
     public bool NeedsAttention => AttentionSeverity >= IssueSeverity.Warning;
 
-    public IssueSeverity? AttentionSeverity => Path.Error is not null ? IssueSeverity.Error : Issues.Highest;
+    public IssueSeverity? AttentionSeverity => FieldError is not null ? IssueSeverity.Error : Issues.Highest;
 
     public string? AttentionGlyph => AttentionSeverity is { } severity ? IssueLine.GlyphFor(severity) : null;
 
     /// <summary>Tous les messages, un par ligne (infobulle).</summary>
-    public string? AttentionText => (Path.Error, Issues.Text) switch
+    public string? AttentionText => (FieldError, Issues.Text) switch
     {
         ({ } error, { } issues) => error + "\n" + issues,
         var (error, issues) => error ?? issues,
     };
+
+    /// <summary>Erreur de saisie déjà affichée près d'un champ, ou null.</summary>
+    private protected virtual string? FieldError => Path.Error;
 
     private protected abstract string ModelPath { get; }
 
@@ -92,7 +95,8 @@ public abstract class IntegrationItem : ObservableObject
         Changed();
     }
 
-    private void RefreshAttention()
+    /// <summary>À appeler quand <see cref="FieldError"/> a pu changer.</summary>
+    private protected void RefreshAttention()
     {
         OnPropertyChanged(nameof(NeedsAttention));
         OnPropertyChanged(nameof(AttentionSeverity));

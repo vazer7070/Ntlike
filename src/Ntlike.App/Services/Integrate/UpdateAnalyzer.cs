@@ -4,7 +4,6 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
-using Ntlike.Core.Serialization;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -47,37 +46,6 @@ public sealed record UpdateAnalysis(IReadOnlyList<UpdatePackageAnalysis> Package
     public static UpdateAnalysis Empty { get; } = new([], [], []);
 }
 
-/// <summary>Données d'une analyse, copiées de la session pour être lues hors du fil de l'interface.</summary>
-public sealed record UpdateAnalysisRequest
-{
-    /// <summary>Copie des sections du preset qui déterminent l'ordre (mises à jour, fonctionnalités, images de démarrage).</summary>
-    public required Preset Preset { get; init; }
-
-    public required IntegrationPaths Paths { get; init; }
-
-    /// <summary>Source choisie, ou null : un support complet est alors supposé.</summary>
-    public string? SourcePath { get; init; }
-
-    public WimImageInfo? Edition { get; init; }
-
-    public static UpdateAnalysisRequest FromSession(ProjectSession session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        var source = session.Preset;
-        var copy = NtlikeJson.Clone(new Preset { Name = source.Name, Updates = source.Updates, Features = source.Features, BootImage = source.BootImage });
-
-        // Les applications sont provisionnées après les mises à jour, sans effet sur leur ordre.
-        copy.Features.AddAppx = [];
-        return new UpdateAnalysisRequest
-        {
-            Preset = copy,
-            Paths = IntegrationPaths.FromSession(session),
-            SourcePath = session.SourcePath,
-            Edition = session.SelectedEdition,
-        };
-    }
-}
-
 /// <summary>
 /// Analyse de la liste des mises à jour : contenu des dossiers, type de chaque paquet et ordre d'intégration dans chaque
 /// image. L'ordre n'est pas recalculé ici : il est obtenu des planificateurs qui produiront le plan
@@ -93,13 +61,25 @@ public static partial class UpdateAnalyzer
     /// <summary>« Images qui ne seront pas traitées » : remplacé par <see cref="UpdateOrderImage.Notice"/>, plus lisible.</summary>
     private const string UnprocessedTargetsCode = "NTL-UPD-102";
 
-    public static UpdateAnalysis Analyze(UpdateAnalysisRequest request, IPlanInputs inputs, CancellationToken cancellationToken = default)
+    /// <summary>Sections du preset qui déterminent l'ordre : mises à jour, fonctionnalités et images de démarrage.</summary>
+    public static AnalysisRequest CreateRequest(ProjectSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var preset = session.Preset;
+        var request = AnalysisRequest.FromSession(session, new Preset { Name = preset.Name, Updates = preset.Updates, Features = preset.Features, BootImage = preset.BootImage });
+
+        // Les applications sont provisionnées après les mises à jour, sans effet sur leur ordre.
+        request.Preset.Features.AddAppx = [];
+        return request;
+    }
+
+    public static UpdateAnalysis Analyze(AnalysisRequest request, IPlanInputs inputs, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(inputs);
         var cached = new AnalysisInputs(inputs, cancellationToken);
         var preset = request.Preset;
-        var context = AnalysisContext.Create(preset, request.Paths, request.SourcePath, request.Edition, cached);
+        var context = AnalysisContext.Create(request, cached);
         var images = PreviewOrder(context, request.Edition, cancellationToken);
         var issues = PresetValidator.Validate(preset, PresetValidationContexts.FromCatalogs(request.Edition))
             .Where(i => i.Path?.StartsWith("updates", StringComparison.Ordinal) == true)

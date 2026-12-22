@@ -2,8 +2,23 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Serialization;
 
 namespace Ntlike.App.Services.Integrate;
+
+/// <summary>Données d'une analyse, copiées de la session pour être lues hors du fil de l'interface.</summary>
+/// <param name="Preset">Copie des sections du preset utiles à l'analyse.</param>
+/// <param name="SourcePath">Source choisie, ou null : un support complet est alors supposé.</param>
+/// <param name="Edition">Édition choisie, ou null.</param>
+public sealed record AnalysisRequest(Preset Preset, IntegrationPaths Paths, string? SourcePath, WimImageInfo? Edition)
+{
+    /// <param name="sections">Preset réduit aux sections utiles ; il est copié.</param>
+    public static AnalysisRequest FromSession(ProjectSession session, Preset sections)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return new AnalysisRequest(NtlikeJson.Clone(sections), IntegrationPaths.FromSession(session), session.SourcePath, session.SelectedEdition);
+    }
+}
 
 /// <summary>
 /// Contexte de planification utilisé pour un aperçu : les pages interrogent les planificateurs du moteur sur une copie réduite
@@ -11,20 +26,18 @@ namespace Ntlike.App.Services.Integrate;
 /// </summary>
 internal static class AnalysisContext
 {
-    /// <param name="preset">Copie du preset (lue hors du fil de l'interface).</param>
-    /// <param name="sourcePath">Source choisie, ou null : un support complet est alors supposé.</param>
-    public static PlanContext Create(Preset preset, IntegrationPaths paths, string? sourcePath, WimImageInfo? edition, IPlanInputs inputs)
+    public static PlanContext Create(AnalysisRequest request, IPlanInputs inputs)
     {
-        var layout = new WorkspaceLayout(paths.WorkspaceRoot);
+        var layout = new WorkspaceLayout(request.Paths.WorkspaceRoot);
         var build = new BuildRequest
         {
-            SourcePath = string.IsNullOrWhiteSpace(sourcePath) ? layout.MediaDirectory : sourcePath,
+            SourcePath = string.IsNullOrWhiteSpace(request.SourcePath) ? layout.MediaDirectory : request.SourcePath,
             WorkspaceRoot = layout.Root,
-            PresetDirectory = paths.PresetDirectory,
-            Indexes = [edition?.Index ?? 1],
-            KnownImages = edition is null ? [] : [edition],
+            PresetDirectory = request.Paths.PresetDirectory,
+            Indexes = [request.Edition?.Index ?? 1],
+            KnownImages = request.Edition is { } edition ? [edition] : [],
         };
-        return new PlanContext(preset, build, layout, SecretResolver.Basic, inputs: inputs);
+        return new PlanContext(request.Preset, build, layout, SecretResolver.Basic, inputs: inputs);
     }
 
     /// <summary>Image traitée ; x64 tant qu'aucune édition n'est choisie.</summary>

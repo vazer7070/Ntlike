@@ -494,7 +494,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
                 await Task.Delay(delay, cancellationToken);
             }
 
-            var request = UpdateAnalysisRequest.FromSession(Session);
+            var request = UpdateAnalyzer.CreateRequest(Session);
             var models = Options.Packages.ToList();
             var result = await Task.Run(() => UpdateAnalyzer.Analyze(request, _inputs, cancellationToken), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();

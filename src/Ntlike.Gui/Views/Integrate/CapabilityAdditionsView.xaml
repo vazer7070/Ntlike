@@ -1,0 +1,58 @@
+<UserControl x:Class="Ntlike.Gui.Views.Integrate.CapabilityAdditionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
+  <!-- Capacités à ajouter (DataContext : CapabilityAdditionsViewModel). -->
+  <UserControl.Resources>
+    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+      <Style.Triggers>
+        <Trigger Property="Name" Value="PART_FillerColumnHeader">
+          <Setter Property="Visibility" Value="Hidden" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+  <ScrollViewer x:Name="CapabilitiesScroll" VerticalScrollBarVisibility="Auto">
+    <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=CapabilitiesScroll}">
+      <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+
+      <WrapPanel Margin="0,0,0,8">
+        <TextBlock Text="Composants linguistiques proposés pour" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <ComboBox Width="260" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Language}"
+                  AutomationProperties.Name="Langue des composants linguistiques"
+                  ToolTip="Écriture manuscrite, voix, reconnaissance vocale ou optique : la liste n'affiche que les composants de cette langue" />
+      </WrapPanel>
+
+      <ContentControl integrate:FillPanel.Fill="True" MinHeight="260" Margin="0,0,0,12" Content="{Binding Checklist}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+
+      <Border Style="{StaticResource CardBorder}" Margin="0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="24" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Dossier source" Style="{StaticResource SectionTitleText}" />
+            <ContentControl Content="{Binding Source}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <ContentControl Margin="0,4,0,0" Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                            Visibility="{Binding SourceIssues.Count, Converter={StaticResource CountToVisibility}}" />
+            <Button Content="Choisir ce dossier" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="22,0,0,0" Command="{Binding UseSuggestedSourceCommand}"
+                    ToolTip="{Binding SuggestedSource}" Visibility="{Binding SuggestedSource, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                       Text="Le support d'installation ne contient pas ces fichiers. Microsoft les fournit dans l'image ISO « Languages and Optional Features » : prenez celle de la même version de Windows, montez-la et choisissez son dossier LanguagesAndOptionalFeatures." />
+            <CheckBox Content="Ne pas utiliser Windows Update (/LimitAccess)" Margin="0,10,0,0" IsChecked="{Binding LimitAccess}"
+                      ToolTip="Recommandé : les fichiers sont pris uniquement dans le dossier source. Ce réglage vaut aussi pour la page « Fonctionnalités »." />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Capacités à ajouter" Style="{StaticResource SectionTitleText}" />
+            <ContentControl Content="{Binding Identities}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <ContentControl Margin="0,6,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                            Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </integrate:FillPanel>
+  </ScrollViewer>
+</UserControl>
