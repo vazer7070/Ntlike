@@ -85,7 +85,7 @@ internal sealed class BuildCommand(
 
         // Une simulation ne lit aucun secret ; une construction exige les éditions de la source et les vrais secrets.
         var options = new PlanPreparationOptions(settings.WhatIf ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: true, RequireInspection: !settings.WhatIf);
-        var prepared = await preparer.PrepareAsync(settings, options, console, console.WriteNote, cancellationToken).ConfigureAwait(false);
+        var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
         {
             console.WriteNote(note);

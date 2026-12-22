@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands;
+using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Host;
@@ -117,6 +118,16 @@ public static class Program
                 .WithDescription("Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser.")
                 .WithExample("catalog", "show", "tweaks", "privacy.disable-telemetry")
                 .WithExample("catalog", "show", "services", "DiagTrack");
+        });
+
+        config.AddBranch("unattend", unattend =>
+        {
+            unattend.SetDescription("Génère les fichiers de réponses de Windows (autounattend.xml, unattend.xml).");
+            unattend.AddCommand<UnattendGenerateCommand>("generate")
+                .WithDescription("Génère le fichier de réponses d'un preset, sans construire d'image.")
+                .WithExample("unattend", "generate", "poste.ntlike.json", "-o", "autounattend.xml")
+                .WithExample("unattend", "generate", "poste.ntlike.json", "--scenario", "sysprep", "--build", "26100", "-o", "sysprep.xml")
+                .WithExample("unattend", "generate", "poste.ntlike.json", "--no-secrets");
         });
 
         config.AddCommand<InfoCommand>("info")

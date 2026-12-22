@@ -74,7 +74,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         {
             Tools = scriptTools,
         };
-        var prepared = await preparer.PrepareAsync(settings, options, console, errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
+        var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
         {
             console.WriteNote(note);

@@ -57,4 +57,15 @@ public sealed class ErrorConsole
     public ErrorConsole(IAnsiConsole console) => Console = console ?? throw new ArgumentNullException(nameof(console));
 
     public IAnsiConsole Console { get; }
+
+    /// <summary>
+    /// Console des saisies : la sortie standard, ou la sortie d'erreur quand seule la sortie standard est redirigée
+    /// (<c>ntlike … &gt; fichier</c>) : la question reste visible et n'est pas écrite dans le fichier.
+    /// </summary>
+    /// <param name="output">Console de la sortie standard.</param>
+    public IAnsiConsole ForPrompts(IAnsiConsole output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return !output.Profile.Capabilities.Interactive && Console.Profile.Capabilities.Interactive ? Console : output;
+    }
 }

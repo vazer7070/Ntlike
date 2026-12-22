@@ -47,7 +47,7 @@ internal sealed class PlanCommand(IAnsiConsole console, ErrorConsole errors, Pla
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false);
-        var prepared = await preparer.PrepareAsync(settings, options, console, errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
+        var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
         {
             errors.Console.WriteNote(note);

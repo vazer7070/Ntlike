@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.Text;
+using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Unattend;
 
 namespace Ntlike.Cli.Tests;
 
@@ -29,6 +32,34 @@ public class RealProcessTests
         Assert.Empty(output);
         Assert.Contains("Commande inconnue : « commande-inconnue ».", errors);
         Assert.DoesNotContain('\u001b', errors);
+    }
+
+    [Fact]
+    public async Task AnswerFile_IsWrittenUnchangedOnStandardOutput()
+    {
+        using var directory = new TemporaryDirectory();
+        var preset = TestPresets.WithSecrets();
+        preset.Unattend.LocalAccounts[0].DisplayName = "Rédactrice";
+
+        var (exitCode, output, errors) = await RunAsync("unattend", "generate", directory.Save(preset));
+
+        Assert.Equal(ExitCodes.Success, exitCode);
+        Assert.Equal(
+            new UnattendGenerator().Generate(new UnattendRequest { Scenario = UnattendScenario.MediaInstall, Options = preset.Unattend, Domain = preset.Domain }),
+            output);
+        Assert.Contains("Avertissement", errors);
+        Assert.All(TestPresets.Secrets, secret => Assert.DoesNotContain(secret, errors));
+    }
+
+    [Fact]
+    public async Task Tables_AreNeverTruncatedWhenRedirected()
+    {
+        var (exitCode, output, _) = await RunAsync("catalog", "list", "services");
+
+        Assert.Equal(ExitCodes.Success, exitCode);
+        Assert.DoesNotContain("…", output);
+        Assert.DoesNotContain('\u001b', output);
+        Assert.All(ServiceCatalog.Default.Entries, service => Assert.Contains(service.Id, output));
     }
 
     /// <summary>Lance <c>dotnet ntlike.dll</c> (copié à côté des tests par la référence de projet).</summary>

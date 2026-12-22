@@ -70,7 +70,7 @@ internal sealed class ValidateCommand(IAnsiConsole console, ErrorConsole errors,
         else
         {
             var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false);
-            var prepared = await preparer.PrepareAsync(settings, options, console, errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
+            var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
             loaded = prepared.Loaded;
             issues = prepared.Issues;
             notes = prepared.Notes;
