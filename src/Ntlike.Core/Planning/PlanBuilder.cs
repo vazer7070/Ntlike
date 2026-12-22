@@ -171,6 +171,7 @@ public sealed class PlanBuilder
         Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
         // Avis déjà donné par la validation du preset : même phrase, même propriété.
+        plan.PlanningIssues = context.Issues.ToList();
         plan.Issues.AddRange(context.Issues.Where(i => !issues.Any(v => v.Message == i.Message && v.Path == i.Path)));
         EnsureUniqueIds(plan);
         return plan;

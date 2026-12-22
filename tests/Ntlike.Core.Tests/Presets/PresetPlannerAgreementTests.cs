@@ -30,7 +30,7 @@ public class PresetPlannerAgreementTests
             return;
         }
 
-        var refusals = Plan(preset, context).Where(i => i.Severity == IssueSeverity.Error);
+        var refusals = Plan(preset, context).Issues.Where(i => i.Severity == IssueSeverity.Error);
         Assert.True(
             !refusals.Any(),
             $"« {name} » : accepté par PresetValidator, refusé par la planification :\n" + string.Join("\n", refusals));
@@ -38,14 +38,12 @@ public class PresetPlannerAgreementTests
 
     /// <summary>
     /// Règles volontairement plus strictes que la planification : valeurs vides, mal formées, hors limites ou contradictoires,
-    /// jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification
-    /// (<c>NTL-CMD-101</c> et <c>NTL-COMP-115</c> en sont, avec la même phrase : le plan ne la montre qu'une fois ; les ajouts,
-    /// <c>NTL-ADD</c>, sont contrôlés par le même code des deux côtés).
+    /// jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification.
     /// </summary>
     private static readonly string[] DeliberatelyStricter =
     [
-        "NTL-CMD-101", "NTL-CMD-105",
-        "NTL-COMP-101", "NTL-COMP-115", "NTL-COMP-118",
+        "NTL-CMD-105",
+        "NTL-COMP-101", "NTL-COMP-118",
         "NTL-DISM-101",
         "NTL-DOM-109", "NTL-DOM-120",
         "NTL-DRV-101", "NTL-DRV-104",
@@ -74,15 +72,16 @@ public class PresetPlannerAgreementTests
             var preset = new Preset { Name = "Accord" };
             rule.Arrange(preset);
             var context = Context();
-            var own = PresetValidator.Validate(preset, context);
-            var errors = own.Where(i => i.Severity == IssueSeverity.Error).Select(i => i.Code).ToList();
-            if (errors.Count > 0 && !Plan(preset, context).Except(own.Where(i => !i.Code.StartsWith("NTL-ADD-", StringComparison.Ordinal))).Any(i => i.Severity == IssueSeverity.Error))
+            var errors = PresetValidator.Validate(preset, context).Where(i => i.Severity == IssueSeverity.Error).Select(i => i.Code).ToList();
+            if (errors.Count > 0 && !Plan(preset, context).PlanningIssues.Any(i => i.Severity == IssueSeverity.Error))
             {
                 stricter.UnionWith(errors);
             }
         }
 
-        Assert.Equal(DeliberatelyStricter, stricter);
+        Assert.True(
+            stricter.SetEquals(DeliberatelyStricter),
+            $"À ajouter : {string.Join(", ", stricter.Except(DeliberatelyStricter))} ; à retirer : {string.Join(", ", DeliberatelyStricter.Except(stricter))}");
     }
 
     /// <summary>Une phrase courte à l'écran ; l'explication est dans <see cref="ValidationIssue.Detail"/>.</summary>
@@ -94,7 +93,7 @@ public class PresetPlannerAgreementTests
         {
             var preset = new Preset { Name = "Accord" };
             rule.Arrange(preset);
-            return Plan(preset, Context());
+            return Plan(preset, Context()).Issues;
         }).Where(i => prefixes.Any(p => i.Code.StartsWith(p, StringComparison.Ordinal))).Distinct().ToList();
 
         Assert.NotEmpty(issues);
@@ -179,17 +178,17 @@ public class PresetPlannerAgreementTests
         Supported[name](preset);
 
         Assert.DoesNotContain(PresetValidator.Validate(preset, Context()), i => i.Severity == IssueSeverity.Error);
-        Assert.DoesNotContain(Plan(preset, Context()), i => i.Severity == IssueSeverity.Error);
+        Assert.DoesNotContain(Plan(preset, Context()).Issues, i => i.Severity == IssueSeverity.Error);
     }
 
     private static PresetValidationContext Context() => PresetValidationContexts.FromCatalogs(TestContexts.Windows11Pro());
 
-    /// <summary>Problèmes du plan : source, outils et fichiers d'entrée présents, secrets disponibles.</summary>
-    private static IReadOnlyList<ValidationIssue> Plan(Preset preset, PresetValidationContext context)
+    /// <summary>Plan complet : source, outils et fichiers d'entrée présents, secrets disponibles.</summary>
+    private static BuildPlan Plan(Preset preset, PresetValidationContext context)
     {
         var request = TestContexts.IsoRequest(6);
         request.KnownImages = [TestContexts.Windows11Pro()];
-        return new PlanBuilder(inputs: new PresentInputs()).Build(preset, request, new AvailableSecrets(), context).Issues;
+        return new PlanBuilder(inputs: new PresentInputs()).Build(preset, request, new AvailableSecrets(), context);
     }
 
     private static void Unattended(Preset p) => p.Unattend.Enabled = true;
