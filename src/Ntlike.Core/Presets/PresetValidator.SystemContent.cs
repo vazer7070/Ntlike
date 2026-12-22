@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
@@ -8,6 +9,10 @@ namespace Ntlike.Core.Presets;
 
 public static partial class PresetValidator
 {
+    /// <summary>Commandes qui ajoutent une fonctionnalité, une capacité ou une mise à jour à Windows.</summary>
+    [GeneratedRegex(@"Enable-WindowsOptionalFeature|Add-WindowsCapability|Add-WindowsPackage|Install-WindowsFeature|Install-WindowsUpdate|/(Enable-Feature|Add-Capability|Add-Package)\b|\bwusa(\.exe)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ServicingCommand();
+
     private sealed partial class Checker
     {
         /// <summary>Ensembles, applications système, tâches, services et pilotes fournis avec Windows à retirer.</summary>
@@ -28,6 +33,19 @@ public static partial class PresetValidator
                         "Windows n'acceptera plus ni mise à jour, ni fonctionnalité, ni langue.",
                         "Ce que le preset intègre à l'image reste installé. Ensuite, Windows Update, « dism /Enable-Feature », « /Add-Capability » "
                         + "et la réparation de Windows (sfc) échouent.");
+                    foreach (var (i, script) in Items(P.PostSetup?.Scripts))
+                    {
+                        if (script.Enabled && Has(script.Content) && ServicingCommand().IsMatch(script.Content))
+                        {
+                            Report(
+                                IssueSeverity.Warning,
+                                "NTL-COMP-122",
+                                Index("postSetup.scripts", i),
+                                "Ce script ajoute à Windows un contenu que « trimComponentStore » rend impossible.",
+                                "Demandez la fonctionnalité, la capacité ou la mise à jour dans « features » ou « updates » : elle est ajoutée à l'image avant "
+                                + "la réduction.");
+                        }
+                    }
                 }
             }
 

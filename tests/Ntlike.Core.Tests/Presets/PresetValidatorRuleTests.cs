@@ -93,6 +93,11 @@ public class PresetValidatorRuleTests
         ["COMP-119 magasin de composants"] = new("NTL-COMP-119", Warning, p => p.Components.TrimComponentStore = true, "components.trimComponentStore"),
         ["COMP-120 application système utile"] = new("NTL-COMP-120", Warning, p => p.Components.RemoveSystemApps.Add("Microsoft.Windows.StartMenuExperienceHost*"), "components.removeSystemApps[0]"),
         ["COMP-121 service utile"] = new("NTL-COMP-121", Warning, p => p.Services.Remove.AddRange(["DiagTrack", "RpcSs"]), "services.remove[1]"),
+        ["COMP-122 ajout après la réduction"] = new("NTL-COMP-122", Warning, p =>
+        {
+            p.Components.TrimComponentStore = true;
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "NetFx3", Content = "dism.exe /Online /Enable-Feature /FeatureName:NetFx3" });
+        }, "postSetup.scripts[0]"),
         ["DRV-106 pilote utile"] = new("NTL-DRV-106", Warning, p => p.Drivers.RemoveInboxDrivers.Add("disk.inf"), "drivers.removeInboxDrivers[0]"),
         ["UPD-101 aucune cible"] = new("NTL-UPD-101", Error, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.None }), "updates.packages[0].targets"),
         ["UPD-102 cible non traitée"] = new("NTL-UPD-102", Warning, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.Install | ImageTargets.WinRE }), "updates.packages[0].targets"),

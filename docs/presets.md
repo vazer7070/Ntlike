@@ -967,6 +967,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-119` | Avertissement | `trimComponentStore` : Windows n'acceptera plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |
 | `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
+| `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
 
 ### Mises à jour
 
