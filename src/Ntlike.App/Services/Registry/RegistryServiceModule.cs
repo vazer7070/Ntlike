@@ -9,6 +9,7 @@ public static class RegistryServiceModule
     public static void Register(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddSingleton<ImageRegistryReader>();
         services.AddSingleton<PresetPathResolver>();
         services.AddSingleton<RegFileInspector>();
         services.AddSingleton<PresetSectionValidator>();

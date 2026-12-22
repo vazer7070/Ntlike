@@ -57,14 +57,9 @@ public sealed class RegistryOperationPreview
         : HidesData ? SecretMasker.Mask
         : FormatData(Operation.Type, Operation.Data);
 
-    /// <summary>
-    /// Le nom de la valeur évoque un secret (<c>DefaultPassword</c>…) : sa donnée est masquée, comme dans l'aperçu du plan.
-    /// Un nombre n'est jamais un secret (<c>NotifyPasswordReuse</c> est une option).
-    /// </summary>
+    /// <summary>La donnée est masquée : opération marquée sensible, ou nom de valeur qui évoque un secret.</summary>
     public bool HidesData => Operation.Kind == RegistryOperationKind.SetValue
-        && Operation.Type is not (RegistryValueType.DWord or RegistryValueType.QWord)
-        && !string.IsNullOrEmpty(Operation.Data)
-        && SecretMasker.IsSensitiveName(Operation.Name);
+        && (Operation.Sensitive || LooksSecret(Operation.Name, Operation.Type, Operation.Data));
 
     /// <summary>L'opération porte sur une valeur (et non sur la clé elle-même).</summary>
     public bool HasValue => Operation.Kind is RegistryOperationKind.SetValue or RegistryOperationKind.DeleteValue;
@@ -92,7 +87,7 @@ public sealed class RegistryOperationPreview
     public string DestinationSummary => Translation.Destination switch
     {
         RegistryKeyDestination.OfflineHive => Translation.OfflineKey ?? string.Empty,
-        RegistryKeyDestination.UserClassesAtFirstLogon => "script exécuté à la première ouverture de session de chaque utilisateur",
+        RegistryKeyDestination.UserClassesAtFirstLogon => "à la première ouverture de session",
         _ => string.Empty,
     };
 
@@ -121,12 +116,21 @@ public sealed class RegistryOperationPreview
             return new RegistryOperationPreview(
                 operation,
                 translation,
-                "Suppression refusée : cette clé est essentielle, l'image deviendrait inutilisable.",
-                IssueSeverity.Error);
+                translation.HiveRelativeKey is { Length: 0 }
+                    ? "La racine d'une ruche ne peut pas être supprimée."
+                    : "Clé essentielle : Windows ne démarrera probablement plus sans elle.",
+                translation.HiveRelativeKey is { Length: 0 } ? IssueSeverity.Error : IssueSeverity.Warning);
         }
 
         return new RegistryOperationPreview(operation, translation, translation.Issue?.Message, translation.Issue?.Severity ?? IssueSeverity.Info);
     }
+
+    /// <summary>
+    /// Le nom de la valeur évoque un secret (<c>DefaultPassword</c>…). Un nombre n'est jamais un secret
+    /// (<c>NotifyPasswordReuse</c> est une option).
+    /// </summary>
+    public static bool LooksSecret(string? name, RegistryValueType type, string? data) =>
+        type is not (RegistryValueType.DWord or RegistryValueType.QWord) && !string.IsNullOrEmpty(data) && SecretMasker.IsSensitiveName(name);
 
     /// <summary>Libellé d'une nature d'opération.</summary>
     public static string ActionLabel(RegistryOperationKind kind) => kind switch
@@ -167,14 +171,14 @@ public sealed class RegistryOperationPreview
         switch (translation.Destination)
         {
             case RegistryKeyDestination.UserClassesAtFirstLogon:
-                return "HKCU\\Software\\Classes n'existe pas encore dans l'image : un script l'applique à la première ouverture de session de chaque utilisateur.";
+                return "Écrit par un script à la première ouverture de session de chaque utilisateur.";
             case RegistryKeyDestination.OfflineHive when translation.Hive is { } hive:
                 var scope = hive switch
                 {
-                    OfflineHiveKind.DefaultUser => " Vaut pour les profils créés ensuite (nouveaux utilisateurs).",
-                    OfflineHiveKind.Default => " Vaut pour le compte SYSTEM et l'écran d'ouverture de session.",
+                    OfflineHiveKind.DefaultUser => " Profils créés ensuite.",
+                    OfflineHiveKind.Default => " Compte SYSTEM et écran d'ouverture de session.",
                     OfflineHiveKind.System when translation.OfflineKey?.Contains(OfflineHives.ControlSetToken, StringComparison.Ordinal) == true =>
-                        $" {OfflineHives.ControlSetToken} est remplacé par le jeu de contrôle actif de l'image.",
+                        $" {OfflineHives.ControlSetToken} : jeu de contrôle actif de l'image.",
                     _ => string.Empty,
                 };
                 return $"{translation.OfflineKey} (fichier {OfflineHives.RelativeHivePath(hive)} de l'image).{scope}";

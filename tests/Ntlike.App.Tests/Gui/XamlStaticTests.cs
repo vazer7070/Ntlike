@@ -51,6 +51,7 @@ public class XamlStaticTests
             var document = XamlInspector.Load(file);
             var keys = new HashSet<string>(globalKeys, StringComparer.Ordinal);
             keys.UnionWith(XamlInspector.DefinedKeys(document));
+            keys.UnionWith(XamlInspector.MergedFiles(file, document).SelectMany(f => XamlInspector.DefinedKeys(XamlInspector.Load(f))));
             missing.AddRange(XamlInspector.ResourceReferences(file, document)
                 .Where(r => !keys.Contains(r.Key))
                 .Select(r => $"{r.Use} → clé « {r.Key} » introuvable"));
