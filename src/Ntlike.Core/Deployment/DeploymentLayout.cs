@@ -81,6 +81,9 @@ public static class DeploymentLayout
     /// <summary><c>{output}\FOG\Snapins</c> (un dossier et un .zip par snapin, plus <see cref="SnapinManifestFileName"/>).</summary>
     public static string FogSnapinsDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Snapins");
 
+    /// <summary><c>{output}\FOG\Drivers</c> : pilotes par modèle et scripts du serveur FOG.</summary>
+    public static string FogDriversDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Drivers");
+
     /// <summary><c>{output}\PXE</c>.</summary>
     public static string PxeDirectory(WorkspaceLayout layout) => Under(layout, PxeFolder);
 
