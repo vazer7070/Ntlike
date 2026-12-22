@@ -98,7 +98,9 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
                 "Site"=dword:zz
                 "Serveur=srv01
                 """),
-            @"\\srv-deploiement\ntlike\regles-absentes.reg",
+
+            // Chemin local : sous Windows, chercher un serveur qui n'existe pas prend plusieurs secondes.
+            @"C:\Partages\ntlike\regles-absentes.reg",
         ]);
 
         preset.Registry.Operations.AddRange(
@@ -181,7 +183,7 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
             Oem = new OemInformation { Manufacturer = "Contoso", SupportUrl = "support.contoso.example", LogoPath = @"{preset}\fond-ecran.jpg" },
             Files =
             {
-                new FileCopy { Source = @"\\srv-deploiement\partage-des-techniciens\images\fonds\fond-ecran-du-siege-social-2027.jpg", Destination = @"Windows\Web\Wallpaper\" },
+                new FileCopy { Source = @"C:\Partages\partage-des-techniciens\images\fonds\fond-ecran-du-siege-social-2027.jpg", Destination = @"Windows\Web\Wallpaper\" },
                 new FileCopy { Source = @"{preset}\fond-ecran.jpg", Destination = @"Windows\System32\config\" },
                 new FileCopy { Source = @"{preset}\fond-ecran.jpg" },
             },

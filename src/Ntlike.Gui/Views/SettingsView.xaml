@@ -166,8 +166,10 @@
 
             <TextBlock Text="Associations d'applications par défaut" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
             <ContentControl Content="{Binding DefaultAppAssociations}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,4"
-                       Text="Pour produire ce fichier : choisissez les applications par défaut sur un poste de référence, puis lancez cette commande en administrateur." />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,4">
+              <Run Text="Pour produire ce fichier : choisissez les applications par défaut sur un poste de référence, puis lancez cette commande en administrateur." />
+              <Run Text="{Binding StatusMessage, Mode=OneWay}" Foreground="{StaticResource SuccessBrush}" />
+            </TextBlock>
             <DockPanel Margin="0,0,0,16">
               <Button DockPanel.Dock="Right" Content="Copier" Margin="8,0,0,0" ToolTip="Copie la commande dans le Presse-papiers." Command="{Binding CopyExportCommandCommand}" />
               <TextBox Text="{Binding ExportCommandText, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource MonoFont}" FontSize="12"

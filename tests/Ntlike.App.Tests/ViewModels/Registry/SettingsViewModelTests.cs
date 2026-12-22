@@ -334,7 +334,11 @@ public class SettingsViewModelTests
 
         Assert.Equal(page.ExportCommandText, host.Clipboard.Text);
         Assert.StartsWith("dism /Online /Export-DefaultAppAssociations:", host.Clipboard.Text);
+        Assert.Equal("Commande copiée.", page.StatusMessage);
         Assert.False(host.Session.IsDirty);
+
+        page.Model = "Poste";
+        Assert.Null(page.StatusMessage);
     }
 
     // ----- Informations du fabricant -----

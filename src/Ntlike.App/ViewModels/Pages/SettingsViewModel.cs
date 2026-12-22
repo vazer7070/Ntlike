@@ -291,6 +291,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
             Files.Add(CreateCopy(copy));
         }
 
+        StatusMessage = null;
         OnPropertyChanged(nameof(HasFiles));
         OnPropertyChanged(nameof(HasAnswerFile));
         Validate();
