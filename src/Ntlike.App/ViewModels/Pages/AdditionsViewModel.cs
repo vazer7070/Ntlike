@@ -63,8 +63,6 @@ public sealed partial class AdditionsViewModel : PageViewModel
 
     public override string Title => "Ajouts";
 
-    public override string? Subtitle => "Ajoutez à l'image des composants que Windows fournit à part (OpenSSH, outils RSAT, langues) et vos applications MSIX ou Appx.";
-
     public override string Glyph => "\uECC8";
 
     public override NavGroup Group => NavGroup.Integrate;

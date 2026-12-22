@@ -13,6 +13,9 @@ public sealed class DeploymentOptions
 
     /// <summary>Kit de déploiement réseau : WinPE qui applique l'image depuis un partage.</summary>
     public NetworkDeployOptions Network { get; set; } = new();
+
+    /// <summary>Démarrage réseau : configuration du serveur DHCP.</summary>
+    public PxeOptions Pxe { get; set; } = new();
 }
 
 /// <summary>Intégration FOG Project (API REST, client FOG, kit de capture).</summary>
@@ -159,6 +162,26 @@ public sealed class FogOptions
 
     /// <summary>Paquets de snapins FOG (zip) à partir des logiciels de post-installation.</summary>
     public bool GenerateSnapins { get; set; }
+
+    // ----- Automatisation du serveur -----
+
+    /// <summary>Publication par l'API de FOG.</summary>
+    public FogPublishOptions Publish { get; set; } = new();
+
+    /// <summary>Profil d'inscription : déploiement sans intervention des postes inconnus.</summary>
+    public FogRegistrationOptions Registration { get; set; } = new();
+
+    /// <summary>Menu PXE.</summary>
+    public FogMenuOptions Menu { get; set; } = new();
+
+    /// <summary>Capture automatique de l'image, sans sysprep.</summary>
+    public FogCaptureOptions Capture { get; set; } = new();
+
+    /// <summary>Pilotes par modèle.</summary>
+    public FogModelDriverOptions ModelDrivers { get; set; } = new();
+
+    /// <summary>Accès SSH au serveur.</summary>
+    public FogSshOptions Ssh { get; set; } = new();
 }
 
 /// <summary>Client FOG installé sur les postes.</summary>

@@ -25,13 +25,25 @@ public static class PresetSummary
         }
 
         var components = preset.Components;
-        Add(IssuePages.Apps, Count(Filled(components.RemoveAppx), "application supprimée", "applications supprimées"));
-        Add(IssuePages.Capabilities, Count(Filled(components.RemoveCapabilities), "capacité supprimée", "capacités supprimées"));
+        var additions = preset.Additions;
         Add(
-            IssuePages.Packages,
+            IssuePages.Components,
+            Count(Filled(components.RemoveBundles), "ensemble supprimé", "ensembles supprimés"),
+            Count(Filled(components.RemoveAppx) + Filled(components.RemoveSystemApps), "application supprimée", "applications supprimées"),
+            Count(Filled(components.RemoveCapabilities), "capacité supprimée", "capacités supprimées"),
             Count(Filled(components.RemovePackages), "paquet supprimé", "paquets supprimés"),
-            components.UnhidePackages ? "paquets masqués rendus supprimables" : null);
-        Add(IssuePages.Files, Count(Filled(components.RemovePaths), "fichier ou dossier supprimé", "fichiers ou dossiers supprimés"));
+            components.UnhidePackages ? "paquets masqués rendus supprimables" : null,
+            components.TrimComponentStore ? "magasin de composants réduit" : null);
+        Add(
+            IssuePages.Tasks,
+            Count(Filled(components.RemoveTasks), "tâche supprimée", "tâches supprimées"),
+            Count(Filled(components.DisableTasks), "tâche désactivée", "tâches désactivées"),
+            Count(additions.Tasks.Count(t => t is { Enabled: true }), "tâche ajoutée", "tâches ajoutées"));
+        Add(
+            IssuePages.Files,
+            Count(Filled(components.RemovePaths), "fichier ou dossier supprimé", "fichiers ou dossiers supprimés"),
+            Count(preset.Settings.Files.Count(f => f is { Enabled: true }), "copie de fichiers", "copies de fichiers"),
+            HasText(preset.Settings.OemFolder) ? "dossier $OEM$" : null);
 
         var updates = preset.Updates;
         Add(
@@ -45,7 +57,7 @@ public static class PresetSummary
         Add(
             IssuePages.Drivers,
             Count(drivers.Sources.Count(s => s is { Enabled: true }), "source de pilotes ajoutée", "sources de pilotes ajoutées"),
-            Count(Filled(drivers.RemoveDrivers), "pilote retiré", "pilotes retirés"));
+            Count(Filled(drivers.RemoveDrivers) + Filled(drivers.RemoveInboxDrivers), "pilote retiré", "pilotes retirés"));
 
         var features = preset.Features;
         Add(
@@ -60,12 +72,34 @@ public static class PresetSummary
 
         var registry = preset.Registry;
         Add(IssuePages.Tweaks, Count(Filled(registry.Tweaks), "réglage appliqué", "réglages appliqués"));
-        Add(IssuePages.Services, Count(preset.Services.Changes.Count(c => !string.IsNullOrWhiteSpace(c?.Name)), "service modifié", "services modifiés"));
+        Add(
+            IssuePages.Services,
+            Count(preset.Services.Changes.Count(c => HasText(c?.Name)), "service modifié", "services modifiés"),
+            Count(Filled(preset.Services.Remove), "service supprimé", "services supprimés"),
+            Count(additions.Services.Count(s => s is { Enabled: true }), "service ajouté", "services ajoutés"));
         Add(
             IssuePages.Registry,
             Count(Filled(registry.RegFiles), "fichier .reg importé", "fichiers .reg importés"),
             Count(registry.Operations.Count(o => o is not null), "opération de registre", "opérations de registre"));
-        Add(IssuePages.Settings, DescribeSettings(preset.Settings));
+        Add(IssuePages.Settings, DescribeSettings(preset.Settings, additions.Power));
+
+        var appearance = preset.Settings.Appearance;
+        Add(
+            IssuePages.Desktop,
+            HasText(appearance.Wallpaper) ? "fond d'écran" : null,
+            HasText(appearance.LockScreen) ? "écran de verrouillage" : null,
+            HasText(appearance.UserPicture) ? "image de compte" : null,
+            Count(additions.Shortcuts.Count(s => s is { Enabled: true }), "raccourci", "raccourcis"),
+            Count(Filled(additions.Fonts), "source de polices", "sources de polices"));
+        Add(
+            IssuePages.Network,
+            Count(additions.Certificates.Count(c => c is { Enabled: true }), "certificat", "certificats"),
+            Count(additions.WifiProfiles.Count(w => w is { Enabled: true }), "réseau Wi-Fi", "réseaux Wi-Fi"),
+            Count(additions.FirewallRules.Count(r => r is { Enabled: true }), "règle de pare-feu", "règles de pare-feu"),
+            Count(additions.Hosts.Count(h => h is { Enabled: true }), "ligne hosts", "lignes hosts"),
+            Count(additions.EnvironmentVariables.Count(v => v is { Enabled: true }), "variable", "variables"),
+            Count(additions.Printers.Count(p => p is { Enabled: true }), "imprimante", "imprimantes"),
+            Count(additions.Policies.Count(p => p is { Enabled: true }), "stratégie", "stratégies"));
 
         var unattend = preset.Unattend;
         if (unattend.Enabled)
@@ -81,11 +115,19 @@ public static class PresetSummary
         Add(IssuePages.Domain, DescribeDomain(preset.Domain));
         Add(IssuePages.PostSetup, Count(preset.PostSetup.Scripts.Count(s => s is { Enabled: true }), "script exécuté sur le poste", "scripts exécutés sur le poste"));
 
+        Add(IssuePages.Commands, Count(preset.Commands.Count(c => c is { Enabled: true }), "commande", "commandes"));
+
         var deployment = preset.Deployment;
+        var fog = deployment.Fog;
         Add(
             IssuePages.Fog,
-            deployment.Fog.Enabled ? "préparation pour FOG" : null,
-            deployment.Fog is { Enabled: true, InstallClient: true } ? "client FOG installé" : null);
+            fog.Enabled ? "préparation pour FOG" : null,
+            fog is { Enabled: true, InstallClient: true } ? "client FOG installé" : null,
+            fog is { Enabled: true, Publish.Enabled: true } ? "publication sur le serveur" : null,
+            fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
+            fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
+            fog is { Enabled: true, Capture.Enabled: true } ? "capture automatique" : null);
+        Add(IssuePages.Pxe, deployment.Pxe.Enabled ? "configuration DHCP" : null);
         Add(IssuePages.Wds, deployment.Wds.Enabled ? deployment.Wds.RunImport ? "importation dans WDS" : "scripts d'importation WDS" : null);
         Add(IssuePages.NetworkKit, deployment.Network.Enabled ? "kit de déploiement réseau" : null);
 
@@ -95,11 +137,17 @@ public static class PresetSummary
             boot is { Enabled: true } && (boot.ProcessWinPE || boot.ProcessSetup) ? "image boot.wim modifiée" : null,
             boot.ServiceWinRE ? "Windows RE modifié" : null,
             boot is { Enabled: true, ProcessSetup: true, BypassHardwareRequirements: true } ? "exigences matérielles contournées" : null);
+        var media = preset.Media;
+        Add(
+            IssuePages.Media,
+            Count(media.Files.Count(f => f is { Enabled: true }), "élément ajouté au support", "éléments ajoutés au support"),
+            Count(Filled(media.RemovePaths), "élément retiré du support", "éléments retirés du support"),
+            media.EditionConfig is not null || HasText(media.SetupProductKey) ? "édition et clé du programme d'installation" : null);
         Add(IssuePages.Output, DescribeOutput(preset.Output));
         return lines;
     }
 
-    private static string?[] DescribeSettings(SystemSettingsOptions settings)
+    private static string?[] DescribeSettings(SystemSettingsOptions settings, PowerOptions power)
     {
         var language = new[] { settings.AllIntl, settings.InputLocale, settings.SystemLocale, settings.UserLocale, settings.UILanguage };
         return
@@ -111,8 +159,12 @@ public static class PresetSummary
             settings.Oem is { } oem && new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.LogoPath }.Any(HasText)
                 ? "informations du fabricant"
                 : null,
-            Count(settings.Files.Count(f => f is { Enabled: true }), "copie de fichiers", "copies de fichiers"),
-            HasText(settings.OemFolder) ? "dossier $OEM$" : null,
+            HasText(settings.Edition) ? $"conversion en {settings.Edition}" : null,
+            HasText(settings.ProductKey) ? "clé de produit" : null,
+            power.Plan != PowerPlanKind.Keep || HasText(power.PlanFile) || power.Hibernate is not null
+                || (power.DisplayTimeoutAc ?? power.DisplayTimeoutDc ?? power.SleepTimeoutAc ?? power.SleepTimeoutDc) is not null
+                ? "alimentation"
+                : null,
         ];
     }
 
@@ -137,6 +189,7 @@ public static class PresetSummary
             Count(output.Renames.Count(r => r is not null && (HasText(r.Name) || HasText(r.Description))), "édition renommée", "éditions renommées"),
             output.SplitImage && output.Compression != CompressionKind.Recovery ? "découpage en fichiers .swm" : null,
             output.CreateIso ? "création d'une ISO" : null,
+            output.VirtualDisk.Enabled ? "création d'un disque virtuel" : null,
         ];
     }
 

@@ -339,6 +339,7 @@ public class DriversViewModelTests
     public void UnsignedDriversNeedAConfirmation() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = Open(host);
 
         host.Dialogs.ConfirmAnswer = false;
@@ -422,6 +423,7 @@ public class DriversViewModelTests
     public void BootDriversNeedAConfirmation() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         host.Dism.Drivers.AddRange(ImageDrivers());
         host.WithMountedImage();
         var page = Page(host);

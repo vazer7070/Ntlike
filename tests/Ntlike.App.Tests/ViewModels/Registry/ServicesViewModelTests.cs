@@ -116,6 +116,7 @@ public class ServicesViewModelTests
     public void SensitiveServicesNeedAConfirmation()
     {
         using var host = new TestHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = host.Get<ServicesViewModel>();
         var row = Row(page, "UsoSvc");
         host.Dialogs.ConfirmAnswer = false;

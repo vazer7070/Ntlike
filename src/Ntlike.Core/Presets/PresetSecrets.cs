@@ -20,6 +20,9 @@ public static partial class PresetSecrets
         ["domain.password"] = "Mot de passe du compte de jonction au domaine",
         ["deployment.fog.apiToken"] = "Jeton d'API FOG",
         ["deployment.fog.userToken"] = "Jeton utilisateur FOG",
+        ["deployment.fog.oAuthClientSecret"] = "Secret du client OAuth de FOG",
+        ["deployment.fog.agentEnrollmentToken"] = "Jeton d'inscription de l'agent FOG",
+        ["deployment.fog.ssh.password"] = "Mot de passe SSH du serveur FOG",
         ["deployment.wds.clientPassword"] = "Mot de passe du fichier de réponses client WDS",
         ["deployment.network.sharePassword"] = "Mot de passe du partage du kit de déploiement réseau",
     };
@@ -53,15 +56,40 @@ public static partial class PresetSecrets
         var match = LocalAccountPassword().Match(path);
         if (match.Success)
         {
-            var index = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-            var accounts = preset.Unattend?.LocalAccounts;
-            var name = accounts is not null && index < accounts.Count ? accounts[index]?.Name : null;
+            var name = Item(preset.Unattend?.LocalAccounts, match)?.Name;
             return string.IsNullOrWhiteSpace(name) ? "Mot de passe d'un compte local" : $"Mot de passe du compte local « {name} »";
+        }
+
+        match = CertificatePassword().Match(path);
+        if (match.Success)
+        {
+            var file = Item(preset.Additions?.Certificates, match)?.Path;
+            return string.IsNullOrWhiteSpace(file) ? "Mot de passe d'un certificat" : $"Mot de passe du certificat « {file} »";
+        }
+
+        match = WifiKey().Match(path);
+        if (match.Success)
+        {
+            var ssid = Item(preset.Additions?.WifiProfiles, match)?.Ssid;
+            return string.IsNullOrWhiteSpace(ssid) ? "Clé d'un réseau Wi-Fi" : $"Clé du réseau Wi-Fi « {ssid} »";
         }
 
         return "Secret « " + path + " »";
     }
 
+    private static T? Item<T>(List<T>? items, Match match)
+        where T : class
+    {
+        var index = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        return items is not null && index < items.Count ? items[index] : null;
+    }
+
     [GeneratedRegex(@"^unattend\.localAccounts\[(\d+)\]\.password$", RegexOptions.CultureInvariant)]
     private static partial Regex LocalAccountPassword();
+
+    [GeneratedRegex(@"^additions\.certificates\[(\d+)\]\.password$", RegexOptions.CultureInvariant)]
+    private static partial Regex CertificatePassword();
+
+    [GeneratedRegex(@"^additions\.wifiProfiles\[(\d+)\]\.key$", RegexOptions.CultureInvariant)]
+    private static partial Regex WifiKey();
 }

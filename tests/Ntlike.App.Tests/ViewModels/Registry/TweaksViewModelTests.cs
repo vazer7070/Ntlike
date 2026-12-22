@@ -220,6 +220,7 @@ public class TweaksViewModelTests
     public void RiskyTweaksNeedAConfirmationUnlessDisabled()
     {
         using var host = new TestHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = host.Get<TweaksViewModel>();
         var uac = Item(page, "security.disable-uac");
         host.Dialogs.ConfirmAnswer = false;

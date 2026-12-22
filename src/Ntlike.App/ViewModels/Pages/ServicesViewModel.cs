@@ -42,8 +42,6 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     public override string Title => "Services";
 
-    public override string? Subtitle => "Mode de démarrage des services Windows, écrit dans l'image avant le premier démarrage.";
-
     public override string Glyph => "\uE9F5";
 
     public override NavGroup Group => NavGroup.Configure;

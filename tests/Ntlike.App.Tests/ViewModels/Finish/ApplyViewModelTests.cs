@@ -25,7 +25,7 @@ public class ApplyViewModelTests
         using var host = new FinishHost();
         var page = host.Get<ApplyViewModel>();
 
-        Assert.Equal(("Appliquer", NavGroup.Finish, 30), (page.Title, page.Group, page.Order));
+        Assert.Equal(("Appliquer", NavGroup.Finish, 40), (page.Title, page.Group, page.Order));
         Assert.Equal(ApplyViewModel.CheckTab, page.SelectedTab);
         Assert.False(host.Session.IsDirty);
     }
@@ -173,11 +173,11 @@ public class ApplyViewModelTests
     {
         using var host = Ready();
         var page = await OpenAsync(host);
-        Assert.Contains(page.Summary, l => l.Page == IssuePages.Apps);
+        Assert.Contains(page.Summary, l => l.Page == IssuePages.Components);
 
         host.Session.LoadPreset(new Preset { Name = "Autre" }, null);
         await WaitAsync(() => !page.IsChecking && page.Plan is { PresetName: "Autre" });
-        Assert.DoesNotContain(page.Summary, l => l.Page == IssuePages.Apps);
+        Assert.DoesNotContain(page.Summary, l => l.Page == IssuePages.Components);
 
         page.OnDeactivated();
         host.Session.LoadPreset(new Preset { Name = "Encore un autre" }, null);

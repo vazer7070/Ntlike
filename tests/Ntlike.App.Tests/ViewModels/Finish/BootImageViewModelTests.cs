@@ -80,6 +80,7 @@ public class BootImageViewModelTests
     public void Bypass_AsksForConfirmation_AndRevertsWhenRefused()
     {
         using var host = new TestHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = host.Get<BootImageViewModel>();
         var changed = new List<string?>();
         page.PropertyChanged += (_, e) => changed.Add(e.PropertyName);

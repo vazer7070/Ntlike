@@ -46,8 +46,6 @@ public sealed partial class TweaksViewModel : PageViewModel
 
     public override string Title => "Réglages";
 
-    public override string? Subtitle => "Réglages de registre prêts à l'emploi : confidentialité, interface, mises à jour, sécurité…";
-
     public override string Glyph => "\uE9E9";
 
     public override NavGroup Group => NavGroup.Configure;

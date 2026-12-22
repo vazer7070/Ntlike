@@ -25,6 +25,12 @@ public enum PlanPhase
     Media,
     Iso,
     Artifacts,
+
+    /// <summary>Commandes libres du preset.</summary>
+    Commands,
+
+    /// <summary>Publication et capture sur un serveur de déploiement.</summary>
+    Publish,
 }
 
 /// <summary>Comportement en cas d'échec d'une étape.</summary>

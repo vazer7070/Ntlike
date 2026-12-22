@@ -105,8 +105,6 @@ public sealed partial class BootImageViewModel : PageViewModel
 
     public override string Title => "Images de démarrage";
 
-    public override string? Subtitle => "Préparez boot.wim et Windows RE, et réglez les exigences matérielles de Windows 11.";
-
     public override string Glyph => "\uE7E8";
 
     public override NavGroup Group => NavGroup.Finish;

@@ -42,6 +42,12 @@ public sealed class SecretLeakTests : IDisposable
         fog.OAuthClientId = "ntlike";
         fog.OAuthClientSecret = Secret("oauth");
         fog.AgentEnrollmentToken = Secret("inscription");
+        fog.Ssh.Enabled = true;
+        fog.Ssh.UserName = "ntlike";
+        fog.Ssh.HostKeyFingerprint = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+        fog.Ssh.Password = Secret("ssh");
+        preset.Additions.Certificates.Add(new CertificateAddition { Path = _directory.Write("poste.pfx", "certificat"), Store = CertificateStoreKind.Personal, Password = Secret("certificat") });
+        preset.Additions.WifiProfiles.Add(new WifiProfileAddition { Ssid = "Bureau", Key = Secret("wifi") });
         var wds = preset.Deployment.Wds;
         wds.Enabled = true;
         wds.Server = "wds01";

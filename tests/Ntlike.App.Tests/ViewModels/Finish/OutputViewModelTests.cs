@@ -18,7 +18,7 @@ public class OutputViewModelTests
         using var host = new FinishHost();
         var page = host.Get<OutputViewModel>();
 
-        Assert.Equal(("Sortie", NavGroup.Finish, 20), (page.Title, page.Group, page.Order));
+        Assert.Equal(("Sortie", NavGroup.Finish, 30), (page.Title, page.Group, page.Order));
         Assert.False(host.Session.IsDirty);
     }
 

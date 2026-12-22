@@ -7,6 +7,7 @@ using Ntlike.App.ViewModels;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
@@ -34,6 +35,7 @@ public static class ServiceRegistration
         services.AddSingleton<IDismService>(sp => new DismService(
             sp.GetRequiredService<IProcessRunner>(),
             sp.GetService<IToolLocator>()?.DismPath ?? "dism.exe"));
+        services.TryAddSingleton<IImageInventory, OfflineImageInventory>();
         services.AddSingleton<ProjectSession>();
         services.TryAddSingleton<IHostEnvironment>(_ => new HostEnvironment());
         services.TryAddSingleton<IShellService>(_ => new ShellService());

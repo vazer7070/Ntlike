@@ -1,8 +1,17 @@
 namespace Ntlike.Core.Presets;
 
-/// <summary>Suppression de composants. Chaque entrée est un motif à jokers (<c>*</c>, <c>?</c>) insensible à la casse.</summary>
+/// <summary>
+/// Suppression de composants. Chaque entrée est un motif à jokers (<c>*</c>, <c>?</c>) insensible à la casse ; précédé de
+/// <c>!</c>, il désigne ce qui est conservé (<c>["*", "!Microsoft.WindowsStore*"]</c> : tout sauf le Store).
+/// </summary>
 public sealed class ComponentOptions
 {
+    /// <summary>
+    /// Ensembles du catalogue retirés en entier : applications, paquets, fichiers, services, tâches et registre (ex. <c>edge</c>,
+    /// <c>onedrive</c>).
+    /// </summary>
+    public List<string> RemoveBundles { get; set; } = new();
+
     /// <summary>Applications Appx provisionnées à supprimer (motif comparé au DisplayName puis au PackageName), ex. <c>Microsoft.BingWeather*</c>.</summary>
     public List<string> RemoveAppx { get; set; } = new();
 
@@ -29,6 +38,21 @@ public sealed class ComponentOptions
     /// Très risqué : aucun contrôle de dépendances, peut être restauré par une mise à jour.
     /// </summary>
     public List<string> RemovePaths { get; set; } = new();
+
+    /// <summary>Applications système (<c>Windows\SystemApps</c>) à supprimer ; motif comparé au nom du dossier.</summary>
+    public List<string> RemoveSystemApps { get; set; } = new();
+
+    /// <summary>Tâches planifiées à supprimer ; motif comparé au chemin, ex. <c>\Microsoft\Windows\Application Experience\*</c>.</summary>
+    public List<string> RemoveTasks { get; set; } = new();
+
+    /// <summary>Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs que <see cref="RemoveTasks"/>.</summary>
+    public List<string> DisableTasks { get; set; } = new();
+
+    /// <summary>
+    /// Réduit le magasin de composants (<c>WinSxS</c>) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni
+    /// fonctionnalité, ni langue.
+    /// </summary>
+    public bool TrimComponentStore { get; set; }
 }
 
 /// <summary>Activation de fonctionnalités et ajouts hors ligne.</summary>
@@ -163,6 +187,9 @@ public sealed class DriverOptions
 
     /// <summary>Pilotes tiers à supprimer : motifs sur le nom publié (<c>oem*.inf</c>) ou le nom de fichier d'origine.</summary>
     public List<string> RemoveDrivers { get; set; } = new();
+
+    /// <summary>Pilotes fournis avec Windows à supprimer : motifs sur le nom du .inf (ex. <c>prn*.inf</c>).</summary>
+    public List<string> RemoveInboxDrivers { get; set; } = new();
 
     /// <summary>Images dans lesquelles les pilotes de <see cref="RemoveDrivers"/> sont supprimés (par défaut install.wim).</summary>
     public ImageTargets RemoveDriverTargets { get; set; } = ImageTargets.Install;

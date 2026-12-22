@@ -53,6 +53,12 @@
     "components": {
       "type": "object",
       "properties": {
+        "removeBundles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "removeAppx": {
           "type": "array",
           "items": {
@@ -90,10 +96,32 @@
           "items": {
             "type": "string"
           }
+        },
+        "removeSystemApps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removeTasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "disableTasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trimComponentStore": {
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
-      "description": "Suppression d'applications, capacités, fonctionnalités, paquets et fichiers."
+      "description": "Suppression d'ensembles, d'applications, de capacités, de fonctionnalités, de paquets, de tâches et de fichiers."
     },
     "features": {
       "type": "object",
@@ -299,6 +327,12 @@
             "type": "string"
           }
         },
+        "removeInboxDrivers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "removeDriverTargets": {
           "description": "Valeurs combinables, séparées par des virgules : none, install, winRE, bootWinPE, bootSetup, boot, all.",
           "anyOf": [
@@ -421,10 +455,16 @@
             },
             "additionalProperties": false
           }
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false,
-      "description": "Mode de démarrage des services."
+      "description": "Mode de démarrage et suppression des services."
     },
     "settings": {
       "type": "object",
@@ -460,6 +500,18 @@
           ]
         },
         "timeZone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edition": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "productKey": {
           "type": [
             "string",
             "null"
@@ -522,6 +574,34 @@
           },
           "additionalProperties": false
         },
+        "appearance": {
+          "type": "object",
+          "properties": {
+            "wallpaper": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lockScreen": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "userPicture": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enforce": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
         "files": {
           "type": "array",
           "items": {
@@ -532,6 +612,21 @@
               },
               "destination": {
                 "type": "string"
+              },
+              "targets": {
+                "description": "Valeurs combinables, séparées par des virgules : none, install, winRE, bootWinPE, bootSetup, boot, all.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all)(\\s*,\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all))*\\s*$"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15
+                  }
+                ],
+                "default": "install"
               },
               "enabled": {
                 "type": "boolean",
@@ -550,6 +645,615 @@
       },
       "additionalProperties": false,
       "description": "Paramètres système hors ligne (langue, fuseau, associations, fichiers, OEM)."
+    },
+    "additions": {
+      "type": "object",
+      "properties": {
+        "certificates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "store": {
+                "enum": [
+                  "root",
+                  "intermediateAuthority",
+                  "trustedPublisher",
+                  "trustedPeople",
+                  "disallowed",
+                  "personal"
+                ],
+                "default": "root"
+              },
+              "password": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "wifiProfiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "profileFile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ssid": {
+                "type": "string"
+              },
+              "security": {
+                "enum": [
+                  "open",
+                  "wpa2Personal",
+                  "wpa3Personal"
+                ],
+                "default": "wpa2Personal"
+              },
+              "key": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "hidden": {
+                "type": "boolean",
+                "default": false
+              },
+              "autoConnect": {
+                "type": "boolean",
+                "default": true
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "firewallRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "direction": {
+                "enum": [
+                  "inbound",
+                  "outbound"
+                ],
+                "default": "inbound"
+              },
+              "action": {
+                "enum": [
+                  "allow",
+                  "block"
+                ],
+                "default": "allow"
+              },
+              "protocol": {
+                "enum": [
+                  "any",
+                  "tcp",
+                  "udp",
+                  "icmpV4",
+                  "icmpV6"
+                ],
+                "default": "tcp"
+              },
+              "localPorts": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remotePorts": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remoteAddresses": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "program": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "service": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "profiles": {
+                "description": "Valeurs combinables, séparées par des virgules : none, domain, private, public, all.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*(none|domain|private|public|all)(\\s*,\\s*(none|domain|private|public|all))*\\s*$"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 7
+                  }
+                ],
+                "default": "all"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "environmentVariables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "set",
+                  "append",
+                  "remove"
+                ],
+                "default": "set"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commandLine": {
+                "type": "string"
+              },
+              "startMode": {
+                "enum": [
+                  "boot",
+                  "system",
+                  "automatic",
+                  "manual",
+                  "disabled",
+                  "automaticDelayed"
+                ],
+                "default": "automatic"
+              },
+              "account": {
+                "enum": [
+                  "localSystem",
+                  "localService",
+                  "networkService"
+                ],
+                "default": "localSystem"
+              },
+              "dependsOn": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "xmlFile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "program": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "arguments": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trigger": {
+                "enum": [
+                  "startup",
+                  "logon",
+                  "daily",
+                  "weekly"
+                ],
+                "default": "startup"
+              },
+              "time": {
+                "type": "string",
+                "default": "12:00"
+              },
+              "runAs": {
+                "enum": [
+                  "system",
+                  "interactiveUser"
+                ],
+                "default": "system"
+              },
+              "highestPrivileges": {
+                "type": "boolean",
+                "default": true
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "shortcuts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workingDirectory": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "location": {
+                "enum": [
+                  "publicDesktop",
+                  "startMenu",
+                  "startup"
+                ],
+                "default": "publicDesktop"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "fonts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "printers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "host": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "driverName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "driverInf": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "policies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "computer",
+                  "user"
+                ],
+                "default": "computer"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "power": {
+          "type": "object",
+          "properties": {
+            "plan": {
+              "enum": [
+                "keep",
+                "balanced",
+                "highPerformance",
+                "powerSaver",
+                "ultimate"
+              ],
+              "default": "keep"
+            },
+            "planFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "displayTimeoutAc": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "displayTimeoutDc": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "sleepTimeoutAc": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "sleepTimeoutDc": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "hibernate": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "Éléments ajoutés à Windows : certificats, réseau, services, tâches, raccourcis, polices, stratégies, alimentation."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "beforeBuild",
+              "sourceReady",
+              "imageMounted",
+              "registryLoaded",
+              "beforeUnmount",
+              "winREMounted",
+              "winPEMounted",
+              "setupMounted",
+              "mediaReady",
+              "afterBuild"
+            ],
+            "default": "beforeUnmount"
+          },
+          "kind": {
+            "enum": [
+              "powerShell",
+              "cmd",
+              "dism"
+            ],
+            "default": "powerShell"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "arguments": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "continueOnError": {
+            "type": "boolean",
+            "default": false
+          },
+          "timeoutMinutes": {
+            "type": "integer",
+            "default": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Commandes libres exécutées pendant la construction."
     },
     "unattend": {
       "type": "object",
@@ -958,6 +1662,37 @@
             "null"
           ]
         },
+        "fragments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "pass": {
+                "enum": [
+                  "windowsPE",
+                  "offlineServicing",
+                  "generalize",
+                  "specialize",
+                  "auditSystem",
+                  "auditUser",
+                  "oobeSystem"
+                ],
+                "default": "specialize"
+              },
+              "xml": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "hidePasswords": {
           "type": "boolean",
           "default": true
@@ -1340,6 +2075,71 @@
       "additionalProperties": false,
       "description": "Images de démarrage (boot.wim) et de récupération (WinRE)."
     },
+    "media": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "removePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "editionConfig": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "editionId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channel": {
+              "enum": [
+                "retail",
+                "oem",
+                "volume"
+              ],
+              "default": "retail"
+            },
+            "volumeLicense": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "setupProductKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Contenu du support d'installation : fichiers ajoutés et retirés, édition et canal, clé."
+    },
     "output": {
       "type": "object",
       "properties": {
@@ -1425,10 +2225,44 @@
             "uefiCa2023"
           ],
           "default": "auto"
+        },
+        "virtualDisk": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sizeGb": {
+              "type": "integer",
+              "default": 64
+            },
+            "fixedSize": {
+              "type": "boolean",
+              "default": false
+            },
+            "editionIndex": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "recoveryPartition": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,
-      "description": "Reconstruction, compression, découpage et création d'ISO."
+      "description": "Reconstruction, compression, découpage, création d'ISO et de disque virtuel."
     },
     "deployment": {
       "type": "object",
@@ -1713,6 +2547,293 @@
             "generateSnapins": {
               "type": "boolean",
               "default": false
+            },
+            "publish": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "createImage": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "uploadSnapins": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "uploadWinPE": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "activeDirectoryDefaults": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "registration": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "slug": {
+                  "type": "string",
+                  "default": "ntlike"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "nameMask": {
+                  "type": "string",
+                  "default": "PC-{SYSSERIAL}"
+                },
+                "nextNumber": {
+                  "type": "integer",
+                  "default": 1
+                },
+                "deployImmediately": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "addMenuEntry": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "defaultForUnknownHosts": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "productKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "menu": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "timeoutSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "hidden": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "hiddenTimeoutSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "noMenu": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "biosExitType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "efiExitType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "defaultEntry": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "capture": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "virtualSwitch": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hostName": {
+                  "type": "string",
+                  "default": "NTLIKE-CAPTURE"
+                },
+                "memoryMb": {
+                  "type": "integer",
+                  "default": 4096
+                },
+                "diskSizeGb": {
+                  "type": "integer",
+                  "default": 40
+                },
+                "editionIndex": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "timeoutMinutes": {
+                  "type": "integer",
+                  "default": 120
+                },
+                "removeWhenDone": {
+                  "type": "boolean",
+                  "default": true
+                }
+              },
+              "additionalProperties": false
+            },
+            "modelDrivers": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string"
+                      },
+                      "match": {
+                        "enum": [
+                          "exact",
+                          "prefix",
+                          "contains"
+                        ],
+                        "default": "exact"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "enabled": {
+                        "type": "boolean",
+                        "default": true
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "serverDirectory": {
+                  "type": "string",
+                  "default": "/images/drivers"
+                }
+              },
+              "additionalProperties": false
+            },
+            "ssh": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "host": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "port": {
+                  "type": "integer",
+                  "default": 22
+                },
+                "userName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "password": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "storage": {
+                      "enum": [
+                        "plain",
+                        "protected",
+                        "environment",
+                        "prompt"
+                      ],
+                      "default": "plain"
+                    },
+                    "data": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "protector": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "keyFile": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hostKeyFingerprint": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -1975,10 +3096,73 @@
             }
           },
           "additionalProperties": false
+        },
+        "pxe": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "dhcpServers": {
+              "description": "Valeurs combinables, séparées par des virgules : none, windows, isc, kea, dnsmasqProxy.",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(none|windows|isc|kea|dnsmasqProxy)(\\s*,\\s*(none|windows|isc|kea|dnsmasqProxy))*\\s*$"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                }
+              ],
+              "default": "windows, dnsmasqProxy"
+            },
+            "serverAddress": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subnet": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subnetMask": {
+              "type": "string",
+              "default": "255.255.255.0"
+            },
+            "biosBootFile": {
+              "type": "string",
+              "default": "undionly.kkpxe"
+            },
+            "uefiX64BootFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "uefiX86BootFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "uefiArm64BootFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,
-      "description": "Intégrations FOG, WDS et kit de déploiement réseau."
+      "description": "Intégrations FOG, WDS, kit de déploiement réseau et démarrage PXE."
     }
   },
   "additionalProperties": false

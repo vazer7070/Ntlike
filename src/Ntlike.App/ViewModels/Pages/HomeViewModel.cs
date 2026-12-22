@@ -31,8 +31,6 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override string Title => "Accueil";
 
-    public override string? Subtitle => "Personnalisez une image Windows : alléger, intégrer, configurer, déployer.";
-
     public override string Glyph => "\uE80F";
 
     public override NavGroup Group => NavGroup.Source;
@@ -45,7 +43,7 @@ public sealed partial class HomeViewModel : PageViewModel
     public IReadOnlyList<QuickStep> QuickSteps { get; } =
     [
         new(1, "Choisir la source", "ISO, dossier d'installation ou fichier WIM/ESD ; choix des éditions.", "\uE958", "SourceViewModel"),
-        new(2, "Alléger", "Retirer applications, capacités, fonctionnalités et paquets.", "\uE74D", "AppsViewModel"),
+        new(2, "Alléger", "Retirer applications, capacités, fonctionnalités et paquets.", "\uE74D", "ComponentsViewModel"),
         new(3, "Intégrer", "Mises à jour, pilotes, fonctionnalités et logiciels.", "\uE710", "UpdatesViewModel"),
         new(4, "Configurer", "Registre, services, réglages, fichier de réponses, domaine.", "\uE713", "UnattendViewModel"),
         new(5, "Déployer", "FOG, WDS ou kit de déploiement réseau.", "\uE968", "FogViewModel"),

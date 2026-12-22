@@ -140,8 +140,6 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     public override string Title => "Paramètres système";
 
-    public override string? Subtitle => "Langue, fuseau horaire, applications par défaut, informations du fabricant et fichiers à copier dans l'image.";
-
     public override string Glyph => "\uE770";
 
     public override NavGroup Group => NavGroup.Configure;

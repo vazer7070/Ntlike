@@ -41,9 +41,6 @@ public abstract partial class PageViewModel : ObservableObject
     /// <summary>Titre (barre latérale et en-tête).</summary>
     public abstract string Title { get; }
 
-    /// <summary>Sous-titre explicatif affiché sous le titre.</summary>
-    public virtual string? Subtitle => null;
-
     /// <summary>Glyphe Segoe Fluent Icons / MDL2 Assets (ex. <c>"\uE7F8"</c>).</summary>
     public abstract string Glyph { get; }
 

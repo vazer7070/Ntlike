@@ -167,13 +167,11 @@ public sealed partial class OutputViewModel : PageViewModel
 
     public override string Title => "Sortie";
 
-    public override string? Subtitle => "Choisissez ce que l'exécution produit : éditions gardées, format de l'image et ISO.";
-
     public override string Glyph => "\uEDE1";
 
     public override NavGroup Group => NavGroup.Finish;
 
-    public override int Order => 20;
+    public override int Order => 30;
 
     private OutputOptions Options => Session.Preset.Output;
 

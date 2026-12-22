@@ -39,6 +39,9 @@ public sealed class ServiceChange
 public sealed class ServiceOptions
 {
     public List<ServiceChange> Changes { get; set; } = new();
+
+    /// <summary>Services supprimés de l'image : motifs sur le nom court.</summary>
+    public List<string> Remove { get; set; } = new();
 }
 
 /// <summary>Paramètres système appliqués hors ligne.</summary>
@@ -62,6 +65,12 @@ public sealed class SystemSettingsOptions
     /// <summary><c>dism /Set-TimeZone</c> (identifiant Windows, ex. <c>Romance Standard Time</c>).</summary>
     public string? TimeZone { get; set; }
 
+    /// <summary>Édition vers laquelle l'image est convertie (<c>dism /Set-Edition</c>, ex. <c>Professional</c>).</summary>
+    public string? Edition { get; set; }
+
+    /// <summary>Clé de produit écrite dans l'image (<c>dism /Set-ProductKey</c>).</summary>
+    public string? ProductKey { get; set; }
+
     /// <summary>Fichier XML importé par <c>dism /Import-DefaultAppAssociations</c>.</summary>
     public string? DefaultAppAssociations { get; set; }
 
@@ -70,6 +79,9 @@ public sealed class SystemSettingsOptions
 
     /// <summary>Informations OEM (Paramètres → Système → Informations).</summary>
     public OemInformation? Oem { get; set; }
+
+    /// <summary>Fond d'écran, écran de verrouillage et image de compte.</summary>
+    public AppearanceOptions Appearance { get; set; } = new();
 
     /// <summary>Fichiers et dossiers à copier dans l'image.</summary>
     public List<FileCopy> Files { get; set; } = new();
@@ -94,6 +106,21 @@ public sealed class OemInformation
     public string? LogoPath { get; set; }
 }
 
+public sealed class AppearanceOptions
+{
+    /// <summary>Fond d'écran des nouveaux utilisateurs (.jpg, .png).</summary>
+    public string? Wallpaper { get; set; }
+
+    /// <summary>Image de l'écran de verrouillage (.jpg, .png).</summary>
+    public string? LockScreen { get; set; }
+
+    /// <summary>Image de compte par défaut (.jpg, .png, .bmp).</summary>
+    public string? UserPicture { get; set; }
+
+    /// <summary>Empêche l'utilisateur de changer le fond d'écran et l'écran de verrouillage.</summary>
+    public bool Enforce { get; set; }
+}
+
 public sealed class FileCopy
 {
     /// <summary>Fichier ou dossier source sur l'ordinateur de construction.</summary>
@@ -101,6 +128,9 @@ public sealed class FileCopy
 
     /// <summary>Destination relative à la racine de l'image (ex. <c>Windows\Web\Wallpaper\Entreprise</c>).</summary>
     public string Destination { get; set; } = string.Empty;
+
+    /// <summary>Images dans lesquelles le fichier est copié (démarrage et récupération comprises).</summary>
+    public ImageTargets Targets { get; set; } = ImageTargets.Install;
 
     public bool Enabled { get; set; } = true;
 }

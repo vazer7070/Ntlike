@@ -135,8 +135,6 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public override string Title => "Espace de travail";
 
-    public override string? Subtitle => "Dossier où NTLike copie et monte les images, outils de la machine, montages à nettoyer et préférences.";
-
     public override string Glyph => "\uE838";
 
     public override NavGroup Group => NavGroup.Source;

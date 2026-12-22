@@ -67,8 +67,6 @@ public sealed partial class DriversViewModel : PageViewModel
 
     public override string Title => "Pilotes";
 
-    public override string? Subtitle => "Ajoutez à l'image les pilotes de vos ordinateurs, ou retirez ceux dont elle n'a plus besoin.";
-
     public override string Glyph => "\uE950";
 
     public override NavGroup Group => NavGroup.Integrate;

@@ -48,7 +48,7 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal("L'ADK n'est pas installé.", page.AdkSummary);
         Assert.True(page.Elevation.IsElevated);
         Assert.Null(page.HostWarning);
-        Assert.True(page.ConfirmRiskyRemovals);
+        Assert.False(page.ConfirmRiskyRemovals);
         Assert.False(page.ReadOnlyBrowse);
         Assert.Equal("Aucun montage à nettoyer.", page.LeftoversText);
     }
@@ -475,11 +475,11 @@ public sealed class WorkspaceViewModelTests
         using var bench = new SourceTestBench();
         var page = Page(bench);
 
-        page.ConfirmRiskyRemovals = false;
+        page.ConfirmRiskyRemovals = true;
         page.ReadOnlyBrowse = true;
 
         var saved = bench.Host.Get<IAppSettingsStore>().Load();
-        Assert.False(saved.ConfirmRiskyRemovals);
+        Assert.True(saved.ConfirmRiskyRemovals);
         Assert.True(saved.ReadOnlyBrowse);
     }
 

@@ -1,4 +1,8 @@
+using Ntlike.Core.Additions;
+using Ntlike.Core.Commands;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Domain;
@@ -20,8 +24,9 @@ namespace Ntlike.Core.Planning;
 /// <summary>
 /// Orchestrateur : transforme un preset et une demande de construction en <see cref="BuildPlan"/> ordonné.
 /// L'ordre reproduit celui d'un outil de type NTLite : suppression → mises à jour → fonctionnalités → pilotes →
-/// registre → paramètres → fichiers → domaine → déploiement → post-installation → unattend → nettoyage → démontage,
-/// puis finalisation de install.wim, boot.wim, support (autounattend), ISO et artefacts de déploiement.
+/// registre → paramètres → fichiers → ajouts → domaine → déploiement → post-installation → unattend → nettoyage →
+/// démontage, puis finalisation de install.wim, boot.wim, support (autounattend), ISO et artefacts de déploiement. Les
+/// commandes libres du preset s'intercalent aux moments de <see cref="BuildStage"/>.
 /// </summary>
 public sealed class PlanBuilder
 {
@@ -41,6 +46,9 @@ public sealed class PlanBuilder
         ArgumentNullException.ThrowIfNull(preset);
         ArgumentNullException.ThrowIfNull(request);
 
+        var issues = PresetValidator.Validate(preset, validationContext);
+        preset = BundleExpansion.Apply(preset);
+
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
         var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs);
         var plan = new BuildPlan
@@ -51,13 +59,15 @@ public sealed class PlanBuilder
             CreatedAt = context.Timestamp,
         };
 
-        plan.Issues.AddRange(PresetValidator.Validate(preset, validationContext));
+        plan.Issues.AddRange(issues);
 
         void Add(IEnumerable<PlanStep> steps) => plan.Steps.AddRange(steps);
 
         // 1. Source et image d'installation.
+        Add(BuildCommandPlanner.At(context, BuildStage.BeforeBuild));
         Add(MediaPlanner.PrepareSource(context));
         Add(ImagePlanner.PrepareInstallImage(context));
+        Add(BuildCommandPlanner.At(context, BuildStage.SourceReady));
 
         // 2. Éditions d'install.wim.
         foreach (var edition in ResolveEditions(request))
@@ -77,8 +87,10 @@ public sealed class PlanBuilder
 
             context.BeginEdition(target);
             Add(ImagePlanner.Mount(context));
+            Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
+            Add(SystemContentPlanner.Remove(context));
             Add(UpdatePlanner.IntegrateUpdates(context));
             Add(ComponentPlanner.EnableFeatures(context));
             Add(DriverPlanner.AddDrivers(context));
@@ -92,10 +104,12 @@ public sealed class PlanBuilder
             Add(RegistryPlanner.ApplyRegistry(context));
             Add(ImagePlanner.ApplySettings(context));
             Add(FilesPlanner.CopyFiles(context));
+            Add(AdditionsPlanner.Apply(context));
             Add(DomainPlanner.ApplyOffline(context));
             Add(DeploymentPlanner.ApplyToImage(context));
             Add(PostSetupPlanner.Apply(context));
             Add(UnattendPlanner.EmbedInImage(context));
+            Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
             Add(ImagePlanner.Unmount(context));
             context.EndEdition();
@@ -134,6 +148,7 @@ public sealed class PlanBuilder
                 Add(UpdatePlanner.IntegrateUpdates(context));
                 Add(RegistryPlanner.ApplyBootImageRegistry(context));
                 Add(DeploymentPlanner.ApplyToBootImage(context));
+                Add(BuildCommandPlanner.At(context, kind == ImageTargetKind.BootWinPE ? BuildStage.WinPEMounted : BuildStage.SetupMounted));
                 Add(ImagePlanner.Unmount(context));
                 context.EndEdition();
             }
@@ -143,8 +158,12 @@ public sealed class PlanBuilder
 
         // 5. Support, ISO et artefacts de déploiement.
         Add(UnattendPlanner.WriteMediaAnswerFile(context));
+        Add(MediaContentPlanner.Apply(context));
+        Add(BuildCommandPlanner.At(context, BuildStage.MediaReady));
         Add(MediaPlanner.CreateIso(context));
+        Add(VirtualDiskPlanner.Create(context));
         Add(DeploymentPlanner.CreateArtifacts(context));
+        Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
         plan.Issues.AddRange(context.Issues);
         EnsureUniqueIds(plan);
@@ -191,6 +210,7 @@ public sealed class PlanBuilder
         add(ImagePlanner.Mount(context));
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
+        add(BuildCommandPlanner.At(context, BuildStage.WinREMounted));
         add(ImagePlanner.Unmount(context));
         context.Target = install;
     }

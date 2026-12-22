@@ -23,7 +23,7 @@ public sealed class AppSettings
     public string? LastWdsServer { get; set; }
 
     /// <summary>Demande confirmation avant les suppressions marquées « Risqué » ou « Dangereux ».</summary>
-    public bool ConfirmRiskyRemovals { get; set; } = true;
+    public bool ConfirmRiskyRemovals { get; set; }
 
     /// <summary>Monte les images en lecture seule pour la simple consultation.</summary>
     public bool ReadOnlyBrowse { get; set; }

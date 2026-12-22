@@ -48,6 +48,12 @@ public sealed class Preset
     /// <summary>Paramètres système hors ligne (langue, fuseau, associations, fichiers, OEM).</summary>
     public SystemSettingsOptions Settings { get; set; } = new();
 
+    /// <summary>Éléments ajoutés à Windows : certificats, réseau, services, tâches, raccourcis, polices, stratégies.</summary>
+    public AdditionOptions Additions { get; set; } = new();
+
+    /// <summary>Commandes libres exécutées à chaque étape de la construction.</summary>
+    public List<BuildCommandItem> Commands { get; set; } = new();
+
     /// <summary>Fichier de réponses (unattend.xml / autounattend.xml).</summary>
     public UnattendOptions Unattend { get; set; } = new();
 
@@ -59,6 +65,9 @@ public sealed class Preset
 
     /// <summary>Images de démarrage (boot.wim) et de récupération (WinRE).</summary>
     public BootImageOptions BootImage { get; set; } = new();
+
+    /// <summary>Contenu du support d'installation.</summary>
+    public MediaOptions Media { get; set; } = new();
 
     /// <summary>Reconstruction, compression, découpage et création d'ISO.</summary>
     public OutputOptions Output { get; set; } = new();

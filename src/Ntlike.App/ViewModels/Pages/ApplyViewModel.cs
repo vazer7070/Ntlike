@@ -84,13 +84,11 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     public override string Title => "Appliquer";
 
-    public override string? Subtitle => "Vérifiez le plan, simulez-le, puis lancez-le. Rien n'est modifié avant « Appliquer ».";
-
     public override string Glyph => "\uE768";
 
     public override NavGroup Group => NavGroup.Finish;
 
-    public override int Order => 30;
+    public override int Order => 40;
 
     /// <summary>Onglet affiché (<see cref="CheckTab"/>, <see cref="PlanTab"/>, <see cref="ExportTab"/>, <see cref="RunTab"/>).</summary>
     [ObservableProperty]

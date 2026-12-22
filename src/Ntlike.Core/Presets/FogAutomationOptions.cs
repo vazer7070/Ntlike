@@ -1,0 +1,177 @@
+using Ntlike.Core.Security;
+
+namespace Ntlike.Core.Presets;
+
+/// <summary>Publication sur le serveur FOG par son API : rien n'est à ressaisir dans l'interface de FOG.</summary>
+public sealed class FogPublishOptions
+{
+    /// <summary>Publie à la fin de la construction.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Crée ou met à jour la définition de l'image.</summary>
+    public bool CreateImage { get; set; } = true;
+
+    /// <summary>Crée ou met à jour les snapins des logiciels de post-installation, fichiers compris.</summary>
+    public bool UploadSnapins { get; set; }
+
+    /// <summary>Envoie le WinPE du kit réseau et crée son entrée dans le menu PXE.</summary>
+    public bool UploadWinPE { get; set; }
+
+    /// <summary>Écrit les valeurs Active Directory par défaut de FOG d'après <c>domain</c>.</summary>
+    public bool ActiveDirectoryDefaults { get; set; }
+
+    /// <summary>Groupes FOG créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins.</summary>
+    public List<string> Groups { get; set; } = new();
+}
+
+/// <summary>
+/// Profil d'inscription de FOG : un poste inconnu qui démarre par le réseau s'inscrit, reçoit son nom, ses groupes et l'image,
+/// puis se déploie sans intervention.
+/// </summary>
+public sealed class FogRegistrationOptions
+{
+    /// <summary>Crée ou met à jour le profil pendant la publication.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Identifiant du profil (minuscules, chiffres et tirets).</summary>
+    public string Slug { get; set; } = "ntlike";
+
+    /// <summary>Nom du profil ; null = nom du preset.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Nom des postes : <c>{SYSSERIAL}</c> = numéro de série, <c>***</c> = numéro à trois chiffres.</summary>
+    public string NameMask { get; set; } = "PC-{SYSSERIAL}";
+
+    /// <summary>Premier numéro d'un nom numéroté.</summary>
+    public int NextNumber { get; set; } = 1;
+
+    /// <summary>Déploie l'image aussitôt après l'inscription.</summary>
+    public bool DeployImmediately { get; set; } = true;
+
+    /// <summary>Entrée du profil dans le menu PXE des postes non inscrits.</summary>
+    public bool AddMenuEntry { get; set; } = true;
+
+    /// <summary>Entrée choisie par défaut : un poste inconnu se déploie sans aucune touche.</summary>
+    public bool DefaultForUnknownHosts { get; set; }
+
+    /// <summary>Groupes rejoints par le poste.</summary>
+    public List<string> Groups { get; set; } = new();
+
+    /// <summary>Clé de produit enregistrée sur l'hôte.</summary>
+    public string? ProductKey { get; set; }
+}
+
+/// <summary>Comportement du menu PXE de FOG. Une valeur null laisse le réglage du serveur.</summary>
+public sealed class FogMenuOptions
+{
+    /// <summary>Applique ces réglages pendant la publication.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Durée d'affichage du menu, en secondes.</summary>
+    public int? TimeoutSeconds { get; set; }
+
+    /// <summary>Menu masqué ; une touche l'affiche.</summary>
+    public bool? Hidden { get; set; }
+
+    /// <summary>Durée d'attente de la touche quand le menu est masqué, en secondes.</summary>
+    public int? HiddenTimeoutSeconds { get; set; }
+
+    /// <summary>Aucun menu : un poste sans tâche démarre directement sur son disque.</summary>
+    public bool? NoMenu { get; set; }
+
+    /// <summary>Méthode de démarrage sur le disque en BIOS (ex. <c>sanboot</c>, <c>grub</c>, <c>exit</c>).</summary>
+    public string? BiosExitType { get; set; }
+
+    /// <summary>Méthode de démarrage sur le disque en UEFI (ex. <c>refind_efi</c>, <c>exit</c>).</summary>
+    public string? EfiExitType { get; set; }
+
+    /// <summary>Entrée par défaut du menu (nom de l'entrée) ; null = inchangée.</summary>
+    public string? DefaultEntry { get; set; }
+}
+
+/// <summary>
+/// Capture automatique : l'image personnalisée est appliquée sur un disque virtuel, une machine Hyper-V jetable démarre par le
+/// réseau et FOG capture le disque. Windows n'a jamais démarré : sysprep est inutile.
+/// </summary>
+public sealed class FogCaptureOptions
+{
+    /// <summary>Capture à la fin de la construction.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Commutateur virtuel relié au réseau de FOG ; null = premier commutateur externe.</summary>
+    public string? VirtualSwitch { get; set; }
+
+    /// <summary>Nom de l'hôte FOG créé pour la capture.</summary>
+    public string HostName { get; set; } = "NTLIKE-CAPTURE";
+
+    public int MemoryMb { get; set; } = 4096;
+
+    /// <summary>Taille du disque virtuel, en Go ; l'image FOG est redimensionnable.</summary>
+    public int DiskSizeGb { get; set; } = 40;
+
+    /// <summary>Index de l'édition capturée dans l'image produite ; null = première édition.</summary>
+    public int? EditionIndex { get; set; }
+
+    /// <summary>Délai maximal, en minutes.</summary>
+    public int TimeoutMinutes { get; set; } = 120;
+
+    /// <summary>Supprime la machine, son disque et l'hôte FOG à la fin.</summary>
+    public bool RemoveWhenDone { get; set; } = true;
+}
+
+/// <summary>Correspondance d'un modèle avec le nom que son firmware annonce.</summary>
+public enum FogModelMatch
+{
+    Exact,
+    Prefix,
+    Contains,
+}
+
+/// <summary>Pilotes d'un modèle d'ordinateur.</summary>
+public sealed class FogModelDrivers
+{
+    /// <summary>Nom du modèle (<c>Win32_ComputerSystem.Model</c>, ex. <c>Latitude 5450</c>).</summary>
+    public string Model { get; set; } = string.Empty;
+
+    public FogModelMatch Match { get; set; } = FogModelMatch.Exact;
+
+    /// <summary>Dossier des pilotes (.inf) sur l'ordinateur de construction.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>
+/// Pilotes choisis au déploiement d'après le modèle du poste : FOG les copie sur le disque juste après l'image, Windows les
+/// installe avant le premier redémarrage.
+/// </summary>
+public sealed class FogModelDriverOptions
+{
+    public bool Enabled { get; set; }
+
+    public List<FogModelDrivers> Models { get; set; } = new();
+
+    /// <summary>Dossier des pilotes sur le serveur FOG.</summary>
+    public string ServerDirectory { get; set; } = "/images/drivers";
+}
+
+/// <summary>Accès SSH au serveur FOG, pour y déposer les fichiers que son API n'accepte pas (pilotes, scripts de déploiement).</summary>
+public sealed class FogSshOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Nom ou adresse ; null = hôte de l'adresse de FOG.</summary>
+    public string? Host { get; set; }
+
+    public int Port { get; set; } = 22;
+
+    public string? UserName { get; set; }
+
+    public SecretValue? Password { get; set; }
+
+    /// <summary>Clé privée OpenSSH ou PEM ; <see cref="Password"/> est alors sa phrase secrète.</summary>
+    public string? KeyFile { get; set; }
+
+    /// <summary>Empreinte SHA-256 de la clé du serveur (<c>SHA256:…</c>), exigée pour se connecter.</summary>
+    public string? HostKeyFingerprint { get; set; }
+}

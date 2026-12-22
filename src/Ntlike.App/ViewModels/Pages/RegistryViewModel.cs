@@ -70,8 +70,6 @@ public sealed partial class RegistryViewModel : PageViewModel
 
     public override string Title => "Registre";
 
-    public override string? Subtitle => "Fichiers .reg et opérations de registre personnalisées, traduits vers les ruches de l'image.";
-
     public override string Glyph => "\uE74C";
 
     public override NavGroup Group => NavGroup.Configure;

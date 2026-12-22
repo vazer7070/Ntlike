@@ -127,8 +127,6 @@ public sealed partial class FeaturesViewModel : PageViewModel
 
     public override string Title => "Fonctionnalités";
 
-    public override string? Subtitle => "Activez ou désactivez les fonctionnalités facultatives de Windows : .NET Framework 3.5, Hyper-V, WSL, SMB 1.0…";
-
     public override string Glyph => "\uE71D";
 
     public override NavGroup Group => NavGroup.Integrate;

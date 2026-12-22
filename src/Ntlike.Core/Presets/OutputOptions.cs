@@ -77,6 +77,29 @@ public sealed class OutputOptions
     /// Secure Boot (DB) ne contient pas ce certificat : choisir <see cref="IsoBootCertificate.Pca2011"/> pour un parc ancien.
     /// </summary>
     public IsoBootCertificate IsoBootCertificate { get; set; } = IsoBootCertificate.Auto;
+
+    /// <summary>Disque virtuel amorçable.</summary>
+    public VirtualDiskOptions VirtualDisk { get; set; } = new();
+}
+
+/// <summary>Disque virtuel amorçable (UEFI) produit à partir de l'image personnalisée.</summary>
+public sealed class VirtualDiskOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Fichier .vhdx ; null = <c>{output}\&lt;nom du preset&gt;.vhdx</c>.</summary>
+    public string? Path { get; set; }
+
+    public int SizeGb { get; set; } = 64;
+
+    /// <summary>Taille fixe au lieu de dynamique.</summary>
+    public bool FixedSize { get; set; }
+
+    /// <summary>Index de l'édition dans l'image produite ; null = première édition.</summary>
+    public int? EditionIndex { get; set; }
+
+    /// <summary>Partition de récupération avec Windows RE.</summary>
+    public bool RecoveryPartition { get; set; } = true;
 }
 
 public sealed class EditionRename

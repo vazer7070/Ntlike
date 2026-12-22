@@ -119,15 +119,22 @@ public static partial class PresetValidator
         {
             CheckGeneral();
             CheckComponents();
+            CheckSystemContent();
             CheckUpdatesAndDrivers();
             CheckRegistry();
             CheckServices();
             CheckSettings();
+            CheckAdditions();
+            CheckCommands();
             CheckUnattend();
             CheckDomain();
             CheckPostSetup();
+            CheckMedia();
             CheckOutput();
+            CheckVirtualDisk();
             CheckFog();
+            CheckFogAutomation();
+            CheckPxe();
             CheckWds();
             CheckNetworkKit();
         }

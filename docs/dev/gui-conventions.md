@@ -6,8 +6,8 @@
   Les pages sont découvertes par réflexion (`ServiceRegistration.DiscoverPageTypes`) et enregistrées en singletons ;
   la vue est trouvée par convention (`ViewLocator`). Aucun enregistrement manuel.
 - Propriétés obligatoires : `Title` (barre latérale, unique), `Glyph` (Segoe Fluent Icons, ex. `"\uE74D"`),
-  `Group` (`NavGroup`), `Order` ; `Subtitle` recommandé (une phrase).
-- La fenêtre principale affiche le titre et le sous-titre : **la vue ne les répète pas**.
+  `Group` (`NavGroup`), `Order`.
+- La fenêtre principale affiche le titre : **la vue ne le répète pas**.
 - La fenêtre ne fait pas défiler le contenu : une page « formulaire » enveloppe son contenu dans un `ScrollViewer` ;
   une page « liste » donne une hauteur bornée à sa `DataGrid` (ligne `*`) pour garder la virtualisation.
 - `OnActivatedAsync()` : rechargement depuis `Session.Preset` (et lecture de l'image montée si nécessaire, via
@@ -40,6 +40,7 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   ni accents, catégorie, « sélection uniquement », masquage des éléments indisponibles), confirmation des éléments
   dont `Risk >= ConfirmThreshold` (par défaut `Risky` ; ne passer le rappel que si `AppSettings.ConfirmRiskyRemovals`).
   Remplir avec `SetItems` puis `SetChecked` (aucun événement), écrire dans le preset dans `ItemChanged`.
+  Par défaut, rien n'est demandé : un choix risqué porte sa pastille et sort en avertissement sur la page « Appliquer ».
   `DetailHeader` affiche une colonne « détail » (nom complet du paquet, état...). La vue doit recevoir une hauteur bornée.
 - `ImageTargetsViewModel(() => item.Targets, v => item.Targets = v, Session.MarkDirty)` : cases Installation / WinRE /
   WinPE / Programme d'installation pour les éléments ciblant des images (mises à jour, pilotes...).
@@ -69,7 +70,7 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
 - Case en lecture seule dans un tableau : `DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}"`.
 - Texte sur fond sombre (journal, sortie d'exécution) : `Style="{StaticResource ConsoleList}"`, pinceaux `Console*Brush` et
   `SeverityToBrush` avec `ConverterParameter=Console`. Les autres pinceaux sont illisibles sur ce fond.
-  Styles nommés : `PageTitleText`, `PageSubtitleText`, `SectionTitleText`, `LabelText`, `CaptionText`, `MonoText`,
+  Styles nommés : `PageTitleText`, `SectionTitleText`, `LabelText`, `CaptionText`, `MonoText`,
   `IconText`, `WarningText`, `ErrorText`, `CardBorder`, `InfoBanner`, `WarningBanner`, `Badge`, `PrimaryButton`,
   `SecondaryButton` (défaut), `DangerButton`, `LinkButton`, `ToolbarButton`, `MultilineTextBox`, `CodeTextBox`,
   `NavList`, `NavItem` ; modèle `RiskBadgeTemplate` (DataContext = `RiskLevel`).
@@ -85,11 +86,62 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   styles, colonnes de grille et celles avec `RelativeSource`/`ElementName`/`Source` ne sont pas vérifiées : relire.
 - Pas de logique dans le code-behind au-delà de l'interface pure (focus, défilement, glisser-déposer).
 
-## Textes
-- Français, phrases courtes, vocabulaire de Windows (« fonctionnalités », « capacités », « paquets », « pilotes »,
-  « fichier de réponses », « jonction au domaine »). Expliquer les risques (pastille de risque + infobulle).
-- Toute suppression risquée demande confirmation (`IDialogService.Confirm(…, isDanger: true)`) si
-  `AppSettings.ConfirmRiskyRemovals`.
+## Textes : rien d'inutile
+L'utilisateur est administrateur. L'interface montre des libellés et des commandes, pas des explications.
+- **Une page = des libellés, des champs, des boutons.** Pas de sous-titre, d'introduction, de paragraphe, d'astuce, de note
+  permanente ni de rappel de ce que fait la page. Une section a un titre de un à trois mots, seulement s'il y a plusieurs
+  sections.
+- Un libellé se comprend seul, sans phrase à côté. S'il ne suffit pas : infobulle d'**une** phrase (100 caractères au plus).
+  Pas d'infobulle qui répète le libellé.
+- Un exemple de valeur va dans le champ vide (`infra:Placeholder.Text="PC-{SERIAL:8}"`), pas à côté.
+- Un message n'est visible que s'il demande une action : une ligne (120 caractères au plus), sous le champ concerné ou dans
+  un seul bandeau ; le code et le détail (`ValidationIssue.Detail`) sont en infobulle. Un état normal ne s'annonce pas.
+- Liste vide : deux ou trois mots (« Aucun pilote »), avec le bouton d'ajout.
+- Bouton : un verbe, avec son complément s'il est ambigu (« Ajouter », « Retirer », « Importer un .reg »).
+- Boîte de confirmation : une question, et une phrase de conséquence si elle n'est pas évidente. Seulement avant une perte
+  irréversible (disque, fichier, modifications d'une image montée) ou une action sur un serveur.
+- Français, vocabulaire de Windows (« fonctionnalités », « capacités », « paquets », « pilotes », « fichier de réponses »,
+  « jonction au domaine »).
+
+## Liberté : rien n'est interdit
+- Tout élément peut être retiré, ajouté ou remplacé, protégé ou non : aucune case grisée parce que le choix est risqué.
+  Pastille de risque (`RiskBadgeTemplate`), conséquence en infobulle, avertissement sur la page « Appliquer ».
+- Toute liste accepte une saisie libre (motif, nom, chemin) en plus du catalogue et du contenu de l'image montée.
+- `AppSettings.ConfirmRiskyRemovals` (désactivé par défaut) rétablit une question avant un choix risqué.
+- Seule une valeur que Windows ne peut pas accepter (chemin mal formé, nom invalide) est une erreur.
+
+## Pages
+| ViewModel | Titre | Groupe | Ordre | Sections du preset |
+|---|---|---|---|---|
+| `HomeViewModel` | Accueil | Source | 0 | — |
+| `SourceViewModel` | Source | Source | 10 | — |
+| `WorkspaceViewModel` | Espace de travail | Source | 20 | — |
+| `ComponentsViewModel` | Composants | Remove | 10 | `components` : ensembles, applications, applications système, capacités, paquets, `trimComponentStore` |
+| `TasksViewModel` | Tâches planifiées | Remove | 20 | `components.removeTasks`, `components.disableTasks`, `additions.tasks` |
+| `FilesViewModel` | Fichiers | Remove | 30 | `components.removePaths`, `settings.files`, `settings.oemFolder` |
+| `UpdatesViewModel` | Mises à jour | Integrate | 10 | `updates` |
+| `DriversViewModel` | Pilotes | Integrate | 20 | `drivers` |
+| `FeaturesViewModel` | Fonctionnalités | Integrate | 30 | `features.enableFeatures`, `components.disableFeatures` |
+| `AdditionsViewModel` | Ajouts | Integrate | 40 | `features.addCapabilities`, `features.addAppx` |
+| `SoftwareViewModel` | Logiciels | Integrate | 50 | `postSetup.software` |
+| `TweaksViewModel` | Réglages | Configure | 10 | `registry.tweaks` |
+| `ServicesViewModel` | Services | Configure | 20 | `services`, `additions.services` |
+| `RegistryViewModel` | Registre | Configure | 30 | `registry` |
+| `SettingsViewModel` | Paramètres système | Configure | 40 | `settings`, `additions.power` |
+| `DesktopViewModel` | Bureau | Configure | 50 | `settings.appearance`, `additions.shortcuts`, `additions.fonts` |
+| `NetworkViewModel` | Réseau et sécurité | Configure | 60 | `additions` : certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes, stratégies |
+| `UnattendViewModel` | Fichier de réponses | Configure | 70 | `unattend` |
+| `DomainViewModel` | Domaine | Configure | 80 | `domain` |
+| `PostSetupViewModel` | Post-installation | Configure | 90 | `postSetup` (scripts et options) |
+| `CommandsViewModel` | Commandes | Configure | 100 | `commands` |
+| `FogViewModel` | FOG | Deploy | 10 | `deployment.fog` |
+| `PxeViewModel` | PXE | Deploy | 20 | `deployment.pxe` |
+| `WdsViewModel` | WDS | Deploy | 30 | `deployment.wds` |
+| `NetworkKitViewModel` | Kit réseau | Deploy | 40 | `deployment.network` |
+| `BootImageViewModel` | Images de démarrage | Finish | 10 | `bootImage` |
+| `MediaViewModel` | Support | Finish | 20 | `media` |
+| `OutputViewModel` | Sortie | Finish | 30 | `output` |
+| `ApplyViewModel` | Appliquer | Finish | 40 | — |
 
 ## Tests de l'interface
 - `TestHost` (conteneur configuré comme l'application) + doublures : `FakeDialogService`, `FakeClipboard`,

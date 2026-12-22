@@ -382,6 +382,7 @@ public class UpdatesViewModelTests
     public void ResetBaseNeedsCleanupAndAConfirmation()
     {
         using var host = new IntegrateHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = Open(host);
         Assert.False(page.CanResetBase);
 

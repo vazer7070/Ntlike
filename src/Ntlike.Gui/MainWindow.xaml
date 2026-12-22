@@ -208,12 +208,7 @@
       </Border>
 
       <!-- En-tête de page (les vues ne répètent pas le titre) -->
-      <StackPanel Grid.Row="2" Margin="28,20,28,12">
-        <TextBlock Text="{Binding SelectedPage.Title}" Style="{StaticResource PageTitleText}" />
-        <TextBlock Text="{Binding SelectedPage.Subtitle}"
-                   Style="{StaticResource PageSubtitleText}"
-                   Visibility="{Binding SelectedPage.Subtitle, Converter={StaticResource NullToVisibility}}" />
-      </StackPanel>
+      <TextBlock Grid.Row="2" Text="{Binding SelectedPage.Title}" Style="{StaticResource PageTitleText}" Margin="28,20,28,12" />
 
       <!-- Contenu de la page : vue trouvée par convention (ViewLocator). Chaque vue gère son propre défilement. -->
       <ContentControl Grid.Row="3"

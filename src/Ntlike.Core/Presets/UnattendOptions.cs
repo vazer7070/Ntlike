@@ -196,6 +196,9 @@ public sealed class UnattendOptions
     /// <summary>Utilise ce fichier de réponses tel quel au lieu d'en générer un.</summary>
     public string? CustomAnswerFile { get; set; }
 
+    /// <summary>Fragments XML ajoutés au fichier généré : n'importe quel composant, dans n'importe quelle passe.</summary>
+    public List<UnattendFragment> Fragments { get; set; } = new();
+
     /// <summary>Masque les mots de passe des comptes (PlainText=false, encodage base64). Ce n'est pas un chiffrement.</summary>
     public bool HidePasswords { get; set; } = true;
 }
@@ -241,4 +244,29 @@ public sealed class UnattendCommand
 
     /// <summary>RunSynchronous (specialize) : <c>Never</c>, <c>Always</c> ou <c>OnRequest</c>. Null = non précisé.</summary>
     public string? WillReboot { get; set; }
+}
+
+/// <summary>Passe de configuration de Windows.</summary>
+public enum UnattendPass
+{
+    WindowsPE,
+    OfflineServicing,
+    Generalize,
+    Specialize,
+    AuditSystem,
+    AuditUser,
+    OobeSystem,
+}
+
+/// <summary>Fragment ajouté au fichier de réponses : un ou plusieurs éléments <c>&lt;component&gt;</c>.</summary>
+public sealed class UnattendFragment
+{
+    public string Name { get; set; } = string.Empty;
+
+    public UnattendPass Pass { get; set; } = UnattendPass.Specialize;
+
+    /// <summary>Éléments <c>&lt;component&gt;</c>, fusionnés avec ceux du fichier généré.</summary>
+    public string Xml { get; set; } = string.Empty;
+
+    public bool Enabled { get; set; } = true;
 }

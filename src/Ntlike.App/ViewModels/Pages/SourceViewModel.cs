@@ -162,8 +162,6 @@ public sealed partial class SourceViewModel : PageViewModel
 
     public override string Title => "Source";
 
-    public override string? Subtitle => "Choisissez le Windows à personnaliser et les éditions à traiter ; montez-en une pour voir son contenu réel.";
-
     public override string Glyph => "\uE958";
 
     public override NavGroup Group => NavGroup.Source;

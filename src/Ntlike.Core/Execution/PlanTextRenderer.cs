@@ -97,6 +97,8 @@ public static class PlanTextRenderer
         PlanPhase.Media => "Support d'installation",
         PlanPhase.Iso => "ISO",
         PlanPhase.Artifacts => "Fichiers produits",
+        PlanPhase.Commands => "Commandes",
+        PlanPhase.Publish => "Publication",
         _ => phase.ToString(),
     };
 

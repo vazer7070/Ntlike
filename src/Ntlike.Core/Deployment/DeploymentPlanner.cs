@@ -1,5 +1,9 @@
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Capture;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Deployment.Wds;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -40,7 +44,7 @@ public static class DeploymentPlanner
             }
         }
 
-        return FogClientPlanner.Apply(context);
+        return FogClientPlanner.Apply(context).Concat(FogModelDriversPlanner.ApplyToImage(context)).ToList();
     }
 
     /// <summary>
@@ -65,6 +69,8 @@ public static class DeploymentPlanner
         var network = NetworkKitPlanner.CreateArtifacts(context, kit);
         var steps = new List<PlanStep>(network.Steps);
         steps.AddRange(FogArtifactsPlanner.CreateArtifacts(context, kit));
+        steps.AddRange(FogModelDriversPlanner.CreateArtifacts(context));
+        steps.AddRange(PxePlanner.CreateArtifacts(context));
         var wds = WdsPlanner.CreateArtifacts(context, kit);
         steps.AddRange(wds.Steps);
         if (network.Publish is { } publish)
@@ -73,6 +79,8 @@ public static class DeploymentPlanner
         }
 
         steps.AddRange(wds.ImportSteps);
+        steps.AddRange(FogPublishPlanner.Publish(context));
+        steps.AddRange(FogCapturePlanner.Capture(context));
         return steps;
     }
 }

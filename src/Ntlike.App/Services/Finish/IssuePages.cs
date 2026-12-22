@@ -14,9 +14,8 @@ public static class IssuePages
     public static readonly IssuePage Home = new("HomeViewModel", "Accueil");
     public static readonly IssuePage Source = new("SourceViewModel", "Source");
     public static readonly IssuePage Workspace = new("WorkspaceViewModel", "Espace de travail");
-    public static readonly IssuePage Apps = new("AppsViewModel", "Applications");
-    public static readonly IssuePage Capabilities = new("CapabilitiesViewModel", "Capacités");
-    public static readonly IssuePage Packages = new("PackagesViewModel", "Paquets");
+    public static readonly IssuePage Components = new("ComponentsViewModel", "Composants");
+    public static readonly IssuePage Tasks = new("TasksViewModel", "Tâches planifiées");
     public static readonly IssuePage Files = new("FilesViewModel", "Fichiers");
     public static readonly IssuePage Updates = new("UpdatesViewModel", "Mises à jour");
     public static readonly IssuePage Drivers = new("DriversViewModel", "Pilotes");
@@ -27,26 +26,29 @@ public static class IssuePages
     public static readonly IssuePage Services = new("ServicesViewModel", "Services");
     public static readonly IssuePage Registry = new("RegistryViewModel", "Registre");
     public static readonly IssuePage Settings = new("SettingsViewModel", "Paramètres système");
+    public static readonly IssuePage Desktop = new("DesktopViewModel", "Bureau");
+    public static readonly IssuePage Network = new("NetworkViewModel", "Réseau et sécurité");
     public static readonly IssuePage Unattend = new("UnattendViewModel", "Fichier de réponses");
     public static readonly IssuePage Domain = new("DomainViewModel", "Domaine");
     public static readonly IssuePage PostSetup = new("PostSetupViewModel", "Post-installation");
+    public static readonly IssuePage Commands = new("CommandsViewModel", "Commandes");
     public static readonly IssuePage Fog = new("FogViewModel", "FOG");
+    public static readonly IssuePage Pxe = new("PxeViewModel", "PXE");
     public static readonly IssuePage Wds = new("WdsViewModel", "WDS");
     public static readonly IssuePage NetworkKit = new("NetworkKitViewModel", "Kit réseau");
     public static readonly IssuePage BootImage = new("BootImageViewModel", "Images de démarrage");
+    public static readonly IssuePage Media = new("MediaViewModel", "Support");
     public static readonly IssuePage Output = new("OutputViewModel", "Sortie");
 
     /// <summary>Propriétés du preset, de la plus précise à la plus générale : la première qui correspond l'emporte.</summary>
     private static readonly (string Path, IssuePage Page)[] ByPath =
     [
-        ("components.removeAppx", Apps),
-        ("components.removeCapabilities", Capabilities),
-        ("components.removePackages", Packages),
-        ("components.unhidePackages", Packages),
         ("components.removePaths", Files),
+        ("components.removeTasks", Tasks),
+        ("components.disableTasks", Tasks),
         ("components.disableFeatures", Features),
         ("components.removeFeaturePayload", Features),
-        ("components", Apps),
+        ("components", Components),
         ("features.addAppx", Additions),
         ("features.addCapabilities", Additions),
         ("features.capabilitySource", Additions),
@@ -56,7 +58,18 @@ public static class IssuePages
         ("registry.tweaks", Tweaks),
         ("registry", Registry),
         ("services", Services),
+        ("settings.appearance", Desktop),
+        ("settings.files", Files),
+        ("settings.oemFolder", Files),
         ("settings", Settings),
+        ("additions.shortcuts", Desktop),
+        ("additions.fonts", Desktop),
+        ("additions.services", Services),
+        ("additions.tasks", Tasks),
+        ("additions.power", Settings),
+        ("additions", Network),
+        ("commands", Commands),
+        ("media", Media),
         ("unattend", Unattend),
         ("domain", Domain),
         ("postSetup.software", Software),
@@ -66,6 +79,7 @@ public static class IssuePages
         ("deployment.fog", Fog),
         ("deployment.wds", Wds),
         ("deployment.network", NetworkKit),
+        ("deployment.pxe", Pxe),
     ];
 
     /// <summary>Domaines des codes, pour les problèmes sans propriété.</summary>
@@ -74,7 +88,11 @@ public static class IssuePages
         ["PRESET"] = Home,
         ["MEDIA"] = Source,
         ["DISM"] = Source,
-        ["COMP"] = Apps,
+        ["COMP"] = Components,
+        ["ADD"] = Network,
+        ["CMD"] = Commands,
+        ["VHD"] = Output,
+        ["PXE"] = Pxe,
         ["UPD"] = Updates,
         ["DRV"] = Drivers,
         ["REG"] = Registry,

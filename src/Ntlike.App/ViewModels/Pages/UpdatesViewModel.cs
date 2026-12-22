@@ -55,8 +55,6 @@ public sealed partial class UpdatesViewModel : PageViewModel
 
     public override string Title => "Mises à jour";
 
-    public override string? Subtitle => "Intégrez les mises à jour Windows à l'image : les postes installés sont à jour dès le premier démarrage.";
-
     public override string Glyph => "\uE895";
 
     public override NavGroup Group => NavGroup.Integrate;

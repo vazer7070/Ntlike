@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Services;
@@ -24,9 +25,9 @@ public sealed record MountedImageState(string ImageFile, int Index, string Mount
 /// </summary>
 public sealed partial class ProjectSession : ObservableObject
 {
-    public ProjectSession(IDismService dism, AppSettings settings)
+    public ProjectSession(IDismService dism, AppSettings settings, IImageInventory inventory)
     {
-        Contents = new ImageContentsCache(dism);
+        Contents = new ImageContentsCache(dism, inventory);
         Settings = settings;
     }
 
@@ -94,12 +95,14 @@ public sealed partial class ProjectSession : ObservableObject
 public sealed class ImageContentsCache
 {
     private readonly IDismService _dism;
+    private readonly IImageInventory _inventory;
     private readonly Dictionary<string, object> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public ImageContentsCache(IDismService dism)
+    public ImageContentsCache(IDismService dism, IImageInventory inventory)
     {
         _dism = dism;
+        _inventory = inventory;
     }
 
     public event EventHandler? Invalidated;
@@ -118,6 +121,23 @@ public sealed class ImageContentsCache
 
     public Task<IReadOnlyList<DriverInfo>> GetDriversAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
         GetAsync("drivers", image, refresh, ct => _dism.GetDriversAsync(image, false, ct), cancellationToken);
+
+    public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("services", image.ImageRef, refresh, ct => _inventory.GetServicesAsync(image.MountDirectory, ct), cancellationToken);
+
+    public Task<IReadOnlyList<ImageTaskInfo>> GetTasksAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("tasks", image.ImageRef, refresh, ct => _inventory.GetTasksAsync(image.MountDirectory, ct), cancellationToken);
+
+    public Task<IReadOnlyList<ImageSystemAppInfo>> GetSystemAppsAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("system-apps", image.ImageRef, refresh, ct => _inventory.GetSystemAppsAsync(image.MountDirectory, ct), cancellationToken);
+
+    /// <summary>Tous les paquets CBS, masqués compris (contrairement à <see cref="GetPackagesAsync"/>, qui interroge DISM).</summary>
+    public Task<IReadOnlyList<ImageCbsPackageInfo>> GetCbsPackagesAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("cbs-packages", image.ImageRef, refresh, ct => _inventory.GetPackagesAsync(image.MountDirectory, ct), cancellationToken);
+
+    /// <summary>Tous les pilotes, fournis avec Windows compris (contrairement à <see cref="GetDriversAsync"/>).</summary>
+    public Task<IReadOnlyList<ImageDriverInfo>> GetAllDriversAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        GetAsync("all-drivers", image.ImageRef, refresh, ct => _inventory.GetDriversAsync(image.MountDirectory, ct), cancellationToken);
 
     public void Invalidate()
     {

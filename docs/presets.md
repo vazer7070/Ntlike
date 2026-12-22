@@ -98,19 +98,22 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `schemaVersion` | Version du format (voir plus haut). |
 | `name`, `description`, `author` | Nom affiché (« Nouveau preset » par défaut), description et auteur. |
 | `createdAt`, `modifiedAt` | Dates au format ISO 8601, par exemple `"2026-12-21T10:00:00+01:00"`. |
-| `components` | Suppression d'applications, de capacités, de fonctionnalités, de paquets et de fichiers. |
+| `components` | Suppression d'ensembles, d'applications, de capacités, de fonctionnalités, de paquets, de tâches et de fichiers. |
 | `features` | Activation de fonctionnalités, ajout de capacités et d'applications provisionnées. |
 | `updates` | Intégration de mises à jour (.msu, .cab). |
 | `drivers` | Intégration et suppression de pilotes. |
 | `registry` | Réglages du catalogue, fichiers .reg et opérations de registre personnalisées. |
-| `services` | Mode de démarrage des services. |
-| `settings` | Langue, fuseau horaire, associations d'applications, menu Démarrer, informations OEM, fichiers à copier. |
+| `services` | Mode de démarrage et suppression des services. |
+| `settings` | Langue, fuseau horaire, édition, associations d'applications, menu Démarrer, apparence, informations OEM, fichiers à copier. |
+| `additions` | Certificats, Wi-Fi, pare-feu, variables, services, tâches, raccourcis, polices, imprimantes, stratégies, alimentation. |
+| `commands` | Commandes libres exécutées pendant la construction. |
 | `unattend` | Fichier de réponses (`autounattend.xml` du support, `unattend.xml` de l'image). |
 | `domain` | Groupe de travail ou jonction au domaine. |
 | `postSetup` | Logiciels et scripts exécutés après l'installation. |
 | `bootImage` | Images de démarrage (boot.wim) et de récupération (WinRE). |
-| `output` | Reconstruction, compression, éditions, découpage et création de l'ISO. |
-| `deployment` | Intégrations FOG (`fog`), WDS (`wds`) et kit de déploiement réseau (`network`). |
+| `media` | Contenu du support d'installation. |
+| `output` | Reconstruction, compression, éditions, découpage, création de l'ISO et du disque virtuel. |
+| `deployment` | Intégrations FOG (`fog`), WDS (`wds`), kit de déploiement réseau (`network`) et démarrage PXE (`pxe`). |
 
 Le [schéma JSON](#schéma-json) donne la liste exhaustive des propriétés, de leurs types et de leurs valeurs par défaut.
 Les tableaux ci-dessous les décrivent.
@@ -119,13 +122,20 @@ Les tableaux ci-dessous les décrivent.
 
 | Propriété | Défaut | Description |
 |---|---|---|
+| `removeBundles` | `[]` | Ensembles du catalogue retirés en entier : applications, paquets, fichiers, services, tâches et registre (`edge`, `onedrive`). |
 | `removeAppx` | `[]` | Applications provisionnées à supprimer ; motif comparé au nom affiché puis au nom du paquet (`Microsoft.BingWeather*`). |
+| `removeSystemApps` | `[]` | Applications système (`Windows\SystemApps`) à supprimer ; motif comparé au nom du dossier. |
 | `removeCapabilities` | `[]` | Capacités (fonctionnalités à la demande) à supprimer, par leur identité (`App.StepsRecorder~~~~*`). |
 | `disableFeatures` | `[]` | Fonctionnalités facultatives à désactiver (`SMB1Protocol`). |
 | `removeFeaturePayload` | `false` | Supprime aussi les fichiers des fonctionnalités désactivées : les réactiver demandera une source. |
 | `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité (avancé, risqué). |
 | `unhidePackages` | `false` | Rend supprimables les paquets masqués ou permanents (risque d'image qui n'accepte plus les mises à jour). |
 | `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers dans le dernier élément seulement (`Windows\Web\Screen\img*.jpg`). Très risqué. |
+| `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
+| `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
+| `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
+
+Un motif précédé de `!` désigne ce qui est conservé : `["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.
 
 ### `features` : fonctionnalités, capacités et applications à ajouter
 
@@ -151,6 +161,7 @@ Les tableaux ci-dessous les décrivent.
 | `drivers.skipArchitectureMismatch` | `true` | Ignore les .inf qui ne déclarent pas l'architecture de l'image. |
 | `drivers.removeDrivers` | `[]` | Pilotes tiers à supprimer : motif sur le nom publié (`oem*.inf`) ou sur le nom du fichier d'origine. |
 | `drivers.removeDriverTargets` | `install` | Images dans lesquelles ces pilotes sont supprimés. |
+| `drivers.removeInboxDrivers` | `[]` | Pilotes fournis avec Windows à supprimer : motif sur le nom du .inf (`prn*.inf`). |
 
 `kind` n'est à préciser que si NTLike ne reconnaît pas le paquet : `servicingStack` (pile de maintenance), `cumulative`,
 `checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `dotNet`, `safeOS` (récupération), `setupDynamicUpdate`
@@ -170,6 +181,7 @@ de déploiement réseau reçoit aussi les pilotes (pas les mises à jour) qui vi
 | `registry.regFiles` | `[]` | Fichiers .reg à importer. Leurs clés « en ligne » sont traduites vers l'image ; `HKCU` désigne le profil par défaut des nouveaux utilisateurs. |
 | `registry.operations` | `[]` | Opérations personnalisées (tableau suivant). |
 | `services.changes` | `[]` | Services à modifier : `name` (nom court, par exemple `DiagTrack`) et `startMode` (`disabled` par défaut, `manual`, `automatic`, `automaticDelayed`, `boot`, `system`). |
+| `services.remove` | `[]` | Services à supprimer de l'image, par leur nom court. |
 
 Une opération de registre (`registry.operations[]`) comprend :
 
@@ -192,11 +204,49 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `inputLocale` | Disposition de clavier : `040c:0000040c` (plusieurs séparées par `;`) ou `fr-FR`. |
 | `systemLocale`, `userLocale`, `uiLanguage` | Paramètres régionaux du système et de l'utilisateur, langue d'interface (le module linguistique doit être présent dans l'image). |
 | `timeZone` | Identifiant Windows du fuseau horaire (`Romance Standard Time` pour Paris ; liste : `tzutil /l`). |
+| `edition` | Édition vers laquelle l'image est convertie (`Professional`). |
+| `productKey` | Clé de produit écrite dans l'image. |
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
-| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image), `enabled`. |
+| `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer). |
+| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |
+
+### `additions` : ajouts à Windows
+
+| Propriété | Contenu |
+|---|---|
+| `certificates` | Certificats : `path` (.cer, .crt, .pem, .p7b ou .pfx), `store` (`root`, `intermediateAuthority`, `trustedPublisher`, `trustedPeople`, `disallowed`, `personal`), `password` (secret, .pfx), `enabled`. |
+| `wifiProfiles` | Réseaux Wi-Fi : `ssid`, `security` (`open`, `wpa2Personal`, `wpa3Personal`), `key` (secret), `hidden`, `autoConnect`, ou `profileFile` (profil exporté par `netsh wlan export profile`), `enabled`. |
+| `hosts` | Lignes du fichier `hosts` : `address`, `names`, `enabled`. |
+| `firewallRules` | Règles du pare-feu : `name`, `direction` (`inbound`, `outbound`), `action` (`allow`, `block`), `protocol` (`any`, `tcp`, `udp`, `icmpV4`, `icmpV6`), `localPorts`, `remotePorts`, `remoteAddresses`, `program`, `service`, `profiles` (`domain`, `private`, `public`, `all`), `enabled`. |
+| `environmentVariables` | Variables de l'ordinateur : `name`, `value`, `mode` (`set`, `append` pour `Path`, `remove`), `enabled`. |
+| `services` | Services créés : `name`, `displayName`, `description`, `commandLine`, `startMode`, `account` (`localSystem`, `localService`, `networkService`), `dependsOn`, `enabled`. Le programme est copié par `settings.files`. |
+| `tasks` | Tâches planifiées : `name` (chemin compris), `program`, `arguments`, `trigger` (`startup`, `logon`, `daily`, `weekly`), `time` (`HH:mm`), `runAs` (`system`, `interactiveUser`), `highestPrivileges`, ou `xmlFile` (tâche exportée), `enabled`. |
+| `shortcuts` | Raccourcis : `name`, `target` (programme, dossier ou adresse web), `arguments`, `workingDirectory`, `icon`, `location` (`publicDesktop`, `startMenu`, `startup`), `enabled`. |
+| `fonts` | Polices (.ttf, .otf, .ttc) ou dossiers de polices. |
+| `printers` | Imprimantes : `name` (ou `\\serveur\imprimante`), `host` (adresse IP ou nom), `driverName`, `driverInf`, `enabled`. |
+| `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
+| `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
+
+Ce que Windows accepte hors ligne est écrit dans l'image ; le reste s'exécute pendant la post-installation, avant les logiciels.
+
+### `commands` : commandes libres
+
+Liste de commandes exécutées sur l'ordinateur de construction, sans contrôle ni restriction :
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `name` | — | Nom affiché. |
+| `stage` | `beforeUnmount` | Moment : `beforeBuild`, `sourceReady`, `imageMounted`, `registryLoaded`, `beforeUnmount`, `winREMounted`, `winPEMounted`, `setupMounted`, `mediaReady` ou `afterBuild`. |
+| `kind` | `powerShell` | `powerShell`, `cmd` ou `dism` (une ligne d'arguments par appel, `/Image` ajouté pour une image montée). |
+| `path`, `content`, `arguments` | — | Script existant et ses arguments, ou contenu. |
+| `continueOnError`, `timeoutMinutes`, `enabled` | `false`, `0`, `true` | Poursuite en cas d'échec, délai maximal (`0` : illimité), activation. |
+
+Le contenu et les arguments acceptent `{mount}`, `{media}`, `{workspace}`, `{output}`, `{temp}` et `{preset}` ; les mêmes
+chemins sont fournis au script par les variables `NTLIKE_MOUNT`, `NTLIKE_MEDIA`, `NTLIKE_WORKSPACE`, `NTLIKE_OUTPUT`,
+`NTLIKE_TEMP` et `NTLIKE_PRESET`.
 
 ### `unattend` : fichier de réponses
 
@@ -233,6 +283,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `persistAllDeviceInstalls`, `doNotCleanUpNonPresentDevices` | `false` | Généralisation par sysprep : conserve les pilotes installés (postes au matériel identique uniquement) et les périphériques absents. |
 | `skipRearm` | `false` | Généralisation par sysprep : ne réinitialise pas l'état d'activation (essais répétés seulement, jamais en production). |
 | `winPECommands`, `specializeCommands`, `firstLogonCommands` | `[]` | Commandes : `commandLine`, `order`, `description`, `requiresUserInput` (première ouverture de session), `willReboot` (`Never`, `Always`, `OnRequest`). |
+| `fragments` | `[]` | Composants ajoutés au fichier de réponses : `name`, `pass` (`windowsPE`, `offlineServicing`, `generalize`, `specialize`, `auditSystem`, `auditUser`, `oobeSystem`), `xml` (élément `component`), `enabled`. |
 | `hidePasswords` | `true` | Encode les mots de passe des comptes en base64 : c'est un **masquage**, pas un chiffrement. |
 | `architecture` | déduite | Architecture des composants (`x86`, `amd64`, `arm64`) ; déduite de l'image si absente. |
 
@@ -295,6 +346,18 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `output.isoBootMode`, `output.isoNoPrompt` | `biosAndUefi`, `false` | Démarrage BIOS et UEFI ou UEFI seul (`uefiOnly`) ; démarrage sans « Press any key to boot from CD or DVD ». |
 | `output.isoBootCertificate` | `auto` | Certificat Secure Boot des fichiers de démarrage UEFI de l'ISO : « Windows UEFI CA 2023 » si boot.wim fournit ces fichiers, sinon fichiers d'origine (`auto`) ; fichiers d'origine (`pca2011`), pour des postes dont la base Secure Boot n'a pas été mise à jour ; certificat 2023 exigé (`uefiCa2023`). |
 
+Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par défaut `{output}\<preset>.vhdx`), `sizeGb`
+(`64`), `fixedSize` (taille fixe), `editionIndex` (édition appliquée, dans l'image produite) et `recoveryPartition`.
+
+### `media` : contenu du support
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine), `enabled`. |
+| `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`sources\*-*\*.mui`). |
+| `editionConfig` | — | Fichier `sources\ei.cfg` : `editionId` (édition imposée), `channel` (`retail`, `oem`, `volume`), `volumeLicense`. |
+| `setupProductKey` | — | Clé écrite dans `sources\PID.txt`. |
+
 ### `deployment` : FOG, WDS et kit réseau
 
 | Propriété | Défaut | Description |
@@ -315,6 +378,28 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `fog.generateIpxeMenu`, `fog.generateSnapins` | `false` | Entrée de menu iPXE qui démarre le kit réseau ; snapins FOG créés à partir des logiciels de post-installation. |
 | `fog.ipxeFilesBaseUrl` | `${boot-url}/ntlike` | Adresse du dossier qui publie les fichiers du kit (`BCD`, `boot.sdi`, `boot.wim`) ; par défaut, dossier `ntlike` à la racine web de FOG. |
 | `fog.ipxeMenuEntryName`, `fog.ipxeMenuDescription` | `ntlike.winpe`, `NTLike WinPE` | Nom de l'entrée dans FOG (unique) et libellé affiché par iPXE (sans accent de préférence). |
+| `fog.publish.enabled` | `false` | Publie sur le serveur FOG à la fin de la construction. |
+| `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. |
+| `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
+| `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
+| `fog.registration.enabled`, `fog.registration.slug`, `fog.registration.name` | `false`, `ntlike`, — | Profil d'inscription : un poste inconnu qui démarre par le réseau s'inscrit et se déploie sans intervention. |
+| `fog.registration.nameMask`, `fog.registration.nextNumber` | `PC-{SYSSERIAL}`, `1` | Nom des postes : `{SYSSERIAL}` (numéro de série) ou `***` (numéro à trois chiffres), et premier numéro. |
+| `fog.registration.deployImmediately`, `fog.registration.addMenuEntry`, `fog.registration.defaultForUnknownHosts` | `true`, `true`, `false` | Déploie l'image après l'inscription ; entrée du menu PXE ; entrée choisie par défaut, sans aucune touche. |
+| `fog.registration.groups`, `fog.registration.productKey` | `[]`, — | Groupes rejoints et clé de produit enregistrée sur l'hôte. |
+| `fog.menu.enabled`, `fog.menu.timeoutSeconds`, `fog.menu.defaultEntry` | `false`, —, — | Applique les réglages du menu PXE : durée d'affichage et entrée par défaut. |
+| `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu : un poste sans tâche démarre sur son disque. |
+| `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `refind_efi`, `exit`). |
+| `fog.capture.enabled`, `fog.capture.hostName`, `fog.capture.virtualSwitch` | `false`, `NTLIKE-CAPTURE`, — | Capture automatique dans une machine Hyper-V jetable, sans sysprep ; commutateur relié au réseau de FOG (absent : premier commutateur externe). |
+| `fog.capture.memoryMb`, `fog.capture.diskSizeGb`, `fog.capture.editionIndex` | `4096`, `40`, — | Mémoire et disque de la machine ; édition capturée dans l'image produite. |
+| `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Délai maximal ; suppression de la machine et de l'hôte à la fin. |
+| `fog.modelDrivers.enabled`, `fog.modelDrivers.serverDirectory` | `false`, `/images/drivers` | Pilotes copiés par FOG au déploiement d'après le modèle du poste ; dossier sur le serveur. |
+| `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `enabled`. |
+| `fog.ssh.enabled`, `fog.ssh.host`, `fog.ssh.port` | `false`, —, `22` | Accès SSH au serveur FOG, pour les fichiers que son API n'accepte pas. |
+| `fog.ssh.userName`, `fog.ssh.password`, `fog.ssh.keyFile` | — | Compte, mot de passe (secret) ou clé privée, dont le mot de passe est alors la phrase secrète. |
+| `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
+| `pxe.enabled`, `pxe.dhcpServers` | `false`, `windows, dnsmasqProxy` | Configurations DHCP écrites dans `{output}\PXE` : `windows`, `isc`, `kea`, `dnsmasqProxy` (sans toucher au serveur DHCP). |
+| `pxe.serverAddress`, `pxe.subnet`, `pxe.subnetMask` | —, —, `255.255.255.0` | Adresse IP du serveur TFTP (absente : serveur FOG) et étendue concernée. |
+| `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG). |
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
 | `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |

@@ -197,6 +197,7 @@ public class FeaturesViewModelTests
     public void RiskyAndObsoleteChoicesNeedAConfirmation() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = Open(host);
         host.Dialogs.ConfirmAnswer = false;
 
@@ -228,6 +229,7 @@ public class FeaturesViewModelTests
     public void RemovingPayloadsNeedsAConfirmation() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
+        host.Session.Settings.ConfirmRiskyRemovals = true;
         AddImageFeatures(host);
         var page = Open(host, p => p.Components.DisableFeatures.Add("TelnetClient"));
         host.WithMountedImage();
