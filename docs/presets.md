@@ -176,6 +176,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `data` | — | Donnée en texte : nombre décimal ou hexadécimal (`0x…`) pour `dWord` et `qWord`, lignes séparées par `\n` pour `multiString`, octets en hexadécimal (`01,ff,00` ou `01ff00`) pour `binary`. |
 | `comment` | — | Commentaire libre. |
 | `onlyIfKeyExists` | `false` | N'applique l'opération que si la clé existe déjà (par exemple le réglage d'un service absent de certaines éditions). |
+| `sensitive` | `false` | La donnée est un secret (clé de licence, mot de passe d'un agent…) : elle est masquée dans l'aperçu et les journaux, et le script exporté la demande à son lancement. Elle reste en clair dans le preset et dans le registre de l'image. |
 
 ### `settings` : paramètres système
 
