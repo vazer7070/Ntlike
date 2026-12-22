@@ -1,13 +1,129 @@
+using Ntlike.Core.Dism;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment.Fog.Capture;
 
-/// <summary>Capture automatique de l'image par FOG dans une machine Hyper-V jetable (<c>deployment.fog.capture</c>).</summary>
+/// <summary>
+/// Capture automatique de l'image par FOG (<c>deployment.fog.capture</c>) : disque virtuel, machine Hyper-V jetable démarrée
+/// par le réseau, tâche de capture suivie jusqu'à la fin, puis suppression. Windows ne démarre jamais : pas de sysprep.
+/// </summary>
 public static class FogCapturePlanner
 {
+    private const string Property = "deployment.fog.capture";
+    private const string StepPrefix = "fog-capture";
+
     public static IEnumerable<PlanStep> Capture(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [];
+        var fog = context.Preset.Deployment.Fog;
+        var options = fog.Capture;
+        if (!fog.Enabled || !options.Enabled || context.Target is not null)
+        {
+            return [];
+        }
+
+        var final = ImagePlanner.DescribeFinalInstallImage(context);
+        if (final.Skipped)
+        {
+            context.Warn("NTL-FOG-032", "Une édition reste montée : l'image n'est pas capturée.", Property);
+            return [];
+        }
+
+        if (!FogServerAddress.TryParse(fog.ServerUrl, out _))
+        {
+            return [];
+        }
+
+        var index = options.EditionIndex ?? VirtualDiskPlanner.DefaultIndex(context, final);
+        DeploymentSupport.CheckProducedIndex(context, final, index, "NTL-FOG-033", Property + ".editionIndex");
+        var action = CreateAction(context);
+        var folder = Folder(context);
+
+        var check = new PlanStep
+        {
+            Id = context.StepId(StepPrefix + "-check"),
+            Title = "Capture FOG : Hyper-V et réseau",
+            Phase = PlanPhase.Publish,
+            Actions =
+            [
+                new CreateDirectoryAction(folder) { Description = "Dossier de la machine de capture" },
+                new WriteTextFileAction(action.ScriptPath, MachineScript(context)) { Encoding = TextFileEncoding.Utf8Bom, Description = "Script de la machine de capture" },
+                Machine(context, action, "Check", "Hyper-V, commutateur et restes d'une capture interrompue"),
+            ],
+        };
+        var disk = VirtualDiskPlanner.CreateDisk(context, new VirtualDiskRequest(DiskPath(context), options.DiskSizeGb, index)
+        {
+            StepName = StepPrefix + "-disk",
+            Phase = PlanPhase.Publish,
+            AnswerFileIssueCode = "NTL-FOG-034",
+        });
+        var capture = new PlanStep
+        {
+            Id = context.StepId(StepPrefix),
+            Title = $"Capture par FOG : {action.ImageName}",
+            Phase = PlanPhase.Publish,
+            IsLongRunning = true,
+            Actions = [Machine(context, action, "Create", "Machine virtuelle, démarrage par le réseau"), action],
+            Finally = options.RemoveWhenDone
+                ? [Machine(context, action, "Remove", "Suppression de la machine virtuelle"), new DeletePathAction(folder) { Description = "Suppression du disque de capture" }]
+                : [],
+        };
+        return [check, disk, capture];
     }
+
+    /// <summary>Suivi de la capture dans FOG, la machine virtuelle étant créée (<c>ntlike fog capture</c>).</summary>
+    public static FogCaptureAction CreateAction(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var fog = context.Preset.Deployment.Fog;
+        var definition = FogImageDefinition.FromOptions(fog, context.Preset.Name, DeploymentSupport.Build(context), DeploymentSupport.IsServer(context));
+        return new FogCaptureAction(fog, definition, context.Secrets) { ScriptPath = WinPath.Combine(Folder(context), "machine.ps1") };
+    }
+
+    /// <summary>Partie d'un plan de construction qui refait seulement la capture, l'image étant déjà produite.</summary>
+    public static BuildPlan CaptureOnly(BuildPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return new BuildPlan
+        {
+            Title = $"NTLike — capture FOG de {plan.PresetName}",
+            PresetName = plan.PresetName,
+            PresetFile = plan.PresetFile,
+            CreatedAt = plan.CreatedAt,
+            Layout = plan.Layout,
+            Steps = plan.Steps.Where(s => s.Phase == PlanPhase.Publish && s.Id.Contains(':' + StepPrefix, StringComparison.Ordinal)).ToList(),
+            Issues = plan.Issues,
+        };
+    }
+
+    /// <summary>Nom de la machine virtuelle et de l'hôte FOG.</summary>
+    internal static string HostName(string? configured)
+    {
+        var name = new string((configured ?? string.Empty).Trim().Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').ToArray()).Trim('-');
+        return name.Length == 0 ? "NTLIKE-CAPTURE" : name[..Math.Min(name.Length, 15)].TrimEnd('-');
+    }
+
+    internal static string MachineScript(PlanContext context)
+    {
+        var options = context.Preset.Deployment.Fog.Capture;
+        return ScriptText.Crlf(ScriptText.Render("Fog-CaptureVm.ps1", new Dictionary<string, string>
+        {
+            ["HEADER"] = ScriptText.GeneratedHeader(),
+            ["NAME"] = ScriptText.PsQuote(HostName(options.HostName)),
+            ["DISK"] = ScriptText.PsQuote(DiskPath(context)),
+            ["SWITCH"] = ScriptText.PsQuote(options.VirtualSwitch?.Trim() ?? string.Empty),
+            ["MEMORY"] = ScriptText.Int(options.MemoryMb),
+        }));
+    }
+
+    private static RunProcessAction Machine(PlanContext context, FogCaptureAction action, string verb, string description) =>
+        new(context.Tools.PowerShellPath, action.Arguments(verb)) { Description = description };
+
+    private static string Folder(PlanContext context) => WinPath.Combine(context.Layout.Root, "Capture");
+
+    private static string DiskPath(PlanContext context) =>
+        WinPath.Combine(Folder(context), HostName(context.Preset.Deployment.Fog.Capture.HostName) + ".vhdx");
 }

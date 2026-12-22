@@ -1,0 +1,302 @@
+using System.Text.Json;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Capture;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.TestSupport;
+
+namespace Ntlike.Core.Tests.Deployment.Fog;
+
+/// <summary>Capture automatique : plan, script de la machine contre des cmdlets Hyper-V simulées, suivi dans FOG.</summary>
+public sealed class FogCaptureTests
+{
+    private const string Mac = "00155DAABBCC";
+
+    [Fact]
+    public void Nothing_without_the_option() => Assert.Empty(FogCapturePlanner.Capture(Deploy.Global(Preset(p => p.Deployment.Fog.Capture.Enabled = false))));
+
+    [Fact]
+    public void Plan_builds_the_disk_then_captures_and_removes_everything()
+    {
+        var context = Deploy.Global(Preset());
+        var steps = FogCapturePlanner.Capture(context).ToList();
+
+        PlanAssert.WellFormed(steps);
+        Assert.Empty(context.Issues);
+        Assert.Equal(["fog-capture-check", "fog-capture-disk", "fog-capture"], steps.Names());
+        Assert.All(steps, s => Assert.Equal(PlanPhase.Publish, s.Phase));
+        Assert.Contains("-Action Check", steps[0].Actions.OfType<RunProcessAction>().Single().Arguments);
+        Assert.Contains(@"'C:\NTLike\Capture\NTLIKE-CAPTURE.vhdx'", steps[1].Actions.OfType<PowerShellAction>().Last().Script);
+        Assert.EndsWith("-Action Create", steps[2].Actions.OfType<RunProcessAction>().Single().Arguments);
+        var action = Assert.IsType<FogCaptureAction>(steps[2].Actions[^1]);
+        Assert.Equal("fog capture", action.Command);
+        Assert.DoesNotContain("jeton-secret", action.ToString() + string.Join('\n', action.Details));
+        Assert.EndsWith("-Action Remove", Assert.IsType<RunProcessAction>(steps[2].Finally[0]).Arguments);
+        Assert.Equal(@"C:\NTLike\Capture", Assert.IsType<DeletePathAction>(steps[2].Finally[1]).Path);
+        Deploy.AssertPowerShell51(("machine", steps.ActionsOf<WriteTextFileAction>().Single().Content));
+
+        Assert.Empty(FogCapturePlanner.Capture(Deploy.Global(Preset(p => p.Deployment.Fog.Capture.RemoveWhenDone = false))).Last().Finally);
+    }
+
+    [Fact]
+    public void Capture_can_be_run_alone_after_the_build()
+    {
+        var plan = new PlanBuilder().Build(Preset(), TestContexts.IsoRequest(1));
+        Assert.Equal(["fog-capture-check", "fog-capture-disk", "fog-capture"], FogCapturePlanner.CaptureOnly(plan).Steps.Names());
+    }
+
+    [Theory]
+    [InlineData("NTLIKE-CAPTURE", "NTLIKE-CAPTURE")]
+    [InlineData("salle 12 / poste de capture", "salle12postedec")]
+    [InlineData("", "NTLIKE-CAPTURE")]
+    [InlineData("---", "NTLIKE-CAPTURE")]
+    public void Host_name_is_a_netbios_name(string configured, string expected) => Assert.Equal(expected, FogCapturePlanner.HostName(configured));
+
+    [Theory]
+    [InlineData("Check", "", "External", 0, "Commutateur : FOG")]
+    [InlineData("Check", "Autre", "External", 1, "« Autre » introuvable")]
+    [InlineData("Check", "", "Internal", 1, "Aucun commutateur virtuel externe")]
+    [InlineData("Check", "FOG", "Internal", 0, "n'est pas externe")]
+    [InlineData("Create", "", "External", 0, "Machine virtuelle créée : NTLIKE-CAPTURE")]
+    [InlineData("State", "", "External", 0, "00155D")]
+    public void Machine_script_drives_hyper_v(string action, string virtualSwitch, string type, int code, string expected)
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = Machine(action, virtualSwitch, type, "NTLike : capture FOG");
+        Assert.True(result.ExitCode == code, result.Output);
+        Assert.Contains(expected, result.Output);
+        if (action == "Create")
+        {
+            Assert.Contains("ANCIENNE SUPPRIMEE", result.Output);
+            Assert.Contains("MEMOIRE 4294967296 GENERATION 2 FOG", result.Output);
+            Assert.Contains("SECUREBOOT Off DEMARRAGE carte", result.Output);
+            Assert.Matches("MAC 00155D[0-9A-F]{6}", result.Output);
+        }
+    }
+
+    [Fact]
+    public void Machine_of_somebody_else_is_never_removed()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = Machine("Remove", "", "External", "à moi");
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("ANCIENNE SUPPRIMEE", result.Output);
+    }
+
+    [Fact]
+    public async Task Capture_creates_what_is_missing_and_cleans_up()
+    {
+        var server = Server(taskStates: [1, 3, 4]).OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var context = new HostedContext(server);
+
+        await Action().RunAsync(context, default);
+
+        Assert.Equal(["image", "host", "host/5/task"], server.Requests.Where(r => r.Method == HttpMethod.Post).Select(r => r.Route));
+        var host = JsonDocument.Parse(server.To(HttpMethod.Post, "host").Single().Body!).RootElement;
+        Assert.Equal("NTLIKE-CAPTURE", host.GetProperty("name").GetString());
+        Assert.Contains("00:15:5d:aa:bb:cc", host.ToString(), StringComparison.OrdinalIgnoreCase);
+        var task = JsonDocument.Parse(server.To(HttpMethod.Post, "host/5/task").Single().Body!).RootElement;
+        Assert.Equal(2, task.GetProperty("taskTypeID").GetInt32());
+        Assert.Equal(["State", "Start"], context.Verbs);
+        Assert.Single(server.To(HttpMethod.Delete, "host/5"));
+        Assert.Empty(server.To(HttpMethod.Delete, "task/9/cancel"));
+        Assert.Contains("Image « Poste NTLike » capturée.", context.Messages);
+        Assert.Contains(42, context.Percents);
+        Assert.Empty(context.Warnings);
+    }
+
+    [Theory]
+    [InlineData(5, "annulée")]
+    [InlineData(6, "l'échec")]
+    public async Task Failed_capture_is_reported_and_cleaned(int state, string expected)
+    {
+        var server = Server(taskStates: [state]).OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(new HostedContext(server), default));
+        Assert.Contains(expected, error.Message);
+        Assert.Single(server.To(HttpMethod.Delete, "task/9/cancel"));
+        Assert.Single(server.To(HttpMethod.Delete, "host/5"));
+    }
+
+    [Fact]
+    public async Task Interrupted_capture_is_resumed_with_its_host()
+    {
+        var server = Server(taskStates: [4], existingHost: true).OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        await Action().RunAsync(new HostedContext(server), default);
+
+        Assert.Empty(server.To(HttpMethod.Post, "host"));
+        Assert.Single(server.To(HttpMethod.Delete, "host/5/cancel"));
+        Assert.Contains("\"imageID\":7", server.To(HttpMethod.Put, "host/5").Single().Body!.Replace(" ", "", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Host_of_somebody_else_is_kept()
+    {
+        var server = Server(taskStates: [4], hosts: """{"data":[{"id":3,"name":"NTLIKE-CAPTURE","description":"poste de Léa"}],"_links":{}}""")
+            .OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(new HostedContext(server), default));
+        Assert.Contains("existe déjà", error.Message);
+        Assert.DoesNotContain(server.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
+    [LiveFogFact]
+    public async Task Real_server_accepts_the_capture_and_ends_clean()
+    {
+        static string Variable(string name) => Environment.GetEnvironmentVariable("NTLIKE_FOG_" + name)!;
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var preset = Preset(p =>
+        {
+            var fog = p.Deployment.Fog;
+            fog.ServerUrl = Variable("URL");
+            fog.ApiToken = SecretValue.FromPlain(Variable("TOKEN"));
+            fog.CaFingerprint = Variable("CA_FINGERPRINT");
+            fog.ImageName = "nd-capture-" + suffix;
+            fog.Capture.HostName = "nd-" + suffix;
+        });
+        using var client = await FogApiClient.CreateAsync(FogApiClientOptions.FromPreset(preset.Deployment.Fog));
+        var context = new HostedContext(null) { Address = "02155D" + suffix[..6] };
+        FogHost? during = null;
+        context.OnStart = async () =>
+        {
+            // Aucune machine ne démarre : la tâche est vérifiée puis annulée, comme depuis l'interface de FOG.
+            during = await client.FindHostByNameAsync("nd-" + suffix);
+            var task = Assert.Single(await client.ListActiveTasksAsync(), t => t.HostId == during!.Id);
+            Assert.Equal(FogTaskTypes.Capture, task.TypeId);
+            Assert.True(await client.CancelTaskAsync(task.Id!.Value));
+        };
+        try
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => FogCapturePlanner.CreateAction(Deploy.Global(preset)).RunAsync(context, default));
+            Assert.Contains("annulée", error.Message);
+            Assert.NotNull(during);
+            Assert.Null(await client.FindHostByNameAsync("nd-" + suffix));
+            Assert.Empty(context.Warnings);
+        }
+        finally
+        {
+            if (await client.FindImageByNameAsync("nd-capture-" + suffix) is { Id: { } image })
+            {
+                await client.DeleteImageAsync(image);
+            }
+        }
+    }
+
+    private static PwshResult Machine(string action, string virtualSwitch, string switchType, string notes)
+    {
+        var context = Deploy.Global(Preset(p => p.Deployment.Fog.Capture.VirtualSwitch = virtualSwitch));
+        var directory = Directory.CreateTempSubdirectory("ntlike-hv-");
+        try
+        {
+            var script = Path.Combine(directory.FullName, "machine.ps1");
+            File.WriteAllText(script, FogCapturePlanner.MachineScript(context), new System.Text.UTF8Encoding(true));
+            return PwshRunner.Run($$"""
+                function Get-Service { [pscustomobject]@{ Status = 'Running' } }
+                function Get-VMSwitch { [pscustomobject]@{ Name = 'FOG'; SwitchType = '{{switchType}}' } }
+                function Get-VM { [pscustomobject]@{ Name = 'NTLIKE-CAPTURE'; Notes = '{{notes}}'; State = 'Running' } }
+                function Stop-VM { param($VM, [switch]$TurnOff, [switch]$Force) }
+                function Remove-VM { param($VM, [switch]$Force) Write-Host 'ANCIENNE SUPPRIMEE' }
+                function New-VM { param($Name, $Generation, $MemoryStartupBytes, $VHDPath, $SwitchName, $Path) Write-Host "MEMOIRE $MemoryStartupBytes GENERATION $Generation $SwitchName"; 'vm' }
+                function Set-VM { param($VM, $Notes, [switch]$StaticMemory, $ProcessorCount, $CheckpointType, $AutomaticStartAction, $AutomaticStopAction) }
+                function Get-VMNetworkAdapter { param($VM) $a = [pscustomobject]@{ MacAddress = '{{Mac}}' }; $a | Add-Member ScriptMethod ToString { 'carte' } -Force; $a }
+                function Set-VMNetworkAdapter { param($VMNetworkAdapter, $StaticMacAddress) Write-Host "MAC $StaticMacAddress" }
+                function Set-VMFirmware { param($VM, $EnableSecureBoot, $BootOrder) Write-Host "SECUREBOOT $EnableSecureBoot DEMARRAGE $BootOrder" }
+                & '{{script}}' -Action {{action}}
+                """);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static FogCaptureAction Action() => FogCapturePlanner.CreateAction(Deploy.Global(Preset()));
+
+    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null)
+    {
+        const string Host = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7}""";
+        const string Empty = """{"data":[],"_links":{}}""";
+        var polls = taskStates.Select(s => (Func<HttpResponseMessage>)(() => FakeFogServer.Json($$"""{"id":9,"stateID":{{s}},"pct":42,"hostID":5}"""))).ToArray();
+        return new FakeFogServer()
+            .OnJson(HttpMethod.Get, "image", Empty)
+            .OnJson(HttpMethod.Get, "image/7", """{"id":7,"name":"Poste NTLike","isEnabled":1}""")
+            .OnJson(HttpMethod.Get, "macaddressassociation", existingHost ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc"}],"_links":{}}""" : Empty)
+            .OnJson(HttpMethod.Get, "host", hosts ?? Empty)
+            .OnJson(HttpMethod.Get, "host/5", Host)
+            .OnJson(HttpMethod.Put, "host/5", Host)
+            .OnJson(HttpMethod.Post, "host", Host)
+            .OnJson(HttpMethod.Get, "task/current", Empty)
+            .OnJson(HttpMethod.Post, "host/5/task", """{"tasks":[{"id":9}]}""")
+            .OnSequence(HttpMethod.Get, "task/9", polls)
+            .OnJson(HttpMethod.Delete, "host/5/cancel", "{}")
+            .OnJson(HttpMethod.Delete, "task/9/cancel", "{}")
+            .OnJson(HttpMethod.Delete, "host/5", "{}");
+    }
+
+    private static Preset Preset(Action<Preset>? configure = null) => Deploy.Preset(p =>
+    {
+        var fog = p.Deployment.Fog;
+        fog.Enabled = true;
+        fog.InstallClient = false;
+        fog.ServerUrl = FakeFogServer.ServerUrl;
+        fog.ApiToken = SecretValue.FromPlain("jeton-secret");
+        fog.Capture.Enabled = true;
+        configure?.Invoke(p);
+    });
+
+    private sealed class HostedContext(FakeFogServer? server) : IHostedActionContext, IFogCaptureClientFactory
+    {
+        private readonly FakeProcessRunner _runner = new();
+
+        public string Address { get; init; } = Mac;
+
+        public Func<Task>? OnStart { get; set; }
+
+        public List<string> Messages { get; } = [];
+
+        public List<string> Warnings { get; } = [];
+
+        public List<double> Percents { get; } = [];
+
+        public IEnumerable<string> Verbs => _runner.CommandLines.Select(c => c[(c.LastIndexOf(' ') + 1)..]);
+
+        public IProcessRunner Processes
+        {
+            get
+            {
+                _runner.On("-Action State", FakeProcessRunner.Ok(Address + " Off\r\n"));
+                return _runner.OnAsync(r => r.Arguments.EndsWith("Start", StringComparison.Ordinal), async (_, _, _) =>
+                {
+                    await (OnStart?.Invoke() ?? Task.CompletedTask);
+                    return FakeProcessRunner.Ok();
+                });
+            }
+        }
+
+        public IFileSystem Files { get; } = new InMemoryFileSystem();
+
+        public IToolLocator Tools => DefaultToolLocator.Instance;
+
+        public T? GetService<T>()
+            where T : class => server is null ? null : this as T;
+
+        public void Report(string message) => Messages.Add(message);
+
+        public void ReportProgress(double percent) => Percents.Add(percent);
+
+        public void Warn(string message) => Warnings.Add(message);
+
+        public Task<FogApiClient> CreateAsync(FogApiClientOptions options, CancellationToken cancellationToken) =>
+            Task.FromResult(new FogApiClient(options with { Delay = (_, _) => Task.CompletedTask }, server));
+    }
+}
