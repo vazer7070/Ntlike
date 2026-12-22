@@ -1,11 +1,13 @@
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli.Tests.Planning;
 
 public sealed class HostPathsTests : IDisposable
 {
     private readonly TemporaryDirectory _directory = new();
+    private readonly FakeHostEnvironment _host = new();
 
     public void Dispose() => _directory.Dispose();
 
@@ -45,7 +47,7 @@ public sealed class HostPathsTests : IDisposable
     {
         _directory.Write(Path.Combine("Logiciels", "outil.msi"), "contenu");
         _directory.Write(Path.Combine("Logiciels", "sous", "autre.msi"), "x");
-        var inputs = new HostPlanInputs(@"E:\Presets", _directory.Path, @"D:\ISO\Win11.iso");
+        var inputs = new HostPlanInputs(_host, @"E:\Presets", _directory.Path, @"D:\ISO\Win11.iso");
 
         Assert.True(inputs.IsAvailable);
         Assert.True(inputs.FileExists(@"E:\Presets\Logiciels\outil.msi"));
@@ -62,11 +64,27 @@ public sealed class HostPathsTests : IDisposable
         Assert.Empty(inputs.UnverifiablePaths);
     }
 
-    [NonWindowsFact]
+    [Fact]
+    public void PlanInputs_ReadLocalFiles()
+    {
+        var file = _directory.Write("reglages.reg", "Windows Registry Editor");
+        var inputs = new HostPlanInputs(_host, null, null, null);
+
+        Assert.True(inputs.FileExists(file));
+        Assert.True(inputs.DirectoryExists(_directory.Path));
+        Assert.Equal("Windows Registry Editor", inputs.TryReadText(file));
+        Assert.Equal(file, inputs.FindLocal(WinPath.Normalize(file)));
+        Assert.False(inputs.FileExists(_directory.File("absent.reg")));
+        Assert.Null(inputs.TryReadBytes(_directory.File("absent.reg")));
+        Assert.Null(inputs.FindLocal(_directory.File("absent.reg")));
+        Assert.Empty(inputs.UnverifiablePaths);
+    }
+
+    [Fact]
     public void PlanInputs_AssumeTheSourceAndRememberTheOtherWindowsPaths()
     {
-        var iso = new HostPlanInputs(null, null, @"D:\ISO\Win11.iso");
-        var folder = new HostPlanInputs(null, null, @"D:\Support\");
+        var iso = new HostPlanInputs(_host, null, null, @"D:\ISO\Win11.iso");
+        var folder = new HostPlanInputs(_host, null, null, @"D:\Support\");
 
         Assert.True(iso.FileExists(@"d:\iso\win11.iso"));
         Assert.True(folder.DirectoryExists(@"D:\Support"));

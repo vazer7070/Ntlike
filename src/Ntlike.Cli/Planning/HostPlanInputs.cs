@@ -4,9 +4,9 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.Cli.Planning;
 
 /// <summary>
-/// Lecture des fichiers d'entrée du preset quand la planification n'a pas lieu sur l'ordinateur de construction : dossier
-/// du preset déplacé (<c>--preset-dir</c>) ou système autre que Windows. Le moteur manipule des chemins Windows ; ils
-/// sont traduits vers le système local quand c'est possible.
+/// Lecture des fichiers d'entrée du preset sur cet ordinateur. Le moteur manipule des chemins Windows : ils sont traduits
+/// vers le système local quand c'est possible, y compris quand la planification n'a pas lieu sur l'ordinateur de
+/// construction (dossier du preset déplacé avec <c>--preset-dir</c>, système autre que Windows).
 /// </summary>
 /// <remarks>
 /// Un chemin Windows sans équivalent local (<c>D:\Pilotes</c>, <c>\\serveur\partage</c>) ne peut pas être vérifié : il est
@@ -16,18 +16,21 @@ namespace Ntlike.Cli.Planning;
 /// </remarks>
 internal sealed class HostPlanInputs : IPlanInputs
 {
+    private readonly IHostEnvironment _host;
     private readonly string? _mappedDirectory;
     private readonly string? _localDirectory;
     private readonly string? _assumedSource;
     private readonly string[] _assumedPaths;
     private readonly SortedSet<string> _unverifiable = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <param name="host">Système hôte (chemins accessibles).</param>
     /// <param name="mappedDirectory">Dossier Windows à lire dans <paramref name="localDirectory"/> (dossier du preset sur l'ordinateur de construction), ou null.</param>
     /// <param name="localDirectory">Dossier local correspondant.</param>
     /// <param name="assumedSource">Source de la construction, supposée présente quand elle n'est pas accessible ici.</param>
     /// <param name="assumedPaths">Autres dossiers supposés présents, avec leur contenu (ex. module WinPE de l'ADK).</param>
-    public HostPlanInputs(string? mappedDirectory, string? localDirectory, string? assumedSource, IReadOnlyList<string>? assumedPaths = null)
+    public HostPlanInputs(IHostEnvironment host, string? mappedDirectory, string? localDirectory, string? assumedSource, IReadOnlyList<string>? assumedPaths = null)
     {
+        _host = host ?? throw new ArgumentNullException(nameof(host));
         _assumedPaths = (assumedPaths ?? []).Select(p => WinPath.TrimTrailingSeparator(WinPath.Normalize(p))).ToArray();
         _mappedDirectory = string.IsNullOrWhiteSpace(mappedDirectory) ? null : WinPath.TrimTrailingSeparator(WinPath.Normalize(mappedDirectory));
         _localDirectory = localDirectory;
@@ -41,19 +44,19 @@ internal sealed class HostPlanInputs : IPlanInputs
 
     public bool FileExists(string path) =>
         Resolve(path, out var unverifiable) is { } local
-            ? File.Exists(local)
+            ? PhysicalPlanInputs.Instance.FileExists(local)
             : unverifiable && (IsAssumedSourceFile(path) || IsAssumed(path));
 
     public bool DirectoryExists(string path) =>
         Resolve(path, out var unverifiable) is { } local
-            ? Directory.Exists(local)
+            ? PhysicalPlanInputs.Instance.DirectoryExists(local)
             : unverifiable && ((_assumedSource is not null && WinPath.EqualsPath(path, _assumedSource)) || IsAssumed(path));
 
-    public string? TryReadText(string path) => TryReadBytes(path) is { } bytes ? PlanInputText.Decode(bytes) : null;
+    public string? TryReadText(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.TryReadText(local) : null;
 
-    public byte[]? TryReadBytes(string path) => Resolve(path, out _) is { } local && File.Exists(local) ? File.ReadAllBytes(local) : null;
+    public byte[]? TryReadBytes(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.TryReadBytes(local) : null;
 
-    public long? GetFileSize(string path) => Resolve(path, out _) is { } local && File.Exists(local) ? new FileInfo(local).Length : null;
+    public long? GetFileSize(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.GetFileSize(local) : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {
@@ -86,7 +89,7 @@ internal sealed class HostPlanInputs : IPlanInputs
         }
         else
         {
-            local = HostPaths.ToLocal(normalized);
+            local = _host.ToLocalPath(normalized);
         }
 
         if (local is null)

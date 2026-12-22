@@ -16,6 +16,12 @@ public interface IHostEnvironment
 
     /// <summary>Valeur d'une variable d'environnement, ou null.</summary>
     string? GetEnvironmentVariable(string name);
+
+    /// <summary>
+    /// Chemin local d'un chemin produit par le moteur (toujours au format Windows) ; null si cet emplacement n'est pas
+    /// accessible depuis ce système (lettre de lecteur ou partage UNC hors de Windows).
+    /// </summary>
+    string? ToLocalPath(string path);
 }
 
 /// <summary>Système réel.</summary>
@@ -30,6 +36,8 @@ internal sealed class SystemHostEnvironment : IHostEnvironment
     public DateTimeOffset Now => DateTimeOffset.Now;
 
     public string? GetEnvironmentVariable(string name) => Environment.GetEnvironmentVariable(name);
+
+    public string? ToLocalPath(string path) => HostPaths.ToLocal(path);
 }
 
 /// <summary>Refus des opérations impossibles sur cet hôte, avec un message français et le code de sortie adapté.</summary>

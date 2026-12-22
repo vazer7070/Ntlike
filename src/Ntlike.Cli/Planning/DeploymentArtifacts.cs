@@ -45,7 +45,7 @@ internal sealed class ArtifactSet
 
     public required IReadOnlyList<string> Notes { get; init; }
 
-    public required IPlanInputs Inputs { get; init; }
+    public required HostPlanInputs Inputs { get; init; }
 
     public required SecretMasker Masker { get; init; }
 
@@ -165,7 +165,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
                     break;
 
                 case CopyAction copy:
-                    var source = LocalSource(artifacts.Inputs, copy.Source)
+                    var source = artifacts.Inputs.FindLocal(copy.Source)
                                  ?? throw new CliException(ExitCodes.Error, $"Fichier inaccessible depuis ce système : {copy.Source}", "Utilisez un chemin relatif au preset ({preset}).");
                     var destination = Local(copy.Destination);
                     new PhysicalFileSystem().Copy(source, destination, copy.Recurse, copy.Overwrite);
@@ -284,9 +284,6 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         .FirstOrDefault(s => s.Actions.Contains(script))?.Actions.OfType<CreateDirectoryAction>()
         .Select(c => WinPath.TrimTrailingSeparator(c.Path))
         .FirstOrDefault(p => script.Script.Contains(PowerShellInline.Quote(p + ".zip"), StringComparison.Ordinal));
-
-    /// <summary>Emplacement réel d'un fichier d'entrée du preset sur cet ordinateur.</summary>
-    private static string? LocalSource(IPlanInputs inputs, string path) => inputs is HostPlanInputs mapped ? mapped.FindLocal(path) : path;
 }
 
 /// <summary>Outils supposés de l'ordinateur de construction quand la génération a lieu sur un autre système : ceux du PATH, avec l'ADK et son module WinPE.</summary>

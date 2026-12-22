@@ -106,9 +106,16 @@ internal sealed class TemporaryDirectory : IDisposable
 {
     public TemporaryDirectory()
     {
-        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ntlike-cli-tests", Guid.NewGuid().ToString("N"));
+        Path = System.IO.Path.Combine(Root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path);
     }
+
+    /// <summary>
+    /// Dossier commun à tous les tests. <c>GetFullPath</c> développe les noms courts de Windows (<c>C:\Users\RUNNER~1</c>) : les
+    /// chemins affichés par les commandes sont ainsi comparables à ceux des tests.
+    /// </summary>
+    public static string Root { get; } = System.IO.Path.GetFullPath(
+        Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ntlike-cli-tests")).FullName);
 
     public string Path { get; }
 

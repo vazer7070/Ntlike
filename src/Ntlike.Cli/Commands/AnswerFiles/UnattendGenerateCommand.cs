@@ -283,7 +283,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
             return bytes;
         }
 
-        var unreachable = prepared.Inputs is HostPlanInputs { UnverifiablePaths.Count: > 0 } inputs && inputs.UnverifiablePaths.Contains(WinPath.Normalize(path), StringComparer.OrdinalIgnoreCase);
+        var unreachable = prepared.Inputs.UnverifiablePaths.Contains(WinPath.Normalize(path), StringComparer.OrdinalIgnoreCase);
         context.AddIssue(
             IssueSeverity.Error,
             code,

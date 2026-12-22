@@ -233,7 +233,7 @@ public sealed class PlanCommandTests : IDisposable
         Assert.Empty(admin.Dism.Calls);
     }
 
-    [NonWindowsFact]
+    [Fact]
     public void UnreachableWindowsPaths_AreReportedInsteadOfBeingDeclaredMissing()
     {
         var preset = TestPresets.Simple();

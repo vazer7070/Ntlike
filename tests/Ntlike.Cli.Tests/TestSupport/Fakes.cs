@@ -2,6 +2,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Platform.Windows;
 
 namespace Ntlike.Cli.Tests.TestSupport;
@@ -24,6 +25,13 @@ internal sealed class FakeHostEnvironment : IHostEnvironment
     public Dictionary<string, string> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public string? GetEnvironmentVariable(string name) => Variables.GetValueOrDefault(name);
+
+    /// <summary>
+    /// Seuls les fichiers temporaires des tests existent vraiment : les chemins fictifs (<c>D:\ISO</c>…) sont inaccessibles sur
+    /// tous les systèmes, y compris sous Windows où ils seraient sinon cherchés sur le disque.
+    /// </summary>
+    public string? ToLocalPath(string path) =>
+        HostPaths.IsWindowsAbsolute(path) && !WinPath.IsUnder(path, TemporaryDirectory.Root) ? null : HostPaths.ToLocal(path);
 }
 
 /// <summary>Exécution de processus simulée : chaque appel est mémorisé ; sans réponse prévue, le test échoue.</summary>

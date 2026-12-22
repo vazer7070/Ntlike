@@ -18,7 +18,6 @@ internal sealed class IsoCreateCommand(
     ErrorConsole errors,
     IHostEnvironment host,
     IToolLocator tools,
-    PlanPreparer preparer,
     SourceInspector inspector,
     PlanRunner runner) : AsyncCommand<IsoCreateCommand.Settings>
 {
@@ -166,6 +165,7 @@ internal sealed class IsoCreateCommand(
 
     private async Task<BuildPlan> BuildPlanAsync(Settings settings, string folder, string output, CancellationToken cancellationToken)
     {
+        // Les options de l'ISO sont celles d'un preset : la commande en compose un en mémoire.
         var preset = new Preset
         {
             Name = Path.GetFileNameWithoutExtension(settings.Output!.Trim().Replace('\\', '/')),
@@ -179,23 +179,17 @@ internal sealed class IsoCreateCommand(
             },
         };
         var images = await ReadArchitectureAsync(folder, cancellationToken).ConfigureAwait(false);
-        var workspace = HostPaths.ToAbsolute(settings.Workspace);
-        var directory = Directory.GetCurrentDirectory();
-        var inputs = preparer.CreateInputs(new BuildRequest { SourcePath = folder, PresetDirectory = directory }, directory);
-        var plan = MediaPlanner.BuildIsoPlan(preset, folder, output, workspace, tools, inputs, images);
-        if (inputs is HostPlanInputs { UnverifiablePaths.Count: > 0 })
+        IPlanInputs inputs = NoPlanInputs.Instance;
+        if (host.ToLocalPath(folder) is null)
         {
-            console.WriteNote($"Dossier de support inaccessible depuis ce système, non vérifié : {folder}.");
-            plan = MediaPlanner.BuildIsoPlan(preset, folder, output, workspace, tools, NoPlanInputs.Instance, images);
+            console.WriteNote($"Dossier de support inaccessible depuis ce système, contenu non vérifié : {folder}");
+        }
+        else
+        {
+            inputs = new HostPlanInputs(host, mappedDirectory: null, localDirectory: null, assumedSource: null);
         }
 
-        // Codes inscrits par le plan complet : remarque sur le dossier modifié sur place sans objet quand rien n'y est écrit.
-        if (settings.BootCertificate == IsoBootCertificate.Pca2011)
-        {
-            plan.Issues.RemoveAll(i => i.Code == MediaIssues.MediaFolderInPlace && i.Severity == IssueSeverity.Info);
-        }
-
-        return plan;
+        return MediaPlanner.BuildIsoPlan(preset, folder, output, HostPaths.ToAbsolute(settings.Workspace), tools, inputs, images);
     }
 
     /// <summary>Architecture du support (un support ARM64 ne démarre qu'en UEFI) ; vide si elle ne peut pas être lue ici.</summary>

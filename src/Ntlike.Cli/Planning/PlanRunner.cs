@@ -36,6 +36,6 @@ internal sealed class PlanRunner(
 
         return whatIf
             ? null
-            : HostPaths.ToLocal(WinPath.Combine(plan.Layout.LogDirectory, "ntlike-" + host.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log"));
+            : host.ToLocalPath(WinPath.Combine(plan.Layout.LogDirectory, "ntlike-" + host.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log"));
     }
 }

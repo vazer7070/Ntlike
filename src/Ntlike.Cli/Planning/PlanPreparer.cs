@@ -46,7 +46,7 @@ internal sealed class PreparedContext
 
     public required BuildRequest Request { get; init; }
 
-    public required IPlanInputs Inputs { get; init; }
+    public required HostPlanInputs Inputs { get; init; }
 
     public required IToolLocator Tools { get; init; }
 
@@ -165,14 +165,12 @@ internal sealed class PlanPreparer(
     /// <param name="request">Demande de construction.</param>
     /// <param name="localPresetDirectory">Dossier réel du fichier preset sur cet ordinateur.</param>
     /// <param name="assumedPaths">Dossiers supposés présents sur l'ordinateur de construction quand ils ne sont pas accessibles ici.</param>
-    public IPlanInputs CreateInputs(BuildRequest request, string localPresetDirectory, IReadOnlyList<string>? assumedPaths = null)
+    public HostPlanInputs CreateInputs(BuildRequest request, string localPresetDirectory, IReadOnlyList<string>? assumedPaths = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var moved = request.PresetDirectory is not null
                     && !string.Equals(Path.TrimEndingDirectorySeparator(request.PresetDirectory), Path.TrimEndingDirectorySeparator(localPresetDirectory), StringComparison.OrdinalIgnoreCase);
-        return host.IsWindows && OperatingSystem.IsWindows() && !moved
-            ? PhysicalPlanInputs.Instance
-            : new HostPlanInputs(moved ? request.PresetDirectory : null, localPresetDirectory, request.SourcePath, assumedPaths);
+        return new HostPlanInputs(host, moved ? request.PresetDirectory : null, localPresetDirectory, request.SourcePath, assumedPaths);
     }
 
     private async Task<IReadOnlyList<WimImageInfo>> ReadImagesAsync(BuildRequest request, PlanPreparationOptions options, List<string> notes, Action<string>? progress, CancellationToken cancellationToken)
@@ -211,7 +209,7 @@ internal sealed class PlanPreparer(
     {
         var inputs = CreateInputs(request, PresetFiles.DirectoryOf(settings.PresetPath));
         var plan = new PlanBuilder(planTools, inputs).Build(preset, request, secrets, context);
-        if (inputs is not HostPlanInputs { UnverifiablePaths.Count: > 0 } hostInputs)
+        if (inputs.UnverifiablePaths.Count == 0)
         {
             return plan;
         }
@@ -219,7 +217,7 @@ internal sealed class PlanPreparer(
         // Des chemins Windows ne sont pas accessibles ici : un « fichier introuvable » serait trompeur. Le plan est
         // reconstruit sans lecture des fichiers d'entrée (contrôles et énumérations reportés à l'exécution).
         notes.Add(
-            "Chemins Windows inaccessibles depuis ce système, non vérifiés : " + string.Join(", ", hostInputs.UnverifiablePaths)
+            "Chemins Windows inaccessibles depuis ce système, non vérifiés : " + string.Join(", ", inputs.UnverifiablePaths)
             + ". Les fichiers d'entrée ne sont pas examinés ; utilisez des chemins relatifs au preset ({preset}) pour les contrôler ici.");
         return new PlanBuilder(planTools, NoPlanInputs.Instance).Build(preset, request, secrets, context);
     }
