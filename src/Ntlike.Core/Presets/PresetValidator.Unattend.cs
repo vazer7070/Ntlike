@@ -213,7 +213,17 @@ public static partial class PresetValidator
                 Error("NTL-UNATT-112", "unattend.efiPartitionSizeMb", $"Partition système EFI de {Number(u.EfiPartitionSizeMb)} Mo : 100 Mo au minimum (260 Mo pour les disques 4K natifs).");
             }
 
-            if (u.DiskLayout == DiskLayoutKind.UefiGptWithRecovery && u.RecoveryPartitionSizeMb < 500)
+            if (u.DiskLayout is (DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery) && u.SystemPartitionSizeMb < 100)
+            {
+                Error("NTL-UNATT-112", "unattend.systemPartitionSizeMb", $"Partition système (BIOS) de {Number(u.SystemPartitionSizeMb)} Mo : 100 Mo au minimum.");
+            }
+
+            var recovery = u.DiskLayout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
+            if (recovery && u.RecoveryPartitionSizeMb < 1)
+            {
+                Error("NTL-UNATT-112", "unattend.recoveryPartitionSizeMb", $"Taille de la partition de récupération invalide ({Number(u.RecoveryPartitionSizeMb)} Mo).");
+            }
+            else if (recovery && u.RecoveryPartitionSizeMb < 500)
             {
                 Warning(
                     "NTL-UNATT-148",

@@ -556,10 +556,56 @@ public class NetworkKitPlannerTests
         Assert.Equal(Deploy.Output + @"\" + Share + @"\Win11\Poste.wim", Assert.Single(Assert.Single(steps.Named("net-stage-image")).Actions.OfType<CopyAction>()).Destination);
     }
 
-    [Fact]
-    public void Arm64_RejectsTheBiosLayout()
+    /// <summary>Toutes les dispositions du modèle, avec et sans adaptation au micrologiciel.</summary>
+    public static TheoryData<DiskLayoutKind, bool> DiskLayouts
     {
-        var context = Deploy.Global(KitPreset(n => n.DiskLayout = DiskLayoutKind.BiosMbr), Arm64Request());
+        get
+        {
+            var data = new TheoryData<DiskLayoutKind, bool>();
+            foreach (var layout in Enum.GetValues<DiskLayoutKind>().Where(l => l != DiskLayoutKind.None))
+            {
+                data.Add(layout, false);
+                data.Add(layout, true);
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>Chaque disposition du modèle donne un kit complet : tout script diskpart appelé par deploy.cmd est sur le partage.</summary>
+    [Theory]
+    [MemberData(nameof(DiskLayouts))]
+    public void EveryDiskLayout_HasTheDiskpartScriptsThatDeployCalls(DiskLayoutKind layout, bool autoDetect)
+    {
+        var context = Deploy.Global(KitPreset(n =>
+        {
+            n.DiskLayout = layout;
+            n.AutoDetectFirmware = autoDetect;
+        }));
+
+        var steps = Plan(context);
+
+        var deploy = steps.OutputFile(Share + @"\Scripts\deploy.cmd").Content;
+        var bios = layout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery;
+        foreach (var (file, expected) in new[] { ("diskpart-uefi.txt", !bios || autoDetect), ("diskpart-bios.txt", bios || autoDetect) })
+        {
+            Assert.Equal(expected, deploy.Contains(@"%NTL_SRC%\Scripts\" + file, StringComparison.Ordinal));
+            Assert.Equal(expected, steps.WritesOutputFile(Share + @"\Scripts\" + file));
+        }
+
+        var recovery = layout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
+        var readme = steps.OutputFile(@"NetworkKit\README.md").Content;
+        Assert.Contains(bios ? "disposition BIOS/MBR" : "disposition UEFI/GPT", readme, StringComparison.Ordinal);
+        Assert.Equal(recovery, readme.Contains("avec partition de récupération", StringComparison.Ordinal));
+        Assert.Equal(recovery, deploy.Contains("Reagentc.exe", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(DiskLayoutKind.BiosMbr)]
+    [InlineData(DiskLayoutKind.BiosMbrWithRecovery)]
+    public void Arm64_RejectsTheBiosLayout(DiskLayoutKind layout)
+    {
+        var context = Deploy.Global(KitPreset(n => n.DiskLayout = layout), Arm64Request());
 
         Assert.Empty(Plan(context));
         Assert.Contains("NTL-NET-019", context.Codes(IssueSeverity.Error));
@@ -610,13 +656,33 @@ public class NetworkKitPlannerTests
         Assert.Contains("set /a NTL_TIMEOUT=10\r\n", steps.OutputFile(@"NetworkKit\WinPE\startnet.cmd").Content, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void InvalidPartitionSizes_StopTheKit()
+    [Theory]
+    [InlineData(DiskLayoutKind.UefiGptWithRecovery, false, "recovery", true)]
+    [InlineData(DiskLayoutKind.BiosMbrWithRecovery, false, "recovery", true)]
+    [InlineData(DiskLayoutKind.UefiGpt, false, "recovery", false)]
+    [InlineData(DiskLayoutKind.UefiGpt, false, "efi", true)]
+    [InlineData(DiskLayoutKind.BiosMbr, false, "efi", false)]
+    [InlineData(DiskLayoutKind.BiosMbr, true, "efi", true)]
+    [InlineData(DiskLayoutKind.BiosMbr, false, "system", true)]
+    [InlineData(DiskLayoutKind.UefiGpt, false, "system", false)]
+    [InlineData(DiskLayoutKind.UefiGpt, true, "system", true)]
+    public void InvalidPartitionSizes_StopTheKitWhenTheyAreUsed(DiskLayoutKind layout, bool autoDetect, string partition, bool stops)
     {
-        var context = Deploy.Global(KitPreset(n => n.DiskLayout = DiskLayoutKind.UefiGptWithRecovery, p => p.Unattend.RecoveryPartitionSizeMb = 100));
+        var context = Deploy.Global(KitPreset(
+            n =>
+            {
+                n.DiskLayout = layout;
+                n.AutoDetectFirmware = autoDetect;
+            },
+            p =>
+            {
+                p.Unattend.EfiPartitionSizeMb = partition == "efi" ? 50 : 300;
+                p.Unattend.SystemPartitionSizeMb = partition == "system" ? 50 : 500;
+                p.Unattend.RecoveryPartitionSizeMb = partition == "recovery" ? 100 : 1024;
+            }));
 
-        Assert.Empty(Plan(context));
-        Assert.Contains("NTL-NET-017", context.Codes(IssueSeverity.Error));
+        Assert.Equal(stops, Plan(context).Count == 0);
+        Assert.Equal(stops, context.Codes(IssueSeverity.Error).Contains("NTL-NET-017"));
     }
 
     [Theory]

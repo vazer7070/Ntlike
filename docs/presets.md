@@ -850,7 +850,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-109` | Erreur | Index d'édition inférieur à 1. |
 | `NTL-UNATT-110` | Avertissement | Disposition de disque sans effacement : le partitionnement échouera si le disque contient déjà des partitions. |
 | `NTL-UNATT-111` | Information | Le disque indiqué sera entièrement effacé, sans confirmation. |
-| `NTL-UNATT-112` | Erreur | Disposition de disque invalide : numéro de disque négatif ou partition EFI de moins de 100 Mo. |
+| `NTL-UNATT-112` | Erreur | Disposition de disque invalide : numéro de disque négatif, partition EFI ou partition système (BIOS) de moins de 100 Mo, taille de la partition de récupération nulle. |
 | `NTL-UNATT-113` | Erreur | Nom d'ordinateur (mode `fixed`) ou modèle (mode `pattern`) manquant. |
 | `NTL-UNATT-114` | Erreur | Nom d'ordinateur (ou noms prévus par le modèle : texte fixe et longueurs des jetons) de plus de 15 caractères. |
 | `NTL-UNATT-115` | Erreur | Caractères interdits dans le nom d'ordinateur (espace, `. , ; : * ? " < > \| / \ @ # $ % ( ) + = [ ] { } ~ ^ ' ! &`, accent grave). |

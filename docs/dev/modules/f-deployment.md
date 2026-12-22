@@ -317,8 +317,10 @@ avertissement `NTL-NET-004`), ou compte et mot de passe demandés si `ShareUser`
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
 2. confirmation (taper `OUI`) avant d'effacer le disque `DiskId` (`ConfirmBeforeWipe`) ;
-3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`, récupération `R:` avec `UefiGptWithRecovery`) ou BIOS/MBR ;
-   tailles reprises de `Unattend.EfiPartitionSizeMb` et `RecoveryPartitionSizeMb` ;
+3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`) ou BIOS/MBR (système actif `S:`, Windows `W:`), avec une partition
+   de récupération `R:` à la suite pour `UefiGptWithRecovery` et `BiosMbrWithRecovery` (type GPT de Windows RE, ou `27` en
+   MBR ; elle est aussi créée quand `AutoDetectFirmware` change de disposition) ; tailles reprises de
+   `Unattend.EfiPartitionSizeMb`, `SystemPartitionSizeMb` et `RecoveryPartitionSizeMb` ;
 4. `dism /Apply-Image` (index `ImageIndex` de l'image produite, `/SWMFile` pour une image découpée) ; un index absent de
    l'image, ou une édition que le preset ne traite pas, est signalé à la planification (`NTL-NET-021`) ;
 5. pilotes du modèle (`SystemProductName` lu dans le registre du WinPE) puis pilotes communs (`dism /Add-Driver /Recurse`,

@@ -149,7 +149,10 @@ public class PresetValidatorRuleTests
         ["UNATT-110 sans effacement"] = new("NTL-UNATT-110", Warning, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGpt; p.Unattend.WipeDisk = false; }, "unattend.wipeDisk"),
         ["UNATT-111 disque effacé"] = new("NTL-UNATT-111", Info, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.BiosMbr; }, "unattend.wipeDisk"),
         ["UNATT-112 partition EFI"] = new("NTL-UNATT-112", Error, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGpt; p.Unattend.EfiPartitionSizeMb = 50; }, "unattend.efiPartitionSizeMb"),
+        ["UNATT-112 partition système"] = new("NTL-UNATT-112", Error, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.BiosMbr; p.Unattend.SystemPartitionSizeMb = 50; }, "unattend.systemPartitionSizeMb"),
+        ["UNATT-112 partition de récupération"] = new("NTL-UNATT-112", Error, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.BiosMbrWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 0; }, "unattend.recoveryPartitionSizeMb"),
         ["UNATT-112 disque"] = new("NTL-UNATT-112", Error, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGpt; p.Unattend.DiskId = -1; }, "unattend.diskId"),
+        ["UNATT-148 récupération BIOS"] = new("NTL-UNATT-148", Warning, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.BiosMbrWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 300; }, "unattend.recoveryPartitionSizeMb"),
         ["UNATT-148 récupération"] = new("NTL-UNATT-148", Warning, p => { Unattended(p); p.Unattend.DiskLayout = DiskLayoutKind.UefiGptWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 300; }, "unattend.recoveryPartitionSizeMb"),
         ["UNATT-113 nom manquant"] = new("NTL-UNATT-113", Error, p => Named(p, ComputerNameMode.Fixed, null), "unattend.computerName"),
         ["UNATT-113 modèle manquant"] = new("NTL-UNATT-113", Error, p => Named(p, ComputerNameMode.Pattern, " "), "unattend.computerName"),
@@ -408,6 +411,8 @@ public class PresetValidatorRuleTests
         ["NET-113 clavier"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.KeyboardLayout = "fr-FR"; }, "deployment.network.keyboardLayout"),
         ["NET-113 composant WinPE"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.WinPEOptionalComponents.Add("PowerShell"); }, "deployment.network.winPEOptionalComponents[0]"),
         ["NET-113 partition EFI"] = new("NTL-NET-113", Error, p => { Kit(p); p.Unattend.EfiPartitionSizeMb = 50; }, "unattend.efiPartitionSizeMb"),
+        ["NET-113 partition système"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.BiosMbr; p.Unattend.SystemPartitionSizeMb = 50; }, "unattend.systemPartitionSizeMb"),
+        ["NET-113 partition de récupération BIOS"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.BiosMbrWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 200; }, "unattend.recoveryPartitionSizeMb"),
         ["NET-113 partition de récupération"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.UefiGptWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 200; }, "unattend.recoveryPartitionSizeMb"),
     };
 

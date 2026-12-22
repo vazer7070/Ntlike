@@ -275,7 +275,10 @@ public sealed class NetworkDeployOptions
     /// <summary>Mot de passe du compte du partage, utilisé seulement avec <see cref="EmbedSharePassword"/> (sinon demandé au démarrage).</summary>
     public SecretValue? SharePassword { get; set; }
 
-    /// <summary>Disposition du disque créée par <c>deploy.cmd</c> (tailles EFI et récupération reprises des options Unattend).</summary>
+    /// <summary>
+    /// Disposition du disque créée par <c>deploy.cmd</c> (tailles des partitions EFI, système et de récupération reprises des
+    /// options Unattend).
+    /// </summary>
     public DiskLayoutKind DiskLayout { get; set; } = DiskLayoutKind.UefiGpt;
 
     /// <summary>Disque cible (numéro diskpart), entièrement effacé.</summary>
@@ -305,7 +308,10 @@ public sealed class NetworkDeployOptions
     /// <summary>Demande une confirmation (taper OUI) avant d'effacer le disque.</summary>
     public bool ConfirmBeforeWipe { get; set; } = true;
 
-    /// <summary>Choisit la disposition d'après le micrologiciel détecté (UEFI → GPT, BIOS → MBR) au lieu d'arrêter en cas de discordance.</summary>
+    /// <summary>
+    /// Choisit la disposition d'après le micrologiciel détecté (UEFI → GPT, BIOS → MBR, avec la partition de récupération
+    /// demandée par <see cref="DiskLayout"/>) au lieu d'arrêter en cas de discordance.
+    /// </summary>
     public bool AutoDetectFirmware { get; set; }
 
     /// <summary>

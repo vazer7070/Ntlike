@@ -610,7 +610,7 @@ public static partial class PresetValidator
 
             if (n.DiskLayout == DiskLayoutKind.None)
             {
-                Error("NTL-NET-107", "deployment.network.diskLayout", "Kit de déploiement sans disposition de disque : choisissez « uefiGpt », « uefiGptWithRecovery » ou « biosMbr ».");
+                Error("NTL-NET-107", "deployment.network.diskLayout", "Kit de déploiement sans disposition de disque : choisissez « uefiGpt », « uefiGptWithRecovery », « biosMbr » ou « biosMbrWithRecovery ».");
             }
             else
             {
@@ -621,14 +621,22 @@ public static partial class PresetValidator
                     + (n.ConfirmBeforeWipe ? "après confirmation au clavier." : "sans confirmation (« confirmBeforeWipe » désactivé)."));
             }
 
-            if (NetworkKitPlanner.EfiPartitionSizeProblem(n.DiskLayout, U?.EfiPartitionSizeMb ?? 260) is not null)
+            if (U is { } unattend)
             {
-                Error("NTL-NET-113", "unattend.efiPartitionSizeMb", $"Partition EFI de {Number(U!.EfiPartitionSizeMb)} Mo, reprise par le kit de déploiement : 100 à 4096 Mo attendus.");
-            }
+                if (NetworkKitPlanner.EfiPartitionSizeProblem(n, unattend.EfiPartitionSizeMb) is not null)
+                {
+                    Error("NTL-NET-113", "unattend.efiPartitionSizeMb", $"Partition EFI de {Number(unattend.EfiPartitionSizeMb)} Mo, reprise par le kit de déploiement : 100 à 4096 Mo attendus.");
+                }
 
-            if (NetworkKitPlanner.RecoveryPartitionSizeProblem(n.DiskLayout, U?.RecoveryPartitionSizeMb ?? 1024) is not null)
-            {
-                Error("NTL-NET-113", "unattend.recoveryPartitionSizeMb", $"Partition de récupération de {Number(U!.RecoveryPartitionSizeMb)} Mo, reprise par le kit de déploiement : 300 à 32768 Mo attendus.");
+                if (NetworkKitPlanner.SystemPartitionSizeProblem(n, unattend.SystemPartitionSizeMb) is not null)
+                {
+                    Error("NTL-NET-113", "unattend.systemPartitionSizeMb", $"Partition système (BIOS) de {Number(unattend.SystemPartitionSizeMb)} Mo, reprise par le kit de déploiement : 100 à 4096 Mo attendus.");
+                }
+
+                if (NetworkKitPlanner.RecoveryPartitionSizeProblem(n, unattend.RecoveryPartitionSizeMb) is not null)
+                {
+                    Error("NTL-NET-113", "unattend.recoveryPartitionSizeMb", $"Partition de récupération de {Number(unattend.RecoveryPartitionSizeMb)} Mo, reprise par le kit de déploiement : 300 à 32768 Mo attendus.");
+                }
             }
 
             if (Has(n.KeyboardLayout) && !NetworkKitPlanner.KeyboardLayoutId().IsMatch(n.KeyboardLayout.Trim()))
