@@ -22,7 +22,7 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" MinHeight="150" />
+      <RowDefinition Height="*" MinHeight="120" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
@@ -46,14 +46,14 @@
 
     <DataGrid x:Name="PackList" Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" CanUserSortColumns="False" AutomationProperties.Name="Packs de pilotes">
       <DataGrid.Columns>
-        <DataGridTemplateColumn x:Name="CheckColumn" Width="38" CanUserResize="False" CellTemplate="{StaticResource CheckCell}" />
-        <DataGridTextColumn Header="Fabricant" Width="Auto" MinWidth="76" IsReadOnly="True" Binding="{Binding Manufacturer, Mode=OneWay}" />
-        <DataGridTemplateColumn Header="Modèle" Width="3*" MinWidth="150" CellTemplate="{StaticResource ModelCell}" />
-        <DataGridTextColumn Header="Système" Width="1.5*" MinWidth="124" IsReadOnly="True" Binding="{Binding SystemText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
-        <DataGridTextColumn Header="Version" Width="Auto" MinWidth="62" IsReadOnly="True" Binding="{Binding Version, Mode=OneWay}" />
-        <DataGridTextColumn Header="Date" Width="Auto" MinWidth="84" IsReadOnly="True" Binding="{Binding DateText, Mode=OneWay}" />
-        <DataGridTextColumn Header="Taille" Width="Auto" MinWidth="70" IsReadOnly="True" Binding="{Binding SizeText, Mode=OneWay}" ElementStyle="{StaticResource ListRightCell}" />
-        <DataGridTextColumn Header="État" Width="1.4*" MinWidth="110" IsReadOnly="True" Binding="{Binding StateText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+        <DataGridTemplateColumn x:Name="CheckColumn" Width="38" MinWidth="38" CanUserResize="False" CellTemplate="{StaticResource CheckCell}" />
+        <DataGridTextColumn Header="Fabricant" Width="Auto" MinWidth="70" IsReadOnly="True" Binding="{Binding Manufacturer, Mode=OneWay}" />
+        <DataGridTemplateColumn Header="Modèle" Width="3*" MinWidth="132" CellTemplate="{StaticResource ModelCell}" />
+        <DataGridTextColumn Header="Système" Width="1.2*" MinWidth="118" IsReadOnly="True" Binding="{Binding SystemText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+        <DataGridTextColumn Header="Version" Width="Auto" MinWidth="58" IsReadOnly="True" Binding="{Binding Version, Mode=OneWay}" />
+        <DataGridTextColumn Header="Date" Width="Auto" MinWidth="80" IsReadOnly="True" Binding="{Binding DateText, Mode=OneWay}" />
+        <DataGridTextColumn Header="Taille" Width="Auto" MinWidth="64" IsReadOnly="True" Binding="{Binding SizeText, Mode=OneWay}" ElementStyle="{StaticResource ListRightCell}" />
+        <DataGridTextColumn Header="État" Width="1*" MinWidth="90" IsReadOnly="True" Binding="{Binding StateText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
       </DataGrid.Columns>
     </DataGrid>
     <TextBlock Grid.Row="3" Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />

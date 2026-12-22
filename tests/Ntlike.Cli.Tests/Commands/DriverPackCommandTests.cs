@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Downloads.Drivers;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -112,6 +113,44 @@ public sealed class DriverPackCommandTests : IDisposable
         var offline = Run("get", "Latitude 5450", "-o", _directory.Path);
         Assert.Equal(ExitCodes.RemoteServiceFailed, offline.ExitCode);
         Assert.Contains("downloads.dell.com ne répond pas.", offline.Errors);
+    }
+
+    [Fact]
+    public void Build_DownloadsThePacks_PlanOnlyNamesThem()
+    {
+        const string wim = @"D:\Images\install.wim";
+        using var host = CliTestHost.Windows();
+        host.Dism.Images = [TestPresets.Edition()];
+        host.Files.Add(wim);
+        host.Runner.Handler = _ => FakeProcessRunner.Ok();
+        host.Updates.Contents["latitude-5450.zip"] = FakeDriverPackCatalog.Zip();
+        var preset = TestPresets.Simple();
+        preset.Drivers.Packs.Add(new DriverPackReference { Manufacturer = "Dell", Model = "Latitude 5450" });
+        var path = _directory.File("preset.ntlike.json");
+        File.WriteAllText(path, PresetSerializer.Save(preset));
+        string[] source = [path, "--source", wim, "--index", "6", "--workspace", _directory.Path];
+
+        host.Width = 220;
+        var plan = host.Run(["plan", .. source, "--commands"]);
+        Assert.Equal(ExitCodes.Success, plan.ExitCode);
+        Assert.Contains("NTL-DRV-028", plan.Output);
+        Assert.Contains("Latitude 5450", plan.Output);
+        Assert.Empty(host.Updates.Downloads);
+
+        host.Width = null;
+        var built = host.Run(["build", .. source, "--log", _directory.File("build.log"), "--yes"]);
+        Assert.Equal(ExitCodes.Success, built.ExitCode);
+        Assert.Equal(["latitude-5450.zip"], host.Updates.Downloads);
+        Assert.Contains(host.Runner.Requests, r => r.Arguments.Contains("/Add-Driver", StringComparison.Ordinal) && r.Arguments.Contains("Latitude 5450", StringComparison.Ordinal));
+        Assert.Empty(PresetSerializer.LoadFile(path).Preset.Drivers.Sources);
+
+        // Injoignable, avec un pack déjà extrait : la construction passe. Sans lui, elle est refusée.
+        host.DriverPacks.Failure = "downloads.dell.com ne répond pas.";
+        Assert.Equal(ExitCodes.Success, host.Run(["build", .. source, "--log", _directory.File("build.log"), "--yes"]).ExitCode);
+        Directory.Delete(Path.Combine(_directory.Path, "Drivers"), recursive: true);
+        var refused = host.Run(["build", .. source, "--log", _directory.File("build.log"), "--yes"]);
+        Assert.Equal(ExitCodes.ValidationFailed, refused.ExitCode);
+        Assert.Contains("NTL-DRV-025", refused.Output);
     }
 
     [Theory]

@@ -31,6 +31,7 @@ internal sealed class DriverPackScenarios : IGuiScenarioSource
                 Pack = new DriverPackReference { Manufacturer = "HP", Model = "HP EliteBook 840 14 inch G11 Notebook PC", OsVersion = "11 24H2" },
             });
             preset.Deployment.Fog.ModelDrivers.Models.Add(new FogModelDrivers { Model = "Latitude 5450", Path = @"D:\Pilotes\Latitude 5450" });
+            host.Session.LoadPreset(preset, null);
             var packs = host.DriverPacks.Packs;
             Add(host, packs[0]).Report(new DownloadProgress(DownloadStage.Download, 1_213_851_290, 2_912_000_000, 54_525_952, TimeSpan.FromSeconds(31)));
             var failed = Add(host, packs[4]);

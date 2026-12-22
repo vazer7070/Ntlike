@@ -40,9 +40,7 @@ public sealed record DriverPack
 
     /// <summary>« Dell Latitude 5450 ».</summary>
     [JsonIgnore]
-    public string Name => Model.Length == 0 ? Manufacturer
-        : Model.StartsWith(Manufacturer + " ", StringComparison.OrdinalIgnoreCase) ? Model
-        : Manufacturer + " " + Model;
+    public string Name => NameOf(Manufacturer, Model);
 
     /// <summary>« Dell Latitude 5450, Windows 11 24H2 ».</summary>
     [JsonIgnore]
@@ -59,6 +57,13 @@ public sealed record DriverPack
         return Address.Equals(other.Address, StringComparison.OrdinalIgnoreCase)
             && (Sha256 ?? Sha1 ?? Md5) is var hash && (other.Sha256 ?? other.Sha1 ?? other.Md5) is var expected
             && (hash is null || expected is null || hash.Equals(expected, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>« Dell Latitude 5450 », sans répéter le constructeur quand le modèle commence par lui.</summary>
+    public static string NameOf(string? manufacturer, string model)
+    {
+        var maker = manufacturer?.Trim() ?? string.Empty;
+        return model.StartsWith(maker + " ", StringComparison.OrdinalIgnoreCase) ? model : (maker + " " + model).Trim();
     }
 
     internal static string ExtensionOf(string address)

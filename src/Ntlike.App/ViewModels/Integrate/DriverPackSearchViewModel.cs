@@ -247,7 +247,9 @@ public sealed partial class DriverPackSearchViewModel : ObservableObject
             return;
         }
 
+        // Le système de l'image est choisi dès qu'elle est connue, et le reste quand l'édition change ; un autre choix est gardé.
         var selected = System;
+        var isDefault = selected is null or { IsImage: true } || (selected == AllSystems && !Systems.Any(s => s.IsImage));
         _refreshing = true;
         Systems.Clear();
         foreach (var system in systems)
@@ -255,8 +257,7 @@ public sealed partial class DriverPackSearchViewModel : ObservableObject
             Systems.Add(system);
         }
 
-        // Le système de l'image reste choisi quand l'édition change.
-        System = selected is null or { IsImage: true } ? systems[0] : systems.Find(s => s == selected) ?? systems[0];
+        System = isDefault ? systems[0] : systems.Find(s => s == selected) ?? systems[0];
         _refreshing = false;
     }
 

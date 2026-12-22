@@ -73,7 +73,7 @@ public sealed partial class FogDriverModelRow : ObservableObject
 
     /// <summary>Champ vide : le pack choisi, ou ce qui est attendu.</summary>
     public string PathPlaceholder => Item.Pack is not { } pack ? "Dossier des pilotes"
-        : "Pack " + (DriverPackResolver.FromAddress(pack)?.Name ?? string.Join(' ', new[] { pack.Manufacturer, pack.Model }.Where(t => !string.IsNullOrWhiteSpace(t))))
+        : "Pack " + (DriverPackResolver.FromAddress(pack)?.Name ?? DriverPack.NameOf(pack.Manufacturer, pack.Model))
             + (DriverPackOs.Parse(pack.OsVersion) is { } os ? ", " + os.Text : string.Empty);
 
     [RelayCommand]

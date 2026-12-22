@@ -27,7 +27,7 @@ public sealed class DriverPackItem : ObservableObject
 
     /// <summary>« Dell Latitude 5450 ».</summary>
     public string Name => DriverPackResolver.FromAddress(Model)?.Name
-        ?? (string.Join(' ', new[] { Model.Manufacturer, ModelName.Length > 0 ? ModelName : Identifiers }.Where(t => !string.IsNullOrWhiteSpace(t))) is { Length: > 0 } name ? name : "(sans modèle)");
+        ?? (DriverPack.NameOf(Manufacturer, ModelName.Length > 0 ? ModelName : Identifiers) is { Length: > 0 } name ? name : "(sans modèle)");
 
     /// <summary>Système du pack.</summary>
     public string SystemText => string.IsNullOrWhiteSpace(Model.OsVersion) ? "Celui de l'image" : DriverPackOs.Parse(Model.OsVersion)?.Text ?? Model.OsVersion;

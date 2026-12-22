@@ -52,7 +52,7 @@ public sealed partial class DriverPackRow : ObservableObject
         _download is { State: not DownloadItemState.Done } download ? download is { State: DownloadItemState.Downloading, Percent: not null } ? download.PercentText : download.StateText
         : IsInPreset ? "Dans le preset"
         : IsStored ? "Téléchargé"
-        : _fit == DriverPackFit.Closest ? "Version la plus proche"
+        : _fit == DriverPackFit.Closest ? "Autre version"
         : string.Empty;
 
     /// <summary>Nom complet, identifiants et adresse (infobulle).</summary>

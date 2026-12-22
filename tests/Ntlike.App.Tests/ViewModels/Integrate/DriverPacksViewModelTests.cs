@@ -55,7 +55,7 @@ public sealed class DriverPacksViewModelTests : IDisposable
         var tab = await OpenAsync();
         Assert.Equal("Windows 11 24H2 (image)", tab.Search.System!.Label);
         Assert.Equal(
-            [("Latitude 5450", "Windows 11", ""), ("OptiPlex 7020", "Windows 11", ""), ("HP EliteBook 840 14 inch G11 Notebook PC", "Windows 11 24H2", ""), ("ThinkPad T14 Gen 5 Type 21ML 21MM", "Windows 11 23H2", "Version la plus proche")],
+            [("Latitude 5450", "Windows 11", ""), ("OptiPlex 7020", "Windows 11", ""), ("HP EliteBook 840 14 inch G11 Notebook PC", "Windows 11 24H2", ""), ("ThinkPad T14 Gen 5 Type 21ML 21MM", "Windows 11 23H2", "Autre version")],
             tab.Search.Rows.Select(r => (r.Model, r.SystemText!, r.StateText)));
         var first = tab.Search.Rows[0];
         Assert.Equal(("Dell", "A05", "15/09/2026", "2,7 Go"), (first.Manufacturer, first.Version, first.DateText, first.SizeText));
@@ -66,6 +66,18 @@ public sealed class DriverPacksViewModelTests : IDisposable
         tab.Search.System = System(tab, "Windows PE 11");
         Assert.Equal("Tous les modèles", Assert.Single(tab.Search.Rows).Model);
         Assert.False(_host.Session.IsDirty);
+    });
+
+    [Fact]
+    public void ImageOpenedLater_ChoosesItsSystem_ButKeepsAnotherChoice() => UiThread.Run(async () =>
+    {
+        var tab = await OpenAsync(build: null);
+        Assert.Equal("Tous les systèmes", tab.Search.System!.Label);
+        _host.WithEdition();
+        Assert.Equal("Windows 11 24H2 (image)", tab.Search.System!.Label);
+        tab.Search.System = System(tab, "Tous les systèmes");
+        _host.WithEdition(build: 22631);
+        Assert.Equal("Tous les systèmes", tab.Search.System!.Label);
     });
 
     [Fact]

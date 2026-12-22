@@ -16,13 +16,23 @@
           </DataTrigger>
         </Style.Triggers>
       </Style>
+
+      <!-- La saisie d'un pack hors catalogue a besoin de sa place sous la liste. -->
+      <Style x:Key="SearchArea" TargetType="ContentControl">
+        <Setter Property="MinHeight" Value="300" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding Search.Free.IsOpen}" Value="True">
+            <Setter Property="MinHeight" Value="430" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
     </ResourceDictionary>
   </UserControl.Resources>
 
   <!-- La page remplit la fenêtre ; en dessous de la hauteur minimale, elle défile. -->
   <ScrollViewer x:Name="PacksScroll" VerticalScrollBarVisibility="Auto">
     <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=PacksScroll}">
-      <ContentControl integrate:FillPanel.Fill="True" MinHeight="260" Content="{Binding Search}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+      <ContentControl integrate:FillPanel.Fill="True" Style="{StaticResource SearchArea}" Content="{Binding Search}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
                       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
       <WrapPanel Margin="0,8,0,0">

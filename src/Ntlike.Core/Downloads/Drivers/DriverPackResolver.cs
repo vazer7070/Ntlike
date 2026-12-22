@@ -357,7 +357,7 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
     }
 
     private static string NameOf(DriverPackReference reference) =>
-        Text($"{reference.Manufacturer} {Text(reference.Model) ?? string.Join(", ", Identifiers(reference))}") ?? reference.Address!;
+        Text(DriverPack.NameOf(reference.Manufacturer, Text(reference.Model) ?? string.Join(", ", Identifiers(reference)))) ?? reference.Address!;
 
     private static List<string> Identifiers(DriverPackReference reference) => (reference.Identifiers ?? []).Select(Text).OfType<string>().ToList();
 

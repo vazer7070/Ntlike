@@ -606,7 +606,7 @@ identifiant ou le système. Les catalogues sont gardés un jour.
 | `--manufacturer <NOM>` | Dell, HP ou Lenovo. Par défaut : tous. |
 | `--this-computer` | Cherche le modèle de cet ordinateur (Windows), à la place du texte. |
 | `--refresh` | Relit les catalogues même si une copie récente est gardée. |
-| `--json` | Sortie JSON, ci-dessous. |
+| `--json` | Sortie JSON : `packs` et `catalogs`, ci-dessous. |
 
 | Propriété JSON | Contenu |
 |---|---|
