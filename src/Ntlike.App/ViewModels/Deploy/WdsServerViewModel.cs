@@ -254,7 +254,8 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
         }
     });
 
-    private void Show(WdsServerStatus status)
+    /// <summary>Affiche un état déjà lu.</summary>
+    public void Show(WdsServerStatus status)
     {
         var (install, boot, multicast) = (SelectedInstall?.Image, SelectedBoot?.Image, MulticastImage?.Image);
         Clear();

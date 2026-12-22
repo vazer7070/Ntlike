@@ -10,10 +10,10 @@
         <ContentControl Content="{Binding Settings}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
       <TabItem Header="Pilotes">
-        <deploy:NetworkKitDriversView DataContext="{Binding Share}" />
+        <deploy:NetworkKitDriversPane DataContext="{Binding Share}" />
       </TabItem>
       <TabItem Header="Menu">
-        <deploy:NetworkKitMenuView DataContext="{Binding Share}" />
+        <deploy:NetworkKitMenuPane DataContext="{Binding Share}" />
       </TabItem>
       <TabItem Header="Construction">
         <ContentControl Content="{Binding Build}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
