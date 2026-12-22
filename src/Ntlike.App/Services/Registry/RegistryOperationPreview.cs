@@ -57,7 +57,7 @@ public sealed class RegistryOperationPreview
     /// <summary>L'opération porte sur une valeur (et non sur la clé elle-même).</summary>
     public bool HasValue => Operation.Kind is RegistryOperationKind.SetValue or RegistryOperationKind.DeleteValue;
 
-    /// <summary>Ce qui est fait dans la clé, sur une ligne (ex. « REG_DWORD = 1 », « supprimer la valeur »).</summary>
+    /// <summary>Ce qui est fait dans la clé, sur une ligne (ex. « REG_DWORD = 1 », « valeur supprimée »).</summary>
     public string Effect => Operation.Kind switch
     {
         RegistryOperationKind.SetValue => $"{TypeLabel} = {Data}",
@@ -88,7 +88,7 @@ public sealed class RegistryOperationPreview
         var translation = OfflineRegistryTranslator.TranslateKey(operation.Key, forwardSlashIsSeparator: forwardSlashIsSeparator);
         if (!translation.IsSupported)
         {
-            return new RegistryOperationPreview(operation, translation, translation.Issue?.Message, IssueSeverity.Error);
+            return new RegistryOperationPreview(operation, translation, Capitalize(translation.Issue?.Message ?? "clé non prise en charge hors ligne."), IssueSeverity.Error);
         }
 
         if (RegistryValueEncoder.Validate(operation) is { } invalid)

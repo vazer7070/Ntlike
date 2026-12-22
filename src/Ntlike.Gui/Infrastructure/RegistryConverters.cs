@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using Ntlike.App.Services;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Gui.Infrastructure;
 
@@ -21,6 +23,22 @@ public sealed class WidthToVisibilityConverter : IValueConverter
         var isWide = width >= Math.Abs(limit);
         return isWide == (limit >= 0) ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Gravité (<see cref="IssueSeverity"/> ou <see cref="LogLevel"/>) → glyphe, pour ne pas s'en remettre à la seule couleur.</summary>
+[ValueConversion(typeof(object), typeof(string))]
+public sealed class SeverityToGlyphConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        IssueSeverity.Error or LogLevel.Error => "\uE783",
+        IssueSeverity.Warning or LogLevel.Warning => "\uE7BA",
+        LogLevel.Success => "\uE73E",
+        LogLevel.Debug => "\uE895",
+        _ => "\uE946",
+    };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
