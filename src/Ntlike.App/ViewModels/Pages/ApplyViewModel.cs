@@ -172,6 +172,14 @@ public sealed partial class ApplyViewModel : PageViewModel
     [ObservableProperty]
     private bool _canModifyMediaInPlace;
 
+    /// <summary>Traite WinRE dans chaque édition au lieu de le traiter une fois puis de le recopier ; vaut pour cette session seulement.</summary>
+    [ObservableProperty]
+    private bool _serviceWinREPerEdition;
+
+    /// <summary>WinRE est traité pour plusieurs éditions.</summary>
+    [ObservableProperty]
+    private bool _canServiceWinREPerEdition;
+
     /// <summary>Des mots de passe ont été saisis : ils ne sont plus demandés jusqu'à la fermeture.</summary>
     [ObservableProperty]
     private bool _hasPromptedSecrets;
@@ -625,7 +633,11 @@ public sealed partial class ApplyViewModel : PageViewModel
         }
     }
 
-    partial void OnModifyMediaInPlaceChanged(bool value)
+    partial void OnModifyMediaInPlaceChanged(bool value) => OnRunChoiceChanged();
+
+    partial void OnServiceWinREPerEditionChanged(bool value) => OnRunChoiceChanged();
+
+    private void OnRunChoiceChanged()
     {
         if (_isActive)
         {
@@ -793,6 +805,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         if (string.IsNullOrWhiteSpace(Session.SourcePath))
         {
             CanModifyMediaInPlace = false;
+            CanServiceWinREPerEdition = false;
             return null;
         }
 
@@ -800,6 +813,8 @@ public sealed partial class ApplyViewModel : PageViewModel
         CanModifyMediaInPlace = request.ResolveSourceKind() == SourceKind.MediaFolder
             && !WinPath.EqualsPath(request.SourcePath, _build.Layout.MediaDirectory);
         request.CopySourceToWorkspace = !(CanModifyMediaInPlace && ModifyMediaInPlace);
+        CanServiceWinREPerEdition = Session.Preset.BootImage.ServiceWinRE && PlanBuilder.ResolveEditions(request).Count > 1;
+        request.ServiceWinREPerEdition = CanServiceWinREPerEdition && ServiceWinREPerEdition;
         return request;
     }
 

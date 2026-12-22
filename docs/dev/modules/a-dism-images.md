@@ -337,7 +337,7 @@ répètent pas.
 | `ImagePlanner.DescribeFinalInstallImage(context)` → `FinalInstallImage` | Chemin, format et correspondance des index de l'image finale (`FinalIndexOf(source)`, `IsRenumbered`, `EditionsComplete`, `Skipped`), identiques avant et après la finalisation. |
 | `DismCompatibility.Supports(version, build)`, `ServicingBaseBuild(build)`, `BuildOf(info)` | Avertir dès le choix de l'image que le DISM installé est trop ancien. |
 | `DismErrors.IsSuccessExitCode(code, arguments)` | Réussite d'une commande, `/Online` compris (1641). |
-| `BuildRequest.ServiceWinREPerEdition` | Case « Traiter WinRE séparément pour chaque édition » (images personnalisées). |
+| `BuildRequest.ServiceWinREPerEdition` | Case « Traiter WinRE dans chaque édition » de la page « Appliquer » (images personnalisées). |
 | `PlanContext.EditionOrdinal`, `EditionCount`, `IsFirstEdition`, `IsLastEdition` | Pour les planificateurs : ce qui ne doit être fait qu'une fois pour toutes les éditions. |
 | `ImagePlanner.PrepareInstallImage` / `Mount` / `ApplySettings` / `Unmount` / `FinalizeInstallImage` / `FinalizeBootImage` | Appelées par `PlanBuilder` ; les autres modules n'ont pas à les appeler. |
 

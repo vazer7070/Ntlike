@@ -57,10 +57,12 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             ShowRun(host, RunStage.Running);
         }),
 
-        // Exécution arrêtée sur une erreur, avec reprise possible.
+        // Exécution arrêtée sur une erreur, avec reprise possible ; WinRE à traiter dans deux éditions.
         new("echec", static (host, _) =>
         {
             OpenIso(host);
+            host.Session.SelectedIndexes.Add(host.Session.Editions.First(e => e.Index != 6).Index);
+            host.Session.Preset.BootImage.ServiceWinRE = true;
             ShowRun(host, RunStage.Failed);
         }),
     ];
