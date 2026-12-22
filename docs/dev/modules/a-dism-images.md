@@ -202,6 +202,14 @@ dans une étape séparée. Validation :
 - langue d'interface absente des langues connues de l'édition (NTL-DISM-015, avertissement : un module linguistique
   peut être ajouté par les mises à jour).
 
+### 4.4 bis Édition et clé de produit (`SetEdition`)
+
+Juste après le montage. `Templates/Dism/SetEdition.ps1` compare à `/Get-CurrentEdition`, exige l'édition dans
+`/Get-TargetEditions`, puis lance `/Set-Edition` ; `PlanContext.Target` décrit ensuite la nouvelle édition. Une clé publiée par
+Microsoft passe par `/Set-ProductKey` ; une autre est écrite dans un fichier temporaire sensible lu par `Set-WindowsProductKey`.
+Une évaluation de Windows Server est convertie par un extrait `Final` (`dism /online /Set-Edition … /ProductKey … /AcceptEula`),
+suivi d'un redémarrage. Codes : `NTL-DISM-060` (édition invalide), `061` (clé invalide), `062` (évaluation sans clé connue).
+
 ### 4.5 Finalisation de install.wim (`FinalizeInstallImage`)
 
 Format final : `Compression = Recovery` → **ESD** ; sinon `SplitImage` → **SWM** ; sinon **WIM**.

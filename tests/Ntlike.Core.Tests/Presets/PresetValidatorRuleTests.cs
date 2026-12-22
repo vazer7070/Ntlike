@@ -444,6 +444,25 @@ public class PresetValidatorRuleTests
         });
     }
 
+    /// <summary>Domaines dont tous les messages tiennent sur une ligne (120 caractères) ; l'explication va dans le détail.</summary>
+    [Fact]
+    public void Messages_OfAdditionsFilesAndSetup_AreShort()
+    {
+        string[] domains = ["NTL-ADD-", "NTL-CMD-", "NTL-FILE-", "NTL-MEDIA-12", "NTL-REG-", "NTL-UNATT-", "NTL-DISM-"];
+        var tooLong = Cases.Values
+            .SelectMany(rule =>
+            {
+                var preset = new Preset();
+                rule.Arrange(preset);
+                return PresetValidator.Validate(preset, rule.Context);
+            })
+            .Where(i => domains.Any(d => i.Code.StartsWith(d, StringComparison.Ordinal)) && i.Message.Length > 120)
+            .Select(i => $"{i.Code} ({i.Message.Length}) {i.Message}")
+            .Distinct();
+
+        Assert.Empty(tooLong);
+    }
+
     [Fact]
     public void Cases_CoverEveryDocumentedValidatorCode()
     {

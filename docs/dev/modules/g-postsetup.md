@@ -141,6 +141,12 @@ bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le
 créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible Windows
 PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
 
+### Extraits du module Ajouts
+
+`Templates/Additions/Hooks/*.ps1` : certificats (10), Wi-Fi (20), stratégies de sécurité (30), tâches (40) et alimentation (60) au
+stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSoftware`. Chacun vide son dossier de
+`Setup\NTLike\Additions`. Conversion d'une évaluation de Windows Server : stade `Final`, ordre 900.
+
 ## 4. Logiciels
 
 | `SoftwareKind` | Exécution sur le poste |

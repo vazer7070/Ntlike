@@ -68,7 +68,7 @@ ruches de l'image montée (`OfflineHives.MountedRoot`) :
   caractère ordinaire : `RegFileWriter`, `InMemoryRegistryEditor`, l'écriture native et le script exporté le conservent.
 - Le paramètre `scope` sépare les ruches d'une autre image : boot.wim utilise `PE` (`HKLM\NTLIKE_PE_SYSTEM`).
 - La suppression d'une racine de ruche ou d'une clé structurante (`Microsoft\Windows`, jeu de contrôle, `Services`,
-  `Control`, `Select`, `Setup`, `Software\Classes`…) est refusée (`NTL-REG-005`), quelle que soit la source.
+  `Control`, `Select`, `Setup`, `Software\Classes`…) est signalée (`NTL-REG-007`) puis appliquée ; seule la racine d'une ruche est refusée (`NTL-REG-005`).
 
 ### Étape de registre de l'édition installée (`RegistryPlanner.ApplyRegistry`)
 
@@ -207,7 +207,7 @@ sans effet. Il fait l'objet du réglage `system.allow-upgrade-unsupported-hardwa
   par `\` désigne un dossier dans lequel la source est copiée sous son nom.
 - **Destinations refusées** (`NTL-FILE-002`) : vide, racine de l'image, sortie par `..`, absolue hors de l'image, chemin
   réseau, caractères interdits, segment terminé par un point ou une espace.
-- **Emplacements critiques** (`NTL-FILE-003`, erreur) : `Windows\System32\config`, `WinSxS`, `servicing`, `CatRoot`,
+- **Emplacements critiques** (`NTL-FILE-003`, avertissement) : `Windows\System32\config`, `WinSxS`, `servicing`, `CatRoot`,
   `CatRoot2`, `DriverStore`, `Windows\Boot`, `NTUSER.DAT` du profil par défaut, noyau et chargeurs. Un dossier source est
   examiné fichier par fichier lorsque les entrées sont lisibles ; sinon `NTL-FILE-006` signale une copie non vérifiable
   vers un dossier qui contient des fichiers critiques.
@@ -223,6 +223,39 @@ sans effet. Il fait l'objet du réglage `system.allow-upgrade-unsupported-hardwa
   `LayoutModification.json` (Windows 11, build ≥ 22000) ou `LayoutModification.xml` (Windows 10) selon l'extension ;
   `NTL-FILE-020` (extension inconnue), `NTL-FILE-021` (format inadapté à la build), `NTL-FILE-022` (build inconnue).
 
+### Commandes libres (`Commands/BuildCommandPlanner`)
+
+- `At(context, stage)` : une étape par moment. `Actions(context, stage)` : actions seules ; `RegistryPlanner` les ajoute à son
+  étape de ruches pour `RegistryLoaded`, même sans autre opération de registre.
+- Contenu en ligne : fichier de `Temp\Commands` (.ps1 UTF-8 avec BOM, .cmd ASCII ou `chcp 65001`), supprimé ensuite.
+- `Templates/Commands/RunCommand.ps1` pose les variables `NTLIKE_*`, lance le programme et contrôle le code de sortie ;
+  `NTLIKE_CONTROLSET` est lue dans la ruche chargée.
+- Codes `NTL-CMD-001` à `004` (planification), `NTL-CMD-101` à `106` (preset).
+
+### Ajouts à Windows (`Additions/AdditionsPlanner`)
+
+Deux étapes au plus, « fichiers » puis « registre », et des extraits `SetupCompleteHooks`.
+
+| Ajout | Hors ligne | Après l'installation |
+|---|---|---|
+| Certificats (.cer, .pem, .p7b) | `SystemCertificates\<magasin>\Certificates\<empreinte>\Blob` : propriétés 3 (SHA-1) et 32 (certificat) | .pfx, ou fichier non lu pendant la planification |
+| Wi-Fi | fichier XML de la charge utile (sensible s'il contient une clé) | `netsh wlan add profile`, puis suppression |
+| `hosts` | fichier complété | — |
+| Pare-feu | valeurs `FirewallRules` ([MS-GPFAS] 2.2.2) | — |
+| Variables | `Session Manager\Environment` ; ajout à une liste par script, ruche chargée | — |
+| Services | clé du service (`Type` 1 pour un .sys, sinon 0x10) | — |
+| Tâches | fichier XML de la charge utile | `Register-ScheduledTask` |
+| Raccourcis | .lnk ([MS-SHLLINK], bloc 0xBEEF0004 de version 3) et .url | — |
+| Polices | copie et valeur `Fonts`, nom lu dans la table `name` | — |
+| Imprimantes | dossier du pilote dans la charge utile | `pnputil`, `Add-Printer*`, `printui /ga` |
+| Stratégies | `Registry.pol` traduit en opérations, puis gardé avec `gpt.ini` ; `**delvals.` reste au traitement de Windows | `secedit`, `auditpol` |
+| Alimentation | — | `powercfg` |
+| Apparence | images de Windows remplacées à leur taille (`Appearance.ps1`), profil par défaut, stratégies si `enforce` | — |
+
+`AdditionChecks` contrôle chaque élément pour `PresetValidator` et le planificateur (`NTL-ADD-1xx`, `NTL-ADD-2xx`) ; un élément
+en erreur n'est pas planifié. Codes propres à la planification : `NTL-ADD-001` (fichier introuvable), `002` (format), `003`
+(clé ou mot de passe refusé), `004` (fichier non lu), `005` (dossier sans élément).
+
 ### Écriture native (`Ntlike.Platform.Windows.Registry.NativeRegistryEditor`)
 
 Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module E) pour `ApplyRegistryAction` et
@@ -230,7 +263,7 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 
 - Le lot entier est validé avant toute écriture (`NativeRegistryOperation.PrepareAll`) : écritures limitées à
   `HKLM\NTLIKE_*`, jeton `{ControlSet}` résolu (`ControlSetResolver`, lecture de `Select\Current` de la ruche), données
-  conformes au type, nom de valeur sans caractère nul, suppression des racines et clés essentielles refusée. Une seule
+  conformes au type, nom de valeur sans caractère nul, suppression des racines refusée. Une seule
   opération invalide : aucune écriture, toutes les erreurs listées.
 - SeBackupPrivilege et SeRestorePrivilege sont activés pendant l'appel puis remis dans leur état précédent ; les clés dont
   les ACL refusent l'accès (TrustedInstaller) sont ouvertes avec `REG_OPTION_BACKUP_RESTORE`, sans modifier les ACL.
@@ -264,10 +297,12 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-REG-001` | Erreur | Clé invalide ou racine inconnue. |
-| `NTL-REG-002` | Erreur | Ruche non modifiable hors ligne (SAM, SECURITY, HARDWARE, HKCC, autres profils…). |
+| `NTL-REG-002` | Erreur | Ruche absente de l'image (HARDWARE, HKCC, autres profils…). |
 | `NTL-REG-003` | Information | `ControlSet00N` explicite conservé. |
 | `NTL-REG-004` | Information | Opérations `HKCU\Software\Classes` reportées à la première ouverture de session. |
-| `NTL-REG-005` | Erreur | Opération ou donnée invalide ; suppression d'une clé essentielle. |
+| `NTL-REG-005` | Erreur | Opération ou donnée invalide ; suppression de la racine d'une ruche. |
+| `NTL-REG-006` | Avertissement | Ruche protégée (SAM, SECURITY, COMPONENTS, DRIVERS, ELAM), écrite quand même. |
+| `NTL-REG-007` | Avertissement | Suppression d'une clé essentielle, appliquée quand même. |
 | `NTL-REG-010` | Erreur | Réglage inconnu. |
 | `NTL-REG-011` | Avertissement | Réglage hors de la plage de builds (ignoré). |
 | `NTL-REG-012` | Avertissement | Édition inconnue : variante sûre ou restriction non vérifiée. |
@@ -295,7 +330,7 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | `NTL-SVC-006` | Erreur | Mode de démarrage invalide. |
 | `NTL-FILE-001` | Erreur | Source de copie vide. |
 | `NTL-FILE-002` | Erreur | Destination invalide. |
-| `NTL-FILE-003` | Erreur | Destination critique. |
+| `NTL-FILE-003` | Avertissement | Destination critique, copiée quand même. |
 | `NTL-FILE-004` | Erreur | Source introuvable (copie, menu Démarrer, logo). |
 | `NTL-FILE-005` | Avertissement | Destination produite par NTLike. |
 | `NTL-FILE-006` | Avertissement | Copie non vérifiable vers un dossier contenant des fichiers critiques. |
@@ -313,6 +348,12 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 `bootImage.bypassHardwareRequirements`. Un même problème n'est consigné qu'une fois par plan, quelle que soit l'édition.
 
 ## Limites connues
+
+- Raccourcis, règles de pare-feu et certificats suivent la documentation et des données réelles ; leur lecture par l'Explorateur et le
+  service de pare-feu n'a pas été essayée sur un poste.
+- Certificats du magasin `Disallowed` et apparence imposée sur l'édition Famille : `PersonalizationCSP` n'est pas documenté pour
+  une écriture directe.
+- Un profil Wi-Fi n'est ajouté que si une carte est présente pendant la post-installation.
 
 - **UCPD** (24H2 et suivants) : l'export PowerShell du plan passe par `reg.exe`, que UCPD filtre ; il ne peut pas écrire
   les valeurs protégées (ex. `TaskbarDa` de `shell.hide-widgets-button`). L'écriture native se fait depuis le processus
@@ -344,9 +385,9 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 - **Registre de l'hôte protégé** : le traducteur ne produit que des clés `HKLM\NTLIKE_*` ; l'écriture native refuse toute
   écriture ailleurs et valide le lot complet avant la première écriture. Un fichier .reg n'est jamais importé tel quel :
   ses opérations sont analysées, traduites et validées comme les autres.
-- **Intégrité de l'image** : suppression des racines et clés structurantes refusée à deux niveaux (traducteur et écriture
-  native) ; copies vers les ruches, le magasin de composants et les fichiers d'amorçage refusées ; `..` et chemins hors de
-  l'image refusés.
+- **Intégrité de l'image** : suppression des racines refusée à deux niveaux (traducteur et écriture native) ; clés structurantes, copies
+  vers les ruches, le magasin de composants et les fichiers d'amorçage signalées ; `..`, liens de compatibilité et chemins hors
+  de l'image refusés.
 - **Ruches toujours déchargées** : chaque chargement est suivi d'un déchargement dans `Finally`, avec nouvelles tentatives.
   Après un arrêt brutal du processus, une ruche peut rester chargée : l'exécution suivante (native ou par script exporté) la
   décharge au début du plan et avant tout chargement sous le même nom (voir `e-execution.md`, 1.10). Seuls les noms de
@@ -379,6 +420,8 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 | `Registry/TweakCatalogTests.cs`, `ServiceCatalogTests.cs` | Intégrité des catalogues (identifiants canoniques, textes, références, opérations traduisibles). |
 | `Registry/CbsPackagesTests.cs`, `RegCommandsTests.cs`, `RegFileWriterTests.cs` | Démasquage CBS (registre en mémoire), commandes de ruches, écriture des .reg (noms de clés contenant `/`). |
 | `Registry/SensitiveRegistryOperationTests.cs` | Donnée sensible : masquée dans tous les messages, indicateur conservé par toutes les copies, preset. |
+| `Additions/AdditionFormatTests.cs`, `AdditionsPlannerTests.cs` | Formats binaires (certificat, .lnk, `Registry.pol`, police), pare-feu, XML ; planification, scripts et extraits exécutés. |
+| `Commands/BuildCommandPlannerTests.cs` | Moments, variables, codes de sortie, contenu en ligne. |
 | `Registry/RegistryPlannerTests.cs` | Sorties de référence des étapes, ordre, codes, services, OEM, LabConfig, démasquage CBS. |
 | `Files/FilesPlannerTests.cs`, `ImageDestinationsTests.cs` | Règles de copie, `$OEM$` (planification et script), menu Démarrer, logo. |
 | `Platform/Registry/NativeRegistryEditorTests.cs` | Préparation native, refus, décodage ; comportement hors Windows, sans écriture dans le registre. |

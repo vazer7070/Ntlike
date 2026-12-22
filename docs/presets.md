@@ -204,8 +204,8 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `inputLocale` | Disposition de clavier : `040c:0000040c` (plusieurs séparées par `;`) ou `fr-FR`. |
 | `systemLocale`, `userLocale`, `uiLanguage` | Paramètres régionaux du système et de l'utilisateur, langue d'interface (le module linguistique doit être présent dans l'image). |
 | `timeZone` | Identifiant Windows du fuseau horaire (`Romance Standard Time` pour Paris ; liste : `tzutil /l`). |
-| `edition` | Édition vers laquelle l'image est convertie (`Professional`). |
-| `productKey` | Clé de produit écrite dans l'image. |
+| `edition` | Édition vers laquelle l'image est convertie (`Professional`) ; une évaluation de Windows Server l'est sur le poste, après l'installation. |
+| `productKey` | Clé de produit écrite dans l'image ; utilisée aussi pour convertir une évaluation (à défaut, clé KMS publique de l'édition). |
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
@@ -230,7 +230,9 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
 | `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
 
-Ce que Windows accepte hors ligne est écrit dans l'image ; le reste s'exécute pendant la post-installation, avant les logiciels.
+Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices et stratégies `Registry.pol` sont écrits dans l'image.
+Fichiers .pfx, Wi-Fi, tâches, imprimantes, alimentation et stratégies de sécurité (`GptTmpl.inf`, `audit.csv`) sont appliqués
+pendant la post-installation, avant les logiciels ; les fichiers qui contiennent un secret sont ensuite supprimés du poste.
 
 ### `commands` : commandes libres
 
@@ -242,11 +244,21 @@ Liste de commandes exécutées sur l'ordinateur de construction, sans contrôle 
 | `stage` | `beforeUnmount` | Moment : `beforeBuild`, `sourceReady`, `imageMounted`, `registryLoaded`, `beforeUnmount`, `winREMounted`, `winPEMounted`, `setupMounted`, `mediaReady` ou `afterBuild`. |
 | `kind` | `powerShell` | `powerShell`, `cmd` ou `dism` (une ligne d'arguments par appel, `/Image` ajouté pour une image montée). |
 | `path`, `content`, `arguments` | — | Script existant et ses arguments, ou contenu. |
+| `successExitCodes` | `[0]` | Codes de sortie d'un succès. |
 | `continueOnError`, `timeoutMinutes`, `enabled` | `false`, `0`, `true` | Poursuite en cas d'échec, délai maximal (`0` : illimité), activation. |
 
-Le contenu et les arguments acceptent `{mount}`, `{media}`, `{workspace}`, `{output}`, `{temp}` et `{preset}` ; les mêmes
-chemins sont fournis au script par les variables `NTLIKE_MOUNT`, `NTLIKE_MEDIA`, `NTLIKE_WORKSPACE`, `NTLIKE_OUTPUT`,
-`NTLIKE_TEMP` et `NTLIKE_PRESET`.
+Le contenu et les arguments acceptent `{mount}`, `{media}`, `{workspace}`, `{output}`, `{temp}`, `{preset}`, et pour une image
+montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournies au script :
+
+| Variable | Valeur |
+|---|---|
+| `NTLIKE_STAGE` | Moment (`ImageMounted`…). |
+| `NTLIKE_WORKSPACE`, `NTLIKE_TEMP`, `NTLIKE_OUTPUT`, `NTLIKE_MEDIA`, `NTLIKE_PRESET` | Dossiers de la construction. |
+| `NTLIKE_INSTALL_IMAGE` | Fichier install.wim traité. |
+| `NTLIKE_MOUNT`, `NTLIKE_IMAGE_FILE`, `NTLIKE_INDEX` | Image montée. |
+| `NTLIKE_EDITION`, `NTLIKE_EDITION_ID`, `NTLIKE_ARCHITECTURE`, `NTLIKE_BUILD` | Édition montée. |
+| `NTLIKE_HIVE_SOFTWARE`, `NTLIKE_HIVE_SYSTEM`, `NTLIKE_HIVE_DEFAULT`, `NTLIKE_HIVE_DEFAULTUSER` | `registryLoaded` : clés des ruches chargées (`HKLM\NTLIKE_SOFTWARE`…). |
+| `NTLIKE_CONTROLSET` | `registryLoaded` : jeu de contrôle actif (`ControlSet001`). |
 
 ### `unattend` : fichier de réponses
 
@@ -934,11 +946,14 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-REG-104` | Avertissement | Réglage indiqué plusieurs fois. |
 | `NTL-REG-105` | Avertissement | Fichier de registre : extension .reg attendue. |
 | `NTL-REG-106` | Erreur | Opération de registre sans clé. |
-| `NTL-REG-107` | Erreur | Clé inaccessible hors ligne : seules `HKLM\SOFTWARE`, `HKLM\SYSTEM`, `HKCU` (profil par défaut), `HKU\.DEFAULT` et `HKCR` sont modifiables. |
+| `NTL-REG-107` | Erreur | Clé absente de l'image : `HKLM\HARDWARE`, `HKCC`, profil d'un utilisateur ou racine inconnue. |
 | `NTL-REG-108` | Avertissement | Jeu de contrôle écrit en dur (`ControlSet001`) : utilisez `CurrentControlSet`, résolu lors de la construction (le jeu actif d'une image capturée peut différer). |
 | `NTL-REG-109` | Erreur | Donnée invalide pour le type de valeur (DWORD, QWORD ou binaire). |
 | `NTL-REG-110` | Avertissement | Réglage qui affaiblit la sécurité (`security.disable-uac`, `security.disable-smartscreen`). |
 | `NTL-REG-111` | Avertissement | `oobe.bypass-nro` n'est plus fiable à partir de la build 26200 : définissez un compte local dans le fichier de réponses. |
+| `NTL-REG-112` | Avertissement | Ruche protégée (`SAM`, `SECURITY`, `COMPONENTS`, `DRIVERS`, `ELAM`) : écrite quand même. |
+| `NTL-REG-113` | Avertissement | Suppression d'une clé essentielle de Windows : appliquée quand même. |
+| `NTL-REG-114` | Erreur | Suppression de la racine d'une ruche. |
 
 ### Services
 
@@ -961,10 +976,62 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DISM-104` | Avertissement | Associations d'applications par défaut : fichier .xml attendu (exporté par `dism /Export-DefaultAppAssociations`). |
 | `NTL-DISM-105` | Avertissement | Langue inconnue du catalogue de langues. |
 | `NTL-DISM-106` | Avertissement | Fuseau horaire inconnu du catalogue des fuseaux. |
-| `NTL-FILE-102` | Erreur | Destination de copie vide, ou hors de l'image (lettre de lecteur, chemin réseau, « .. ») : chemin relatif à la racine de l'image attendu. |
+| `NTL-DISM-160` | Erreur | `settings.edition` : identifiant d'édition attendu (`Professional`, `ServerDatacenter`). |
+| `NTL-DISM-161` | Erreur | `settings.productKey` : 5 groupes de 5 caractères attendus. |
+| `NTL-FILE-102` | Erreur | Destination de copie vide, ou hors de l'image (lettre de lecteur, chemin réseau, « .. »), ou qui traverse un lien de compatibilité (`Documents and Settings`) : chemin relatif à la racine de l'image attendu. |
 | `NTL-FILE-103` | Avertissement | Disposition du menu Démarrer incompatible avec la version ciblée (.json pour Windows 11, .xml pour Windows 10). |
 | `NTL-FILE-104` | Avertissement | Adresse du support OEM : URL http(s) complète attendue. |
 | `NTL-FILE-105` | Avertissement | Logo OEM : image .bmp attendue (120 × 120 pixels). |
+| `NTL-FILE-106` | Avertissement | La copie remplace un élément nécessaire à Windows ou écrit par NTLike. |
+| `NTL-FILE-107` | Erreur | Copie sans image de destination (`targets` vide). |
+| `NTL-FILE-108` | Avertissement | Copie destinée à une image qui n'est pas traitée (WinRE, boot.wim). |
+
+### Ajouts à Windows
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-ADD-101` | Erreur | Certificat : fichier .cer, .crt, .pem, .p7b ou .pfx attendu. |
+| `NTL-ADD-102` | Avertissement | Certificat sans clé privée dans le magasin personnel. |
+| `NTL-ADD-110` | Erreur | Nom de réseau Wi-Fi vide ou de plus de 32 octets. |
+| `NTL-ADD-111` | Erreur | Clé Wi-Fi manquante. |
+| `NTL-ADD-112` | Avertissement | Clé ignorée : réseau Wi-Fi ouvert. |
+| `NTL-ADD-120` | Erreur | Fichier `hosts` : adresse IP invalide. |
+| `NTL-ADD-121` | Erreur | Fichier `hosts` : aucun nom, ou nom avec un espace ou `#`. |
+| `NTL-ADD-130` | Erreur | Règle de pare-feu sans nom, ou texte contenant une barre verticale. |
+| `NTL-ADD-131` | Erreur | Port invalide : `3389`, `5000-5010`, `RPC` ou `RPCEPMap` attendu. |
+| `NTL-ADD-132` | Erreur | Ports indiqués sans protocole TCP ou UDP. |
+| `NTL-ADD-133` | Erreur | Adresse distante invalide : adresse, sous-réseau, plage, `LocalSubnet`, `DNS`, `DHCP`, `WINS`, `DefaultGateway`, `Internet` ou `Intranet` attendu. |
+| `NTL-ADD-134` | Erreur | Règle de pare-feu sans profil réseau. |
+| `NTL-ADD-140` | Erreur | Nom de variable d'environnement vide ou contenant `=`. |
+| `NTL-ADD-141` | Erreur | Mode `append` sans valeur. |
+| `NTL-ADD-142` | Avertissement | Variable de Windows remplacée ou supprimée (`Path`, `ComSpec`…). |
+| `NTL-ADD-150` | Erreur | Nom de service ou de dépendance invalide. |
+| `NTL-ADD-151` | Erreur | Service sans ligne de commande. |
+| `NTL-ADD-152` | Avertissement | Programme du service : chemin avec espaces sans guillemets. |
+| `NTL-ADD-153` | Avertissement | Démarrage `boot` ou `system` d'un service qui n'est pas un pilote. |
+| `NTL-ADD-160` | Erreur | Nom de tâche planifiée invalide. |
+| `NTL-ADD-161` | Erreur | Tâche sans programme ni fichier XML. |
+| `NTL-ADD-162` | Erreur | Heure de tâche invalide : `HH:mm` attendu. |
+| `NTL-ADD-170` | Erreur | Nom de raccourci vide ou avec un caractère interdit. |
+| `NTL-ADD-171` | Erreur | Raccourci sans cible. |
+| `NTL-ADD-172` | Avertissement | Raccourci vers une adresse web : arguments et dossier ignorés. |
+| `NTL-ADD-180` | Erreur | Chemin de police vide. |
+| `NTL-ADD-190` | Erreur | Nom d'imprimante vide ou invalide. |
+| `NTL-ADD-191` | Erreur | Imprimante réseau sans adresse ou sans pilote. |
+| `NTL-ADD-200` | Erreur | Chemin de stratégie vide. |
+| `NTL-ADD-210` | Erreur | Durée d'alimentation négative ou trop grande. |
+| `NTL-ADD-220` | Erreur | Apparence : image .jpg, .png ou .bmp attendue. |
+
+### Commandes libres
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-CMD-101` | Erreur | Commande sans fichier ni contenu. |
+| `NTL-CMD-102` | Avertissement | Fichier et contenu indiqués : le contenu est exécuté. |
+| `NTL-CMD-103` | Erreur | `{mount}` utilisé à un moment où aucune image n'est montée. |
+| `NTL-CMD-104` | Avertissement | Moment jamais atteint avec ces réglages (WinRE ou boot.wim non traité). |
+| `NTL-CMD-105` | Erreur | Délai négatif. |
+| `NTL-CMD-106` | Avertissement | Aucun code de succès : `0` est utilisé. |
 
 ### Fichier de réponses
 
@@ -1021,6 +1088,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-149` | Avertissement | Nom d'ordinateur fixe avec un déploiement WDS (fichier de réponses associé), par le kit réseau ou d'une image capturée par FOG : tous les postes porteraient le même nom. |
 | `NTL-UNATT-150` | Erreur | Nom d'ordinateur d'un seul caractère : un nom d'hôte DNS en compte au moins deux. |
 | `NTL-UNATT-151` | Erreur | Nom d'ordinateur réservé : abréviation SDDL de deux lettres (`BA`, `SY`, `DC`…), `GATEWAY`, `GW`, `TAC` ou mot réservé de Windows (`SERVER`, `DOMAIN`, `USERS`…). |
+| `NTL-UNATT-152` | Erreur | Fragment invalide : XML mal formé, composant sans nom ou passe inconnue. |
+| `NTL-UNATT-153` | Avertissement | Fragment d'une passe de Windows PE alors que le fichier de réponses n'est pas écrit sur le support. |
 
 ### Domaine
 
@@ -1101,6 +1170,12 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-MEDIA-107` | Avertissement | Traitement de boot.wim activé (`bootImage.enabled`) sans index à traiter (`processWinPE`, `processSetup`). |
 | `NTL-MEDIA-108` | Avertissement | Contournement des exigences matérielles sans traitement du programme d'installation (boot.wim, index 2). |
 | `NTL-MEDIA-109` | Avertissement | Taille de découpage de 4096 Mo ou plus : les fichiers .swm ne tiennent pas sur une clé USB en FAT32. |
+| `NTL-MEDIA-120` | Erreur | Fichier du support sans source. |
+| `NTL-MEDIA-121` | Erreur | Destination invalide sur le support : chemin relatif à sa racine attendu. |
+| `NTL-MEDIA-122` | Avertissement | Fichier nécessaire à l'installation remplacé sur le support. |
+| `NTL-MEDIA-123` | Erreur | Chemin à retirer du support invalide, ou racine du support. |
+| `NTL-MEDIA-124` | Avertissement | Fichier nécessaire à l'installation retiré du support. |
+| `NTL-MEDIA-125` | Erreur | `media.setupProductKey` : 5 groupes de 5 caractères attendus. |
 
 ### FOG
 

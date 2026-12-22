@@ -8,7 +8,7 @@ public static partial class PresetValidator
     {
         /// <summary>
         /// Ajouts à Windows (<c>additions</c>, <c>settings.appearance</c>) : contrôles partagés avec la planification
-        /// (<see cref="AdditionIssues"/>).
+        /// (<see cref="AdditionPresetIssues"/>).
         /// </summary>
         private void CheckAdditions() => _issues.AddRange(AdditionChecks.Check(P));
     }
