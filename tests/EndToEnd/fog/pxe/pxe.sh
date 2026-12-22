@@ -9,6 +9,9 @@
 #   pxe.sh <dossier de travail> ntlike <étape> [poste]        lance une étape de PxeFieldTests (projet de tests déjà compilé)
 #   pxe.sh <dossier de travail> task <étape> <arguments de boot…>
 #                                                            lance une étape qui attend un poste, et démarre ce poste
+#   pxe.sh <dossier de travail> ad-password                  relit le mot de passe envoyé par l'étape AdPassword_IsSent
+#   pxe.sh <dossier de travail> media|disk                   crée le WinPE factice, ou les disques de capture et de déploiement
+#   pxe.sh <dossier de travail> deployed <pilote>            vérifie le disque déployé
 #   pxe.sh <dossier de travail> in|probe <commande…>         lance une commande sur le serveur, ou depuis un autre poste
 #   pxe.sh <dossier de travail> stop                         arrête, démonte et efface tout, sauf les fichiers téléchargés
 #
@@ -142,6 +145,18 @@ disk() { # disque MBR d'une partition NTFS : un dossier Windows, ses ruches, et 
     rm -f "$part"
 }
 
+deployed() { # le disque déployé contient les seuls pilotes attendus, install.cmd et l'appel de SetupComplete.cmd
+    inside bash -ec "mkdir -p /run/cible
+        dd if=$work/disks/cible.raw of=$work/disks/partition.img bs=1M skip=1 conv=sparse status=none
+        trap 'cd /; umount -q /run/cible || true; rm -f $work/disks/partition.img' EXIT
+        ntfs-3g -o ro $work/disks/partition.img /run/cible
+        cd /run/cible/Windows/Setup
+        [ \"\$(cd NTLikeDrivers && find . -type f | sort | tr '\n' ' ')\" = './$1 ./install.cmd ' ]
+        [ \"\$(grep -c 'NTLikeDrivers.install.cmd' Scripts/SetupComplete.cmd)\" = 1 ]
+        grep -q existant Scripts/SetupComplete.cmd"
+    echo "Pilotes déposés : $1"
+}
+
 le32() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)))"; }
 
 media() { # WinPE factice : les signatures attendues par FOG et wimboot, un exécutable UEFI à la place du chargeur, 96 Mo de données
@@ -246,11 +261,13 @@ case $verb in
     stop) stop ;;
     media) media ;;
     disk) disk ;;
+    deployed) deployed "$@" ;;
     dhcp) dhcp "$@" ;;
     boot) boot "$@" ;;
     ntlike) ntlike "$@" ;;
+    ad-password) inside php "$here/ad-password.php" "$work/fog/www/fog" "$run/ad-password" ;;
     task) task "$@" ;;
     in) inside "$@" ;;
     probe) inside ip netns exec probe "$@" ;;
-    *) sed -n '2,12p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,19p' "$0" >&2; exit 2 ;;
 esac

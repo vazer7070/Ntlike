@@ -166,6 +166,39 @@ public sealed class PxeFieldTests(ITestOutputHelper output)
         Assert.StartsWith("0 fichiers envoyés", second.Messages[^1], StringComparison.Ordinal);
     }
 
+    /// <summary>Mot de passe de jonction envoyé dans les réglages et sur un hôte ; <c>ad-password.php</c> lit ce que FOG en fait.</summary>
+    [PxeFieldFact]
+    public async Task AdPassword_IsSent()
+    {
+        // « | » et un texte lisible en base64 sont les deux cas que FOG transforme quand il lit un mot de passe brut.
+        var password = $"é|{Guid.NewGuid():N}";
+        await File.WriteAllTextAsync(Path.Combine(Work, "run", "ad-password"), password);
+        var preset = Preset();
+        preset.Deployment.Fog.Publish.CreateImage = false;
+        preset.Deployment.Fog.Publish.ActiveDirectoryDefaults = true;
+        preset.Domain.Mode = DomainJoinMode.FogClient;
+        preset.Domain.Domain = "essai.test";
+        preset.Domain.Username = "jonction";
+        preset.Domain.Password = SecretValue.FromPlain(password);
+        using var client = await FogApiClient.CreateAsync(Options);
+        await PublishAsync(client, preset);
+
+        if (await client.FindHostByNameAsync("NTLIKE-AD") is { Id: { } known })
+        {
+            await client.DeleteHostAsync(known);
+        }
+
+        await client.RegisterHostAsync(new FogHostRegistration
+        {
+            Name = "NTLIKE-AD",
+            Macs = ["52:54:00:77:00:03"],
+            UseAd = true,
+            AdDomain = "essai.test",
+            AdUser = "jonction",
+            AdPassword = SecretValue.FromPlain(password),
+        });
+    }
+
     /// <summary>Capture suivie jusqu'au bout ; le poste démarre quand le dossier de travail contient <c>run/machine</c>.</summary>
     [PxeFieldFact]
     public async Task Capture_IsFollowedToTheEnd()
