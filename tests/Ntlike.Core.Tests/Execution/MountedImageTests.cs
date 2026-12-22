@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Text;
 using Ntlike.Core.Components;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -14,11 +15,11 @@ namespace Ntlike.Core.Tests.Execution;
 /// Test sur une vraie image montée par DISM : Windows, droits d'administrateur, et seulement si la variable d'environnement
 /// <c>NTLIKE_RUN_DISM_TESTS</c> vaut <c>1</c>.
 /// </summary>
-public sealed class MountedImageTheoryAttribute : TheoryAttribute
+public sealed class MountedImageFactAttribute : FactAttribute
 {
     public const string VariableName = "NTLIKE_RUN_DISM_TESTS";
 
-    public MountedImageTheoryAttribute()
+    public MountedImageFactAttribute()
     {
         if (!OperatingSystem.IsWindows() || !Environment.IsPrivilegedProcess)
         {
@@ -64,13 +65,11 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
         _directory.Dispose();
     }
 
-    [MountedImageTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Content_is_read_copied_and_deleted_without_following_the_links(bool optimize)
+    [MountedImageFact]
+    public async Task Content_is_read_copied_and_deleted_without_following_the_links()
     {
         await CaptureAsync("Moteur", "Script", "Motif-1", "Gardé");
-        await RunAsync(Dism, $"/English /Mount-Image /ImageFile:\"{ImageFile}\" /Index:1 /MountDir:\"{Mount}\"" + (optimize ? " /Optimize" : string.Empty));
+        await RunAsync(Dism, "/English " + DismArgs.MountImage(ImageFile, 1, Mount));
         _mounted = true;
         var (engine, script, pattern, kept) = (Folder("Moteur"), Folder("Script"), Folder("Motif-1"), Folder("Gardé"));
         output.WriteLine("Avant lecture : " + string.Join(" ; ", new DirectoryInfo(engine).EnumerateFileSystemInfos().Select(e => $"{e.Name} = {e.Attributes}")));

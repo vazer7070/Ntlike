@@ -39,10 +39,13 @@ public static class DismArgs
     public static string GetImageInfo(string imageFile, int? index = null) =>
         $"/Get-ImageInfo {O("ImageFile", imageFile)}" + (index is null ? string.Empty : $" /Index:{I(index.Value)}");
 
-    public static string MountImage(string imageFile, int index, string mountDir, bool readOnly = false, bool optimize = false, bool checkIntegrity = false) =>
+    /// <summary>
+    /// Montage complet, jamais <c>/Optimize</c> : un dossier que personne n'a encore ouvert y cache ses jonctions, donc des
+    /// dossiers de cet ordinateur.
+    /// </summary>
+    public static string MountImage(string imageFile, int index, string mountDir, bool readOnly = false, bool checkIntegrity = false) =>
         $"/Mount-Image {O("ImageFile", imageFile)} /Index:{I(index)} {O("MountDir", mountDir)}"
         + (readOnly ? " /ReadOnly" : string.Empty)
-        + (optimize ? " /Optimize" : string.Empty)
         + (checkIntegrity ? " /CheckIntegrity" : string.Empty);
 
     public static string UnmountImage(string mountDir, bool commit, bool checkIntegrity = false, bool append = false) =>
