@@ -293,8 +293,7 @@
       "isServer": false,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 14393,
-      "maxBuild": 14393,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 14393
     },
     {
       "id": "gvlk-windows-enterprise-n-ltsb-2016",
@@ -312,8 +311,7 @@
       "isServer": false,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 14393,
-      "maxBuild": 14393,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 14393
     },
     {
       "id": "gvlk-windows-enterprise-ltsb-2015",
@@ -331,8 +329,7 @@
       "isServer": false,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 10240,
-      "maxBuild": 10240,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 10240
     },
     {
       "id": "gvlk-windows-enterprise-n-ltsb-2015",
@@ -350,8 +347,7 @@
       "isServer": false,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 10240,
-      "maxBuild": 10240,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 10240
     },
     {
       "id": "gvlk-server-2025-standard",
@@ -369,8 +365,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 26100,
-      "maxBuild": 26100,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 26100
     },
     {
       "id": "gvlk-server-2025-datacenter",
@@ -388,8 +383,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 26100,
-      "maxBuild": 26100,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 26100
     },
     {
       "id": "gvlk-server-2025-datacenter-azure",
@@ -405,8 +399,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 26100,
-      "maxBuild": 26100,
-      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 26100
     },
     {
       "id": "gvlk-server-2022-standard",
@@ -424,8 +417,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 20348,
-      "maxBuild": 20348,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 20348
     },
     {
       "id": "gvlk-server-2022-datacenter",
@@ -443,8 +435,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 20348,
-      "maxBuild": 20348,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 20348
     },
     {
       "id": "gvlk-server-2022-datacenter-azure",
@@ -460,8 +451,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 20348,
-      "maxBuild": 20348,
-      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 20348
     },
     {
       "id": "gvlk-server-2019-standard",
@@ -479,8 +469,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 17763,
-      "maxBuild": 17763,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 17763
     },
     {
       "id": "gvlk-server-2019-datacenter",
@@ -498,8 +487,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 17763,
-      "maxBuild": 17763,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 17763
     },
     {
       "id": "gvlk-server-2019-essentials",
@@ -515,8 +503,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 17763,
-      "maxBuild": 17763,
-      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 17763
     },
     {
       "id": "gvlk-server-2016-standard",
@@ -534,8 +521,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 14393,
-      "maxBuild": 14393,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 14393
     },
     {
       "id": "gvlk-server-2016-datacenter",
@@ -553,8 +539,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 14393,
-      "maxBuild": 14393,
-      "notes": "Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 14393
     },
     {
       "id": "gvlk-server-2016-essentials",
@@ -570,8 +555,7 @@
       "isServer": true,
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 14393,
-      "maxBuild": 14393,
-      "notes": "EditionID non vérifié : jamais sélectionnée automatiquement. Build d'après la version (Windows Server 2016 = 14393, 2019 = 17763, 2022 = 20348, 2025 = 26100 ; LTSB 2015 = 10240, LTSB 2016 = 14393)."
+      "maxBuild": 14393
     }
   ]
 }

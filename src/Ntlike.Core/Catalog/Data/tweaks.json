@@ -29,10 +29,11 @@
               "data": "0"
             }
           ],
-          "notes": "Niveau 0 (Sécurité), respecté uniquement par ces éditions."
+          "notes": "Niveau 0 (Sécurité)."
         }
       ],
-      "notes": "Réf. R01. La valeur 0 n'est respectée que sur Entreprise, Éducation et Server ; Famille et Professionnel la traitent comme 1. Si l'édition est inconnue, la variante sûre (1) est appliquée. Pour aller plus loin, désactivez aussi le service DiagTrack."
+      "notes": "Famille et Professionnel ne descendent pas sous le niveau 1. Voir aussi le service DiagTrack.",
+      "source": "docs/dev/research/catalogs.md, R01"
     },
     {
       "id": "privacy.disable-advertising-id",
@@ -53,7 +54,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R04. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R04"
     },
     {
       "id": "privacy.disable-tailored-experiences",
@@ -74,7 +75,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R05. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R05"
     },
     {
       "id": "privacy.disable-activity-history",
@@ -95,7 +96,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R10. Winhance le présente comme un réglage de Windows 10 ; inoffensif sur Windows 11. Ne pas écrire EnableActivityFeed=1 (winutil)."
+      "source": "docs/dev/research/catalogs.md, R10"
     },
     {
       "id": "privacy.disable-location",
@@ -110,7 +111,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R15. Casse le fuseau horaire automatique, Localiser mon appareil et la météo locale."
+      "notes": "Casse le fuseau horaire automatique, Localiser mon appareil et la météo locale.",
+      "source": "docs/dev/research/catalogs.md, R15"
     },
     {
       "id": "privacy.disable-feedback",
@@ -131,7 +133,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R02 et R03. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R02 et R03"
     },
     {
       "id": "privacy.disable-online-speech",
@@ -146,7 +148,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R06. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R06"
     },
     {
       "id": "privacy.disable-inking-typing-personalization",
@@ -181,7 +183,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R07 et R08. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R07 et R08"
     },
     {
       "id": "privacy.disable-app-launch-tracking",
@@ -196,7 +198,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R09. Vide les listes « Les plus utilisées » et des éléments récents du menu Démarrer."
+      "notes": "Vide les listes « Les plus utilisées » et des éléments récents du menu Démarrer.",
+      "source": "docs/dev/research/catalogs.md, R09"
     },
     {
       "id": "privacy.disable-app-telemetry",
@@ -212,7 +215,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R11. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R11"
     },
     {
       "id": "privacy.disable-language-list-access",
@@ -227,7 +230,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R12. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R12"
     },
     {
       "id": "privacy.disable-defender-sample-submission",
@@ -242,7 +245,8 @@
           "data": "2"
         }
       ],
-      "notes": "Réf. R14. Réduit la protection fournie par le cloud ; la protection contre les falsifications peut ignorer cette stratégie."
+      "notes": "Réduit la protection fournie par le cloud ; la protection contre les falsifications peut ignorer cette stratégie.",
+      "source": "docs/dev/research/catalogs.md, R14"
     },
     {
       "id": "privacy.disable-find-my-device",
@@ -257,7 +261,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R16. Prive l'utilisateur d'un moyen de retrouver un appareil perdu."
+      "notes": "Prive l'utilisateur d'un moyen de retrouver un appareil perdu.",
+      "source": "docs/dev/research/catalogs.md, R16"
     },
     {
       "id": "privacy.disable-clipboard-sync",
@@ -535,7 +540,7 @@
     {
       "id": "privacy.disable-phone-linking",
       "name": "Bloquer l'association avec un téléphone",
-      "description": "Lien avec Windows et la reprise de tâches entre appareils ne fonctionnent plus.",
+      "description": "Mobile connecté et la reprise de tâches entre appareils ne fonctionnent plus.",
       "category": "Confidentialité",
       "risk": "caution",
       "operations": [
@@ -671,7 +676,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R17 (valeurs SubscribedContent : 310093 accueil après mise à jour, 338387 conseils de l'écran de verrouillage, 338388 suggestions du menu Démarrer, 338389 conseils et suggestions, 338393/353694/353696/353698 suggestions des Paramètres). Méthode efficace sur Famille et Professionnel."
+      "notes": "Agit aussi sur Famille et Professionnel.",
+      "source": "docs/dev/research/catalogs.md, R17"
     },
     {
       "id": "consumer.disable-consumer-features",
@@ -690,7 +696,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R18. Respectée uniquement par Entreprise et Éducation (sources de l'époque Windows 10, non confirmées sur les dernières builds de Windows 11). Sur Professionnel et Famille, utilisez consumer.disable-content-delivery et la suppression des applications provisionnées."
+      "notes": "Sur les autres éditions : « Désactiver les suggestions et applications installées automatiquement ».",
+      "source": "docs/dev/research/catalogs.md, R18"
     },
     {
       "id": "consumer.disable-soft-landing",
@@ -705,7 +712,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R19. Limites d'édition non vérifiées."
+      "source": "docs/dev/research/catalogs.md, R19"
     },
     {
       "id": "consumer.disable-cloud-optimized-content",
@@ -721,7 +728,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R20. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R20"
     },
     {
       "id": "consumer.disable-settings-account-ads",
@@ -737,7 +744,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R21. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R21"
     },
     {
       "id": "consumer.disable-spotlight",
@@ -762,7 +769,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R23. Limites d'édition non vérifiées. ConfigureWindowsSpotlight=2 n'est pas écrit (signification non documentée)."
+      "source": "docs/dev/research/catalogs.md, R23"
     },
     {
       "id": "consumer.disable-start-recommendations",
@@ -784,7 +791,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R24 et R29. Windows 11 (Start_IrisRecommendations vaut 1 par défaut)."
+      "source": "docs/dev/research/catalogs.md, R24 et R29"
     },
     {
       "id": "consumer.disable-lockscreen-tips",
@@ -805,7 +812,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R67. Toutes éditions."
+      "source": "docs/dev/research/catalogs.md, R67"
     },
     {
       "id": "consumer.disable-sync-provider-ads",
@@ -821,7 +828,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R25."
+      "source": "docs/dev/research/catalogs.md, R25"
     },
     {
       "id": "consumer.disable-finish-setup-prompts",
@@ -837,7 +844,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R26. Activé par défaut."
+      "source": "docs/dev/research/catalogs.md, R26"
     },
     {
       "id": "consumer.disable-suggested-notifications",
@@ -852,7 +859,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R27."
+      "source": "docs/dev/research/catalogs.md, R27"
     },
     {
       "id": "consumer.disable-account-notifications",
@@ -867,7 +874,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R28."
+      "source": "docs/dev/research/catalogs.md, R28"
     },
     {
       "id": "consumer.disable-push-to-install",
@@ -882,7 +889,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R31."
+      "source": "docs/dev/research/catalogs.md, R31"
     },
     {
       "id": "consumer.disable-chat-auto-install",
@@ -899,7 +906,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R32. Windows 11 de l'époque « Conversation » (21H2 à 23H2). Clé probablement protégée (TrustedInstaller) : écrite avec les privilèges de sauvegarde et de restauration."
+      "source": "docs/dev/research/catalogs.md, R32"
     },
     {
       "id": "consumer.disable-oobe-app-auto-install",
@@ -919,12 +926,12 @@
         }
       ],
       "irreversible": true,
-      "notes": "Réf. R36. Clés présentes à partir de Windows 11 23H2 ; leur absence n'est pas une erreur."
+      "source": "docs/dev/research/catalogs.md, R36"
     },
     {
       "id": "consumer.disable-phone-link-in-start",
-      "name": "Masquer le panneau Lien avec Windows du menu Démarrer",
-      "description": "Masque le panneau compagnon Lien avec Windows (Phone Link) dans le menu Démarrer.",
+      "name": "Masquer le panneau Mobile connecté du menu Démarrer",
+      "description": "Masque le panneau de Mobile connecté (Phone Link) à côté du menu Démarrer.",
       "category": "Contenus et publicités",
       "risk": "safe",
       "minBuild": 22000,
@@ -935,7 +942,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R70. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R70"
     },
     {
       "id": "ai.disable-copilot",
@@ -983,7 +990,8 @@
           "data": ""
         }
       ],
-      "notes": "Réf. R37, R38 et R40. TurnOffWindowsCopilot vise le Copilot de 23H2 ; son effet sur l'application Copilot de 24H2/25H2 n'est pas vérifié : supprimez aussi l'application provisionnée. ShowCopilotButton concerne les builds 22621 à 26099."
+      "notes": "À partir de 24H2, supprimez aussi l'application Copilot.",
+      "source": "docs/dev/research/catalogs.md, R37, R38 et R40"
     },
     {
       "id": "ai.disable-recall",
@@ -1020,7 +1028,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R42, R43 et R45. Windows 11 24H2 et suivants ; AllowRecallEnablement à partir de 26100.3915 (KB5055627)."
+      "source": "docs/dev/research/catalogs.md, R42, R43 et R45"
     },
     {
       "id": "ai.disable-click-to-do",
@@ -1041,7 +1049,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R44. PC Copilot+ (Windows 11 24H2 et suivants)."
+      "notes": "PC Copilot+.",
+      "source": "docs/dev/research/catalogs.md, R44"
     },
     {
       "id": "ai.disable-notepad-ai",
@@ -1057,7 +1066,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R47. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R47"
     },
     {
       "id": "ai.disable-paint-ai",
@@ -1093,7 +1102,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R48. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R48"
     },
     {
       "id": "ai.disable-ai-fabric-autostart",
@@ -1118,7 +1127,7 @@
           "onlyIfKeyExists": true
         }
       ],
-      "notes": "Réf. R49. Windows 11 24H2 et suivants ; appliqué seulement si le service existe. L'effet d'une désactivation complète (4) est inconnu."
+      "source": "docs/dev/research/catalogs.md, R49"
     },
     {
       "id": "ai.disable-settings-agent",
@@ -1215,7 +1224,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R50 (Windows 11) et R52 (Windows 10). Préféré au masquage du bouton (TaskbarDa), une valeur que UCPD peut refuser à partir de 24H2."
+      "source": "docs/dev/research/catalogs.md, R50 (Windows 11) et R52 (Windows 10)"
     },
     {
       "id": "shell.hide-widgets-button",
@@ -1232,7 +1241,8 @@
         }
       ],
       "ucpdProtected": true,
-      "notes": "Réf. R51. Windows 11. Valeur protégée par UCPD à partir de 24H2 : préférez shell.disable-widgets."
+      "notes": "À partir de 24H2, Windows peut refuser cette valeur : préférez « Désactiver les widgets ».",
+      "source": "docs/dev/research/catalogs.md, R51"
     },
     {
       "id": "shell.taskbar-align-left",
@@ -1248,7 +1258,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R57. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R57"
     },
     {
       "id": "shell.hide-task-view",
@@ -1263,7 +1273,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R58."
+      "source": "docs/dev/research/catalogs.md, R58"
     },
     {
       "id": "shell.disable-chat-icon",
@@ -1285,7 +1295,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R33 et R34. Windows 11 21H2 à 23H2 (ChatIcon : 3 = désactivé ; TaskbarMn jusqu'à 22621). La forme CSP de la stratégie exige Entreprise ou Éducation."
+      "source": "docs/dev/research/catalogs.md, R33 et R34"
     },
     {
       "id": "shell.hide-meet-now",
@@ -1301,7 +1311,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R35. Windows 10."
+      "source": "docs/dev/research/catalogs.md, R35"
     },
     {
       "id": "shell.enable-end-task",
@@ -1317,7 +1327,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R60. Windows 11 22631 et suivants."
+      "source": "docs/dev/research/catalogs.md, R60"
     },
     {
       "id": "shell.taskbar-never-combine",
@@ -1476,7 +1486,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R59."
+      "source": "docs/dev/research/catalogs.md, R59"
     },
     {
       "id": "shell.show-hidden-files",
@@ -1491,7 +1501,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R59."
+      "source": "docs/dev/research/catalogs.md, R59"
     },
     {
       "id": "shell.show-protected-system-files",
@@ -1506,7 +1516,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R59. Facilite la suppression accidentelle de fichiers système."
+      "notes": "Facilite la suppression accidentelle de fichiers système.",
+      "source": "docs/dev/research/catalogs.md, R59"
     },
     {
       "id": "shell.classic-context-menu",
@@ -1528,7 +1539,8 @@
           "key": "HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
         }
       ],
-      "notes": "Réf. R61. Windows 11. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
+      "notes": "Appliqué à la première ouverture de session de chaque utilisateur.",
+      "source": "docs/dev/research/catalogs.md, R61"
     },
     {
       "id": "shell.hide-onedrive-navigation",
@@ -1543,7 +1555,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R62. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
+      "notes": "Appliqué à la première ouverture de session de chaque utilisateur.",
+      "source": "docs/dev/research/catalogs.md, R62"
     },
     {
       "id": "shell.explorer-this-pc",
@@ -1746,7 +1759,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R65. Limites d'édition non vérifiées."
+      "source": "docs/dev/research/catalogs.md, R65"
     },
     {
       "id": "shell.disable-lockscreen-overlays",
@@ -1761,7 +1774,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R66."
+      "source": "docs/dev/research/catalogs.md, R66"
     },
     {
       "id": "shell.classic-notepad-associations",
@@ -1800,7 +1813,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R105. Windows 11, lorsque l'application Bloc-notes du Store est supprimée."
+      "notes": "Utile quand l'application Bloc-notes du Store est supprimée.",
+      "source": "docs/dev/research/catalogs.md, R105"
     },
     {
       "id": "shell.dark-theme",
@@ -2167,7 +2181,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R53, R54 et R55. Windows 10 et 11."
+      "source": "docs/dev/research/catalogs.md, R53, R54 et R55"
     },
     {
       "id": "search.disable-cortana",
@@ -2187,7 +2201,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R55."
+      "source": "docs/dev/research/catalogs.md, R55"
     },
     {
       "id": "search.disable-cloud-search",
@@ -2202,7 +2216,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R55."
+      "source": "docs/dev/research/catalogs.md, R55"
     },
     {
       "id": "search.disable-search-highlights",
@@ -2217,7 +2231,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R55."
+      "source": "docs/dev/research/catalogs.md, R55"
     },
     {
       "id": "search.disable-location-in-search",
@@ -2232,7 +2246,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R55."
+      "source": "docs/dev/research/catalogs.md, R55"
     },
     {
       "id": "shell.hide-taskbar-search",
@@ -2250,7 +2264,8 @@
       "conflicts": [
         "shell.taskbar-search-icon"
       ],
-      "notes": "Réf. R56 (0 = masqué, 1 = icône, 2 = zone, valeur par défaut)."
+      "notes": "0 : masqué ; 1 : icône ; 2 : zone de saisie.",
+      "source": "docs/dev/research/catalogs.md, R56"
     },
     {
       "id": "shell.taskbar-search-icon",
@@ -2268,7 +2283,8 @@
       "conflicts": [
         "shell.hide-taskbar-search"
       ],
-      "notes": "Réf. R56 (0 = masqué, 1 = icône, 2 = zone, valeur par défaut)."
+      "notes": "0 : masqué ; 1 : icône ; 2 : zone de saisie.",
+      "source": "docs/dev/research/catalogs.md, R56"
     },
     {
       "id": "onedrive.disable-setup",
@@ -2291,7 +2307,8 @@
           "data": "C:\\Windows\\System32\\OneDriveSetup.exe /thfirstsetup"
         }
       ],
-      "notes": "Réf. R63. Windows 10 et 11. Pour retirer OneDrive complètement, supprimez aussi Windows\\System32\\OneDriveSetup.exe, Windows\\SysWOW64\\OneDriveSetup.exe et le raccourci OneDrive.lnk du profil par défaut (suppression de fichiers des composants)."
+      "notes": "Pour retirer OneDrive de l'image, voir l'ensemble OneDrive de la page Composants.",
+      "source": "docs/dev/research/catalogs.md, R63"
     },
     {
       "id": "onedrive.disable-sync",
@@ -2311,7 +2328,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R64. OneDrive devient inutilisable pour tous les utilisateurs."
+      "notes": "OneDrive devient inutilisable pour tous les utilisateurs.",
+      "source": "docs/dev/research/catalogs.md, R64"
     },
     {
       "id": "edge.disable-first-run",
@@ -2327,7 +2345,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R73."
+      "source": "docs/dev/research/catalogs.md, R73"
     },
     {
       "id": "edge.disable-ads",
@@ -2382,7 +2400,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R73."
+      "source": "docs/dev/research/catalogs.md, R73"
     },
     {
       "id": "edge.disable-desktop-shortcut",
@@ -2398,7 +2416,8 @@
         }
       ],
       "setupCompleteScript": "$ntlikeEdgeShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Microsoft Edge.lnk'\nif (Test-Path -LiteralPath $ntlikeEdgeShortcut) {\n    Remove-Item -LiteralPath $ntlikeEdgeShortcut -Force\n    Write-NtlikeLog -Message 'Raccourci Microsoft Edge supprimé du Bureau public.'\n}\n",
-      "notes": "Réf. R75. La stratégie n'agit pas sur un Edge déjà présent dans l'image : le raccourci « Microsoft Edge.lnk » du Bureau public est supprimé par la post-installation (SetupComplete) s'il existe à ce moment."
+      "notes": "Un raccourci déjà présent dans l'image est supprimé à la fin de l'installation.",
+      "source": "docs/dev/research/catalogs.md, R75"
     },
     {
       "id": "edge.disable-diagnostics",
@@ -2418,7 +2437,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R13."
+      "source": "docs/dev/research/catalogs.md, R13"
     },
     {
       "id": "edge.disable-background-mode",
@@ -2438,7 +2457,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R74 (clé obligatoire ; la variante …\\Edge\\Recommended reste modifiable par l'utilisateur)."
+      "source": "docs/dev/research/catalogs.md, R74"
     },
     {
       "id": "edge.disable-password-manager",
@@ -2652,7 +2671,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R76. Windows 11. Les données ne sont plus chiffrées sans action de l'administrateur."
+      "notes": "Les données ne sont plus chiffrées sans action de l'administrateur.",
+      "source": "docs/dev/research/catalogs.md, R76"
     },
     {
       "id": "system.enable-long-paths",
@@ -2674,7 +2694,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R77."
+      "source": "docs/dev/research/catalogs.md, R77"
     },
     {
       "id": "system.disable-8dot3-names",
@@ -2696,7 +2716,8 @@
           "data": "2"
         }
       ],
-      "notes": "Réf. R78. Ne concerne que les fichiers créés ensuite ; d'anciens programmes peuvent dépendre des noms courts."
+      "notes": "Fichiers créés ensuite seulement. D'anciens programmes ont besoin des noms courts.",
+      "source": "docs/dev/research/catalogs.md, R78"
     },
     {
       "id": "system.disable-fast-startup",
@@ -2718,7 +2739,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R79."
+      "source": "docs/dev/research/catalogs.md, R79"
     },
     {
       "id": "system.disable-hibernation",
@@ -2734,7 +2755,8 @@
         }
       ],
       "setupCompleteScript": "Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\powercfg.exe') -ArgumentList '/hibernate off' | Out-Null\nWrite-NtlikeLog -Message 'Mise en veille prolongée désactivée (powercfg /hibernate off).'\n",
-      "notes": "Réf. R80. Désactive aussi le démarrage rapide. winutil écrit la valeur sous Control\\Session Manager\\Power ; Control\\Power est retenu."
+      "notes": "Désactive aussi le démarrage rapide.",
+      "source": "docs/dev/research/catalogs.md, R80"
     },
     {
       "id": "system.disable-reserved-storage",
@@ -2757,7 +2779,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R89. Windows 10 1903 et suivants. DISM /Set-ReservedStorageState ne fonctionne qu'en ligne : non utilisé ici."
+      "source": "docs/dev/research/catalogs.md, R89"
     },
     {
       "id": "system.disable-device-vendor-apps",
@@ -2784,7 +2806,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R82. Certains périphériques perdent leurs utilitaires de configuration."
+      "notes": "Certains périphériques perdent leurs utilitaires de configuration.",
+      "source": "docs/dev/research/catalogs.md, R82"
     },
     {
       "id": "system.disable-system-restore",
@@ -2799,7 +2822,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R90. Plus aucun point de restauration n'est créé."
+      "notes": "Plus aucun point de restauration n'est créé.",
+      "source": "docs/dev/research/catalogs.md, R90"
     },
     {
       "id": "system.disable-connected-devices-platform",
@@ -2814,7 +2838,8 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R92. Casse le partage de proximité et Lien avec Windows."
+      "notes": "Sans elle, plus de partage de proximité ni de Mobile connecté.",
+      "source": "docs/dev/research/catalogs.md, R92"
     },
     {
       "id": "system.powershell-remotesigned",
@@ -2830,7 +2855,7 @@
           "data": "RemoteSigned"
         }
       ],
-      "notes": "Réf. R94. Valeur par défaut des clients : Restricted."
+      "source": "docs/dev/research/catalogs.md, R94"
     },
     {
       "id": "storage.disable-storage-sense",
@@ -2845,7 +2870,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R68."
+      "source": "docs/dev/research/catalogs.md, R68"
     },
     {
       "id": "system.allow-upgrade-unsupported-hardware",
@@ -2860,7 +2885,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R103 (partie mises à niveau). Lu uniquement lors d'une mise à niveau sur place, dans le registre du système mis à niveau ; configuration non prise en charge par Microsoft. Pour l'installation depuis le support, utiliser bootImage.bypassHardwareRequirements (LabConfig dans boot.wim)."
+      "notes": "Mises à niveau sur place seulement. Pour une installation depuis le support, voir la page Images de démarrage.",
+      "source": "docs/dev/research/catalogs.md, R103"
     },
     {
       "id": "system.utc-clock",
@@ -3044,7 +3070,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R83. Utile lorsque NTLike intègre les pilotes. SearchOrderConfig n'est pas écrit (signification non vérifiée)."
+      "source": "docs/dev/research/catalogs.md, R83"
     },
     {
       "id": "update.disable-auto-reboot",
@@ -3068,7 +3094,8 @@
         "update.disable-automatic",
         "update.notify-only"
       ],
-      "notes": "Réf. R84. AUOptions=4 : téléchargement automatique et installation planifiée."
+      "notes": "Téléchargement automatique, installation planifiée.",
+      "source": "docs/dev/research/catalogs.md, R84"
     },
     {
       "id": "update.disable-get-latest-asap",
@@ -3084,7 +3111,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R86. Windows 11."
+      "source": "docs/dev/research/catalogs.md, R86"
     },
     {
       "id": "update.delivery-optimization-lan",
@@ -3102,7 +3129,8 @@
       "conflicts": [
         "update.delivery-optimization-http-only"
       ],
-      "notes": "Réf. R87 (DODownloadMode : 1 = réseau local). Préférable à la désactivation du service DoSvc."
+      "notes": "Préférable à la désactivation du service DoSvc.",
+      "source": "docs/dev/research/catalogs.md, R87"
     },
     {
       "id": "update.delivery-optimization-http-only",
@@ -3120,7 +3148,8 @@
       "conflicts": [
         "update.delivery-optimization-lan"
       ],
-      "notes": "Réf. R87 (valeur 0 utilisée par winutil). Préférable à la désactivation du service DoSvc."
+      "notes": "Préférable à la désactivation du service DoSvc.",
+      "source": "docs/dev/research/catalogs.md, R87"
     },
     {
       "id": "update.disable-mrt-via-wu",
@@ -3135,7 +3164,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R88."
+      "source": "docs/dev/research/catalogs.md, R88"
     },
     {
       "id": "update.disable-featured-software",
@@ -3150,7 +3179,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R93."
+      "source": "docs/dev/research/catalogs.md, R93"
     },
     {
       "id": "update.disable-automatic",
@@ -3384,7 +3413,8 @@
         }
       ],
       "applyWarning": "BypassNRO est signalé comme peu fiable à partir de la 25H2 : pour un déploiement en domaine, FOG ou WDS, préférez le fichier de réponses (comptes locaux ou jonction au domaine).",
-      "notes": "Réf. R104. Windows 11. Signalé comme peu fiable à partir de la 25H2."
+      "notes": "Peu fiable à partir de 25H2.",
+      "source": "docs/dev/research/catalogs.md, R104"
     },
     {
       "id": "oobe.disable-privacy-experience",
@@ -3399,7 +3429,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R30. Alternative : OOBE/ProtectYourPC dans le fichier de réponses. Les réglages de confidentialité gardent alors leurs valeurs par défaut."
+      "notes": "Les réglages de confidentialité gardent leurs valeurs par défaut.",
+      "source": "docs/dev/research/catalogs.md, R30"
     },
     {
       "id": "oobe.disable-first-logon-animation",
@@ -3414,7 +3445,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R69."
+      "source": "docs/dev/research/catalogs.md, R69"
     },
     {
       "id": "oobe.disable-voice",
@@ -3458,7 +3489,8 @@
         }
       ],
       "setupCompleteScript": "Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\netsh.exe') -ArgumentList 'advfirewall firewall set rule group=\"@FirewallAPI.dll,-28752\" new enable=Yes' | Out-Null\nWrite-NtlikeLog -Message 'Règles du pare-feu « Bureau à distance » activées.'\n",
-      "notes": "Réf. R101. Professionnel, Entreprise, Éducation et Server (Famille ne fournit pas de serveur Bureau à distance). Le groupe de règles est désigné par son identifiant indépendant de la langue (@FirewallAPI.dll,-28752)."
+      "notes": "Famille n'a pas de serveur Bureau à distance.",
+      "source": "docs/dev/research/catalogs.md, R101"
     },
     {
       "id": "remote.disable-remote-assistance",
@@ -3588,7 +3620,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R81. Bloque les binaires OEM injectés par le micrologiciel (y compris certains logiciels antivol)."
+      "notes": "Certains logiciels antivol du fabricant ne s'installent plus.",
+      "source": "docs/dev/research/catalogs.md, R81"
     },
     {
       "id": "security.disable-automatic-restart-sign-on",
@@ -3603,7 +3636,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R96."
+      "source": "docs/dev/research/catalogs.md, R96"
     },
     {
       "id": "security.disable-smart-app-control",
@@ -3620,7 +3653,8 @@
         }
       ],
       "irreversible": true,
-      "notes": "Réf. R97. Windows 11 22H2 et suivants. Le réactiver nécessiterait une réinitialisation de Windows (non vérifié)."
+      "notes": "Le réactiver peut demander une réinitialisation de Windows.",
+      "source": "docs/dev/research/catalogs.md, R97"
     },
     {
       "id": "security.disable-defender-notifications",
@@ -3635,7 +3669,8 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R99. L'utilisateur n'est plus averti de certains problèmes de sécurité."
+      "notes": "L'utilisateur n'est plus averti de certains problèmes de sécurité.",
+      "source": "docs/dev/research/catalogs.md, R99"
     },
     {
       "id": "security.hide-security-systray",
@@ -3650,7 +3685,7 @@
           "data": "1"
         }
       ],
-      "notes": "Réf. R98 (partie zone de notification)."
+      "source": "docs/dev/research/catalogs.md, R98"
     },
     {
       "id": "security.disable-smartscreen",
@@ -3708,7 +3743,8 @@
         "edge.enforce-smartscreen",
         "security.enforce-smartscreen"
       ],
-      "notes": "Réf. R98. Supprime une protection importante contre les logiciels malveillants et l'hameçonnage."
+      "notes": "Supprime une protection importante contre les logiciels malveillants et l'hameçonnage.",
+      "source": "docs/dev/research/catalogs.md, R98"
     },
     {
       "id": "security.disable-uac",
@@ -3734,7 +3770,8 @@
         "security.uac-always-notify"
       ],
       "applyWarning": "UAC désactivé : tout programme lancé par un administrateur obtient les droits complets, et les applications UWP (Store) risquent de ne plus démarrer.",
-      "notes": "Réf. R95. Dangereux pour la sécurité ; les applications UWP ne démarreraient plus."
+      "notes": "Dangereux pour la sécurité ; les applications UWP ne démarreraient plus.",
+      "source": "docs/dev/research/catalogs.md, R95"
     },
     {
       "id": "security.disable-vbs-hvci",
@@ -3768,7 +3805,8 @@
         "security.credential-guard",
         "security.memory-integrity"
       ],
-      "notes": "Réf. R100. Supprime des protections du noyau contre les logiciels malveillants."
+      "notes": "Supprime des protections du noyau contre les logiciels malveillants.",
+      "source": "docs/dev/research/catalogs.md, R100"
     },
     {
       "id": "security.disable-autorun",
@@ -4703,7 +4741,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R91."
+      "source": "docs/dev/research/catalogs.md, R91"
     },
     {
       "id": "gaming.gpu-scheduling",

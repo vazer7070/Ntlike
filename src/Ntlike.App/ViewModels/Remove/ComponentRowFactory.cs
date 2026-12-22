@@ -27,7 +27,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
     {
         Bundle = bundle,
         Description = bundle.Description,
-        Notes = RemoveText.Notes(bundle.Notes),
+        Notes = bundle.Notes,
         Risk = bundle.Risk,
         Status = bundle.Category,
     };
@@ -172,7 +172,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
         bool isHidden = false) => new(owner, group, identity is null ? entry?.Name ?? name : name, identity ?? name, target)
         {
             Description = entry?.Description,
-            Notes = RemoveText.Notes(entry?.Notes),
+            Notes = entry?.Notes,
             Risk = entry?.Risk,
             Identities = identities,
             Status = status,
@@ -190,7 +190,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
             new RemovalTarget(e.PresetPatterns, [new RemovalUnit(e.PresetPatterns[0], pattern => CatalogMatcher.Matches(e, pattern))]))
         {
             Description = e.Description,
-            Notes = RemoveText.Notes(e.Notes),
+            Notes = e.Notes,
             Risk = e.Risk,
             IsInImage = contents is null,
             Identities = e.PresetPatterns,

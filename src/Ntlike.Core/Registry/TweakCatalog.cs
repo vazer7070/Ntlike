@@ -60,9 +60,6 @@ public sealed class TweakEntry : CatalogEntry
     /// <summary>Le réglage ne peut pas être annulé dans l'image (clé supprimée, valeur d'origine inconnue).</summary>
     public bool Irreversible { get; set; }
 
-    /// <summary>Origine de l'information (documentation, modèle d'administration, projet) ; non affichée.</summary>
-    public string? Source { get; set; }
-
     /// <summary>
     /// Vrai si une opération vise <c>HKCU\Software\Classes</c> (UsrClass.dat, absent hors ligne) : cette partie est
     /// appliquée par un script à la première ouverture de session de chaque utilisateur.

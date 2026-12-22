@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Components;
@@ -39,7 +38,7 @@ internal sealed record RemovalNotice(RemovalReason Reason, string Path, string M
 /// Avis sur les listes de retrait, communs à la validation du preset et à la planification : mêmes phrases, pour qu'un plan ne
 /// les répète pas. Aucun n'empêche un retrait, sauf un chemin mal formé.
 /// </summary>
-internal static partial class RemovalAdvice
+internal static class RemovalAdvice
 {
     private const int MaxNames = 2;
 
@@ -138,17 +137,10 @@ internal static partial class RemovalAdvice
     /// <summary>Texte entre guillemets, raccourci pour tenir dans une phrase.</summary>
     public static string Quote(string value) => PlanningSupport.QuoteShort(value);
 
-    /// <summary>Remarque d'une entrée de catalogue, sans le renvoi à la note de recherche (<c>Réf. A63.</c>).</summary>
-    public static string? NotesOf(ComponentCatalogEntry entry)
-    {
-        var notes = Reference().Replace(entry.Notes ?? string.Empty, string.Empty).Trim();
-        return notes.Length == 0 ? null : notes;
-    }
-
     private static string? Notes(IReadOnlyList<ComponentCatalogEntry> entries)
     {
-        var lines = entries.Select(e => NotesOf(e) is { } notes ? $"{e.Name} : {notes}" : e.Name).ToList();
-        return lines.Count == 1 && NotesOf(entries[0]) is null ? null : string.Join("\n", lines);
+        var lines = entries.Select(e => e.Notes is { } notes ? $"{e.Name} : {notes}" : e.Name).ToList();
+        return lines.Count == 1 && entries[0].Notes is null ? null : string.Join("\n", lines);
     }
 
     private static string Names(IReadOnlyList<ComponentCatalogEntry> entries)
@@ -174,7 +166,4 @@ internal static partial class RemovalAdvice
     };
 
     private static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..] + (text.EndsWith('.') ? string.Empty : ".");
-
-    [GeneratedRegex(@"\s*Réf\. [A-Z]+[0-9]+\.?\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex Reference();
 }

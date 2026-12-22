@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Ntlike.App.Services.Registry;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
@@ -101,7 +100,7 @@ public sealed class ComponentReader
 }
 
 /// <summary>Textes communs aux pages « Alléger ».</summary>
-internal static partial class RemoveText
+internal static class RemoveText
 {
     /// <summary>Message d'une erreur, sur une ligne.</summary>
     public static string Of(Exception exception)
@@ -112,11 +111,4 @@ internal static partial class RemoveText
 
     public static string Count(int count, string singular, string plural) =>
         count < 2 ? $"{count} {singular}" : $"{count.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)} {plural}";
-
-    /// <summary>Remarque d'un catalogue sans ses renvois à la documentation (« Réf. A38. ») ; null s'il n'en reste rien.</summary>
-    public static string? Notes(string? notes) =>
-        CatalogText.WithoutReferences(notes) is { } text && ReferenceRegex().Replace(text, string.Empty).Trim() is { Length: > 0 } clean ? clean : null;
-
-    [GeneratedRegex(@"\s*\bRéf\.\s[^.]*\.?", RegexOptions.CultureInvariant)]
-    private static partial Regex ReferenceRegex();
 }

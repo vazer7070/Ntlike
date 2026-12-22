@@ -817,7 +817,7 @@ public class RegistryPlannerTests
         Assert.Equal(@"HKLM\SYSTEM\Setup\MoSetup", operation.Key);
         Assert.Equal("AllowUpgradesWithUnsupportedTPMOrCPU", operation.Name);
         Assert.Equal(RiskLevel.Risky, entry.Risk);
-        Assert.StartsWith("Réf. R103", entry.Notes);
+        Assert.StartsWith("Mises à niveau sur place seulement.", entry.Notes);
     }
 
     [Fact]

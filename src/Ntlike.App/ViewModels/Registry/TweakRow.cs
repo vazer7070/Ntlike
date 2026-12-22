@@ -82,7 +82,7 @@ public sealed partial class TweakRow : ObservableObject
         _ => string.Empty,
     };
 
-    public string? ToolTip => Join(Description, CatalogText.WithoutReferences(Entry?.Notes));
+    public string? ToolTip => Join(Description, Entry?.Notes);
 
     internal string SearchKey => _searchKey ??= ChecklistViewModel.Fold(string.Join(' ',
         new[] { Id, Name, Description, Category }

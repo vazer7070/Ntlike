@@ -78,9 +78,6 @@ public sealed class ProductKeyEntry : CatalogEntry
 
     /// <summary>Édition Windows Server.</summary>
     public bool IsServer { get; set; }
-
-    /// <summary>Source de la clé (page de documentation Microsoft).</summary>
-    public string Source { get; set; } = string.Empty;
 }
 
 /// <summary>Langues et formats régionaux connus (<c>locales.json</c>).</summary>

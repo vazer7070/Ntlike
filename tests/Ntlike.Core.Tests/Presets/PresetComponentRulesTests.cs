@@ -50,7 +50,7 @@ public class PresetComponentRulesTests
         AssertSameVerdict(kind, pattern, usesWinget: false);
 
     [Fact]
-    public void ProtectedPattern_NamesTheComponentsWithoutTheReferenceOfTheCatalog()
+    public void ProtectedPattern_NamesTheComponentsAndTheirNotes()
     {
         var preset = new Preset();
         preset.Components.RemoveAppx.AddRange(["Microsoft.WindowsStore*", "Microsoft.MicrosoftEdge.Stable"]);
@@ -61,8 +61,7 @@ public class PresetComponentRulesTests
         Assert.Equal("« Microsoft.WindowsStore* » retire Microsoft Store : Windows en dépend.", guarded.Message);
         var warned = Assert.Single(issues, i => i.Code == "NTL-COMP-105");
         Assert.StartsWith("« Microsoft.MicrosoftEdge.Stable » retire ", warned.Message, StringComparison.Ordinal);
-        Assert.Contains("Edge est surtout une application Win32.", warned.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("Réf.", warned.Detail, StringComparison.Ordinal);
+        Assert.Contains("WebView2 est utilisé par Windows", warned.Detail, StringComparison.Ordinal);
     }
 
     [Theory]

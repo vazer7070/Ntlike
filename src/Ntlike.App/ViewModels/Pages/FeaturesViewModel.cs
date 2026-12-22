@@ -295,7 +295,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
             Group = entry?.Category ?? "Autres",
             State = stateText,
             IsPresent = state is FeatureState.Enabled or FeatureState.EnablePending,
-            Description = string.Join(Environment.NewLine, new[] { entry?.Description, IntegrationText.CatalogNote(entry?.Notes) }.OfType<string>()),
+            Description = string.Join(Environment.NewLine, new[] { entry?.Description, entry?.Notes }.OfType<string>()),
             Tag = new FeatureTag(entry, state),
         };
 

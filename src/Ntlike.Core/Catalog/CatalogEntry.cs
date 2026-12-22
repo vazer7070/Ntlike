@@ -37,8 +37,11 @@ public abstract class CatalogEntry
 
     public RiskLevel Risk { get; set; } = RiskLevel.Safe;
 
-    /// <summary>Remarques techniques (dépendances, limites d'édition...).</summary>
+    /// <summary>Remarque affichée : conséquence, dépendance ou limite que le nom et la description ne disent pas.</summary>
     public string? Notes { get; set; }
+
+    /// <summary>Origine de l'information (documentation, modèle d'administration, projet, note de recherche) ; non affichée.</summary>
+    public string? Source { get; set; }
 
     /// <summary>Build Windows minimale concernée (ex. 22000), null = toutes.</summary>
     public int? MinBuild { get; set; }

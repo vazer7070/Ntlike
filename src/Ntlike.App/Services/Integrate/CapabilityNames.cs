@@ -154,5 +154,5 @@ internal static class CapabilityNames
         entry.Category ?? Other,
         entry.Description,
         entry.PerLanguage,
-        entry is { CanAdd: true, PerLanguage: false } ? IntegrationText.CatalogNote(entry.Notes) : null);
+        entry is { CanAdd: true, PerLanguage: false } ? entry.Notes : null);
 }

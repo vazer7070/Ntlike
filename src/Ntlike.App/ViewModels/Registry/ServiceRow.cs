@@ -137,7 +137,7 @@ public sealed partial class ServiceRow : ObservableObject
             };
             return TweakRow.Join(
                 Entry?.Description ?? Image?.Description,
-                CatalogText.WithoutReferences(Entry?.Notes),
+                Entry?.Notes,
                 string.Join(Environment.NewLine, facts.Where(f => !string.IsNullOrWhiteSpace(f))));
         }
     }

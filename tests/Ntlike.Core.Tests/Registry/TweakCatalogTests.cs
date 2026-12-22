@@ -36,14 +36,14 @@ public class TweakCatalogTests
     }
 
     [Fact]
-    public void Entries_have_french_texts_and_a_reference()
+    public void Entries_have_french_texts_and_a_source()
     {
         Assert.All(Catalog.Entries, e =>
         {
             Assert.False(string.IsNullOrWhiteSpace(e.Name), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Description), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Category), e.Id);
-            Assert.True(!string.IsNullOrWhiteSpace(e.Source) || e.Notes?.Contains("Réf. R", StringComparison.Ordinal) == true, e.Id);
+            Assert.False(string.IsNullOrWhiteSpace(e.Source), e.Id);
         });
     }
 

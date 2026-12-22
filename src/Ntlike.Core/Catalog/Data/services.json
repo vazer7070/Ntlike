@@ -12,7 +12,8 @@
       "clientDefault": "automatic",
       "serverDefault": "automatic",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Server : automatique, sans recommandation de Microsoft."
+      "notes": "Sans lui : plus d'envoi de données de diagnostic.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "dmwappushservice",
@@ -24,7 +25,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "serverDefault": "manual",
-      "notes": "Réf. Tableau 5. Requis par Intune/MDM, Autopilot et le filtre d'écriture unifié (UWF) : à conserver (tiny11builder le désactive)."
+      "notes": "Nécessaire à Intune, à Autopilot et au filtre d'écriture unifié (UWF).",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wersvc",
@@ -40,7 +42,8 @@
       "tags": [
         "opt-in"
       ],
-      "notes": "Réf. Tableau 5. Désactivation sur demande uniquement ; Microsoft déconseille de le désactiver sur Server."
+      "notes": "Sans lui : plus de rapport d'erreurs.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "dps",
@@ -55,7 +58,8 @@
       "tags": [
         "vdi"
       ],
-      "notes": "Réf. Tableau 5. Utilisé par les utilitaires de résolution des problèmes et les diagnostics réseau ; VDOT le désactive pour les postes VDI."
+      "notes": "Sans lui : utilitaires de résolution des problèmes et diagnostics réseau inactifs.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wdiservicehost",
@@ -65,7 +69,8 @@
       "description": "Héberge les diagnostics exécutés dans le contexte d'un service local.",
       "category": "Télémétrie et diagnostic",
       "risk": "caution",
-      "notes": "Réf. Tableau 5. Utilisé par les utilitaires de résolution des problèmes."
+      "notes": "Sans lui : utilitaires de résolution des problèmes inactifs.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wdisystemhost",
@@ -78,7 +83,8 @@
       "tags": [
         "vdi"
       ],
-      "notes": "Réf. Tableau 5. Utilisé par les utilitaires de résolution des problèmes ; VDOT le désactive pour les postes VDI."
+      "notes": "Sans lui : utilitaires de résolution des problèmes inactifs.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "diagsvc",
@@ -91,7 +97,8 @@
       "tags": [
         "vdi"
       ],
-      "notes": "Réf. Tableau 5. À désactiver seulement pour des postes VDI (VDOT, WDOT)."
+      "notes": "Sans lui : utilitaires de résolution des problèmes inactifs.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "pcasvc",
@@ -104,7 +111,8 @@
       "clientDefault": "automatic",
       "serverDefault": "automatic",
       "suggestedStartMode": "manual",
-      "notes": "Réf. Tableau 5. Correctifs de compatibilité et invites associées ; désactivation possible sur Server."
+      "notes": "Sans lui : plus d'aide aux anciens programmes.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "trkwks",
@@ -117,7 +125,8 @@
       "clientDefault": "automatic",
       "serverDefault": "automatic",
       "suggestedStartMode": "manual",
-      "notes": "Réf. Tableau 5. Server : automatique, sans recommandation de Microsoft."
+      "notes": "Sans lui : raccourcis vers des fichiers déplacés non réparés.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "mapsbroker",
@@ -130,7 +139,8 @@
       "clientDefault": "automaticDelayed",
       "serverDefault": "automatic",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque une fois l'application Cartes supprimée (A12)."
+      "notes": "Inutile sans l'application Cartes.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "lfsvc",
@@ -143,7 +153,8 @@
       "clientDefault": "manual",
       "serverDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Localisation et fuseau horaire automatique."
+      "notes": "Sans lui : plus de localisation ni de fuseau horaire automatique.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "retaildemo",
@@ -155,7 +166,7 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "walletservice",
@@ -167,7 +178,7 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "phonesvc",
@@ -179,7 +190,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Utilisé par les applications de VoIP : sans risque si les appels de Lien avec Windows ne sont pas utilisés."
+      "notes": "Utile aux appels de Mobile connecté et aux logiciels de téléphonie.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "semgrsvc",
@@ -191,7 +203,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque sans paiement NFC."
+      "notes": "Inutile sans paiement NFC.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "smsrouter",
@@ -203,7 +216,7 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "messagingservice",
@@ -215,7 +228,8 @@
       "risk": "safe",
       "suggestedStartMode": "disabled",
       "isUserServiceTemplate": true,
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur : Microsoft indique de désactiver le modèle (VDI)."
+      "notes": "Sans lui : plus de synchronisation des SMS.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "icssvc",
@@ -227,7 +241,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque sans point d'accès mobile."
+      "notes": "Inutile sans point d'accès mobile.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sharedaccess",
@@ -238,7 +253,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Requis par le point d'accès mobile et aux deux extrémités de Miracast."
+      "notes": "Nécessaire au point d'accès mobile et à Miracast.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "rmsvc",
@@ -249,7 +265,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Bascule du mode Avion sur les portables."
+      "notes": "Sans lui : plus de mode Avion.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "autotimesvc",
@@ -260,7 +277,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque sur un poste fixe."
+      "notes": "Inutile sur un poste fixe.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "dusmsvc",
@@ -270,7 +288,8 @@
       "description": "Consommation réseau, connexions limitées et plafonds de données.",
       "category": "Réseau et partage",
       "risk": "caution",
-      "notes": "Réf. Tableau 5. Connexions limitées et plafonds de données."
+      "notes": "Sans lui : plus de connexion limitée ni de plafond de données.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "ssdpsrv",
@@ -281,7 +300,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Découverte réseau et DLNA."
+      "notes": "Sans lui : plus de découverte UPnP ni de DLNA.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "upnphost",
@@ -292,7 +312,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Découverte réseau et DLNA."
+      "notes": "Sans lui : plus de découverte UPnP ni de DLNA.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "lltdsvc",
@@ -304,7 +325,7 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "qwave",
@@ -315,7 +336,7 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "suggestedStartMode": "manual",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "ncbservice",
@@ -325,7 +346,8 @@
       "description": "Notifications de connexion pour les applications du Store.",
       "category": "Réseau et partage",
       "risk": "caution",
-      "notes": "Réf. Tableau 5. Prudence sur les postes clients (désactivation possible sur Server)."
+      "notes": "Sans lui : notifications des applications du Store perturbées.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "alg",
@@ -803,7 +825,8 @@
       "risk": "dangerous",
       "clientDefault": "automatic",
       "serverDefault": "automatic",
-      "notes": "Réf. Tableau 5. Indispensable aux notifications et au Store."
+      "notes": "Sans lui : plus de notifications ; Store perturbé.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wpnuserservice",
@@ -814,7 +837,8 @@
       "category": "Notifications et synchronisation",
       "risk": "dangerous",
       "isUserServiceTemplate": true,
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur, indispensable aux notifications."
+      "notes": "Sans lui : plus de notifications.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "cdpsvc",
@@ -825,7 +849,8 @@
       "category": "Notifications et synchronisation",
       "risk": "caution",
       "clientDefault": "automaticDelayed",
-      "notes": "Réf. Tableau 5. Partage de proximité, Lien avec Windows, synchronisation du presse-papiers."
+      "notes": "Sans lui : plus de partage de proximité, de Mobile connecté ni de presse-papiers synchronisé.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "cdpusersvc",
@@ -837,7 +862,8 @@
       "risk": "caution",
       "serverDefault": "automatic",
       "isUserServiceTemplate": true,
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur : partage de proximité, Lien avec Windows, synchronisation du presse-papiers."
+      "notes": "Sans lui : plus de partage de proximité, de Mobile connecté ni de presse-papiers synchronisé.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "onesyncsvc",
@@ -850,7 +876,8 @@
       "serverDefault": "automatic",
       "suggestedStartMode": "disabled",
       "isUserServiceTemplate": true,
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur : Courrier et d'autres applications ne se synchronisent plus ; sans risque une fois Courrier et Calendrier supprimés (A20)."
+      "notes": "Sans lui : plus de synchronisation de Courrier, Calendrier et Contacts.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "pimindexmaintenancesvc",
@@ -866,7 +893,8 @@
       "tags": [
         "opt-in"
       ],
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur : contacts et calendrier des applications. Désactivation sur demande uniquement."
+      "notes": "Sans lui : contacts et calendriers des applications indisponibles.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "unistoresvc",
@@ -882,7 +910,8 @@
       "tags": [
         "opt-in"
       ],
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur : contacts et calendrier des applications. Désactivation sur demande uniquement."
+      "notes": "Sans lui : contacts et calendriers des applications indisponibles.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "userdatasvc",
@@ -898,7 +927,8 @@
       "tags": [
         "opt-in"
       ],
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur : contacts et calendrier des applications. Désactivation sur demande uniquement."
+      "notes": "Sans lui : contacts et calendriers des applications indisponibles.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "bcastdvruserservice",
@@ -910,7 +940,8 @@
       "risk": "safe",
       "suggestedStartMode": "disabled",
       "isUserServiceTemplate": true,
-      "notes": "Réf. Tableau 5. Modèle de service par utilisateur à désactiver (VDI) ; sans risque une fois Xbox supprimée (A23)."
+      "notes": "Inutile sans Xbox Game Bar.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "xblauthmanager",
@@ -923,7 +954,8 @@
       "clientDefault": "manual",
       "serverDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque hors jeux ; Microsoft conseille de le désactiver sur Server."
+      "notes": "Inutile sans jeux Xbox.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "xblgamesave",
@@ -936,7 +968,8 @@
       "clientDefault": "manual",
       "serverDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque hors jeux ; Microsoft conseille de le désactiver sur Server."
+      "notes": "Inutile sans jeux Xbox.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "xboxnetapisvc",
@@ -948,7 +981,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Sans risque hors jeux."
+      "notes": "Inutile sans jeux Xbox.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "xboxgipsvc",
@@ -959,7 +993,8 @@
       "category": "Jeux (Xbox)",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Manettes et accessoires."
+      "notes": "Utile aux manettes et accessoires Xbox.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "spooler",
@@ -970,7 +1005,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. Tableau 5. Impression et Microsoft Print to PDF ; désactivation conseillée sur un serveur qui n'est ni serveur d'impression ni contrôleur de domaine."
+      "notes": "Sans lui : plus d'impression, PDF compris.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "stisvc",
@@ -981,7 +1017,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Scanners et appareils photo."
+      "notes": "Sans lui : plus de scanner.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wbiosrvc",
@@ -992,7 +1029,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Indispensable à Windows Hello."
+      "notes": "Sans lui : plus d'empreinte ni de reconnaissance faciale.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "frameserver",
@@ -1002,7 +1040,8 @@
       "description": "Accès simultané des applications à la caméra.",
       "category": "Périphériques",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Indispensable aux webcams des postes clients."
+      "notes": "Sans lui : webcam indisponible.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sensorservice",
@@ -1013,7 +1052,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Rotation automatique et capteur de luminosité (tablettes)."
+      "notes": "Sans lui : plus de rotation ni de luminosité automatiques.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sensrsvc",
@@ -1024,7 +1064,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Rotation automatique et capteur de luminosité (tablettes)."
+      "notes": "Sans lui : plus de rotation ni de luminosité automatiques.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sensordataservice",
@@ -1035,7 +1076,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Rotation automatique et capteur de luminosité (tablettes)."
+      "notes": "Sans lui : plus de rotation ni de luminosité automatiques.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "bthserv",
@@ -1046,7 +1088,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Indispensable au Bluetooth (portables)."
+      "notes": "Sans lui : plus de Bluetooth.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "btagservice",
@@ -1057,7 +1100,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Indispensable aux casques et écouteurs Bluetooth."
+      "notes": "Sans lui : casques et écouteurs Bluetooth en panne.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "bthavctpsvc",
@@ -1068,7 +1112,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Indispensable aux casques et écouteurs Bluetooth."
+      "notes": "Sans lui : casques et écouteurs Bluetooth en panne.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "tabletinputservice",
@@ -1078,7 +1123,8 @@
       "description": "Clavier tactile, écriture manuscrite et saisie au stylet.",
       "category": "Périphériques",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Microsoft déconseille de le désactiver avec l'expérience Bureau."
+      "notes": "Sans lui : plus de clavier tactile.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "scardsvr",
@@ -1089,7 +1135,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Indispensable à l'ouverture de session par carte à puce."
+      "notes": "Sans lui : plus de connexion par carte à puce.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "audiosrv",
@@ -1378,7 +1425,8 @@
       "risk": "caution",
       "clientDefault": "disabled",
       "serverDefault": "automatic",
-      "notes": "Réf. Tableau 5. Certains outils d'inventaire et de gestion en domaine en ont besoin ; Microsoft déconseille de le désactiver sur Server."
+      "notes": "Des outils d'inventaire et de gestion en domaine en ont besoin.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "winrm",
@@ -1390,7 +1438,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "serverDefault": "automatic",
-      "notes": "Réf. Tableau 5. Nécessaire à l'administration à distance ; Microsoft déconseille de le désactiver sur Server."
+      "notes": "Nécessaire à l'administration à distance.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "termservice",
@@ -1401,7 +1450,8 @@
       "category": "Administration à distance",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Le désactiver empêche le Bureau à distance ; Microsoft déconseille de le désactiver sur Server."
+      "notes": "Sans lui : plus de Bureau à distance.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sessionenv",
@@ -1411,7 +1461,8 @@
       "description": "Configuration des sessions Bureau à distance.",
       "category": "Administration à distance",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Le désactiver empêche le Bureau à distance."
+      "notes": "Sans lui : plus de Bureau à distance.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "umrdpservice",
@@ -1421,7 +1472,8 @@
       "description": "Redirection des imprimantes, lecteurs et ports en Bureau à distance.",
       "category": "Administration à distance",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Le désactiver dégrade le Bureau à distance."
+      "notes": "Sans lui : lecteurs et imprimantes absents du Bureau à distance.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sysmain",
@@ -1438,7 +1490,8 @@
         "opt-in",
         "vdi"
       ],
-      "notes": "Réf. Tableau 5. Passage en manuel sur demande uniquement ; VDOT le désactive pour VDI."
+      "notes": "Sans lui : lancement des applications plus lent, surtout sur un disque dur.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wsearch",
@@ -1450,7 +1503,8 @@
       "risk": "caution",
       "clientDefault": "automaticDelayed",
       "serverDefault": "disabled",
-      "notes": "Réf. Tableau 5. Recherche du menu Démarrer, d'Outlook et de l'Explorateur : à conserver sur les postes clients."
+      "notes": "Sans lui : recherche limitée dans le menu Démarrer, Outlook et l'Explorateur.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wsaifabricsvc",
@@ -1462,7 +1516,8 @@
       "risk": "safe",
       "clientDefault": "automatic",
       "suggestedStartMode": "manual",
-      "notes": "Réf. Tableau 5. Le mode manuel est sans risque ; l'effet d'une désactivation complète est inconnu."
+      "notes": "Effet d'une désactivation complète inconnu ; préférez le mode manuel.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wmpnetworksvc",
@@ -1474,7 +1529,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Absent une fois le Lecteur Windows Media supprimé (C02)."
+      "notes": "Inutile sans le Lecteur Windows Media.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "fax",
@@ -1485,7 +1541,8 @@
       "category": "Divers",
       "risk": "safe",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5. Présent seulement avec la capacité Télécopie et numérisation (C23) ; information non sourcée (confiance faible)."
+      "notes": "Inutile sans la capacité Télécopie et numérisation.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wisvc",
@@ -1497,7 +1554,7 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wuauserv",
@@ -1509,7 +1566,8 @@
       "risk": "dangerous",
       "clientDefault": "manual",
       "serverDefault": "manual",
-      "notes": "Réf. Tableau 5. Le désactiver bloque les mises à jour (seul le mode « core » de tiny11builder le fait)."
+      "notes": "Sans lui : plus de mises à jour.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "usosvc",
@@ -1520,7 +1578,8 @@
       "category": "Mises à jour et Store",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. Tableau 5. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus de mises à jour planifiées.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "waasmedicsvc",
@@ -1530,7 +1589,8 @@
       "description": "Répare les composants de Windows Update.",
       "category": "Mises à jour et Store",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Service protégé : seule une écriture hors ligne réussit."
+      "notes": "Répare Windows Update, même désactivé.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "bits",
@@ -1542,7 +1602,8 @@
       "risk": "dangerous",
       "clientDefault": "automaticDelayed",
       "serverDefault": "manual",
-      "notes": "Réf. Tableau 5. Téléchargements de Windows Update, Defender et Intune."
+      "notes": "Sans lui : plus de téléchargement pour Windows Update, Defender et Intune.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "dosvc",
@@ -1552,7 +1613,8 @@
       "description": "Optimisation de la distribution des mises à jour.",
       "category": "Mises à jour et Store",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Microsoft ne le désactive jamais : utilisez plutôt les réglages update.delivery-optimization-*."
+      "notes": "Préférez les réglages « Optimisation de la distribution ».",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "installservice",
@@ -1562,7 +1624,8 @@
       "description": "Installations du Microsoft Store.",
       "category": "Mises à jour et Store",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Indispensable au Store et aux installations winget depuis msstore."
+      "notes": "Sans lui : plus d'installation depuis le Store.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "edgeupdate",
@@ -1573,7 +1636,8 @@
       "category": "Microsoft Edge",
       "risk": "caution",
       "clientDefault": "automaticDelayed",
-      "notes": "Réf. Tableau 5. Mises à jour de sécurité d'Edge et de WebView2."
+      "notes": "Sans lui : Edge et WebView2 ne sont plus mis à jour.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "edgeupdatem",
@@ -1584,7 +1648,8 @@
       "category": "Microsoft Edge",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5. Mises à jour de sécurité d'Edge et de WebView2."
+      "notes": "Sans lui : Edge et WebView2 ne sont plus mis à jour.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "microsoftedgeelevationservice",
@@ -1595,7 +1660,7 @@
       "category": "Microsoft Edge",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. Tableau 5."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "vss",
@@ -1605,7 +1670,8 @@
       "description": "Clichés instantanés pour la sauvegarde et la restauration.",
       "category": "Stockage et sauvegarde",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Indispensable à la restauration du système et aux sauvegardes."
+      "notes": "Sans lui : plus de restauration du système ni de sauvegardes.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "defragsvc",
@@ -1615,7 +1681,8 @@
       "description": "Optimisation des disques (défragmentation, TRIM).",
       "category": "Stockage et sauvegarde",
       "risk": "dangerous",
-      "notes": "Réf. Tableau 5. Indispensable à l'optimisation et au TRIM des disques."
+      "notes": "Sans lui : plus d'optimisation ni de TRIM des disques.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "cscservice",
@@ -1771,7 +1838,7 @@
       "risk": "safe",
       "clientDefault": "disabled",
       "serverDefault": "disabled",
-      "notes": "Réf. Tableau 5. Déjà désactivé par défaut."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "appvclient",
@@ -1782,7 +1849,7 @@
       "category": "Déjà désactivés",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. Tableau 5. Déjà désactivé par défaut."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "uevagentservice",
@@ -1793,7 +1860,7 @@
       "category": "Déjà désactivés",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. Tableau 5. Déjà désactivé par défaut."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "nettcpportsharing",
@@ -1804,7 +1871,7 @@
       "category": "Déjà désactivés",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. Tableau 5. Déjà désactivé par défaut."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "shpamsvc",
@@ -1815,7 +1882,7 @@
       "category": "Déjà désactivés",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. Tableau 5. Déjà désactivé par défaut."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "ssh-agent",
@@ -1826,7 +1893,7 @@
       "category": "Déjà désactivés",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. Tableau 5. Déjà désactivé par défaut."
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "sense",
@@ -1841,7 +1908,8 @@
         "opt-in",
         "defender"
       ],
-      "notes": "Réf. Tableau 5. Plus d'antivirus : à désactiver hors ligne uniquement, sur demande explicite. DisableAntiSpyware est ignoré sur les plateformes actuelles ; la protection contre les falsifications ou les mises à jour peuvent le réactiver (non vérifié)."
+      "notes": "Sans lui : plus de Defender for Endpoint.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "windefend",
@@ -1856,7 +1924,8 @@
         "opt-in",
         "defender"
       ],
-      "notes": "Réf. Tableau 5. Plus d'antivirus : à désactiver hors ligne uniquement, sur demande explicite. DisableAntiSpyware est ignoré sur les plateformes actuelles ; la protection contre les falsifications ou les mises à jour peuvent le réactiver (non vérifié)."
+      "notes": "Sans lui : plus d'antivirus. Une mise à jour peut le réactiver.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wdnissvc",
@@ -1871,7 +1940,8 @@
         "opt-in",
         "defender"
       ],
-      "notes": "Réf. Tableau 5. Plus d'antivirus : à désactiver hors ligne uniquement, sur demande explicite. DisableAntiSpyware est ignoré sur les plateformes actuelles ; la protection contre les falsifications ou les mises à jour peuvent le réactiver (non vérifié)."
+      "notes": "Sans lui : plus d'inspection du réseau par l'antivirus. Une mise à jour peut le réactiver.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wdfilter",
@@ -1887,7 +1957,8 @@
         "opt-in",
         "defender"
       ],
-      "notes": "Réf. Tableau 5. Plus d'antivirus : à désactiver hors ligne uniquement, sur demande explicite. DisableAntiSpyware est ignoré sur les plateformes actuelles ; la protection contre les falsifications ou les mises à jour peuvent le réactiver (non vérifié)."
+      "notes": "Sans lui : plus d'antivirus. Une mise à jour peut le réactiver.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wdnisdrv",
@@ -1903,7 +1974,8 @@
         "opt-in",
         "defender"
       ],
-      "notes": "Réf. Tableau 5. Plus d'antivirus : à désactiver hors ligne uniquement, sur demande explicite. DisableAntiSpyware est ignoré sur les plateformes actuelles ; la protection contre les falsifications ou les mises à jour peuvent le réactiver (non vérifié)."
+      "notes": "Sans lui : plus d'inspection du réseau par l'antivirus. Une mise à jour peut le réactiver.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "wdboot",
@@ -1919,7 +1991,8 @@
         "opt-in",
         "defender"
       ],
-      "notes": "Réf. Tableau 5. Plus d'antivirus : à désactiver hors ligne uniquement, sur demande explicite. DisableAntiSpyware est ignoré sur les plateformes actuelles ; la protection contre les falsifications ou les mises à jour peuvent le réactiver (non vérifié)."
+      "notes": "Sans lui : pilotes non contrôlés au démarrage. Une mise à jour peut le réactiver.",
+      "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
       "id": "appidsvc",

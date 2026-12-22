@@ -718,8 +718,7 @@ public static class RegistryPlanner
                     RegistryIssueCodes.SensitiveService,
                     $"Service {RiskLabel(entry.Risk)} en mode {ModeLabel(change.StartMode)} : {ShortText.Cut(entry.Name, 50)}",
                     path,
-                    $"{name} : des fonctions qui en dépendent peuvent cesser de marcher."
-                    + (string.IsNullOrWhiteSpace(entry.Notes) ? string.Empty : " " + entry.Notes.Trim()));
+                    $"{name}. {(entry.Notes?.Trim() is { Length: > 0 } notes ? notes : "Des fonctions qui en dépendent peuvent cesser de marcher.")}");
             }
 
             if (change.StartMode is ServiceStartMode.Boot or ServiceStartMode.System && entry?.IsDriver != true)

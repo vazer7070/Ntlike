@@ -475,25 +475,3 @@ public class TweaksViewModelTests
         Assert.Equal([Row(page, Telemetry)], page.Rows);
     }
 }
-
-public class CatalogTextTests
-{
-    [Theory]
-    [InlineData("Réf. R01. La valeur 0 n'est respectée que sur Entreprise.", "La valeur 0 n'est respectée que sur Entreprise.")]
-    [InlineData("Réf. R53, R54 et R55. Windows 10 et 11.", "Windows 10 et 11.")]
-    [InlineData("Réf. R50 (Windows 11) et R52 (Windows 10). Préféré au masquage du bouton.", "Préféré au masquage du bouton.")]
-    [InlineData("Réf. R56 (0 = masqué, 1 = icône, 2 = zone, valeur par défaut).", "0 = masqué, 1 = icône, 2 = zone, valeur par défaut.")]
-    [InlineData("Réf. Tableau 5. Sans risque une fois l'application Cartes supprimée (A12).", "Sans risque une fois l'application Cartes supprimée.")]
-    [InlineData("Réf. R25.", null)]
-    [InlineData("  ", null)]
-    [InlineData(null, null)]
-    [InlineData("Sans renvoi.", "Sans renvoi.")]
-    public void InternalReferencesAreRemoved(string? notes, string? expected) => Assert.Equal(expected, CatalogText.WithoutReferences(notes));
-
-    [Fact]
-    public void NoCatalogNoteKeepsAReference()
-    {
-        var notes = TweakCatalog.Default.Entries.Select(e => e.Notes).Concat(ServiceCatalog.Default.Entries.Select(e => e.Notes));
-        Assert.All(notes, n => Assert.DoesNotContain("Réf.", CatalogText.WithoutReferences(n) ?? string.Empty));
-    }
-}
