@@ -60,6 +60,7 @@ network() {
             ip -n \$name address add 10.77.0.\${peer#*:}/24 dev eth0
             ip -n \$name link set lo up
             ip -n \$name link set eth0 up
+            ip -n \$name route add default via $server
         done"
 }
 
@@ -90,6 +91,7 @@ start() {
     inside env FOG_ADDRESS=$server FOG_INTERFACE=br0 FOG_CIDR=10.77.0.0/24 FOG_HTTP_PORT=80 FOG_HTTPS_PORT=443 FOG_SSH_PORT=22 \
         FOG_IMAGES=/images FOG_BASE=/opt/fog FOG_TFTP=/tftpboot bash "$here/../start-fog.sh" "$source" "$work/fog"
     cp "$work"/dl/{bzImage,init.xz} "$work/fog/www/fog/service/ipxe/"
+    ln -sfn /tftpboot "$work/fog/www/boot"
     inside bash -c "dnsmasq --port=0 --user=root --pid-file=/run/tftp.pid --conf-file=/dev/null --enable-tftp --tftp-root=/tftpboot --log-facility=$run/tftp.log"
 }
 
@@ -112,7 +114,7 @@ dhcp() { # sert la configuration générée ; la précédente est arrêtée
         isc)
             inside bash -c ": > /run/leases; dhcpd -4 -t -cf $config/dhcpd.conf 2> $log && { nohup dhcpd -4 -f -d -cf $config/dhcpd.conf -lf /run/leases -pf /run/dhcpd.pid br0 >> $log 2>&1 & echo \$! > /run/dhcp-isc.pid; }" ;;
         kea)
-            inside bash -c "mkdir -p /run/kea /var/lib/kea; export KEA_PIDFILE_DIR=/run/kea KEA_LOCKFILE_DIR=/run/kea; sed -i 's/\"\\*\"/\"br0\"/' $config/kea-dhcp4.conf
+            inside bash -c "mkdir -p /run/kea /var/lib/kea; export KEA_PIDFILE_DIR=/run/kea KEA_LOCKFILE_DIR=/run/kea
                 kea-dhcp4 -t $config/kea-dhcp4.conf >> $log 2>&1 && { nohup kea-dhcp4 -c $config/kea-dhcp4.conf >> $log 2>&1 & echo \$! > /run/dhcp-kea.pid; }" ;;
         dnsmasq)
             inside bash -c "nohup ip netns exec dhcp dnsmasq -k --port=0 --user=root --conf-file=/dev/null --interface=eth0 --dhcp-range=10.77.0.100,10.77.0.200 --dhcp-leasefile=/run/leases-other --log-dhcp --log-facility=- > $run/dhcp-other.log 2>&1 & echo \$! > /run/dhcp-other.pid
@@ -129,7 +131,10 @@ boot() {
         # La console SeaBIOS est recopiée sur le port série ; la carte porte l'iPXE de QEMU.
         bios) machine=(-machine pc,accel=tcg,graphics=off); nic=(-device e1000,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1) ;;
         uefi | uefi-http) cp $files/OVMF_VARS_4M.fd "$vars"
-            machine+=(-drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$vars") ;;
+            machine+=(-drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$vars")
+            [ "$firmware" = uefi ] || for option in IPv4PXESupport IPv6PXESupport IPv6Support; do
+                machine+=(-fw_cfg "name=opt/org.tianocore/$option,string=n")
+            done ;;
         uefi-sb) cp $files/OVMF_VARS_4M.ms.fd "$vars"
             machine=(-machine q35,accel=tcg,smm=on -global driver=cfi.pflash01,property=secure,value=on
                 -drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,file="$vars") ;;
