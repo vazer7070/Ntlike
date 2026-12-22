@@ -164,7 +164,7 @@ public sealed partial class FogWebSession : IDisposable
         return ParseWinPEHashes(page);
     }
 
-    /// <summary>L'empreinte de chaque fichier est affichée près de son champ d'envoi.</summary>
+    /// <summary>L'empreinte de chaque fichier est affichée dans le paragraphe qui suit son champ d'envoi ; la page contient aussi des jetons de même forme.</summary>
     internal static FogWinPEHashes ParseWinPEHashes(string page)
     {
         var fields = WinPEField().Matches(page);
@@ -175,7 +175,13 @@ public sealed partial class FogWebSession : IDisposable
                 if (fields[i].Groups[1].Value == field)
                 {
                     var start = fields[i].Index;
-                    var end = i + 1 < fields.Count ? fields[i + 1].Index : page.Length;
+                    var limit = i + 1 < fields.Count ? fields[i + 1].Index : page.Length;
+                    var end = page.IndexOf("</p>", start, limit - start, StringComparison.OrdinalIgnoreCase);
+                    if (end < 0)
+                    {
+                        return null;
+                    }
+
                     var match = Sha256().Match(page, start, end - start);
                     return match.Success ? match.Value.ToLowerInvariant() : null;
                 }

@@ -195,6 +195,10 @@ public sealed class FogOperationsTests : IDisposable
 
         Assert.Equal((bcd, null, wim.ToLowerInvariant()), (hashes.Bcd, hashes.BootSdi, hashes.BootWim));
         Assert.False(hashes.IsComplete);
+
+        // Fichier absent : le jeton CSRF qui termine le formulaire a la forme d'une empreinte, mais n'en est pas une.
+        var absent = FogWebSession.ParseWinPEHashes($"<input name=\"winpewim\"><p>Not uploaded yet.</p><input type=\"hidden\" name=\"csrf\" value=\"{wim}\"><p></p>");
+        Assert.Null(absent.BootWim);
     }
 
     private JsonObject Body(string route) => JsonNode.Parse(Assert.Single(_fake.To(HttpMethod.Post, route)).Body!)!.AsObject();
