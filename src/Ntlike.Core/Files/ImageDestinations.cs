@@ -50,6 +50,19 @@ public static class ImageDestinations
     /// </summary>
     public static string? TryNormalize(string? destination, string? mountDirectory, out string? error)
     {
+        var relative = TryNormalizeRelative(destination, mountDirectory, "de l'image", allowRoot: false, allowWildcards: false, out error);
+        if (relative is not null && CompatibilityLinkOf(relative) is { } link)
+        {
+            error = $"{ShortText.Quote(link, 32)} est un lien ; chemin réel : {ShortText.Path(FollowCompatibilityLinks(relative), 40)}";
+            return null;
+        }
+
+        return relative;
+    }
+
+    /// <summary>Chemin relatif à une racine (image ou support) ; <paramref name="owner"/> complète « la racine … » dans l'erreur.</summary>
+    internal static string? TryNormalizeRelative(string? destination, string? rootDirectory, string owner, bool allowRoot, bool allowWildcards, out string? error)
+    {
         error = null;
         var text = destination?.Trim() ?? string.Empty;
         if (text.Length == 0)
@@ -61,19 +74,19 @@ public static class ImageDestinations
         text = WinPath.Normalize(text);
         if (WinPath.IsUnc(text))
         {
-            error = "chemin réseau, chemin relatif à l'image attendu.";
+            error = "chemin réseau, chemin relatif à la racine attendu.";
             return null;
         }
 
         if (text.Length >= 2 && text[1] == ':')
         {
-            if (mountDirectory is not null && text.Length > 2 && WinPath.IsUnder(text, mountDirectory))
+            if (rootDirectory is not null && text.Length > 2 && WinPath.IsUnder(text, rootDirectory))
             {
-                text = text[WinPath.TrimTrailingSeparator(WinPath.Normalize(mountDirectory)).Length..];
+                text = text[WinPath.TrimTrailingSeparator(WinPath.Normalize(rootDirectory)).Length..];
             }
             else
             {
-                error = "chemin absolu hors de l'image montée.";
+                error = rootDirectory is null ? "chemin absolu, chemin relatif à la racine attendu." : "chemin absolu hors de l'image montée.";
                 return null;
             }
         }
@@ -90,7 +103,7 @@ public static class ImageDestinations
             {
                 if (segments.Count == 0)
                 {
-                    error = "la destination sort de la racine de l'image.";
+                    error = $"le chemin sort de la racine {owner}.";
                     return null;
                 }
 
@@ -98,7 +111,7 @@ public static class ImageDestinations
                 continue;
             }
 
-            if (segment.IndexOfAny(InvalidNameCharacters) >= 0 || segment.Any(char.IsControl))
+            if (segment.Any(c => InvalidNameCharacters.Contains(c) && !(allowWildcards && c is '*' or '?')) || segment.Any(char.IsControl))
             {
                 error = $"nom {ShortText.Quote(segment, 24)} invalide.";
                 return null;
@@ -113,20 +126,19 @@ public static class ImageDestinations
             segments.Add(segment);
         }
 
-        if (segments.Count == 0)
+        if (segments.Count == 0 && !allowRoot)
         {
-            error = "c'est la racine de l'image.";
+            error = $"c'est la racine {owner}.";
             return null;
         }
 
-        var relative = string.Join(WinPath.Separator, segments);
-        if (CompatibilityLinkOf(relative) is { } link)
+        if (allowWildcards && segments.Take(segments.Count - 1).Any(Wildcard.HasWildcards))
         {
-            error = $"{ShortText.Quote(link, 32)} est un lien ; chemin réel : {ShortText.Path(FollowCompatibilityLinks(relative), 40)}";
+            error = "jokers acceptés dans le dernier élément seulement.";
             return null;
         }
 
-        return relative;
+        return string.Join(WinPath.Separator, segments);
     }
 
     /// <summary>
