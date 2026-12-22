@@ -25,7 +25,7 @@ public sealed class FogCaptureTests
         var context = Deploy.Global(Preset());
         var steps = FogCapturePlanner.Capture(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Empty(context.Issues);
         Assert.Equal(["fog-capture-check", "fog-capture-disk", "fog-capture"], steps.Names());
         Assert.All(steps, s => Assert.Equal(PlanPhase.Publish, s.Phase));

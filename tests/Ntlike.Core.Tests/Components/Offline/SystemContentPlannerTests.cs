@@ -29,7 +29,7 @@ public class SystemContentPlannerTests
 
         var steps = SystemContentPlanner.Remove(context).Concat(DriverPlanner.AddDrivers(context)).Concat(SystemContentPlanner.Finish(context)).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(
             ["system-apps-remove", "tasks-remove", "services-remove", "drivers-inbox-remove", "component-store-trim"],
             steps.Select(s => s.Id.Split(':')[1]));
@@ -56,7 +56,7 @@ public class SystemContentPlannerTests
         Assert.Empty(SystemContentPlanner.Remove(context));
         Assert.Empty(SystemContentPlanner.Finish(context));
         var step = Assert.Single(DriverPlanner.AddDrivers(context));
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         var script = Assert.Single(step.Actions.OfType<PowerShellAction>()).Script;
         Assert.Contains(@"$databases = @('NTLIKE_PE_SYSTEM\DriverDatabase', 'NTLIKE_PE_DRIVERS\DriverDatabase')", script, StringComparison.Ordinal);
     }

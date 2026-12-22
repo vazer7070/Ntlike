@@ -79,7 +79,7 @@ public partial class PostSetupIntegrationTests
     {
         var plan = new PlanBuilder().Build(Combined(), TwoEditions());
 
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         Assert.False(plan.HasErrors, string.Join("; ", plan.Issues.Where(i => i.Severity == IssueSeverity.Error).Select(i => i.ToString())));
         var scripts = plan.Steps.ActionsOf<WriteTextFileAction>().Where(a => a.Path == Scripts + @"\PostSetup.ps1").ToList();
         Assert.Equal(2, scripts.Count);

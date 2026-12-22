@@ -93,7 +93,7 @@ public sealed partial class PostSetupChecker
         {
             var context = AnalysisContext.Create(request, _inputs);
             context.Target = AnalysisContext.CreateTarget(context, request.Edition, ImageTargetKind.Install);
-            issues.AddRange(PostSetupPlanner.Preview(context).Issues);
+            issues = ValidationIssues.Merge(issues, PostSetupPlanner.Preview(context).Issues);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {

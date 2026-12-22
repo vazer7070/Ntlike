@@ -86,7 +86,7 @@ public static partial class PresetValidator
                         "NTL-FOG-206",
                         "deployment.fog.publish.userName",
                         "L'envoi du WinPE demande un compte de l'interface web de FOG.",
-                        "L'API de FOG n'accepte pas ce fichier. Sans compte, seule l'entrée de menu est créée, si « ipxeFilesBaseUrl » est renseigné.");
+                        "L'API de FOG n'accepte pas ce fichier. Sans compte, seule l'entrée de menu est créée, si l'adresse du kit est indiquée.");
                 }
             }
 
@@ -166,7 +166,7 @@ public static partial class PresetValidator
                     "NTL-FOG-218",
                     root + "productKey",
                     "FOG n'enregistre à l'inscription que la clé du firmware : celle-ci est ignorée.",
-                    "Utilisez « useFirmwareProductKey », ou la clé du fichier de réponses.");
+                    "Utilisez la clé du micrologiciel, ou celle du fichier de réponses.");
             }
 
             if (r.DefaultForUnknownHosts && r.DeployImmediately)

@@ -46,7 +46,7 @@ public class RegistryPlannerTests
 
         var steps = RegistryPlanner.ApplyRegistry(context, Catalog, Services).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var step = Assert.Single(steps);
         Assert.StartsWith("install#1:registry:", step.Id);
         Assert.Equal("Registre hors ligne : réglages", step.Title);
@@ -397,7 +397,7 @@ public class RegistryPlannerTests
 
         var steps = RegistryPlanner.ApplyRegistry(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var apply = Apply(Assert.Single(steps));
         Assert.All(apply.Operations, o => Assert.StartsWith(@"HKLM\NTLIKE_", o.Key));
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
@@ -768,7 +768,7 @@ public class RegistryPlannerTests
 
         var steps = RegistryPlanner.ApplyBootImageRegistry(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var step = Assert.Single(steps);
         Assert.StartsWith("boot#2:labconfig:", step.Id);
         Assert.Equal(PlanPhase.BootImage, step.Phase);
@@ -828,7 +828,7 @@ public class RegistryPlannerTests
 
         var steps = RegistryPlanner.UnhidePackages(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var step = Assert.Single(steps);
         Assert.StartsWith("install#1:unhide-packages:", step.Id);
         Assert.Equal(PlanPhase.RemoveComponents, step.Phase);

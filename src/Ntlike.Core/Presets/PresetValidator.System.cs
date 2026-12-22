@@ -410,7 +410,7 @@ public static partial class PresetValidator
                     "NTL-FILE-108",
                     path,
                     $"{name} ne sera pas copié dans : {string.Join(", ", ignored)}.",
-                    "Images non traitées : voir bootImage.enabled, processWinPE, processSetup et serviceWinRE.");
+                    "Images non traitées : page « Images de démarrage ».");
             }
         }
 

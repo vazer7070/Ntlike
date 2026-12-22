@@ -61,7 +61,7 @@ public class ProducedImageTests
     {
         var plan = new PlanBuilder(FakeAdkTools.Full).Build(AllConsumers(o => o.RemoveOtherEditions = removeOthers), Request(source, kind));
 
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         var answer = Assert.Single(plan.Steps.ActionsOf<WriteTextFileAction>(), a => WinPathFileName(a.Path) == "autounattend.xml").Content;
         Assert.Contains("<Key>/IMAGE/INDEX</Key>", answer, StringComparison.Ordinal);
         Assert.Contains("<Value>" + index + "</Value>", answer, StringComparison.Ordinal);
@@ -93,8 +93,8 @@ public class ProducedImageTests
         });
         var plan = new PlanBuilder(FakeAdkTools.Full).Build(preset, Request(source, kind));
 
-        PlanAssert.WellFormed(plan.Steps);
-        Assert.Contains(plan.Issues, i => i.Code == "NTL-WDS-009" && i.Severity == IssueSeverity.Info);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        Assert.Contains(plan.Issues, i => i.Code == "NTL-WDS-112" && i.Severity == IssueSeverity.Info);
         Assert.True(plan.Steps.WritesOutputFile(WdsScript));
         Assert.Contains(plan.Steps.CommandLines(), c => c.Contains("/Export-Image /SourceImageFile:\"" + path + "\"", StringComparison.Ordinal) && c.Contains(@"\Output\WDS\", StringComparison.Ordinal));
 

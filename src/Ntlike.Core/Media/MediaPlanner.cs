@@ -1,4 +1,5 @@
 using Ntlike.Core.Dism;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -40,7 +41,7 @@ public static class MediaPlanner
         if (string.IsNullOrWhiteSpace(request.SourcePath))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.SourceMissing,
-                "Aucune source n'est indiquée : choisissez un ISO, un dossier de support Windows ou un fichier WIM/ESD/SWM.");
+                "Aucune source : choisissez un ISO, un dossier de support Windows ou un fichier WIM, ESD ou SWM.");
             return steps;
         }
 
@@ -49,7 +50,8 @@ public static class MediaPlanner
             if (context.MediaRoot is not null)
             {
                 context.AddIssue(IssueSeverity.Info, MediaIssues.MediaReused,
-                    $"Une édition est déjà montée ({request.ExistingMountDirectory}) : le support {context.MediaRoot} est utilisé tel quel (ni extraction ni copie).");
+                    "Une édition est déjà montée : le support est utilisé tel quel, sans extraction ni copie.",
+                    detail: $"Montage : {request.ExistingMountDirectory}. Support : {context.MediaRoot}.");
             }
 
             return steps;
@@ -94,16 +96,18 @@ public static class MediaPlanner
         if (context.Request.ExistingMountDirectory is not null)
         {
             context.AddIssue(blocking, MediaIssues.IsoWithMountedImage,
-                $"Une édition reste montée ({context.Request.ExistingMountDirectory}) : l'ISO n'est pas créé. Démontez l'image puis relancez la construction.",
-                "output.createIso");
+                "Une édition reste montée : l'ISO n'est pas créé. Démontez-la puis relancez.",
+                "output.createIso",
+                detail: $"Dossier de montage : {context.Request.ExistingMountDirectory}.");
             return [];
         }
 
         if (context.MediaRoot is null)
         {
             context.AddIssue(blocking, MediaIssues.IsoWithoutMedia,
-                $"La source est un fichier image ({WinPath.GetFileName(context.Request.SourcePath)}) et non un support Windows complet : l'ISO ne peut pas être créé. Utilisez un ISO ou un dossier de support.",
-                "output.createIso");
+                $"Pas d'ISO possible : {ShortText.Cut(WinPath.GetFileName(context.Request.SourcePath))} n'est pas un support Windows complet.",
+                "output.createIso",
+                detail: "Utilisez un ISO ou un dossier de support.");
             return [];
         }
 
@@ -111,7 +115,7 @@ public static class MediaPlanner
         if (!resolution.IsValid)
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.InvalidOutputPath,
-                $"Chemin de l'ISO de sortie non valide : {resolution.Error}.", "output.isoPath");
+                $"Chemin de l'ISO non valide : {resolution.Error}.", "output.isoPath");
             return [];
         }
 
@@ -120,14 +124,14 @@ public static class MediaPlanner
         if (WinPath.IsUnder(isoPath, mediaRoot))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.OutputInsideMedia,
-                $"L'ISO de sortie {isoPath} serait créé dans le support {mediaRoot} lui-même : choisissez un autre dossier.", "output.isoPath");
+                "L'ISO serait créé dans le support lui-même : choisissez un autre dossier.", "output.isoPath", detail: $"ISO : {isoPath}. Support : {mediaRoot}.");
             return [];
         }
 
         if (context.SourceKind == SourceKind.Iso && WinPath.EqualsPath(isoPath, context.Request.SourcePath.Trim()))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.OutputIsSource,
-                $"L'ISO de sortie {isoPath} remplacerait l'ISO source : choisissez un autre nom.", "output.isoPath");
+                "L'ISO créé remplacerait l'ISO source : choisissez un autre nom.", "output.isoPath", detail: $"Fichier : {isoPath}.");
             return [];
         }
 
@@ -138,8 +142,8 @@ public static class MediaPlanner
         if (oscdimg is null)
         {
             context.Warn(MediaIssues.ImapiFallback,
-                "oscdimg.exe (ADK, « Outils de déploiement ») est introuvable : l'ISO sera créé avec IMAPI2 (Windows), plus lentement "
-                + "et sans déduplication des fichiers identiques. Installez l'ADK pour utiliser oscdimg.");
+                "oscdimg est absent : l'ISO sera créé par Windows (IMAPI2), plus lentement.",
+                detail: "Il fait partie de l'ADK (« Outils de déploiement ») et évite d'écrire deux fois les fichiers identiques.");
             if (!string.Equals(imapiLabel, label, StringComparison.Ordinal))
             {
                 context.Warn(MediaIssues.ImapiLabelAdjusted,
@@ -238,20 +242,21 @@ public static class MediaPlanner
         if (!WinPath.IsRooted(iso))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.SourcePathNotRooted,
-                $"Le chemin de l'ISO source doit être absolu (ex. D:\\ISO\\Windows.iso) : {iso}");
+                $"Chemin absolu attendu pour l'ISO source : {ShortText.Path(iso, 70)}");
             return;
         }
 
         if (WinPath.IsUnder(iso, media))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.IsoInsideWorkspaceMedia,
-                $"L'ISO source {iso} est dans le dossier {media}, remplacé par le contenu de l'ISO : déplacez-le hors de ce dossier.");
+                $"L'ISO source est dans le dossier que son contenu remplacera : déplacez-le.",
+                detail: $"ISO : {iso}. Dossier : {media}.");
             return;
         }
 
         if (context.Inputs.IsAvailable && !context.Inputs.FileExists(iso))
         {
-            context.AddIssue(IssueSeverity.Error, MediaIssues.IsoSourceNotFound, $"ISO source introuvable : {iso}");
+            context.AddIssue(IssueSeverity.Error, MediaIssues.IsoSourceNotFound, $"ISO source introuvable : {ShortText.Path(iso, 80)}");
         }
 
         steps.Add(new PlanStep
@@ -281,7 +286,7 @@ public static class MediaPlanner
         if (!WinPath.IsRooted(source))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.SourcePathNotRooted,
-                $"Le chemin du dossier de support doit être absolu (ex. D:\\Win11) : {source}");
+                $"Chemin absolu attendu pour le dossier de support : {ShortText.Path(source, 60)}");
             return;
         }
 
@@ -289,7 +294,7 @@ public static class MediaPlanner
         if (!context.Request.CopySourceToWorkspace)
         {
             context.AddIssue(IssueSeverity.Info, MediaIssues.MediaFolderInPlace,
-                $"Le dossier de support {source} est modifié sur place (copie dans l'espace de travail désactivée) : gardez-en une copie.");
+                $"Le dossier de support est modifié sur place : {ShortText.Path(source, 60)}");
             steps.Add(VerifyStep(context, source));
             return;
         }
@@ -297,7 +302,8 @@ public static class MediaPlanner
         if (WinPath.EqualsPath(source, media))
         {
             context.AddIssue(IssueSeverity.Info, MediaIssues.SourceIsWorkspaceMedia,
-                $"La source est déjà le dossier {media} de l'espace de travail : elle est utilisée sur place, sans copie.");
+                "La source est déjà dans l'espace de travail : elle est utilisée sur place.",
+                detail: $"Dossier : {media}.");
             steps.Add(VerifyStep(context, source));
             return;
         }
@@ -305,8 +311,8 @@ public static class MediaPlanner
         if (WinPath.IsUnder(source, media) || WinPath.IsUnder(media, source))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.SourceOverlapsWorkspace,
-                $"Le dossier de support {source} et le dossier {media} de l'espace de travail se recouvrent : la copie miroir est impossible. "
-                + "Choisissez un autre espace de travail ou désactivez la copie.");
+                "Le dossier de support et l'espace de travail se recouvrent : la copie est impossible.",
+                detail: $"Support : {source}. Copie : {media}. Choisissez un autre espace de travail ou désactivez la copie.");
             return;
         }
 
@@ -354,7 +360,7 @@ public static class MediaPlanner
 
         if (!inputs.DirectoryExists(source))
         {
-            context.AddIssue(IssueSeverity.Error, MediaIssues.MediaFolderNotFound, $"Dossier de support introuvable : {source}");
+            context.AddIssue(IssueSeverity.Error, MediaIssues.MediaFolderNotFound, $"Dossier de support introuvable : {ShortText.Path(source, 80)}");
             return;
         }
 
@@ -363,18 +369,21 @@ public static class MediaPlanner
         if (images.Count == 0)
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.InstallImageMissing,
-                $"Le dossier {source} n'est pas un support Windows : ni install.wim, ni install.esd, ni install.swm dans {sources}.");
+                $"{ShortText.Path(source, 60)} n'est pas un support Windows.",
+                detail: $"Ni install.wim, ni install.esd, ni install.swm dans {sources}.");
         }
         else if (images.Count > 1)
         {
             context.Warn(MediaIssues.SeveralInstallImages,
-                $"Le dossier {sources} contient plusieurs images d'installation ({string.Join(", ", images)}) : n'en gardez qu'une.");
+                $"Le support contient plusieurs images d'installation ({string.Join(", ", images)}) : gardez-en une.",
+                detail: $"Dossier : {sources}.");
         }
 
         if (!inputs.FileExists(WinPath.Combine(sources, "boot.wim")))
         {
             context.Warn(MediaIssues.BootImageMissing,
-                $"{WinPath.Combine(sources, "boot.wim")} est absent : le support (et l'ISO) ne pourra pas démarrer.");
+                "Le support n'a pas de boot.wim : il ne pourra pas démarrer, ni l'ISO.",
+                detail: $"Dossier : {sources}.");
         }
     }
 
@@ -390,7 +399,7 @@ public static class MediaPlanner
         {
             var problem = IsoVolumeLabel.Validate(raw) ?? "espaces en début ou en fin";
             context.Warn(MediaIssues.InvalidLabel,
-                $"Étiquette de l'ISO « {raw} » non valide pour oscdimg ({problem}) : « {label} » est utilisée.", "output.isoLabel");
+                $"Étiquette {ShortText.Quote(raw, 34)} remplacée par {ShortText.Quote(label, 34)}.", "output.isoLabel", detail: $"Refusée par oscdimg : {problem}.");
         }
 
         return label;
@@ -411,16 +420,15 @@ public static class MediaPlanner
         {
             case IsoBootCertificate.Auto:
                 context.AddIssue(IssueSeverity.Info, MediaIssues.Uefi2023Auto,
-                    "Fichiers de démarrage UEFI : « Windows UEFI CA 2023 » si boot.wim les fournit (mises à jour 2024-4B ou ultérieures), "
-                    + "sinon fichiers d'origine (PCA 2011). Un ISO 2023 ne démarre pas en Secure Boot sur un appareil dont la base DB ne "
-                    + "contient pas ce certificat : choisissez « Pca2011 » pour un parc non mis à jour.",
-                    "output.isoBootCertificate");
+                    "Démarrage UEFI : fichiers « Windows UEFI CA 2023 » si boot.wim les contient, sinon PCA 2011.",
+                    "output.isoBootCertificate",
+                    detail: "Un appareil sans ce certificat refuse un ISO 2023 en Secure Boot : choisissez alors PCA 2011.");
                 break;
             case IsoBootCertificate.UefiCa2023:
                 context.Warn(MediaIssues.Uefi2023Forced,
-                    "Fichiers de démarrage « Windows UEFI CA 2023 » imposés : la création échoue si boot.wim ne les fournit pas, et l'ISO "
-                    + "ne démarre pas en Secure Boot sur un appareil dont la base DB ne contient pas ce certificat.",
-                    "output.isoBootCertificate");
+                    "Sans les fichiers « Windows UEFI CA 2023 » dans boot.wim, la création de l'ISO échouera.",
+                    "output.isoBootCertificate",
+                    detail: "Un appareil sans ce certificat refusera cet ISO en Secure Boot.");
                 break;
         }
 
@@ -444,9 +452,9 @@ public static class MediaPlanner
         if (context.Inputs.GetFileSize(installWim) is long size && size > Fat32MaxFileSize)
         {
             context.Warn(MediaIssues.Fat32Limit,
-                $"{installWim} dépasse 4 Go ({size / (1024.0 * 1024 * 1024):0.00} Go) : l'ISO (UDF) reste valide, mais le support ne pourra pas "
-                + "être copié sur une clé USB FAT32. Activez le découpage de l'image (Output.SplitImage) pour une clé USB.",
-                "output.splitImage");
+                $"install.wim dépasse 4 Go ({FrenchFormat.Gigabytes(size)}) : découpez-le pour une clé USB en FAT32.",
+                "output.splitImage",
+                detail: $"L'ISO reste valide. Fichier : {installWim}.");
         }
     }
 

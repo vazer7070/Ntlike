@@ -55,7 +55,7 @@ public class NetworkKitPlannerTests
         Assert.Equal(
             new[] { "net-share", "net-stage-image", "net-winpe-files", "net-kit-media", "net-kit-mount", "net-kit-startnet", "net-kit-unmount", "net-kit-iso", "net-readme" },
             steps.Names().Where(n => n.StartsWith("net-", StringComparison.Ordinal)).ToArray());
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
 
         var media = Assert.Single(steps.Named("net-kit-media"));
         Assert.StartsWith("kit#1:", media.Id, StringComparison.Ordinal);
@@ -102,7 +102,7 @@ public class NetworkKitPlannerTests
         Assert.Contains("NTL-NET-024", context.Codes(IssueSeverity.Info));
         Assert.Contains("NTL-NET-027", context.Codes(IssueSeverity.Info));
         Assert.Empty(steps.Named("net-kit-iso"));
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
     }
 
     [Fact]

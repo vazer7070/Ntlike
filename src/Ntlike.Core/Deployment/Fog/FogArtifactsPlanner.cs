@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
@@ -274,7 +275,7 @@ internal static class FogArtifactsPlanner
 
     /// <summary>Signale un logiciel qui ne peut pas devenir un snapin.</summary>
     internal static void ReportRefusedSnapin(PlanContext context, SoftwareItem item, string reason) =>
-        DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-020", $"Logiciel « {item.Name} » non converti en snapin FOG : {reason}.", "PostSetup.Software");
+        DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-020", $"Pas de snapin pour {ShortText.Quote(item.Name, 30)} : {reason}.", "PostSetup.Software");
 
     private static IEnumerable<PlanStep> Snapins(PlanContext context, FogOptions fog)
     {
@@ -358,7 +359,7 @@ internal static class FogArtifactsPlanner
 
             if (context.Inputs.IsAvailable && !context.Inputs.FileExists(source))
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-FOG-025", $"Fichier du snapin « {item.Name} » introuvable : {source}.", "PostSetup.Software");
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-FOG-025", $"Fichier du snapin {ShortText.Quote(item.Name, 30)} introuvable : {ShortText.Path(source)}", "PostSetup.Software");
             }
         }
 

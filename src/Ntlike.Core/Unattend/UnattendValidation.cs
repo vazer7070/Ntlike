@@ -54,12 +54,12 @@ public static partial class UnattendValidation
         var literal = PatternToken().Replace(pattern, string.Empty);
         if (literal.Contains('{') || literal.Contains('}'))
         {
-            return "le modèle contient un jeton inconnu (jetons reconnus : {SERIAL:n}, {MAC:n}, {RANDOM:n})";
+            return "jeton inconnu (possibles : {SERIAL:n}, {MAC:n}, {RANDOM:n})";
         }
 
         if (!literal.All(ComputerNameRules.IsAllowedCharacter))
         {
-            return "le texte fixe du modèle ne peut contenir que des lettres non accentuées, des chiffres et des tirets";
+            return "texte fixe limité aux lettres sans accent, chiffres et tirets";
         }
 
         var minimumLength = literal.Length;
@@ -72,7 +72,7 @@ public static partial class UnattendValidation
                 && (!int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out length)
                     || length < 1 || length > MaxComputerNameLength))
             {
-                return $"la longueur du jeton {match.Value} doit être comprise entre 1 et {MaxComputerNameLength}";
+                return $"longueur du jeton {match.Value} : de 1 à {MaxComputerNameLength}";
             }
 
             minimumLength += length;
@@ -84,7 +84,7 @@ public static partial class UnattendValidation
         }
 
         return minimumLength > MaxComputerNameLength
-            ? $"le modèle prévoit {minimumLength} caractères, au-delà des {MaxComputerNameLength} autorisés (texte fixe et longueurs des jetons)"
+            ? $"{minimumLength} caractères au moins, {MaxComputerNameLength} possibles"
             : null;
     }
 
@@ -128,7 +128,7 @@ public static partial class UnattendValidation
 
         if (name.Any(char.IsControl) || name.IndexOfAny(AccountForbiddenCharacters) >= 0)
         {
-            return "le nom du compte contient un caractère interdit (/ \\ [ ] : ; | = , + * ? < > \" % @ ou caractère de contrôle)";
+            return "caractère interdit (/ \\ [ ] : ; | = , + * ? < > \" % @)";
         }
 
         if (name.EndsWith('.'))
@@ -138,7 +138,7 @@ public static partial class UnattendValidation
 
         if (name.All(c => c is ' ' or '.'))
         {
-            return "le nom du compte ne peut pas être composé uniquement d'espaces et de points";
+            return "le nom du compte n'a que des espaces et des points";
         }
 
         if (ReservedAccountNames.Contains(name, StringComparer.OrdinalIgnoreCase))
@@ -164,12 +164,12 @@ public static partial class UnattendValidation
 
         if (name.Any(char.IsControl) || name.IndexOfAny(WorkgroupForbiddenCharacters) >= 0)
         {
-            return "le nom du groupe de travail contient un caractère interdit (\" / \\ [ ] : ; | = , + * ? < >)";
+            return "caractère interdit (\" / \\ [ ] : ; | = , + * ? < >)";
         }
 
         if (name.All(c => c is ' ' or '.'))
         {
-            return "le nom du groupe de travail ne peut pas être composé uniquement d'espaces et de points";
+            return "le nom du groupe de travail n'a que des espaces et des points";
         }
 
         return null;
@@ -185,7 +185,7 @@ public static partial class UnattendValidation
 
         if (name.Contains("://", StringComparison.Ordinal) || name.Contains('/') || name.Contains('\\'))
         {
-            return "le nom du domaine doit être un nom DNS (ex. corp.contoso.local), pas une adresse ni un chemin";
+            return "nom DNS attendu (ex. corp.contoso.local), pas une adresse ni un chemin";
         }
 
         if (name.Length > 255)
@@ -195,7 +195,7 @@ public static partial class UnattendValidation
 
         if (!DomainNamePattern().IsMatch(name))
         {
-            return "le nom du domaine n'est pas un nom DNS valide (étiquettes de lettres, chiffres et tirets séparées par des points)";
+            return "nom DNS attendu (lettres, chiffres, tirets et points)";
         }
 
         return null;
@@ -211,7 +211,7 @@ public static partial class UnattendValidation
 
         return ProductKeyPattern().IsMatch(NormalizeProductKey(key))
             ? null
-            : "cinq groupes de cinq lettres ou chiffres attendus (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)";
+            : "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX attendu";
     }
 
     /// <summary>Clé de produit en majuscules, sans espaces autour.</summary>
@@ -268,13 +268,13 @@ public static partial class UnattendValidation
 
         if (distinguishedName.StartsWith("LDAP://", StringComparison.OrdinalIgnoreCase))
         {
-            return "l'unité d'organisation doit être un nom distinctif sans préfixe LDAP:// (ex. OU=Postes,DC=corp,DC=local)";
+            return "retirez le préfixe LDAP://";
         }
 
         var components = SplitDistinguishedName(distinguishedName);
         if (components is null)
         {
-            return "l'unité d'organisation n'est pas un nom distinctif valide (composants « type=valeur » séparés par des virgules)";
+            return "composants « type=valeur » séparés par des virgules attendus";
         }
 
         var seenDc = false;
@@ -283,7 +283,7 @@ public static partial class UnattendValidation
         {
             if (value.Length == 0)
             {
-                return $"le composant « {type}= » de l'unité d'organisation est vide";
+                return $"composant « {type}= » vide";
             }
 
             switch (type.ToUpperInvariant())
@@ -292,7 +292,7 @@ public static partial class UnattendValidation
                 case "CN":
                     if (seenDc)
                     {
-                        return "les composants DC= doivent terminer l'unité d'organisation";
+                        return "les composants DC= doivent être à la fin";
                     }
 
                     containers++;
@@ -301,16 +301,16 @@ public static partial class UnattendValidation
                     seenDc = true;
                     break;
                 default:
-                    return $"composant « {type}= » inattendu dans l'unité d'organisation (OU=, CN= et DC= uniquement)";
+                    return $"composant « {type}= » inattendu (OU=, CN= ou DC=)";
             }
         }
 
         if (containers == 0)
         {
-            return "l'unité d'organisation doit contenir au moins un composant OU= ou CN=";
+            return "composant OU= ou CN= manquant";
         }
 
-        return seenDc ? null : "l'unité d'organisation doit se terminer par les composants DC= du domaine";
+        return seenDc ? null : "composants DC= du domaine manquants à la fin";
     }
 
     /// <summary>Nom DNS déduit des composants <c>DC=</c> d'un nom distinctif (ex. <c>corp.contoso.local</c>), ou null.</summary>
@@ -340,12 +340,12 @@ public static partial class UnattendValidation
 
         if (username.Contains('\\'))
         {
-            return "indiquez le compte sans domaine (svc-join) ou sous forme d'UPN (svc-join@corp.contoso.local), pas DOMAINE\\compte";
+            return "« compte » ou « compte@domaine.local » attendu, pas « DOMAINE\\compte »";
         }
 
         if (username.Any(char.IsControl) || username != username.Trim())
         {
-            return "le compte de jonction contient des espaces en tête ou en fin, ou un caractère de contrôle";
+            return "espace au début ou à la fin, ou caractère de contrôle";
         }
 
         var at = username.IndexOf('@');
@@ -353,16 +353,16 @@ public static partial class UnattendValidation
         {
             if (at == 0 || at != username.LastIndexOf('@') || at == username.Length - 1)
             {
-                return "l'UPN du compte de jonction doit avoir la forme compte@domaine";
+                return "« compte@domaine » attendu";
             }
 
             return CheckDomainName(username[(at + 1)..]) is null
                 ? null
-                : "le suffixe de l'UPN du compte de jonction n'est pas un nom DNS valide";
+                : "le domaine après « @ » n'est pas un nom DNS";
         }
 
         return username.IndexOfAny(JoinUserForbiddenCharacters) >= 0
-            ? "le compte de jonction contient un caractère interdit (\" / [ ] : ; | = , + * ? < >)"
+            ? "caractère interdit (\" / [ ] : ; | = , + * ? < >)"
             : null;
     }
 

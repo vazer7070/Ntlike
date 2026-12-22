@@ -1,4 +1,5 @@
 using Ntlike.Core.Dism;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -24,7 +25,7 @@ internal sealed record AnswerFile(string? Content, string? CopyFrom, AnswerFileS
     /// <summary>Secrets en toutes lettres, pour les messages : « contient … » ou « peut contenir … ».</summary>
     public string SecretsClause => Secrets switch
     {
-        _ when Secrets.HasFlag(AnswerFileSecrets.Unverified) => "peut contenir des mots de passe (il n'a pas pu être lu pendant la planification)",
+        _ when Secrets.HasFlag(AnswerFileSecrets.Unverified) => "peut contenir des mots de passe",
         AnswerFileSecrets.ProductKey => "contient une clé de produit non publiée",
         AnswerFileSecrets.Credentials | AnswerFileSecrets.ProductKey => "contient des mots de passe ou des identifiants, et une clé de produit non publiée",
         _ => "contient des mots de passe ou des identifiants",
@@ -40,13 +41,8 @@ internal sealed record AnswerFile(string? Content, string? CopyFrom, AnswerFileS
 internal static class DeploymentSupport
 {
     /// <summary>Ajoute un problème s'il n'a pas déjà été signalé (planificateurs appelés pour chaque édition).</summary>
-    public static void IssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null)
-    {
-        if (!context.Issues.Any(i => i.Code == code && i.Message == message && i.Path == path))
-        {
-            context.AddIssue(severity, code, message, path);
-        }
-    }
+    public static void IssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null, string? detail = null) =>
+        context.Report(severity, code, message, path, detail);
 
     /// <summary>
     /// Résout un secret. En cas d'échec, consigne une seule fois <c>NTL-SECRET-001</c> (les planificateurs sont appelés
@@ -79,7 +75,7 @@ internal static class DeploymentSupport
         }
         catch (InvalidOperationException ex)
         {
-            IssueOnce(context, IssueSeverity.Error, issueCode, $"Chemin « {value.Trim()} » inutilisable à cette étape : {ex.Message}", path);
+            IssueOnce(context, IssueSeverity.Error, issueCode, $"Chemin inutilisable à cette étape : {ShortText.Path(value, 70)}", path, detail: ex.Message);
             return null;
         }
     }
@@ -219,7 +215,7 @@ internal static class DeploymentSupport
             {
                 if (!context.Inputs.FileExists(path))
                 {
-                    IssueOnce(context, IssueSeverity.Error, issueCode, $"Fichier de réponses personnalisé introuvable : {path}.", "Unattend.CustomAnswerFile");
+                    IssueOnce(context, IssueSeverity.Error, issueCode, $"Fichier de réponses personnalisé introuvable : {ShortText.Path(path, 60)}", "Unattend.CustomAnswerFile");
                     return null;
                 }
 

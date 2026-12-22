@@ -53,7 +53,7 @@ public class FilesPlannerTests
 
         var steps = FilesPlanner.CopyFiles(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var step = Assert.Single(steps);
         Assert.StartsWith("install#1:files:", step.Id);
         Assert.Equal("Copier des fichiers dans l'image", step.Title);
@@ -281,7 +281,7 @@ public class FilesPlannerTests
 
         var steps = FilesPlanner.CopyFiles(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var step = Assert.Single(steps);
         Assert.StartsWith("install#1:oem-folder:", step.Id);
         Assert.Equal(PlanPhase.Files, step.Phase);

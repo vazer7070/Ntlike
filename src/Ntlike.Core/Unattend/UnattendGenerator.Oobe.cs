@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Ntlike.Core.Domain;
+using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
 using static Ntlike.Core.Unattend.UnattendXml;
 
@@ -28,7 +29,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Warn(
                 UnattendIssueCodes.BuiltInAdministratorWithoutPassword,
-                "Le compte Administrateur intégré est activé sans mot de passe : indiquez AdministratorPassword.",
+                "Le compte Administrateur intégré est activé sans mot de passe.",
                 "unattend.administratorPassword");
         }
 
@@ -37,7 +38,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Warn(
                 UnattendIssueCodes.NoAdministratorAccount,
-                "Aucun compte local créé n'est administrateur : le poste n'aura pas de compte d'administration utilisable.",
+                "Aucun des comptes locaux créés n'est administrateur.",
                 "unattend.localAccounts");
         }
 
@@ -74,7 +75,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Info(
                 UnattendIssueCodes.LocalAccountScreenShown,
-                "L'écran de création de compte de l'OOBE reste affiché : le fichier de réponses ne crée aucun compte utilisable.",
+                "Windows demandera de créer un compte : le fichier de réponses n'en crée aucun d'utilisable.",
                 "unattend.hideLocalAccountScreen");
         }
 
@@ -83,7 +84,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Warn(
                 UnattendIssueCodes.ProtectYourPcInvalid,
-                $"Valeur ProtectYourPC invalide ({protect}) : 3 (désactivé) est utilisé.",
+                $"Niveau de protection inconnu ({protect}) : 3 (désactivé) est utilisé.",
                 "unattend.protectYourPc");
             protect = 3;
         }
@@ -155,7 +156,7 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Error(
                     UnattendIssueCodes.AccountDuplicate,
-                    $"Le compte local « {name} » est défini plusieurs fois : seule la première définition est utilisée.",
+                    $"Compte local {ShortText.Quote(name)} défini plusieurs fois : la première définition est utilisée.",
                     path + ".name");
                 continue;
             }
@@ -164,8 +165,8 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Error(
                     UnattendIssueCodes.AccountNameInvalid,
-                    $"Le compte local « {name} » porte le nom de l'ordinateur : Windows refuse un compte et un ordinateur de même nom.",
-                    path + ".name");
+                    $"Compte local {ShortText.Quote(name)} ignoré : il porte le nom de l'ordinateur, ce que Windows refuse.",
+                    "unattend.computerName");
                 continue;
             }
 
@@ -176,7 +177,7 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Warn(
                     UnattendIssueCodes.AccountWithoutPassword,
-                    $"Le compte local « {name} » n'a pas de mot de passe : un mot de passe vide est écrit.",
+                    $"Compte local {ShortText.Quote(name)} sans mot de passe.",
                     path + ".password");
             }
 
@@ -200,7 +201,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Error(
                 UnattendIssueCodes.AutoLogonUserMissing,
-                "Connexion automatique activée sans nom d'utilisateur : elle n'est pas écrite.",
+                "Connexion automatique ignorée : elle n'a pas de nom d'utilisateur.",
                 "unattend.autoLogon.username");
             return (null, 0);
         }
@@ -222,8 +223,9 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Warn(
                 UnattendIssueCodes.AutoLogonUserUnknown,
-                $"Connexion automatique de « {username} » : ce compte n'est pas créé par le fichier de réponses ; vérifiez qu'il existe et indiquez son mot de passe.",
-                "unattend.autoLogon.username");
+                $"Connexion automatique : le fichier de réponses ne crée pas le compte {ShortText.Quote(username)}.",
+                "unattend.autoLogon.username",
+                detail: "Il doit exister dans l'image, et son mot de passe être indiqué.");
         }
 
         var (password, failed) = s.Secret(autoLogon.Password, SecretPurposes.AutoLogon, "unattend.autoLogon.password");
@@ -303,8 +305,9 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Info(
                 UnattendIssueCodes.PlainTextPasswords,
-                "Mots de passe écrits en clair dans le fichier de réponses (HidePasswords = false) ; le masquage n'est de toute façon pas un chiffrement.",
-                "unattend.hidePasswords");
+                "Les mots de passe sont écrits en clair dans le fichier de réponses.",
+                "unattend.hidePasswords",
+                detail: "Leur masquage n'est pas un chiffrement : un fichier masqué se lit aussi.");
         }
 
         return

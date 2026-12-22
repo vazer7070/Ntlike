@@ -116,7 +116,7 @@ public sealed class FogModelDriversTests : IDisposable
         var context = TestContexts.Create(Preset(p => p.Unattend.Enabled = true));
         var steps = FogModelDriversPlanner.ApplyToImage(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var operation = Assert.Single(Assert.Single(steps.ActionsOf<ApplyRegistryAction>()).Operations);
         Assert.Equal("DevicePath", operation.Name);
         Assert.Contains(@"%SystemRoot%\inf;%SystemRoot%\Setup\NTLikeDrivers", operation.Data);

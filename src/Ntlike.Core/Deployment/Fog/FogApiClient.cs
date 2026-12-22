@@ -55,7 +55,7 @@ public sealed partial class FogApiClient : IDisposable
             if (!options.AllowInsecureHttp)
             {
                 throw new InvalidOperationException(
-                    $"{options.Server} : NTLike n'envoie les identifiants de l'API qu'en HTTPS, sauf avec « allowInsecureHttp ».");
+                    $"{options.Server} : NTLike n'envoie les identifiants de l'API qu'en HTTPS, sauf si le preset accepte http.");
             }
 
             Warn($"Identifiants de l'API envoyés en clair (HTTP) à {options.Server}.");

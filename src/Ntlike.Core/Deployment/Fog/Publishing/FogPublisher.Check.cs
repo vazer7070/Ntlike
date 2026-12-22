@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
@@ -98,7 +99,7 @@ public sealed partial class FogPublisher
 
             if (await _session.ReadDiskSpaceAsync(node, cancellationToken).ConfigureAwait(false) is { } space && space.Free < bytes)
             {
-                warn($"Espace libre sur le nœud FOG « {node.Name} » : {Megabytes(space.Free)}, environ {Megabytes(bytes)} nécessaires.");
+                warn($"Espace libre sur le nœud FOG « {node.Name} » : {FrenchFormat.Megabytes(space.Free)}, environ {FrenchFormat.Megabytes(bytes)} nécessaires.");
             }
         }
     }
@@ -118,7 +119,4 @@ public sealed partial class FogPublisher
             return 0;
         }
     }
-
-    internal static string Megabytes(long bytes) =>
-        (bytes / 1048576.0).ToString("#,##0", CultureInfo.GetCultureInfo("fr-FR")) + " Mo";
 }

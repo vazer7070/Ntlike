@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Execution;
 
@@ -115,10 +116,7 @@ public sealed partial class PlanExecutor
                 .GroupBy(n => n.Volume!.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(g => (Volume: g.First().Volume!, Bytes: g.Sum(n => n.Bytes)))
                 .Where(v => v.Volume.FreeBytes < v.Bytes)
-                .Select(v => $"Espace libre sur {v.Volume.Name} : {Gigabytes(v.Volume.FreeBytes)}, environ {Gigabytes(v.Bytes)} nécessaires.")
+                .Select(v => $"Espace libre sur {v.Volume.Name} : {FrenchFormat.Gigabytes(v.Volume.FreeBytes)}, environ {FrenchFormat.Gigabytes(v.Bytes)} nécessaires.")
                 .ToList();
-
-        private static string Gigabytes(long bytes) =>
-            (bytes / (double)(1L << 30)).ToString("0.#", CultureInfo.GetCultureInfo("fr-FR")) + " Go";
     }
 }

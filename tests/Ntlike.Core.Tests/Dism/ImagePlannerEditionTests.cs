@@ -25,7 +25,7 @@ public class ImagePlannerEditionTests
 
         var step = Assert.Single(ImagePlanner.SetEdition(context));
 
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script;
         ScriptChecks.AssertPowerShell51(script);
         Assert.Contains($"$NtlMount = '{Mount}'", script);

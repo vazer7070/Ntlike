@@ -1,3 +1,4 @@
+using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Unattend;
@@ -45,7 +46,7 @@ internal static class UnattendCommandList
         {
             issues.Error(
                 UnattendIssueCodes.CommandCount,
-                $"{accepted.Count} commandes dans la liste {Label(kind)} : le programme d'installation en accepte au plus {UnattendValidation.MaxCommandCount}.",
+                $"{accepted.Count} commandes dans la liste {Label(kind)} : {UnattendValidation.MaxCommandCount} au plus.",
                 userPath);
         }
 
@@ -82,8 +83,9 @@ internal static class UnattendCommandList
             {
                 issues.Error(
                     UnattendIssueCodes.CommandInvalid,
-                    $"Commande ignorée dans la liste {Label(kind)} : elle contient un saut de ligne ou un caractère de contrôle (utilisez un script).",
-                    itemPath);
+                    $"Commande ignorée dans la liste {Label(kind)} : saut de ligne ou caractère de contrôle.",
+                    itemPath,
+                    detail: "Utilisez un script.");
                 continue;
             }
 
@@ -91,8 +93,9 @@ internal static class UnattendCommandList
             {
                 issues.Error(
                     UnattendIssueCodes.CommandTooLong,
-                    $"Commande ignorée dans la liste {Label(kind)} : {line.Length} caractères, au plus {UnattendValidation.MaxCommandPathLength} (placez la logique dans un script).",
-                    itemPath);
+                    $"Commande ignorée dans la liste {Label(kind)} : {line.Length} caractères, {UnattendValidation.MaxCommandPathLength} au plus.",
+                    itemPath,
+                    detail: "Utilisez un script.");
                 continue;
             }
 
@@ -100,7 +103,7 @@ internal static class UnattendCommandList
             {
                 issues.Warn(
                     UnattendIssueCodes.CommandWillRebootInvalid,
-                    $"Valeur WillReboot « {command.WillReboot} » ignorée (Always, Never ou OnRequest).",
+                    $"Redémarrage {ShortText.Quote(command.WillReboot, 20)} ignoré : Always, Never ou OnRequest attendu.",
                     itemPath);
             }
 

@@ -49,7 +49,7 @@ public static partial class PresetValidator
                         "NTL-CMD-104",
                         path + ".stage",
                         $"{name} ne s'exécutera pas : cette image n'est pas traitée.",
-                        "Voir bootImage.enabled, processWinPE, processSetup et serviceWinRE.");
+                        "Page « Images de démarrage ».");
                 }
 
                 if (command.TimeoutMinutes < 0)

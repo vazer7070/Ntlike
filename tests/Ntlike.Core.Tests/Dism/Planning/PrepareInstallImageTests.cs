@@ -21,7 +21,7 @@ public class PrepareInstallImageTests
 
         var steps = ImagePlanner.PrepareInstallImage(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(["global:dism.workspace:001", "global:dism.cleanup:002", "global:install.prepare:003"], steps.Select(s => s.Id));
         var workspace = steps.Step("dism.workspace");
         Assert.Equal(PlanPhase.Prepare, workspace.Phase);
@@ -116,7 +116,7 @@ public class PrepareInstallImageTests
 
         var steps = ImagePlanner.PrepareInstallImage(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var convert = steps.Step("install.convert");
         Assert.Equal("Conversion de install.esd en install.wim", convert.Title);
         Assert.True(convert.IsLongRunning);
@@ -169,7 +169,8 @@ public class PrepareInstallImageTests
 
         var missing = Assert.Single(context.IssuesOf("NTL-DISM-001"));
         Assert.Equal(IssueSeverity.Error, missing.Severity);
-        Assert.Equal("L'édition 9 n'existe pas dans l'image source (éditions disponibles : 1, 2, 3, 4, 5, 6, 7).", missing.Message);
+        Assert.Equal("L'édition 9 n'existe pas dans l'image source.", missing.Message);
+        Assert.Equal("Éditions disponibles : 1, 2, 3, 4, 5, 6, 7.", missing.Detail);
         Assert.Equal(IssueSeverity.Error, Assert.Single(context.IssuesOf("NTL-DISM-003")).Severity);
     }
 
@@ -237,8 +238,9 @@ public class PrepareInstallImageTests
         var issue = Assert.Single(context.Issues);
         Assert.Equal("NTL-DISM-035", issue.Code);
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
-        Assert.Contains("L'image (build 26200) est plus récente que le DISM utilisé (C:\\Windows\\System32\\dism.exe, version 10.0.22621.2792)", issue.Message, StringComparison.Ordinal);
-        Assert.Contains("Windows ADK plus récent (build 26100, base de maintenance de la build 26200, ou ultérieure)", issue.Message, StringComparison.Ordinal);
+        Assert.Equal("DISM 10.0.22621.2792 est plus ancien que l'image (build 26200).", issue.Message);
+        Assert.Contains("ADK de la build 26100 ou plus récent", issue.Detail, StringComparison.Ordinal);
+        Assert.Contains(@"C:\Windows\System32\dism.exe", issue.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -255,7 +257,7 @@ public class PrepareInstallImageTests
         var unsupported = Global(request, tools: TestTools.System32("10.0.26100.1"));
         ImagePlanner.PrepareInstallImage(unsupported).ToList();
         var issue = Assert.Single(unsupported.IssuesOf("NTL-DISM-035"));
-        Assert.Contains("(build 28000, ou ultérieure)", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("ADK de la build 28000 ou plus récent", issue.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -41,7 +41,7 @@ public static partial class PresetValidator
                                 IssueSeverity.Warning,
                                 "NTL-COMP-122",
                                 Index("postSetup.scripts", i),
-                                "Ce script ajoute à Windows un contenu que « trimComponentStore » rend impossible.",
+                                "Ce script ajoute à Windows un contenu que la réduction du magasin de composants rend impossible.",
                                 "Demandez la fonctionnalité, la capacité ou la mise à jour dans « features » ou « updates » : elle est ajoutée à l'image avant "
                                 + "la réduction.");
                         }

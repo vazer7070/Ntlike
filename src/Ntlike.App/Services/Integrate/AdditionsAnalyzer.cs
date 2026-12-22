@@ -59,7 +59,7 @@ public static partial class AdditionsAnalyzer
         context.BeginEdition(AnalysisContext.CreateTarget(context, request.Edition, ImageTargetKind.Install));
         _ = ComponentPlanner.EnableFeatures(context).Count();
         context.EndEdition();
-        var issues = PresetValidator.Validate(request.Preset, PresetValidationContexts.FromCatalogs(request.Edition)).Concat(context.Issues).ToList();
+        var issues = ValidationIssues.Merge(PresetValidator.Validate(request.Preset, PresetValidationContexts.FromCatalogs(request.Edition)), context.Issues);
         var features = request.Preset.Features;
         var source = SourceFolder.Inspect(features.CapabilitySource, request.Paths, request.SourcePath is not null, cached, "*.cab");
         return new AdditionsAnalysis(

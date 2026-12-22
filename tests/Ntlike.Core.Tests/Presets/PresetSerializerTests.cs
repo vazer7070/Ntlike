@@ -98,14 +98,14 @@ public class PresetSerializerTests
                 Assert.Equal("couleur", issue.Path);
                 Assert.Contains("« couleur »", issue.Message, StringComparison.Ordinal);
                 Assert.Contains("ligne 3, colonne 3", issue.Message, StringComparison.Ordinal);
-                Assert.Contains("pas conservée", issue.Message, StringComparison.Ordinal);
+                Assert.Contains("pas conservée", issue.Detail, StringComparison.Ordinal);
             },
             issue =>
             {
                 Assert.Equal(PresetIssueCodes.UnknownProperty, issue.Code);
                 Assert.Equal("unattend.computer_name", issue.Path);
                 Assert.Contains("ligne 5", issue.Message, StringComparison.Ordinal);
-                Assert.Contains("Vouliez-vous écrire « computerName » ?", issue.Message, StringComparison.Ordinal);
+                Assert.Contains("Vouliez-vous écrire « computerName » ?", issue.Detail, StringComparison.Ordinal);
             });
         Assert.Null(result.Preset.Unattend.ComputerName);
     }

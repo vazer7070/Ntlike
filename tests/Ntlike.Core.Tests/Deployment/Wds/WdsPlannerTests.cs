@@ -140,7 +140,7 @@ public class WdsPlannerTests
 
         var steps = Plan(context);
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var export = Assert.Single(steps.CommandLines(), c => c.Contains("/Export-Image", StringComparison.Ordinal));
         Assert.Contains(split ? "/SourceImageFile:\"C:\\NTLike\\Media\\sources\\install.swm\"" : "/SourceImageFile:\"C:\\NTLike\\Media\\sources\\install.esd\"", export, StringComparison.Ordinal);
         Assert.Equal(split, export.Contains("/SWMFile:\"C:\\NTLike\\Media\\sources\\install*.swm\"", StringComparison.Ordinal));
@@ -503,7 +503,7 @@ public class WdsPlannerTests
         Assert.True(names.IndexOf("net-publish") < names.IndexOf("wds-run"));
         Assert.True(names.IndexOf("wds-scripts") < names.IndexOf("net-publish"));
         Assert.Equal("wds-run", names[^1]);
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Deploy.AssertPowerShell51(scripts.Select((s, i) => ("run" + i, s)).ToArray());
     }
 

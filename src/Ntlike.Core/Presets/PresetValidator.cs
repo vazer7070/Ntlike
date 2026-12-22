@@ -141,18 +141,15 @@ public static partial class PresetValidator
             CheckNetworkKit();
         }
 
-        private void Add(IssueSeverity severity, string code, string? path, string message) =>
-            _issues.Add(new ValidationIssue(severity, code, message) { Path = path });
-
         /// <summary>Problème avec un détail, montré à la demande.</summary>
-        private void Report(IssueSeverity severity, string code, string path, string message, string? detail = null) =>
+        private void Report(IssueSeverity severity, string code, string? path, string message, string? detail = null) =>
             _issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
 
-        private void Error(string code, string? path, string message) => Add(IssueSeverity.Error, code, path, message);
+        private void Error(string code, string? path, string message, string? detail = null) => Report(IssueSeverity.Error, code, path, message, detail);
 
-        private void Warning(string code, string? path, string message) => Add(IssueSeverity.Warning, code, path, message);
+        private void Warning(string code, string? path, string message, string? detail = null) => Report(IssueSeverity.Warning, code, path, message, detail);
 
-        private void Info(string code, string? path, string message) => Add(IssueSeverity.Info, code, path, message);
+        private void Info(string code, string? path, string message, string? detail = null) => Report(IssueSeverity.Info, code, path, message, detail);
 
         private static bool Has([NotNullWhen(true)] string? value) => !string.IsNullOrWhiteSpace(value);
 

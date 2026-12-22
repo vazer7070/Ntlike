@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
@@ -224,7 +225,7 @@ internal static partial class NetworkKitPlanner
         }
         else if (DeploymentSupport.HasSecret(network.SharePassword))
         {
-            Info("NTL-NET-023", "SharePassword n'est écrit dans le kit qu'avec EmbedSharePassword : il sera demandé.", "Deployment.Network.SharePassword");
+            Info("NTL-NET-023", "Le mot de passe du partage n'est pas intégré au kit : il sera demandé.", "Deployment.Network.SharePassword");
         }
 
         if (network.DiskLayout == DiskLayoutKind.None)
@@ -241,12 +242,12 @@ internal static partial class NetworkKitPlanner
 
         if (network.DiskId < 0)
         {
-            Error("NTL-NET-007", "DiskId commence à 0.", "Deployment.Network.DiskId");
+            Error("NTL-NET-007", "Numéro du disque : 0 ou plus attendu.", "Deployment.Network.DiskId");
         }
 
         if (network.ImageIndex < 1)
         {
-            Error("NTL-NET-007", "ImageIndex commence à 1.", "Deployment.Network.ImageIndex");
+            Error("NTL-NET-007", "Index d'image : 1 ou plus attendu.", "Deployment.Network.ImageIndex");
         }
         else
         {
@@ -471,12 +472,12 @@ internal static partial class NetworkKitPlanner
                 if (!requested.Contains("WinPE-SecureBootCmdlets", StringComparer.OrdinalIgnoreCase))
                 {
                     requested.Add("WinPE-SecureBootCmdlets");
-                    context.Report(IssueSeverity.Info, "NTL-NET-010", "PowerShell et SecureBootCmdlets sont ajoutés au kit pour UseBootEx.", "Deployment.Network.UseBootEx");
+                    context.Report(IssueSeverity.Info, "NTL-NET-010", "PowerShell et SecureBootCmdlets sont ajoutés au kit pour les fichiers de démarrage 2023.", "Deployment.Network.UseBootEx");
                 }
             }
             else
             {
-                context.Report(IssueSeverity.Warning, "NTL-NET-010", "UseBootEx est sans effet sans le WinPE de l'ADK : fichiers de démarrage standard.", "Deployment.Network.UseBootEx", "PowerShell et Get-SecureBootUEFI, qui lisent la base db du micrologiciel, viennent de l'ADK.");
+                context.Report(IssueSeverity.Warning, "NTL-NET-010", "Fichiers de démarrage 2023 impossibles sans le WinPE de l'ADK : ceux d'origine sont utilisés.", "Deployment.Network.UseBootEx", "PowerShell et Get-SecureBootUEFI, qui lisent la base db du micrologiciel, viennent de l'ADK.");
             }
         }
 
@@ -794,7 +795,7 @@ internal static partial class NetworkKitPlanner
             var package = WinPath.Combine(root, component + ".cab");
             if (context.Inputs.IsAvailable && !context.Inputs.FileExists(package))
             {
-                context.Report(IssueSeverity.Error, "NTL-NET-022", $"Composant WinPE introuvable dans l'ADK : {package}.", "Deployment.Network.WinPEOptionalComponents");
+                context.Report(IssueSeverity.Error, "NTL-NET-022", $"Composant WinPE introuvable dans l'ADK : {ShortText.Cut(WinPath.GetFileName(package), 60)}", "Deployment.Network.WinPEOptionalComponents", detail: package);
             }
 
             actions.Add(DismCommand.Create(context, DismArgs.AddPackage(image, package), $"Composant {component}", servicing: true));

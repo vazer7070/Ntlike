@@ -1,5 +1,5 @@
 using System.Text;
-using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog.ModelDrivers;
 
@@ -52,7 +52,7 @@ public sealed class FogDriverPublisher(FogDriverKit kit, IFogServerShell shell, 
         var needed = kit.Models.Where(m => Directory.Exists(m.Source)).Sum(m => LocalFiles(m).Values.Sum(f => f.Length)) - stored;
         if (lines.Length > 1 && long.TryParse(lines[1], out var free) && free * 1024 < needed)
         {
-            fail($"Espace libre dans {target} : {FogPublisher.Megabytes(free * 1024)}, {FogPublisher.Megabytes(needed)} de pilotes à envoyer.");
+            fail($"Espace libre dans {target} : {FrenchFormat.Megabytes(free * 1024)}, {FrenchFormat.Megabytes(needed)} de pilotes à envoyer.");
         }
     }
 

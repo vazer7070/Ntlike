@@ -43,7 +43,7 @@ public class MediaContentPlannerTests
 
         var step = Assert.Single(MediaContentPlanner.Apply(context));
 
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         Assert.Equal(PlanPhase.Media, step.Phase);
         var removal = Assert.IsType<PowerShellAction>(step.Actions[0]);
         ScriptChecks.AssertPowerShell51(removal.Script);

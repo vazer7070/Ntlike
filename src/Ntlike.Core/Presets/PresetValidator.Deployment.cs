@@ -44,7 +44,7 @@ public static partial class PresetValidator
             {
                 if (o.SplitImage && o.Compression == CompressionKind.Recovery)
                 {
-                    Error("NTL-MEDIA-101", "output.splitImage", "Le découpage (.swm) est impossible avec la compression « recovery » (ESD) : choisissez « maximum » ou « fast ».");
+                    Error("NTL-MEDIA-101", "output.splitImage", "Un ESD ne se découpe pas en fichiers .swm : choisissez une compression WIM.");
                 }
 
                 if (o.SplitImage && o.SplitSizeMb < 1)
@@ -56,7 +56,8 @@ public static partial class PresetValidator
                     Warning(
                         "NTL-MEDIA-109",
                         "output.splitSizeMb",
-                        $"Taille de découpage {Number(o.SplitSizeMb)} Mo : au-delà de 4095 Mo, les fichiers .swm ne tiennent pas sur une clé USB en FAT32 (3800 conseillé).");
+                        $"Fichiers .swm de {Number(o.SplitSizeMb)} Mo : trop gros pour une clé USB en FAT32 (4095 au plus).",
+                        detail: "3800 Mo conseillé.");
                 }
 
                 var indexes = new HashSet<int>();
@@ -85,7 +86,7 @@ public static partial class PresetValidator
             {
                 if (boot.Enabled && !boot.ProcessWinPE && !boot.ProcessSetup)
                 {
-                    Warning("NTL-MEDIA-107", "bootImage", "Traitement de boot.wim activé sans index à traiter : activez « processWinPE » ou « processSetup ».");
+                    Warning("NTL-MEDIA-107", "bootImage", "Images de démarrage à traiter, mais ni WinPE ni le programme d'installation n'est coché.");
                 }
 
                 if (boot.BypassHardwareRequirements && !ProcessesBootSetup)
@@ -93,8 +94,8 @@ public static partial class PresetValidator
                     Warning(
                         "NTL-MEDIA-108",
                         "bootImage.bypassHardwareRequirements",
-                        "Le contournement des exigences matérielles s'applique au programme d'installation (boot.wim, index 2) : activez "
-                        + "« bootImage.enabled » et « processSetup ».");
+                        "Exigences matérielles non contournées : le programme d'installation n'est pas traité.",
+                        detail: "Page « Images de démarrage » : traitez le programme d'installation (boot.wim, index 2).");
                 }
             }
         }
@@ -105,7 +106,7 @@ public static partial class PresetValidator
             {
                 if (Has(o.IsoPath))
                 {
-                    Info("NTL-ISO-107", "output.isoPath", "Chemin de l'ISO ignoré : la création d'ISO est désactivée (output.createIso).");
+                    Info("NTL-ISO-107", "output.isoPath", "Emplacement de l'ISO ignoré : aucune ISO n'est créée.");
                 }
 
                 return;
@@ -126,7 +127,7 @@ public static partial class PresetValidator
             }
             else if (!PortableIsoLabel().IsMatch(label))
             {
-                Warning("NTL-ISO-104", "output.isoLabel", $"Étiquette {Show(label)} : majuscules, chiffres et « _ » conseillés (certains micrologiciels et outils n'acceptent que ceux-ci).");
+                Warning("NTL-ISO-104", "output.isoLabel", $"Étiquette {Show(label)} : majuscules, chiffres et « _ » conseillés.", detail: "Certains micrologiciels refusent les autres caractères.");
             }
 
             if (Has(o.IsoPath))
@@ -138,7 +139,7 @@ public static partial class PresetValidator
 
                 if (o.IsoPath.Contains("{mount}", StringComparison.OrdinalIgnoreCase))
                 {
-                    Error("NTL-ISO-106", "output.isoPath", "Le jeton {mount} n'est pas disponible lors de la création de l'ISO (image démontée) : utilisez {output}.");
+                    Error("NTL-ISO-106", "output.isoPath", "{mount} n'existe plus quand l'ISO est créée : utilisez {output}.");
                 }
             }
         }
@@ -162,7 +163,7 @@ public static partial class PresetValidator
                         "NTL-FOG-102",
                         "deployment.fog.serverUrl",
                         f.AllowInsecureHttp ? "Les identifiants de l'API FOG passent en clair (http)." : "NTLike n'envoie pas les identifiants de l'API FOG en http.",
-                        "Utilisez une adresse https. En http, il faut « allowInsecureHttp » dans le preset et FOG_API_ALLOW_HTTP=1 sur un serveur FOG 1.8.");
+                        "Utilisez une adresse https. En http, il faut l'accepter dans le preset et FOG_API_ALLOW_HTTP=1 sur un serveur FOG 1.8.");
                 }
 
                 if (server.Host.Equals("fog-server", StringComparison.OrdinalIgnoreCase))
@@ -240,19 +241,19 @@ public static partial class PresetValidator
 
             if (f.GenerateIpxeMenu && !NetworkEnabled)
             {
-                Warning("NTL-FOG-116", "deployment.fog.generateIpxeMenu", "L'entrée de menu iPXE démarre le kit de déploiement réseau, qui n'est pas activé.");
+                Warning("NTL-FOG-116", "deployment.fog.generateIpxeMenu", "L'entrée du menu FOG démarre le kit de déploiement réseau, qui n'est pas activé.");
             }
 
             if (f.GenerateIpxeMenu || f.Publish is { Enabled: true, UploadWinPE: true })
             {
                 if (Has(f.IpxeFilesBaseUrl) && !FogIpxe.IsValidBaseUrl(f.IpxeFilesBaseUrl))
                 {
-                    Error("NTL-FOG-128", "deployment.fog.ipxeFilesBaseUrl", $"Adresse du kit pour iPXE {Show(f.IpxeFilesBaseUrl)} invalide : URL http(s) sans espace, ou « ${{…}} ».");
+                    Error("NTL-FOG-128", "deployment.fog.ipxeFilesBaseUrl", $"Adresse du kit {Brief(f.IpxeFilesBaseUrl)} invalide : URL http(s) sans espace, ou « ${{…}} ».");
                 }
 
                 if (FogEntryProblem(f) is { } problem)
                 {
-                    Error("NTL-FOG-128", "deployment.fog.ipxeMenuEntryName", "Entrée du menu iPXE : " + problem);
+                    Error("NTL-FOG-128", "deployment.fog.ipxeMenuEntryName", problem);
                 }
             }
 
@@ -283,7 +284,7 @@ public static partial class PresetValidator
                     "NTL-FOG-123",
                     "domain.mode",
                     "Jonction après l'installation : seule la machine de référence est jointe, pas les postes déployés.",
-                    "Confiez la jonction au client FOG (« fogClient ») ou au fichier de réponses (« unattend »).");
+                    "Confiez la jonction au client FOG ou au fichier de réponses.");
             }
 
             if (f.GenerateCaptureKit && UnattendEnabled && !UsesCustomAnswerFile && U!.ComputerNameMode == ComputerNameMode.Pattern
@@ -431,7 +432,7 @@ public static partial class PresetValidator
                     "deployment.wds.clientPassword",
                     w.AllowHandsFreeOverride
                         ? "Le compte du client WDS sera lisible sans authentification par tout poste du réseau."
-                        : "Le compte du client WDS n'est écrit qu'avec « allowHandsFreeOverride » : il sera demandé.",
+                        : "Le compte du client WDS n'est écrit qu'avec le mode « mains libres » : il sera demandé.",
                     w.AllowHandsFreeOverride ? "Compte dédié, sans autre droit que le déploiement." : null);
             }
 
@@ -445,7 +446,7 @@ public static partial class PresetValidator
                     "Les fichiers de réponses client du serveur deviennent lisibles sans authentification : à réserver à un réseau isolé.");
                 if (!w.ConfigureClientUnattend)
                 {
-                    Warning("NTL-WDS-104", "deployment.wds.allowHandsFreeOverride", "Le mode « mains libres » est sans effet sans « configureClientUnattend ».");
+                    Warning("NTL-WDS-104", "deployment.wds.allowHandsFreeOverride", "Le mode « mains libres » est sans effet sans fichier de réponses client.");
                 }
             }
 
@@ -460,7 +461,7 @@ public static partial class PresetValidator
                 {
                     var detail = w.AttachUnattendSecrets
                         ? "WDS place ce fichier sous REMINST. Pour l'éviter : fichier intégré à l'image, ou jonction et comptes par la post-installation."
-                        : "WDS le placerait sous REMINST, lisible par tout le domaine. « attachUnattendSecrets » l'associe quand même ; sinon : fichier "
+                        : "WDS le placerait sous REMINST, lisible par tout le domaine. L'associer malgré ses secrets reste possible ; sinon : fichier "
                           + "intégré à l'image, ou jonction et comptes par la post-installation.";
                     if (JoinPasswordInAnswerFile)
                     {
@@ -507,7 +508,7 @@ public static partial class PresetValidator
                     "NTL-WDS-111",
                     "deployment.wds.importBootImage",
                     "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022.",
-                    "Activez le kit de déploiement réseau ou indiquez « bootImagePath ».");
+                    "Activez le kit de déploiement réseau ou indiquez une image de démarrage.");
             }
 
             if (w.ImportInstallImage && (P.Output?.Compression == CompressionKind.Recovery || P.Output?.SplitImage == true))
@@ -525,7 +526,7 @@ public static partial class PresetValidator
             const string server = "deployment.wds.server";
             if (w.UseRemoting && !Has(w.Server))
             {
-                Warning("NTL-WDS-113", server, "« useRemoting » est sans effet sans serveur WDS.");
+                Warning("NTL-WDS-113", server, "PowerShell à distance est sans effet sans serveur WDS.");
             }
 
             if (Has(w.Server) && !WdsPlanner.HostName().IsMatch(w.Server.Trim()))

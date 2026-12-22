@@ -72,7 +72,7 @@ public class FogClientTokenTests
         var steps = DeploymentPlanner.ApplyToImage(context).ToList();
         steps.AddRange(PostSetupPlanner.Apply(context));
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var holders = steps.Actions().Where(a => a.ToString()!.Contains(Token, StringComparison.Ordinal)).ToList();
         var file = Assert.IsType<WriteTextFileAction>(Assert.Single(holders));
         Assert.True(file.Sensitive);

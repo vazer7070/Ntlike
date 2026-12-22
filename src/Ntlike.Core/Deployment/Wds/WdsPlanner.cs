@@ -183,7 +183,7 @@ internal static partial class WdsPlanner
         var remoting = server is not null && (wds.UseRemoting || wds.RunImport);
         if (wds.UseRemoting && server is null)
         {
-            Warning("NTL-WDS-008", "UseRemoting sans Server : les scripts s'exécutent sur ce poste.", "Deployment.Wds.UseRemoting");
+            Warning("NTL-WDS-008", "PowerShell à distance sans serveur WDS indiqué : les scripts s'exécutent sur ce poste.", "Deployment.Wds.UseRemoting");
         }
         else if (server is not null && !wds.UseRemoting)
         {
@@ -193,7 +193,7 @@ internal static partial class WdsPlanner
             }
             else
             {
-                Warning("NTL-WDS-008", "Server sans UseRemoting : lancez les scripts sur le serveur WDS lui-même.", "Deployment.Wds.UseRemoting");
+                Warning("NTL-WDS-008", "Sans PowerShell à distance, lancez les scripts sur le serveur WDS lui-même.", "Deployment.Wds.UseRemoting");
             }
         }
 
@@ -215,7 +215,7 @@ internal static partial class WdsPlanner
             }
             else
             {
-                Warning("NTL-WDS-003", "AllowHandsFreeOverride est sans effet sans ConfigureClientUnattend.", "Deployment.Wds.AllowHandsFreeOverride");
+                Warning("NTL-WDS-003", "Le mode « mains libres » est sans effet sans fichier de réponses client.", "Deployment.Wds.AllowHandsFreeOverride");
             }
         }
 
@@ -227,7 +227,7 @@ internal static partial class WdsPlanner
         var produced = ImagePlanner.DescribeFinalInstallImage(context);
         if (wds.InstallImageIndex is < 1)
         {
-            context.Report(IssueSeverity.Error, "NTL-WDS-010", "InstallImageIndex commence à 1.", "Deployment.Wds.InstallImageIndex");
+            context.Report(IssueSeverity.Error, "NTL-WDS-010", "Index d'image : 1 ou plus attendu.", "Deployment.Wds.InstallImageIndex");
             return null;
         }
 
@@ -261,7 +261,7 @@ internal static partial class WdsPlanner
                         "NTL-WDS-005",
                         "Fichier de réponses non associé dans WDS : il contient, ou peut contenir, des mots de passe.",
                         "Deployment.Wds.AttachUnattendSecrets",
-                        "WDS le placerait sous REMINST, lisible par tout le domaine. « attachUnattendSecrets » l'associe quand même ; sinon : fichier intégré à l'image, ou jonction et comptes par la post-installation.");
+                        "WDS le placerait sous REMINST, lisible par tout le domaine. L'associer malgré ses secrets reste possible ; sinon : fichier intégré à l'image, ou jonction et comptes par la post-installation.");
                 }
                 else if (candidate is not null)
                 {
@@ -327,7 +327,7 @@ internal static partial class WdsPlanner
         if (wds.ImportInstallImage && processed.Count > 1)
         {
             var editions = string.Join(", ", produced.Editions.Where(e => processed.Contains(e.SourceIndex)).Select(DeploymentSupport.Describe));
-            context.Report(IssueSeverity.Info, "NTL-WDS-018", $"Seule l'édition d'index {index} est importée dans WDS.", path, $"Éditions traitées : {editions}. InstallImageIndex en choisit une autre.");
+            context.Report(IssueSeverity.Info, "NTL-WDS-018", $"Seule l'édition d'index {index} est importée dans WDS.", path, $"Éditions traitées : {editions}. L'index de l'image dans WDS en choisit une autre.");
         }
 
         return index;
@@ -363,18 +363,18 @@ internal static partial class WdsPlanner
             source = kit.BootImage;
             if (kit.Source == KitBuildSource.MediaBootImage)
             {
-                context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse un WinPE tiré du boot.wim de Windows 11.", "Deployment.Network.KitImageSource", "Construisez le kit avec l'ADK (KitImageSource = Adk).");
+                context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse un WinPE tiré du boot.wim de Windows 11.", "Deployment.Network.KitImageSource", "Construisez le kit avec l'ADK.");
             }
         }
         else if (context.MediaRoot is not null)
         {
             source = WinPath.Combine(context.MediaRoot, "sources", "boot.wim");
             fromMedia = true;
-            context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau (WinPE de l'ADK) ou renseignez BootImagePath.");
+            context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau (WinPE de l'ADK) ou indiquez une image de démarrage.");
         }
         else
         {
-            context.Report(IssueSeverity.Warning, "NTL-WDS-011", "Aucune image de démarrage à importer dans WDS.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau ou renseignez BootImagePath.");
+            context.Report(IssueSeverity.Warning, "NTL-WDS-011", "Aucune image de démarrage à importer dans WDS.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau ou indiquez une image de démarrage.");
             return null;
         }
 
@@ -421,7 +421,7 @@ internal static partial class WdsPlanner
             context.Report(
                 IssueSeverity.Warning,
                 "NTL-WDS-004",
-                "Le client WDS demandera le compte : il n'est écrit qu'avec AllowHandsFreeOverride.",
+                "Le client WDS demandera le compte : il n'est écrit qu'avec le mode « mains libres ».",
                 "Deployment.Wds.ClientPassword",
                 "Sans le mode mains libres (CVE-2026-0386), WDS ne remet pas ce fichier : le mot de passe y serait inutile.");
         }

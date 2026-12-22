@@ -79,7 +79,7 @@ public class PresetValidatorTests
 
         var issue = Assert.Single(issues, i => i.Code == "NTL-PRESET-030");
         Assert.Equal("domain.password", issue.Path);
-        Assert.Contains("« dpapi-machine »", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("(dpapi-machine)", issue.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(issues, i => i.Code == "NTL-PRESET-024");
     }
 
@@ -153,7 +153,7 @@ public class PresetValidatorTests
 
         var issue = Assert.Single(issues, i => i.Code == "NTL-DOM-123");
         Assert.Contains("WDS", issue.Message, StringComparison.Ordinal);
-        Assert.Contains("REMINST", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("REMINST", issue.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain(issues, i => i.Code == "NTL-DOM-124");
     }
 

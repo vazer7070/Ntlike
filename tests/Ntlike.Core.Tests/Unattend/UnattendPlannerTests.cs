@@ -41,7 +41,7 @@ public sealed class UnattendPlannerTests
         var steps = UnattendPlanner.EmbedInImage(context).ToList();
         var file = steps.WrittenFile(PantherFile);
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Single(steps);
         Assert.Equal(PlanPhase.Unattend, steps[0].Phase);
         Assert.StartsWith("install#1:unattend.embed:", steps[0].Id, StringComparison.Ordinal);
@@ -113,7 +113,7 @@ public sealed class UnattendPlannerTests
         var steps = UnattendPlanner.WriteMediaAnswerFile(context).ToList();
         var file = steps.WrittenFile(MediaFile);
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(PlanPhase.Media, steps[0].Phase);
         Assert.StartsWith("global:unattend.media:", steps[0].Id, StringComparison.Ordinal);
         Assert.Contains("<settings pass=\"windowsPE\">", file.Content, StringComparison.Ordinal);
@@ -310,7 +310,8 @@ public sealed class UnattendPlannerTests
         Assert.Null(UnattendPlanner.SelectMediaEdition(context).FinalIndex);
         var issue = Assert.Single(context.Issues, i => i.Code == "NTL-UNATT-033");
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
-        Assert.Contains("L'image n'a pas d'édition n°9 (éditions : 1, 2, 3, 4, 5, 6)", issue.Message, StringComparison.Ordinal);
+        Assert.Equal("L'image n'a pas d'édition n° 9 : l'installation demandera l'édition.", issue.Message);
+        Assert.Equal("Éditions : 1, 2, 3, 4, 5, 6.", issue.Detail);
     }
 
     [Fact]

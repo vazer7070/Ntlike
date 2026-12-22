@@ -29,7 +29,7 @@ public sealed class VirtualDiskPlannerTests
     {
         var steps = Plan(_ => { }, out var context);
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Empty(context.Issues);
         var script = Script(steps);
         Deploy.AssertCrlf(script);

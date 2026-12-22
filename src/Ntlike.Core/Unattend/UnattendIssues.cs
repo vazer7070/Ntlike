@@ -109,13 +109,13 @@ internal static class ComputerNameOption
         switch (options.ComputerNameMode)
         {
             case ComputerNameMode.Fixed when string.IsNullOrEmpty(name):
-                return Error(UnattendIssueCodes.ComputerNameMissing, "Mode « nom fixe » sans nom d'ordinateur : un nom aléatoire (*) est utilisé.");
+                return Error(UnattendIssueCodes.ComputerNameMissing, "Aucun nom d'ordinateur indiqué : un nom aléatoire est utilisé.");
 
             case ComputerNameMode.Fixed when ComputerNameRules.Check(name) is { } reason:
-                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Nom d'ordinateur « {name} » invalide : {reason} ; un nom aléatoire (*) est utilisé.");
+                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Nom {ShortText.Quote(name, 20)} refusé : {reason}. Un nom aléatoire est utilisé.");
 
             case ComputerNameMode.Pattern when UnattendValidation.CheckComputerNamePattern(name) is { } reason:
-                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Modèle de nom d'ordinateur invalide : {reason} ; un nom aléatoire (*) est utilisé.");
+                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Modèle de nom refusé : {reason}. Un nom aléatoire est utilisé.");
 
             default:
                 return null;
@@ -152,14 +152,14 @@ internal sealed class IssueSink
         }
     }
 
-    public void Error(string code, string message, string? path = null) =>
-        Add(new ValidationIssue(IssueSeverity.Error, code, message) { Path = path });
+    public void Error(string code, string message, string? path = null, string? detail = null) =>
+        Add(new ValidationIssue(IssueSeverity.Error, code, message) { Path = path, Detail = detail });
 
-    public void Warn(string code, string message, string? path = null) =>
-        Add(new ValidationIssue(IssueSeverity.Warning, code, message) { Path = path });
+    public void Warn(string code, string message, string? path = null, string? detail = null) =>
+        Add(new ValidationIssue(IssueSeverity.Warning, code, message) { Path = path, Detail = detail });
 
-    public void Info(string code, string message, string? path = null) =>
-        Add(new ValidationIssue(IssueSeverity.Info, code, message) { Path = path });
+    public void Info(string code, string message, string? path = null, string? detail = null) =>
+        Add(new ValidationIssue(IssueSeverity.Info, code, message) { Path = path, Detail = detail });
 }
 
 /// <summary>Ajout de problèmes au contexte de planification sans doublon (planificateurs appelés pour chaque édition).</summary>
@@ -182,6 +182,6 @@ internal static class PlanIssues
         }
     }
 
-    public static void AddOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null) =>
-        AddOnce(context, new ValidationIssue(severity, code, message) { Path = path });
+    public static void AddOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null, string? detail = null) =>
+        AddOnce(context, new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
 }

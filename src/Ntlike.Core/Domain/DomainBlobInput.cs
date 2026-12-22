@@ -1,6 +1,8 @@
+using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Domain;
@@ -76,7 +78,7 @@ internal static class DomainBlobInput
                 context,
                 IssueSeverity.Error,
                 DomainIssueCodes.BlobFileNotFound,
-                $"Fichier de jonction hors ligne introuvable : {path}.",
+                $"Fichier de jonction introuvable : {ShortText.Path(path, 70)}",
                 "domain.offlineBlobFile");
             return new DomainBlobRead(DomainBlobState.NotFound, path, null);
         }
@@ -87,7 +89,7 @@ internal static class DomainBlobInput
                 context,
                 IssueSeverity.Error,
                 DomainIssueCodes.BlobInvalid,
-                $"Fichier de jonction hors ligne trop volumineux : {path}.",
+                $"Fichier de jonction trop volumineux : {ShortText.Path(path, 70)}",
                 "domain.offlineBlobFile");
             return new DomainBlobRead(DomainBlobState.Invalid, path, null);
         }
@@ -99,7 +101,7 @@ internal static class DomainBlobInput
                 context,
                 IssueSeverity.Error,
                 DomainIssueCodes.BlobUnreadable,
-                $"Fichier de jonction hors ligne illisible : {path}.",
+                $"Fichier de jonction illisible : {ShortText.Path(path, 70)}",
                 "domain.offlineBlobFile");
             return new DomainBlobRead(DomainBlobState.Invalid, path, null);
         }
@@ -111,7 +113,7 @@ internal static class DomainBlobInput
                 context,
                 IssueSeverity.Error,
                 DomainIssueCodes.BlobInvalid,
-                $"Fichier de jonction hors ligne invalide ({path}) : {content.Error}.",
+                $"Fichier de jonction {ShortText.Cut(WinPath.GetFileName(path), 30)} invalide : {content.Error}.",
                 "domain.offlineBlobFile");
             return new DomainBlobRead(DomainBlobState.Invalid, path, content);
         }

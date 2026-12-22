@@ -1,5 +1,7 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.TestSupport;
 
@@ -22,10 +24,12 @@ public static class PlanAssert
 
     /// <summary>
     /// Vérifie les invariants communs : identifiants uniques et non vides, titres non vides, portées équilibrées, ruches
-    /// chargées avant d'être modifiées puis déchargées (voir <see cref="HivesAreBalanced"/>).
+    /// chargées avant d'être modifiées puis déchargées (voir <see cref="HivesAreBalanced"/>), messages courts
+    /// (voir <see cref="ShortMessages"/>).
     /// </summary>
-    public static void WellFormed(IReadOnlyCollection<PlanStep> steps)
+    public static void WellFormed(IReadOnlyCollection<PlanStep> steps, IEnumerable<ValidationIssue>? issues = null)
     {
+        ShortMessages(issues ?? []);
         Assert.All(steps, s =>
         {
             Assert.False(string.IsNullOrWhiteSpace(s.Id));
@@ -49,6 +53,70 @@ public static class PlanAssert
         }
 
         HivesAreBalanced(steps);
+    }
+
+    /// <summary>
+    /// Messages des règles de la post-installation (<c>PresetValidator</c>) qui restent à raccourcir. Liste à vider : un code
+    /// retiré est contrôlé comme les autres.
+    /// </summary>
+    private static readonly HashSet<string> LongPostSetupMessages = new(StringComparer.Ordinal)
+    {
+        "NTL-POST-104", "NTL-POST-105", "NTL-POST-106", "NTL-POST-108", "NTL-POST-109", "NTL-POST-110", "NTL-POST-111",
+        "NTL-POST-117", "NTL-POST-119", "NTL-POST-120", "NTL-POST-121", "NTL-POST-123", "NTL-POST-124",
+    };
+
+    private static readonly string[] WindowsNames = ["CopyProfile", "SkipRearm", "AutoLogon", "FirstLogonCommands", "ResetBase", "WillReboot"];
+
+    /// <summary>
+    /// Noms composés des propriétés du preset (<c>splitImage</c>, <c>SplitImage</c>), sauf ceux que Windows, DISM ou WDS
+    /// emploient eux-mêmes.
+    /// </summary>
+    private static readonly Lazy<HashSet<string>> PropertyNames = new(() =>
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        Collect(typeof(Preset), names, []);
+        names.ExceptWith(WindowsNames);
+        return names;
+    });
+
+    /// <summary>
+    /// Chaque message est une phrase d'une ligne, de 120 caractères au plus, qui nomme les réglages comme les pages : ni chemin ni
+    /// nom de propriété du preset.
+    /// </summary>
+    public static void ShortMessages(IEnumerable<ValidationIssue> issues)
+    {
+        var refused = issues
+            .Where(i => !LongPostSetupMessages.Contains(i.Code))
+            .Where(i => i.Message.Length is 0 or > 120 || i.Message.Contains('\n')
+                || System.Text.RegularExpressions.Regex.Matches(i.Message, @"(?<![\w\\.-])\w+(?![\w\\-])").Any(m => PropertyNames.Value.Contains(m.Value)))
+            .Select(i => $"{i.Code} ({i.Message.Length}) : {i.Message}")
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(refused.Count == 0, string.Join('\n', refused));
+    }
+
+    private static void Collect(Type type, HashSet<string> names, HashSet<Type> seen)
+    {
+        if (type.Namespace?.StartsWith("Ntlike", StringComparison.Ordinal) != true || type.IsEnum || !seen.Add(type))
+        {
+            return;
+        }
+
+        foreach (var property in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            var json = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+            if (json.Any(char.IsUpper))
+            {
+                names.Add(json);
+                names.Add(property.Name);
+            }
+
+            foreach (var part in property.PropertyType.GetGenericArguments().Append(property.PropertyType))
+            {
+                Collect(part, names, seen);
+            }
+        }
     }
 
     /// <summary>

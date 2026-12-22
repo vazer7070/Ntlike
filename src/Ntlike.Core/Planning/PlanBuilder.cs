@@ -170,9 +170,10 @@ public sealed class PlanBuilder
         Add(DeploymentPlanner.CreateArtifacts(context));
         Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
-        // Avis déjà donné par la validation du preset : même phrase, même propriété.
         plan.PlanningIssues = context.Issues.ToList();
-        plan.Issues.AddRange(context.Issues.Where(i => !issues.Any(v => v.Message == i.Message && v.Path == i.Path)));
+        var merged = ValidationIssues.Merge(plan.Issues, context.Issues);
+        plan.Issues.Clear();
+        plan.Issues.AddRange(merged);
         EnsureUniqueIds(plan);
         return plan;
     }

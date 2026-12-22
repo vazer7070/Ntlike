@@ -81,9 +81,9 @@ public static partial class UpdateAnalyzer
         var preset = request.Preset;
         var context = AnalysisContext.Create(request, cached);
         var images = PreviewOrder(context, request.Edition, cancellationToken);
-        var issues = PresetValidator.Validate(preset, PresetValidationContexts.FromCatalogs(request.Edition))
-            .Where(i => i.Path?.StartsWith("updates", StringComparison.Ordinal) == true)
-            .Concat(context.Issues.Where(i => i.Code.StartsWith(CodePrefix, StringComparison.Ordinal)))
+        var issues = ValidationIssues.Merge(
+                PresetValidator.Validate(preset, PresetValidationContexts.FromCatalogs(request.Edition)).Where(i => i.Path?.StartsWith("updates", StringComparison.Ordinal) == true),
+                context.Issues.Where(i => i.Code.StartsWith(CodePrefix, StringComparison.Ordinal)))
             .Where(i => i.Code != UnprocessedTargetsCode)
             .ToList();
 

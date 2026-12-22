@@ -52,7 +52,7 @@ public class DeploymentPlannerTests
 
         var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var names = steps.Names().ToList();
         Assert.True(names.IndexOf("net-readme") < names.IndexOf("fog-capture-kit"));
         Assert.True(names.IndexOf("fog-capture-kit") < names.IndexOf("fog-ipxe"));

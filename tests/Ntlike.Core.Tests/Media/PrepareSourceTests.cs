@@ -35,7 +35,7 @@ public class PrepareSourceTests
     {
         var context = TestContexts.Create(new Preset { Name = "Test" }, request, kind: null, inputs: inputs);
         var steps = MediaPlanner.PrepareSource(context).ToList();
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         return (context, steps);
     }
 

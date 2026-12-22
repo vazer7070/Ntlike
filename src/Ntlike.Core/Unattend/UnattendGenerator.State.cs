@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -59,7 +60,7 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.ArchitectureUnknown,
-                    "Architecture de l'image inconnue : les composants du fichier de réponses sont générés pour amd64.",
+                    "Architecture de l'image inconnue : fichier de réponses produit pour amd64.",
                     "unattend.architecture");
             }
 
@@ -223,7 +224,7 @@ public sealed partial class UnattendGenerator
 
             Issues.Warn(
                 UnattendIssueCodes.TextTooLong,
-                $"{label} dépasse {maxLength} caractères : la valeur est tronquée.",
+                $"{ShortText.Cut(label, 60)} : coupé à {maxLength} caractères.",
                 path);
             return text[..maxLength];
         }
@@ -262,8 +263,9 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.InvalidCharacters,
-                    "Des caractères interdits dans un fichier XML (caractères de contrôle, sauts de ligne) ont été retirés de valeurs du fichier de réponses.",
-                    "unattend");
+                    "Des caractères interdits en XML ont été retirés du fichier de réponses.",
+                    "unattend",
+                    detail: "Caractères de contrôle et sauts de ligne.");
             }
 
             var bytes = UnattendXml.Serialize(new XDocument(root));
@@ -284,8 +286,9 @@ public sealed partial class UnattendGenerator
                 {
                     Issues.Warn(
                         UnattendIssueCodes.UiLanguageNotInImage,
-                        $"La langue d'affichage « {ui} » n'est pas installée dans l'édition (langues : {string.Join(", ", installed)}) : ajoutez le module linguistique ou choisissez une langue installée.",
-                        "unattend.uiLanguage");
+                        $"La langue d'affichage {ui} n'est pas dans l'édition : ajoutez son module linguistique.",
+                        "unattend.uiLanguage",
+                        detail: $"Langues de l'édition : {string.Join(", ", installed)}.");
                 }
             }
 
@@ -307,7 +310,7 @@ public sealed partial class UnattendGenerator
             var tag = value.Trim();
             if (UnattendValidation.CheckLanguageTag(tag) is { } error)
             {
-                Issues.Error(UnattendIssueCodes.LanguageInvalid, $"Langue invalide : {error} ; l'élément est omis.", path);
+                Issues.Error(UnattendIssueCodes.LanguageInvalid, $"Langue ignorée : {error}.", path);
                 return null;
             }
 
@@ -316,7 +319,7 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.LanguageUnknown,
-                    $"Langue « {tag} » absente du catalogue des langues : vérifiez qu'elle est prise en charge par Windows.",
+                    $"Langue inconnue : {ShortText.Quote(tag)}.",
                     path);
                 return tag;
             }
@@ -325,7 +328,7 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.UiLanguageNotDisplayLanguage,
-                    $"« {entry.Tag} » n'est pas une langue d'affichage de Windows : UILanguage doit désigner un module linguistique (ex. fr-FR).",
+                    $"{ShortText.Quote(entry.Tag)} n'est pas une langue d'affichage de Windows (ex. fr-FR).",
                     path);
             }
 
@@ -342,7 +345,7 @@ public sealed partial class UnattendGenerator
             var text = value.Trim();
             if (UnattendValidation.CheckInputLocale(text) is { } error)
             {
-                Issues.Error(UnattendIssueCodes.InputLocaleInvalid, $"Disposition de clavier invalide : {error} ; l'élément est omis.", "unattend.inputLocale");
+                Issues.Error(UnattendIssueCodes.InputLocaleInvalid, $"Clavier ignoré : {error}.", "unattend.inputLocale");
                 return null;
             }
 
@@ -363,8 +366,9 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.TimeZoneUnknown,
-                    $"Fuseau horaire « {id} » inconnu : indiquez un identifiant Windows (ex. Romance Standard Time, liste : tzutil /l).",
-                    "unattend.timeZone");
+                    $"Fuseau horaire inconnu : {ShortText.Quote(id)} (ex. Romance Standard Time).",
+                    "unattend.timeZone",
+                    detail: "Liste : tzutil /l.");
                 return id;
             }
 
@@ -391,21 +395,21 @@ public sealed partial class UnattendGenerator
                 case ComputerNameMode.Prompt:
                     Issues.Info(
                         UnattendIssueCodes.ComputerNamePrompt,
-                        "Nom de l'ordinateur non imposé : selon la version de Windows, l'OOBE le demande ou Windows génère un nom aléatoire.",
+                        "Nom de l'ordinateur non imposé : Windows le demande ou en choisit un, selon sa version.",
                         "unattend.computerNameMode");
                     return null;
 
                 case ComputerNameMode.Pattern:
                     Issues.Info(
                         UnattendIssueCodes.ComputerNamePattern,
-                        $"Nom calculé après l'installation selon le modèle « {Options.ComputerName!.Trim()} » : un nom aléatoire (*) est utilisé pendant l'installation.",
+                        $"Le nom {ShortText.Quote(Options.ComputerName)} est calculé après l'installation ; un nom aléatoire sert d'ici là.",
                         "unattend.computerName");
                     return "*";
 
                 default:
                     Issues.Error(
                         UnattendIssueCodes.ComputerNameInvalid,
-                        $"Mode de nommage inconnu ({Options.ComputerNameMode}) : un nom aléatoire (*) est utilisé.",
+                        $"Nommage inconnu ({Options.ComputerNameMode}) : un nom aléatoire est utilisé.",
                         "unattend.computerNameMode");
                     return "*";
             }
@@ -427,7 +431,7 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.EditionIndexAndName,
-                    "L'édition est sélectionnée à la fois par index et par nom : l'index est utilisé.",
+                    "L'édition est indiquée par index et par nom : l'index est utilisé.",
                     "unattend.editionName");
             }
 
@@ -441,7 +445,7 @@ public sealed partial class UnattendGenerator
 
                 Issues.Error(
                     UnattendIssueCodes.EditionIndexInvalid,
-                    $"Index d'édition invalide ({index}) : il doit être supérieur ou égal à 1.",
+                    $"Édition n° {index} : 1 ou plus attendu.",
                     "unattend.editionIndex");
             }
 
@@ -459,7 +463,7 @@ public sealed partial class UnattendGenerator
 
             if (UnattendValidation.CheckProductKey(raw) is { } error)
             {
-                Issues.Error(UnattendIssueCodes.ProductKeyInvalid, $"Clé de produit invalide : {error} ; elle est ignorée.", "unattend.productKey");
+                Issues.Error(UnattendIssueCodes.ProductKeyInvalid, $"Clé de produit invalide : {error}.", "unattend.productKey");
                 return null;
             }
 
@@ -471,9 +475,9 @@ public sealed partial class UnattendGenerator
                 {
                     Issues.Warn(
                         UnattendIssueCodes.WdsProductKey,
-                        "La clé de produit n'est pas écrite dans le fichier de réponses du client WDS, lisible par les postes du réseau sans authentification "
-                        + "(CVE-2026-0386) : indiquez-la dans le fichier de réponses de l'image ou activez Windows après le déploiement.",
-                        "unattend.productKey");
+                        "La clé de produit n'est pas écrite dans le fichier du client WDS, lisible par tout le réseau.",
+                        "unattend.productKey",
+                        detail: "Mettez-la dans le fichier de réponses de l'image, ou activez Windows après le déploiement (CVE-2026-0386).");
                     return null;
                 }
 
@@ -485,7 +489,7 @@ public sealed partial class UnattendGenerator
             {
                 Issues.Warn(
                     UnattendIssueCodes.ProductKeyEditionMismatch,
-                    $"La clé de produit est la clé KMS publiée pour « {entry.Name} », qui ne correspond pas à l'édition cible ({editionId}).",
+                    $"La clé de produit est celle de {ShortText.Quote(entry.Name)}, pas de l'édition traitée ({editionId}).",
                     "unattend.productKey");
             }
 

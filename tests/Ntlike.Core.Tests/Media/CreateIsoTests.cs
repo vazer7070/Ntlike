@@ -31,7 +31,7 @@ public class CreateIsoTests
     {
         var context = TestContexts.Create(preset, request ?? TestContexts.IsoRequest(), kind: null, tools: tools ?? FakeTools.WithAdk, inputs: inputs);
         var steps = MediaPlanner.CreateIso(context).ToList();
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         return (context, steps);
     }
 

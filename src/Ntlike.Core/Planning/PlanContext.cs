@@ -1,4 +1,5 @@
 using Ntlike.Core.Dism;
+using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
@@ -317,10 +318,11 @@ public sealed class PlanContext
         return result;
     }
 
-    public void AddIssue(IssueSeverity severity, string code, string message, string? path = null) =>
-        Issues.Add(new ValidationIssue(severity, code, message) { Path = path });
+    /// <summary>Consigne un problème ; un message trop long passe en partie dans le détail (<see cref="ShortText"/>).</summary>
+    public void AddIssue(IssueSeverity severity, string code, string message, string? path = null, string? detail = null) =>
+        Issues.Add(ShortText.Fit(new ValidationIssue(severity, code, message) { Path = path, Detail = detail }));
 
-    public void Warn(string code, string message, string? path = null) => AddIssue(IssueSeverity.Warning, code, message, path);
+    public void Warn(string code, string message, string? path = null, string? detail = null) => AddIssue(IssueSeverity.Warning, code, message, path, detail);
 
     /// <summary>
     /// Résout un secret ; en cas d'échec, consigne une erreur (<see cref="SecretIssueCode"/>) et retourne null. Les

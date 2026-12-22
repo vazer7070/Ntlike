@@ -38,7 +38,7 @@ public static partial class PresetValidator
                         "NTL-COMP-107",
                         "components.unhidePackages",
                         "Tous les paquets protégés par Windows deviennent supprimables.",
-                        "Inutile pour « removePackages », qui rend déjà supprimables les paquets qu'il désigne.");
+                        "Inutile pour les paquets à retirer : ils sont déjà rendus supprimables.");
                 }
 
                 if (components.RemoveFeaturePayload && components.DisableFeatures?.Any(Has) == true)
@@ -188,7 +188,7 @@ public static partial class PresetValidator
 
                 if (updates.ResetBase && !updates.StartComponentCleanup)
                 {
-                    Warning("NTL-UPD-103", "updates.resetBase", "« resetBase » n'a d'effet qu'avec « startComponentCleanup ».");
+                    Warning("NTL-UPD-103", "updates.resetBase", "Les mises à jour ne deviennent définitives (/ResetBase) qu'avec le nettoyage du magasin WinSxS.");
                 }
             }
 
@@ -260,7 +260,7 @@ public static partial class PresetValidator
                     unprocessedCode,
                     path,
                     $"{subject} vise des images non traitées.",
-                    $"{FormatList(ignored)} : activez leur traitement (bootImage).");
+                    $"{FormatList(ignored)} : activez leur traitement, page « Images de démarrage ».");
             }
         }
     }
