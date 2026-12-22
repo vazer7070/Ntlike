@@ -176,8 +176,8 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         return ex.HResult is DiskFull or HandleDiskFull or NoSpaceOnDevice
             ? new DownloadException(DownloadErrorKind.DiskFull, "Le disque est plein : libérez de la place, puis reprenez.", ex)
             : ex is UnauthorizedAccessException
-                ? new DownloadException(DownloadErrorKind.Disk, "Écriture refusée dans le dossier des images.", ex)
-                : new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
+                ? new DownloadException(DownloadErrorKind.Disk, "Écriture refusée dans le dossier de destination.", ex)
+                : new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier de destination.", ex);
     }
 
     [GeneratedRegex(@"[?#].*$", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
