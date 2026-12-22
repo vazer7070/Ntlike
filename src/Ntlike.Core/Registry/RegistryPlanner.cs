@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Commands;
+using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -17,7 +19,8 @@ namespace Ntlike.Core.Registry;
 /// Les clés « en ligne » sont traduites par <see cref="OfflineRegistryTranslator"/> ; les ruches nécessaires sont chargées
 /// par <c>reg load</c> au début de l'étape et déchargées dans son bloc <c>Finally</c> ; toutes les écritures passent par
 /// une seule <see cref="ApplyRegistryAction"/> (écriture native, privilèges de sauvegarde/restauration). Ordre
-/// d'application, la dernière écriture l'emportant : réglages, fichiers .reg, opérations personnalisées, services, OEM.
+/// d'application, la dernière écriture l'emportant : réglages, fichiers .reg, opérations personnalisées, services, OEM, puis
+/// commandes libres de <see cref="BuildStage.RegistryLoaded"/>, exécutées pendant que les ruches sont chargées.
 /// La partie <c>HKCU\Software\Classes</c> est confiée à <see cref="PlanContributions.UserFirstLogonHooks"/> et les parties
 /// en ligne des réglages à <see cref="PlanContributions.SetupCompleteHooks"/>.
 /// </remarks>
@@ -71,8 +74,9 @@ public static class RegistryPlanner
         context.AddOnce(
             IssueSeverity.Warning,
             RegistryIssueCodes.UnhidePackagesRisky,
-            "Démasquage des paquets CBS demandé : tous les paquets deviennent supprimables (Visibility=1, sous-clés Owners supprimées). Opération risquée : une suppression de paquet peut casser la maintenance de l'image (mises à jour cumulatives, ajout de fonctionnalités).",
-            "components.unhidePackages");
+            "Tous les paquets de Windows deviennent supprimables, au risque de bloquer les mises à jour.",
+            "components.unhidePackages",
+            "Paquets CBS : Visibility=1 et sous-clés Owners supprimées. Retirer un paquet nécessaire casse la maintenance de l'image.");
 
         return
         [
@@ -143,11 +147,31 @@ public static class RegistryPlanner
             context.AddOnce(
                 IssueSeverity.Info,
                 RegistryIssueCodes.UserClassesDeferred,
-                $"{batch.UserClasses.Count} opération(s) HKCU\\Software\\Classes pour {target.Label} : cette partie du profil (UsrClass.dat) n'existe pas hors ligne, elle est appliquée à la première ouverture de session de chaque utilisateur.",
-                "registry");
+                $"HKCU\\Software\\Classes est écrit à la première ouverture de session de chaque utilisateur ({batch.UserClasses.Count}).",
+                "registry",
+                "Cette partie du profil (UsrClass.dat) n'existe pas dans l'image.");
         }
 
-        if (batch.Offline.Count == 0)
+        var body = new List<PlanAction>();
+        var hives = new SortedSet<OfflineHiveKind>(batch.Hives);
+        if (batch.Offline.Count > 0)
+        {
+            body.Add(new ApplyRegistryAction(batch.Offline)
+            {
+                Description = $"Écrire {batch.Offline.Count} opération(s) de registre dans les ruches de l'image",
+            });
+        }
+
+        // Les commandes libres disposent toujours des ruches courantes, même si le preset ne modifie pas le registre.
+        var commands = BuildCommandPlanner.Actions(context, BuildStage.RegistryLoaded);
+        if (commands.Count > 0)
+        {
+            body.AddRange(commands);
+            hives.UnionWith(BuildCommandPlanner.CommandHives);
+            sources.Add("commandes libres");
+        }
+
+        if (body.Count == 0)
         {
             return [];
         }
@@ -160,13 +184,8 @@ public static class RegistryPlanner
                 "registry",
                 "Registre hors ligne : " + string.Join(", ", sources),
                 PlanPhase.Registry,
-                batch.Hives,
-                [
-                    new ApplyRegistryAction(batch.Offline)
-                    {
-                        Description = $"Écrire {batch.Offline.Count} opération(s) de registre dans les ruches de l'image",
-                    },
-                ],
+                hives,
+                body,
                 scope: null),
         ];
     }
@@ -205,8 +224,9 @@ public static class RegistryPlanner
         context.AddOnce(
             IssueSeverity.Warning,
             RegistryIssueCodes.HardwareBypass,
-            "Contournement des vérifications matérielles de Windows 11 (TPM, démarrage sécurisé, mémoire, stockage, processeur) écrit dans boot.wim #2 : configuration non prise en charge par Microsoft. Depuis la 24H2, un processeur sans POPCNT ni SSE4.2 ne peut toujours pas exécuter Windows 11.",
-            HardwareBypassPath);
+            "Windows 11 s'installera sur du matériel non pris en charge par Microsoft.",
+            HardwareBypassPath,
+            "TPM, démarrage sécurisé, mémoire, stockage et processeur ne sont plus vérifiés. Depuis la 24H2, un processeur sans POPCNT ni SSE4.2 ne démarre pas.");
 
         return
         [
@@ -344,17 +364,18 @@ public static class RegistryPlanner
             return;
         }
 
-        var reason = !options.Enabled ? "le traitement de boot.wim est désactivé (bootImage.enabled = false)"
-            : context.MediaRoot is null ? "la source n'est pas un support Windows complet (boot.wim indisponible)"
-            : !options.ProcessSetup ? "cet index (programme d'installation) n'est pas traité (bootImage.processSetup = false)"
+        var reason = !options.Enabled ? "boot.wim n'est pas traité"
+            : context.MediaRoot is null ? "la source n'a pas de boot.wim"
+            : !options.ProcessSetup ? "le programme d'installation n'est pas traité"
             : null;
         if (reason is not null)
         {
             context.AddOnce(
                 IssueSeverity.Warning,
                 RegistryIssueCodes.HardwareBypassNotApplied,
-                $"Le contournement des vérifications matérielles s'écrit dans l'index 2 de boot.wim, mais {reason} : il ne sera pas appliqué.",
-                HardwareBypassPath);
+                $"Contournement des vérifications matérielles sans effet : {reason}.",
+                HardwareBypassPath,
+                "Il s'écrit dans l'index 2 de boot.wim (bootImage.enabled et bootImage.processSetup).");
         }
     }
 
@@ -417,13 +438,13 @@ public static class RegistryPlanner
             var entry = catalog.Find(id);
             if (entry is null)
             {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.UnknownTweak, $"Réglage inconnu « {id} » : absent du catalogue intégré.", path);
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.UnknownTweak, $"Réglage inconnu : {ShortText.Quote(id, 60)}", path);
                 continue;
             }
 
             if (!seen.Add(entry.Id))
             {
-                context.AddOnce(IssueSeverity.Info, RegistryIssueCodes.TweakDuplicate, $"Le réglage « {entry.Id} » est sélectionné plusieurs fois : il n'est appliqué qu'une fois.", path);
+                context.AddOnce(IssueSeverity.Info, RegistryIssueCodes.TweakDuplicate, $"Réglage {ShortText.Quote(entry.Id, 60)} indiqué plusieurs fois.", path);
                 continue;
             }
 
@@ -434,15 +455,17 @@ public static class RegistryPlanner
                     context.AddOnce(
                         IssueSeverity.Warning,
                         RegistryIssueCodes.TweakBuildNotApplicable,
-                        $"Réglage « {entry.Id} » ignoré pour {target.Label} : il concerne {BuildRange(entry)}, l'image est en build {build}.",
-                        path);
+                        $"Réglage {ShortText.Quote(entry.Id, 44)} sans effet sur cette version de Windows.",
+                        path,
+                        $"{target.Label} : build {build} ; le réglage concerne {BuildRange(entry)}.");
                     continue;
                 case TweakApplicability.EditionNotSupported:
                     context.AddOnce(
                         IssueSeverity.Warning,
                         RegistryIssueCodes.TweakEditionNotApplicable,
-                        $"Réglage « {entry.Id} » ignoré pour {target.Label} : sans effet sur l'édition {WindowsEditions.Describe(target.Info)} (éditions concernées : {string.Join(", ", entry.Editions)}).",
-                        path);
+                        $"Réglage {ShortText.Quote(entry.Id, 44)} sans effet sur cette édition.",
+                        path,
+                        $"{target.Label} ({WindowsEditions.Describe(target.Info)}) ; éditions concernées : {string.Join(", ", entry.Editions)}.");
                     continue;
             }
 
@@ -464,8 +487,9 @@ public static class RegistryPlanner
                     context.AddOnce(
                         IssueSeverity.Warning,
                         RegistryIssueCodes.TweakEditionUnknown,
-                        $"Édition de {target.Label} inconnue pour le réglage « {entry.Id} » : {string.Join(" ; ", details)}.",
-                        path);
+                        $"Édition inconnue : effet du réglage {ShortText.Quote(entry.Id, 44)} non vérifié.",
+                        path,
+                        $"{target.Label} : {string.Join(" ; ", details)}.");
                 }
             }
 
@@ -474,13 +498,15 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.TweakUcpdProtected,
-                    $"Réglage « {entry.Id} » : valeur protégée par UCPD (Windows 11 24H2 et suivants). L'export PowerShell du plan (reg.exe, processus filtré par UCPD) ne peut pas l'écrire sur un hôte concerné ; l'écriture native de NTLike, depuis un processus non filtré, est prévue pour y parvenir (non vérifié) : préférez une variante par stratégie lorsqu'elle existe.",
-                    path);
+                    $"Réglage {ShortText.Quote(entry.Id, 44)} : valeur protégée, le script exporté ne pourra pas l'écrire.",
+                    path,
+                    "UCPD (Windows 11 24H2 et suivants) refuse reg.exe et PowerShell. NTLike écrit la valeur lui-même (non vérifié sur un ordinateur protégé).");
             }
 
             if (!string.IsNullOrWhiteSpace(entry.ApplyWarning))
             {
-                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.TweakCaveat, $"Réglage « {entry.Id} » : {entry.ApplyWarning.Trim()}", path);
+                var (caveat, caveatDetail) = ShortText.Fit($"{ShortText.Cut(entry.Name, 50)} : {entry.ApplyWarning.Trim()}");
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.TweakCaveat, caveat, path, caveatDetail);
             }
 
             if (entry.Risk >= RiskLevel.Risky)
@@ -488,8 +514,9 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.TweakRisky,
-                    $"Réglage « {entry.Id} » ({entry.Name}) classé {RiskLabel(entry.Risk)} : il affaiblit la sécurité ou la maintenance du système.",
-                    path);
+                    $"Réglage {RiskLabel(entry.Risk)} : {ShortText.Cut(entry.Name, 80)}",
+                    path,
+                    $"{entry.Id} : il affaiblit la sécurité ou la maintenance du système.");
             }
 
             applied.Add(entry);
@@ -523,7 +550,7 @@ public static class RegistryPlanner
                     context.AddOnce(
                         IssueSeverity.Warning,
                         RegistryIssueCodes.TweakConflict,
-                        $"Les réglages « {first.Id} » et « {second.Id} » sont incompatibles : « {second.Id} », appliqué en dernier, l'emporte.",
+                        $"Réglages incompatibles : {ShortText.Cut(second.Id, 36)} l'emporte sur {ShortText.Cut(first.Id, 36)}.",
                         "registry.tweaks");
                 }
             }
@@ -541,7 +568,7 @@ public static class RegistryPlanner
             var path = $"registry.regFiles[{i}]";
             if (string.IsNullOrWhiteSpace(files[i]))
             {
-                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.RegFileEmpty, "Entrée vide dans la liste des fichiers .reg : ignorée.", path);
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.RegFileEmpty, "Chemin de fichier .reg vide.", path);
                 continue;
             }
 
@@ -552,15 +579,16 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Error,
                     RegistryIssueCodes.RegFileInputsUnavailable,
-                    $"Le fichier .reg « {file} » ne peut pas être lu pendant la planification (lecture des fichiers d'entrée indisponible) : ses clés ne peuvent pas être traduites vers l'image.",
-                    path);
+                    $"Fichier .reg illisible pendant la planification : {ShortText.Path(file, 60)}",
+                    path,
+                    "Son contenu doit être lu pour traduire ses clés vers les ruches de l'image.");
                 continue;
             }
 
             var text = context.Inputs.TryReadText(file);
             if (text is null)
             {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.RegFileNotFound, $"Fichier .reg introuvable : {file}", path);
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.RegFileNotFound, $"Fichier .reg introuvable : {ShortText.Path(file, 80)}", path, file);
                 continue;
             }
 
@@ -572,17 +600,20 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Info,
                     RegistryIssueCodes.RegFileAnsiDecoded,
-                    $"{name} n'est pas un texte Unicode valide : relu en Windows-1252 (ANSI), comme le fait regedit. Enregistrez-le en UTF-16 (format « Windows Registry Editor Version 5.00 ») pour éviter toute ambiguïté.",
-                    path);
+                    $"{ShortText.Cut(name)} n'est pas en Unicode : lu en Windows-1252.",
+                    path,
+                    "regedit fait de même. Un fichier exporté au format « Windows Registry Editor Version 5.00 » est en UTF-16.");
             }
 
             foreach (var diagnostic in result.Diagnostics)
             {
+                var (message, detail) = ShortText.Fit($"{ShortText.Cut(name, 30)}, ligne {diagnostic.Line} : {diagnostic.Message}");
                 context.AddOnce(
                     diagnostic.Severity,
                     diagnostic.Severity == IssueSeverity.Error ? RegistryIssueCodes.RegFileSyntaxError : RegistryIssueCodes.RegFileWarning,
-                    $"{name}, ligne {diagnostic.Line} : {diagnostic.Message}",
-                    path);
+                    message,
+                    path,
+                    detail);
             }
 
             if (result.HasErrors)
@@ -592,7 +623,7 @@ public static class RegistryPlanner
 
             if (result.Operations.Count == 0)
             {
-                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.RegFileEmpty, $"{name} ne contient aucune opération de registre.", path);
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.RegFileEmpty, $"{ShortText.Cut(name, 60)} ne contient aucune clé de registre.", path);
                 continue;
             }
 
@@ -647,15 +678,16 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Error,
                     RegistryIssueCodes.InvalidServiceName,
-                    $"Nom de service invalide « {change.Name} » : nom court attendu (nom de la clé sous HKLM\\SYSTEM\\CurrentControlSet\\Services), sans « \\ » ni « / ».",
-                    path);
+                    $"Nom de service invalide : {ShortText.Quote(change.Name, 60)}",
+                    path,
+                    "Nom court attendu (ex. DiagTrack), sans « \\ » ni « / ».");
                 continue;
             }
 
             var name = change.Name.Trim();
             if (!Enum.IsDefined(change.StartMode))
             {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.InvalidStartMode, $"Mode de démarrage inconnu ({(int)change.StartMode}) pour le service « {name} ».", path);
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.InvalidStartMode, $"Mode de démarrage inconnu ({(int)change.StartMode}) pour {ShortText.Quote(name, 60)}.", path);
                 continue;
             }
 
@@ -664,8 +696,9 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.DuplicateService,
-                    $"Le service « {name} » est modifié plusieurs fois : seule la dernière modification (services.changes[{last[name]}]) est appliquée.",
-                    path);
+                    $"Service {ShortText.Quote(name, 40)} modifié plusieurs fois : la dernière modification compte.",
+                    path,
+                    $"Modification appliquée : services.changes[{last[name]}].");
                 continue;
             }
 
@@ -675,7 +708,7 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Info,
                     RegistryIssueCodes.UnknownService,
-                    $"Service « {name} » absent du catalogue : modification appliquée telle quelle, seulement si le service existe dans l'image.",
+                    $"Service {ShortText.Quote(name, 40)} hors catalogue : modifié seulement s'il existe dans l'image.",
                     path);
             }
             else if (entry.Risk >= RiskLevel.Risky && change.StartMode is ServiceStartMode.Disabled or ServiceStartMode.Manual)
@@ -683,9 +716,10 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.SensitiveService,
-                    $"Service « {name} » ({entry.Name}) classé {RiskLabel(entry.Risk)} : le passer en mode {ModeLabel(change.StartMode)} peut casser des fonctionnalités dépendantes."
-                    + (string.IsNullOrWhiteSpace(entry.Notes) ? string.Empty : " " + entry.Notes.Trim()),
-                    path);
+                    $"Service {RiskLabel(entry.Risk)} en mode {ModeLabel(change.StartMode)} : {ShortText.Cut(entry.Name, 50)}",
+                    path,
+                    $"{name} : des fonctions qui en dépendent peuvent cesser de marcher."
+                    + (string.IsNullOrWhiteSpace(entry.Notes) ? string.Empty : " " + entry.Notes.Trim()));
             }
 
             if (change.StartMode is ServiceStartMode.Boot or ServiceStartMode.System && entry?.IsDriver != true)
@@ -693,7 +727,7 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.DriverStartMode,
-                    $"Mode {ModeLabel(change.StartMode)} demandé pour « {name} » : ce mode est réservé aux pilotes chargés au démarrage ; un service Win32 ne démarrera pas ainsi.",
+                    $"Mode {ModeLabel(change.StartMode)} réservé aux pilotes : {ShortText.Quote(name, 40)} ne démarrera pas.",
                     path);
             }
 
@@ -756,7 +790,8 @@ public static class RegistryPlanner
     };
 
     /// <summary>Opérations accumulées pour une édition : traduction, validation et signalement des problèmes.</summary>
-    private sealed class OperationBatch(PlanContext context)
+    /// <summary>Opérations « en ligne » validées puis traduites vers les ruches de l'image.</summary>
+    internal sealed class OperationBatch(PlanContext context)
     {
         public List<RegistryOperation> Offline { get; } = new();
 
@@ -772,7 +807,8 @@ public static class RegistryPlanner
             {
                 if (RegistryValueEncoder.Validate(operation) is { } error)
                 {
-                    context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.InvalidOperation, $"Opération de registre invalide ({operation}) : {error}", path);
+                    var (message, detail) = ShortText.Fit($"Opération de registre invalide : {error}", operation.ToString());
+                    context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.InvalidOperation, message, path, detail);
                     continue;
                 }
 
@@ -803,8 +839,8 @@ public static class RegistryPlanner
 /// <summary>Signalement de problèmes sans doublon (un même message n'est consigné qu'une fois, quelle que soit l'édition).</summary>
 internal static class PlanIssueExtensions
 {
-    public static void AddOnce(this PlanContext context, IssueSeverity severity, string code, string message, string? path = null) =>
-        context.AddOnce(new ValidationIssue(severity, code, message) { Path = path });
+    public static void AddOnce(this PlanContext context, IssueSeverity severity, string code, string message, string? path = null, string? detail = null) =>
+        context.AddOnce(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
 
     public static void AddOnce(this PlanContext context, ValidationIssue issue)
     {

@@ -103,8 +103,8 @@ public class PresetValidatorRuleTests
         ["REG-104 doublon"] = new("NTL-REG-104", Warning, p => p.Registry.Tweaks.AddRange(["shell.disable-widgets", "shell.disable-widgets"]), "registry.tweaks[1]"),
         ["REG-105 extension"] = new("NTL-REG-105", Warning, p => p.Registry.RegFiles.Add(@"C:\Reglages\conf.txt"), "registry.regFiles[0]"),
         ["REG-106 clé vide"] = new("NTL-REG-106", Error, p => p.Registry.Operations.Add(new RegistryOperation { Key = "" }), "registry.operations[0].key"),
-        ["REG-107 ruche indisponible"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKLM\SAM\Domains")), "registry.operations[0].key"),
-        ["REG-107 profil inconnu"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKU\S-1-5-18\Software")), "registry.operations[0].key"),
+        ["REG-107 ruche indisponible"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKLM\HARDWARE\Domains")), "registry.operations[0].key"),
+        ["REG-107 profil inconnu"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKU\S-1-5-21-1-2-3-1001\Software")), "registry.operations[0].key"),
         ["REG-107 racine inconnue"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKXX\Software")), "registry.operations[0].key"),
         ["REG-108 jeu de contrôle en dur"] = new("NTL-REG-108", Warning, p => p.Registry.Operations.Add(RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Services\DiagTrack", "Start", 4)), "registry.operations[0].key"),
         ["REG-109 DWORD texte"] = new("NTL-REG-109", Error, p => p.Registry.Operations.Add(new RegistryOperation { Key = @"HKLM\SOFTWARE\Test", Name = "A", Data = "abc" }), "registry.operations[0].data"),
@@ -444,6 +444,25 @@ public class PresetValidatorRuleTests
             Assert.Equal(rule.Severity, issue.Severity);
             Assert.False(string.IsNullOrWhiteSpace(issue.Message));
         });
+    }
+
+    /// <summary>Domaines dont tous les messages tiennent sur une ligne (120 caractères) ; l'explication va dans le détail.</summary>
+    [Fact]
+    public void Messages_OfAdditionsFilesAndSetup_AreShort()
+    {
+        string[] domains = ["NTL-ADD-", "NTL-CMD-", "NTL-FILE-", "NTL-MEDIA-12", "NTL-REG-", "NTL-UNATT-", "NTL-DISM-"];
+        var tooLong = Cases.Values
+            .SelectMany(rule =>
+            {
+                var preset = new Preset();
+                rule.Arrange(preset);
+                return PresetValidator.Validate(preset, rule.Context);
+            })
+            .Where(i => domains.Any(d => i.Code.StartsWith(d, StringComparison.Ordinal)) && i.Message.Length > 120)
+            .Select(i => $"{i.Code} ({i.Message.Length}) {i.Message}")
+            .Distinct();
+
+        Assert.Empty(tooLong);
     }
 
     [Fact]

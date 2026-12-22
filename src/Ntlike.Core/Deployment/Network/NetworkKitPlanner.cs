@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
@@ -769,6 +770,8 @@ internal static partial class NetworkKitPlanner
                 DismArgs.ExportImage(WinPath.Combine(source, "sources", "boot.wim"), 1, kit.BootImage, CompressionKind.Maximum, KitImageName, bootable: true),
                 "Export de l'index 1 (Windows PE) du boot.wim du support"));
         }
+
+        actions.AddRange(MediaContentPlanner.ActionsFor(context, media));
 
         return new PlanStep
         {

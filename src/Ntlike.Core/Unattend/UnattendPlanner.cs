@@ -377,7 +377,7 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Error,
                     UnattendIssueCodes.CustomFileInvalid,
-                    $"Fichier de réponses personnalisé invalide ({source}) : {error}.",
+                    $"Fichier de réponses personnalisé invalide : {error}.",
                     "unattend.customAnswerFile");
                 return [];
             }
@@ -464,7 +464,7 @@ public static class UnattendPlanner
         var root = document.Root;
         if (root is null || root.Name != UnattendXml.Ns + "unattend")
         {
-            return $"la racine doit être l'élément « unattend » de l'espace de noms {UnattendXml.Ns.NamespaceName}";
+            return "la racine n'est pas un élément « unattend » de Windows";
         }
 
         hasWindowsPE = root.Elements(UnattendXml.Ns + "settings")

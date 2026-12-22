@@ -121,8 +121,10 @@ public sealed class RegistryOperationPreview
             return new RegistryOperationPreview(
                 operation,
                 translation,
-                "Suppression refusée : cette clé est essentielle, l'image deviendrait inutilisable.",
-                IssueSeverity.Error);
+                translation.HiveRelativeKey is { Length: 0 }
+                    ? "La racine d'une ruche ne peut pas être supprimée."
+                    : "Clé essentielle : Windows ne démarrera probablement plus sans elle.",
+                translation.HiveRelativeKey is { Length: 0 } ? IssueSeverity.Error : IssueSeverity.Warning);
         }
 
         return new RegistryOperationPreview(operation, translation, translation.Issue?.Message, translation.Issue?.Severity ?? IssueSeverity.Info);

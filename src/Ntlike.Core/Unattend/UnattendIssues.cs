@@ -1,3 +1,4 @@
+using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -86,6 +87,7 @@ internal static class UnattendIssueCodes
     public const string LocalAccountScreenShown = "NTL-UNATT-086";
     public const string InvalidCharacters = "NTL-UNATT-087";
     public const string DeviceCleanupWithoutPersist = "NTL-UNATT-088";
+    public const string FragmentInvalid = "NTL-UNATT-089";
 }
 
 /// <summary>
@@ -135,6 +137,7 @@ internal sealed class IssueSink
 
     public void Add(ValidationIssue issue)
     {
+        issue = ShortText.Fit(issue);
         if (_seen.Add(issue))
         {
             _issues.Add(issue);
@@ -164,6 +167,7 @@ internal static class PlanIssues
 {
     public static void AddOnce(PlanContext context, ValidationIssue issue)
     {
+        issue = ShortText.Fit(issue);
         if (!context.Issues.Contains(issue))
         {
             context.Issues.Add(issue);

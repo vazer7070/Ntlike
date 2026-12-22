@@ -32,6 +32,7 @@ public sealed partial class SystemSettingsInspector
     {
         ["NTL-DISM-014"] = "NTL-DISM-104",
         [RegistryIssueCodes.FileDestinationInvalid] = "NTL-FILE-102",
+        [RegistryIssueCodes.FileDestinationCritical] = "NTL-FILE-106",
         [RegistryIssueCodes.StartLayoutInvalid] = "NTL-FILE-103",
         [RegistryIssueCodes.StartLayoutMismatch] = "NTL-FILE-103",
         [RegistryIssueCodes.OemLogoFormat] = "NTL-FILE-105",

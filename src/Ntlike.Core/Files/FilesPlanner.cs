@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -33,6 +35,9 @@ public static class FilesPlanner
     /// <summary>Modèle du script de fusion de <c>$OEM$</c> à l'exécution.</summary>
     public const string MergeOemFolderTemplate = "Registry/MergeOemFolder.ps1";
 
+    /// <summary>Modèle du script qui rend modifiables les fichiers protégés de Windows avant leur remplacement.</summary>
+    public const string AllowOverwriteTemplate = "Files/AllowOverwrite.ps1";
+
     /// <summary>Nom du dossier de configuration OEM.</summary>
     public const string OemFolderName = "$OEM$";
 
@@ -41,19 +46,19 @@ public static class FilesPlanner
 
     /// <summary>Sous-dossiers de <c>$OEM$</c> pris en charge et leur destination dans l'image (vide = racine).</summary>
     public static IReadOnlyDictionary<string, string> OemFolderTargets { get; } =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["$$"] = "Windows", ["$1"] = string.Empty };
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["$$"] = "Windows", ["$1"] = string.Empty, ["$Progs"] = "Program Files", ["$Docs"] = "Users" };
 
     /// <summary>
-    /// Étapes de copie pour l'édition installée ciblée (aucune pour les autres images) : <c>files</c> (fichiers et dossiers
-    /// de <c>Settings.Files</c>), <c>oem-folder</c> (fusion de <c>$OEM$</c>), <c>start-layout</c> (disposition du menu
-    /// Démarrer) et <c>oem-logo</c> ; seules les étapes ayant au moins une action sont produites. Les problèmes sont
+    /// Étapes de copie pour l'image ciblée : <c>files</c> (fichiers et dossiers de <c>Settings.Files</c> dont
+    /// <see cref="FileCopy.Targets"/> contient l'image) puis, pour l'édition installée seulement, <c>oem-folder</c> (fusion de
+    /// <c>$OEM$</c>), <c>start-layout</c> (disposition du menu Démarrer) et <c>oem-logo</c> ; seules les étapes ayant au moins une action sont produites. Les problèmes sont
     /// signalés dans <see cref="PlanContext.Issues"/> (codes <c>NTL-FILE-*</c>).
     /// </summary>
     public static IEnumerable<PlanStep> CopyFiles(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var target = context.Target;
-        if (target is null || target.Kind != ImageTargetKind.Install)
+        if (target is null)
         {
             return [];
         }
@@ -66,6 +71,11 @@ public static class FilesPlanner
 
         var steps = new List<PlanStep>();
         AddFileCopies(context, target, settings, steps);
+        if (target.Kind != ImageTargetKind.Install)
+        {
+            return steps;
+        }
+
         AddOemFolder(context, target, settings, steps);
         AddStartLayout(context, target, settings, steps);
         AddOemLogo(context, target, settings, steps);
@@ -88,11 +98,12 @@ public static class FilesPlanner
     {
         var copies = settings.Files ?? [];
         var actions = new List<PlanAction>();
+        var protectedCopies = new List<PsObject>();
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < copies.Count; i++)
         {
             var copy = copies[i];
-            if (copy is null || !copy.Enabled)
+            if (copy is null || !copy.Enabled || !IsTargeted(copy.Targets, target))
             {
                 continue;
             }
@@ -115,7 +126,7 @@ public static class FilesPlanner
             var destination = ImageDestinations.TryNormalize(rawDestination, target.MountDirectory, out var error);
             if (destination is null)
             {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationInvalid, $"Destination « {copy.Destination} » refusée pour {WinPath.GetFileName(source)} : {error}", path);
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationInvalid, $"Copie de {ShortText.Cut(WinPath.GetFileName(source), 24)} : {error}", path, $"Destination indiquée : « {copy.Destination} ». Chemin relatif à la racine de l'image attendu (ex. Windows\\Web\\Wallpaper).");
                 continue;
             }
 
@@ -124,10 +135,7 @@ public static class FilesPlanner
                 destination = WinPath.Combine(destination, WinPath.GetFileName(source));
             }
 
-            if (!CheckDestination(context, destination, path))
-            {
-                continue;
-            }
+            CheckDestination(context, destination, path);
 
             var checkable = IsCheckable(context, target, source);
             var isDirectory = false;
@@ -136,7 +144,7 @@ public static class FilesPlanner
                 isDirectory = context.Inputs.DirectoryExists(source);
                 if (!isDirectory && !context.Inputs.FileExists(source))
                 {
-                    context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Source de copie introuvable : {source}", path);
+                    context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Fichier introuvable : {ShortText.Path(source, 90)}", path, source);
                     continue;
                 }
 
@@ -150,8 +158,9 @@ public static class FilesPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.FileDestinationUnverified,
-                    $"Copie vers « {destination} », qui contient des fichiers critiques de l'image : si la source est un dossier, son contenu n'a pas pu être vérifié pendant la planification.",
-                    path);
+                    $"Contenu copié vers {ShortText.Path(destination)} non vérifié : il peut remplacer des fichiers critiques.",
+                    path,
+                    "La source n'est lisible qu'à l'exécution. Ce dossier de l'image contient des ruches, le magasin de composants ou des fichiers d'amorçage.");
             }
 
             if (WinPath.GetDirectoryName(destination) is { Length: > 0 } parent && directories.Add(parent))
@@ -159,11 +168,21 @@ public static class FilesPlanner
                 actions.Add(new CreateDirectoryAction(context.InImage(parent)) { Description = $"Créer {parent}" });
             }
 
-            actions.Add(new CopyAction(source, context.InImage(destination))
+            var copyAction = new CopyAction(source, context.InImage(destination))
             {
                 Description = $"Copier {WinPath.GetFileName(source)} vers {destination}",
                 Recurse = true,
-            });
+            };
+            actions.Add(copyAction);
+            if (MayReplaceProtectedFile(destination))
+            {
+                protectedCopies.Add(new PsObject(("Source", copyAction.Source), ("Destination", copyAction.Destination)));
+            }
+        }
+
+        if (protectedCopies.Count > 0)
+        {
+            actions.Insert(0, ImageScripts.Create("Autoriser le remplacement des fichiers protégés de Windows", AllowOverwriteTemplate, ("NtlCopies", protectedCopies)));
         }
 
         if (actions.Count > 0)
@@ -186,8 +205,9 @@ public static class FilesPlanner
             context.AddOnce(
                 IssueSeverity.Info,
                 RegistryIssueCodes.OemFolderRuntime,
-                $"Le dossier {OemFolderName} « {folder} » ne peut pas être examiné pendant la planification : il est vérifié et fusionné à l'exécution.",
-                path);
+                $"Dossier {OemFolderName} vérifié et fusionné pendant la construction.",
+                path,
+                $"« {folder} » n'est pas lisible pendant la planification.");
             steps.Add(Step(context, target, "oem-folder", $"Fusionner le dossier {OemFolderName}",
             [
                 new PowerShellAction(BuildMergeOemFolderScript(folder, target.MountDirectory))
@@ -200,7 +220,7 @@ public static class FilesPlanner
 
         if (!context.Inputs.DirectoryExists(folder))
         {
-            context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.OemFolderNotFound, $"Dossier {OemFolderName} introuvable (ou vide) : {folder}", path);
+            context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.OemFolderNotFound, $"Dossier {OemFolderName} introuvable ou vide : {ShortText.Path(folder, 80)}", path, folder);
             return;
         }
 
@@ -226,21 +246,26 @@ public static class FilesPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.OemFolderUnsupportedItem,
-                    $"Élément « {group.Key} » du dossier {OemFolderName} non pris en charge : ignoré (seuls $$ et $1 sont fusionnés dans l'image).",
+                    $"Élément {ShortText.Quote(group.Key)} du dossier {OemFolderName} ignoré.",
                     path);
                 continue;
             }
 
             var mapped = group.Select(r => WinPath.Combine(prefix, r[(group.Key.Length + 1)..])).ToList();
+            if (CrossesLink(context, mapped, path))
+            {
+                continue;
+            }
+
             var critical = mapped.FirstOrDefault(ImageDestinations.IsCritical);
             if (critical is not null)
             {
                 context.AddOnce(
-                    IssueSeverity.Error,
+                    IssueSeverity.Warning,
                     RegistryIssueCodes.FileDestinationCritical,
-                    $"Le dossier {OemFolderName}\\{group.Key} copierait « {critical} », emplacement critique de l'image : dossier ignoré.",
-                    path);
-                continue;
+                    $"{OemFolderName}\\{group.Key} remplace un fichier critique : {ShortText.Path(critical)}",
+                    path,
+                    CriticalDetail);
             }
 
             if (mapped.FirstOrDefault(ImageDestinations.IsManaged) is { } managed)
@@ -248,8 +273,9 @@ public static class FilesPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.FileDestinationManaged,
-                    $"Le dossier {OemFolderName}\\{group.Key} copie « {managed} » : cet emplacement est produit par NTLike (post-installation ou fichier de réponses) et peut être remplacé.",
-                    path);
+                    $"{OemFolderName}\\{group.Key} : NTLike peut remplacer {ShortText.Path(managed, 60)}",
+                    path,
+                    ManagedDetail);
             }
 
             var destination = prefix.Length == 0 ? target.MountDirectory : context.InImage(prefix);
@@ -262,14 +288,12 @@ public static class FilesPlanner
 
         if (actions.Count == 0)
         {
-            if (!context.Issues.Any(i => i.Code == RegistryIssueCodes.FileDestinationCritical && i.Path == path))
-            {
-                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.OemFolderEmpty, $"Le dossier {OemFolderName} « {root} » ne contient aucun fichier sous $$ ou $1 : rien à copier.", path);
-            }
-
+            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.OemFolderEmpty, $"Dossier {OemFolderName} sans fichier à copier.", path, root);
             return;
         }
 
+        var copies = actions.OfType<CopyAction>().Select(c => new PsObject(("Source", c.Source), ("Destination", c.Destination))).ToList();
+        actions.Insert(0, ImageScripts.Create("Autoriser le remplacement des fichiers protégés de Windows", AllowOverwriteTemplate, ("NtlCopies", copies)));
         steps.Add(Step(context, target, "oem-folder", $"Fusionner le dossier {OemFolderName}", actions));
     }
 
@@ -294,7 +318,7 @@ public static class FilesPlanner
             context.AddOnce(
                 IssueSeverity.Error,
                 RegistryIssueCodes.StartLayoutInvalid,
-                $"Disposition du menu Démarrer « {WinPath.GetFileName(source)} » : extension .json (Windows 11) ou .xml (Windows 10) attendue.",
+                $"Menu Démarrer : fichier .json (Windows 11) ou .xml (Windows 10) attendu, pas {ShortText.Quote(WinPath.GetFileName(source), 30)}.",
                 path);
             return;
         }
@@ -305,7 +329,7 @@ public static class FilesPlanner
             context.AddOnce(
                 IssueSeverity.Info,
                 RegistryIssueCodes.StartLayoutBuildUnknown,
-                $"Build de {target.Label} inconnue : la disposition du menu Démarrer est copiée sous le nom {fileName}, d'après son extension.",
+                $"Version de Windows inconnue : menu Démarrer copié sous le nom {fileName}.",
                 path);
         }
         else if ((build >= Windows11Build) != (fileName == StartLayoutJsonName))
@@ -314,13 +338,13 @@ public static class FilesPlanner
             context.AddOnce(
                 IssueSeverity.Warning,
                 RegistryIssueCodes.StartLayoutMismatch,
-                $"Disposition du menu Démarrer pour {target.Label} (build {build}) : {expected} ; le fichier fourni est copié sous le nom {fileName} et risque d'être ignoré.",
+                $"Menu Démarrer sans effet probable : {expected}, pas {fileName}.",
                 path);
         }
 
         if (IsCheckable(context, target, source) && !context.Inputs.FileExists(source))
         {
-            context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Disposition du menu Démarrer introuvable : {source}", path);
+            context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Menu Démarrer introuvable : {ShortText.Path(source, 80)}", path, source);
             return;
         }
 
@@ -346,7 +370,7 @@ public static class FilesPlanner
         var source = ResolveInputPath(context, settings.Oem.LogoPath);
         if (!WinPath.GetExtension(source).Equals(".bmp", StringComparison.OrdinalIgnoreCase))
         {
-            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.OemLogoFormat, $"Logo OEM « {WinPath.GetFileName(source)} » : un fichier BMP est attendu (copié sous le nom oemlogo.bmp).", path);
+            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.OemLogoFormat, $"Logo OEM : fichier .bmp attendu, pas {ShortText.Quote(WinPath.GetFileName(source), 40)}.", path);
         }
 
         if (IsCheckable(context, target, source))
@@ -354,13 +378,13 @@ public static class FilesPlanner
             var bytes = context.Inputs.TryReadBytes(source);
             if (bytes is null)
             {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Logo OEM introuvable : {source}", path);
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Logo OEM introuvable : {ShortText.Path(source, 80)}", path, source);
                 return;
             }
 
             if (DescribeBitmapProblem(bytes) is { } problem)
             {
-                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.OemLogoFormat, $"Logo OEM « {WinPath.GetFileName(source)} » : {problem}", path);
+                context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.OemLogoFormat, $"Logo OEM : {problem}", path, source);
             }
         }
 
@@ -382,7 +406,7 @@ public static class FilesPlanner
     {
         if (bytes.Length < 26 || bytes[0] != (byte)'B' || bytes[1] != (byte)'M')
         {
-            return "le fichier n'est pas une image BMP (signature « BM » absente).";
+            return "ce n'est pas une image BMP (signature « BM » absente).";
         }
 
         var headerSize = BinaryPrimitives.ReadUInt32LittleEndian(bytes[14..]);
@@ -405,10 +429,10 @@ public static class FilesPlanner
 
         return width == OemLogoSize && height == OemLogoSize
             ? null
-            : $"image de {width}×{height} pixels ; Windows attend un logo de {OemLogoSize}×{OemLogoSize}.";
+            : $"image de {width}×{height} pixels, {OemLogoSize}×{OemLogoSize} attendus.";
     }
 
-    /// <summary>Script PowerShell 5.1 qui fusionne un dossier <c>$OEM$</c> dans une image montée (vérification préalable des emplacements critiques).</summary>
+    /// <summary>Script PowerShell 5.1 qui fusionne un dossier <c>$OEM$</c> dans une image montée (emplacements critiques signalés).</summary>
     public static string BuildMergeOemFolderScript(string oemFolder, string imageRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(oemFolder);
@@ -420,8 +444,9 @@ public static class FilesPlanner
             ["{{CriticalDirectories}}"] = PowerShellSyntax.StringArray(ImageDestinations.CriticalDirectories),
             ["{{CriticalFiles}}"] = PowerShellSyntax.StringArray(ImageDestinations.CriticalFiles),
             ["{{ManagedLocations}}"] = PowerShellSyntax.StringArray(ImageDestinations.ManagedLocations),
+            ["{{Links}}"] = PowerShellSyntax.StringArray(ImagePathGuard.CompatibilityLinks.Keys.Order(StringComparer.OrdinalIgnoreCase).ToList()),
         };
-        var script = PowerShellSyntax.Normalize(EmbeddedTemplates.ReadText(MergeOemFolderTemplate));
+        var script = PowerShellSyntax.Normalize(EmbeddedTemplates.ReadText(ImageScripts.CommonTemplate) + "\n" + EmbeddedTemplates.ReadText(MergeOemFolderTemplate));
         foreach (var (placeholder, value) in values)
         {
             if (!script.Contains(placeholder, StringComparison.Ordinal))
@@ -435,58 +460,83 @@ public static class FilesPlanner
         return script;
     }
 
-    /// <summary>Vérifie une destination (relative) : emplacements critiques (erreur) et gérés par NTLike (avertissement).</summary>
-    private static bool CheckDestination(PlanContext context, string destination, string path)
+    private const string CriticalDetail =
+        "Ruches, magasin de composants, pilotes ou fichiers d'amorçage : un fichier inadapté rend l'image inutilisable ou bloque ses mises à jour.";
+
+    private const string ManagedDetail = "Emplacement écrit ensuite par la post-installation ou le fichier de réponses de NTLike.";
+
+    /// <summary>Signale une destination (relative) critique ou écrite aussi par NTLike.</summary>
+    private static void CheckDestination(PlanContext context, string destination, string path)
     {
         if (ImageDestinations.IsCritical(destination))
         {
-            context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationCritical, $"Copie refusée vers « {destination} » : emplacement critique de l'image (ruches, magasin de composants, fichiers d'amorçage…).", path);
-            return false;
+            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.FileDestinationCritical, $"Emplacement critique de l'image : {ShortText.Path(destination, 80)}", path, CriticalDetail);
         }
 
         if (ImageDestinations.IsManaged(destination))
         {
-            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.FileDestinationManaged, $"Copie vers « {destination} » : cet emplacement est produit par NTLike (post-installation ou fichier de réponses) et peut être remplacé.", path);
+            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.FileDestinationManaged, $"NTLike peut remplacer cette copie : {ShortText.Path(destination, 80)}", path, ManagedDetail);
         }
-
-        return true;
     }
 
     /// <summary>
-    /// Vérifie la destination de chaque fichier d'un dossier source : erreur au premier emplacement critique, avertissement
-    /// pour un emplacement produit par NTLike (si la destination elle-même ne l'est pas déjà).
+    /// Examine la destination de chaque fichier d'un dossier source : un avertissement pour le premier emplacement critique et un
+    /// pour le premier emplacement écrit aussi par NTLike (si la destination elle-même n'a pas déjà été signalée). Faux si un
+    /// fichier passerait par un lien de compatibilité.
     /// </summary>
     private static bool CheckDirectoryContent(PlanContext context, string source, string destination, string path)
     {
         var prefix = WinPath.TrimTrailingSeparator(source) + WinPath.Separator;
-        string? managed = null;
-        foreach (var file in context.Inputs.EnumerateFiles(source, "*", recurse: true))
+        var mapped = context.Inputs.EnumerateFiles(source, "*", recurse: true)
+            .Where(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(f => WinPath.Combine(destination, f[prefix.Length..]))
+            .ToList();
+        if (CrossesLink(context, mapped, path))
         {
-            if (!file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var mapped = WinPath.Combine(destination, file[prefix.Length..]);
-            if (ImageDestinations.IsCritical(mapped))
-            {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationCritical, $"Copie du dossier {source} refusée : elle remplacerait « {mapped} », emplacement critique de l'image.", path);
-                return false;
-            }
-
-            if (managed is null && ImageDestinations.IsManaged(mapped))
-            {
-                managed = mapped;
-            }
+            return false;
         }
 
-        if (managed is not null && !ImageDestinations.IsManaged(destination))
+        if (!ImageDestinations.IsCritical(destination) && mapped.FirstOrDefault(ImageDestinations.IsCritical) is { } critical)
         {
-            context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.FileDestinationManaged, $"Copie du dossier {source} vers « {managed} » : cet emplacement est produit par NTLike (post-installation ou fichier de réponses) et peut être remplacé.", path);
+            CheckDestination(context, critical, path);
+        }
+
+        if (!ImageDestinations.IsManaged(destination) && mapped.FirstOrDefault(ImageDestinations.IsManaged) is { } managed)
+        {
+            CheckDestination(context, managed, path);
         }
 
         return true;
     }
+
+    /// <summary>Signale (erreur) le premier fichier qui sortirait de l'image par un lien de compatibilité de Windows.</summary>
+    private static bool CrossesLink(PlanContext context, IEnumerable<string> destinations, string path)
+    {
+        if (destinations.FirstOrDefault(d => ImageDestinations.CompatibilityLinkOf(d) is not null) is not { } crossing)
+        {
+            return false;
+        }
+
+        var link = ImageDestinations.CompatibilityLinkOf(crossing)!;
+        context.AddOnce(
+            IssueSeverity.Error,
+            RegistryIssueCodes.FileDestinationInvalid,
+            $"{ShortText.Quote(link, 32)} est un lien ; chemin réel : {ShortText.Path(ImageDestinations.FollowCompatibilityLinks(crossing), 40)}",
+            path,
+            $"{crossing} : la copie sortirait de l'image montée.");
+        return true;
+    }
+
+    /// <summary>
+    /// La copie peut remplacer un fichier de Windows, qui appartient à TrustedInstaller : dossier <c>Windows</c>, sauf les dossiers
+    /// de l'installation et de NTLike.
+    /// </summary>
+    private static bool MayReplaceProtectedFile(string destination) =>
+        WinPath.IsUnder(destination, "Windows") && !WinPath.IsUnder(destination, @"Windows\Setup") && !WinPath.IsUnder(destination, @"Windows\Panther");
+
+    private static bool IsTargeted(ImageTargets targets, ImageTarget target) =>
+        target.Kind is ImageTargetKind.Install or ImageTargetKind.WinRE or ImageTargetKind.BootWinPE or ImageTargetKind.BootSetup
+        && targets.HasFlag(target.AsTargetFlag);
 
     /// <summary>
     /// Vrai si la source peut être examinée à la planification : entrées lisibles et source fournie par l'utilisateur (pas un

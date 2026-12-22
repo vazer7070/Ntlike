@@ -216,15 +216,19 @@ public class NativeRegistryEditorTests
 
     [Theory]
     [InlineData(@"HKLM\NTLIKE_SOFTWARE")]
-    [InlineData(@"HKLM\NTLIKE_SOFTWARE\Microsoft\Windows NT\CurrentVersion\")]
-    [InlineData(@"HKLM\NTLIKE_SOFTWARE\Policies")]
-    [InlineData(@"HKLM\NTLIKE_SYSTEM\ControlSet001\Services")]
-    [InlineData(@"HKLM\NTLIKE_SYSTEM\ControlSet002")]
-    [InlineData(@"HKLM\NTLIKE_PE_SYSTEM\Setup")]
-    [InlineData(@"HKEY_LOCAL_MACHINE\NTLIKE_DEFAULTUSER\Software\Microsoft")]
-    public void Deleting_a_hive_root_or_an_essential_key_is_refused(string key)
+    [InlineData(@"HKLM\NTLIKE_PE_SYSTEM\")]
+    [InlineData(@"HKEY_LOCAL_MACHINE\NTLIKE_DEFAULTUSER")]
+    public void Deleting_a_hive_root_is_refused(string key)
     {
-        AssertRefused(RegistryOperation.DeleteKey(key), $"suppression de la clé « {key} » refusée : racine de ruche ou clé essentielle");
+        AssertRefused(RegistryOperation.DeleteKey(key), $"suppression de la clé « {key} » refusée : racine de ruche");
+    }
+
+    [Theory]
+    [InlineData(@"HKLM\NTLIKE_SOFTWARE\Policies")]
+    [InlineData(@"HKLM\NTLIKE_SYSTEM\ControlSet002")]
+    public void Deleting_an_essential_key_is_accepted(string key)
+    {
+        Assert.Single(NativeRegistryOperation.PrepareAll([RegistryOperation.DeleteKey(key)]));
     }
 
     [Fact]

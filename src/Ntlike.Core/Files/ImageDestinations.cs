@@ -1,15 +1,17 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Files;
 
 /// <summary>
-/// Règles des destinations de copie dans une image : chemins relatifs à la racine de l'image, sans sortie de la racine,
-/// et refus des emplacements critiques (ruches, magasin de composants, catalogues, magasin de pilotes, fichiers d'amorçage).
+/// Règles des destinations de copie dans une image : chemins relatifs à la racine de l'image, sans sortie de la racine ni
+/// passage par un lien de compatibilité. Les emplacements critiques (ruches, magasin de composants, catalogues, magasin de
+/// pilotes, fichiers d'amorçage) sont acceptés avec un avertissement.
 /// </summary>
 public static class ImageDestinations
 {
-    /// <summary>Dossiers critiques (relatifs à la racine) : aucune copie n'est autorisée dedans.</summary>
+    /// <summary>Dossiers critiques (relatifs à la racine) : une copie dedans peut rendre l'image inutilisable.</summary>
     public static IReadOnlyList<string> CriticalDirectories { get; } =
     [
         @"Windows\System32\config",
@@ -21,7 +23,7 @@ public static class ImageDestinations
         @"Windows\Boot",
     ];
 
-    /// <summary>Fichiers critiques (relatifs à la racine) : jamais remplacés.</summary>
+    /// <summary>Fichiers critiques (relatifs à la racine) : les remplacer peut rendre l'image inutilisable.</summary>
     public static IReadOnlyList<string> CriticalFiles { get; } =
     [
         @"Users\Default\NTUSER.DAT",
@@ -43,9 +45,23 @@ public static class ImageDestinations
     /// <summary>
     /// Normalise une destination : séparateurs, segments <c>.</c> et <c>..</c> ; un chemin absolu situé dans
     /// <paramref name="mountDirectory"/> est rendu relatif. Retourne null (et l'erreur, en français) si la destination est
-    /// vide, absolue hors de l'image, réseau, sort de la racine, désigne la racine ou contient un nom invalide.
+    /// vide, absolue hors de l'image, réseau, sort de la racine, désigne la racine, contient un nom invalide ou passe par un
+    /// lien de compatibilité de Windows (<see cref="CompatibilityLinkOf"/>).
     /// </summary>
     public static string? TryNormalize(string? destination, string? mountDirectory, out string? error)
+    {
+        var relative = TryNormalizeRelative(destination, mountDirectory, "de l'image", allowRoot: false, allowWildcards: false, out error);
+        if (relative is not null && CompatibilityLinkOf(relative) is { } link)
+        {
+            error = $"{ShortText.Quote(link, 32)} est un lien ; chemin réel : {ShortText.Path(FollowCompatibilityLinks(relative), 40)}";
+            return null;
+        }
+
+        return relative;
+    }
+
+    /// <summary>Chemin relatif à une racine (image ou support) ; <paramref name="owner"/> complète « la racine … » dans l'erreur.</summary>
+    internal static string? TryNormalizeRelative(string? destination, string? rootDirectory, string owner, bool allowRoot, bool allowWildcards, out string? error)
     {
         error = null;
         var text = destination?.Trim() ?? string.Empty;
@@ -58,19 +74,19 @@ public static class ImageDestinations
         text = WinPath.Normalize(text);
         if (WinPath.IsUnc(text))
         {
-            error = "un chemin réseau ne peut pas être une destination dans l'image.";
+            error = "chemin réseau, chemin relatif à la racine attendu.";
             return null;
         }
 
         if (text.Length >= 2 && text[1] == ':')
         {
-            if (mountDirectory is not null && text.Length > 2 && WinPath.IsUnder(text, mountDirectory))
+            if (rootDirectory is not null && text.Length > 2 && WinPath.IsUnder(text, rootDirectory))
             {
-                text = text[WinPath.TrimTrailingSeparator(WinPath.Normalize(mountDirectory)).Length..];
+                text = text[WinPath.TrimTrailingSeparator(WinPath.Normalize(rootDirectory)).Length..];
             }
             else
             {
-                error = "chemin absolu hors de l'image montée : indiquez un chemin relatif à la racine de l'image (ex. Windows\\Web\\Wallpaper).";
+                error = rootDirectory is null ? "chemin absolu, chemin relatif à la racine attendu." : "chemin absolu hors de l'image montée.";
                 return null;
             }
         }
@@ -87,7 +103,7 @@ public static class ImageDestinations
             {
                 if (segments.Count == 0)
                 {
-                    error = "la destination sort de la racine de l'image (« .. »).";
+                    error = $"le chemin sort de la racine {owner}.";
                     return null;
                 }
 
@@ -95,28 +111,55 @@ public static class ImageDestinations
                 continue;
             }
 
-            if (segment.IndexOfAny(InvalidNameCharacters) >= 0 || segment.Any(char.IsControl))
+            if (segment.Any(c => InvalidNameCharacters.Contains(c) && !(allowWildcards && c is '*' or '?')) || segment.Any(char.IsControl))
             {
-                error = $"nom « {segment} » invalide (caractères interdits : < > : \" | ? *).";
+                error = $"nom {ShortText.Quote(segment, 24)} invalide.";
                 return null;
             }
 
             if (segment.EndsWith('.') || segment.EndsWith(' '))
             {
-                error = $"nom « {segment} » invalide : Windows supprime le point ou l'espace final.";
+                error = $"nom {ShortText.Quote(segment, 24)} : Windows supprime le point ou l'espace final.";
                 return null;
             }
 
             segments.Add(segment);
         }
 
-        if (segments.Count == 0)
+        if (segments.Count == 0 && !allowRoot)
         {
-            error = "la destination ne peut pas être la racine de l'image.";
+            error = $"c'est la racine {owner}.";
+            return null;
+        }
+
+        if (allowWildcards && segments.Take(segments.Count - 1).Any(Wildcard.HasWildcards))
+        {
+            error = "jokers acceptés dans le dernier élément seulement.";
             return null;
         }
 
         return string.Join(WinPath.Separator, segments);
+    }
+
+    /// <summary>
+    /// Lien de compatibilité de Windows (<see cref="ImagePathGuard.CompatibilityLinks"/>) désigné ou traversé, ou null. Sa cible
+    /// est un chemin absolu : dans une image montée, la copie irait dans un dossier de l'ordinateur de construction.
+    /// </summary>
+    public static string? CompatibilityLinkOf(string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return ImagePathGuard.CompatibilityLinks.Keys.FirstOrDefault(l => WinPath.IsUnder(relativePath, l));
+    }
+
+    /// <summary>Chemin réel dans l'image : liens de compatibilité remplacés par leur cible.</summary>
+    public static string FollowCompatibilityLinks(string relativePath)
+    {
+        while (CompatibilityLinkOf(relativePath) is { } link)
+        {
+            relativePath = ImagePathGuard.CompatibilityLinks[link] + relativePath[link.Length..];
+        }
+
+        return relativePath;
     }
 
     /// <summary>Vrai si le chemin relatif est un fichier critique, un dossier critique ou se trouve dans un dossier critique.</summary>

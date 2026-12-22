@@ -53,6 +53,11 @@ Une source vide produit NTL-MEDIA-009 (Erreur).
 - **Tous** retirent ensuite l'attribut lecture seule des fichiers du support et vérifient la présence de l'image
   d'installation (`Test-NtlikeMedia`).
 
+### Contenu du support (`MediaContentPlanner`)
+
+`media.*` : fichiers copiés, puis retraits, `sources\ei.cfg` et `sources\PID.txt`, avant l'ISO, la copie en dossier et les kits
+(`ActionsFor(context, dossier)` pour le kit réseau). Codes `NTL-MEDIA-020` à `025` ; `NTL-MEDIA-120` à `125` pour le preset.
+
 ## 2. Création de l'ISO : `MediaPlanner.CreateIso(context)`
 
 Appelée après la mise à jour de `boot.wim` et l'écriture du fichier de réponses.

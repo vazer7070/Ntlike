@@ -14,7 +14,7 @@ namespace Ntlike.Platform.Windows.Registry;
 /// <para>Écritures limitées aux montages <c>HKLM\NTLIKE_*</c> : le registre de l'ordinateur de construction n'est jamais
 /// modifié. Les lectures acceptent toute clé de HKLM.</para>
 /// <para>Le lot est entièrement validé avant la première écriture ; le jeton <c>{ControlSet}</c> éventuellement restant est
-/// résolu d'après <c>Select\Current</c> de la ruche. La suppression d'une racine de ruche ou d'une clé essentielle est
+/// résolu d'après <c>Select\Current</c> de la ruche. La suppression d'une racine de ruche est
 /// refusée ; un lien symbolique est supprimé sans toucher à sa cible.</para>
 /// <para>Les appels sont sérialisés (les privilèges du jeton du processus sont activés pendant l'appel puis restaurés).
 /// Hors Windows, <see cref="IsAvailable"/> est faux et les méthodes lèvent <see cref="PlatformNotSupportedException"/>.</para>

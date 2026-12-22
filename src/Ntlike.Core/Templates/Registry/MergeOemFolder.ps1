@@ -1,11 +1,13 @@
-# NTLike : fusion d'un dossier $OEM$ dans l'image montée ($$ vers Windows, $1 vers la racine du lecteur système).
-# Le contenu n'a pas pu être examiné pendant la planification : il est vérifié ici, avant toute copie.
+# NTLike : fusion d'un dossier $OEM$ dans l'image montée ($$ vers Windows, $1 vers la racine,
+# $Progs vers Program Files, $Docs vers Users).
+# Le contenu n'a pas pu être examiné pendant la planification : les emplacements critiques sont signalés ici.
 $ErrorActionPreference = 'Stop'
 $source = {{Source}}
 $imageRoot = {{ImageRoot}}
 $criticalDirectories = {{CriticalDirectories}}
 $criticalFiles = {{CriticalFiles}}
 $managedLocations = {{ManagedLocations}}
+$links = {{Links}}
 
 if (-not (Test-Path -LiteralPath $source -PathType Container)) {
     throw ('Dossier $OEM$ introuvable : {0}' -f $source)
@@ -19,7 +21,7 @@ if ([System.IO.Path]::GetFileName($oemRoot) -ne '$OEM$') {
     }
 }
 
-$targets = @{ '$$' = 'Windows'; '$1' = '' }
+$targets = @{ '$$' = 'Windows'; '$1' = ''; '$Progs' = 'Program Files'; '$Docs' = 'Users' }
 $copies = New-Object System.Collections.Generic.List[object]
 $ignored = 0
 foreach ($item in @(Get-ChildItem -LiteralPath $oemRoot -Force)) {
@@ -36,15 +38,21 @@ foreach ($item in @(Get-ChildItem -LiteralPath $oemRoot -Force)) {
             $relative = $prefix + '\' + $relative
         }
 
+        foreach ($link in $links) {
+            if ($relative -ieq $link -or $relative.StartsWith($link + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw ('Copie à travers un lien de compatibilité de Windows : {0}' -f $relative)
+            }
+        }
+
         foreach ($critical in $criticalDirectories) {
             if ($relative -ieq $critical -or $relative.StartsWith($critical + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
-                throw ('Copie refusée vers un emplacement critique de l''image : {0}' -f $relative)
+                Write-Warning ('Emplacement critique de l''image remplacé : {0}' -f $relative)
             }
         }
 
         foreach ($critical in $criticalFiles) {
             if ($relative -ieq $critical) {
-                throw ('Copie refusée vers un fichier critique de l''image : {0}' -f $relative)
+                Write-Warning ('Fichier critique de l''image remplacé : {0}' -f $relative)
             }
         }
 
@@ -60,11 +68,12 @@ foreach ($item in @(Get-ChildItem -LiteralPath $oemRoot -Force)) {
 
 foreach ($copy in $copies) {
     [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($copy[1]))
+    Grant-NtlikeWrite -Path $copy[1]
     [System.IO.File]::Copy($copy[0], $copy[1], $true)
 }
 
 if ($copies.Count -eq 0) {
-    Write-Warning ('Le dossier $OEM$ ne contient aucun fichier sous $$ ou $1 : {0}' -f $oemRoot)
+    Write-Warning ('Le dossier $OEM$ ne contient aucun fichier à copier : {0}' -f $oemRoot)
 }
 
 Write-Output ('Dossier $OEM$ fusionné : {0} fichier(s) copié(s), {1} élément(s) ignoré(s).' -f $copies.Count, $ignored)

@@ -309,7 +309,7 @@ public class SettingsViewModelTests
         // La validation du preset et la planification appliquent la même règle : un seul message.
         page.StartLayout.Path = @"C:\Modeles\menu.xml";
         await page.Checks;
-        Assert.Contains("Windows 10", Assert.Single(page.StartLayout.Messages).Message);
+        Assert.Contains("Windows 11 ", Assert.Single(page.StartLayout.Messages).Message);
 
         // Pour la planification, une extension inconnue est une erreur, plus grave que l'avertissement de la validation.
         page.StartLayout.Path = @"C:\Modeles\menu.txt";
@@ -476,7 +476,7 @@ public class SettingsViewModelTests
     [InlineData(@"Windows\Web\Wallpaper\", null, @"Copié vers Windows\Web\Wallpaper\fond.jpg.")]
     [InlineData(@"Windows\Web\Wallpaper\accueil.jpg", null, @"Copié vers Windows\Web\Wallpaper\accueil.jpg.")]
     [InlineData(@"C:\NTLike\Mount\Browse\Contoso\", null, @"Copié vers Contoso\fond.jpg.")]
-    [InlineData(@"Windows\System32\config\", IssueSeverity.Error, null)]
+    [InlineData(@"Windows\System32\config\", IssueSeverity.Warning, @"Copié vers Windows\System32\config\fond.jpg.")]
     [InlineData(@"D:\Images", IssueSeverity.Error, null)]
     [InlineData(@"..\Images", IssueSeverity.Error, null)]
     [InlineData("", IssueSeverity.Error, null)]
@@ -579,7 +579,7 @@ public class SettingsViewModelTests
             .AddText(PresetFolder + @"\complet\$OEM$\$$\Web\a.jpg", "a")
             .AddText(PresetFolder + @"\complet\$OEM$\$1\Contoso\b.txt", "b")
             .AddText(PresetFolder + @"\partiel\$1\b.txt", "b")
-            .AddText(PresetFolder + @"\partiel\$Progs\c.txt", "c"));
+            .AddText(PresetFolder + @"\partiel\Autre\c.txt", "c"));
         var page = await ShowAsync(host);
 
         host.Dialogs.FoldersToOpen.Enqueue(PresetFolder + @"\complet");
@@ -591,7 +591,7 @@ public class SettingsViewModelTests
 
         page.OemFolder.Path = @"{preset}\partiel";
         await page.Checks;
-        Assert.Contains("$Progs", Assert.Single(page.OemFolder.Messages).Message);
+        Assert.Contains("Autre", Assert.Single(page.OemFolder.Messages).Message);
         Assert.Equal("Fusionné dans l'image : $1 à la racine du lecteur système.", page.OemFolder.Effect);
 
         page.OemFolder.Path = @"{preset}\absent";

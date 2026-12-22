@@ -42,6 +42,24 @@ public static class MediaIssues
     /// <summary>Erreur : le chemin de l'ISO ou du dossier de support source n'est pas un chemin absolu.</summary>
     public const string SourcePathNotRooted = "NTL-MEDIA-012";
 
+    /// <summary>Avertissement : contenu ajouté au support alors que la source n'en a pas.</summary>
+    public const string ContentWithoutMedia = "NTL-MEDIA-020";
+
+    /// <summary>Erreur : chemin du support vide, absolu, hors de la racine ou invalide.</summary>
+    public const string InvalidPath = "NTL-MEDIA-021";
+
+    /// <summary>Avertissement : fichier nécessaire au démarrage ou à l'installation remplacé ou retiré.</summary>
+    public const string CriticalFile = "NTL-MEDIA-022";
+
+    /// <summary>Erreur : fichier à copier sur le support introuvable ou non indiqué.</summary>
+    public const string ContentSourceNotFound = "NTL-MEDIA-023";
+
+    /// <summary>Erreur : clé de <c>sources\PID.txt</c> qui n'a pas la forme d'une clé de produit.</summary>
+    public const string InvalidProductKey = "NTL-MEDIA-024";
+
+    /// <summary>Avertissement : la copie remplace le fichier de réponses écrit par NTLike.</summary>
+    public const string AnswerFileReplaced = "NTL-MEDIA-025";
+
     /// <summary>Erreur (ISO demandée pour cette construction) ou avertissement (option du preset) : la source n'est pas un support complet.</summary>
     public const string IsoWithoutMedia = "NTL-ISO-001";
 

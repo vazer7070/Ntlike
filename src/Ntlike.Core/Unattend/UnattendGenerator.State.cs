@@ -160,6 +160,33 @@ public sealed partial class UnattendGenerator
             return component;
         }
 
+        /// <summary>
+        /// Composant qui reçoit celui d'un fragment : celui de la passe, ou un composant distinct si le fragment vise une autre
+        /// architecture. Un composant créé reprend les attributs du fragment.
+        /// </summary>
+        public XElement FragmentTarget(string pass, string name, string? architecture, XElement source)
+        {
+            var other = !string.IsNullOrWhiteSpace(architecture) && !architecture.Trim().Equals(Architecture, StringComparison.OrdinalIgnoreCase);
+            var key = (pass, _components.Keys.FirstOrDefault(k => k.Pass == pass && k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Name ?? name);
+            if (other)
+            {
+                key.Item2 += "|" + architecture!.Trim().ToLowerInvariant();
+            }
+
+            if (!_components.TryGetValue(key, out var component))
+            {
+                component = UnattendXml.Component(name, other ? architecture!.Trim() : Architecture);
+                foreach (var attribute in source.Attributes())
+                {
+                    component.SetAttributeValue(attribute.Name, attribute.Value);
+                }
+
+                _components.Add(key, component);
+            }
+
+            return component;
+        }
+
         /// <summary>Résout un secret : (valeur, échec). Une valeur vide est rendue comme null ; un échec est signalé (NTL-SECRET-001).</summary>
         public (string? Value, bool Failed) Secret(SecretValue? secret, string purpose, string path)
         {

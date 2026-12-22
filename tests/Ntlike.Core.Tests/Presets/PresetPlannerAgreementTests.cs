@@ -38,14 +38,17 @@ public class PresetPlannerAgreementTests
 
     /// <summary>
     /// Règles volontairement plus strictes que la planification : valeurs vides, hors limites ou contradictoires, suppressions
-    /// dangereuses, jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification.
+    /// dangereuses, jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification
+    /// (les ajouts, <c>NTL-ADD</c>, sont contrôlés par le même code des deux côtés).
     /// </summary>
     private static readonly string[] DeliberatelyStricter =
     [
+        "NTL-CMD-105",
         "NTL-COMP-101", "NTL-COMP-110", "NTL-COMP-111", "NTL-COMP-114",
         "NTL-DISM-101",
         "NTL-DOM-109", "NTL-DOM-120",
         "NTL-DRV-101", "NTL-DRV-104", "NTL-DRV-105",
+        "NTL-FILE-107",
         "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
         "NTL-FOG-131", "NTL-FOG-133", "NTL-FOG-135", "NTL-FOG-136", "NTL-FOG-137", "NTL-FOG-138",
         "NTL-FOG-140", "NTL-FOG-141", "NTL-FOG-142", "NTL-FOG-145",
@@ -71,7 +74,7 @@ public class PresetPlannerAgreementTests
             var context = Context();
             var own = PresetValidator.Validate(preset, context);
             var errors = own.Where(i => i.Severity == IssueSeverity.Error).Select(i => i.Code).ToList();
-            if (errors.Count > 0 && !Plan(preset, context).Except(own).Any(i => i.Severity == IssueSeverity.Error))
+            if (errors.Count > 0 && !Plan(preset, context).Except(own.Where(i => !i.Code.StartsWith("NTL-ADD-", StringComparison.Ordinal))).Any(i => i.Severity == IssueSeverity.Error))
             {
                 stricter.UnionWith(errors);
             }
@@ -207,7 +210,7 @@ public class PresetPlannerAgreementTests
 
         public string? TryReadText(string path) => System.Text.Encoding.UTF8.GetString(TryReadBytes(path) ?? []);
 
-        public byte[]? TryReadBytes(string path) => System.Text.Encoding.UTF8.GetBytes(
+        public byte[]? TryReadBytes(string path) => path.EndsWith(".cer", StringComparison.OrdinalIgnoreCase) ? Additions.AdditionFormatTests.Certificate() : System.Text.Encoding.UTF8.GetBytes(
             path.Contains(@"\Reponses\", StringComparison.OrdinalIgnoreCase) ? AnswerFile
             : path.Contains(@"\PC-", StringComparison.OrdinalIgnoreCase) ? OfflineDomainBlobTests.SampleBlob
             : RegFile);

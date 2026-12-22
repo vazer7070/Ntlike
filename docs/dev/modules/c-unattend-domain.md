@@ -187,6 +187,13 @@ d'égalité), puis contributions des autres modules (même tri) ; renumérotatio
   SetupComplete.cmd à cause d'une clé du canal OEM (`NTL-POST-033`), mais remplacerait l'activation OEM ou numérique du poste
   par une activation KMS. Un parc activé en volume indique sa clé dans `ProductKey`.
 
+### 3.7 bis Fragments (`unattend.fragments`)
+
+`UnattendFragments.Parse` accepte un `component`, un `settings` ou un document `unattend` entier ; l'espace de noms absent est
+ajouté. `Merge` fusionne dans la passe choisie : même composant (nom et architecture), réglages réunis, le fragment l'emporte ; les
+éléments de liste (`wcm:action="add"`) de même clé sont remplacés, les autres ajoutés. Codes : `NTL-UNATT-089` (planification),
+`NTL-UNATT-152` et `153` (preset).
+
 ### 3.8 Client WDS
 
 `UnattendRequest.Wds` (`WdsClientSettings`) : identifiants en clair (NTL-UNATT-074 ; sans mot de passe, l'élément

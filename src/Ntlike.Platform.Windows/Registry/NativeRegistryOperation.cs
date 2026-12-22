@@ -133,9 +133,9 @@ internal sealed class NativeRegistryOperation
             return false;
         }
 
-        if (operation.Kind == RegistryOperationKind.DeleteKey && OfflineRegistryTranslator.IsEssentialMountedKey(@"HKLM\" + subKey))
+        if (operation.Kind == RegistryOperationKind.DeleteKey && OfflineRegistryTranslator.IsMountedRoot(@"HKLM\" + subKey))
         {
-            error = $"suppression de la clé « {operation.Key} » refusée : racine de ruche ou clé essentielle (l'image deviendrait inutilisable).";
+            error = $"suppression de la clé « {operation.Key} » refusée : racine de ruche.";
             return false;
         }
 
