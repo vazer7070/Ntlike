@@ -13,7 +13,9 @@ et intégration au déploiement (FOG, WDS, kit réseau WinPE). Interface en fran
 | `Ntlike.Cli` | `net10.0` (exe `ntlike`) | Ligne de commande Spectre.Console.Cli. |
 | `Ntlike.App` | `net10.0` | ViewModels (CommunityToolkit.Mvvm) et services d'interface abstraits ; testé sous Linux. |
 | `Ntlike.Gui` | `net10.0-windows` (exe `NTLikeGui`) | Vues WPF, thème, implémentations WPF des services. Compile sous Linux (`EnableWindowsTargeting`), s'exécute sous Windows. |
-| `tests/*` | `net10.0` | xUnit. Aucun test ne doit exiger Windows, DISM ou les droits d'administrateur. |
+| `tests/Ntlike.{Core,App,Cli}.Tests` | `net10.0` | xUnit, exécutés sous Linux et sous Windows. Un test qui exige Windows, PowerShell ou un serveur FOG s'ignore de lui-même là où ils manquent ; aucun n'exige DISM ni les droits d'administrateur. |
+| `tests/Ntlike.Gui.Tests` | `net10.0-windows` | Tests des vues WPF : compilés sous Linux, exécutés sous Windows. |
+| `tests/EndToEnd` | — | Essai manuel sur une vraie machine Windows (image construite, vérifiée hors ligne puis installée) et serveur FOG jetable : voir son `README.md`. |
 
 Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli → Core + Platform.Windows`.
 `Core` ne référence rien d'autre que la BCL.
@@ -52,6 +54,9 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
   actions de **retour arrière** (ex. démontage `/Discard`), exécutées une seule fois si le plan est interrompu avant l'étape
   qui la ferme, **y compris au milieu de l'étape d'ouverture** : elles doivent supporter un état partiel (`AllowFailure`).
   Si le plan continue malgré une ouverture manquée (`ContinueOnError`), les étapes de la portée ne sont pas exécutées.
+  L'exécuteur enregistre la portée avant d'exécuter les actions de l'étape : une vérification qui peut échouer (dossier
+  de montage occupé, par exemple) forme donc une étape séparée, placée avant et sans portée, sinon son échec
+  annulerait le montage de quelqu'un d'autre.
 - `Finally` : actions toujours exécutées à la fin de l'étape, même en cas d'échec (ex. déchargement des ruches).
 - `OnFailure` : `Abort` (défaut) ou `Continue` pour les étapes facultatives.
 - `IsLongRunning` : indication pour l'interface (progression).
@@ -64,7 +69,10 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
   défaut qui s'en remet au PATH, `DjoinPath`, `ExpandPath`, `IcaclsPath`. `DismVersion` (null si inconnue) permet d'avertir
   qu'une image est plus récente que l'outil. Tout nouveau membre reçoit une implémentation par défaut.
 - `Target` : image en cours (`ImageTarget` : `Kind` Install/WinRE/BootWinPE/BootSetup/Kit, `ImageFile`, `Index`,
-  `MountDirectory`, `Architecture`, `Build`, `ScopeId`, `AsTargetFlag`). `RequireTarget()` si l'étape en exige une.
+  `MountDirectory`, `Architecture`, `Build`, `ScopeId`, `AsTargetFlag`, `SharedImageFile` pour Winre.wim).
+  `RequireTarget()` si l'étape en exige une.
+- `EditionOrdinal`, `EditionCount`, `IsFirstEdition`, `IsLastEdition` : pour un travail à faire une seule fois pour toutes les
+  éditions traitées.
 - `InImage(@"Windows\Panther")` : chemin dans l'image montée. `TempPath("x")` : dossier temporaire propre à la cible.
 - `ExpandTokens(value)` : `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}`, `{preset}` (dossier du fichier preset,
   `BuildRequest.PresetDirectory`).
@@ -82,12 +90,13 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
   de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Invoke-NtlikeProcess`, `Request-NtlikeReboot`
   (définis par le module Post-installation). Un extrait contenant un secret porte `ContainsSecret = true`.
 - `AddIssue` / `Warn` : problèmes de planification (codes `NTL-<DOMAINE>-NNN`, voir plus bas).
-- `ResolveSecret(secret, "objet")` : obtient la valeur d'un `SecretValue` (erreur de plan si indisponible).
+- `ResolveSecret(secret, "objet")` : obtient la valeur d'un `SecretValue` (erreur de plan `NTL-SECRET-001` si elle est
+  indisponible, signalée une fois par propriété du preset).
 - **Image finale** : après `ImagePlanner.FinalizeInstallImage`, l'image d'installation peut avoir changé de nom, de format
   (`install.wim`, `.esd`, `.swm`) et d'index (éditions supprimées). Les planners suivants (support, ISO, fichier de réponses,
   FOG, WDS, kit réseau) lisent le chemin, le format, les index et les noms dans
-  `ImagePlanner.DescribeFinalInstallImage(context)` (`FinalIndexOf(indexSource)`), sans effet de bord ; ils ne les déduisent
-  jamais des options `Output` ni de `Request.Indexes`.
+  `ImagePlanner.DescribeFinalInstallImage(context)` (`FinalIndexOf(indexSource)`), sans effet de bord et de même réponse avant
+  et après la finalisation ; ils ne les déduisent jamais des options `Output`, de `Request.Indexes` ni d'`InstallImagePath`.
 
 ## Règles impératives
 
@@ -163,7 +172,7 @@ compatible (nouvelle propriété avec valeur par défaut, nouvelle méthode) et 
 
 | Module | Fichiers possédés (Core sauf mention) | Section du preset |
 |---|---|---|
-| A — DISM et images | `Dism/DismService.cs`, `Dism/ImagePlanner.cs`, `Dism/Parsing/**`, `Dism/DismErrors.cs` | `Output` (+ `Settings` régionaux via DISM) |
+| A — DISM et images | `Dism/DismService.cs`, `Dism/ImagePlanner.cs`, `Dism/Parsing/**`, `Dism/DismErrors.cs`, `Dism/DismCompatibility.cs`, `Dism/WinREGroup.cs` | `Output` (+ `Settings` régionaux via DISM) |
 | B — Registre, services, fichiers | `Registry/**` (sauf `RegCommands.cs`, `RegistryModels.cs`, `IRegistryEditor.cs`, `RegFileWriter.cs` : corrections et ajouts seulement), `Files/**`, `Catalog/Data/tweaks.json`, `services.json`, `Ntlike.Platform.Windows/Registry/**` | `Registry`, `Services`, `Settings` (fichiers, OEM, menu Démarrer) |
 | C — Unattend et domaine | `Unattend/**`, `Domain/**`, `Catalog/Data/locales.json`, `timezones.json`, `product-keys.json` | `Unattend`, `Domain` |
 | D — Composants, pilotes, mises à jour | `Components/**`, `Drivers/**`, `Updates/**`, `Catalog/Data/appx.json`, `capabilities.json`, `features.json`, `packages.json` | `Components`, `Features`, `Drivers`, `Updates` |
@@ -188,3 +197,10 @@ composants → mises à jour → fonctionnalités → pilotes → (WinRE) → re
 nettoyage des composants → démontage (commit) → finalisation d'install.wim (renommage, export, découpage) →
 boot.wim (pilotes, contournement matériel, déploiement) → autounattend du support → ISO → artefacts de déploiement
 (kit FOG, scripts WDS, kit réseau).
+
+- **WinRE** : Winre.wim est traité avec la première édition de chaque groupe (même architecture, même version, mêmes
+  langues), puis copié dans les autres avant leur démontage (étape `winre.copy`), seulement si leur fichier d'origine est
+  identique (SHA-256). `BuildRequest.ServiceWinREPerEdition` impose un traitement séparé par édition.
+- **boot.wim** : après une mise à jour cumulative de l'index 2 ou une mise à jour dynamique de l'installation (Setup DU),
+  l'étape `setup-files` recopie `setup.exe` et `setuphost.exe` de l'index 2 dans le dossier `sources` du support : les deux
+  versions doivent rester identiques.
