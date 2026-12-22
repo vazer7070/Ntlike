@@ -3,6 +3,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Spectre.Console;
 
@@ -32,6 +33,34 @@ internal sealed class PreparedPlan
     public SecretMasker Masker => Secrets.CreateMasker();
 }
 
+/// <summary>
+/// Contexte de planification sans plan complet : fichier de réponses seul, artefacts de déploiement seuls. Sans source, les
+/// emplacements sont ceux d'une construction à partir d'une ISO dans l'espace de travail.
+/// </summary>
+internal sealed class PreparedContext
+{
+    public required PresetLoadResult Loaded { get; init; }
+
+    /// <summary>Preset chargé ; la commande peut l'adapter en mémoire (le fichier n'est jamais modifié).</summary>
+    public Preset Preset => Loaded.Preset;
+
+    public required BuildRequest Request { get; init; }
+
+    public required IPlanInputs Inputs { get; init; }
+
+    public required IToolLocator Tools { get; init; }
+
+    public required SecretSession Secrets { get; init; }
+
+    /// <summary>Remarques sur la préparation.</summary>
+    public required List<string> Notes { get; init; }
+
+    /// <summary>Contexte des planificateurs du moteur.</summary>
+    /// <param name="secrets">Résolveur ; celui de <see cref="Secrets"/> par défaut.</param>
+    public PlanContext CreatePlanContext(ISecretResolver? secrets = null) =>
+        new(Preset, Request, new WorkspaceLayout(Request.WorkspaceRoot), secrets ?? Secrets.Resolver, Tools, Inputs);
+}
+
 /// <summary>Options de préparation d'un plan.</summary>
 /// <param name="Secrets">Traitement des secrets.</param>
 /// <param name="InspectSource">Lit les éditions de la source avec DISM (Windows élevé).</param>
@@ -40,6 +69,9 @@ internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSo
 {
     /// <summary>Outils inscrits dans le plan ; null = ceux de cet ordinateur.</summary>
     public IToolLocator? Tools { get; init; }
+
+    /// <summary>Dossiers de l'ordinateur de construction supposés présents quand ils ne sont pas accessibles ici.</summary>
+    public IReadOnlyList<string> AssumedPaths { get; init; } = [];
 }
 
 /// <summary>
@@ -58,7 +90,7 @@ internal sealed class PlanPreparer(
     /// <param name="progress">Reçoit les étapes de la préparation (français).</param>
     /// <param name="cancellationToken">Annulation.</param>
     public async Task<PreparedPlan> PrepareAsync(
-        BuildSettings settings,
+        PresetSourceSettings settings,
         PlanPreparationOptions options,
         IAnsiConsole prompts,
         Action<string>? progress = null,
@@ -88,17 +120,58 @@ internal sealed class PlanPreparer(
         };
     }
 
+    /// <summary>Prépare un contexte de planification sans construire de plan ; la source est facultative.</summary>
+    /// <param name="settings">Options de la commande.</param>
+    /// <param name="options">Options de préparation.</param>
+    /// <param name="prompts">Console des saisies de secrets.</param>
+    /// <param name="progress">Reçoit les étapes de la préparation (français).</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task<PreparedContext> PrepareContextAsync(
+        PresetSourceSettings settings,
+        PlanPreparationOptions options,
+        IAnsiConsole prompts,
+        Action<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(options);
+        var loaded = PresetFiles.Load(settings.PresetPath);
+        var notes = new List<string>();
+        var request = settings.ToRequest();
+        request.Timestamp = host.Now;
+        if (string.IsNullOrWhiteSpace(settings.Source))
+        {
+            request.SourceKind = SourceKind.Iso;
+            request.SourcePath = WinPath.Combine(request.WorkspaceRoot, "source.iso");
+        }
+        else
+        {
+            request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
+        }
+
+        return new PreparedContext
+        {
+            Loaded = loaded,
+            Request = request,
+            Inputs = CreateInputs(request, PresetFiles.DirectoryOf(settings.PresetPath), options.AssumedPaths),
+            Tools = options.Tools ?? tools,
+            Secrets = SecretSession.Create(options.Secrets, prompts, protectors, host),
+            Notes = notes,
+        };
+    }
+
     /// <summary>Lecture des fichiers d'entrée du preset adaptée à cet hôte.</summary>
     /// <param name="request">Demande de construction.</param>
     /// <param name="localPresetDirectory">Dossier réel du fichier preset sur cet ordinateur.</param>
-    public IPlanInputs CreateInputs(BuildRequest request, string localPresetDirectory)
+    /// <param name="assumedPaths">Dossiers supposés présents sur l'ordinateur de construction quand ils ne sont pas accessibles ici.</param>
+    public IPlanInputs CreateInputs(BuildRequest request, string localPresetDirectory, IReadOnlyList<string>? assumedPaths = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var moved = request.PresetDirectory is not null
                     && !string.Equals(Path.TrimEndingDirectorySeparator(request.PresetDirectory), Path.TrimEndingDirectorySeparator(localPresetDirectory), StringComparison.OrdinalIgnoreCase);
         return host.IsWindows && OperatingSystem.IsWindows() && !moved
             ? PhysicalPlanInputs.Instance
-            : new HostPlanInputs(moved ? request.PresetDirectory : null, localPresetDirectory, request.SourcePath);
+            : new HostPlanInputs(moved ? request.PresetDirectory : null, localPresetDirectory, request.SourcePath, assumedPaths);
     }
 
     private async Task<IReadOnlyList<WimImageInfo>> ReadImagesAsync(BuildRequest request, PlanPreparationOptions options, List<string> notes, Action<string>? progress, CancellationToken cancellationToken)
@@ -133,7 +206,7 @@ internal sealed class PlanPreparer(
         }
     }
 
-    private BuildPlan Build(Preset preset, BuildRequest request, BuildSettings settings, IToolLocator planTools, ISecretResolver secrets, PresetValidationContext context, List<string> notes)
+    private BuildPlan Build(Preset preset, BuildRequest request, PresetSourceSettings settings, IToolLocator planTools, ISecretResolver secrets, PresetValidationContext context, List<string> notes)
     {
         var inputs = CreateInputs(request, PresetFiles.DirectoryOf(settings.PresetPath));
         var plan = new PlanBuilder(planTools, inputs).Build(preset, request, secrets, context);

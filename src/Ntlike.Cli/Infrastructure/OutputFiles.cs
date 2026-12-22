@@ -14,8 +14,30 @@ internal static class OutputFiles
         Write(path, full => File.WriteAllText(full, text, encoding ?? Utf8));
 
     /// <summary>Écrit des octets (dossier créé au besoin, fichier existant remplacé) et retourne le chemin complet.</summary>
+    /// <param name="path">Fichier.</param>
+    /// <param name="bytes">Contenu.</param>
+    /// <param name="sensitive">Le fichier contient des secrets : hors Windows, il n'est lisible que par son propriétaire.</param>
     /// <exception cref="CliException">Écriture impossible.</exception>
-    public static string WriteBytes(string path, byte[] bytes) => Write(path, full => File.WriteAllBytes(full, bytes));
+    public static string WriteBytes(string path, byte[] bytes, bool sensitive = false) => Write(path, full => WriteAll(full, bytes, sensitive));
+
+    private static void WriteAll(string path, byte[] bytes, bool sensitive)
+    {
+        if (!sensitive || OperatingSystem.IsWindows())
+        {
+            // Sous Windows, les droits sont ceux du dossier.
+            File.WriteAllBytes(path, bytes);
+            return;
+        }
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        if (File.Exists(path))
+        {
+            File.SetUnixFileMode(path, ownerOnly);
+        }
+
+        using var stream = new FileStream(path, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = ownerOnly });
+        stream.Write(bytes);
+    }
 
     /// <summary>Refuse d'écraser un fichier existant, sauf demande explicite.</summary>
     /// <exception cref="CliException">Le fichier existe et <paramref name="force"/> est faux.</exception>

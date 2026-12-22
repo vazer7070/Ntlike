@@ -19,13 +19,16 @@ internal sealed class HostPlanInputs : IPlanInputs
     private readonly string? _mappedDirectory;
     private readonly string? _localDirectory;
     private readonly string? _assumedSource;
+    private readonly string[] _assumedPaths;
     private readonly SortedSet<string> _unverifiable = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="mappedDirectory">Dossier Windows à lire dans <paramref name="localDirectory"/> (dossier du preset sur l'ordinateur de construction), ou null.</param>
     /// <param name="localDirectory">Dossier local correspondant.</param>
     /// <param name="assumedSource">Source de la construction, supposée présente quand elle n'est pas accessible ici.</param>
-    public HostPlanInputs(string? mappedDirectory, string? localDirectory, string? assumedSource)
+    /// <param name="assumedPaths">Autres dossiers supposés présents, avec leur contenu (ex. module WinPE de l'ADK).</param>
+    public HostPlanInputs(string? mappedDirectory, string? localDirectory, string? assumedSource, IReadOnlyList<string>? assumedPaths = null)
     {
+        _assumedPaths = (assumedPaths ?? []).Select(p => WinPath.TrimTrailingSeparator(WinPath.Normalize(p))).ToArray();
         _mappedDirectory = string.IsNullOrWhiteSpace(mappedDirectory) ? null : WinPath.TrimTrailingSeparator(WinPath.Normalize(mappedDirectory));
         _localDirectory = localDirectory;
         _assumedSource = string.IsNullOrWhiteSpace(assumedSource) ? null : WinPath.TrimTrailingSeparator(WinPath.Normalize(assumedSource));
@@ -39,12 +42,12 @@ internal sealed class HostPlanInputs : IPlanInputs
     public bool FileExists(string path) =>
         Resolve(path, out var unverifiable) is { } local
             ? File.Exists(local)
-            : unverifiable && IsAssumedSourceFile(path);
+            : unverifiable && (IsAssumedSourceFile(path) || IsAssumed(path));
 
     public bool DirectoryExists(string path) =>
         Resolve(path, out var unverifiable) is { } local
             ? Directory.Exists(local)
-            : unverifiable && _assumedSource is not null && WinPath.EqualsPath(path, _assumedSource);
+            : unverifiable && ((_assumedSource is not null && WinPath.EqualsPath(path, _assumedSource)) || IsAssumed(path));
 
     public string? TryReadText(string path) => TryReadBytes(path) is { } bytes ? PlanInputText.Decode(bytes) : null;
 
@@ -86,7 +89,7 @@ internal sealed class HostPlanInputs : IPlanInputs
         if (local is null)
         {
             unverifiable = true;
-            if (_assumedSource is null || !WinPath.IsUnder(normalized, _assumedSource))
+            if ((_assumedSource is null || !WinPath.IsUnder(normalized, _assumedSource)) && !IsAssumed(normalized))
             {
                 _unverifiable.Add(normalized);
             }
@@ -96,6 +99,8 @@ internal sealed class HostPlanInputs : IPlanInputs
 
         return HostPaths.FindExisting(local) ?? local;
     }
+
+    private bool IsAssumed(string path) => Array.Exists(_assumedPaths, p => WinPath.EqualsPath(path, p) || WinPath.IsUnder(path, p));
 
     /// <summary>La source elle-même, ou l'image d'installation d'un dossier de support : supposées présentes.</summary>
     private bool IsAssumedSourceFile(string path) =>
