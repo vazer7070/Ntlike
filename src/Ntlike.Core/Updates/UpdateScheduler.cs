@@ -28,7 +28,7 @@ internal enum UpdateOperationKind
     /// <summary>Développement du Setup DU dans <c>sources</c> du support.</summary>
     SetupDynamicUpdate,
 
-    /// <summary>Copie de setup.exe et setuphost.exe de boot.wim #2, mis à jour, dans <c>sources</c> du support.</summary>
+    /// <summary>Copie de setup.exe et setuphost.exe de boot.wim #2 dans <c>sources</c> du support.</summary>
     SetupFiles,
 }
 
@@ -131,7 +131,7 @@ internal static class UpdateScheduler
                 // La mise à jour du support n'est faite qu'une fois, avec la première édition traitée.
                 if (context.IsFirstEdition)
                 {
-                    PlanSetupDynamicUpdate(context, files.Where(f => f.Kind == UpdateKind.SetupDynamicUpdate).ToList(), schedule);
+                    PlanSetupDynamicUpdate(context, files, schedule);
                 }
 
                 break;
@@ -139,7 +139,7 @@ internal static class UpdateScheduler
                 PlanWinRE(context, options, files, applicable, manual, schedule);
                 break;
             case ImageTargetKind.BootWinPE or ImageTargetKind.BootSetup or ImageTargetKind.Kit:
-                PlanBoot(context, options, applicable, manual, schedule);
+                PlanBoot(context, options, files, applicable, manual, schedule);
                 break;
         }
 
@@ -321,14 +321,9 @@ internal static class UpdateScheduler
                 continue;
             }
 
-            if (architecture != ImageArchitecture.Unknown && file.Architecture != ImageArchitecture.Unknown && file.Architecture != architecture)
+            if (IsOtherArchitecture(file, architecture))
             {
-                issues.Add(Issue(
-                    IssueSeverity.Warning,
-                    UpdateIssueCodes.ArchitectureMismatch,
-                    $"Paquet {PlanningSupport.Quote(file.FileName)} ({PlanningSupport.ArchitectureLabel(file.Architecture)}) ignoré pour {image} "
-                        + $"({PlanningSupport.ArchitectureLabel(architecture)}) : architecture différente.",
-                    $"updates.packages[{file.PresetIndex}]"));
+                issues.Add(ArchitectureIssue(file, architecture, image));
                 continue;
             }
 
@@ -347,6 +342,17 @@ internal static class UpdateScheduler
 
         return applicable;
     }
+
+    /// <summary>Vrai si l'architecture du paquet et celle de l'image sont connues et différentes.</summary>
+    private static bool IsOtherArchitecture(UpdateFileInfo file, ImageArchitecture architecture) =>
+        architecture != ImageArchitecture.Unknown && file.Architecture != ImageArchitecture.Unknown && file.Architecture != architecture;
+
+    private static ValidationIssue ArchitectureIssue(UpdateFileInfo file, ImageArchitecture architecture, string image) => Issue(
+        IssueSeverity.Warning,
+        UpdateIssueCodes.ArchitectureMismatch,
+        $"Paquet {PlanningSupport.Quote(file.FileName)} ({PlanningSupport.ArchitectureLabel(file.Architecture)}) ignoré pour {image} "
+            + $"({PlanningSupport.ArchitectureLabel(architecture)}) : architecture différente.",
+        $"updates.packages[{file.PresetIndex}]");
 
     private static string Hint(UpdateKind kind) => kind switch
     {
@@ -563,7 +569,7 @@ internal static class UpdateScheduler
 
     // ----- boot.wim -----
 
-    private static void PlanBoot(PlanContext context, UpdateOptions options, List<UpdateFileInfo> applicable, bool manual, UpdateSchedule schedule)
+    private static void PlanBoot(PlanContext context, UpdateOptions options, List<UpdateFileInfo> all, List<UpdateFileInfo> applicable, bool manual, UpdateSchedule schedule)
     {
         var ops = schedule.Operations;
         if (manual)
@@ -599,15 +605,18 @@ internal static class UpdateScheduler
 
         AddImageCleanup(options, schedule);
 
-        // Les fichiers du programme d'installation du support doivent rester ceux de boot.wim #2 : ils y sont repris après la
-        // mise à jour cumulative (la mise à jour dynamique du programme d'installation, plus tôt, a pu en remplacer une partie).
-        if (context.RequireTarget().Kind == ImageTargetKind.BootSetup && context.MediaRoot is not null && applicable.Any(f => IsCumulative(f.Kind)))
+        // setup.exe et setuphost.exe du support doivent rester ceux de boot.wim #2, sinon l'installation peut se bloquer : ils y
+        // sont repris quand boot.wim a reçu une mise à jour cumulative, ou quand la mise à jour dynamique du programme
+        // d'installation, développée plus tôt dans le support, a pu les remplacer.
+        if (context.RequireTarget().Kind == ImageTargetKind.BootSetup
+            && context.MediaRoot is not null
+            && (applicable.Any(f => IsCumulative(f.Kind)) || SetupUpdates(context, all).Count > 0))
         {
             ops.Add(new UpdateOperation
             {
                 Kind = UpdateOperationKind.SetupFiles,
                 Name = "setup-files",
-                Title = "Programme d'installation du support : setup.exe et setuphost.exe de boot.wim mis à jour",
+                Title = "Programme d'installation du support : setup.exe et setuphost.exe de boot.wim",
                 Phase = PlanPhase.Media,
             });
         }
@@ -903,8 +912,33 @@ internal static class UpdateScheduler
 
     // ----- Setup DU -----
 
-    private static void PlanSetupDynamicUpdate(PlanContext context, List<UpdateFileInfo> setupUpdates, UpdateSchedule schedule)
+    /// <summary>
+    /// Mises à jour dynamiques du programme d'installation à développer dans le support ; celles d'une autre architecture
+    /// sont écartées (elles en remplaceraient les fichiers) et signalées dans <paramref name="issues"/>. Une image qui réunit
+    /// plusieurs architectures ne dit pas celle du programme d'installation : rien n'est alors écarté.
+    /// </summary>
+    private static List<UpdateFileInfo> SetupUpdates(PlanContext context, List<UpdateFileInfo> files, List<ValidationIssue>? issues = null)
     {
+        var several = context.Request.KnownImages.Select(i => i.Architecture).Where(a => a != ImageArchitecture.Unknown).Distinct().Count() > 1;
+        var architecture = several ? ImageArchitecture.Unknown : PlanningSupport.KnownArchitecture(context);
+        var kept = new List<UpdateFileInfo>();
+        foreach (var file in files.Where(f => f.Kind == UpdateKind.SetupDynamicUpdate))
+        {
+            if (IsOtherArchitecture(file, architecture))
+            {
+                issues?.Add(ArchitectureIssue(file, architecture, "le support"));
+                continue;
+            }
+
+            kept.Add(file);
+        }
+
+        return kept;
+    }
+
+    private static void PlanSetupDynamicUpdate(PlanContext context, List<UpdateFileInfo> files, UpdateSchedule schedule)
+    {
+        var setupUpdates = SetupUpdates(context, files, schedule.Issues);
         if (setupUpdates.Count == 0)
         {
             return;
@@ -918,6 +952,17 @@ internal static class UpdateScheduler
                 $"Mise à jour dynamique du programme d'installation ignorée ({PlanningSupport.FormatList(setupUpdates.Select(f => f.FileName))}) : la source n'a pas de support (dossier « sources »).",
                 "updates.packages"));
             return;
+        }
+
+        if (context.Preset.BootImage is not { Enabled: true, ProcessSetup: true })
+        {
+            schedule.Issues.Add(Issue(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.SetupUpdateWithoutBootImage,
+                "La mise à jour dynamique du programme d'installation peut remplacer setup.exe et setuphost.exe dans « sources » du support, alors que boot.wim (index 2) n'est pas traité : "
+                    + "si ces fichiers ne sont plus les mêmes que dans boot.wim, l'installation lancée depuis le support peut échouer. "
+                    + "Activez « bootImage.enabled » et « bootImage.processSetup » (ils sont alors repris de boot.wim) et ajoutez de préférence la mise à jour cumulative à boot.wim.",
+                context.Preset.BootImage is { Enabled: true } ? "bootImage.processSetup" : "bootImage.enabled"));
         }
 
         schedule.Operations.Add(new UpdateOperation
