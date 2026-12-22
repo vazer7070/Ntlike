@@ -32,10 +32,10 @@ public sealed partial class MediaSetupViewModel : InspectedViewModel
             "setupProductKey", @"Clé de produit (sources\PID.txt)", () => Options.SetupProductKey, v => Options.SetupProductKey = v?.ToUpperInvariant(), "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX");
     }
 
-    public static IReadOnlyList<Choice<LicenseChannel>> Channels { get; } = Choices.ForEnum<LicenseChannel>(ChannelName);
+    public IReadOnlyList<Choice<LicenseChannel>> Channels { get; } = Choices.ForEnum<LicenseChannel>(ChannelName);
 
     /// <summary>Clés génériques publiées par Microsoft (clés client KMS).</summary>
-    public static IReadOnlyList<Choice<string>> GenericKeys { get; } = ProductKeyCatalog.All.Select(k => new Choice<string>(k.Key, k.Name)).ToList();
+    public IReadOnlyList<Choice<string>> GenericKeys { get; } = ProductKeyCatalog.All.Select(k => new Choice<string>(k.Key, k.Name)).ToList();
 
     /// <summary>NTLike écrit <c>ei.cfg</c>.</summary>
     public bool WritesEdition

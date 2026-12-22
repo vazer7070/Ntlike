@@ -32,7 +32,7 @@ public sealed partial class CertificateViewModel : AdditionRowViewModel
         UpdatePassword();
     }
 
-    public static IReadOnlyList<Choice<CertificateStoreKind>> Stores { get; } = Choices.ForEnum<CertificateStoreKind>(StoreName);
+    public IReadOnlyList<Choice<CertificateStoreKind>> Stores { get; } = Choices.ForEnum<CertificateStoreKind>(StoreName);
 
     public override object Model => _item;
 

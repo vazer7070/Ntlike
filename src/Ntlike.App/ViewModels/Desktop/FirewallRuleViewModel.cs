@@ -40,12 +40,12 @@ public sealed class FirewallRuleViewModel : AdditionRowViewModel
         new(() => new FirewallRuleAddition { Name = "Bloquer un programme", Direction = FirewallDirection.Outbound, Action = FirewallAction.Block, Protocol = FirewallProtocol.Any }, "Bloquer un programme"),
     ];
 
-    public static IReadOnlyList<Choice<FirewallDirection>> Directions { get; } =
+    public IReadOnlyList<Choice<FirewallDirection>> Directions { get; } =
         Choices.ForEnum<FirewallDirection>(d => d == FirewallDirection.Outbound ? "Sortant" : "Entrant");
 
-    public static IReadOnlyList<Choice<FirewallAction>> Actions { get; } = Choices.ForEnum<FirewallAction>(a => a == FirewallAction.Block ? "Bloquer" : "Autoriser");
+    public IReadOnlyList<Choice<FirewallAction>> Actions { get; } = Choices.ForEnum<FirewallAction>(a => a == FirewallAction.Block ? "Bloquer" : "Autoriser");
 
-    public static IReadOnlyList<Choice<FirewallProtocol>> Protocols { get; } = Choices.ForEnum<FirewallProtocol>(ProtocolName);
+    public IReadOnlyList<Choice<FirewallProtocol>> Protocols { get; } = Choices.ForEnum<FirewallProtocol>(ProtocolName);
 
     public override object Model => _item;
 

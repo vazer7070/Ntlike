@@ -21,7 +21,7 @@ stratégies), `media`. Les tâches planifiées d'`additions` sont dans la page �
 
 ## Limites
 
-- Les remarques qui comparent deux éléments (doublons) n'apparaissent que dans « Vérifier ».
+- Les remarques qui comparent deux éléments (doublons) n'apparaissent que dans « Appliquer ».
 - Un mot de passe demandé à la construction ou lu dans une variable n'est pas essayé.
 - Le contenu du support n'est montré que pour un support extrait ou un dossier, pas pour une image `.wim` seule.
 - Rétablir un élément désigné par un motif suppose que ses dossiers ont été ouverts, ce que l'explorateur impose pour l'atteindre.

@@ -33,7 +33,7 @@ public sealed partial class WifiProfileViewModel : AdditionRowViewModel
         Update();
     }
 
-    public static IReadOnlyList<Choice<WifiSecurity>> Securities { get; } = Choices.ForEnum<WifiSecurity>(SecurityName);
+    public IReadOnlyList<Choice<WifiSecurity>> Securities { get; } = Choices.ForEnum<WifiSecurity>(SecurityName);
 
     public override object Model => _item;
 

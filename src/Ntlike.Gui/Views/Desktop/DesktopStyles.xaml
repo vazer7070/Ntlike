@@ -2,9 +2,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <!-- Styles communs aux pages « Bureau », « Réseau et sécurité » et « Support ». -->
-  <ResourceDictionary.MergedDictionaries>
-    <ResourceDictionary Source="../Remove/RemoveStyles.xaml" />
-  </ResourceDictionary.MergedDictionaries>
   <infra:ThumbnailConverter x:Key="Thumbnail" />
 
   <!-- Liste de choix du panneau de détail. -->

@@ -7,7 +7,7 @@
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="DesktopStyles.xaml" />
+        <ResourceDictionary Source="../Remove/RemoveStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
       <infra:BindingProxy x:Key="Owner" Data="{Binding}" />
       <infra:BindingProxy x:Key="ListWidth" Data="{Binding ActualWidth, ElementName=Items}" />

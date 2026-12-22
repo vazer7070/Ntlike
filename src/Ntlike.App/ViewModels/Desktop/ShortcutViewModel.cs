@@ -31,7 +31,7 @@ public sealed partial class ShortcutViewModel : AdditionRowViewModel
             "icon", "Icône", () => _item.Icon, v => _item.Icon = v, @"%SystemRoot%\System32\shell32.dll,13", "Fichier .ico…", BrowseIcon, "Un fichier .ico choisi ici est copié dans l'image");
     }
 
-    public static IReadOnlyList<Choice<ShortcutLocation>> Locations { get; } = Choices.ForEnum<ShortcutLocation>(LocationName);
+    public IReadOnlyList<Choice<ShortcutLocation>> Locations { get; } = Choices.ForEnum<ShortcutLocation>(LocationName);
 
     public override object Model => _item;
 

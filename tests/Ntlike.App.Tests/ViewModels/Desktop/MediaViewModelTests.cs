@@ -291,7 +291,7 @@ public class MediaViewModelTests
         Assert.Equal("PAS-UNE-CLE", bench.Preset.Media.SetupProductKey);
         Assert.NotNull(page.Setup.ProductKey.Issue);
 
-        var key = MediaSetupViewModel.GenericKeys[0].Value;
+        var key = page.Setup.GenericKeys[0].Value;
         page.Setup.GenericKey = key;
         await page.Inspection;
         Assert.Equal(key, bench.Preset.Media.SetupProductKey);

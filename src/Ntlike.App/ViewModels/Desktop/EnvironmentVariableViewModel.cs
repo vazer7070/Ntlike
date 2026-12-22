@@ -22,7 +22,7 @@ public sealed class EnvironmentVariableViewModel : AdditionRowViewModel
         Update();
     }
 
-    public static IReadOnlyList<Choice<EnvironmentVariableMode>> Modes { get; } = Choices.ForEnum<EnvironmentVariableMode>(ModeName);
+    public IReadOnlyList<Choice<EnvironmentVariableMode>> Modes { get; } = Choices.ForEnum<EnvironmentVariableMode>(ModeName);
 
     public override object Model => _item;
 

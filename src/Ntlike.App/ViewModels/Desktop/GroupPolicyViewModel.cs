@@ -28,7 +28,7 @@ public sealed partial class GroupPolicyViewModel : AdditionRowViewModel
         Source = PathField("path", "Fichier ou dossier", () => _item.Path, v => _item.Path = v ?? string.Empty, BrowseFile, @"{preset}\gpo\{GUID}");
     }
 
-    public static IReadOnlyList<Choice<GroupPolicyScope>> Scopes { get; } = Choices.ForEnum<GroupPolicyScope>(ScopeName);
+    public IReadOnlyList<Choice<GroupPolicyScope>> Scopes { get; } = Choices.ForEnum<GroupPolicyScope>(ScopeName);
 
     public override object Model => _item;
 
