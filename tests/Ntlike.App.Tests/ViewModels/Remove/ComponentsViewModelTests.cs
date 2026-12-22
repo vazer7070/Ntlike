@@ -58,7 +58,7 @@ public class ComponentsViewModelTests
     }
 
     private static ComponentRow Row(ComponentsViewModel page, string identity) =>
-        page.AllRows.Single(r => r.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase) || r.Status == identity && r.IsBundle || r.Identities.Contains(identity) && r.IsInImage);
+        page.AllRows.Single(r => r.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase) || r.Identities.Contains(identity) && r.IsInImage);
 
     [Fact]
     public async Task Sans_image_les_catalogues_sont_proposes()
@@ -103,7 +103,7 @@ public class ComponentsViewModelTests
             ["Contoso-LanguagePack~*~en-US~*", "Contoso-LanguagePack~*~fr-FR~*", Math + "~*"],
             page.Rows.Select(r => r.Target.Patterns[0]).Order(StringComparer.Ordinal));
         Assert.True(page.Rows.Single(r => r.Identity == Math).IsHidden);
-        Assert.Equal(7000, page.AllRows.Single(r => r.Status == "edge").Size);
+        Assert.Equal(7000, page.AllRows.Single(r => r.Identity == "edge").Size);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class ComponentsViewModelTests
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
-        var row = page.AllRows.Single(r => r.Group == group && (r.Identity == identity || r.Status == identity || r.Identities.Contains(identity)));
+        var row = page.AllRows.Single(r => r.Group == group && (r.Identity == identity || r.Identities.Contains(identity)));
 
         row.IsRemoved = true;
         Assert.Equal([pattern], ComponentGroups.ListOf(image.Session.Preset, group));
@@ -252,7 +252,7 @@ public class ComponentsViewModelTests
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
-        Assert.DoesNotContain(page.AllRows, r => r.Status == "windows10-only");
+        Assert.DoesNotContain(page.AllRows, r => r.Identity == "windows10-only");
     }
 
     [Fact]

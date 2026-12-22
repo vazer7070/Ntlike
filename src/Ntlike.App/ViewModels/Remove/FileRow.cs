@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services.Remove;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Components;
 
 namespace Ntlike.App.ViewModels.Remove;
 
@@ -39,6 +40,8 @@ public sealed partial class FileRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLink))]
     [NotifyPropertyChangedFor(nameof(Icon))]
     [NotifyPropertyChangedFor(nameof(ModifiedAt))]
+    [NotifyPropertyChangedFor(nameof(Choice))]
+    [NotifyPropertyChangedFor(nameof(IsAdded))]
     private ImageFileInfo? _info;
 
     /// <summary>Dossier créé par une copie, dont le contenu ajouté est connu.</summary>
@@ -98,7 +101,7 @@ public sealed partial class FileRow : ObservableObject
     }
 
     /// <summary>« Ajouté », « Remplacé », « Conservé », ou l'ensemble ou le motif qui retire l'élément.</summary>
-    public string? Choice => Copy is not null ? Info is null ? "Ajouté" : "Remplacé"
+    public string? Choice => Info is null ? "Ajouté" : Copy is not null ? "Remplacé"
         : _verdict switch
         {
             { State: RemovalState.Kept } => "Conservé",
@@ -107,6 +110,14 @@ public sealed partial class FileRow : ObservableObject
             { Pattern: { } pattern } when !string.Equals(pattern.Trim('\\'), Path, StringComparison.OrdinalIgnoreCase) => pattern,
             _ => null,
         };
+
+    /// <summary>Danger du retrait demandé, ou null ; il n'est jamais empêché.</summary>
+    public string? Warning => State != RemovalState.Removed ? null : ImagePathGuard.Check(Path) switch
+    {
+        { Verdict: ImagePathVerdict.Critical } => "Indispensable au système",
+        { Verdict: ImagePathVerdict.Invalid } check => check.Problem,
+        _ => null,
+    };
 
     internal void SetVerdict(RemovalVerdict verdict)
     {
@@ -117,6 +128,7 @@ public sealed partial class FileRow : ObservableObject
             OnPropertyChanged(nameof(IsRemoved));
             OnPropertyChanged(nameof(IsKept));
             OnPropertyChanged(nameof(Choice));
+            OnPropertyChanged(nameof(Warning));
         }
     }
 

@@ -23,13 +23,13 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
         .. Packages(contents, build),
     ];
 
-    private ComponentRow Bundle(RemovalBundle bundle) => new(owner, ComponentGroup.Bundle, bundle.Name, bundle.Category ?? string.Empty, new RemovalTarget([bundle.Id], []))
+    private ComponentRow Bundle(RemovalBundle bundle) => new(owner, ComponentGroup.Bundle, bundle.Name, bundle.Id, new RemovalTarget([bundle.Id], []))
     {
         Bundle = bundle,
         Description = bundle.Description,
         Notes = RemoveText.Notes(bundle.Notes),
         Risk = bundle.Risk,
-        Status = bundle.Id,
+        Status = bundle.Category,
     };
 
     private IEnumerable<ComponentRow> Appx(ImageComponents? contents, int? build)

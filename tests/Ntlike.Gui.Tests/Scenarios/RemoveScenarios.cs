@@ -16,6 +16,12 @@ internal sealed class RemoveScenarios : IGuiScenarioSource
             host.Get<RemovalCatalogs>().Bundles = SampleBundles.Create();
             host.Session.LoadPreset(CreatePreset(), @"C:\Presets\retraits.ntlike.json");
             SampleImage.Mount(host, dism);
+            var files = host.Get<FilesViewModel>();
+            _ = files.OnActivatedAsync();
+            foreach (var path in new[] { "ProgramData", "Program Files (x86)", @"Program Files (x86)\Microsoft", "Windows", @"Windows\Web", @"Windows\Web\Wallpaper" })
+            {
+                files.Explorer.Rows.First(r => r.Path == path).IsExpanded = true;
+            }
         }),
         new("retraits-sans-image", static (host, dism) =>
         {
@@ -24,7 +30,7 @@ internal sealed class RemoveScenarios : IGuiScenarioSource
             var page = host.Get<ComponentsViewModel>();
             _ = page.OnActivatedAsync();
             page.Filter = ComponentFilter.Removed;
-            foreach (var row in page.Rows.Where(r => r.Status == "edge" || r.Name == "Actualités"))
+            foreach (var row in page.Rows.Where(r => r.Identity == "edge" || r.Name == "Actualités"))
             {
                 row.IsExpanded = true;
             }
@@ -43,7 +49,7 @@ internal sealed class RemoveScenarios : IGuiScenarioSource
             DisableFeatures = { "WindowsMediaPlayer" },
             RemovePackages = { "Microsoft-Windows-TabletPCMath-Package~*" },
             UnhidePackages = true,
-            RemovePaths = { @"Windows\Help", @"Windows\Web\Wallpaper\*", @"C:\Temp\absolu.txt", @"!Windows\Web\Wallpaper\Windows" },
+            RemovePaths = { @"Windows\Help", @"Windows\WinSxS", @"Windows\Web\Wallpaper\*", @"C:\Temp\absolu.txt", @"!Windows\Web\Wallpaper\Windows" },
             RemoveTasks = { @"\Microsoft\Windows\Application Experience\*", @"!\Microsoft\Windows\Application Experience\StartupAppTask" },
             DisableTasks = { @"\Microsoft\Windows\Defrag\ScheduledDefrag" },
         },
@@ -52,7 +58,7 @@ internal sealed class RemoveScenarios : IGuiScenarioSource
             Files =
             {
                 new FileCopy { Source = @"{preset}\fichiers\outils", Destination = @"ProgramData\Contoso\" },
-                new FileCopy { Source = @"{preset}\fichiers\notepad.exe", Destination = @"Windows\System32\notepad.exe" },
+                new FileCopy { Source = @"{preset}\fichiers\explorer.exe", Destination = @"Windows\explorer.exe" },
                 new FileCopy { Source = @"\\serveur\partage\guide.pdf", Destination = @"Users\Public\Desktop\", Targets = ImageTargets.Install | ImageTargets.WinRE },
                 new FileCopy { Destination = @"Windows\Web\Wallpaper\", Enabled = false },
             },

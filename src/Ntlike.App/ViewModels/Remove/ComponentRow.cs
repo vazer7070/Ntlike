@@ -40,7 +40,7 @@ public sealed partial class ComponentRow : ObservableObject
 
     public string Name { get; }
 
-    /// <summary>Nom technique ; pour un ensemble, sa catégorie.</summary>
+    /// <summary>Nom technique, ou identifiant d'un ensemble.</summary>
     public string Identity { get; }
 
     public string? Description { get; init; }
@@ -56,11 +56,8 @@ public sealed partial class ComponentRow : ObservableObject
     /// <summary>Paquet que DISM ne montre pas.</summary>
     public bool IsHidden { get; init; }
 
-    /// <summary>État, version ou identifiant d'ensemble.</summary>
+    /// <summary>État, version, ou catégorie d'un ensemble.</summary>
     public string? Status { get; init; }
-
-    /// <summary>État ou version ; rien pour un ensemble, dont c'est l'identifiant.</summary>
-    public string? Detail => IsBundle ? null : Status;
 
     /// <summary>Noms complets couverts par la ligne.</summary>
     public IReadOnlyList<string> Identities { get; init; } = [];

@@ -100,6 +100,14 @@
               </Style>
             </DataGridTextColumn.ElementStyle>
           </DataGridTextColumn>
+          <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WarningBrush}" ToolTip="{Binding Warning}"
+                           Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
         </DataGrid.Columns>
       </DataGrid>
       <TextBlock Grid.Row="4" Text="Aucun fichier" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"

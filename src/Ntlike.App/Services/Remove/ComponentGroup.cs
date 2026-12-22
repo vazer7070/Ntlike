@@ -1,4 +1,3 @@
-using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Presets;
 
@@ -30,13 +29,6 @@ public static class ComponentGroups
         ComponentGroup.Feature => "Fonctionnalité",
         ComponentGroup.Package => "Paquet",
         _ => throw new ArgumentOutOfRangeException(nameof(group), group, null),
-    };
-
-    /// <summary>Libellé de la liste (« Applications »).</summary>
-    public static string PluralLabel(ComponentGroup group) => group switch
-    {
-        ComponentGroup.SystemApp => "Applications système",
-        _ => Label(group) + "s",
     };
 
     public static List<string> ListOf(Preset preset, ComponentGroup group)
@@ -80,14 +72,5 @@ public static class ComponentGroups
         ComponentGroup.Feature => "components.disableFeatures",
         ComponentGroup.Package => "components.removePackages",
         _ => throw new ArgumentOutOfRangeException(nameof(group), group, null),
-    };
-
-    internal static ComponentKind? KindOf(ComponentGroup group) => group switch
-    {
-        ComponentGroup.Appx => ComponentKind.Appx,
-        ComponentGroup.Capability => ComponentKind.Capability,
-        ComponentGroup.Feature => ComponentKind.Feature,
-        ComponentGroup.Package => ComponentKind.Package,
-        _ => null,
     };
 }
