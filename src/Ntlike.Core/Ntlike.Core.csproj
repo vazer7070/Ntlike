@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- Dépôt des pilotes et des scripts sur le serveur FOG (SFTP). -->
     <PackageReference Include="SSH.NET" />
+    <!-- Systèmes de fichiers des images Linux compressés en zstd, que .NET 10 ne lit pas. -->
+    <PackageReference Include="ZstdSharp.Port" />
   </ItemGroup>
 
   <ItemGroup>

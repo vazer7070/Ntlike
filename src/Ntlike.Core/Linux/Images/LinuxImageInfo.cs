@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Ntlike.Core.Linux.Images.Disks;
 
 namespace Ntlike.Core.Linux.Images;
 
@@ -93,6 +94,12 @@ public enum LinuxLayerFormat
 
     /// <summary>Image d'un système de fichiers (ext4…), parfois elle-même dans un squashfs.</summary>
     FileSystem,
+
+    /// <summary>Archive tar, compressée ou non : tout le fichier de l'image.</summary>
+    Archive,
+
+    /// <summary>Dossier de l'ordinateur où le système racine est déjà extrait.</summary>
+    Directory,
 }
 
 /// <summary>Couche du système racine à l'intérieur d'une image.</summary>
@@ -127,6 +134,15 @@ public sealed record LinuxVariant
     public long? Size { get; init; }
 
     public bool IsDefault { get; init; }
+}
+
+/// <summary>Disque d'une machine.</summary>
+/// <param name="Format">Format du fichier.</param>
+/// <param name="Size">Taille du disque, en octets.</param>
+public sealed record LinuxDiskInfo(DiskFormat Format, long Size)
+{
+    /// <summary>Partitions ; vide si le système de fichiers occupe tout le disque.</summary>
+    public IReadOnlyList<DiskPartition> Partitions { get; init; } = [];
 }
 
 /// <summary>Image Linux reconnue : tout ce qu'un plan a besoin de savoir d'elle, lu une fois à l'ouverture.</summary>
@@ -181,6 +197,9 @@ public sealed record LinuxImageInfo
     /// absent ne démarre pas.
     /// </summary>
     public IReadOnlyList<string> BootFiles { get; init; } = [];
+
+    /// <summary>Disque, pour une image de cette nature ; les couches sont alors des partitions, placées par rapport au début du disque.</summary>
+    public LinuxDiskInfo? Disk { get; init; }
 
     /// <summary>Vrai si l'image contient un système racine modifiable tout de suite ; sinon les étapes s'exécutent à la fin de l'installation.</summary>
     [JsonIgnore]
