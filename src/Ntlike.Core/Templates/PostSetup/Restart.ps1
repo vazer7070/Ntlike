@@ -1,0 +1,245 @@
+﻿# =============================================================================
+# Bibliothèque NTLike de post-installation : redémarrages intermédiaires (Windows PowerShell 5.1).
+#
+# Seul mécanisme de reprise de NTLike. Un élément de la phase SetupComplete ou FirstLogon peut demander un redémarrage avant
+# les étapes suivantes (Invoke-NtlikeStep -RestartAfter). L'avancement est alors écrit dans <Script>.resume.json :
+# étapes terminées avec leur résultat, étape en cours, nombre de redémarrages, heure de début. Le même script,
+# relancé avec -Resume, saute les étapes terminées et continue dans le même journal ; le nettoyage et le redémarrage
+# final n'ont lieu qu'au dernier passage.
+#   PostSetup.ps1 : tâche planifiée \NTLike\PostSetupResume (SYSTEM, au démarrage). Le redémarrage est différé de 30 s
+#   pour que SetupComplete.cmd se termine : Windows ne permet pas de redémarrer pendant son exécution.
+#   FirstLogon.ps1 : tâche planifiée \NTLike\FirstLogonResume (ouverture de session du même utilisateur, élevée), ou
+#   valeur RunOnce de cet utilisateur s'il n'est pas administrateur.
+# L'avancement est enregistré avant chaque étape dès que la reprise est armée : si un installateur redémarre
+# lui-même le poste, son étape n'est pas rejouée (résultat lu par sa détection, sinon supposé acquis si un
+# redémarrage était prévu, sinon échec).
+# =============================================================================
+
+$script:NtlikeStepNumber = 0
+$script:NtlikeDoneSteps = @{}
+$script:NtlikeInterruptedStep = 0
+$script:NtlikeRestartCount = 0
+$script:NtlikeRestartPending = $false
+$script:NtlikeResumeArmed = $false
+$script:NtlikeResumeRefused = $false
+
+function Get-NtlikeProgressPath {
+    # L'avancement de FirstLogon.ps1 est à côté de son témoin : l'utilisateur doit pouvoir l'écrire.
+    param([string]$Name = $script:NtlikeScriptName)
+    if ($Name -eq 'FirstLogon') { return (Join-Path (Split-Path -Parent $script:NtlikeFirstLogonMarker) 'FirstLogon.resume.json') }
+    return (Join-Path $NtlikeRoot ('State\{0}.resume.json' -f $Name))
+}
+
+function Test-NtlikeResumePending {
+    # Vrai si un script est interrompu par un redémarrage intermédiaire (ou reprend) ; un avancement de plus d'un jour ne compte pas.
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    $path = Get-NtlikeProgressPath -Name $Name
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    try {
+        return (((Get-Date).ToUniversalTime() - (Get-Item -LiteralPath $path -Force).LastWriteTimeUtc).TotalHours -lt 24)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Save-NtlikeProgress {
+    # Enregistre l'avancement ; $Running = numéro de l'étape qui commence (0 = aucune).
+    param([int]$Running = 0)
+
+    $path = Get-NtlikeProgressPath
+    $directory = Split-Path -Parent $path
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $directory -Force
+    }
+
+    $steps = @(foreach ($number in @($script:NtlikeDoneSteps.Keys | Sort-Object)) {
+            $step = $script:NtlikeDoneSteps[$number]
+            [ordered]@{ Number = $number; Name = $step.Name; Status = $step.Status; Message = $step.Message; Seconds = $step.Seconds }
+        })
+    $document = [ordered]@{
+        Build = $script:NtlikeBuildStamp
+        Started = $script:NtlikeStartTime.ToUniversalTime().Ticks
+        Restarts = $script:NtlikeRestartCount
+        Running = $Running
+        Steps = $steps
+    }
+    $temporary = $path + '.new'
+    [System.IO.File]::WriteAllText($temporary, (ConvertTo-Json -InputObject $document -Depth 4), $script:NtlikeUtf8Bom)
+    Move-Item -LiteralPath $temporary -Destination $path -Force
+}
+
+function Restore-NtlikeProgress {
+    <#
+    .SYNOPSIS
+        Reprend l'avancement laissé par un redémarrage intermédiaire. Renvoie $false s'il n'y a rien à reprendre alors
+        que le script a été lancé par la reprise (-Resume).
+    #>
+    param([switch]$Resume)
+
+    $path = Get-NtlikeProgressPath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        if (-not $Resume) { return $true }
+        Write-NtlikeLog -Message 'Reprise demandée, mais aucun avancement n''est enregistré : rien à faire.' -Level Warning
+        Unregister-NtlikeResume
+        return $false
+    }
+
+    try {
+        $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
+        if ([string]$json.Build -ne $script:NtlikeBuildStamp) { throw 'il vient d''une autre image' }
+        $steps = @{}
+        foreach ($entry in @($json.Steps)) {
+            if ($null -eq $entry) { continue }
+            $steps[[int]$entry.Number] = New-Object psobject -Property ([ordered]@{
+                    Name = [string]$entry.Name
+                    Status = [string]$entry.Status
+                    Message = $entry.Message
+                    Seconds = [int]$entry.Seconds
+                    Sensitive = $false
+                })
+        }
+
+        $script:NtlikeDoneSteps = $steps
+        $script:NtlikeInterruptedStep = [int]$json.Running
+        $script:NtlikeRestartCount = [int]$json.Restarts
+        $script:NtlikeStartTime = (New-Object System.DateTime(([long]$json.Started), ([System.DateTimeKind]::Utc))).ToLocalTime()
+    }
+    catch {
+        Write-NtlikeLog -Message ('Avancement illisible ({0}) : la phase recommence.' -f $_.Exception.Message) -Level Warning
+        $script:NtlikeDoneSteps = @{}
+        return $true
+    }
+
+    # Un redémarrage que NTLike n'a pas lancé compte aussi.
+    if ($script:NtlikeInterruptedStep -gt 0) {
+        $script:NtlikeRestartCount++
+        # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
+        Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
+    }
+
+    $script:NtlikeResumeArmed = $true
+    Write-NtlikeLog -Message ('Reprise après redémarrage ({0} sur {1}) : {2} étape(s) déjà terminée(s).' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $script:NtlikeDoneSteps.Count)
+    return $true
+}
+
+function Get-NtlikeResumeTaskName { return ($script:NtlikeScriptName + 'Resume') }
+
+function Register-NtlikeResume {
+    # Prépare la relance de ce script au prochain démarrage (SYSTEM) ou à la prochaine ouverture de session (utilisateur).
+    $scriptPath = Join-Path $NtlikeRoot ('Scripts\{0}.ps1' -f $script:NtlikeScriptName)
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Resume' -f $scriptPath
+    if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
+        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+        if (-not (Test-Path -LiteralPath $key)) { $null = New-Item -Path $key -Force }
+        $null = New-ItemProperty -LiteralPath $key -Name 'NTLikeFirstLogonResume' -Value ('"{0}" {1}' -f $powershell, $arguments) -PropertyType String -Force
+        return
+    }
+
+    $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+    if ($script:NtlikeContext -eq 'System') {
+        $trigger = New-ScheduledTaskTrigger -AtStartup
+        $principal = New-ScheduledTaskPrincipal -UserId (Get-NtlikeSystemAccountName) -LogonType ServiceAccount -RunLevel Highest
+    }
+    else {
+        $user = Get-NtlikeCurrentUser
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+    }
+
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+    $null = Register-ScheduledTask -TaskName (Get-NtlikeResumeTaskName) -TaskPath '\NTLike\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force
+}
+
+function Unregister-NtlikeResume {
+    if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
+        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'NTLikeFirstLogonResume' -ErrorAction SilentlyContinue
+        return
+    }
+
+    try {
+        Unregister-ScheduledTask -TaskName (Get-NtlikeResumeTaskName) -TaskPath '\NTLike\' -Confirm:$false -ErrorAction Stop
+    }
+    catch {
+        Write-NtlikeLog -Message ('Suppression de la tâche de reprise impossible : {0}' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Enable-NtlikeResume {
+    # Arme la reprise avant une étape qui peut redémarrer ; renvoie $false si aucun redémarrage n'est possible.
+    if ($script:NtlikeRestartCount -ge $script:NtlikeMaximumRestarts) {
+        if (-not $script:NtlikeResumeRefused) {
+            Write-NtlikeLog -Message ('Nombre maximal de redémarrages atteint ({0}) : la suite continue sans redémarrer.' -f $script:NtlikeMaximumRestarts) -Level Warning
+            $script:NtlikeResumeRefused = $true
+        }
+
+        return $false
+    }
+
+    if ($script:NtlikeResumeArmed) { return $true }
+    if ($script:NtlikeResumeRefused) { return $false }
+    try {
+        Save-NtlikeProgress
+        Register-NtlikeResume
+        $script:NtlikeResumeArmed = $true
+        Write-NtlikeLog -Message 'Reprise après redémarrage préparée.'
+        return $true
+    }
+    catch {
+        $script:NtlikeResumeRefused = $true
+        Remove-Item -LiteralPath (Get-NtlikeProgressPath) -Force -ErrorAction SilentlyContinue
+        Write-NtlikeLog -Message ('Reprise impossible à préparer ({0}) : la suite continue sans redémarrer.' -f $_.Exception.Message) -Level Warning
+        return $false
+    }
+}
+
+function Clear-NtlikeProgress {
+    # Fin de la phase : plus rien à reprendre.
+    if (-not $script:NtlikeResumeArmed) { return }
+    Unregister-NtlikeResume
+    Remove-Item -LiteralPath (Get-NtlikeProgressPath) -Force -ErrorAction SilentlyContinue
+    $script:NtlikeResumeArmed = $false
+}
+
+function Suspend-NtlikePhase {
+    # Interrompt la phase : les étapes suivantes attendent le redémarrage, lancé par Complete-NtlikeSession.
+    param([string]$Reason)
+
+    $script:NtlikeRestartCount++
+    Save-NtlikeProgress
+    $script:NtlikeRestartPending = $true
+    $script:NtlikeRebootRequested = $false
+    $script:NtlikeRebootReasons.Clear()
+    Write-NtlikeLog -Message ('Redémarrage intermédiaire {0} sur {1} après « {2} ».' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $Reason)
+}
+
+function Wait-NtlikePostSetup {
+    # La première ouverture de session peut avoir lieu entre deux redémarrages de la phase SetupComplete : attend sa fin.
+    param([int]$TimeoutMinutes = 240)
+
+    if (-not (Test-NtlikeResumePending -Name 'PostSetup')) { return }
+    $null = Enable-NtlikeResume
+    Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
+    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    while (Test-NtlikeResumePending -Name 'PostSetup') {
+        if ((Get-Date) -ge $deadline) {
+            Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
+            return
+        }
+
+        Start-Sleep -Seconds 10
+    }
+
+    Write-NtlikeLog -Message 'La phase SetupComplete est terminée.'
+}
+
+function Invoke-NtlikeShutdown {
+    # Redémarrage différé de 30 s : le script (et SetupComplete.cmd) se termine avant.
+    param([Parameter(Mandatory = $true)][string]$Comment)
+
+    $shutdown = Join-Path $env:SystemRoot 'System32\shutdown.exe'
+    $null = Invoke-NtlikeProcess -FilePath $shutdown -ArgumentList ('/r /t 30 /c "{0}"' -f $Comment) -SuccessExitCodes @(0, 1190) -RetryExitCodes @() -TimeoutMinutes 5
+    Write-NtlikeLog -Message 'Redémarrage programmé dans 30 secondes.'
+}

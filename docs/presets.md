@@ -335,30 +335,62 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.retryCount`, `domain.retryDelaySeconds`, `domain.rebootAfterJoin` | `10`, `30`, `true` | Jonction après installation : tentatives (1 à 100), délai entre deux tentatives (0 à 3600 secondes), redémarrage. |
 | `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux après la jonction : `CORP\Support-Postes`, `support@corp.contoso.local`, ou le nom seul si `domain.domain` est renseigné. |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
-| `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution). |
+| `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`, ou `registry` : texte ou fichier .reg importé par `reg.exe`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution), ainsi que `secretArguments`, `workingDirectory`, `conditions`, `restartAfter` et `registryView` décrits plus bas. |
 | `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction). |
 | `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
 | `postSetup.rebootWhenDone` | `false` | Redémarre à la fin de la post-installation. |
 | `postSetup.logDirectory` | `C:\Windows\Logs\NTLike` | Dossier des journaux sur le poste installé (chemin local absolu, sans accent). |
 | `postSetup.wingetUseClientModule` | `false` | Installe les paquets winget avec le module PowerShell `Microsoft.WinGet.Client`, la méthode que Microsoft prend en charge sous le compte SYSTEM (demande l'accès à PSGallery), avant d'essayer `winget.exe`. |
-| `postSetup.chocolateyBootstrapUrl` | `https://community.chocolatey.org/install.ps1` | Script d'installation de Chocolatey, téléchargé si `choco.exe` est absent du poste (https uniquement). |
+| `postSetup.chocolateyBootstrapUrl` | `https://community.chocolatey.org/install.ps1` | Script d'installation de Chocolatey, téléchargé si `choco.exe` est absent du poste. |
+| `postSetup.maximumRestarts` | `10` | Redémarrages intermédiaires permis (`restartAfter`) dans chaque phase ; au-delà, la suite continue et le redémarrage a lieu à la fin. |
 
 Un logiciel (`postSetup.software[]`) se décrit explicitement :
 
 | Propriété | Défaut | Description |
 |---|---|---|
 | `name` | — | Nom affiché dans les journaux. |
-| `kind` | `exe` | `msi`, `exe`, `msix`, `winget`, `chocolatey`, `powerShell` ou `command`. |
+| `kind` | `exe` | `msi`, `exe`, `msix`, `winget`, `chocolatey`, `powerShell`, `command` ou `registry` (fichier .reg). |
 | `source` | — | Fichier local (copié dans l'image) ou adresse https (téléchargée sur le poste). |
 | `copyWholeFolder` | `false` | Copie tout le dossier du fichier source (installateurs en plusieurs fichiers). |
-| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). Ils sont écrits **en clair** dans le journal : pour un mot de passe ou une clé, utilisez un script `containsSecret`. |
+| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). Ils sont écrits **en clair** dans le journal : un mot de passe ou une clé va dans `secretArguments`. |
+| `secretArguments` | — | Arguments secrets ([secret](#secrets)) : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. Absents des journaux, y compris celui de Windows Installer (aucun n'est alors produit). Lus dans un fichier réservé aux administrateurs, supprimé après usage ; en phase `everyUserFirstLogon`, le fichier reste et chaque utilisateur peut le lire. |
+| `workingDirectory` | dossier du fichier | Dossier de travail sur le poste (`%ProgramFiles%\Outil`), ou sous-dossier du dossier du fichier. |
+| `conditions` | — | Conditions évaluées sur le poste (tableau suivant) ; non remplies, l'élément est ignoré et le journal dit pourquoi. |
+| `restartAfter` | `atEnd` | Redémarrage après l'élément : `atEnd` (aucun ; un code 3010 ou 1641 redémarre à la fin), `whenRequested` (si l'élément le demande par 3010 ou 1641), `always` (s'il réussit). La suite reprend ensuite dans l'ordre, sans rejouer ce qui est fait. |
+| `registryView` | `bits64` | Vue du Registre où importer un fichier .reg : `bits64` ou `bits32`. |
+| `detection` | — | Reconnaît le logiciel (tableau suivant) : déjà présent, il est ignoré ; absent après son installation, l'étape échoue. |
+| `embed` | `false` | Récupère pendant la construction ce qui vient d'Internet, pour des postes sans réseau : adresse https, ou paquet winget et ses dépendances (`winget download`, winget nécessaire sur l'ordinateur de construction ; parmi les `arguments`, seuls `--custom` et `--override` s'appliquent). Un échec arrête la construction, sauf avec `continueOnError` : le poste télécharge alors lui-même. Sans effet pour Chocolatey. |
 | `sha256` | — | Empreinte SHA-256 attendue du fichier copié ou téléchargé, vérifiée sur le poste avant l'exécution. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
 | `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session, par le fichier de réponses ; sans lui, première ouverture de session d'un administrateur) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
 | `successExitCodes` | `[0, 3010, 1641]` | Codes de sortie considérés comme une réussite. |
 | `timeoutMinutes`, `continueOnError`, `order`, `enabled` | `30`, `true`, `0`, `true` | Délai maximal (`0` : illimité), poursuite en cas d'échec, ordre, activation. |
 | `catalogId` | — | Entrée du catalogue de logiciels dont vient l'élément (information : tout ce qui est exécuté est décrit par les autres propriétés). |
+
+Conditions (`conditions`) : une valeur d'une liste suffit, tout ce qui est renseigné doit être rempli. Les textes acceptent `*` et `?`,
+sans tenir compte de la casse.
+
+| Propriété | Comparée avec |
+|---|---|
+| `architectures` | Architecture de Windows : `x86`, `amd64`, `arm64`. |
+| `editions` | `EditionID` du Registre : `Professional`, `Enterprise*`, `Server*`… |
+| `minimumBuild`, `maximumBuild` | Numéro de build (`22000` : Windows 11). |
+| `manufacturers` | Fabricant du microprogramme (DMI) : `Dell*`, `LENOVO`… |
+| `models` | Modèle, famille, référence et nom du produit du microprogramme : `Latitude 5*`, `ThinkPad X1*`… |
+| `computerKinds` | `laptop`, `desktop` ou `virtualMachine`, d'après le châssis et le modèle. |
+| `computerNames` | Nom de l'ordinateur : `COMPTA-*`. |
+
+Détection (`detection`) :
+
+| Propriété | Description |
+|---|---|
+| `kind` | `msi`, `file`, `registry` ou `script`. |
+| `productCode` | Code de produit MSI (`{GUID}`), cherché parmi les programmes installés, 64 et 32 bits. |
+| `path` | Fichier ou dossier (`%ProgramFiles%\Outil\outil.exe`). |
+| `registryKey`, `valueName`, `valueData`, `registryView` | Clé (`HKLM\…`, `HKCU\…`), valeur (absente : la clé suffit) et donnée attendue (absente : n'importe laquelle), vue `bits64` ou `bits32`. |
+| `minimumVersion` | Version minimale du produit MSI, du fichier ou de la valeur ; sans objet pour un script. |
+| `script` | Script PowerShell : le logiciel est présent s'il renvoie 0 et écrit autre chose que « False ». |
 
 ### `bootImage` et `output` : images de démarrage et support
 
@@ -1227,9 +1259,9 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 |---|---|---|
 | `NTL-POST-101` | Avertissement | Logiciel sans nom : les journaux lui donnent un nom générique. |
 | `NTL-POST-102` | Avertissement | Logiciel ou script indiqué plusieurs fois (même nom). |
-| `NTL-POST-103` | Erreur | Logiciel sans fichier d'installation (`source`) ou, pour `command`, sans ligne de commande. |
+| `NTL-POST-103` | Erreur | Logiciel sans fichier (`source`) ou, pour `command`, sans fichier ni ligne de commande. |
 | `NTL-POST-104` | Erreur | Paquet winget ou Chocolatey sans identifiant (`packageId`). |
-| `NTL-POST-105` | Erreur | Téléchargement en http refusé, le fichier pourrait être altéré en chemin : utilisez https ou un fichier local. |
+| `NTL-POST-105` | Avertissement | Adresse http sans `sha256` : le fichier peut être modifié en chemin. |
 | `NTL-POST-106` | Erreur | Adresse de téléchargement non prise en charge (https attendu). |
 | `NTL-POST-107` | Avertissement | Extension inattendue pour le type de logiciel. |
 | `NTL-POST-108` | Avertissement | Logiciel qui a besoin du réseau alors que `waitForNetwork` est désactivé. |
@@ -1245,11 +1277,20 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-POST-118` | Erreur | Délai d'attente du réseau inférieur à 1 seconde. |
 | `NTL-POST-119` | Avertissement | Dossier des journaux refusé (chemin local absolu, sans accent ni ``& \| < > ^ " !``) : le dossier par défaut est utilisé. |
 | `NTL-POST-120` | Avertissement | `copyWholeFolder` avec une URL : ignoré, seul le fichier est téléchargé. |
-| `NTL-POST-121` | Erreur | Adresse de téléchargement qui contient des identifiants : ils seraient écrits en clair dans l'image. |
+| `NTL-POST-121` | Erreur | Adresse qui contient des identifiants : lisibles dans l'image et sans effet au téléchargement. |
 | `NTL-POST-122` | Erreur | Empreinte SHA-256 invalide (64 caractères hexadécimaux attendus). |
 | `NTL-POST-123` | Erreur | Identifiant ou version de paquet winget ou Chocolatey invalide. |
 | `NTL-POST-124` | Erreur | `copyWholeFolder` à la racine d'un lecteur ou d'un partage : tout son contenu serait copié. |
-| `NTL-POST-125` | Erreur | Script d'installation de Chocolatey (`chocolateyBootstrapUrl`) : URL https sans identifiants attendue. |
+| `NTL-POST-125` | Erreur | Adresse du script de Chocolatey (`chocolateyBootstrapUrl`) inutilisable ou avec des identifiants. |
+| `NTL-POST-126` | Erreur | `detection` sans son critère, ou critère illisible (code de produit, clé, version minimale). |
+| `NTL-POST-127` | Avertissement | `{secret}` sans `secretArguments`, ou `secretArguments` pour un type qui ne reçoit pas d'arguments (msix, registry). |
+| `NTL-POST-128` | Avertissement | `embed` sans effet : fichier local, déjà copié, ou paquet Chocolatey. |
+| `NTL-POST-129` | Avertissement | `minimumBuild` plus grand que `maximumBuild` : l'élément n'est jamais exécuté. |
+| `NTL-POST-130` | Avertissement | `restartAfter` dans la phase `everyUserFirstLogon` : sans effet. |
+| `NTL-POST-131` | Avertissement | Ouvertures de session automatiques trop peu nombreuses pour les redémarrages de la phase `firstLogon`. |
+| `NTL-POST-132` | Erreur | `workingDirectory` invalide. |
+| `NTL-POST-133` | Avertissement | `maximumRestarts` à 0 ou moins : `restartAfter` est sans effet. |
+| `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |
 
 ### Support, éditions et ISO
 

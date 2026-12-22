@@ -85,7 +85,7 @@ public class PostSetupLibraryTests
             $script:NtlikeWingetUseClientModule = $false
             function Get-NtlikeWingetPath { return (Join-Path $TestRoot 'winget.exe') }
             function Invoke-NtlikeProcess {
-                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow)
+                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow, [switch]$SensitiveArguments)
                 $script:TestArguments = $ArgumentList
                 return -1978334963
             }

@@ -31,6 +31,7 @@ public class CommandsViewModelTests
         item.File.Text = @"D:\copie.cmd";
         item.Arguments.Text = "{mount}";
         item.Timeout.Text = "5";
+        item.SuccessExitCodes.Text = "0, 3";
         item.ContinueOnError = true;
         item.Enabled = false;
         item.Stage = BuildStage.MediaReady;
@@ -43,6 +44,7 @@ public class CommandsViewModelTests
                 Path = @"D:\copie.cmd",
                 Arguments = "{mount}",
                 TimeoutMinutes = 5,
+                SuccessExitCodes = [0, 3],
                 ContinueOnError = true,
                 Enabled = false,
                 Stage = BuildStage.MediaReady,
@@ -77,12 +79,20 @@ public class CommandsViewModelTests
         var page = await host.OpenAsync<CommandsViewModel>();
         var item = (CommandItemViewModel)page.List.Items[0];
 
-        Assert.Equal("$env:NTLIKE_MOUNT", item.Variables[0].Value);
+        Assert.Contains(item.Variables, v => v is { Value: "$env:NTLIKE_MOUNT", Label: "Image montée" });
+        Assert.Contains(item.Variables, v => v.Value == "$env:NTLIKE_EDITION_ID");
         item.Kind = BuildCommandKind.Cmd;
-        Assert.Equal("%NTLIKE_MOUNT%", item.Variables[0].Value);
+        Assert.Contains(item.Variables, v => v.Value == "%NTLIKE_MOUNT%");
         item.Kind = BuildCommandKind.Dism;
+        Assert.Equal("{mount}", item.Variables[0].Value);
         item.Stage = BuildStage.AfterBuild;
         Assert.Equal("{media}", item.Variables[0].Value);
+        foreach (var stage in Enum.GetValues<BuildStage>())
+        {
+            // Un libellé français pour chaque variable et chaque jeton du planificateur.
+            Assert.All(CommandTester.VariablesOf(BuildCommandKind.Cmd, stage), v => Assert.DoesNotContain(v.Label, v.Value));
+            Assert.All(CommandTester.VariablesOf(BuildCommandKind.Dism, stage), v => Assert.NotEqual(v.Value.Trim('{', '}'), v.Label));
+        }
 
         item.CopyVariableCommand.Execute(item.Variables[0].Value);
         Assert.Equal("{media}", host.Host.Clipboard.Text);
@@ -91,7 +101,7 @@ public class CommandsViewModelTests
     [Fact]
     public void PowerShellTestRunsTheExpandedScript() => UiThread.Run(async () =>
     {
-        using var host = new PostSetupHost(CreatePreset(new BuildCommandItem { Name = "A", Stage = BuildStage.BeforeBuild, Content = "Get-Item '{workspace}'", TimeoutMinutes = 2 }));
+        using var host = new PostSetupHost(CreatePreset(new BuildCommandItem { Name = "A", Stage = BuildStage.BeforeBuild, Content = "Get-Item '{workspace}'", TimeoutMinutes = 2, SuccessExitCodes = [0, 3] }));
         string? script = null;
         host.Processes.When(_ => true, _ =>
         {
@@ -103,14 +113,15 @@ public class CommandsViewModelTests
         await page.TestCommand.ExecuteAsync(null);
 
         var request = Assert.Single(host.Processes.Requests);
-        Assert.Contains("commande.ps1", request.Arguments);
+        Assert.Contains(@"C:\NTLike\Temp\global\Commands\001.ps1", request.Arguments);
+        Assert.Equal("BeforeBuild", request.Environment!["NTLIKE_STAGE"]);
         Assert.Equal(TimeSpan.FromMinutes(2), request.Timeout);
         Assert.Equal(@"C:\NTLike", request.Environment!["NTLIKE_WORKSPACE"]);
         Assert.Equal(@"D:\Presets", request.Environment["NTLIKE_PRESET"]);
         Assert.False(request.Environment.ContainsKey("NTLIKE_MOUNT"));
         Assert.Equal(@"Get-Item 'C:\NTLike'", script);
         Assert.Empty(host.Files.Files);
-        Assert.Equal("Échec, code 3.", page.TestResult);
+        Assert.Equal("Réussi, code 3.", page.TestResult);
         Assert.False(page.IsTesting);
     });
 
@@ -134,9 +145,9 @@ public class CommandsViewModelTests
         Assert.True(page.TestCommand.CanExecute(null));
         await page.TestCommand.ExecuteAsync(null);
 
-        Assert.Equal(
-            ["/Image:\"C:\\NTLike\\Mount\\Browse\" /Add-Driver /Driver:C:\\NTLike\\Media\\P", "/Image:\"C:\\NTLike\\Mount\\Browse\" /Get-Drivers"],
-            host.Processes.Requests.Select(r => r.Arguments));
+        Assert.Equal(2, host.Processes.Requests.Count);
+        Assert.StartsWith("/Image:\"C:\\NTLike\\Mount\\Browse\" /Add-Driver /Driver:C:\\NTLike\\Media\\P /English /LogPath:", host.Processes.Requests.ElementAt(0).Arguments);
+        Assert.StartsWith("/Image:\"C:\\NTLike\\Mount\\Browse\" /Get-Drivers /English", host.Processes.Requests.ElementAt(1).Arguments);
         Assert.Equal(["ligne"], page.Output);
         Assert.Equal("Réussi.", page.TestResult);
         page.CloseOutputCommand.Execute(null);
@@ -149,11 +160,43 @@ public class CommandsViewModelTests
         using var host = new PostSetupHost(CreatePreset(new BuildCommandItem { Name = "A", Stage = BuildStage.AfterBuild, Kind = BuildCommandKind.Cmd, Path = @"{preset}\a b.cmd", Arguments = "{output}" }));
         var page = await host.OpenAsync<CommandsViewModel>();
         Assert.Equal("Fichier introuvable.", ((CommandItemViewModel)page.List.Items[0]).File.Issue?.Message);
+        await page.TestCommand.ExecuteAsync(null);
+        Assert.Empty(host.Processes.Requests);
+        Assert.Contains("introuvable", Assert.Single(host.Dialogs.Messages).Message);
 
+        host.Inputs.AddBytes(@"D:\Presets\a b.cmd", [0]);
         await page.TestCommand.ExecuteAsync(null);
 
         var request = Assert.Single(host.Processes.Requests);
         Assert.Equal("/d /s /c \"\"D:\\Presets\\a b.cmd\" C:\\NTLike\\Output\"", request.Arguments);
+    });
+
+    [Fact]
+    public void ImageTokensComeFromTheMountedImage() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new BuildCommandItem { Name = "A", Kind = BuildCommandKind.Cmd, Path = "reg.exe", Arguments = "query {index} {build} \"{mount}\"" }));
+        var page = await host.OpenAsync<CommandsViewModel>();
+        Assert.Null(page.List.Items[0].Attention);
+        Assert.False(page.TestCommand.CanExecute(null));
+
+        host.Mount(index: 6);
+        await page.TestCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(host.Processes.Requests);
+        Assert.Equal("/d /s /c \"\"reg.exe\" query 6 26100 \"C:\\NTLike\\Mount\\Browse\"\"", request.Arguments);
+        Assert.Equal("6", request.Environment!["NTLIKE_INDEX"]);
+    });
+
+    [Fact]
+    public void RegFileIsImportedOnThisComputer() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        var page = await host.OpenAsync<CommandsViewModel>();
+
+        page.AddFiles([@"D:\Presets\a b.reg", @"D:\c.ps1"]);
+
+        Assert.Equal((BuildCommandKind.Cmd, "reg.exe", "import \"{preset}\\a b.reg\""), (host.Preset.Commands[0].Kind, host.Preset.Commands[0].Path, host.Preset.Commands[0].Arguments));
+        Assert.Equal((BuildCommandKind.PowerShell, @"D:\c.ps1"), (host.Preset.Commands[1].Kind, host.Preset.Commands[1].Path));
     });
 
     [Fact]

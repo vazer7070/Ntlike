@@ -26,7 +26,7 @@
       </Grid.ColumnDefinitions>
       <post:StagedListView DataContext="{Binding List}" />
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
-        <ContentControl Content="{Binding List.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+        <ContentControl Content="{Binding List.Detail}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
       </ScrollViewer>
     </Grid>
   </DockPanel>

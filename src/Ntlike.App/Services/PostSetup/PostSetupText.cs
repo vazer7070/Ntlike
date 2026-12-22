@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
@@ -5,69 +6,20 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.Services.PostSetup;
 
 /// <summary>Libellés et messages courts des pages « Logiciels », « Post-installation » et « Commandes ».</summary>
-internal static class PostSetupText
+internal static partial class PostSetupText
 {
-    /// <summary>
-    /// Messages affichés sous un champ, où le nom de l'élément et celui de la propriété sont déjà visibles. Le message complet du
-    /// moteur est en infobulle.
-    /// </summary>
-    private static readonly Dictionary<string, string> Short = new(StringComparer.Ordinal)
-    {
-        ["NTL-PRESET-027"] = "Jeton inconnu.",
-        ["NTL-PRESET-028"] = "Chemin relatif : {preset}\\ le rattache au dossier du preset.",
-        ["NTL-POST-001"] = "Fichier introuvable.",
-        ["NTL-POST-003"] = "Un fichier est attendu, pas un dossier.",
-        ["NTL-POST-005"] = "Ignoré pour un paquet.",
-        ["NTL-POST-006"] = "Extension inattendue pour ce type.",
-        ["NTL-POST-007"] = "Sans argument silencieux, l'installateur peut rester bloqué.",
-        ["NTL-POST-013"] = "Fichier introuvable.",
-        ["NTL-POST-015"] = "À enregistrer en UTF-8 avec BOM : les accents seraient perdus.",
-        ["NTL-POST-021"] = "Lisible par tous les utilisateurs du poste.",
-        ["NTL-POST-022"] = "Paquet installé avec les seuls droits de l'utilisateur.",
-        ["NTL-POST-026"] = "Ignoré pour ce type.",
-        ["NTL-POST-027"] = "Ignoré pour ce type.",
-        ["NTL-POST-029"] = "Identifiant du Microsoft Store, inutilisable avant l'ouverture de session.",
-        ["NTL-POST-036"] = "winget n'est pas pris en charge par cette version de Windows.",
-        ["NTL-POST-039"] = "Extension inattendue pour ce type.",
-        ["NTL-POST-042"] = "Sysprep n'est pas pris en charge sous le compte SYSTEM.",
-        ["NTL-POST-101"] = "Sans nom.",
-        ["NTL-POST-102"] = "Nom déjà utilisé.",
-        ["NTL-POST-103"] = "Fichier ou commande à indiquer.",
-        ["NTL-POST-104"] = "Identifiant à indiquer.",
-        ["NTL-POST-105"] = "Adresse https attendue.",
-        ["NTL-POST-106"] = "Adresse https attendue.",
-        ["NTL-POST-107"] = "Extension inattendue pour ce type.",
-        ["NTL-POST-108"] = "Réseau nécessaire, mais son attente est désactivée.",
-        ["NTL-POST-109"] = "Sans fichier de réponses, attend l'ouverture de session d'un administrateur.",
-        ["NTL-POST-110"] = "Fichier de réponses personnalisé : attend l'ouverture de session d'un administrateur.",
-        ["NTL-POST-111"] = "Sans élévation : une installation pour la machine échouera.",
-        ["NTL-POST-112"] = "Délai illimité.",
-        ["NTL-POST-113"] = "Seul le code 0 sera accepté.",
-        ["NTL-POST-114"] = "Sans nom.",
-        ["NTL-POST-115"] = "Script vide.",
-        ["NTL-POST-116"] = "Fichier ignoré : le texte est utilisé.",
-        ["NTL-POST-117"] = "Extension inattendue pour ce type.",
-        ["NTL-POST-118"] = "Au moins 1 seconde.",
-        ["NTL-POST-119"] = "Chemin local sans accent attendu : le dossier par défaut sera utilisé.",
-        ["NTL-POST-120"] = "Ignoré pour une adresse.",
-        ["NTL-POST-121"] = "Les identifiants de l'adresse seraient lisibles dans l'image.",
-        ["NTL-POST-122"] = "64 caractères hexadécimaux attendus.",
-        ["NTL-POST-123"] = "Lettres, chiffres et . _ + - seulement.",
-        ["NTL-POST-124"] = "Copierait toute la racine du lecteur ou du partage.",
-        ["NTL-POST-125"] = "Adresse https sans identifiants attendue.",
-    };
-
     public static IReadOnlyList<Choice<SoftwareKind>> SoftwareKinds { get; } = Choices.ForEnum<SoftwareKind>(Kind);
 
     public static IReadOnlyList<Choice<ScriptKind>> ScriptKinds { get; } = Choices.ForEnum<ScriptKind>(k => k switch
     {
-        ScriptKind.Cmd => "Commandes (.cmd)",
+        ScriptKind.Cmd => "cmd",
+        ScriptKind.Registry => "Registre (.reg)",
         _ => "PowerShell",
     });
 
     public static IReadOnlyList<Choice<BuildCommandKind>> CommandKinds { get; } = Choices.ForEnum<BuildCommandKind>(k => k switch
     {
-        BuildCommandKind.Cmd => "Commandes (.cmd)",
+        BuildCommandKind.Cmd => "cmd",
         BuildCommandKind.Dism => "DISM",
         _ => "PowerShell",
     });
@@ -95,6 +47,52 @@ internal static class PostSetupText
         new(BuildStage.AfterBuild, "Après la construction"),
     ];
 
+    public static IReadOnlyList<string> PhaseLabels { get; } = Phases.Select(p => p.Label).ToList();
+
+    public static IReadOnlyList<string> StageLabels { get; } = Stages.Select(s => s.Label).ToList();
+
+    public static IReadOnlyList<Choice<RestartBehavior>> Restarts { get; } = Choices.ForEnum<RestartBehavior>(r => r switch
+    {
+        RestartBehavior.WhenRequested => "Aussitôt, si l'élément le demande",
+        RestartBehavior.Always => "Toujours, après l'élément",
+        _ => "À la fin, si l'élément le demande",
+    });
+
+    public static IReadOnlyList<Choice<RegistryBitness>> RegistryViews { get; } = Choices.ForEnum<RegistryBitness>(b => b == RegistryBitness.Bits32 ? "32 bits" : "64 bits");
+
+    public static IReadOnlyList<Choice<DetectionKind?>> DetectionKinds { get; } =
+    [
+        new(null, "Aucune"),
+        new(DetectionKind.Msi, "Produit MSI"),
+        new(DetectionKind.File, "Fichier"),
+        new(DetectionKind.Registry, "Registre"),
+        new(DetectionKind.Script, "Script"),
+    ];
+
+    /// <summary>Libellé d'un jeton ou d'une variable <c>NTLIKE_*</c>, sans préfixe ; son nom s'il est inconnu.</summary>
+    public static string VariableLabel(string name) => name.ToUpperInvariant() switch
+    {
+        "STAGE" => "Moment de la construction",
+        "MOUNT" => "Image montée",
+        "MEDIA" => "Support",
+        "WORKSPACE" => "Espace de travail",
+        "OUTPUT" => "Dossier de sortie",
+        "TEMP" => "Fichiers temporaires",
+        "PRESET" => "Dossier du preset",
+        "INSTALL_IMAGE" => "Fichier install.wim",
+        "IMAGE_FILE" => "Fichier de l'image montée",
+        "INDEX" => "Index de l'image",
+        "EDITION" => "Édition",
+        "EDITION_ID" => "Identifiant de l'édition",
+        "ARCHITECTURE" => "Architecture",
+        "BUILD" => "Numéro de build",
+        "HIVE_SOFTWARE" => "Ruche SOFTWARE chargée",
+        "HIVE_SYSTEM" => "Ruche SYSTEM chargée",
+        "HIVE_DEFAULT" => "Ruche DEFAULT chargée",
+        "HIVE_DEFAULTUSER" => "Ruche du profil par défaut chargée",
+        _ => name,
+    };
+
     public static string Kind(SoftwareKind kind) => kind switch
     {
         SoftwareKind.Msi => "MSI",
@@ -103,6 +101,7 @@ internal static class PostSetupText
         SoftwareKind.Winget => "winget",
         SoftwareKind.Chocolatey => "Chocolatey",
         SoftwareKind.Command => "Commande",
+        SoftwareKind.Registry => "Registre (.reg)",
         _ => "PowerShell",
     };
 
@@ -112,6 +111,15 @@ internal static class PostSetupText
     public static string LabelOf<T>(IReadOnlyList<Choice<T>> choices, T value) =>
         choices.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value))?.Label ?? value?.ToString() ?? string.Empty;
 
-    /// <summary>Message court d'un problème du moteur.</summary>
-    public static string Message(ValidationIssue issue) => Short.GetValueOrDefault(issue.Code, issue.Message);
+    /// <summary>
+    /// Message du moteur sans le nom de l'élément, déjà visible (« « 7-Zip » : fichier introuvable. », « Logiciel n° 2 : … »).
+    /// </summary>
+    public static string Message(ValidationIssue issue)
+    {
+        var text = ItemPrefix().Replace(issue.Message, string.Empty, 1);
+        return text.Length == 0 ? issue.Message : char.ToUpper(text[0], System.Globalization.CultureInfo.CurrentCulture) + text[1..];
+    }
+
+    [GeneratedRegex(@"^(« .*? »|(Logiciel|Script) n° \d+) : (?=\S)")]
+    private static partial Regex ItemPrefix();
 }

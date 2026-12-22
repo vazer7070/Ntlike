@@ -8,14 +8,28 @@ namespace Ntlike.Core.Tests.PostSetup;
 
 /// <summary>
 /// Poste simulé dans un dossier temporaire : écrit la charge utile de l'édition courante, puis exécute réellement
-/// PostSetup.ps1 avec <c>pwsh</c>. La racine, les journaux et les variables d'environnement sont redirigés, le redémarrage est
-/// remplacé par une simulation.
+/// PostSetup.ps1, FirstLogon.ps1 ou Deferred.ps1 avec <c>pwsh</c>. La racine, les journaux et les variables d'environnement
+/// sont redirigés ; le redémarrage et la tâche de reprise sont remplacés par des fichiers témoins.
 /// </summary>
 internal sealed class PostSetupSandbox : IDisposable
 {
     private const string PayloadPrefix = PayloadConventions.RootInImage + @"\";
 
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("ntlike-postsetup-");
+
+    /// <summary>
+    /// Doublures communes : les processus « Windows PowerShell » sont lancés avec <c>pwsh</c>, le redémarrage intermédiaire ajoute
+    /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume.
+    /// </summary>
+    private const string CommonDoubles = """
+        function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
+        function Get-NtlikePowerShellPath { return (Get-Process -Id $PID).Path }
+        function Invoke-NtlikeShutdown { param([string]$Comment) [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
+        function Register-NtlikeResume { [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
+        function Unregister-NtlikeResume { Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
+        """;
+
+    private static readonly string[] Patched = [PostSetupPaths.PostSetupScriptName, PostSetupPaths.FirstLogonScriptName, PostSetupPaths.DeferredScriptName];
 
     private readonly string _doubles;
 
@@ -32,7 +46,7 @@ internal sealed class PostSetupSandbox : IDisposable
         var preview = PostSetupPlanner.Preview(context, includeSensitiveContent: true);
         foreach (var file in preview.Files.Where(f => f.PathInImage.StartsWith(PayloadPrefix, StringComparison.OrdinalIgnoreCase)))
         {
-            var content = file.FileName == PostSetupPaths.PostSetupScriptName ? Patch(file.Content) : file.Content;
+            var content = Patched.Contains(file.FileName) ? Patch(file.Content) : file.Content;
             Write(file.PathInImage[PayloadPrefix.Length..], content, EncodingFor(file.Encoding));
         }
     }
@@ -55,7 +69,29 @@ internal sealed class PostSetupSandbox : IDisposable
         File.WriteAllText(path, content, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    public PowerShellRun Run()
+    /// <summary>Nombre de redémarrages intermédiaires demandés.</summary>
+    public int Restarts => File.Exists(Path.Combine(Root, "restarts.txt")) ? File.ReadAllLines(Path.Combine(Root, "restarts.txt")).Length : 0;
+
+    /// <summary>Vrai si la reprise du script est enregistrée (tâche planifiée simulée).</summary>
+    public bool ResumeRegistered(string script = "PostSetup") => File.Exists(Path.Combine(Root, script + ".resume"));
+
+    /// <summary>Exécute le script, puis le reprend après chaque redémarrage intermédiaire ; renvoie toutes les exécutions.</summary>
+    public IReadOnlyList<PowerShellRun> RunWithRestarts(string script = PostSetupPaths.PostSetupScriptName)
+    {
+        var runs = new List<PowerShellRun>();
+        int before;
+        do
+        {
+            before = Restarts;
+            runs.Add(Run(script, resume: runs.Count > 0));
+            Assert.True(runs.Count < 20, "Boucle de redémarrages.");
+        }
+        while (Restarts > before);
+
+        return runs;
+    }
+
+    public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false)
     {
         var temp = Create("temp");
         var environment = new Dictionary<string, string>
@@ -70,20 +106,20 @@ internal sealed class PostSetupSandbox : IDisposable
             environment["SystemRoot"] = Create("windows");
         }
 
-        return PowerShellRunner.RunFile(Payload("Scripts", PostSetupPaths.PostSetupScriptName), environment);
+        return PowerShellRunner.RunFile(Payload("Scripts", script), environment, resume);
     }
 
-    public string Log() => File.ReadAllText(Path.Combine(Logs, "PostSetup.log"));
+    public string Log(string name = "PostSetup") => File.ReadAllText(Path.Combine(Logs, name + ".log"));
 
-    public JsonElement Result()
+    public JsonElement Result(string name = "PostSetup")
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Logs, "PostSetup.result.json")));
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Logs, name + ".result.json")));
         return document.RootElement.Clone();
     }
 
-    /// <summary>Nom et état de chaque étape, d'après PostSetup.result.json.</summary>
-    public List<(string Name, string Status)> Steps() =>
-        Result().GetProperty("steps").EnumerateArray()
+    /// <summary>Nom et état de chaque étape, d'après le fichier .result.json du script.</summary>
+    public List<(string Name, string Status)> Steps(string name = "PostSetup") =>
+        Result(name).GetProperty("steps").EnumerateArray()
             .Select(s => (s.GetProperty("name").GetString()!, s.GetProperty("status").GetString()!))
             .ToList();
 
@@ -129,13 +165,19 @@ internal sealed class PostSetupSandbox : IDisposable
         var lines = script.Split("\r\n").ToList();
         Replace(lines, "$NtlikeRoot = ", "$NtlikeRoot = " + PowerShellLiteral.Quote(PayloadRoot));
         Replace(lines, "$NtlikeLogDir = ", "$NtlikeLogDir = " + PowerShellLiteral.Quote(Logs));
+        if (!OperatingSystem.IsWindows())
+        {
+            // Un code de sortie Unix tient sur un octet : 3010 devient 194 et 1641 devient 105.
+            Replace(lines, "        $code = [int]$process.ExitCode", "        $code = [int]$process.ExitCode; if ($code -eq 194) { $code = 3010 }; if ($code -eq 105) { $code = 1641 }");
+        }
+
         var execution = lines.IndexOf("# ----- Exécution -----");
         Assert.True(execution > 0);
         lines.InsertRange(
             execution,
             [
-                "function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }",
                 "$TestRoot = " + PowerShellLiteral.Quote(Root),
+                .. CommonDoubles.ReplaceLineEndings("\r\n").Split("\r\n"),
                 .. _doubles.Split("\r\n"),
             ]);
         return string.Join("\r\n", lines);

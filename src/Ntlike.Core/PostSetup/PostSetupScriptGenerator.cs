@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -64,6 +65,19 @@ internal static class PostSetupScriptGenerator
                 $"Script personnalisé « {script.DisplayName} »"));
         }
 
+        foreach (var (name, execution) in model.Software.Select(s => (s.DisplayName, s.Execution)).Concat(model.Scripts.Select(s => (s.DisplayName, s.Execution))))
+        {
+            if (execution.SecretFile is not null)
+            {
+                files.Add(new PostSetupGeneratedFile(
+                    PayloadConventions.InImage(execution.SecretFile),
+                    execution.SecretText ?? string.Empty,
+                    TextFileEncoding.Utf8Bom,
+                    Sensitive: true,
+                    $"Arguments secrets de « {name} »"));
+            }
+        }
+
         foreach (var (hook, user) in model.SystemHooks.Select(h => (h, false)).Concat(model.UserHooks.Select(h => (h, true))))
         {
             if (hook.RelativeFile is null)
@@ -85,7 +99,7 @@ internal static class PostSetupScriptGenerator
     internal static string PostSetupScript(PostSetupModel model)
     {
         var sb = new StringBuilder();
-        AppendHeader(sb, model, "Post-installation NTLike, phase SetupComplete : exécuté en SYSTEM par SetupComplete.cmd après l'OOBE.");
+        AppendHeader(sb, model, "Post-installation NTLike, phase SetupComplete : exécuté en SYSTEM par SetupComplete.cmd après l'OOBE, puis repris après chaque redémarrage intermédiaire.", resumable: true);
         AppendConfiguration(sb, model, "System", "PostSetup", PostSetupPaths.FirstLogonMarkerOnTarget);
         var software = model.SoftwareFor(PostSetupPhase.SetupComplete).ToList();
         var scripts = model.ScriptsFor(PostSetupPhase.SetupComplete).ToList();
@@ -97,6 +111,7 @@ internal static class PostSetupScriptGenerator
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
         sb.Append("Start-NtlikeSession -Name 'PostSetup' -FallbackLogDirectories @((Join-Path $env:SystemRoot 'Logs\\NTLike'), (Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("try {").Append(NewLine);
+        AppendResume(sb);
 
         AppendHookStage(sb, model.SystemHooks, PostSetupHookStage.Early, "1. Extraits « début »", removeSecretFiles: true);
 
@@ -120,11 +135,10 @@ internal static class PostSetupScriptGenerator
             AppendStep(sb, "Suppression des copies du fichier de réponses", continueOnError: true, "$null = Remove-NtlikeAnswerFiles", always: true);
         }
 
-        var secretsFolder = WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.SecretsFolder);
         var cleanupBody = new StringBuilder();
         if (model.DeletePayload)
         {
-            var keys = software.Where(s => s.FileName is not null).Select(s => s.Key).ToList();
+            var keys = software.Where(s => s.HasFolder).Select(s => s.Key).ToList();
             var paths = scripts.Select(s => s.RelativePath).Append(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.PostSetupScriptName)).ToList();
             if (keys.Count > 0)
             {
@@ -149,7 +163,8 @@ internal static class PostSetupScriptGenerator
         sb.Append(Indent).Append("$script:NtlikeExitCode = Complete-NtlikeSession").Append(NewLine);
         AppendFatalHandler(sb);
         sb.Append("finally {").Append(NewLine);
-        sb.Append(Indent).Append("Remove-NtlikePath -Path (Join-Path $NtlikeRoot ").Append(PowerShellLiteral.Quote(secretsFolder)).Append(')').Append(NewLine);
+        AppendComment(sb, "Un redémarrage intermédiaire garde les secrets des étapes restantes");
+        sb.Append(Indent).Append("if (-not $script:NtlikeRestartPending) { Remove-NtlikeSecrets }").Append(NewLine);
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);
         return sb.ToString();
@@ -158,7 +173,7 @@ internal static class PostSetupScriptGenerator
     internal static string FirstLogonScript(PostSetupModel model)
     {
         var sb = new StringBuilder();
-        AppendHeader(sb, model, "Post-installation NTLike, phase FirstLogon : exécuté une fois, à la première ouverture de session (droits du premier utilisateur).");
+        AppendHeader(sb, model, "Post-installation NTLike, phase FirstLogon : exécuté une fois, à la première ouverture de session (droits du premier utilisateur), puis repris après chaque redémarrage intermédiaire.", resumable: true);
         AppendConfiguration(sb, model, "FirstLogon", "FirstLogon", PostSetupPaths.FirstLogonMarkerOnTarget);
         var software = model.SoftwareFor(PostSetupPhase.FirstLogon).ToList();
         var scripts = model.ScriptsFor(PostSetupPhase.FirstLogon).ToList();
@@ -172,6 +187,7 @@ internal static class PostSetupScriptGenerator
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
         sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name 'NTLike-FirstLogon'").Append(NewLine);
+        AppendResume(sb);
         sb.Append(Indent).Append("if (Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Phase FirstLogon déjà exécutée sur ce poste : rien à faire.'").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine);
@@ -181,6 +197,12 @@ internal static class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine).Append(NewLine);
 
         var inner = new StringBuilder();
+        if (model.CanRestart(PostSetupPhase.SetupComplete))
+        {
+            AppendComment(inner, "Attente de la phase SetupComplete, si un redémarrage l'a interrompue", Indent + Indent);
+            AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
+        }
+
         var networkSoftware = software.Where(s => s.NeedsNetwork).ToList();
         if (model.WaitForNetwork && networkSoftware.Count > 0)
         {
@@ -192,7 +214,7 @@ internal static class PostSetupScriptGenerator
         AppendScriptSteps(inner, scripts, "Scripts personnalisés", Indent + Indent);
         if (model.DeletePayload)
         {
-            var keys = software.Where(s => s.FileName is not null).Select(s => s.Key).ToList();
+            var keys = software.Where(s => s.HasFolder).Select(s => s.Key).ToList();
             var paths = scripts.Select(s => s.RelativePath).Append(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.FirstLogonScriptName)).ToList();
             var body = new StringBuilder();
             body.Append(Indent).Append(Indent).Append(Indent).Append("if (Test-NtlikeElevated) {").Append(NewLine);
@@ -211,18 +233,17 @@ internal static class PostSetupScriptGenerator
         }
 
         sb.Append(inner);
-        sb.Append(Indent).Append(Indent).Append("$failed = @($script:NtlikeSteps.ToArray() | Where-Object { $_.Status -eq 'Failed' })").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("if ((Test-NtlikeElevated) -or ($failed.Count -eq 0)) {").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append(Indent).Append("Set-NtlikeRunMarker -Path $script:NtlikeRunMarker").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("else {").Append(NewLine);
         var retry = (model.FirstLogonCarrier & FirstLogonCarrier.RunOnce) != 0
             ? "Échecs sans élévation : témoin non écrit, la valeur RunOnce relancera la phase à l'ouverture de session d'un administrateur."
             : "Échecs sans élévation : témoin non écrit ; relancez FirstLogon.ps1 depuis une session d'administrateur pour terminer la phase.";
-        sb.Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message ").Append(PowerShellLiteral.Quote(retry)).Append(" -Level Warning").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("if ($script:NtlikeRestartPending) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'La phase FirstLogon reprendra après le redémarrage.'").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("else {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append(Indent).Append("Complete-NtlikeFirstLogon -RetryMessage ").Append(PowerShellLiteral.Quote(retry)).Append(NewLine);
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
-        AppendComment(sb, "Pas de redémarrage automatique en dehors de SetupComplete");
+        AppendComment(sb, "Pas de redémarrage final en dehors de SetupComplete");
         AppendStep(sb, "Redémarrage", continueOnError: true, "Invoke-NtlikeRestart", always: true);
         sb.Append(Indent).Append("$script:NtlikeExitCode = Complete-NtlikeSession").Append(NewLine);
         AppendFatalHandler(sb);
@@ -300,6 +321,11 @@ internal static class PostSetupScriptGenerator
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
         sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name 'NTLike-Deferred' -TimeoutMinutes 5").Append(NewLine);
+        sb.Append(Indent).Append("if (Test-NtlikeResumePending -Name 'PostSetup') {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'La phase SetupComplete reprend après un redémarrage : les éléments reportés attendent la prochaine exécution.'").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("return").Append(NewLine);
+        sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
         sb.Append(Indent).Append("$script:NtlikeDeferredState = Get-NtlikeDeferredState").Append(NewLine);
         sb.Append(Indent).Append("$script:NtlikeDeferredState.Attempts = [int]$script:NtlikeDeferredState.Attempts + 1").Append(NewLine);
         sb.Append(Indent).Append("$script:NtlikeDeferredLastAttempt = ($script:NtlikeDeferredState.Attempts -ge $script:NtlikeDeferredMaxAttempts)").Append(NewLine);
@@ -326,7 +352,7 @@ internal static class PostSetupScriptGenerator
             sb.Append(Indent).Append(Indent).Append("Invoke-NtlikeStep -Name ('Logiciel reporté : ' + $script:NtlikeDeferredItem.Name) -ScriptBlock { Install-NtlikeSoftware -Item $script:NtlikeDeferredItem }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append("$last = $script:NtlikeSteps[$index]").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append("foreach ($entry in @($script:NtlikeDeferredState.Items | Where-Object { $_.Key -eq $key })) {").Append(NewLine);
-            sb.Append(Indent).Append(Indent).Append(Indent).Append("if ($last.Status -eq 'Succeeded') { $entry.Status = 'Done' }").Append(NewLine);
+            sb.Append(Indent).Append(Indent).Append(Indent).Append("if (@('Succeeded', 'Skipped') -contains $last.Status) { $entry.Status = 'Done' }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append(Indent).Append("elseif ($last.Status -eq 'Failed') { $entry.Status = 'Failed'; $entry.Reason = [string]$last.Message }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append(Indent).Append("else { $entry.Reason = [string]$last.Message }").Append(NewLine);
             sb.Append(Indent).Append(Indent).Append('}').Append(NewLine).Append(NewLine);
@@ -350,7 +376,7 @@ internal static class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append("$remaining = @()").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Save-NtlikeDeferredState -State $script:NtlikeDeferredState").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
-        var keys = software.Where(s => s.FileName is not null).Select(s => s.Key).ToList();
+        var keys = software.Where(s => s.HasFolder).Select(s => s.Key).ToList();
         if (keys.Count > 0)
         {
             AppendComment(sb, "Installateurs téléchargés des éléments terminés (ceux encore reportés sont conservés)");
@@ -362,6 +388,7 @@ internal static class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Tâche planifiée conservée : les copies du fichier de réponses seront supprimées après la première ouverture de session.'").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append("elseif ($remaining.Count -eq 0) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Remove-NtlikeSecrets").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeDeferredTask").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("if ($script:NtlikeDeletePayload) { Remove-NtlikePayloadFiles -Paths ")
             .Append(PowerShellLiteral.StringArray([WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.DeferredScriptName)]))
@@ -393,13 +420,18 @@ internal static class PostSetupScriptGenerator
     private static PostSetupGeneratedFile Script(string fileName, string content, string description) =>
         new(PostSetupPaths.ScriptInImage(fileName), content, TextFileEncoding.Utf8Bom, Sensitive: false, description);
 
-    private static void AppendHeader(StringBuilder sb, PostSetupModel model, string synopsis)
+    private static void AppendHeader(StringBuilder sb, PostSetupModel model, string synopsis, bool resumable = false)
     {
         sb.Append("#Requires -Version 5.1").Append(NewLine);
         sb.Append("# ").Append(GeneratedHeader.Value).Append(NewLine);
         sb.Append("# ").Append(PowerShellLiteral.SingleLine(synopsis, 300)).Append(NewLine);
         sb.Append("# Preset : ").Append(PowerShellLiteral.SingleLine(model.PresetName, 100)).Append(" ; génération ").Append(model.BuildStamp).Append(" (UTC).").Append(NewLine);
         sb.Append("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM.").Append(NewLine).Append(NewLine);
+        if (resumable)
+        {
+            sb.Append("param([switch]$Resume)").Append(NewLine).Append(NewLine);
+        }
+
         sb.Append("$ErrorActionPreference = 'Stop'").Append(NewLine);
         sb.Append("$ProgressPreference = 'SilentlyContinue'").Append(NewLine).Append(NewLine);
     }
@@ -422,6 +454,7 @@ internal static class PostSetupScriptGenerator
         sb.Append("$script:NtlikePresetName = ").Append(PowerShellLiteral.Quote(PowerShellLiteral.SingleLine(model.PresetName, 100))).Append(NewLine);
         sb.Append("$script:NtlikeBuildStamp = ").Append(PowerShellLiteral.Quote(model.BuildStamp)).Append(NewLine);
         sb.Append("$script:NtlikeRebootWhenDone = ").Append(PowerShellLiteral.Bool(context == "System" && model.RebootWhenDone)).Append(NewLine);
+        sb.Append("$script:NtlikeMaximumRestarts = ").Append(PowerShellLiteral.Int(model.MaximumRestarts)).Append(NewLine);
         sb.Append("$script:NtlikeDeletePayload = ").Append(PowerShellLiteral.Bool(model.DeletePayload)).Append(NewLine);
         sb.Append("$script:NtlikeWingetUseClientModule = ").Append(PowerShellLiteral.Bool(model.WingetUseClientModule)).Append(NewLine);
         sb.Append("$script:NtlikeChocolateyBootstrapUrl = ").Append(PowerShellLiteral.Quote(model.ChocolateyBootstrapUrl)).Append(NewLine);
@@ -456,6 +489,10 @@ internal static class PostSetupScriptGenerator
             AppendEntry(sb, "Sha256", PowerShellLiteral.Quote(s.Sha256));
             AppendEntry(sb, "NeedsNetwork", PowerShellLiteral.Bool(s.NeedsNetwork));
             AppendEntry(sb, "Deferrable", PowerShellLiteral.Bool(s.Deferrable));
+            AppendEntry(sb, "Embedded", PowerShellLiteral.Bool(s.Download is not null));
+            AppendEntry(sb, "RegistryView", PowerShellLiteral.Int(item.RegistryView == RegistryBitness.Bits32 ? 32 : 64));
+            AppendExecution(sb, s.Execution);
+            AppendEntry(sb, "Detection", Detection(s.Detection));
             sb.Append('}').Append(NewLine);
         }
 
@@ -477,10 +514,109 @@ internal static class PostSetupScriptGenerator
             AppendEntry(sb, "Arguments", PowerShellLiteral.Quote(string.IsNullOrWhiteSpace(item.Arguments) ? null : item.Arguments.Trim()));
             AppendEntry(sb, "TimeoutMinutes", PowerShellLiteral.Int(Math.Max(0, item.TimeoutMinutes)));
             AppendEntry(sb, "RemoveAfterRun", PowerShellLiteral.Bool(s.RemoveAfterRun));
+            AppendEntry(sb, "RegistryView", PowerShellLiteral.Int(item.RegistryView == RegistryBitness.Bits32 ? 32 : 64));
+            AppendExecution(sb, s.Execution);
             sb.Append('}').Append(NewLine);
         }
 
         sb.Append(NewLine);
+    }
+
+    /// <summary>Entrées communes aux tables des logiciels et des scripts.</summary>
+    private static void AppendExecution(StringBuilder sb, PlannedExecution execution)
+    {
+        AppendEntry(sb, "WorkingDirectory", PowerShellLiteral.Quote(execution.WorkingDirectory));
+        AppendEntry(sb, "SecretFile", PowerShellLiteral.Quote(execution.SecretFile));
+        AppendEntry(sb, "Conditions", Conditions(execution.Conditions));
+    }
+
+    private static string Conditions(DeploymentConditions? conditions)
+    {
+        if (conditions is null)
+        {
+            return "$null";
+        }
+
+        var entries = new List<string>();
+        void Texts(string name, IEnumerable<string>? values)
+        {
+            var kept = (values ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => PowerShellLiteral.SingleLine(v, 200)).ToList();
+            if (kept.Count > 0)
+            {
+                entries.Add(name + " = " + PowerShellLiteral.StringArray(kept));
+            }
+        }
+
+        Texts("Architectures", (conditions.Architectures ?? []).Where(a => a != ImageArchitecture.Unknown).Distinct().Select(ArchitectureName));
+        Texts("Editions", conditions.Editions);
+        if (conditions.MinimumBuild is { } minimum)
+        {
+            entries.Add("MinimumBuild = " + PowerShellLiteral.Int(minimum));
+        }
+
+        if (conditions.MaximumBuild is { } maximum)
+        {
+            entries.Add("MaximumBuild = " + PowerShellLiteral.Int(maximum));
+        }
+
+        Texts("Manufacturers", conditions.Manufacturers);
+        Texts("Models", conditions.Models);
+        Texts("ComputerKinds", (conditions.ComputerKinds ?? []).Distinct().Select(k => k.ToString()));
+        Texts("ComputerNames", conditions.ComputerNames);
+        return entries.Count == 0 ? "$null" : "@{ " + string.Join("; ", entries) + " }";
+    }
+
+    private static string ArchitectureName(ImageArchitecture architecture) => architecture switch
+    {
+        ImageArchitecture.X86 => "x86",
+        ImageArchitecture.Arm64 => "arm64",
+        _ => "x64",
+    };
+
+    private static string Detection(SoftwareDetection? detection)
+    {
+        if (detection is null)
+        {
+            return "$null";
+        }
+
+        var entries = new List<string> { "Kind = " + PowerShellLiteral.Quote(detection.Kind.ToString()) };
+        void Text(string name, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                entries.Add(name + " = " + PowerShellLiteral.Quote(PowerShellLiteral.SingleLine(value.Trim(), 1000)));
+            }
+        }
+
+        switch (detection.Kind)
+        {
+            case DetectionKind.Msi:
+                Text("ProductCode", PostSetupAnalyzer.NormalizeProductCode(detection.ProductCode));
+                break;
+            case DetectionKind.File:
+                Text("Path", detection.Path);
+                break;
+            case DetectionKind.Registry:
+                Text("Key", detection.RegistryKey);
+                entries.Add("View = " + PowerShellLiteral.Int(detection.RegistryView == RegistryBitness.Bits32 ? 32 : 64));
+                if (detection.ValueName is not null)
+                {
+                    entries.Add("Name = " + PowerShellLiteral.Quote(PowerShellLiteral.SingleLine(detection.ValueName, 1000)));
+                }
+
+                if (detection.ValueData is not null)
+                {
+                    entries.Add("Data = " + PowerShellLiteral.Quote(PowerShellLiteral.SingleLine(detection.ValueData, 1000)));
+                }
+
+                break;
+            default:
+                return "@{ Kind = 'Script'; Script = " + PowerShellLiteral.Code(PowerShellLiteral.NormalizeNewLines(detection.Script ?? string.Empty)) + " }";
+        }
+
+        Text("MinimumVersion", detection.MinimumVersion);
+        return "@{ " + string.Join("; ", entries) + " }";
     }
 
     private static void AppendEntry(StringBuilder sb, string name, string value) =>
@@ -513,6 +649,8 @@ internal static class PostSetupScriptGenerator
                 $"Logiciel {Number(s.Key)} : {s.DisplayName}",
                 s.Item.ContinueOnError,
                 "Install-NtlikeSoftware -Item $script:NtlikeSoftware[" + PowerShellLiteral.Quote(s.Key) + "]",
+                restart: s.Execution.RestartAfter,
+                item: s.Detection is null ? null : "$script:NtlikeSoftware[" + PowerShellLiteral.Quote(s.Key) + "]",
                 level: level);
         }
     }
@@ -533,6 +671,7 @@ internal static class PostSetupScriptGenerator
                 s.Item.ContinueOnError,
                 "Invoke-NtlikeScriptItem -Item $script:NtlikeScripts[" + PowerShellLiteral.Quote(s.Key) + "]",
                 sensitive: s.Sensitive,
+                restart: s.Execution.RestartAfter,
                 level: level);
         }
     }
@@ -572,7 +711,7 @@ internal static class PostSetupScriptGenerator
         var hosts = NetworkHosts(model, networkSoftware);
         var body = "$script:NtlikeNetworkAvailable = Wait-NtlikeNetwork -TimeoutSeconds " + PowerShellLiteral.Int(Math.Max(0, timeoutSeconds))
             + (hosts.Count > 0 ? " -HostName " + PowerShellLiteral.StringArray(hosts) : string.Empty);
-        AppendStep(sb, "Attente du réseau", continueOnError: true, body, level: level);
+        AppendStep(sb, "Attente du réseau", continueOnError: true, body, repeat: true, level: level);
     }
 
     private static List<string> NetworkHosts(PostSetupModel model, IEnumerable<PlannedSoftware> software)
@@ -599,7 +738,26 @@ internal static class PostSetupScriptGenerator
         return hosts.ToList();
     }
 
-    private static void AppendStep(StringBuilder sb, string name, bool continueOnError, string body, bool always = false, bool sensitive = false, string level = Indent)
+    /// <summary>Reprend l'avancement enregistré avant un redémarrage intermédiaire ; rien à reprendre : le script s'arrête.</summary>
+    private static void AppendResume(StringBuilder sb)
+    {
+        sb.Append(Indent).Append("if (-not (Restore-NtlikeProgress -Resume:$Resume)) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("return").Append(NewLine);
+        sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
+    }
+
+    private static void AppendStep(
+        StringBuilder sb,
+        string name,
+        bool continueOnError,
+        string body,
+        bool always = false,
+        bool sensitive = false,
+        bool repeat = false,
+        RestartBehavior restart = RestartBehavior.AtEnd,
+        string? item = null,
+        string level = Indent)
     {
         sb.Append(level).Append("Invoke-NtlikeStep -Name ").Append(PowerShellLiteral.Quote(name))
             .Append(" -ContinueOnError ").Append(PowerShellLiteral.Bool(continueOnError));
@@ -611,6 +769,21 @@ internal static class PostSetupScriptGenerator
         if (sensitive)
         {
             sb.Append(" -Sensitive");
+        }
+
+        if (repeat)
+        {
+            sb.Append(" -Repeat");
+        }
+
+        if (restart != RestartBehavior.AtEnd)
+        {
+            sb.Append(" -RestartAfter ").Append(PowerShellLiteral.Quote(restart.ToString()));
+        }
+
+        if (item is not null)
+        {
+            sb.Append(" -Item ").Append(item);
         }
 
         sb.Append(" -ScriptBlock { ").Append(body).Append(" }").Append(NewLine);
@@ -649,7 +822,7 @@ internal static class PostSetupScriptGenerator
     private static string LoadLibrary()
     {
         var sb = new StringBuilder();
-        foreach (var name in new[] { "PostSetup/Common.ps1", "PostSetup/Software.ps1", "PostSetup/Maintenance.ps1" })
+        foreach (var name in new[] { "PostSetup/Common.ps1", "PostSetup/Restart.ps1", "PostSetup/Conditions.ps1", "PostSetup/Software.ps1", "PostSetup/Maintenance.ps1" })
         {
             var text = EmbeddedTemplates.ReadText(name).TrimStart('\uFEFF');
             sb.Append(PowerShellLiteral.NormalizeNewLines(text).TrimEnd('\r', '\n')).Append(NewLine).Append(NewLine);

@@ -281,7 +281,7 @@ public class PresetValidatorRuleTests
         ["POST-103 source manquante"] = new("NTL-POST-103", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Lecteur", Kind = SoftwareKind.Msi }), "postSetup.software[0].source"),
         ["POST-103 commande manquante"] = new("NTL-POST-103", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Commande", Kind = SoftwareKind.Command }), "postSetup.software[0].arguments"),
         ["POST-104 identifiant manquant"] = new("NTL-POST-104", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Firefox", Kind = SoftwareKind.Winget }), "postSetup.software[0].packageId"),
-        ["POST-105 http"] = new("NTL-POST-105", Error, p => p.PostSetup.Software.Add(Msi("Lecteur", "http://exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
+        ["POST-105 http"] = new("NTL-POST-105", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", "http://exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
         ["POST-106 schéma d'URL"] = new("NTL-POST-106", Error, p => p.PostSetup.Software.Add(Msi("Lecteur", "ftp://exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
         ["POST-107 extension"] = new("NTL-POST-107", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", @"C:\Logiciels\lecteur.exe")), "postSetup.software[0].source"),
         ["POST-108 réseau"] = new("NTL-POST-108", Warning, p =>
@@ -314,7 +314,28 @@ public class PresetValidatorRuleTests
         ["POST-123 identifiant de paquet"] = new("NTL-POST-123", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Firefox", Kind = SoftwareKind.Winget, PackageId = "Mozilla Firefox" }), "postSetup.software[0].packageId"),
         ["POST-123 version de paquet"] = new("NTL-POST-123", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip", Version = "24.9 & calc" }), "postSetup.software[0].version"),
         ["POST-124 racine du lecteur"] = new("NTL-POST-124", Error, p => { var s = Msi("Lecteur", @"D:\lecteur.msi"); s.CopyWholeFolder = true; p.PostSetup.Software.Add(s); }, "postSetup.software[0].copyWholeFolder"),
-        ["POST-125 script de Chocolatey"] = new("NTL-POST-125", Error, p =>
+        ["POST-125 script de Chocolatey inutilisable"] = new("NTL-POST-125", Error, p =>
+        {
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip" });
+            p.PostSetup.ChocolateyBootstrapUrl = "install.ps1";
+        }, "postSetup.chocolateyBootstrapUrl"),
+        ["POST-126 détection incomplète"] = new("NTL-POST-126", Error, p => { var s = Msi("Lecteur"); s.Detection = new SoftwareDetection { Kind = DetectionKind.File }; p.PostSetup.Software.Add(s); }, "postSetup.software[0].detection.path"),
+        ["POST-127 {secret} sans secret"] = new("NTL-POST-127", Warning, p => { var s = Msi("Lecteur"); s.Arguments = "CLE={secret}"; p.PostSetup.Software.Add(s); }, "postSetup.software[0].arguments"),
+        ["POST-127 secret d'un .reg"] = new("NTL-POST-127", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Clés", Kind = ScriptKind.Registry, Content = "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]", SecretArguments = SecretValue.FromPlain("x") }), "postSetup.scripts[0].secretArguments"),
+        ["POST-128 fichier local déjà copié"] = new("NTL-POST-128", Warning, p => { var s = Msi("Lecteur"); s.Embed = true; p.PostSetup.Software.Add(s); }, "postSetup.software[0].embed"),
+        ["POST-128 Chocolatey à la construction"] = new("NTL-POST-128", Warning, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip", Embed = true }), "postSetup.software[0].embed"),
+        ["POST-129 builds inversées"] = new("NTL-POST-129", Warning, p => { var s = Msi("Lecteur"); s.Conditions = new DeploymentConditions { MinimumBuild = 26100, MaximumBuild = 19045 }; p.PostSetup.Software.Add(s); }, "postSetup.software[0].conditions.minimumBuild"),
+        ["POST-130 redémarrage par utilisateur"] = new("NTL-POST-130", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Profil", Content = "Write-Output 1", Phase = PostSetupPhase.EveryUserFirstLogon, RestartAfter = RestartBehavior.Always }), "postSetup.scripts[0].restartAfter"),
+        ["POST-131 ouvertures automatiques"] = new("NTL-POST-131", Warning, p =>
+        {
+            Unattended(p);
+            p.Unattend.AutoLogon.Enabled = true;
+            p.Unattend.AutoLogon.LogonCount = 1;
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Session", Content = "Write-Output 1", Phase = PostSetupPhase.FirstLogon, RestartAfter = RestartBehavior.Always });
+        }, "unattend.autoLogon.logonCount"),
+        ["POST-132 dossier de travail"] = new("NTL-POST-132", Error, p => { var s = Msi("Lecteur"); s.WorkingDirectory = "C:\\Outils?"; p.PostSetup.Software.Add(s); }, "postSetup.software[0].workingDirectory"),
+        ["POST-133 aucun redémarrage"] = new("NTL-POST-133", Warning, p => { var s = Msi("Lecteur"); s.RestartAfter = RestartBehavior.Always; p.PostSetup.Software.Add(s); p.PostSetup.MaximumRestarts = 0; }, "postSetup.maximumRestarts"),
+        ["POST-134 script de Chocolatey en http"] = new("NTL-POST-134", Warning, p =>
         {
             p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip" });
             p.PostSetup.ChocolateyBootstrapUrl = "http://exemple.invalid/install.ps1";

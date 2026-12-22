@@ -1,4 +1,5 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.PostSetup;
@@ -35,14 +36,44 @@ internal sealed class PlannedSoftware
 
     public string? Sha256 { get; init; }
 
+    /// <summary>Extras communs aux logiciels et aux scripts.</summary>
+    public PlannedExecution Execution { get; init; } = new();
+
+    /// <summary>Détection retenue ; null = aucune.</summary>
+    public SoftwareDetection? Detection { get; init; }
+
+    /// <summary>Récupération pendant la construction ; null = installateur local ou téléchargé par le poste.</summary>
+    public SoftwareDownload? Download { get; init; }
+
     public string Folder => PayloadConventions.SoftwareFolder + @"\" + Key;
 
     public PostSetupPhase Phase => Item.Phase;
 
-    public bool NeedsNetwork => Item.Kind is SoftwareKind.Winget or SoftwareKind.Chocolatey || Url is not null;
+    public bool NeedsNetwork => Download is null && (Item.Kind is SoftwareKind.Winget or SoftwareKind.Chocolatey || Url is not null);
+
+    /// <summary>Un dossier <c>Software\NN-nom</c> peut exister sur le poste.</summary>
+    public bool HasFolder => FileName is not null || Download is not null;
 
     /// <summary>Peut être confié à la tâche planifiée de report (phase SetupComplete, dépendant du réseau).</summary>
     public bool Deferrable => Phase == PostSetupPhase.SetupComplete && NeedsNetwork;
+}
+
+/// <summary>Exécution d'un logiciel ou d'un script : dossier de travail, arguments secrets, conditions et redémarrage.</summary>
+internal sealed class PlannedExecution
+{
+    /// <summary>Dossier de travail sur le poste ; null = dossier du fichier.</summary>
+    public string? WorkingDirectory { get; init; }
+
+    /// <summary>Fichier des arguments secrets, relatif à la racine de la charge utile ; null = aucun.</summary>
+    public string? SecretFile { get; init; }
+
+    /// <summary>Arguments secrets en clair (écrits seulement dans <see cref="SecretFile"/>).</summary>
+    public string? SecretText { get; init; }
+
+    /// <summary>Conditions retenues ; null = toujours exécuté.</summary>
+    public DeploymentConditions? Conditions { get; init; }
+
+    public RestartBehavior RestartAfter { get; init; }
 }
 
 /// <summary>Script personnalisé retenu.</summary>
@@ -69,6 +100,9 @@ internal sealed class PlannedScript
     public string? Content { get; init; }
 
     public TextFileEncoding Encoding { get; init; } = TextFileEncoding.Utf8Bom;
+
+    /// <summary>Extras communs aux logiciels et aux scripts.</summary>
+    public PlannedExecution Execution { get; init; } = new();
 
     /// <summary>Fichier source développé (copié dans l'image).</summary>
     public string? LocalSource { get; init; }
@@ -140,6 +174,9 @@ internal sealed class PostSetupModel
 
     public bool RebootWhenDone { get; init; }
 
+    /// <summary>Redémarrages intermédiaires permis dans une phase.</summary>
+    public int MaximumRestarts { get; init; }
+
     public bool WingetUseClientModule { get; init; }
 
     public string ChocolateyBootstrapUrl { get; init; } = string.Empty;
@@ -154,6 +191,12 @@ internal sealed class PostSetupModel
     public IEnumerable<PlannedSoftware> SoftwareFor(PostSetupPhase phase) => Software.Where(s => s.Phase == phase);
 
     public IEnumerable<PlannedScript> ScriptsFor(PostSetupPhase phase) => Scripts.Where(s => s.Phase == phase);
+
+    /// <summary>Un élément de la phase peut interrompre celle-ci par un redémarrage.</summary>
+    public bool CanRestart(PostSetupPhase phase) =>
+        MaximumRestarts > 0
+        && (SoftwareFor(phase).Any(s => s.Execution.RestartAfter != RestartBehavior.AtEnd)
+            || ScriptsFor(phase).Any(s => s.Execution.RestartAfter != RestartBehavior.AtEnd));
 
     public bool HasPhase(PostSetupPhase phase) => SoftwareFor(phase).Any() || ScriptsFor(phase).Any();
 

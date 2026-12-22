@@ -1,0 +1,38 @@
+<UserControl x:Class="Ntlike.Gui.Views.PostSetup.DetectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Détection d'un logiciel sur le poste (DataContext : DetectionViewModel). -->
+  <StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <ComboBox ItemsSource="{Binding Kinds}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedKind}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Détection" />
+      <ComboBox Grid.Column="2" ItemsSource="{Binding RegistryViews}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding RegistryView}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Vue du Registre"
+                Visibility="{Binding ShowRegistryView, Converter={StaticResource BoolToVisibility}}" />
+    </Grid>
+    <post:TextFieldView DataContext="{Binding ProductCode}" />
+    <post:TextFieldView DataContext="{Binding Path}" />
+    <post:TextFieldView DataContext="{Binding RegistryKey}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding ValueName}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding ValueData}" />
+    </Grid>
+    <post:TextFieldView DataContext="{Binding MinimumVersion}" />
+    <TextBox Style="{StaticResource CodeTextBox}" MinHeight="100" MaxHeight="300" Margin="0,8,0,0" DataContext="{Binding Script}"
+             Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip}" AutomationProperties.Name="Script de détection"
+             Visibility="{Binding DataContext.ShowScript, RelativeSource={RelativeSource AncestorType=StackPanel}, Converter={StaticResource BoolToVisibility}}" />
+  </StackPanel>
+</UserControl>

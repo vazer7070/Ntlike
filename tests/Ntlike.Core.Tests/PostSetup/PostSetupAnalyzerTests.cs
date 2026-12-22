@@ -4,6 +4,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
@@ -15,7 +16,8 @@ public class PostSetupAnalyzerTests
     [Theory]
     [InlineData(PostSetupIssueCodes.SourceNotFound, IssueSeverity.Error, "source-introuvable")]
     [InlineData(PostSetupIssueCodes.SourceNotFound, IssueSeverity.Error, "dossier-introuvable")]
-    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Error, "url-http")]
+    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Warning, "url-http")]
+    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Error, "url-ftp")]
     [InlineData(PostSetupIssueCodes.SourceRequired, IssueSeverity.Error, "source-absente")]
     [InlineData(PostSetupIssueCodes.PackageIdRequired, IssueSeverity.Error, "paquet-sans-id")]
     [InlineData(PostSetupIssueCodes.SourceIgnored, IssueSeverity.Warning, "source-ignoree")]
@@ -57,7 +59,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-autologon")]
     [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Info, "cle-oem")]
     [InlineData(PostSetupIssueCodes.EmptyHook, IssueSeverity.Warning, "extrait-vide")]
-    [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Error, "chocolatey-http")]
+    [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Warning, "chocolatey-http")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-2022")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-1803")]
     [InlineData(PostSetupIssueCodes.ElevationRequiredForEveryUser, IssueSeverity.Warning, "installation-machine-utilisateur")]
@@ -71,6 +73,18 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-fichier-utf16")]
     [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-commande")]
     [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-logiciel-fichier")]
+    [InlineData(PostSetupIssueCodes.RegistryHiveContext, IssueSeverity.Warning, "reg-utilisateur-systeme")]
+    [InlineData(PostSetupIssueCodes.RegistryHiveContext, IssueSeverity.Warning, "reg-machine-utilisateur")]
+    [InlineData(PostSetupIssueCodes.InvalidWorkingDirectory, IssueSeverity.Error, "dossier-travail")]
+    [InlineData(PostSetupIssueCodes.InvalidDetection, IssueSeverity.Error, "detection-msi")]
+    [InlineData(PostSetupIssueCodes.InvalidDetection, IssueSeverity.Error, "detection-fichier")]
+    [InlineData(PostSetupIssueCodes.InvalidDetection, IssueSeverity.Error, "detection-registre")]
+    [InlineData(PostSetupIssueCodes.InvalidDetection, IssueSeverity.Error, "detection-script")]
+    [InlineData(PostSetupIssueCodes.InvalidDetection, IssueSeverity.Error, "detection-version")]
+    [InlineData(PostSetupIssueCodes.InvalidRegFile, IssueSeverity.Warning, "reg-sans-entete")]
+    [InlineData(PostSetupIssueCodes.SecretInPackageManagerLog, IssueSeverity.Warning, "secret-chocolatey")]
+    [InlineData(PostSetupIssueCodes.EmbeddedWingetArguments, IssueSeverity.Warning, "winget-integre-options")]
+    [InlineData(PostSetupIssueCodes.SecretForEveryUser, IssueSeverity.Warning, "arguments-secrets-utilisateur")]
     public void Scenario_ReportsIssue(string code, IssueSeverity severity, string scenario)
     {
         var issues = Scenario(scenario);
@@ -99,6 +113,23 @@ public class PostSetupAnalyzerTests
     }
 
     [Fact]
+    public void Detection_ProductCodeIsNormalizedAndDocumentedCriteriaAreKept()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(With(Exe("Msi"), i => i.Detection = new SoftwareDetection { ProductCode = "11111111-2222-3333-4444-aaaaaaaaaaaa", MinimumVersion = "24.08" }));
+            p.PostSetup.Software.Add(With(Exe("Registre"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.Registry, RegistryKey = @"HKLM\SOFTWARE\Contoso", ValueName = "L'état", ValueData = "1", RegistryView = RegistryBitness.Bits32 }));
+        });
+
+        var script = Preview(preset).FileContent("PostSetup.ps1");
+
+        Assert.Contains("ProductCode = '{11111111-2222-3333-4444-AAAAAAAAAAAA}'", script);
+        Assert.Contains("MinimumVersion = '24.08'", script);
+        Assert.Contains("View = 32", script);
+        Assert.Contains("Name = 'L''état'", script);
+    }
+
+    [Fact]
     public void IssueCodes_AreUniqueAndWellFormed()
     {
         var codes = AllCodes();
@@ -109,12 +140,14 @@ public class PostSetupAnalyzerTests
 
     [Theory]
     [InlineData("source-introuvable")]
-    [InlineData("url-http")]
+    [InlineData("url-ftp")]
     [InlineData("paquet-sans-id")]
     [InlineData("sha256")]
     [InlineData("url-identifiants")]
     [InlineData("racine")]
     [InlineData("id-invalide")]
+    [InlineData("dossier-travail")]
+    [InlineData("detection-msi")]
     public void ErrorScenario_ExcludesTheItemFromTheScripts(string scenario)
     {
         var (preset, context) = Build(scenario);
@@ -319,6 +352,9 @@ public class PostSetupAnalyzerTests
             case "url-http":
                 Add(Exe("HTTP", "http://download.example.org/setup.exe"));
                 break;
+            case "url-ftp":
+                Add(Exe("FTP", "ftp://download.example.org/setup.exe"));
+                break;
             case "source-absente":
                 Add(new SoftwareItem { Name = "MSI", Kind = SoftwareKind.Msi });
                 break;
@@ -509,6 +545,44 @@ public class PostSetupAnalyzerTests
                 break;
             case "sysprep-mention":
                 AddScript(new ScriptItem { Name = "Nettoyage", Content = "Remove-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\\Sysprep\\unattend.xml') -Force # pas de sysprep ici" });
+                break;
+            case "reg-utilisateur-systeme":
+                AddScript(new ScriptItem { Name = "Clés", Kind = ScriptKind.Registry, Content = "[HKEY_CURRENT_USER\\Software\\Contoso]\n\"A\"=dword:1" });
+                break;
+            case "reg-machine-utilisateur":
+                inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\cles.reg", "Windows Registry Editor Version 5.00\r\n\r\n[-HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n", new UnicodeEncoding(bigEndian: false, byteOrderMark: true));
+                Add(new SoftwareItem { Name = "Clés", Kind = SoftwareKind.Registry, Source = @"D:\Scripts\cles.reg", Phase = PostSetupPhase.EveryUserFirstLogon });
+                break;
+            case "reg-sans-entete":
+                inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\cles.reg", "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n");
+                AddScript(new ScriptItem { Name = "Clés", Kind = ScriptKind.Registry, Path = @"D:\Scripts\cles.reg" });
+                break;
+            case "dossier-travail":
+                Add(With(Exe("Outil"), i => i.WorkingDirectory = "C:\\Outils|x"));
+                break;
+            case "detection-msi":
+                Add(With(Exe("Outil"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.Msi, ProductCode = "{1234}" }));
+                break;
+            case "detection-fichier":
+                Add(With(Exe("Outil"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.File }));
+                break;
+            case "detection-registre":
+                Add(With(Exe("Outil"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.Registry, RegistryKey = @"SOFTWARE\Contoso" }));
+                break;
+            case "detection-script":
+                Add(With(Exe("Outil"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.Script, Script = " " }));
+                break;
+            case "detection-version":
+                Add(With(Exe("Outil"), i => i.Detection = new SoftwareDetection { Kind = DetectionKind.File, Path = @"%ProgramFiles%\Outil\outil.exe", MinimumVersion = "récente" }));
+                break;
+            case "secret-chocolatey":
+                Add(new SoftwareItem { Name = "Paquet", Kind = SoftwareKind.Chocolatey, PackageId = "git", SecretArguments = SecretValue.FromPlain(Secret) });
+                break;
+            case "winget-integre-options":
+                Add(With(Winget("Paquet", "7zip.7zip"), i => (i.Embed, i.Arguments) = (true, "--custom \"/x\" --force")));
+                break;
+            case "arguments-secrets-utilisateur":
+                AddScript(new ScriptItem { Name = "Profil", Content = "Write-Output 'x'", Phase = PostSetupPhase.EveryUserFirstLogon, SecretArguments = SecretValue.FromPlain(Secret) });
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(name), name, "Scénario inconnu.");

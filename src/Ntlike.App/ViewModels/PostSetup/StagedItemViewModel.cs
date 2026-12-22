@@ -44,10 +44,24 @@ public abstract partial class StagedItemViewModel : ObservableObject
 
     public abstract string StageLabel { get; }
 
+    /// <summary>Moments possibles, dans l'ordre de leur rang.</summary>
+    public abstract IReadOnlyList<string> StageLabels { get; }
+
+    /// <summary>Nom donné au moment pour ce type d'élément : « Phase » ou « Moment ».</summary>
+    public abstract string StageCaption { get; }
+
     /// <summary>Ordre explicite du preset, dans le moment.</summary>
     public virtual int Order => 0;
 
     public abstract bool Enabled { get; set; }
+
+    public abstract bool ContinueOnError { get; set; }
+
+    public abstract TextFieldViewModel Timeout { get; }
+
+    /// <summary>Faux si la recherche de la liste masque l'élément.</summary>
+    [ObservableProperty]
+    private bool _isMatch = true;
 
     /// <summary>Remarque la plus grave de l'élément.</summary>
     public FieldIssue? Attention => FieldIssue.Worst(_fields.Values.Where(f => f.IsVisible).Select(f => f.Issue).Append(StageIssue).Append(ItemIssue));

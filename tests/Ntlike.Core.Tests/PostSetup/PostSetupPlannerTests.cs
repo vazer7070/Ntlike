@@ -1,7 +1,9 @@
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Tests.Deployment;
 using Ntlike.Core.Tests.TestSupport;
@@ -170,7 +172,7 @@ public class PostSetupPlannerTests
         var scripts = Apply(context).Single(s => s.Id.Contains(":postsetup.scripts:", StringComparison.Ordinal));
 
         var deleted = scripts.Actions.OfType<DeletePathAction>().Select(a => a.Path).ToList();
-        Assert.Equal([Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\UserHooks"], deleted);
+        Assert.Equal([Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks"], deleted);
         Assert.True(scripts.Actions.FindIndex(a => a is WriteTextFileAction) > scripts.Actions.FindLastIndex(a => a is DeletePathAction));
     }
 
@@ -208,7 +210,64 @@ public class PostSetupPlannerTests
         var postSetup = steps.WrittenFile(Scripts + @"\PostSetup.ps1").Content;
         Assert.Contains("-ContinueOnError $true -Sensitive -ScriptBlock { Invoke-NtlikeScriptItem -Item $script:NtlikeScripts['01-licence'] }", postSetup);
         Assert.Contains("-Sensitive -RemoveScriptFile -ScriptFile (Join-Path $NtlikeRoot 'Scripts\\Secrets\\Hook-01-jonction-au-domaine.ps1')", postSetup);
-        Assert.Contains("finally {\r\n    Remove-NtlikePath -Path (Join-Path $NtlikeRoot 'Scripts\\Secrets')\r\n}", postSetup);
+        Assert.Contains("    if (-not $script:NtlikeRestartPending) { Remove-NtlikeSecrets }\r\n}", postSetup);
+    }
+
+    [Fact]
+    public void Apply_SecretArguments_AreOnlyInRestrictedFilesOfTheirPhase()
+    {
+        var context = Context(NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Antivirus", Kind = SoftwareKind.Exe, Source = @"D:\Installers\av.exe", Arguments = "/S", SecretArguments = SecretValue.FromPlain(Secret) });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Compte", Content = "Write-Output 'x'", Phase = PostSetupPhase.FirstLogon, SecretArguments = SecretValue.FromPlain(Secret) });
+        }));
+
+        var steps = Apply(context);
+
+        PlanAssert.WellFormed(steps);
+        var files = steps.ActionsOf<WriteTextFileAction>().Where(f => f.Content.Contains(Secret, StringComparison.Ordinal)).ToList();
+        Assert.Equal([Scripts + @"\Secrets\Software-01-antivirus.txt", Scripts + @"\LogonSecrets\Script-01-compte.txt"], files.Select(f => f.Path));
+        Assert.All(files, f => Assert.True(f.Sensitive));
+        var restricted = steps.ActionsOf<RunProcessAction>().Where(a => a.FileName == "icacls.exe").Select(a => a.Arguments).ToList();
+        Assert.Contains(restricted, a => a.Contains(Scripts + "\\Secrets\"", StringComparison.Ordinal));
+        Assert.Contains(restricted, a => a.Contains(Scripts + "\\LogonSecrets\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(steps.SelectMany(s => s.Actions).OfType<RunProcessAction>(), a => a.Arguments.Contains(Secret, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Apply_EmbeddedSoftware_IsDownloadedThenCopiedAndTheComputerNeedsNoNetwork()
+    {
+        var context = Context(NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Agent", Kind = SoftwareKind.Msi, Source = "https://download.example.org/agent.msi?jeton=1", Embed = true, ContinueOnError = false });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip", Version = "24.08", Embed = true });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Git", Kind = SoftwareKind.Chocolatey, PackageId = "git", Embed = true });
+        }));
+
+        var steps = Apply(context);
+
+        PlanAssert.WellFormed(steps);
+        var downloads = steps.Where(s => s.Actions.OfType<DownloadSoftwareAction>().Any()).ToList();
+        Assert.Equal([FailurePolicy.Abort, FailurePolicy.Continue], downloads.Select(s => s.OnFailure));
+        Assert.All(downloads, s =>
+        {
+            var download = Assert.Single(s.Actions.OfType<DownloadSoftwareAction>()).Download;
+            var copy = Assert.Single(s.Actions.OfType<CopyAction>());
+            Assert.Equal(download.Directory, copy.Source);
+            Assert.True(s.Actions.IndexOf(copy) > s.Actions.FindIndex(a => a is DownloadSoftwareAction));
+        });
+        var actions = steps.ActionsOf<DownloadSoftwareAction>().ToList();
+        Assert.Equal("Récupérer « Agent »", actions[0].Summary);
+        Assert.DoesNotContain(actions, a => (a.Summary + string.Concat(a.Details) + a.Command).Contains("jeton", StringComparison.Ordinal));
+        Assert.StartsWith("software download --item 2 --directory \"", actions[1].Command, StringComparison.Ordinal);
+        Assert.Equal(actions.Select(a => a.Download.Directory), SoftwareDownloads.Find(context).Select(d => d.Directory));
+
+        var script = steps.WrittenFile(Scripts + @"\PostSetup.ps1").Content;
+        var agent = script[script.IndexOf("$script:NtlikeSoftware['01-agent']", StringComparison.Ordinal)..script.IndexOf("$script:NtlikeSoftware['02-7-zip']", StringComparison.Ordinal)];
+        Assert.Contains("Embedded = $true", agent);
+        Assert.Contains("NeedsNetwork = $false", agent);
+        var git = script[script.IndexOf("$script:NtlikeSoftware['03-git']", StringComparison.Ordinal)..];
+        Assert.Contains("Embedded = $false", git[..git.IndexOf('}', StringComparison.Ordinal)]);
     }
 
     [Fact]

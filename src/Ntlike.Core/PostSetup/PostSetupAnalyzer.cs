@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -54,6 +55,7 @@ internal static partial class PostSetupAnalyzer
             CleanupAnswerFiles = cleanup,
             DeletePayload = options.DeletePayloadWhenDone,
             RebootWhenDone = rebootWhenDone,
+            MaximumRestarts = Math.Max(0, options.MaximumRestarts),
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             HasCandidates = hasCandidates,
@@ -128,6 +130,12 @@ internal static partial class PostSetupAnalyzer
             }
         }
 
+        if (!TryAnalyzeExecution(context, item, name, $"{PostSetupPaths.SoftwareSecretPrefix}{key}.txt", label, path, sink, out var execution)
+            || !TryAnalyzeDetection(item.Detection, label, path + ".detection", sink, out var detection))
+        {
+            return null;
+        }
+
         var source = item.Source?.Trim();
         var arguments = string.IsNullOrWhiteSpace(item.Arguments) ? null : item.Arguments.Trim();
         if (item.Kind is SoftwareKind.Winget or SoftwareKind.Chocolatey)
@@ -167,6 +175,20 @@ internal static partial class PostSetupAnalyzer
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : l'empreinte SHA-256 est ignorée pour un paquet {manager}.", path + ".sha256", "Le gestionnaire vérifie lui-même ses téléchargements.");
             }
 
+            SoftwareDownload? package = null;
+            if (item.Embed && item.Kind == SoftwareKind.Winget)
+            {
+                package = SoftwareDownloads.ForWinget(context, item, index, name);
+                if (WingetArguments.Parse(item.Arguments).Ignored is { Length: > 0 } ignored)
+                {
+                    sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.EmbeddedWingetArguments, $"{label} : options winget sans effet pour un paquet récupéré à la construction.", path + ".arguments", $"Ignoré : {ignored}. Seuls --custom et --override s'appliquent à l'installateur.");
+                }
+            }
+            else if (execution.SecretFile is not null)
+            {
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SecretInPackageManagerLog, $"{label} : {manager} peut écrire les arguments secrets dans son propre journal.", path + ".secretArguments", "NTLike ne les journalise pas, mais ne maîtrise pas les journaux du gestionnaire de paquets.");
+            }
+
             if (item.Phase != PostSetupPhase.SetupComplete && !IsPerUserPackage(item))
             {
                 var detail = item.Kind == SoftwareKind.Winget
@@ -185,6 +207,9 @@ internal static partial class PostSetupAnalyzer
                 DisplayName = name,
                 SuccessExitCodes = codes,
                 Sha256 = null,
+                Execution = execution,
+                Detection = detection,
+                Download = package,
             };
         }
 
@@ -211,7 +236,7 @@ internal static partial class PostSetupAnalyzer
                 CheckKindRules(model, item, label, path, arguments, sink);
                 CheckSysprep(item.Phase, arguments, label, path + ".arguments", sink);
                 return valid
-                    ? new PlannedSoftware { Item = item, Index = index, Key = key, DisplayName = name, SuccessExitCodes = codes }
+                    ? new PlannedSoftware { Item = item, Index = index, Key = key, DisplayName = name, SuccessExitCodes = codes, Execution = execution, Detection = detection }
                     : null;
             }
 
@@ -225,10 +250,15 @@ internal static partial class PostSetupAnalyzer
         string fileName;
         if (LooksLikeUrl(source))
         {
-            if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
             {
-                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.SourceNotHttps, $"{label} : seules les URL https sont acceptées.", path + ".source");
+                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.SourceNotHttps, $"{label} : adresse https ou fichier local attendu.", path + ".source");
                 return null;
+            }
+
+            if (uri.Scheme == Uri.UriSchemeHttp && sha256 is null)
+            {
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SourceNotHttps, $"{label} : adresse http sans empreinte, le fichier peut être modifié en chemin.", path + ".source");
             }
 
             if (!string.IsNullOrEmpty(uri.UserInfo))
@@ -304,6 +334,12 @@ internal static partial class PostSetupAnalyzer
             CheckSysprep(item.Phase, text, label, path, sink);
         }
 
+        if (item.Kind == SoftwareKind.Registry && localSource is not null && context.Inputs.IsAvailable
+            && !UsesBuildTimeToken(source) && context.Inputs.TryReadBytes(localSource) is { } registryFile)
+        {
+            CheckRegistryFile(item.Phase, DecodeForScan(registryFile), requireHeader: true, label, path + ".source", sink);
+        }
+
         if (!valid)
         {
             return null;
@@ -322,6 +358,9 @@ internal static partial class PostSetupAnalyzer
             DisplayUrl = displayUrl,
             FileName = fileName,
             Sha256 = sha256,
+            Execution = execution,
+            Detection = detection,
+            Download = item.Embed && url is not null ? SoftwareDownloads.ForUrl(context, item, index, name, url, displayUrl!, fileName, sha256) : null,
         };
     }
 
@@ -341,8 +380,8 @@ internal static partial class PostSetupAnalyzer
             case SoftwareKind.Msi when arguments is not null && MsiRedundantSwitches.Any(s => (arguments + " ").Contains(s, StringComparison.OrdinalIgnoreCase)):
                 sink.Add(IssueSeverity.Info, PostSetupIssueCodes.RedundantMsiArguments, $"{label} : NTLike ajoute déjà les options silencieuses de msiexec.", path + ".arguments", "Indiquez seulement des propriétés MSI (ex. ALLUSERS=1).");
                 break;
-            case SoftwareKind.Msix when arguments is not null:
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : les arguments sont ignorés pour un paquet MSIX.", path + ".arguments");
+            case SoftwareKind.Msix or SoftwareKind.Registry when arguments is not null:
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : les arguments sont ignorés pour un {(item.Kind == SoftwareKind.Msix ? "paquet MSIX" : "fichier .reg")}.", path + ".arguments");
                 break;
         }
 
@@ -369,7 +408,16 @@ internal static partial class PostSetupAnalyzer
 
         var label = $"« {name} »";
         var key = PostSetupNames.Key(number, item.Name, "script");
-        var extension = item.Kind == ScriptKind.Cmd ? ".cmd" : ".ps1";
+        var extension = item.Kind switch
+        {
+            ScriptKind.Cmd => ".cmd",
+            ScriptKind.Registry => ".reg",
+            _ => ".ps1",
+        };
+        if (!TryAnalyzeExecution(context, item, name, $"{PostSetupPaths.ScriptSecretPrefix}{key}.txt", label, path, sink, out var execution))
+        {
+            return null;
+        }
 
         // Un script sensible de la phase SetupComplete va dans le dossier des secrets (accès restreint, toujours supprimé à la
         // fin de PostSetup.ps1) ; dans les autres phases, il doit rester lisible par l'utilisateur qui l'exécute.
@@ -399,7 +447,13 @@ internal static partial class PostSetupAnalyzer
             var content = PowerShellLiteral.NormalizeNewLines(item.Content!);
             CheckSysprep(item.Phase, content, label, path + ".content", sink);
             var encoding = TextFileEncoding.Utf8Bom;
-            if (item.Kind == ScriptKind.Cmd)
+            if (item.Kind == ScriptKind.Registry)
+            {
+                content = RegistryText(content);
+                encoding = TextFileEncoding.Utf16LeBom;
+                CheckRegistryFile(item.Phase, content, requireHeader: false, label, path + ".content", sink);
+            }
+            else if (item.Kind == ScriptKind.Cmd)
             {
                 if (!content.EndsWith("\r\n", StringComparison.Ordinal))
                 {
@@ -428,6 +482,7 @@ internal static partial class PostSetupAnalyzer
                 InSecretsFolder = folder == PostSetupPaths.SecretsFolder,
                 Content = content,
                 Encoding = encoding,
+                Execution = execution,
             };
         }
 
@@ -439,10 +494,15 @@ internal static partial class PostSetupAnalyzer
 
         var source = ResolveLocalPath(context, item.Path!.Trim());
         var sourceExtension = WinPath.GetExtension(source).ToLowerInvariant();
-        var expected = item.Kind == ScriptKind.Cmd ? new[] { ".cmd", ".bat" } : [".ps1"];
+        string[] expected = item.Kind switch
+        {
+            ScriptKind.Cmd => [".cmd", ".bat"],
+            ScriptKind.Registry => [".reg"],
+            _ => [".ps1"],
+        };
         if (!expected.Contains(sourceExtension))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptKindMismatch, $"{label} : extension « {sourceExtension} » inattendue, exécuté comme {(item.Kind == ScriptKind.Cmd ? "script cmd" : "script PowerShell")}.", path + ".kind");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptKindMismatch, $"{label} : extension « {sourceExtension} » inattendue, exécuté comme {KindLabel(item.Kind)}.", path + ".kind");
         }
 
         if (context.Inputs.IsAvailable && !UsesBuildTimeToken(item.Path!))
@@ -459,7 +519,11 @@ internal static partial class PostSetupAnalyzer
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptWithoutBom, $"{label} : accents mal lus par Windows PowerShell 5.1.", path + ".path", "Enregistrez le script en UTF-8 avec BOM.");
             }
 
-            if (bytes is not null)
+            if (bytes is not null && item.Kind == ScriptKind.Registry)
+            {
+                CheckRegistryFile(item.Phase, DecodeForScan(bytes), requireHeader: true, label, path + ".path", sink);
+            }
+            else if (bytes is not null)
             {
                 CheckSysprep(item.Phase, DecodeForScan(bytes), label, path + ".path", sink);
             }
@@ -474,6 +538,7 @@ internal static partial class PostSetupAnalyzer
             RelativePath = relative,
             InSecretsFolder = folder == PostSetupPaths.SecretsFolder,
             LocalSource = source,
+            Execution = execution,
         };
     }
 
@@ -544,9 +609,13 @@ internal static partial class PostSetupAnalyzer
         }
 
         if (model.Software.Any(s => s.Item.Kind == SoftwareKind.Chocolatey)
-            && !IsSafeHttpsUrl(model.ChocolateyBootstrapUrl))
+            && ChocolateyAddressSeverity(model.ChocolateyBootstrapUrl) is { } severity)
         {
-            sink.Add(IssueSeverity.Error, PostSetupIssueCodes.ChocolateyBootstrapNotHttps, "L'URL du script d'installation de Chocolatey doit être une URL https sans identifiants.", "postSetup.chocolateyBootstrapUrl");
+            sink.Add(
+                severity,
+                PostSetupIssueCodes.ChocolateyBootstrapNotHttps,
+                severity == IssueSeverity.Error ? "Script de Chocolatey : adresse https sans identifiants attendue." : "Script de Chocolatey : adresse http, le script peut être modifié en chemin.",
+                "postSetup.chocolateyBootstrapUrl");
         }
 
         if (model.NeedsPostSetup && context.Target?.Info is { } info && !string.IsNullOrWhiteSpace(info.EditionId))
@@ -717,11 +786,16 @@ internal static partial class PostSetupAnalyzer
     /// <summary>Version de paquet winget ou Chocolatey acceptée sur une ligne de commande.</summary>
     internal static bool IsPackageVersion(string value) => VersionRegex().IsMatch(value.Trim());
 
-    /// <summary>URL https sans identifiants (<c>https://utilisateur:mot-de-passe@…</c> serait écrit en clair dans l'image).</summary>
-    internal static bool IsSafeHttpsUrl(string? value) =>
-        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
-        && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-        && string.IsNullOrEmpty(uri.UserInfo);
+    /// <summary>Adresse du script de Chocolatey : null si elle convient, avertissement en http, erreur si elle est inutilisable.</summary>
+    internal static IssueSeverity? ChocolateyAddressSeverity(string? value)
+    {
+        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) || uri.UserInfo.Length > 0)
+        {
+            return IssueSeverity.Error;
+        }
+
+        return uri.Scheme == Uri.UriSchemeHttp ? IssueSeverity.Warning : null;
+    }
 
     /// <summary>Racine d'un lecteur ou d'un partage : « copyWholeFolder » en copierait tout le contenu.</summary>
     internal static bool IsRootFolder(string? folder)
@@ -793,6 +867,7 @@ internal static partial class PostSetupAnalyzer
         SoftwareKind.Msix => ".msix",
         SoftwareKind.PowerShell => ".ps1",
         SoftwareKind.Command => ".cmd",
+        SoftwareKind.Registry => ".reg",
         _ => ".exe",
     };
 
@@ -803,6 +878,7 @@ internal static partial class PostSetupAnalyzer
         SoftwareKind.Msix => [".msix", ".msixbundle", ".appx", ".appxbundle"],
         SoftwareKind.PowerShell => [".ps1"],
         SoftwareKind.Command => [".cmd", ".bat", ".exe", ".com"],
+        SoftwareKind.Registry => [".reg"],
         _ => [],
     };
 

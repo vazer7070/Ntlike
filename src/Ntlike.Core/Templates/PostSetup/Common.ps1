@@ -8,6 +8,7 @@
 #   $script:NtlikeScriptName    nom du script (PostSetup, FirstLogon, UserFirstLogon, Deferred)
 #   $script:NtlikePresetName    nom du preset
 #   $script:NtlikeBuildStamp    horodatage de génération (aaaaMMjj-HHmmss, UTC)
+#   $script:NtlikeMaximumRestarts  redémarrages intermédiaires permis dans une phase (Restart.ps1)
 #
 # Contrat des extraits (voir PayloadConventions) : Write-NtlikeLog, Wait-NtlikeNetwork,
 # Invoke-NtlikeProcess, Request-NtlikeReboot. Un extrait signale un échec en levant une
@@ -239,6 +240,9 @@ function Invoke-NtlikeStep {
         Après l'échec d'une étape bloquante (-ContinueOnError $false), les étapes suivantes sont ignorées,
         sauf celles marquées -Always (nettoyage, redémarrage). -Sensitive suspend la transcription, ne
         journalise ni la sortie ni le message d'erreur, et masque les arguments des processus lancés.
+        -RestartAfter interrompt la phase après l'étape : « WhenRequested » si elle a demandé un redémarrage,
+        « Always » dès qu'elle réussit. Après une reprise (Restart.ps1), une étape terminée n'est pas rejouée, sauf
+        -Repeat (attente du réseau) ; -Item donne la détection d'un logiciel dont l'installateur a redémarré lui-même.
     #>
     param(
         [Parameter(Mandatory = $true)]
@@ -256,8 +260,31 @@ function Invoke-NtlikeStep {
 
         [switch]$Sensitive,
 
-        [switch]$RemoveScriptFile
+        [switch]$RemoveScriptFile,
+
+        [switch]$Repeat,
+
+        [ValidateSet('AtEnd', 'WhenRequested', 'Always')]
+        [string]$RestartAfter = 'AtEnd',
+
+        [hashtable]$Item
     )
+
+    if ($script:NtlikeRestartPending) { return }
+
+    # Seules les étapes du script sont numérotées, pas celles qu'un extrait lancerait lui-même.
+    $number = 0
+    $interrupted = $false
+    if ($null -eq $script:NtlikeCurrentStep) {
+        $script:NtlikeStepNumber++
+        $number = $script:NtlikeStepNumber
+        if ((-not $Repeat) -and $script:NtlikeDoneSteps.ContainsKey($number)) {
+            $script:NtlikeSteps.Add($script:NtlikeDoneSteps[$number])
+            return
+        }
+
+        $interrupted = ($number -eq $script:NtlikeInterruptedStep) -and (-not $Repeat) -and (-not $Always)
+    }
 
     $step = New-Object psobject -Property ([ordered]@{
         Name = $Name
@@ -278,6 +305,13 @@ function Invoke-NtlikeStep {
     $previousStep = $script:NtlikeCurrentStep
     $script:NtlikeCurrentStep = $step
     $started = Get-Date
+    $reasons = $script:NtlikeRebootReasons.Count
+    $canRestart = $false
+    if ($number -gt 0) {
+        if (($RestartAfter -ne 'AtEnd') -and (-not $interrupted)) { $canRestart = Enable-NtlikeResume }
+        if ($script:NtlikeResumeArmed) { Save-NtlikeProgress -Running $(if ($Repeat) { 0 } else { $number }) }
+    }
+
     Write-NtlikeLog -Message ('>>> {0}' -f $Name)
     if ($Sensitive) {
         if ($script:NtlikeSensitiveDepth -eq 0) { Suspend-NtlikeTranscript }
@@ -307,7 +341,20 @@ function Invoke-NtlikeStep {
         }
 
         if ($null -eq $block) { throw 'Étape sans code.' }
-        if ($Sensitive) {
+        if ($interrupted) {
+            # L'ordinateur a redémarré pendant cette étape sans que NTLike l'ait demandé : elle n'est pas rejouée.
+            if ($Item -and $Item.Detection) {
+                if (-not (Test-NtlikeDetection -Detection $Item.Detection)) { throw 'interrompue par un redémarrage, et logiciel non détecté' }
+                Write-NtlikeLog -Message 'L''ordinateur a redémarré pendant l''installation ; le logiciel est détecté.'
+            }
+            elseif ($RestartAfter -ne 'AtEnd') {
+                Write-NtlikeLog -Message 'L''ordinateur a redémarré pendant cette étape : elle est considérée comme terminée.' -Level Warning
+            }
+            else {
+                throw 'interrompue par un redémarrage de l''ordinateur'
+            }
+        }
+        elseif ($Sensitive) {
             $null = & $block *>&1
         }
         else {
@@ -354,6 +401,17 @@ function Invoke-NtlikeStep {
         $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
         $script:NtlikeCurrentStep = $previousStep
         Write-NtlikeLog -Message ('<<< {0} : {1} ({2} s)' -f $Name, (Get-NtlikeStatusLabel -Status $step.Status), $step.Seconds)
+    }
+
+    if ($number -gt 0) {
+        $script:NtlikeDoneSteps[$number] = $step
+        $requested = ($script:NtlikeRebootReasons.Count -gt $reasons)
+        if ($canRestart -and (-not $script:NtlikeAborted) -and ($requested -or (($RestartAfter -eq 'Always') -and ($step.Status -eq 'Succeeded')))) {
+            Suspend-NtlikePhase -Reason $Name
+        }
+        elseif ($script:NtlikeResumeArmed) {
+            Save-NtlikeProgress
+        }
     }
 }
 
@@ -759,8 +817,18 @@ function Set-NtlikeRunMarker {
 }
 
 function Complete-NtlikeSession {
-    # Résumé, fichier de résultat JSON et fin de la transcription ; renvoie le code de sortie du script.
+    # Résumé, fichier de résultat JSON et fin de la transcription ; renvoie le code de sortie du script. Une phase
+    # interrompue par un redémarrage intermédiaire redémarre l'ordinateur ici, sinon la reprise est effacée.
     param([switch]$Fatal)
+
+    if ($Fatal) { $script:NtlikeRestartPending = $false }
+    if ($script:NtlikeRestartPending) {
+        try { Invoke-NtlikeShutdown -Comment 'NTLike: redemarrage pendant la post-installation' }
+        catch { Write-NtlikeLog -Message ('Redémarrage impossible ({0}) : la phase reprendra au prochain démarrage.' -f $_.Exception.Message) -Level Error }
+    }
+    else {
+        Clear-NtlikeProgress
+    }
 
     $steps = $script:NtlikeSteps.ToArray()
     $failed = @($steps | Where-Object { $_.Status -eq 'Failed' })
@@ -798,6 +866,8 @@ function Complete-NtlikeSession {
             ended = (Get-Date).ToString('o')
             exitCode = $code
             aborted = $script:NtlikeAborted
+            restartPending = $script:NtlikeRestartPending
+            restarts = $script:NtlikeRestartCount
             rebootRequested = $script:NtlikeRebootRequested
             rebootReasons = $script:NtlikeRebootReasons.ToArray()
             steps = @($steps | ForEach-Object { [ordered]@{ name = $_.Name; status = $_.Status; message = $_.Message; seconds = $_.Seconds } })

@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Tests.ViewModels.PostSetup;
@@ -115,22 +116,20 @@ public class InstallerAnalyzerTests
         Assert.Equal("outil", info.Name);
     }
 
-    [Theory]
-    [InlineData("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n\"Nom\"=\"É\"\r\n", true)]
-    [InlineData("REGEDIT4\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]", true)]
-    [InlineData("bonjour", false)]
-    [InlineData("REGEDIT4\r\n'@\r\nRemove-Item C:\\", false)]
-    public void RegFileBecomesAScript(string text, bool accepted)
+    [Fact]
+    public void FolderGivesEachInstallerAndKeepsASetupWithItsFiles()
     {
-        var script = RegFileScript.Create(@"D:\a.reg", text);
-
-        Assert.Equal(accepted, script is not null);
-        if (script is not null)
+        foreach (var file in new[] { "7z.msi", "lisezmoi.txt", @"Erp\setup.exe", @"Erp\erp.msi", @"Erp\prerequis\vc.exe", @"Outils\a.exe", @"Outils\b.MSIX", @"Outils\regle.reg", "setup.exe" })
         {
-            Assert.Equal(ScriptKind.PowerShell, script.Kind);
-            Assert.Contains("reg.exe import", script.Content);
-            Assert.Contains("Contoso]", script.Content);
+            _host.Inputs.AddBytes(Folder + file, [0]);
         }
+
+        Assert.Equal(
+            [("7z.msi", false), (@"Erp\setup.exe", true), (@"Outils\a.exe", false), (@"Outils\b.MSIX", false), ("setup.exe", false)],
+            InstallerAnalyzer.FindInstallers(Folder, _host.Inputs).Select(f => (f.Path[Folder.Length..], f.WholeFolder)));
+        Assert.Equal([(Folder + @"Erp\setup.exe", true)], InstallerAnalyzer.FindInstallers(Folder + "Erp", new InMemoryPlanInputs().AddBytes(Folder + @"Erp\setup.exe", [0]).AddBytes(Folder + @"Erp\data.cab", [0])));
+        Assert.Empty(InstallerAnalyzer.FindInstallers(@"D:\Vide", _host.Inputs));
+        Assert.Equal(SoftwareKind.Registry, InstallerAnalyzer.KindOf("a.REG"));
     }
 
     private static byte[] Exe(string marker) => [.. "MZ"u8, .. new byte[200], .. Encoding.ASCII.GetBytes(marker), .. new byte[50]];

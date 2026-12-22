@@ -2,7 +2,9 @@ using System.IO;
 using System.Text;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Gui.Tests.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Scenarios;
@@ -29,7 +31,56 @@ internal sealed class PostSetupScenarios : IGuiScenarioSource
             preset.Commands.Add(new BuildCommandItem { Name = "Pilotes", Stage = BuildStage.WinPEMounted, Kind = BuildCommandKind.Dism, Content = "/Add-Driver /Driver:{workspace}\\Pilotes /Recurse" });
             host.Session.LoadPreset(preset, null);
         }),
+        new("postinstallation-options", static (host, dism) =>
+        {
+            host.Session.LoadPreset(CreateDetailedPreset(), @"C:\Presets\postes-atelier.ntlike.json");
+            SampleImage.Mount(host, dism);
+        }),
     ];
+
+    /// <summary>Un premier élément dont toutes les options sont remplies, dans chaque liste.</summary>
+    private static Preset CreateDetailedPreset()
+    {
+        var conditions = new DeploymentConditions
+        {
+            Architectures = [ImageArchitecture.Amd64],
+            ComputerKinds = [ComputerKind.Laptop, ComputerKind.Desktop],
+            Manufacturers = ["Dell*", "HP*"],
+            Models = ["Latitude 5*", "EliteBook 8*"],
+            ComputerNames = ["COMPTA-*"],
+            MinimumBuild = 22000,
+        };
+        var preset = new Preset { Name = "Postes d'atelier" };
+        preset.PostSetup.Software.AddRange(
+        [
+            new()
+            {
+                Name = "Client VPN",
+                Kind = SoftwareKind.Msi,
+                Source = "https://telechargement.contoso.fr/vpn/client-vpn.msi",
+                Arguments = "SERVEUR=vpn.contoso.fr CLE={secret}",
+                Sha256 = new string('A', 64),
+                Embed = true,
+                SecretArguments = SecretValue.FromProtected("dpapi-user", "AAAA"),
+                WorkingDirectory = "%ProgramFiles%\\Contoso",
+                RestartAfter = RestartBehavior.Always,
+                Conditions = conditions,
+                Detection = new() { Kind = DetectionKind.Registry, RegistryKey = @"HKLM\SOFTWARE\Contoso\VPN", ValueName = "Version", MinimumVersion = "3.2", RegistryView = RegistryBitness.Bits32 },
+            },
+            new() { Name = "Réglages de l'atelier", Kind = SoftwareKind.Registry, Source = @"{preset}\Logiciels\atelier.reg" },
+            new() { Name = "Pare-feu", Kind = SoftwareKind.Exe, Source = @"D:\Logiciels\parefeu.exe", Arguments = "/S", Detection = new() { Kind = DetectionKind.Script, Script = "Test-Path \"$env:ProgramFiles\\Pare-feu\"" } },
+        ]);
+        preset.PostSetup.Scripts.Add(new()
+        {
+            Name = "Stratégies",
+            Kind = ScriptKind.Registry,
+            Content = "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Contoso]\r\n\"Site\"=\"Atelier\"\r\n",
+            Conditions = conditions,
+            SecretArguments = SecretValue.PromptAtBuild("Clé"),
+        });
+        preset.Commands.Add(new() { Name = "Exporter les fonctionnalités", Kind = BuildCommandKind.Cmd, Content = "dism /Image:%NTLIKE_MOUNT% /Get-Features > %NTLIKE_OUTPUT%\\features.txt", SuccessExitCodes = [0, 1] });
+        return preset;
+    }
 
     private static string CreateFiles()
     {

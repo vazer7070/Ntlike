@@ -17,7 +17,7 @@
           </Grid.ColumnDefinitions>
           <post:StagedListView DataContext="{Binding List}" />
           <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <ContentControl Content="{Binding List.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+            <ContentControl Content="{Binding List.Detail}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
           </ScrollViewer>
         </Grid>
       </DockPanel>
@@ -33,6 +33,7 @@
                       ToolTip="Avant les éléments téléchargés : winget, Chocolatey, adresses" />
             <post:TextFieldView DataContext="{Binding NetworkTimeout}" />
             <CheckBox Content="Redémarrer à la fin" Margin="0,14,0,4" IsChecked="{Binding RebootWhenDone}" />
+            <post:TextFieldView DataContext="{Binding MaximumRestarts}" Margin="0,0,0,10" />
             <CheckBox Content="Supprimer les fichiers de réponses du poste" Margin="0,4" IsChecked="{Binding CleanupAnswerFiles}"
                       ToolTip="Ils contiennent les mots de passe de l'installation" />
             <CheckBox Content="Supprimer les installateurs du poste" Margin="0,4" IsChecked="{Binding DeletePayloadWhenDone}" />

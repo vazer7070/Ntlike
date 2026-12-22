@@ -7,6 +7,7 @@ using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Pages;
@@ -34,8 +35,11 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
     private readonly BusyService _busy;
     private readonly InstallerAnalyzer _analyzer;
     private readonly ScriptFiles _files;
+    private readonly IPlanInputs _inputs;
+    private readonly IReadOnlyList<ISecretProtector> _protectors;
     private readonly LatestTask _analysis = new();
     private CancellationTokenSource? _hash;
+    private CancellationTokenSource? _scan;
 
     [ObservableProperty]
     private SoftwareOrigin _origin;
@@ -49,6 +53,11 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
     [NotifyCanExecuteChangedFor(nameof(CancelHashCommand))]
     private bool _isHashing;
 
+    /// <summary>Recherche d'installateurs dans un dossier, ou lecture des fichiers ajoutés.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CancelScanCommand), nameof(BrowseFolderCommand))]
+    private bool _isScanning;
+
     public SoftwareViewModel(
         ProjectSession session,
         PostSetupChecker checker,
@@ -57,9 +66,12 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
         IClipboardService clipboard,
         IShellService shell,
         IPlanInputs inputs,
-        BusyService busy)
+        BusyService busy,
+        IEnumerable<ISecretProtector> protectors)
         : base(session, checker)
     {
+        _inputs = inputs;
+        _protectors = protectors.ToList();
         _dialogs = dialogs;
         _clipboard = clipboard;
         _busy = busy;
@@ -111,45 +123,72 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
 
     private List<SoftwareItem> Software => Session.Preset.PostSetup.Software;
 
+    private bool CanBrowseFolder => !IsScanning;
+
     private bool CanAddText => !string.IsNullOrWhiteSpace(NewText);
 
     /// <summary>
     /// Ajoute des fichiers (boîte de dialogue, glisser-déposer) : ils apparaissent tout de suite, puis leur contenu complète le nom
-    /// et les arguments. Un .reg devient un script de post-installation.
+    /// et les arguments.
     /// </summary>
     public async Task AddFilesAsync(IEnumerable<string> paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var added = new List<(SoftwareItemViewModel Item, string Path, string Name)>();
-        var converted = new List<string>();
-        foreach (var path in paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0))
+        var files = paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0).ToList();
+        var folders = files.Where(_inputs.DirectoryExists).ToList();
+        await AddInstallersAsync(files.Except(folders).Select(p => (p, false)), CancellationToken.None);
+        foreach (var folder in folders)
         {
-            if (RegFileScript.IsRegFile(path))
-            {
-                if (_files.CreateScript(path) is { } script)
-                {
-                    Session.Preset.PostSetup.Scripts.Add(script);
-                    converted.Add(script.Name);
-                }
+            await AddFolderAsync(folder);
+        }
+    }
 
-                continue;
+    /// <summary>Ajoute chaque installateur trouvé dans un dossier et ses sous-dossiers.</summary>
+    public async Task AddFolderAsync(string folder)
+    {
+        using var cancellation = new CancellationTokenSource();
+        _scan = cancellation;
+        IsScanning = true;
+        try
+        {
+            var found = await Task.Run(() => InstallerAnalyzer.FindInstallers(folder, _inputs), cancellation.Token).WaitAsync(cancellation.Token);
+            if (found.Count == 0)
+            {
+                _dialogs.ShowInfo(Title, "Aucun installateur dans ce dossier.");
+                return;
             }
 
-            var item = CreateItem(InstallerAnalyzer.FromName(path), _files.Portable(path));
+            await AddInstallersAsync(found, cancellation.Token);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // Demandé par l'utilisateur : ce qui est déjà dans la liste y reste.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            _dialogs.ShowError(Title, $"Lecture impossible : {ex.Message}");
+        }
+        finally
+        {
+            _scan = null;
+            IsScanning = false;
+        }
+    }
+
+    private async Task AddInstallersAsync(IEnumerable<(string Path, bool WholeFolder)> files, CancellationToken cancellationToken)
+    {
+        var added = new List<(SoftwareItemViewModel Item, string Path, string Name)>();
+        foreach (var (path, wholeFolder) in files)
+        {
+            var item = CreateItem(InstallerAnalyzer.FromName(path), _files.Portable(path), wholeFolder);
             added.Add((item, path, item.Name));
         }
 
         List.Add(added.Select(a => a.Item).ToList());
-        if (converted.Count > 0)
-        {
-            OnEdited();
-            _dialogs.ShowInfo(Title, $"Ajouté aux scripts de post-installation : {string.Join(", ", converted)}");
-        }
-
         foreach (var (item, path, name) in added)
         {
             var source = _files.Portable(path);
-            var info = await Task.Run(() => _analyzer.Analyze(source, _files.Resolve(source)));
+            var info = await Task.Run(() => _analyzer.Analyze(source, _files.Resolve(source)), cancellationToken);
             if (!Software.Contains((SoftwareItem)item.Model))
             {
                 // Retiré, ou autre preset ouvert pendant la lecture.
@@ -171,6 +210,8 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
         _analysis.Cancel();
         _hash?.Cancel();
     }
+
+    IReadOnlyList<ISecretProtector> ISoftwareItemHost.Protectors => _protectors;
 
     void ISoftwareItemHost.Copy(string text) => _clipboard.SetText(text);
 
@@ -251,6 +292,18 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
     [RelayCommand]
     private Task BrowseFilesAsync() => AddFilesAsync(_dialogs.OpenFiles("Ajouter des logiciels", FileFilter, _files.InitialDirectory));
 
+    [RelayCommand(CanExecute = nameof(CanBrowseFolder))]
+    private async Task BrowseFolderAsync()
+    {
+        if (_dialogs.OpenFolder("Ajouter un dossier", _files.InitialDirectory) is { Length: > 0 } folder)
+        {
+            await AddFolderAsync(folder);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsScanning))]
+    private void CancelScan() => _scan?.Cancel();
+
     /// <summary>Ajoute ce qui est saisi : plusieurs paquets ou adresses sont séparés par des points-virgules.</summary>
     [RelayCommand(CanExecute = nameof(CanAddText))]
     private void AddText()
@@ -286,8 +339,8 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
         }
     }
 
-    private SoftwareItemViewModel CreateItem(InstallerInfo info, string source) => new(
-        new SoftwareItem { Name = info.Name, Kind = info.Kind, Source = source, Arguments = info.Arguments, CatalogId = info.CatalogId },
+    private SoftwareItemViewModel CreateItem(InstallerInfo info, string source, bool wholeFolder = false) => new(
+        new SoftwareItem { Name = info.Name, Kind = info.Kind, Source = source, CopyWholeFolder = wholeFolder, Arguments = info.Arguments, CatalogId = info.CatalogId },
         this);
 
     private void AddFromCatalog(IReadOnlyList<SoftwareItem> items)

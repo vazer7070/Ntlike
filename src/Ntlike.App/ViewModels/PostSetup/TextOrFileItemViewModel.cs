@@ -5,6 +5,7 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Utilities;
 
@@ -32,6 +33,7 @@ public abstract partial class TextOrFileItemViewModel : StagedItemViewModel
     private string? _otherPath;
 
     private bool _useFile;
+    private TextFieldViewModel _timeout = null!;
 
     /// <summary>Le contenu d'un script secret est affiché.</summary>
     [ObservableProperty]
@@ -51,7 +53,7 @@ public abstract partial class TextOrFileItemViewModel : StagedItemViewModel
 
     public TextFieldViewModel Arguments { get; private set; } = null!;
 
-    public TextFieldViewModel Timeout { get; private set; } = null!;
+    public override TextFieldViewModel Timeout => _timeout;
 
     /// <summary>Le script est lu dans un fichier ; sinon son texte est dans le preset.</summary>
     public bool UseFile
@@ -103,7 +105,7 @@ public abstract partial class TextOrFileItemViewModel : StagedItemViewModel
         });
         Content = Field("content", new("Texte", () => ContentValue, SetContent, OnEdited));
         Arguments = Field("arguments", new("Arguments", () => ArgumentsValue, TextFieldViewModel.Free(v => ArgumentsValue = v), OnEdited));
-        Timeout = Field("timeoutMinutes", new("Délai (minutes)", () => timeout().ToString(CultureInfo.InvariantCulture), TextFieldViewModel.Number(setTimeout), OnEdited) { ToolTip = "0 : illimité" });
+        _timeout = Field("timeoutMinutes", new("Délai (minutes)", () => timeout().ToString(CultureInfo.InvariantCulture), TextFieldViewModel.Number(setTimeout), OnEdited) { ToolTip = "0 : illimité" });
         _useFile = string.IsNullOrWhiteSpace(ContentValue) && !string.IsNullOrWhiteSpace(PathValue);
         UpdateFields();
     }
@@ -246,12 +248,15 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
 {
     private readonly ScriptItem _model;
     private readonly ITextOrFileHost _host;
+    private readonly IReadOnlyList<ISecretProtector> _protectors;
 
-    public ScriptItemViewModel(ScriptItem model, ITextOrFileHost host)
+    public ScriptItemViewModel(ScriptItem model, ITextOrFileHost host, IReadOnlyList<ISecretProtector>? protectors = null)
         : base(host)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _host = host;
+        _protectors = protectors ?? [];
+        Execution = new ExecutionOptionsViewModel(new ExecutionOptions(model), _protectors, OnEdited);
         CreateFields(() => model.Name, v => model.Name = v, () => model.TimeoutMinutes, v => model.TimeoutMinutes = v);
     }
 
@@ -267,17 +272,26 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
 
     public override int Order => _model.Order;
 
+    public override IReadOnlyList<string> StageLabels => PostSetupText.PhaseLabels;
+
+    public override string StageCaption => "Phase";
+
     protected override string StageProperty => "phase";
 
     protected override bool IsSecret => _model.ContainsSecret;
 
-    protected override bool AcceptsArguments => true;
+    protected override bool AcceptsArguments => _model.Kind != ScriptKind.Registry;
 
     protected override string? PathValue { get => _model.Path; set => _model.Path = value; }
 
     protected override string? ContentValue { get => _model.Content; set => _model.Content = value; }
 
     protected override string? ArgumentsValue { get => _model.Arguments; set => _model.Arguments = value; }
+
+    public ExecutionOptionsViewModel Execution { get; }
+
+    /// <summary>La vue du Registre n'a de sens que pour un .reg.</summary>
+    public bool IsRegistry => _model.Kind == ScriptKind.Registry;
 
     public IReadOnlyList<Choice<ScriptKind>> Kinds => PostSetupText.ScriptKinds;
 
@@ -292,7 +306,13 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
     public ScriptKind Kind
     {
         get => _model.Kind;
-        set => Edit(_model.Kind, value, v => _model.Kind = v);
+        set
+        {
+            if (Edit(_model.Kind, value, v => _model.Kind = v))
+            {
+                OnPropertyChanged(nameof(IsRegistry));
+            }
+        }
     }
 
     public PostSetupPhase Phase
@@ -309,7 +329,7 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
         }
     }
 
-    public bool ContinueOnError
+    public override bool ContinueOnError
     {
         get => _model.ContinueOnError;
         set => Edit(_model.ContinueOnError, value, v => _model.ContinueOnError = v);
@@ -339,7 +359,7 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
     {
         var copy = NtlikeJson.Clone(_model);
         copy.Name = $"{DisplayName} (copie)";
-        return new ScriptItemViewModel(copy, _host);
+        return new ScriptItemViewModel(copy, _host, _protectors);
     }
 
     /// <summary>Type d'un fichier de script d'après son extension, ou null.</summary>
@@ -347,6 +367,7 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
     {
         ".ps1" => ScriptKind.PowerShell,
         ".cmd" or ".bat" => ScriptKind.Cmd,
+        ".reg" => ScriptKind.Registry,
         _ => null,
     };
 
@@ -356,7 +377,21 @@ public sealed class ScriptItemViewModel : TextOrFileItemViewModel
         {
             _model.Kind = kind;
             OnPropertyChanged(nameof(Kind));
+            OnPropertyChanged(nameof(IsRegistry));
         }
+    }
+
+    private sealed class ExecutionOptions(ScriptItem model) : IExecutionOptions
+    {
+        public SecretValue? SecretArguments { get => model.SecretArguments; set => model.SecretArguments = value; }
+
+        public string? WorkingDirectory { get => model.WorkingDirectory; set => model.WorkingDirectory = value; }
+
+        public DeploymentConditions? Conditions { get => model.Conditions; set => model.Conditions = value; }
+
+        public RestartBehavior RestartAfter { get => model.RestartAfter; set => model.RestartAfter = value; }
+
+        public RegistryBitness RegistryView { get => model.RegistryView; set => model.RegistryView = value; }
     }
 }
 
@@ -371,8 +406,11 @@ public sealed partial class CommandItemViewModel : TextOrFileItemViewModel
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _host = host;
+        SuccessExitCodes = Field("successExitCodes", new("Codes de réussite", () => ExitCodes.Format(model.SuccessExitCodes), ExitCodes.Set(v => model.SuccessExitCodes = v), OnEdited) { Placeholder = "0" });
         CreateFields(() => model.Name, v => model.Name = v, () => model.TimeoutMinutes, v => model.TimeoutMinutes = v);
     }
+
+    public TextFieldViewModel SuccessExitCodes { get; }
 
     public override object Model => _model;
 
@@ -384,7 +422,14 @@ public sealed partial class CommandItemViewModel : TextOrFileItemViewModel
 
     public override string StageLabel => PostSetupText.LabelOf(PostSetupText.Stages, _model.Stage);
 
+    public override IReadOnlyList<string> StageLabels => PostSetupText.StageLabels;
+
+    public override string StageCaption => "Moment";
+
     protected override string StageProperty => "stage";
+
+    /// <summary>Une liste DISM contient déjà les arguments de chaque appel.</summary>
+    protected override bool AcceptsArguments => _model.Kind != BuildCommandKind.Dism;
 
     protected override string? PathValue { get => _model.Path; set => _model.Path = value; }
 
@@ -396,12 +441,8 @@ public sealed partial class CommandItemViewModel : TextOrFileItemViewModel
 
     public IReadOnlyList<Choice<BuildStage>> Stages => PostSetupText.Stages;
 
-    /// <summary>Chemins disponibles à ce moment, dans l'écriture de ce type de commande.</summary>
-    public IReadOnlyList<Choice<string>> Variables =>
-        CommandVariable.All
-            .Where(v => v != CommandVariable.Mount || CommandTester.TargetOf(_model.Stage) is not null)
-            .Select(v => new Choice<string>(v.For(_model.Kind), v.Label))
-            .ToList();
+    /// <summary>Ce que la construction fournit à ce moment, dans l'écriture de ce type de commande.</summary>
+    public IReadOnlyList<Choice<string>> Variables => CommandTester.VariablesOf(_model.Kind, _model.Stage);
 
     public override bool Enabled
     {
@@ -436,7 +477,7 @@ public sealed partial class CommandItemViewModel : TextOrFileItemViewModel
         }
     }
 
-    public bool ContinueOnError
+    public override bool ContinueOnError
     {
         get => _model.ContinueOnError;
         set => Edit(_model.ContinueOnError, value, v => _model.ContinueOnError = v);

@@ -26,6 +26,11 @@
         <post:FieldIssueLine DataContext="{Binding StageIssue}" />
       </StackPanel>
     </Grid>
+    <StackPanel Visibility="{Binding IsRegistry, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Vue du Registre" Style="{StaticResource LabelText}" />
+      <ComboBox ItemsSource="{Binding Execution.RegistryViews}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Execution.RegistryView}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Vue du Registre" />
+    </StackPanel>
     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
       <RadioButton Content="Texte" Margin="0,0,16,0" IsChecked="{Binding UseText}" />
       <RadioButton Content="Fichier" IsChecked="{Binding UseFile}" />
@@ -56,5 +61,6 @@
     <CheckBox Content="Continuer en cas d'échec" Margin="0,10,0,0" IsChecked="{Binding ContinueOnError}" />
     <CheckBox Content="Contient un secret" Margin="0,8,0,0" IsChecked="{Binding ContainsSecret}"
               ToolTip="Arguments et sortie absents des journaux, script supprimé après son exécution" />
+    <post:ExecutionOptionsView DataContext="{Binding Execution}" />
   </StackPanel>
 </UserControl>

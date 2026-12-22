@@ -46,7 +46,7 @@ public static partial class PresetSecrets
     public static bool HasPlainSecrets(Preset preset) =>
         Find(preset).Any(s => s.Secret.Storage == SecretStorage.Plain && !s.Secret.IsEmpty);
 
-    private static string Describe(Preset preset, string path)
+    internal static string Describe(Preset preset, string path)
     {
         if (Purposes.TryGetValue(path, out var purpose))
         {
@@ -74,6 +74,15 @@ public static partial class PresetSecrets
             return string.IsNullOrWhiteSpace(ssid) ? "Clé d'un réseau Wi-Fi" : $"Clé du réseau Wi-Fi « {ssid} »";
         }
 
+        match = PostSetupArguments().Match(path);
+        if (match.Success)
+        {
+            var name = match.Groups[2].Value == "software"
+                ? Item(preset.PostSetup?.Software, match)?.Name
+                : Item(preset.PostSetup?.Scripts, match)?.Name;
+            return string.IsNullOrWhiteSpace(name) ? "Arguments secrets d'un logiciel ou d'un script" : $"Arguments secrets de « {name} »";
+        }
+
         return "Secret « " + path + " »";
     }
 
@@ -92,4 +101,7 @@ public static partial class PresetSecrets
 
     [GeneratedRegex(@"^additions\.wifiProfiles\[(\d+)\]\.key$", RegexOptions.CultureInvariant)]
     private static partial Regex WifiKey();
+
+    [GeneratedRegex(@"^postSetup\.(?<2>software|scripts)\[(?<1>\d+)\]\.secretArguments$", RegexOptions.CultureInvariant)]
+    private static partial Regex PostSetupArguments();
 }

@@ -12,7 +12,7 @@ internal sealed class ScriptFiles(string title, ProjectSession session, IDialogS
 {
     public const string ScriptFilter = "Scripts (*.ps1;*.cmd;*.bat;*.reg)|*.ps1;*.cmd;*.bat;*.reg|Tous les fichiers (*.*)|*.*";
 
-    private const string OneScriptFilter = "Scripts (*.ps1;*.cmd;*.bat)|*.ps1;*.cmd;*.bat|Tous les fichiers (*.*)|*.*";
+    private const string OneScriptFilter = "Scripts (*.ps1;*.cmd;*.bat;*.reg)|*.ps1;*.cmd;*.bat;*.reg|Tous les fichiers (*.*)|*.*";
 
     private IntegrationPaths Paths => IntegrationPaths.FromSession(session);
 
@@ -52,31 +52,23 @@ internal sealed class ScriptFiles(string title, ProjectSession session, IDialogS
         return null;
     }
 
-    /// <summary>Script du preset pour un fichier : un .reg est converti, les autres restent des fichiers.</summary>
-    /// <returns>Null si le fichier est illisible ; l'erreur a été affichée.</returns>
-    public ScriptItem? CreateScript(string path)
+    /// <summary>Script du preset pour un fichier.</summary>
+    public ScriptItem CreateScript(string path) => new()
     {
-        if (!RegFileScript.IsRegFile(path))
-        {
-            return new ScriptItem
-            {
-                Name = WinPath.GetFileNameWithoutExtension(path),
-                Path = Portable(path),
-                Kind = ScriptItemViewModel.KindOf(path) ?? ScriptKind.PowerShell,
-            };
-        }
+        Name = WinPath.GetFileNameWithoutExtension(path),
+        Path = Portable(path),
+        Kind = ScriptItemViewModel.KindOf(path) ?? ScriptKind.PowerShell,
+    };
 
-        if (ReadScript(path) is not { } text)
+    /// <summary>Commande de construction pour un fichier ; un .reg est importé sur l'ordinateur de construction.</summary>
+    public BuildCommandItem CreateCommand(string path)
+    {
+        var name = WinPath.GetFileNameWithoutExtension(path);
+        return ScriptItemViewModel.KindOf(path) switch
         {
-            return null;
-        }
-
-        if (RegFileScript.Create(path, text) is { } script)
-        {
-            return script;
-        }
-
-        dialogs.ShowError(title, $"Fichier de registre illisible : {WinPath.GetFileName(path)}");
-        return null;
+            ScriptKind.Registry => new() { Name = name, Kind = BuildCommandKind.Cmd, Path = "reg.exe", Arguments = $"import {CommandLine.QuoteAlways(Portable(path))}" },
+            ScriptKind.Cmd => new() { Name = name, Kind = BuildCommandKind.Cmd, Path = Portable(path) },
+            _ => new() { Name = name, Kind = BuildCommandKind.PowerShell, Path = Portable(path) },
+        };
     }
 }
