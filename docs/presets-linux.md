@@ -260,27 +260,28 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|
 | `write` | Fichiers texte écrits dans l'image. |
 | `write[].path` | Chemin absolu dans l'image, sensible à la casse. |
-| `write[].content` | Contenu. |
-| `write[].mode` | Droits en octal (`0644`) ; par défaut `0644`. |
+| `write[].content` | Contenu, écrit avec des fins de ligne LF. |
+| `write[].mode` | Droits en octal (`0644`) ; par défaut `0644`. Un fichier complété garde les siens. |
 | `write[].owner` | Propriétaire et groupe (`root:root`) ; par défaut `root:root`. |
-| `write[].append` | Ajoute le contenu à la fin du fichier au lieu de le remplacer. |
+| `write[].append` | Ajoute le contenu à la fin du fichier au lieu de le remplacer, sauf s'il y est déjà. |
 | `copy` | Fichiers et dossiers copiés depuis l'ordinateur de construction. |
 | `copy[].source` | Chemin sur l'ordinateur de construction (jetons `{preset}`, `{workspace}`…). |
-| `copy[].path` | Chemin absolu dans l'image. |
+| `copy[].path` | Chemin absolu dans l'image ; terminé par `/`, dossier qui reçoit la source. Un dossier copié rejoint celui qui existe, ou le remplace s'il est aussi dans `remove`. |
 | `copy[].mode` | Droits des fichiers, en octal ; null = 0644, ou 0755 pour un programme. |
 | `copy[].owner` | Propriétaire et groupe (`root:root`) ; par défaut `root:root`. |
-| `remove` | Chemins retirés de l'image ; `*` accepté, et `!` devant un chemin à garder. |
+| `remove` | Chemins retirés de l'image : `*` et `?` valent pour un nom, `**` pour tous les niveaux, `!` devant un chemin le garde. La dernière ligne qui désigne un élément l'emporte. |
 | `edit` | Textes remplacés dans des fichiers de l'image. |
-| `edit[].path` | Chemin absolu dans l'image. |
-| `edit[].find` | Texte recherché. |
+| `edit[].path` | Chemin absolu dans l'image ; `*` accepté. |
+| `edit[].find` | Texte recherché, d'une ou de plusieurs lignes ; toutes ses occurrences sont remplacées. |
 | `edit[].replace` | Texte qui le remplace. |
-| `edit[].regex` | `find` est une expression régulière. |
+| `edit[].regex` | `find` est une expression régulière étendue (`sed -E`) et `replace` reprend ses groupes (`\1`, `&`). Elle s'applique à chaque ligne, ou au fichier entier si elle contient `\n`. |
 | `links` | Liens symboliques créés. |
 | `links[].path` | Chemin du lien dans l'image. |
 | `links[].target` | Destination. |
 | `permissions` | Droits et propriétaires changés. |
 | `permissions[].path` | Chemin absolu dans l'image ; `*` accepté. |
-| `permissions[].mode` | Droits en octal ; null = inchangés. |
+| `permissions[].mode` | Droits en octal (`0640`) ou en lettres (`u+rwX,o-w`) ; null = inchangés. |
+| `permissions[].folderMode` | Droits des dossiers ; null = ceux de `mode`, avec le droit d'entrer là où il donne celui de lire. |
 | `permissions[].owner` | Propriétaire et groupe ; null = inchangés. |
 | `permissions[].recursive` | S'applique aussi à tout le contenu du dossier. |
 
@@ -408,3 +409,14 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
 | `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LFIC-102` | Avertissement | Élément essentiel au système retiré. |
+| `NTL-LFIC-103` | Avertissement | Ligne « ! » sans effet : aucune ligne placée avant elle ne retire ce qu'elle garde. |
+| `NTL-LFIC-104` | Erreur | Droits incorrects. |
+| `NTL-LFIC-105` | Erreur | Propriétaire incorrect. |
+| `NTL-LFIC-106` | Erreur | Fichier à copier non indiqué. |
+| `NTL-LFIC-107` | Avertissement | Chemin sous `/proc`, `/sys`, `/dev` ou `/run` : il disparaît au démarrage. |
+| `NTL-LFIC-108` | Erreur | Texte recherché non indiqué. |
+| `NTL-LFIC-109` | Erreur | Expression régulière incorrecte. |
+| `NTL-LFIC-110` | Erreur | Destination de lien absente, ou lien vers lui-même. |
+| `NTL-LFIC-111` | Avertissement | Ni droits ni propriétaire à changer. |
+| `NTL-LFIC-112` | Avertissement | Même chemin ajouté plusieurs fois. |

@@ -292,11 +292,12 @@ ntl_files_crlf() {
 # ntl_file_edit MOTIF line|whole EXPRESSION REMPLACEMENT : syntaxe de « sed -E », ligne par ligne ou sur le fichier entier. Droits,
 # propriétaire et fins de ligne du fichier sont gardés.
 ntl_file_edit() {
-    local path options=(-E) crlf text flags=''
-    if [ "$2" = whole ]; then options=(-E -z) flags=M; fi
+    local path crlf text before='' after='' flags=''
+    # Fichier entier : lu d'un coup, sa dernière ligne finie comme les autres. « sed -z » ne reconnaît pas « ^ » et « $ » à chaque ligne.
+    if [ "$2" = whole ]; then before='H;1h;$!d;x;s/$/\n/;' after=';s/\n$//' flags=M; fi
     ntl_files_expand "$1"
     [ ${#NTL_FOUND[@]} -gt 0 ] || ntl_warn "Introuvable : $1"
-    text=$(mktemp /run/ntlike-edit.XXXXXX)
+    text=$(mktemp)
     for path in "${NTL_FOUND[@]}"; do
         [ -f "$path" ] || continue
         ntl_files_uncover "$path"
@@ -307,12 +308,12 @@ ntl_file_edit() {
         else
             cat -- "$path" >"$text"
         fi
-        if [ -z "$(sed -n "${options[@]}" "/$3/$flags{=;q}" -- "$text" | tr -d '\0')" ]; then
+        if [ -z "$(sed -nE "$before/$3/$flags{=;q}" -- "$text")" ]; then
             ntl_warn "Texte introuvable dans $path"
         elif [ -n "$crlf" ]; then
-            sed "${options[@]}" "s/$3/$4/g$flags" -- "$text" | sed 's/$/\r/' >"$path"
+            sed -E "${before}s/$3/$4/g$flags$after" -- "$text" | sed 's/$/\r/' >"$path"
         else
-            sed "${options[@]}" "s/$3/$4/g$flags" -- "$text" >"$path"
+            sed -E "${before}s/$3/$4/g$flags$after" -- "$text" >"$path"
         fi
         ntl_files_cover
     done

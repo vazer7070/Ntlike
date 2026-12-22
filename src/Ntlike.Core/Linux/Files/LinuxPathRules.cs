@@ -146,7 +146,7 @@ public sealed class LinuxPathRules
             return false;
         }
 
-        /// <summary>La ligne désigne un élément de ce dossier ; un motif « ** » ne compte qu'à partir de son dossier de départ.</summary>
+        /// <summary>La ligne peut désigner un élément de ce dossier. Un retrait par « ** » n'annonce rien dans les dossiers qu'il parcourt.</summary>
         public bool IsInside(string folder)
         {
             if (_pattern is null)
@@ -155,7 +155,17 @@ public sealed class LinuxPathRules
             }
 
             var depth = folder.Count(c => c == '/');
-            if (depth >= _parts.Length || _parts.AsSpan(0, depth).Contains("**"))
+            var deep = Array.IndexOf(_parts, "**");
+            if (deep >= 0 && deep < depth)
+            {
+                if (!Keep)
+                {
+                    return false;
+                }
+
+                depth = deep + 1;
+            }
+            else if (depth >= _parts.Length)
             {
                 return false;
             }
