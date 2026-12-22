@@ -126,6 +126,7 @@
     <!-- Ligne de sortie (DataContext : RunLine). -->
     <Style x:Key="OutputLine" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource ConsoleTextBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding Kind}" Value="Step">
           <Setter Property="Foreground" Value="{StaticResource ConsoleInfoBrush}" />
@@ -197,102 +198,107 @@
       <!-- ===== Vérification ===== -->
       <TabItem Header="Vérification">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel MaxWidth="980" HorizontalAlignment="Left">
-            <Border Style="{StaticResource CardBorder}">
-              <StackPanel>
-                <TextBlock Text="Prérequis" Style="{StaticResource SectionTitleText}" />
-                <ItemsControl ItemsSource="{Binding PreconditionRows}" Focusable="False">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,7">
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource PreconditionIcon}" Margin="0,0,10,0" />
-                          <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                  Command="{Binding DataContext.ResolvePreconditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                  CommandParameter="{Binding}"
-                                  Visibility="{Binding ActionText, Converter={StaticResource NullToVisibility}}" />
-                          <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Width="110" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding Text}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
-                        </DockPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardBorder}">
-              <StackPanel>
-                <TextBlock Text="Points à vérifier" Style="{StaticResource SectionTitleText}" />
-                <TextBlock Text="{Binding NoIssueText}" Style="{StaticResource CaptionText}"
-                           Visibility="{Binding HasNoIssue, Converter={StaticResource BoolToVisibility}}" />
-                <ItemsControl ItemsSource="{Binding IssueGroups}" Focusable="False">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Expander Header="{Binding Title}" IsExpanded="{Binding IsExpanded, Mode=OneTime}">
-                        <ItemsControl ItemsSource="{Binding Issues}" Focusable="False">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <DockPanel Margin="0,2,0,8">
-                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource IssueIcon}" Margin="0,2,10,0" VerticalAlignment="Top" />
-                                <Button DockPanel.Dock="Right" Content="{Binding PageAction}" Style="{StaticResource LinkButton}" VerticalAlignment="Top" Margin="12,0,0,0"
-                                        Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Page.PageTypeName}"
-                                        Visibility="{Binding PageAction, Converter={StaticResource NullToVisibility}}" />
-                                <StackPanel>
-                                  <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
-                                  <TextBlock Text="{Binding Code}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextMutedBrush}" />
-                                </StackPanel>
-                              </DockPanel>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </Expander>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardBorder}">
-              <StackPanel>
-                <TextBlock Text="Ce que fera le preset" Style="{StaticResource SectionTitleText}" />
-                <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,5">
-                        <DockPanel>
-                          <Button DockPanel.Dock="Left" Content="{Binding Page.Title}" Style="{StaticResource LinkButton}" Width="170" Margin="-4,0,8,0"
-                                  Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                  CommandParameter="{Binding Page.PageTypeName}" />
-                          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        </DockPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardBorder}">
-              <StackPanel>
-                <TextBlock Text="Options d'exécution" Style="{StaticResource SectionTitleText}" />
-                <CheckBox IsChecked="{Binding ContinueOnError}" Content="Continuer après une étape en échec" />
-                <TextBlock Style="{StaticResource OptionCaption}"
-                           Text="Pour des essais : l'image obtenue peut être incomplète. Par défaut, l'exécution s'arrête et démonte l'image sans enregistrer." />
-                <StackPanel Visibility="{Binding CanModifyMediaInPlace, Converter={StaticResource BoolToVisibility}}">
-                  <CheckBox IsChecked="{Binding ModifyMediaInPlace}" Content="Modifier le dossier de support sans le copier" />
-                  <TextBlock Style="{StaticResource OptionCaption}"
-                             Text="Plus rapide et moins gourmand en espace, mais la source d'origine est perdue. Ce choix n'est pas enregistré dans le preset." />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition MaxWidth="980" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Prérequis" Style="{StaticResource SectionTitleText}" />
+                  <ItemsControl ItemsSource="{Binding PreconditionRows}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,7">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource PreconditionIcon}" Margin="0,0,10,0" />
+                            <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                    Command="{Binding DataContext.ResolvePreconditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"
+                                    Visibility="{Binding ActionText, Converter={StaticResource NullToVisibility}}" />
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Width="110" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                          </DockPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
-                <DockPanel Margin="0,8,0,0" Visibility="{Binding HasPromptedSecrets, Converter={StaticResource BoolToVisibility}}">
-                  <Button DockPanel.Dock="Right" Content="Les oublier" Command="{Binding ForgetPromptedSecretsCommand}" Margin="12,0,0,0" />
-                  <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
-                             Text="Les mots de passe déjà saisis sont gardés en mémoire jusqu'à la fermeture de NTLike. Oubliez-les pour les saisir de nouveau." />
-                </DockPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Points à vérifier" Style="{StaticResource SectionTitleText}" />
+                  <TextBlock Text="{Binding NoIssueText}" Style="{StaticResource CaptionText}"
+                             Visibility="{Binding HasNoIssue, Converter={StaticResource BoolToVisibility}}" />
+                  <ItemsControl ItemsSource="{Binding IssueGroups}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Expander Header="{Binding Title}" IsExpanded="{Binding IsExpanded, Mode=OneTime}">
+                          <ItemsControl ItemsSource="{Binding Issues}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <DockPanel Margin="0,2,0,8">
+                                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource IssueIcon}" Margin="0,2,10,0" VerticalAlignment="Top" />
+                                  <Button DockPanel.Dock="Right" Content="{Binding PageAction}" Style="{StaticResource LinkButton}" VerticalAlignment="Top" Margin="12,0,0,0"
+                                          Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          CommandParameter="{Binding Page.PageTypeName}"
+                                          Visibility="{Binding PageAction, Converter={StaticResource NullToVisibility}}" />
+                                  <StackPanel>
+                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Code}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextMutedBrush}" />
+                                  </StackPanel>
+                                </DockPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </Expander>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Ce que fera le preset" Style="{StaticResource SectionTitleText}" />
+                  <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,5">
+                          <DockPanel>
+                            <Button DockPanel.Dock="Left" Content="{Binding Page.Title}" Style="{StaticResource LinkButton}" Width="170" Margin="-4,0,8,0"
+                                    Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding Page.PageTypeName}" />
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                          </DockPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Options d'exécution" Style="{StaticResource SectionTitleText}" />
+                  <CheckBox IsChecked="{Binding ContinueOnError}" Content="Continuer après une étape en échec" />
+                  <TextBlock Style="{StaticResource OptionCaption}"
+                             Text="Pour des essais : l'image obtenue peut être incomplète. Par défaut, l'exécution s'arrête et démonte l'image sans enregistrer." />
+                  <StackPanel Visibility="{Binding CanModifyMediaInPlace, Converter={StaticResource BoolToVisibility}}">
+                    <CheckBox IsChecked="{Binding ModifyMediaInPlace}" Content="Modifier le dossier de support sans le copier" />
+                    <TextBlock Style="{StaticResource OptionCaption}"
+                               Text="Plus rapide et moins gourmand en espace, mais la source d'origine est perdue. Ce choix n'est pas enregistré dans le preset." />
+                  </StackPanel>
+                  <DockPanel Margin="0,8,0,0" Visibility="{Binding HasPromptedSecrets, Converter={StaticResource BoolToVisibility}}">
+                    <Button DockPanel.Dock="Right" Content="Les oublier" Command="{Binding ForgetPromptedSecretsCommand}" Margin="12,0,0,0" />
+                    <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
+                               Text="Les mots de passe déjà saisis sont gardés en mémoire jusqu'à la fermeture de NTLike. Oubliez-les pour les saisir de nouveau." />
+                  </DockPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Grid>
         </ScrollViewer>
       </TabItem>
 
@@ -345,74 +351,79 @@
       <!-- ===== Exporter ===== -->
       <TabItem Header="Exporter">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel MaxWidth="980" HorizontalAlignment="Left">
-            <Border Style="{StaticResource CardBorder}">
-              <StackPanel>
-                <TextBlock Text="Script PowerShell" Style="{StaticResource SectionTitleText}" />
-                <TextBlock Style="{StaticResource CaptionText}"
-                           Text="Le script refait les mêmes étapes avec Windows PowerShell 5.1 et DISM, sur un ordinateur où NTLike n'est pas installé. La source et les fichiers du preset doivent s'y trouver aux mêmes emplacements." />
-                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasSensitiveFiles, Converter={StaticResource BoolToVisibility}}">
-                  <TextBlock Text="Fichiers contenant des mots de passe" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
-                  <ItemsControl ItemsSource="{Binding SensitiveFiles}" Focusable="False" Margin="0,0,0,8">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <TextBlock Text="{Binding Path}" Style="{StaticResource MonoText}" TextWrapping="Wrap" Margin="0,0,0,2" />
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <ComboBox ItemsSource="{Binding SensitiveModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SensitiveMode}"
-                            Width="340" HorizontalAlignment="Left" AutomationProperties.Name="Que faire de ces fichiers" />
-                  <TextBlock Text="{Binding SensitiveModeDescription}" Margin="0,4,0,0">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsSensitiveModeRisky}" Value="True">
-                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition MaxWidth="980" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Script PowerShell" Style="{StaticResource SectionTitleText}" />
+                  <TextBlock Style="{StaticResource CaptionText}"
+                             Text="Le script refait les mêmes étapes avec Windows PowerShell 5.1 et DISM, sur un ordinateur où NTLike n'est pas installé. La source et les fichiers du preset doivent s'y trouver aux mêmes emplacements." />
+                  <StackPanel Margin="0,12,0,0" Visibility="{Binding HasSensitiveFiles, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Fichiers contenant des mots de passe" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
+                    <ItemsControl ItemsSource="{Binding SensitiveFiles}" Focusable="False" Margin="0,0,0,8">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding Path}" Style="{StaticResource MonoText}" TextWrapping="Wrap" Margin="0,0,0,2" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ComboBox ItemsSource="{Binding SensitiveModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SensitiveMode}"
+                              Width="340" HorizontalAlignment="Left" AutomationProperties.Name="Que faire de ces fichiers" />
+                    <TextBlock Text="{Binding SensitiveModeDescription}" Margin="0,4,0,0">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSensitiveModeRisky}" Value="True">
+                              <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </StackPanel>
+                  <Button Content="Exporter le script…" Command="{Binding ExportScriptCommand}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+
+                  <Border Style="{StaticResource InfoBanner}" Margin="0,12,0,0" Visibility="{Binding ExportedScript, Converter={StaticResource NullToVisibility}}">
+                    <StackPanel>
+                      <TextBlock TextWrapping="Wrap"><Run Text="Script exporté :" FontWeight="SemiBold" /> <Run Text="{Binding ExportedScript.Path, Mode=OneWay}" /></TextBlock>
+                      <TextBlock Text="{Binding ExportedScript.Note}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
+                                 Visibility="{Binding ExportedScript.Note, Converter={StaticResource NullToVisibility}}" />
+                      <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,4"
+                                 Text="Pour le lancer, ouvrez une console en administrateur (clic droit, « Exécuter en tant qu'administrateur ») et collez cette commande :" />
+                      <TextBox Text="{Binding ExportedScript.LaunchCommand, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                               AutomationProperties.Name="Commande de lancement" />
+                      <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Copier la commande" Command="{Binding CopyLaunchLineCommand}" Margin="0,0,8,0" />
+                        <Button Content="Afficher le fichier" Command="{Binding ShowScriptCommand}" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <Expander Header="Paramètres du script" Margin="0,8,0,0">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-StartAtStep" FontFamily="{StaticResource MonoFont}" /> <Run Text="reprend à une étape. Après un échec, le journal indique laquelle." /></TextBlock>
+                      <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-ContinueOnError" FontFamily="{StaticResource MonoFont}" /> <Run Text="continue après une étape en échec." /></TextBlock>
+                      <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-LogPath" FontFamily="{StaticResource MonoFont}" /> <Run Text="change le fichier journal, écrit par défaut dans le dossier Logs de l'espace de travail." /></TextBlock>
+                      <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-SensitiveContentDirectory" FontFamily="{StaticResource MonoFont}" /> <Run Text="donne le dossier des fichiers contenant des mots de passe." /></TextBlock>
+                      <TextBlock Style="{StaticResource CaptionText}" Text="Code de sortie : 0 réussite, 1 arrêt ou annulation, 2 terminé avec des étapes en échec, 3 lancement refusé." />
+                    </StackPanel>
+                  </Expander>
                 </StackPanel>
-                <Button Content="Exporter le script…" Command="{Binding ExportScriptCommand}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+              </Border>
 
-                <Border Style="{StaticResource InfoBanner}" Margin="0,12,0,0" Visibility="{Binding ExportedScript, Converter={StaticResource NullToVisibility}}">
-                  <StackPanel>
-                    <TextBlock TextWrapping="Wrap"><Run Text="Script exporté :" FontWeight="SemiBold" /> <Run Text="{Binding ExportedScript.Path, Mode=OneWay}" /></TextBlock>
-                    <TextBlock Text="{Binding ExportedScript.Note}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
-                               Visibility="{Binding ExportedScript.Note, Converter={StaticResource NullToVisibility}}" />
-                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,4"
-                               Text="Pour le lancer, ouvrez une console en administrateur (clic droit, « Exécuter en tant qu'administrateur ») et collez cette commande :" />
-                    <TextBox Text="{Binding ExportedScript.LaunchCommand, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="12"
-                             AutomationProperties.Name="Commande de lancement" />
-                    <WrapPanel Margin="0,8,0,0">
-                      <Button Content="Copier la commande" Command="{Binding CopyLaunchLineCommand}" Margin="0,0,8,0" />
-                      <Button Content="Afficher le fichier" Command="{Binding ShowScriptCommand}" />
-                    </WrapPanel>
-                  </StackPanel>
-                </Border>
-
-                <Expander Header="Paramètres du script" Margin="0,8,0,0">
-                  <StackPanel>
-                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-StartAtStep" FontFamily="{StaticResource MonoFont}" /> <Run Text="reprend à une étape. Après un échec, le journal indique laquelle." /></TextBlock>
-                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-ContinueOnError" FontFamily="{StaticResource MonoFont}" /> <Run Text="continue après une étape en échec." /></TextBlock>
-                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-LogPath" FontFamily="{StaticResource MonoFont}" /> <Run Text="change le fichier journal, écrit par défaut dans le dossier Logs de l'espace de travail." /></TextBlock>
-                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"><Run Text="-SensitiveContentDirectory" FontFamily="{StaticResource MonoFont}" /> <Run Text="donne le dossier des fichiers contenant des mots de passe." /></TextBlock>
-                    <TextBlock Style="{StaticResource CaptionText}" Text="Code de sortie : 0 réussite, 1 arrêt ou annulation, 2 terminé avec des étapes en échec, 3 lancement refusé." />
-                  </StackPanel>
-                </Expander>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardBorder}">
-              <StackPanel>
-                <TextBlock Text="Plan en texte" Style="{StaticResource SectionTitleText}" />
-                <TextBlock Style="{StaticResource CaptionText}"
-                           Text="Toutes les étapes avec leurs commandes et leurs scripts, pour une relecture ou une trace. Les mots de passe y sont masqués." />
-                <Button Content="Enregistrer le plan…" Command="{Binding SavePlanCommand}" HorizontalAlignment="Left" Margin="0,12,0,0" />
-              </StackPanel>
-            </Border>
-          </StackPanel>
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Plan en texte" Style="{StaticResource SectionTitleText}" />
+                  <TextBlock Style="{StaticResource CaptionText}"
+                             Text="Toutes les étapes avec leurs commandes et leurs scripts, pour une relecture ou une trace. Les mots de passe y sont masqués." />
+                  <Button Content="Enregistrer le plan…" Command="{Binding SavePlanCommand}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Grid>
         </ScrollViewer>
       </TabItem>
 
@@ -458,31 +469,13 @@
               </DockPanel>
             </Border>
 
-            <Expander DockPanel.Dock="Bottom" Header="Exécutions de cette session" Margin="0,8,0,0"
-                      Visibility="{Binding History.Count, Converter={StaticResource CountToVisibility}}">
-              <ListBox ItemsSource="{Binding History}" MaxHeight="110">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <DockPanel>
-                      <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" Style="{StaticResource CaptionText}" Width="48" VerticalAlignment="Center" />
-                      <Button DockPanel.Dock="Right" Content="Ouvrir le journal" Style="{StaticResource LinkButton}"
-                              Command="{Binding DataContext.OpenLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding LogFile}"
-                              Visibility="{Binding LogFile, Converter={StaticResource NullToVisibility}}" />
-                      <TextBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center"><Run Text="{Binding StateText, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Title, Mode=OneWay}" /> (<Run Text="{Binding DurationText, Mode=OneWay}" />)</TextBlock>
-                    </DockPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </Expander>
-
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="2*" MinWidth="230" />
                 <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="3*" MinWidth="260" />
               </Grid.ColumnDefinitions>
-              <ListBox ItemsSource="{Binding Run.Steps}" SelectedItem="{Binding Run.CurrentStep, Mode=OneWay}" SelectionChanged="OnRunStepSelected"
+              <ListBox ItemsSource="{Binding Run.Steps}" SelectedItem="{Binding Run.CurrentStep, Mode=OneWay}" Loaded="OnRunStepsLoaded" SelectionChanged="OnRunStepSelected"
                        AutomationProperties.Name="Étapes de l'exécution" VirtualizingPanel.ScrollUnit="Pixel">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
@@ -508,8 +501,8 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <ListBox Grid.Column="2" ItemsSource="{Binding Run.Output}" Style="{StaticResource ConsoleList}" ScrollViewer.ScrollChanged="OnOutputScrollChanged"
-                       AutomationProperties.Name="Sortie de l'exécution">
+              <ListBox Grid.Column="2" ItemsSource="{Binding Run.Output}" Style="{StaticResource ConsoleList}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.ScrollChanged="OnOutputScrollChanged" AutomationProperties.Name="Sortie de l'exécution">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding Text}" Style="{StaticResource OutputLine}" />
@@ -519,6 +512,39 @@
             </Grid>
           </DockPanel>
         </Grid>
+      </TabItem>
+
+      <!-- ===== Historique ===== -->
+      <TabItem Header="Historique">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Ouvrir le dossier des journaux" Command="{Binding OpenLogDirectoryCommand}" Margin="12,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
+                       Text="Exécutions et simulations depuis l'ouverture de NTLike. Les journaux des sessions précédentes restent dans le dossier Logs de l'espace de travail." />
+          </DockPanel>
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Text="Rien n'a encore été exécuté."
+                     Visibility="{Binding History.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+          <ListBox ItemsSource="{Binding History}" AutomationProperties.Name="Exécutions terminées" VerticalAlignment="Top"
+                   Visibility="{Binding History.Count, Converter={StaticResource CountToVisibility}}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource ResultIcon}" FontSize="14" Width="24" />
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" Style="{StaticResource CaptionText}" Width="48" VerticalAlignment="Center" />
+                  <Button DockPanel.Dock="Right" Content="Ouvrir le journal" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                          Command="{Binding DataContext.OpenLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding LogFile}"
+                          Visibility="{Binding LogFile, Converter={StaticResource NullToVisibility}}" />
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StateText}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource CaptionText}" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
       </TabItem>
     </TabControl>
   </DockPanel>

@@ -129,7 +129,8 @@ public sealed partial class RunStep : ObservableObject
 
     public bool IsRunning => Status == RunStepStatus.Running;
 
-    public string DurationText => Duration is { } duration ? FinishText.Duration(duration) : string.Empty;
+    /// <summary>Durée de l'étape ; vide si elle n'est pas terminée ou si elle a été immédiate.</summary>
+    public string DurationText => Duration is { TotalSeconds: >= 1 } duration ? FinishText.Duration(duration) : string.Empty;
 
     public string StatusText => Status switch
     {

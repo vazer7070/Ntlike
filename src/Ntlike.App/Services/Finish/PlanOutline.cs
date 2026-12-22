@@ -11,7 +11,7 @@ public sealed record PlanRow
 
     public required string Title { get; init; }
 
-    /// <summary>Phase, image visée et particularités (« Montage · install.wim #6 · longue »).</summary>
+    /// <summary>Phase, image visée (si ce n'est pas celle qui est montée) et particularités : « Montage · install.wim #6 · longue ».</summary>
     public string? Caption { get; init; }
 
     /// <summary>Pour un montage : jusqu'où l'image reste montée.</summary>
@@ -44,19 +44,20 @@ public static class PlanOutline
         {
             new() { Title = "Plan complet", Caption = StepCount(plan), Text = text },
         };
-        var depth = 0;
+        // Image visée par chaque portée ouverte : ses étapes n'ont pas besoin de la répéter.
+        var scopes = new Stack<string?>();
         for (var i = 0; i < plan.Steps.Count; i++)
         {
             var step = plan.Steps[i];
-            if (step.ClosesScope is not null && depth > 0)
+            if (step.ClosesScope is not null)
             {
-                depth--;
+                scopes.TryPop(out _);
             }
 
             string?[] facts =
             [
                 PlanTextRenderer.PhaseLabel(step.Phase),
-                step.TargetLabel,
+                scopes.TryPeek(out var mounted) && string.Equals(mounted, step.TargetLabel, StringComparison.Ordinal) ? null : step.TargetLabel,
                 step.IsLongRunning ? "longue" : null,
                 step.OnFailure == FailurePolicy.Continue ? "facultative" : null,
             ];
@@ -66,12 +67,12 @@ public static class PlanOutline
                 Title = masker.Apply(step.Title),
                 Caption = masker.Apply(string.Join(" · ", facts.Where(f => !string.IsNullOrWhiteSpace(f)))),
                 ScopeNote = ClosingStep(plan, i) is { } closing ? $"Image montée jusqu'à l'étape {closing}" : null,
-                Indent = depth * IndentPerScope,
+                Indent = scopes.Count * IndentPerScope,
                 Text = sections is null ? text : sections[i],
             });
             if (step.OpensScope is not null)
             {
-                depth++;
+                scopes.Push(step.TargetLabel);
             }
         }
 

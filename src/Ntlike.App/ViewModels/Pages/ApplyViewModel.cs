@@ -254,7 +254,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 return string.Empty;
             }
 
-            var failed = run.Steps.Count(s => s.Status == RunStepStatus.Failed);
+            var failed = run.State == PlanRunState.CompletedWithErrors ? run.Steps.Count(s => s.Status == RunStepStatus.Failed) : 0;
             string?[] parts =
             [
                 FinishText.Duration(run.Duration),
@@ -265,23 +265,20 @@ public sealed partial class ApplyViewModel : PageViewModel
         }
     }
 
-    /// <summary>Suite conseillée après un échec ou une annulation.</summary>
+    /// <summary>Ce que le résultat implique et la suite conseillée.</summary>
     public string? ResultHint
     {
         get
         {
-            if (Run is not { IsRunning: false, IsSimulation: false } run)
+            if (Run is not { IsRunning: false } run)
             {
                 return null;
             }
 
-            if (run.Result is { RollbackErrors.Count: > 0 })
-            {
-                return "Une image est peut-être restée montée. NTLike proposera de la démonter au prochain lancement.";
-            }
-
             return run switch
             {
+                { IsSimulation: true } => "Rien n'a été modifié.",
+                { Result.RollbackErrors.Count: > 0 } => "Une image est peut-être restée montée. NTLike proposera de la démonter au prochain lancement.",
                 { State: PlanRunState.Failed, ResumeStep: not null } => "Corrigez la cause, puis reprenez. Les étapes précédentes ne seront pas refaites.",
                 { State: PlanRunState.Cancelled, ResumeStep: not null } => "Les modifications en cours n'ont pas été enregistrées. Vous pouvez reprendre plus tard, tant que NTLike reste ouvert.",
                 { State: PlanRunState.CompletedWithErrors } => "Les autres étapes sont faites. Lisez les étapes en échec avant d'utiliser l'image.",
@@ -556,7 +553,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                     + (folder is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(folder)),
                 folder,
                 mode == SensitiveContentMode.AskAtLaunch && HasSensitiveFiles
-                    ? $"{FinishText.Count(SensitiveFiles.Count, "fichier sensible sera demandé", "fichiers sensibles seront demandés")} au lancement."
+                    ? $"{FinishText.Count(SensitiveFiles.Count, "fichier sensible n'est pas dans le script", "fichiers sensibles ne sont pas dans le script")} : il faudra les fournir au lancement, au clavier ou avec -SensitiveContentDirectory."
                     : null);
             _log.Success($"Script exporté : {path}");
         });
@@ -585,10 +582,13 @@ public sealed partial class ApplyViewModel : PageViewModel
     // ---------------------------------------------------------------------------------------------------------------
 
     [RelayCommand]
-    private void OpenOutputDirectory()
+    private void OpenOutputDirectory() => OpenFolder("Dossier de sortie", (Run?.Plan.Layout ?? _build.Layout).OutputDirectory);
+
+    [RelayCommand]
+    private void OpenLogDirectory() => OpenFolder("Dossier des journaux", _build.Layout.LogDirectory);
+
+    private void OpenFolder(string title, string folder)
     {
-        const string title = "Dossier de sortie";
-        var folder = (Run?.Plan.Layout ?? _build.Layout).OutputDirectory;
         if (_files.DirectoryExists(folder))
         {
             Open(title, () => _shell.OpenFolder(folder));
