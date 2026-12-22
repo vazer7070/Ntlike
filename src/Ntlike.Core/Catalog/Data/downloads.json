@@ -24,6 +24,111 @@
       "address": "https://go.microsoft.com/fwlink/?LinkId=841361"
     }
   ],
+  "index": "https://worproject.com/dldserv/esd/getversions.php",
+  "releases": [
+    { "family": "windows11", "version": "21H2", "date": "2021-10-04" },
+    { "family": "windows11", "version": "22H2", "date": "2022-09-20" },
+    { "family": "windows11", "version": "23H2", "date": "2023-10-31" },
+    { "family": "windows11", "version": "24H2", "date": "2024-10-01" },
+    { "family": "windows11", "version": "25H2", "date": "2025-09-30" },
+    { "family": "windows11", "version": "26H2", "date": "2026-09-29" },
+    { "family": "windows10", "version": "1507", "date": "2015-07-29" },
+    { "family": "windows10", "version": "1511", "date": "2015-11-10" },
+    { "family": "windows10", "version": "1607", "date": "2016-08-02" },
+    { "family": "windows10", "version": "1703", "date": "2017-04-11" },
+    { "family": "windows10", "version": "1709", "date": "2017-10-17" },
+    { "family": "windows10", "version": "1803", "date": "2018-04-30" },
+    { "family": "windows10", "version": "1809", "date": "2018-11-13" },
+    { "family": "windows10", "version": "1903", "date": "2019-05-21" },
+    { "family": "windows10", "version": "1909", "date": "2019-11-12" },
+    { "family": "windows10", "version": "2004", "date": "2020-05-27" },
+    { "family": "windows10", "version": "20H2", "date": "2020-10-20" },
+    { "family": "windows10", "version": "21H1", "date": "2021-05-18" },
+    { "family": "windows10", "version": "21H2", "date": "2021-11-16" },
+    { "family": "windows10", "version": "22H2", "date": "2022-10-18" }
+  ],
+  "evaluations": [
+    {
+      "id": "windows-11-enterprise",
+      "family": "windows11",
+      "versions": ["25H2", "24H2"],
+      "isCurrent": true,
+      "days": 90,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-11-enterprise",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-11-enterprise"
+    },
+    {
+      "id": "windows-11-iot-enterprise-ltsc-eval",
+      "family": "windows11",
+      "versions": ["24H2"],
+      "days": 90,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-11-iot-enterprise-ltsc-eval",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-11-iot-enterprise-ltsc-eval"
+    },
+    {
+      "id": "windows-10-enterprise",
+      "family": "windows10",
+      "versions": ["22H2", "21H2"],
+      "days": 90,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-10-enterprise",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-10-enterprise"
+    },
+    {
+      "id": "windows-server-2025",
+      "family": "server",
+      "versions": ["2025"],
+      "days": 180,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2025",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2025"
+    },
+    {
+      "id": "windows-server-2022",
+      "family": "server",
+      "versions": ["2022"],
+      "days": 180,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2022",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2022"
+    },
+    {
+      "id": "windows-server-2019",
+      "family": "server",
+      "versions": ["2019"],
+      "days": 180,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2019",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2019"
+    },
+    {
+      "id": "windows-server-2016",
+      "family": "server",
+      "versions": ["2016"],
+      "days": 180,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2016",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2016"
+    },
+    {
+      "id": "windows-server-2012-r2",
+      "family": "server",
+      "versions": ["2012 R2"],
+      "days": 180,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2012-r2",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2012-r2"
+    },
+    {
+      "id": "windows-server-2012",
+      "family": "server",
+      "versions": ["2012"],
+      "days": 180,
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2012",
+      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2012"
+    },
+    {
+      "id": "hyper-v-server-2019",
+      "family": "server",
+      "versions": ["2019"],
+      "address": "https://www.microsoft.com/en-us/evalcenter/download-hyper-v-server-2019",
+      "page": "https://www.microsoft.com/evalcenter/download-hyper-v-server-2019"
+    }
+  ],
   "isoImages": [
     {
       "id": "windows11-25h2-enterprise",
@@ -41,10 +146,6 @@
           "address": "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso",
           "size": 7092807680,
           "sha256": "a61adeab895ef5a4db436e0a7011c92a2ff17bb0357f58b13bbc4062e535e7b9"
-        },
-        {
-          "language": "fr-FR",
-          "address": "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_fr-fr.iso"
         }
       ]
     },
