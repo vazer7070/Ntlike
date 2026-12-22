@@ -54,7 +54,7 @@ internal static class FogArtifactsPlanner
     private static PlanStep? CaptureKit(PlanContext context, FogOptions fog)
     {
         var directory = DeploymentLayout.FogCaptureKitDirectory(context.Layout);
-        var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.Sysprep, "NTL-FOG-028", includeContributions: false);
+        var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.Sysprep, "NTL-FOG-028", includeContributions: false, DeploymentSupport.DeployedEdition(context, finalIndex: null));
         if (answer is null)
         {
             return null;
@@ -85,7 +85,7 @@ internal static class FogArtifactsPlanner
 
         if (answer.MayContainSecrets)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-021", "Le fichier de réponses du kit de capture contient des mots de passe : conservez le kit sur un support protégé et non sur le disque capturé.", "Unattend");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-021", $"Le fichier de réponses du kit de capture {answer.SecretsClause} : conservez le kit sur un support protégé et non sur le disque capturé.", "Unattend");
         }
 
         return new PlanStep
@@ -106,7 +106,7 @@ internal static class FogArtifactsPlanner
                 {
                     Description = "Définition de l'image FOG (POST /fog/api/v1/image)",
                 },
-                new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), CaptureReadme(context, fog, imageName, definition.OsId, answer.MayContainSecrets))
+                new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), CaptureReadme(context, fog, imageName, definition.OsId, answer))
                 {
                     Encoding = TextFileEncoding.Utf8Bom,
                     Description = "Mode d'emploi du kit de capture",
@@ -120,7 +120,7 @@ internal static class FogArtifactsPlanner
         "Microsoft ne prend pas en charge sysprep sous le compte système local : sur Windows 11 24H2 et 25H2 et sur Windows Server 2025, "
         + "l'inscription de certains paquets AppX est ignorée, puis `explorer.exe`, le menu Démarrer ou Paramètres peuvent échouer.";
 
-    private static string CaptureReadme(PlanContext context, FogOptions fog, string imageName, int? osId, bool sensitive)
+    private static string CaptureReadme(PlanContext context, FogOptions fog, string imageName, int? osId, AnswerFile answer)
     {
         var s = new StringBuilder();
         s.Append("# Kit de capture FOG — ").Append(context.Preset.Name).Append("\n\n");
@@ -154,10 +154,10 @@ internal static class FogArtifactsPlanner
         s.Append("## Vérifications avant sysprep\n\n");
         s.Append("- BitLocker doit être désactivé sur le volume système (le script le vérifie).\n");
         s.Append("- En cas d'échec de sysprep, consultez `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log` (applications Microsoft Store installées pour un seul utilisateur, notamment).\n");
-        if (sensitive)
+        if (answer.MayContainSecrets)
         {
             s.Append("\n## Sécurité\n\n");
-            s.Append("Le fichier de réponses contient des mots de passe (simplement encodés, non chiffrés). Windows en garde une copie dans `%WINDIR%\\Panther` : activez le nettoyage des fichiers de réponses de la post-installation et protégez ce kit.\n");
+            s.Append("Le fichier de réponses ").Append(answer.SecretsClause).Append(", en clair ou simplement encodés. Windows en garde une copie dans `%WINDIR%\\Panther` : activez le nettoyage des fichiers de réponses de la post-installation et protégez ce kit.\n");
         }
 
         return s.ToString();

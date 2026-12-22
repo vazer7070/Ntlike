@@ -217,7 +217,7 @@ Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Iden
 |---|---|---|
 | `postsetup.copy` (une par installateur local) | `DeletePathAction`, `CreateDirectoryAction`, `CopyAction` (fichier, ou dossier entier en `IsLongRunning`) | `Continue` si `ContinueOnError`, sinon `Abort` |
 | `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `UserHooks` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
-| `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }` | `Abort` |
+| `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }`, copie des scripts locaux sensibles (`CopyAction { Sensitive = true }`) | `Abort` |
 | `postsetup.setupcomplete` | `PowerShellAction` qui renomme un SetupComplete.cmd étranger en `SetupComplete.oem.cmd` (celui de NTLike, reconnu à son marqueur, est simplement remplacé ; un `SetupComplete.oem.cmd` déjà présent devient `SetupComplete.oem.old.cmd` ; avertissement si le script semble appartenir à une séquence de tâches ConfigMgr ou redémarrer le poste), puis écriture de SetupComplete.cmd | `Abort` |
 | `postsetup.registry` (Active Setup et/ou RunOnce) | `reg load HKLM\NTLIKE_SOFTWARE …`, `ApplyRegistryAction` ; `reg unload` dans `Finally` | `Abort` |
 

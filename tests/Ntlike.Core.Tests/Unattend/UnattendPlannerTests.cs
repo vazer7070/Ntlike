@@ -384,6 +384,35 @@ public sealed class UnattendPlannerTests
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("<UserAccounts><AdministratorPassword><Value>x</Value></AdministratorPassword></UserAccounts>", true)]
+    [InlineData("<Identification><MachinePassword>x</MachinePassword></Identification>", true)]
+    [InlineData("<ProductKey>ABCDE-FGHIJ-KLMNO-PQRST-UVWXY</ProductKey>", true)]
+    [InlineData("<ComputerName>PC-01</ComputerName>", false)]
+    public void Custom_file_with_secrets_is_copied_as_sensitive(string element, bool sensitive)
+    {
+        // UTF-16 avec BOM : encodage écrit par certains éditeurs.
+        var xml = "<?xml version=\"1.0\" encoding=\"utf-16\"?><unattend xmlns=\"urn:schemas-microsoft-com:unattend\"><settings pass=\"specialize\">" + element + "</settings></unattend>";
+        var inputs = new InMemoryPlanInputs().AddBytes(CustomFile, [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)]);
+        var context = TestContexts.Create(PresetWith(u => { u.EmbedInImage = true; u.CustomAnswerFile = CustomFile; }), inputs: inputs);
+
+        var embedded = Assert.Single(UnattendPlanner.EmbedInImage(context).ActionsOf<CopyAction>());
+        var media = Assert.Single(UnattendPlanner.WriteMediaAnswerFile(context).ActionsOf<CopyAction>());
+
+        Assert.Equal(sensitive, embedded.Sensitive);
+        Assert.Equal(sensitive, media.Sensitive);
+        Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public void Custom_file_that_cannot_be_read_while_planning_is_copied_as_sensitive()
+    {
+        var context = TestContexts.Create(PresetWith(u => { u.EmbedInImage = true; u.CustomAnswerFile = CustomFile; }));
+
+        Assert.True(Assert.Single(UnattendPlanner.EmbedInImage(context).ActionsOf<CopyAction>()).Sensitive);
+        Assert.Contains(context.Issues, i => i.Code == "NTL-UNATT-003");
+    }
+
     [Fact]
     public void Custom_media_file_without_windowsPE_pass_is_reported()
     {

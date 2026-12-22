@@ -139,7 +139,7 @@ internal static partial class NetworkKitPlanner
             ],
         });
 
-        return new NetworkKitArtifacts(steps, PublishStep(context));
+        return new NetworkKitArtifacts(steps, PublishStep(context, HoldsSecrets(steps, DeploymentLayout.NetworkKitShareDirectory(context.Layout))));
     }
 
     /// <summary>
@@ -502,7 +502,8 @@ internal static partial class NetworkKitPlanner
         var unattend = context.Preset.Unattend;
         if (!unattend.EmbedInImage && (unattend.Enabled || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
-            var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-NET-025", includeContributions: true);
+            var edition = DeploymentSupport.DeployedEdition(context, settings.ImageIndex);
+            var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-NET-025", includeContributions: true, edition);
             if (answer is null)
             {
                 return null;
@@ -510,7 +511,7 @@ internal static partial class NetworkKitPlanner
 
             if (answer.MayContainSecrets)
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-011", "Le fichier de réponses du partage (Unattend\\unattend.xml) contient des mots de passe : il est lisible par tout compte ayant accès au partage. Restreignez le partage au compte de déploiement ou intégrez le fichier à l'image.", "Unattend");
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-011", $"Le fichier de réponses du partage (Unattend\\unattend.xml) {answer.SecretsClause} : il est lisible par tout compte ayant accès au partage. Restreignez le partage au compte de déploiement ou intégrez le fichier à l'image.", "Unattend");
             }
 
             actions.Add(new CreateDirectoryAction(WinPath.Combine(share, "Unattend")) { Description = "Dossier du fichier de réponses" });
@@ -575,7 +576,16 @@ internal static partial class NetworkKitPlanner
         };
     }
 
-    private static PlanStep? PublishStep(PlanContext context)
+    /// <summary>Indique si un fichier sensible est écrit ou copié sous <paramref name="directory"/>.</summary>
+    private static bool HoldsSecrets(IEnumerable<PlanStep> steps, string directory) =>
+        steps.SelectMany(s => s.Actions).Any(a => a switch
+        {
+            WriteTextFileAction { Sensitive: true } file => WinPath.IsUnder(file.Path, directory),
+            CopyAction { Sensitive: true } copy => WinPath.IsUnder(copy.Destination, directory),
+            _ => false,
+        });
+
+    private static PlanStep? PublishStep(PlanContext context, bool sensitive)
     {
         var network = context.Preset.Deployment.Network;
         if (!network.PublishToShare)
@@ -596,6 +606,7 @@ internal static partial class NetworkKitPlanner
             [
                 new CopyAction(DeploymentLayout.NetworkKitShareDirectory(context.Layout), target)
                 {
+                    Sensitive = sensitive,
                     Description = $"Copie de l'arborescence du partage vers {target}",
                 },
             ],

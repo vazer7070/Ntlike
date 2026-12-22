@@ -74,6 +74,7 @@ internal static class UnattendIssueCodes
     public const string WdsNotSupported = "NTL-UNATT-073";
     public const string WdsCredentials = "NTL-UNATT-074";
     public const string WdsImage = "NTL-UNATT-075";
+    public const string WdsProductKey = "NTL-UNATT-076";
 
     // ----- Réglages -----
     public const string CopyProfileWithoutSysprep = "NTL-UNATT-080";

@@ -443,8 +443,8 @@ public class PostSetupPlannerTests
         var steps = Apply(context);
 
         var copies = steps.ActionsOf<CopyAction>().ToList();
-        Assert.Contains(copies, c => c.Source == @"D:\Scripts\reglages.ps1" && c.Destination == Scripts + @"\Custom\01-reglages.ps1" && !c.Recurse);
-        Assert.Contains(copies, c => c.Source == @"D:\Scripts\cle.ps1" && c.Destination == Scripts + @"\Secrets\02-cle.ps1");
+        Assert.Contains(copies, c => c.Source == @"D:\Scripts\reglages.ps1" && c.Destination == Scripts + @"\Custom\01-reglages.ps1" && !c.Recurse && !c.Sensitive);
+        Assert.Contains(copies, c => c.Source == @"D:\Scripts\cle.ps1" && c.Destination == Scripts + @"\Secrets\02-cle.ps1" && c.Sensitive);
         var secrets = steps.Single(s => s.Id.Contains(":postsetup.secrets:", StringComparison.Ordinal));
         Assert.Contains(secrets.Actions, a => a is CopyAction { Source: @"D:\Scripts\cle.ps1" });
         Assert.Contains(secrets.Actions, a => a is RunProcessAction { FileName: "icacls.exe" });

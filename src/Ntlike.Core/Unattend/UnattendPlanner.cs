@@ -309,7 +309,7 @@ public static class UnattendPlanner
     }
 
     /// <summary>Blob de jonction hors ligne à insérer dans le fichier (méthode Unattend), lu par <see cref="DomainBlobInput"/>.</summary>
-    private static string? ReadBlob(PlanContext context, out bool reported)
+    internal static string? ReadBlob(PlanContext context, out bool reported)
     {
         reported = false;
         var domain = context.Preset.Domain;
@@ -335,12 +335,17 @@ public static class UnattendPlanner
         return read.Blob;
     }
 
-    private static UnattendDocument Generate(PlanContext context, UnattendRequest request, bool blobReported)
+    /// <summary>Génère un fichier de réponses et consigne ses problèmes, une seule fois chacun.</summary>
+    /// <param name="context">Contexte de planification.</param>
+    /// <param name="request">Demande de génération.</param>
+    /// <param name="blobReported">L'absence du blob de jonction est déjà signalée (voir <see cref="ReadBlob"/>).</param>
+    /// <param name="ignoredCodes">Codes que l'appelant signale déjà en d'autres termes.</param>
+    internal static UnattendDocument Generate(PlanContext context, UnattendRequest request, bool blobReported, IReadOnlyCollection<string>? ignoredCodes = null)
     {
         var document = new UnattendGenerator().GenerateDocument(request);
-        PlanIssues.AddOnce(context, blobReported
-            ? document.Issues.Where(i => i.Code != DomainIssueCodes.BlobNotProvided)
-            : document.Issues);
+        PlanIssues.AddOnce(
+            context,
+            document.Issues.Where(i => !(blobReported && i.Code == DomainIssueCodes.BlobNotProvided) && ignoredCodes?.Contains(i.Code) != true));
         return document;
     }
 
@@ -349,6 +354,7 @@ public static class UnattendPlanner
     {
         var options = context.Preset.Unattend;
         var source = context.ExpandTokens(options.CustomAnswerFile!.Trim());
+        var secrets = AnswerFileSecrets.Unverified;
         if (context.Inputs.IsAvailable)
         {
             if (!context.Inputs.FileExists(source))
@@ -365,7 +371,7 @@ public static class UnattendPlanner
             var bytes = context.Inputs.TryReadBytes(source);
             var hasWindowsPE = false;
             var error = bytes is null ? "fichier illisible" : CheckCustomAnswerFile(bytes, out hasWindowsPE);
-            if (error is not null)
+            if (bytes is null || error is not null)
             {
                 PlanIssues.AddOnce(
                     context,
@@ -376,6 +382,7 @@ public static class UnattendPlanner
                 return [];
             }
 
+            secrets = AnswerFileSecretScan.Find(PlanInputText.Decode(bytes));
             if (media && !hasWindowsPE)
             {
                 PlanIssues.AddOnce(
@@ -413,6 +420,7 @@ public static class UnattendPlanner
                 "unattend.customAnswerFile");
         }
 
+        var copy = new CopyAction(source, destination) { Recurse = false, Overwrite = true, Sensitive = secrets != AnswerFileSecrets.None };
         return
         [
             new PlanStep
@@ -421,9 +429,7 @@ public static class UnattendPlanner
                 Title = media ? "Fichier de réponses personnalisé du support (autounattend.xml)" : "Fichier de réponses personnalisé intégré (Windows\\Panther\\unattend.xml)",
                 Phase = media ? PlanPhase.Media : PlanPhase.Unattend,
                 TargetLabel = context.Target?.Label,
-                Actions = WinPath.GetDirectoryName(destination) is { } parent
-                    ? [new CreateDirectoryAction(parent), new CopyAction(source, destination) { Recurse = false, Overwrite = true }]
-                    : [new CopyAction(source, destination) { Recurse = false, Overwrite = true }],
+                Actions = WinPath.GetDirectoryName(destination) is { } parent ? [new CreateDirectoryAction(parent), copy] : [copy],
             },
         ];
     }

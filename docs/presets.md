@@ -203,7 +203,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `uiLanguage`, `systemLocale`, `userLocale` | `fr-FR` | Langue et paramètres régionaux. |
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |
 | `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). |
-| `productKey` | — | Clé de produit (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), par exemple une clé d'installation générique. |
+| `productKey` | — | Clé de produit (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), par exemple une clé d'installation générique. Une clé qui n'est pas publiée par Microsoft (MAK, clé commerciale) rend les fichiers de réponses sensibles et n'est jamais écrite dans celui du client WDS. |
 | `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire), désignée dans l'image **source** ; `editionName` accepte aussi le nouveau nom donné par `output.renames`. NTLike écrit l'index de l'image produite, renumérotée si `output.removeOtherEditions` supprime des éditions. |
 | `diskLayout` | `none` | Partitionnement automatique : `none`, `uefiGpt`, `uefiGptWithRecovery` ou `biosMbr`. |
 | `diskId`, `wipeDisk` | `0`, `true` | Disque à partitionner et effacement préalable. |

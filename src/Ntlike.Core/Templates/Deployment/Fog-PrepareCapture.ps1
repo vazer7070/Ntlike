@@ -328,7 +328,7 @@ if (-not $SkipSysprep) {
 }
 $systemDrive = $env:SystemDrive.TrimEnd('\') + '\'
 if ($AnswerFileIsSensitive -and $PSScriptRoot.StartsWith($systemDrive, [StringComparison]::OrdinalIgnoreCase)) {
-    Write-NtlikeStep 'Le kit est sur le disque système : il sera capturé avec l''image, y compris le fichier de réponses qui contient des mots de passe. Lancez-le depuis une clé USB ou un partage.' -Level Warning
+    Write-NtlikeStep 'Le kit est sur le disque système : il sera capturé avec l''image, y compris le fichier de réponses, qui contient ou peut contenir des secrets (mots de passe, clé de produit). Lancez-le depuis une clé USB ou un partage.' -Level Warning
 }
 
 Write-NtlikeStep ('Préparation de la capture FOG (preset « {0} », image « {1} »).' -f $PresetName, $ImageName)

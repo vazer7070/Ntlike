@@ -414,6 +414,7 @@ public static class PostSetupPlanner
         new(script.LocalSource!, context.InImage(WinPath.Combine(PayloadConventions.RootInImage, script.RelativePath)))
         {
             Recurse = false,
+            Sensitive = script.Sensitive,
             Description = $"Copier le script « {script.DisplayName} »",
         };
 }

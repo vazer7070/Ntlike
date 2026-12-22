@@ -201,7 +201,8 @@ redimensionnable (type 1, celui de NTLike par défaut) : le validateur le signal
 Il n'est pas vérifié que ce nom survive à la phase specialize d'une image généralisée.
 
 `unattend-sysprep.xml` vient du générateur de fichiers de réponses (scénario `Sysprep`) ou d'un fichier personnalisé
-copié tel quel ; il est marqué `Sensitive` et signalé (`NTL-FOG-021`) s'il peut contenir des mots de passe.
+copié tel quel ; il est marqué `Sensitive` et signalé (`NTL-FOG-021`) s'il contient, ou peut contenir, des mots de passe, des
+identifiants ou une clé de produit non publiée (section 7).
 
 ### 3.4 Entrée de menu iPXE (`{output}\FOG\Ipxe`)
 
@@ -240,7 +241,7 @@ Scripts (Windows PowerShell 5.1, module `WDS` du serveur) :
 
 | Script | Rôle |
 |---|---|
-| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) seulement s'il ne contient aucun mot de passe. |
+| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) seulement s'il ne contient ni mot de passe ni identifiant. |
 | `Import-NtlikeBootImage.ps1` | `ImportBootImage` : WinPE du kit (par défaut) ou `BootImagePath`, `Import-WdsBootImage`, `-SetAsDefault` (`wdsutil /Set-Server /BootImage`, x64). `NTL-WDS-006` à la planification si l'image est le boot.wim d'un support Windows (bloqué par WDS pour Windows 11). |
 | `Set-NtlikeWdsClientUnattend.ps1` | `ConfigureClientUnattend` : copie de `NTLike-WdsClient.xml` dans `RemoteInstall\WdsClientUnattend` et `wdsutil /Set-Server /WdsUnattend /Policy:Enabled` (UEFI x64, BIOS x64 avec `IncludeBiosClients`). |
 
@@ -342,10 +343,17 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
   `AllowHandsFreeFunctionality = 1` uniquement avec la double condition preset + `-Force` manuel ; NTLike ne l'écrit
   jamais lui-même.
 - **REMINST** : WDS place le fichier de réponses de l'image sous `RemoteInstall`, lisible par tout utilisateur du
-  domaine ; NTLike ne l'associe que s'il ne contient aucun mot de passe (`NTL-WDS-005`) et n'y place aucun identifiant.
-- **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits avec
-  `WriteTextFileAction.Sensitive = true` (jamais journalisés) : `startnet.cmd` avec mot de passe intégré, fichiers de
-  réponses avec mots de passe. Aucun secret n'apparaît dans un commentaire, un titre d'étape ou un message de problème.
+  domaine ; NTLike ne l'associe que s'il ne contient ni mot de passe ni identifiant (`NTL-WDS-005`). Une clé de produit non
+  publiée (MAK, clé commerciale) n'empêche pas l'association, mais elle est signalée (`NTL-WDS-019`). Le fichier du client
+  WDS, lisible sans authentification, ne la reçoit jamais (`NTL-UNATT-076`).
+- **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits
+  (`WriteTextFileAction`) ou copiés (`CopyAction`) avec `Sensitive = true` et ne sont jamais journalisés : `startnet.cmd` avec
+  mot de passe intégré, fichiers de réponses avec secrets, publication du partage qui en contient un. Aucun secret
+  n'apparaît dans un commentaire, un titre d'étape ou un message de problème.
+- **Secrets d'un fichier de réponses** : `AnswerFile.Secrets` distingue les mots de passe et identifiants, la clé de produit
+  non publiée et le contenu non lu pendant la planification, traité comme s'il contenait des mots de passe. La recherche est
+  celle du module Unattend (`AnswerFileSecretScan`) ; `Test-NtlikeAnswerFileSecrets`, dans les scripts WDS, applique la même
+  règle aux fichiers donnés à la main.
 - **Jeton de l'agent FOG** : écrit seulement dans l'extrait sensible `Scripts\Secrets\Hook-NN-….ps1`, supprimé juste après
   son exécution. Il n'apparaît dans aucun journal (PostSetup.log, transcription, journal MSI) ni dans une action non
   sensible du plan. `msiexec` le reçoit sur sa ligne de commande : le temps de l'installation, un autre processus peut la
@@ -364,15 +372,20 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 |---|---|
 | `NTL-FOG-001` à `NTL-FOG-015` | Client FOG dans l'image : URL du serveur (001, 014), adresse du client (002), source et empreinte du MSI (003 à 007), autorité de FOG (008 à 010), jeton d'inscription (011, 015), architecture (012), options ignorées par le client historique (013). |
 | `NTL-FOG-016` à `NTL-FOG-018`, `NTL-FOG-022`, `NTL-FOG-029` | Entrée iPXE : URL des fichiers, nom réservé ou script invalide, libellé non ASCII, kit non activé, kit ARM64. |
-| `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec mots de passe, fichier de réponses impossible à produire. |
+| `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec des secrets, fichier de réponses impossible à produire. |
 | `NTL-FOG-020`, `NTL-FOG-023` à `NTL-FOG-025` | Snapins : logiciel non convertible, aucun snapin, client non installé, fichier introuvable. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
-| `NTL-WDS-001` à `NTL-WDS-018` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
+| `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
 | `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |
 
 Les messages sont en français et indiquent l'option du preset concernée (`Path` du problème). Les planificateurs sont
 appelés pour chaque édition : les problèmes sont émis une seule fois (`IssueOnce`).
+
+Les fichiers de réponses des artefacts sont générés comme ceux de l'image et du support, avec les informations de l'édition
+déployée et le blob de jonction hors ligne ; les problèmes de la génération (`NTL-UNATT-*`, `NTL-DOM-*`, `NTL-SECRET-001`)
+sont consignés, sauf les remarques générales sur le client WDS (`NTL-UNATT-073` à `075`), que `NTL-WDS-012` et `013`
+donnent déjà.
 
 ## 9. Tests
 
@@ -387,7 +400,8 @@ simulées (compte SYSTEM refusé, ordre des étapes, lignes insérées dans Setu
 PostSetup.ps1 avec un `msiexec` simulé qui recopie sa ligne de commande dans son journal et sur ses sorties, puis cherche le
 jeton dans tous les fichiers du poste. `ProducedImageTests` construit des plans complets (support ISO, image seule WIM, ESD
 ou SWM ; éditions supprimées ; sorties WIM, ESD et SWM) et vérifie que `autounattend.xml`, l'import WDS et le kit réseau
-désignent le même fichier et le même index. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
+désignent le même fichier et le même index. `DeploymentAnswerFileTests` vérifie les secrets, les problèmes et le blob de
+jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
 
 ## 10. Limites
 

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -11,16 +10,34 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Deployment;
 
 /// <summary>Fichier de réponses d'un artefact : contenu généré ou fichier personnalisé copié tel quel.</summary>
-internal sealed record AnswerFile(string? Content, string? CopyFrom, bool MayContainSecrets)
+/// <param name="Content">Texte généré, ou null si le fichier est copié.</param>
+/// <param name="CopyFrom">Fichier personnalisé à copier, ou null si le contenu est généré.</param>
+/// <param name="Secrets">Secrets que le fichier contient ou peut contenir.</param>
+internal sealed record AnswerFile(string? Content, string? CopyFrom, AnswerFileSecrets Secrets)
 {
-    /// <summary>Actions qui écrivent le fichier de réponses à <paramref name="path"/>.</summary>
+    /// <summary>Le fichier contient ou peut contenir un secret, clé de produit comprise : l'action porte l'indicateur <c>Sensitive</c>.</summary>
+    public bool MayContainSecrets => Secrets != AnswerFileSecrets.None;
+
+    /// <summary>Le fichier contient ou peut contenir des mots de passe ou des identifiants (pas seulement une clé de produit).</summary>
+    public bool MayContainCredentials => (Secrets & (AnswerFileSecrets.Credentials | AnswerFileSecrets.Unverified)) != 0;
+
+    /// <summary>Secrets en toutes lettres, pour les messages : « contient … » ou « peut contenir … ».</summary>
+    public string SecretsClause => Secrets switch
+    {
+        _ when Secrets.HasFlag(AnswerFileSecrets.Unverified) => "peut contenir des mots de passe (il n'a pas pu être lu pendant la planification)",
+        AnswerFileSecrets.ProductKey => "contient une clé de produit non publiée",
+        AnswerFileSecrets.Credentials | AnswerFileSecrets.ProductKey => "contient des mots de passe ou des identifiants, et une clé de produit non publiée",
+        _ => "contient des mots de passe ou des identifiants",
+    };
+
+    /// <summary>Action qui écrit ou copie le fichier de réponses à <paramref name="path"/>.</summary>
     public PlanAction ToAction(string path, string description) => Content is not null
         ? new WriteTextFileAction(path, Content) { Encoding = TextFileEncoding.Utf8, Sensitive = MayContainSecrets, Description = description }
-        : new CopyAction(CopyFrom!, path) { Recurse = false, Description = description };
+        : new CopyAction(CopyFrom!, path) { Recurse = false, Sensitive = MayContainSecrets, Description = description };
 }
 
 /// <summary>Aides partagées par les planificateurs du module Déploiement.</summary>
-internal static partial class DeploymentSupport
+internal static class DeploymentSupport
 {
     /// <summary>Ajoute un problème s'il n'a pas déjà été signalé (planificateurs appelés pour chaque édition).</summary>
     public static void IssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null)
@@ -148,24 +165,45 @@ internal static partial class DeploymentSupport
         return HasSecret(unattend.AdministratorPassword)
             || unattend.LocalAccounts.Any(a => HasSecret(a.Password))
             || (unattend.AutoLogon.Enabled && HasSecret(unattend.AutoLogon.Password))
-            || (preset.Domain.Mode == DomainJoinMode.Unattend && HasSecret(preset.Domain.Password))
+            || (preset.Domain.Mode == DomainJoinMode.Unattend && HasSecret(preset.Domain.UnsecureJoin ? preset.Domain.MachinePassword : preset.Domain.Password))
             || (preset.Domain.Mode == DomainJoinMode.OfflineBlob && preset.Domain.BlobMethod == OfflineBlobMethod.Unattend);
     }
 
-    /// <summary>Indique si un fichier de réponses contient des éléments d'identification (mots de passe, blob, identifiants).</summary>
-    public static bool ContainsCredentialElements(string xml) => CredentialElement().IsMatch(xml);
+    /// <summary>
+    /// Édition déployée par un artefact : celle de l'index <paramref name="finalIndex"/> de l'image produite, sinon l'unique
+    /// édition traitée ; null si elle est inconnue ou si plusieurs éditions sont possibles.
+    /// </summary>
+    public static WimImageInfo? DeployedEdition(PlanContext context, int? finalIndex)
+    {
+        if (finalIndex is null)
+        {
+            var processed = PlanBuilder.ResolveEditions(context.Request);
+            return processed.Count == 1 ? processed[0].Info : null;
+        }
+
+        var edition = ImagePlanner.DescribeFinalInstallImage(context).Editions.FirstOrDefault(e => e.FinalIndex == finalIndex);
+        return edition is null ? null : context.Request.KnownImages.FirstOrDefault(i => i.Index == edition.SourceIndex);
+    }
 
     /// <summary>
     /// Fichier de réponses pour un artefact : fichier personnalisé du preset (<see cref="UnattendOptions.CustomAnswerFile"/>)
     /// copié tel quel, sinon généré par le module Unattend pour le <paramref name="scenario"/>. Les commandes contribuées
-    /// par les modules pour la dernière édition sont ajoutées si <paramref name="includeContributions"/>.
+    /// par les modules pour la dernière édition sont ajoutées si <paramref name="includeContributions"/>. Les problèmes de la
+    /// génération sont consignés, comme pour les fichiers intégrés à l'image ou au support.
     /// Retourne null (problème consigné) si la génération échoue.
     /// </summary>
+    /// <param name="context">Contexte de planification.</param>
+    /// <param name="scenario">Passes à produire.</param>
+    /// <param name="issueCode">Code d'un fichier personnalisé introuvable ou d'une génération impossible.</param>
+    /// <param name="includeContributions">Ajoute les commandes contribuées par les autres modules.</param>
+    /// <param name="edition">Édition déployée avec ce fichier (<see cref="DeployedEdition"/>), si elle est connue.</param>
+    /// <param name="wds">Paramètres du scénario <see cref="UnattendScenario.WdsClient"/>.</param>
     public static AnswerFile? CreateAnswerFile(
         PlanContext context,
         UnattendScenario scenario,
         string issueCode,
         bool includeContributions,
+        WimImageInfo? edition = null,
         WdsClientSettings? wds = null)
     {
         var preset = context.Preset;
@@ -186,22 +224,25 @@ internal static partial class DeploymentSupport
                 }
 
                 var text = context.Inputs.TryReadText(path);
-                return new AnswerFile(null, path, text is null || ContainsCredentialElements(text));
+                return new AnswerFile(null, path, text is null ? AnswerFileSecrets.Unverified : AnswerFileSecretScan.Find(text));
             }
 
-            // Contenu inconnu : considéré comme sensible.
-            return new AnswerFile(null, path, MayContainSecrets: true);
+            return new AnswerFile(null, path, AnswerFileSecrets.Unverified);
         }
 
+        var client = scenario == UnattendScenario.WdsClient;
+        var blobReported = false;
         var contributions = includeContributions ? context.LastEditionContributions : null;
         var request = new UnattendRequest
         {
             Scenario = scenario,
             Options = preset.Unattend,
             Domain = preset.Domain,
-            Architecture = preset.Unattend.Architecture ?? Architecture(context),
+            Architecture = edition?.Architecture is { } architecture && architecture != ImageArchitecture.Unknown ? architecture : Architecture(context),
             Build = Build(context),
+            TargetImage = edition,
             Secrets = context.Secrets,
+            OfflineDomainBlob = client ? null : UnattendPlanner.ReadBlob(context, out blobReported),
             Wds = wds,
             ExtraWinPECommands = contributions?.WinPECommands ?? [],
             ExtraSpecializeCommands = contributions?.SpecializeCommands ?? [],
@@ -210,13 +251,15 @@ internal static partial class DeploymentSupport
 
         try
         {
-            var xml = new UnattendGenerator().Generate(request);
-            var secrets = scenario != UnattendScenario.WdsClient && PresetAnswerFileHasSecrets(preset);
-            return new AnswerFile(xml, null, secrets || ContainsCredentialElements(xml));
-        }
-        catch (SecretResolutionException ex)
-        {
-            IssueOnce(context, IssueSeverity.Error, "NTL-SECRET-001", ex.Message, "Unattend");
+            var document = UnattendPlanner.Generate(context, request, blobReported, client ? WdsClientNotices : null);
+            var secrets = AnswerFileSecretScan.Find(document.Text);
+            if (!client && PresetAnswerFileHasSecrets(preset))
+            {
+                // Le secret peut manquer dans un aperçu (saisie différée) : le fichier final le contiendra.
+                secrets |= AnswerFileSecrets.Credentials;
+            }
+
+            return new AnswerFile(document.Text, null, secrets);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or NotSupportedException)
         {
@@ -226,6 +269,6 @@ internal static partial class DeploymentSupport
         return null;
     }
 
-    [GeneratedRegex(@"<\s*(?:[A-Za-z0-9_]+:)?(?:Password|AdministratorPassword|AccountData|Credentials)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex CredentialElement();
+    /// <summary>Remarques du générateur sur le client WDS, déjà faites par le module (NTL-WDS-012, NTL-WDS-013).</summary>
+    private static readonly string[] WdsClientNotices = [UnattendIssueCodes.WdsNotSupported, UnattendIssueCodes.WdsCredentials, UnattendIssueCodes.WdsImage];
 }

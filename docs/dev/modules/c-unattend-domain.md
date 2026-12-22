@@ -18,6 +18,7 @@ passe, disque, édition, jonction) et `docs/dev/research/wds.md` (client WDS, CV
 | `src/Ntlike.Core/Unattend/UnattendDiskLayout.cs` | Dispositions de disque (`DiskConfiguration`, `InstallTo`). |
 | `src/Ntlike.Core/Unattend/UnattendCommandList.cs` | Fusion, validation et numérotation des commandes. |
 | `src/Ntlike.Core/Unattend/UnattendPassword.cs` | Masquage `PlainText=false` des mots de passe. |
+| `src/Ntlike.Core/Unattend/AnswerFileSecrets.cs` | Recherche des secrets dans le texte d'un fichier de réponses généré ou personnalisé (mots de passe, identifiants, blob, clé de produit non publiée). |
 | `src/Ntlike.Core/Unattend/UnattendValidation.cs` | Règles de validation réutilisables par la CLI et la GUI. |
 | `src/Ntlike.Core/Unattend/UnattendCatalogs.cs` | Catalogues des langues, fuseaux horaires et clés génériques. |
 | `src/Ntlike.Core/Unattend/UnattendPlanner.cs` | Placement des fichiers (image, support), sélection de l'édition, fichier personnalisé. |
@@ -59,7 +60,7 @@ ajoutés sans doublon (`PlanIssues.AddOnce`, égalité des `ValidationIssue`).
 |---|---|---|---|
 | Fichier intégré | `unattend.embed` | `Unattend` | `WriteTextFileAction(<montage>\Windows\Panther\unattend.xml)`, UTF-8 sans BOM, `Sensitive` si secret |
 | Fichier du support | `unattend.media` | `Media` | `WriteTextFileAction(<support>\autounattend.xml)`, idem |
-| Fichier personnalisé | `unattend.embed-custom`, `unattend.media-custom` | `Unattend`, `Media` | `CreateDirectoryAction` + `CopyAction` |
+| Fichier personnalisé | `unattend.embed-custom`, `unattend.media-custom` | `Unattend`, `Media` | `CreateDirectoryAction` + `CopyAction`, `Sensitive` si le fichier contient un secret ou n'a pas pu être lu |
 | Jonction hors ligne | `domain.requestodj` | `Domain` | `RunProcessAction(Tools.DjoinPath, "/requestodj /loadfile <blob> /windowspath <montage>\Windows")` |
 
 ## 3. Générateur
@@ -189,7 +190,9 @@ d'égalité), puis contributions des autres modules (même tri) ; renumérotatio
 `Password` est omis et le client demande les identifiants), image (`ImageName`, `ImageGroup`, `Filename` ; sans image,
 NTL-UNATT-075). Toujours signalés : les paramètres `WindowsDeploymentServices` ne s'appliquent pas à Windows 11
 (NTL-UNATT-073, build ≥ 22000) et, depuis les mises à jour du 14 avril 2026 (CVE-2026-0386), WDS ne transmet plus ce
-fichier par défaut (déploiement « mains libres » désactivé ; NTL-UNATT-074).
+fichier par défaut (déploiement « mains libres » désactivé ; NTL-UNATT-074). Le fichier étant lisible sans
+authentification quand il est transmis, une clé de produit absente du catalogue des clés publiées (MAK, clé commerciale)
+n'y est jamais écrite (NTL-UNATT-076).
 
 ## 4. Planificateurs
 
@@ -442,6 +445,7 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 073 | Avertissement | Paramètres WDS sans effet sur Windows 11. |
 | 074 | Info / Avert. | Identifiants WDS : absents, sans mot de passe, en clair ; CVE-2026-0386. |
 | 075 | Avertissement | Aucune image WDS indiquée. |
+| 076 | Avertissement | Clé de produit non publiée : omise du fichier du client WDS. |
 | 080 | Info | `CopyProfile` hors scénario sysprep (ignoré). |
 | 081 | Avertissement | `BypassNRO` peu fiable (un compte local suffit à éviter le compte Microsoft). |
 | 082 | Avertissement | Contrôle de compte d'utilisateur désactivé. |
@@ -508,8 +512,10 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Le blob djoin est un secret machine (mot de passe du compte ordinateur) : la méthode `RequestOdj` l'applique depuis le
   poste de construction sans le copier dans l'image ; la méthode `Unattend` l'insère dans le fichier de réponses (fichier
   sensible). Un blob ne vaut que pour un poste.
-- Fichier personnalisé : lu sans DTD ni résolution externe (`DtdProcessing.Prohibit`, `XmlResolver = null`). Il est
-  copié par `CopyAction`, qui ne porte pas d'indicateur `Sensitive` (voir § 11).
+- Fichier personnalisé : lu sans DTD ni résolution externe (`DtdProcessing.Prohibit`, `XmlResolver = null`). La copie
+  (`CopyAction`) est marquée `Sensitive` si `AnswerFileSecretScan` y trouve un élément `…Password`, `AccountData` ou
+  `Credentials` (commentaires compris) ou une clé de produit non publiée, ou si le fichier n'a pas pu être lu pendant la
+  planification. Un mot de passe écrit dans une commande (`net user`, script) n'est pas reconnu.
 - WDS : depuis le 14 avril 2026 (CVE-2026-0386), le déploiement « mains libres » est désactivé par défaut ; le réactiver
   expose le fichier du client et ses identifiants à tout client du réseau.
 
@@ -553,7 +559,6 @@ Réglée depuis : index final d'une édition après `RemoveOtherEditions`, donn�
 
 Demandes d'évolution :
 
-- `CopyAction.Sensitive` (ou équivalent) pour copier un fichier personnalisé contenant des secrets sans le journaliser.
 - Une validation commune de la longueur des commandes générées par les autres modules avant leur contribution (la limite
   de 259 caractères est appliquée ici, mais l'erreur arrive tard).
 - Module Post-installation : ne pas renommer le poste de son côté quand `Unattend.ComputerNameMode = Pattern` ;
@@ -570,6 +575,7 @@ Demandes d'évolution :
   ordre des passes, nettoyage des caractères interdits ;
 - validations, masquage des mots de passe (aller-retour), catalogues (identifiants uniques, formats, sources) ;
 - chaque réglage du générateur par passe, commandes (fusion, renumérotation, limites, longueur des commandes générées) ;
+- secrets d'un fichier de réponses (`AnswerFileSecretScanTests`) : même règle dans le module et dans les scripts WDS ;
 - planificateurs : placement, sensibilité, fichier personnalisé, sélection de l'édition, contributions, jonction par
   mode, extraits (syntaxe PowerShell 5.1 via `ScriptChecks.AssertPowerShell51`, absence d'`exit`), renommage par
   modèle, décodage des blobs djoin ;

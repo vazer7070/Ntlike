@@ -240,8 +240,9 @@ internal static partial class WdsPlanner
             }
             else if (unattend.Enabled || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile))
             {
-                var candidate = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-WDS-016", includeContributions: true);
-                if (candidate is { MayContainSecrets: true })
+                var deployed = DeploymentSupport.DeployedEdition(context, index);
+                var candidate = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-WDS-016", includeContributions: true, deployed);
+                if (candidate is { MayContainCredentials: true })
                 {
                     DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-WDS-005", "Le fichier de réponses de l'image contient (ou peut contenir) des mots de passe : il n'est pas associé dans WDS, qui le placerait sous REMINST, lisible par tout utilisateur du domaine. Faites la jonction et les comptes par la post-installation, ou intégrez le fichier à l'image.", "Deployment.Wds.AttachUnattend");
                 }
@@ -249,6 +250,10 @@ internal static partial class WdsPlanner
                 {
                     answer = candidate;
                     answerPath = WinPath.Combine(DeploymentLayout.WdsDirectory(context.Layout), ImageUnattendFileName);
+                    if (candidate.MayContainSecrets)
+                    {
+                        DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-WDS-019", $"Le fichier de réponses associé à l'image dans WDS {candidate.SecretsClause} : WDS le place sous REMINST, lisible par tout utilisateur du domaine. Préférez une clé KMS cliente (GVLK), publique, ou l'activation après le déploiement.", "Unattend.ProductKey");
+                    }
                 }
             }
             else
@@ -365,15 +370,21 @@ internal static partial class WdsPlanner
             ImageName = install.Name,
             FileName = install.FileName,
         };
-        var answer = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.WdsClient, "NTL-WDS-017", includeContributions: false, settings);
+        var answer = DeploymentSupport.CreateAnswerFile(
+            context,
+            UnattendScenario.WdsClient,
+            "NTL-WDS-017",
+            includeContributions: false,
+            DeploymentSupport.DeployedEdition(context, install.SourceIndex),
+            settings);
         if (answer?.Content is not { } xml)
         {
             return null;
         }
 
-        if (DeploymentSupport.ContainsCredentialElements(xml))
+        if (answer.MayContainSecrets)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-004", "Le fichier de réponses du client WDS généré contient des identifiants : NTLike refuse de le publier (CVE-2026-0386).", "Deployment.Wds.ConfigureClientUnattend");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-WDS-004", $"Le fichier de réponses du client WDS généré {answer.SecretsClause} : NTLike refuse de le publier (CVE-2026-0386).", "Deployment.Wds.ConfigureClientUnattend");
             return null;
         }
 

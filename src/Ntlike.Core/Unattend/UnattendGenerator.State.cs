@@ -440,6 +440,16 @@ public sealed partial class UnattendGenerator
             var entry = ProductKeyCatalog.FindByKey(key);
             if (entry is null)
             {
+                if (Request.Scenario == UnattendScenario.WdsClient)
+                {
+                    Issues.Warn(
+                        UnattendIssueCodes.WdsProductKey,
+                        "La clé de produit n'est pas écrite dans le fichier de réponses du client WDS, lisible par les postes du réseau sans authentification "
+                        + "(CVE-2026-0386) : indiquez-la dans le fichier de réponses de l'image ou activez Windows après le déploiement.",
+                        "unattend.productKey");
+                    return null;
+                }
+
                 // Clé non publiée (MAK, commerciale) : le fichier devient sensible.
                 MarkSecret();
             }
