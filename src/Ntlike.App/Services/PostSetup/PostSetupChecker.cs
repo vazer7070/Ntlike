@@ -39,7 +39,10 @@ public sealed partial class PostSetupChecker
         var edition = session.Mounted?.Info ?? session.SelectedEdition;
         var request = AnalysisRequest.FromSession(session, session.Preset) with { Edition = edition };
         var issues = await Task.Run(() => Collect(request), cancellationToken).WaitAsync(cancellationToken);
-        return issues.Select(Locate).OfType<LocatedIssue>().ToList();
+        var located = issues.Select(Locate).OfType<LocatedIssue>().ToList();
+        located.AddRange(commands.OfType<BuildCommandItem>().Select(c => CheckCommand(c, request.Paths)).OfType<LocatedIssue>()
+            .Where(own => !located.Any(i => ReferenceEquals(i.Model, own.Model) && i.Property == own.Property)));
+        return located;
 
         LocatedIssue? Locate(ValidationIssue issue)
         {
@@ -60,6 +63,27 @@ public sealed partial class PostSetupChecker
             var index = int.Parse(match.Groups["index"].Value, CultureInfo.InvariantCulture);
             return index < list.Length && list[index] is { } model ? new LocatedIssue(model, match.Groups["property"].Value, issue) : null;
         }
+    }
+
+    /// <summary>Défauts visibles sans construire : commande vide, fichier absent.</summary>
+    private LocatedIssue? CheckCommand(BuildCommandItem command, IntegrationPaths paths)
+    {
+        if (!string.IsNullOrWhiteSpace(command.Content))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Path))
+        {
+            return new LocatedIssue(command, string.Empty, new ValidationIssue(IssueSeverity.Warning, string.Empty, "Commande vide."));
+        }
+
+        // Le support et le dossier de sortie n'existent qu'une fois la construction commencée.
+        var computed = command.Path.Contains("{output}", StringComparison.OrdinalIgnoreCase) || command.Path.Contains("{temp}", StringComparison.OrdinalIgnoreCase)
+            || IntegrationPaths.UsesMedia(command.Path);
+        return !computed && _inputs.IsAvailable && paths.Resolve(command.Path) is { } file && !_inputs.FileExists(file)
+            ? new LocatedIssue(command, "path", new ValidationIssue(IssueSeverity.Warning, string.Empty, "Fichier introuvable.") { Detail = file })
+            : null;
     }
 
     private List<ValidationIssue> Collect(AnalysisRequest request)

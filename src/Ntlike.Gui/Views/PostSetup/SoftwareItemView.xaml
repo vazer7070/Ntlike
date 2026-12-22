@@ -10,9 +10,9 @@
     <post:TextFieldView DataContext="{Binding NameField}" />
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="2*" />
         <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="3*" />
       </Grid.ColumnDefinitions>
       <StackPanel>
         <TextBlock Text="Type" Style="{StaticResource LabelText}" />

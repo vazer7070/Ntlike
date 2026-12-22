@@ -22,6 +22,8 @@ internal static class RegFileScript
             return null;
         }
 
+        // L'ancien format (REGEDIT4) est lu dans la page de codes du système.
+        var encoding = content.StartsWith("REGEDIT4", StringComparison.OrdinalIgnoreCase) ? "Default" : "Unicode";
         return new ScriptItem
         {
             Name = WinPath.GetFileName(path),
@@ -32,7 +34,7 @@ internal static class RegFileScript
                 "@'",
                 content,
                 "",
-                "'@ | Set-Content -LiteralPath $fichier -Encoding Unicode",
+                $"'@ | Set-Content -LiteralPath $fichier -Encoding {encoding}",
                 "& reg.exe import $fichier",
                 "$code = $LASTEXITCODE",
                 "Remove-Item -LiteralPath $fichier",

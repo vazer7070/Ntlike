@@ -8,7 +8,7 @@
       <Button Content="Fichiers…" Margin="0,0,8,0" Command="{Binding BrowseFilesCommand}" ToolTip="Scripts .ps1, .cmd, .bat et fichiers .reg" />
       <Button Content="Essayer" Command="{Binding TestCommand}" ToolTip="{Binding TestToolTip}" ToolTipService.ShowOnDisabled="True" />
     </StackPanel>
-    <DockPanel DockPanel.Dock="Bottom" Height="170" Margin="0,8,0,0" Visibility="{Binding HasOutput, Converter={StaticResource BoolToVisibility}}">
+    <DockPanel DockPanel.Dock="Bottom" Height="140" Margin="0,8,0,0" Visibility="{Binding HasOutput, Converter={StaticResource BoolToVisibility}}">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" Command="{Binding CloseOutputCommand}" ToolTip="Fermer" AutomationProperties.Name="Fermer">
           <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />

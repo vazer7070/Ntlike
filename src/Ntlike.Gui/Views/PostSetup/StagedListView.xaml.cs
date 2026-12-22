@@ -34,35 +34,46 @@ public partial class StagedListView : UserControl
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (_dragged is not { } item || DataContext is not StagedListViewModel list)
+        if (_dragged is { } item)
+        {
+            e.Handled = true;
+            DragTo(item, e.GetPosition(List).Y);
+        }
+    }
+
+    /// <summary>
+    /// Déplace un élément jusqu'à la ligne placée à cette hauteur dans la liste. Le milieu de cette ligne doit être dépassé :
+    /// deux lignes de hauteurs différentes ne s'échangent pas sans fin.
+    /// </summary>
+    public void DragTo(StagedItemViewModel item, double y)
+    {
+        if (DataContext is not StagedListViewModel list)
         {
             return;
         }
 
-        e.Handled = true;
         var from = list.Items.IndexOf(item);
-        var target = -1;
+        var target = from;
         for (var i = 0; i < list.Items.Count; i++)
         {
-            if (List.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem row || i == from)
+            if (i == from || List.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem { IsVisible: true } row)
             {
                 continue;
             }
 
-            // Le milieu de la ligne doit être dépassé : deux lignes de hauteurs différentes ne s'échangent pas sans fin.
-            var y = e.GetPosition(row).Y;
-            if (i > from && y > row.ActualHeight / 2)
+            var middle = row.TranslatePoint(new Point(0, row.ActualHeight / 2), List).Y;
+            if (i > from && y > middle)
             {
                 target = i;
             }
-            else if (i < from && y < row.ActualHeight / 2)
+            else if (i < from && y < middle)
             {
                 target = i;
                 break;
             }
         }
 
-        if (target >= 0)
+        if (target != from)
         {
             list.MoveTo(item, list.Items[target]);
             List.ScrollIntoView(item);

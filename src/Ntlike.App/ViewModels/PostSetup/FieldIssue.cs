@@ -12,7 +12,7 @@ public sealed record FieldIssue(IssueSeverity Severity, string Message, string? 
     public static FieldIssue From(ValidationIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
-        return new FieldIssue(issue.Severity, PostSetupText.Message(issue), $"{issue.Message} ({issue.Code})");
+        return new FieldIssue(issue.Severity, PostSetupText.Message(issue), issue.Code.Length == 0 ? issue.Detail : $"{issue.Message} ({issue.Code})");
     }
 
     /// <summary>La plus grave ; à gravité égale, la première.</summary>

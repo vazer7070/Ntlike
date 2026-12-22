@@ -13,8 +13,10 @@
       <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}"
                AutomationProperties.Name="{Binding Label}" />
     </DockPanel>
-    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="{Binding SuggestionText}" Command="{Binding UseSuggestionCommand}"
-            Visibility="{Binding Suggestion, Converter={StaticResource NullToVisibility}}" />
+    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding UseSuggestionCommand}"
+            Visibility="{Binding Suggestion, Converter={StaticResource NullToVisibility}}">
+      <TextBlock Text="{Binding SuggestionText}" TextTrimming="CharacterEllipsis" />
+    </Button>
     <post:FieldIssueLine DataContext="{Binding Issue}" />
   </StackPanel>
 </UserControl>

@@ -3,16 +3,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
-             x:Name="Root" Focusable="False">
+             Focusable="False">
   <!-- Propriétés d'une commande de construction (DataContext : CommandItemViewModel). -->
+  <UserControl.Resources>
+    <infra:BindingProxy x:Key="Owner" Data="{Binding}" />
+  </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
     <post:TextFieldView DataContext="{Binding NameField}" />
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="2*" />
         <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="3*" />
       </Grid.ColumnDefinitions>
       <StackPanel>
         <TextBlock Text="Type" Style="{StaticResource LabelText}" />
@@ -46,9 +49,11 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate>
-          <Button Content="{Binding Value}" Margin="0,0,6,6" Padding="8,2" MinHeight="26" FontFamily="{StaticResource MonoFont}" FontSize="12"
+          <Button Margin="0,0,6,6" Padding="8,2" MinHeight="26"
                   ToolTip="{Binding Label, StringFormat='Copier : {0}'}" CommandParameter="{Binding Value}"
-                  Command="{Binding DataContext.CopyVariableCommand, ElementName=Root}" />
+                  Command="{Binding Data.CopyVariableCommand, Source={StaticResource Owner}}">
+            <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+          </Button>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>

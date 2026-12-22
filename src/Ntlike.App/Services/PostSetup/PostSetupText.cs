@@ -13,6 +13,8 @@ internal static class PostSetupText
     /// </summary>
     private static readonly Dictionary<string, string> Short = new(StringComparer.Ordinal)
     {
+        ["NTL-PRESET-027"] = "Jeton inconnu.",
+        ["NTL-PRESET-028"] = "Chemin relatif : {preset}\\ le rattache au dossier du preset.",
         ["NTL-POST-001"] = "Fichier introuvable.",
         ["NTL-POST-003"] = "Un fichier est attendu, pas un dossier.",
         ["NTL-POST-005"] = "Ignoré pour un paquet.",

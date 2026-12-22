@@ -24,19 +24,24 @@
     </TabItem>
     <TabItem Header="Options">
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel MaxWidth="640" HorizontalAlignment="Left" Margin="0,4,12,8">
-          <CheckBox Content="Attendre le réseau" Margin="0,4" IsChecked="{Binding WaitForNetwork}"
-                    ToolTip="Avant les éléments téléchargés : winget, Chocolatey, adresses" />
-          <post:TextFieldView DataContext="{Binding NetworkTimeout}" />
-          <CheckBox Content="Redémarrer à la fin" Margin="0,14,0,4" IsChecked="{Binding RebootWhenDone}" />
-          <CheckBox Content="Supprimer les fichiers de réponses du poste" Margin="0,4" IsChecked="{Binding CleanupAnswerFiles}"
-                    ToolTip="Ils contiennent les mots de passe de l'installation" />
-          <CheckBox Content="Supprimer les installateurs du poste" Margin="0,4" IsChecked="{Binding DeletePayloadWhenDone}" />
-          <CheckBox Content="winget par le module Microsoft.WinGet.Client" Margin="0,4" IsChecked="{Binding WingetUseClientModule}"
-                    ToolTip="Méthode officielle sous le compte SYSTEM ; le module est téléchargé depuis PowerShell Gallery" />
-          <post:TextFieldView DataContext="{Binding LogDirectory}" />
-          <post:TextFieldView DataContext="{Binding ChocolateyUrl}" />
-        </StackPanel>
+        <Grid Margin="0,4,12,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="640" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <CheckBox Content="Attendre le réseau" Margin="0,4" IsChecked="{Binding WaitForNetwork}"
+                      ToolTip="Avant les éléments téléchargés : winget, Chocolatey, adresses" />
+            <post:TextFieldView DataContext="{Binding NetworkTimeout}" />
+            <CheckBox Content="Redémarrer à la fin" Margin="0,14,0,4" IsChecked="{Binding RebootWhenDone}" />
+            <CheckBox Content="Supprimer les fichiers de réponses du poste" Margin="0,4" IsChecked="{Binding CleanupAnswerFiles}"
+                      ToolTip="Ils contiennent les mots de passe de l'installation" />
+            <CheckBox Content="Supprimer les installateurs du poste" Margin="0,4" IsChecked="{Binding DeletePayloadWhenDone}" />
+            <CheckBox Content="winget par le module Microsoft.WinGet.Client" Margin="0,4" IsChecked="{Binding WingetUseClientModule}"
+                      ToolTip="Méthode officielle sous le compte SYSTEM ; le module est téléchargé depuis PowerShell Gallery" />
+            <post:TextFieldView DataContext="{Binding LogDirectory}" />
+            <post:TextFieldView DataContext="{Binding ChocolateyUrl}" />
+          </StackPanel>
+        </Grid>
       </ScrollViewer>
     </TabItem>
     <TabItem Header="Aperçu">

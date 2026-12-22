@@ -88,7 +88,7 @@ public sealed partial class SoftwareCatalogViewModel : ObservableObject
     /// <summary>Signale les entrées déjà choisies.</summary>
     public void Refresh(IEnumerable<SoftwareItem> software)
     {
-        var list = software.ToList();
+        var list = software.Where(s => s is not null).ToList();
         foreach (var item in _all)
         {
             item.IsAdded = list.Any(s => Matches(s, item.Entry));
