@@ -1,0 +1,30 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.PictureView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Image de Windows (DataContext : PictureViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <Border Height="118" Background="{StaticResource WindowBackgroundBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
+            CornerRadius="6" SnapsToDevicePixels="True">
+      <Grid>
+        <TextBlock Text="&#xEB9F;" Style="{StaticResource IconText}" FontSize="28" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+        <Image Source="{Binding Preview, Converter={StaticResource Thumbnail}, ConverterParameter=480}" Stretch="Uniform" Margin="1"
+               AutomationProperties.Name="{Binding Label}" />
+      </Grid>
+    </Border>
+    <TextBlock Text="{Binding Caption}" Style="{StaticResource CaptionText}" Margin="0,4,0,0" HorizontalAlignment="Center" MinHeight="17" />
+    <post:TextFieldView DataContext="{Binding File}" />
+    <Button Content="Rétablir" Style="{StaticResource FieldLink}" Command="{Binding ClearCommand}"
+            Visibility="{Binding IsChosen, Converter={StaticResource BoolToVisibility}}" />
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+  </StackPanel>
+</UserControl>

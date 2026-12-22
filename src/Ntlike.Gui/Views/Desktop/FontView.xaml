@@ -1,0 +1,26 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.FontView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Police ou dossier de polices (DataContext : FontViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding Source}" />
+    <Button Content="Choisir un dossier…" Style="{StaticResource FieldLink}" Command="{Binding BrowseFolderCommand}" />
+    <ItemsControl ItemsSource="{Binding Fonts}" Focusable="False" Margin="0,8,0,0">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" Margin="0,2" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,42 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.GroupPolicyView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Stratégie de groupe (DataContext : GroupPolicyViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Remove/RemoveStyles.xaml" />
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding Source}" />
+    <Button Content="Choisir un dossier…" Style="{StaticResource FieldLink}" Command="{Binding BrowseFolderCommand}" />
+    <StackPanel Visibility="{Binding IsFile, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Partie" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Scopes}" SelectedValue="{Binding Scope}" AutomationProperties.Name="Partie" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding FilesText, Converter={StaticResource NullToVisibility}}">
+      <TextBlock Text="Sécurité et audit" Style="{StaticResource LabelText}" />
+      <TextBlock Text="{Binding FilesText}" Style="{StaticResource CaptionText}" />
+    </StackPanel>
+    <Expander Header="{Binding Extra}" Margin="0,12,0,0" Visibility="{Binding Content, Converter={StaticResource NullToVisibility}}">
+      <DataGrid ItemsSource="{Binding Content.Values}" IsReadOnly="True" MaxHeight="320" AutomationProperties.Name="Valeurs">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Valeur" Width="*" Binding="{Binding Name, Mode=OneWay}">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                <Setter Property="ToolTip" Value="{Binding Key}" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="Donnée" Width="*" Binding="{Binding Data, Mode=OneWay}" ElementStyle="{StaticResource MonoCell}" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Expander>
+  </StackPanel>
+</UserControl>

@@ -15,6 +15,8 @@ public sealed class FakeImageInventory : IImageInventory
 
     private readonly Dictionary<string, OfflineRegistryKey> _keys = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, FakeImageInventory> _others = new(StringComparer.OrdinalIgnoreCase);
+
     public List<ImageServiceInfo> Services { get; } = new();
 
     public List<ImageTaskInfo> Tasks { get; } = new();
@@ -70,6 +72,17 @@ public sealed class FakeImageInventory : IImageInventory
         return this;
     }
 
+    /// <summary>Contenu d'un autre dossier que l'image (support d'installation…).</summary>
+    public FakeImageInventory Under(string root)
+    {
+        if (!_others.TryGetValue(root, out var other))
+        {
+            _others.Add(root, other = new FakeImageInventory());
+        }
+
+        return other;
+    }
+
     public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(string imageRoot, CancellationToken cancellationToken = default) =>
         Run($"GetServices {imageRoot}", cancellationToken, () => (IReadOnlyList<ImageServiceInfo>)Services.ToList());
 
@@ -86,7 +99,7 @@ public sealed class FakeImageInventory : IImageInventory
         Run($"GetDrivers {imageRoot}", cancellationToken, () => (IReadOnlyList<ImageDriverInfo>)Drivers.ToList());
 
     public Task<IReadOnlyList<ImageFileInfo>> ListFolderAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) =>
-        Run($"ListFolder {imageRoot} {relativePath}", cancellationToken, () =>
+        _others.TryGetValue(imageRoot, out var other) ? other.ListFolderAsync(imageRoot, relativePath, cancellationToken) : Run($"ListFolder {imageRoot} {relativePath}", cancellationToken, () =>
         {
             var folder = relativePath.Trim('\\');
             if (folder.Length > 0 && !(_entries.TryGetValue(folder, out var entry) && entry.IsDirectory))

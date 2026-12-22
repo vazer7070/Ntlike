@@ -1,0 +1,56 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.CertificateView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:desk="clr-namespace:Ntlike.Gui.Views.Desktop"
+             Focusable="False">
+  <!-- Certificat (DataContext : CertificateViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding File}" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
+    <TextBlock Text="Magasin" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Stores}" SelectedValue="{Binding Store}" AutomationProperties.Name="Magasin" />
+    <post:FieldIssueLine DataContext="{Binding StoreIssue.Issue}" />
+    <desk:SecretInputView DataContext="{Binding Password}" />
+    <ItemsControl ItemsSource="{Binding Certificates}" Focusable="False" Margin="0,12,0,0"
+                  Visibility="{Binding HasCertificates, Converter={StaticResource BoolToVisibility}}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Style="{StaticResource CardBorder}" Padding="12,10" Margin="0,0,0,8">
+            <StackPanel>
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip="{Binding Subject}" />
+              <Grid Margin="0,4,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="76" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Émetteur" Style="{StaticResource CaptionText}" />
+                <TextBox Grid.Column="1" Text="{Binding Issuer, Mode=OneWay}" Style="{StaticResource FactText}" AutomationProperties.Name="Émetteur" />
+                <TextBlock Grid.Row="1" Text="Validité" Style="{StaticResource CaptionText}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource CaptionText}">
+                  <Run Text="{Binding ValidFrom, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy}}" /><Run Text=" – " /><Run Text="{Binding ValidUntil, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy}}" />
+                </TextBlock>
+                <TextBlock Grid.Row="2" Text="Empreinte" Style="{StaticResource CaptionText}" />
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Thumbprint, Mode=OneWay}" Style="{StaticResource FactText}"
+                         FontFamily="{StaticResource MonoFont}" FontSize="11" AutomationProperties.Name="Empreinte" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

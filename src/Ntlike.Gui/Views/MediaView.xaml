@@ -1,0 +1,22 @@
+<UserControl x:Class="Ntlike.Gui.Views.MediaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
+  <DockPanel>
+    <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding SourceIssue}" />
+    <TabControl SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Contenu">
+        <ContentControl Content="{Binding Explorer}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="{Binding Files.Header}">
+        <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="{Binding RemovalsHeader}">
+        <ContentControl Content="{Binding Removals}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Édition et clé">
+        <ContentControl Content="{Binding Setup}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

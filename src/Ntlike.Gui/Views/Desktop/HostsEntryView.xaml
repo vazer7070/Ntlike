@@ -1,0 +1,12 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.HostsEntryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Ligne du fichier hosts (DataContext : HostsEntryViewModel). -->
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding Address}" />
+    <post:TextFieldView DataContext="{Binding Names}" />
+  </StackPanel>
+</UserControl>

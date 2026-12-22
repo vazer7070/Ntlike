@@ -1,0 +1,35 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.WifiProfileView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:desk="clr-namespace:Ntlike.Gui.Views.Desktop"
+             Focusable="False">
+  <!-- Profil Wi-Fi (DataContext : WifiProfileViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <StackPanel Orientation="Horizontal">
+      <RadioButton Content="Saisie" Margin="0,0,16,0" IsChecked="{Binding UseForm}" />
+      <RadioButton Content="Fichier XML" IsChecked="{Binding UseFile}" />
+    </StackPanel>
+    <post:TextFieldView DataContext="{Binding File}" />
+    <TextBlock Style="{StaticResource CaptionText}" Margin="0,6,0,0" Visibility="{Binding Profile, Converter={StaticResource NullToVisibility}}">
+      <Run Text="{Binding Profile.Ssid, Mode=OneWay}" /><Run Text=" – " /><Run Text="{Binding Profile.Security, Mode=OneWay}" />
+    </TextBlock>
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
+    <post:TextFieldView DataContext="{Binding Ssid}" />
+    <StackPanel Visibility="{Binding UseForm, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Sécurité" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Securities}" SelectedValue="{Binding Security}" AutomationProperties.Name="Sécurité" />
+      <desk:SecretInputView DataContext="{Binding Key}" />
+      <CheckBox Content="Connexion automatique" Style="{StaticResource DetailCheck}" IsChecked="{Binding AutoConnect}" />
+      <CheckBox Content="Réseau masqué" Style="{StaticResource DetailCheck}" IsChecked="{Binding Hidden}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>
