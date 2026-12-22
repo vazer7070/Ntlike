@@ -5,8 +5,10 @@
 #   pxe.sh <dossier de travail> start <dépôt fogproject>     monte le réseau et le serveur FOG
 #   pxe.sh <dossier de travail> dhcp isc|kea|dnsmasq         sert la configuration écrite par NTLike dans <travail>/pxe
 #   pxe.sh <dossier de travail> boot <nom> bios|uefi|uefi-sb|uefi-http <attendu> <secondes> [options QEMU…]
-#                                                            démarre un poste, jusqu'au texte attendu (console ou journal web)
+#                                                            démarre un poste, jusqu'au texte attendu (console ou journal web), ou « arret »
 #   pxe.sh <dossier de travail> ntlike <étape> [poste]        lance une étape de PxeFieldTests (projet de tests déjà compilé)
+#   pxe.sh <dossier de travail> task <étape> <arguments de boot…>
+#                                                            lance une étape qui attend un poste, et démarre ce poste
 #   pxe.sh <dossier de travail> in|probe <commande…>         lance une commande sur le serveur, ou depuis un autre poste
 #   pxe.sh <dossier de travail> stop                         arrête, démonte et efface tout, sauf les fichiers téléchargés
 #
@@ -196,6 +198,7 @@ boot() {
         if { cat "$serial"; tail -n "+$((start + 1))" "$web"; } | grep -aqE "$expected"; then code=0; break; fi
         sleep 1
     done
+    [ "$expected" != arret ] || kill -0 "$client" 2> /dev/null || code=0
     [ -n "${LINGER:-}" ] && [ $code = 0 ] && sleep "$LINGER"
     echo "screendump $work/screens/$name.png -f png
 quit" | timeout 20 socat - "unix-connect:$run/monitor" > /dev/null 2>&1 || true
@@ -211,6 +214,19 @@ ntlike() {
     inside "${where[@]}" bash -ec "set -a; . $work/fog/fog.env; NTLIKE_PXE_FIELD=$work; set +a; cd $here/../../../..
         dotnet test tests/Ntlike.Core.Tests/Ntlike.Core.Tests.csproj --no-build -nologo --logger 'console;verbosity=detailed' \
             --filter FullyQualifiedName~PxeFieldTests.$1"
+}
+
+task() { # <étape> <arguments de boot…> : le poste démarre quand NTLike le demande, puis l'étape va jusqu'à son verdict
+    local step=$1 log="$run/$1.log" follower code=0
+    shift
+    rm -f "$run/machine"
+    ntlike "$step" > "$log" 2>&1 &
+    follower=$!
+    for _ in $(seq 1 300); do [ -f "$run/machine" ] || ! kill -0 "$follower" 2> /dev/null || { sleep 1; continue; }; break; done
+    [ ! -f "$run/machine" ] || boot "$@" || code=1
+    wait "$follower" || code=1
+    grep -E '^ *([0-9:]{8} |! |Passed|Failed|Assert)|Exception' "$log" || true
+    return $code
 }
 
 stop() {
@@ -233,6 +249,7 @@ case $verb in
     dhcp) dhcp "$@" ;;
     boot) boot "$@" ;;
     ntlike) ntlike "$@" ;;
+    task) task "$@" ;;
     in) inside "$@" ;;
     probe) inside ip netns exec probe "$@" ;;
     *) sed -n '2,12p' "$0" >&2; exit 2 ;;
