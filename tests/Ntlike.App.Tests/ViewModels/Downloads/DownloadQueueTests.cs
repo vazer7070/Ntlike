@@ -24,7 +24,7 @@ public class DownloadQueueTests
         Assert.Empty(bench.Queue.Items);
         Assert.Equal(1, changes);
         Assert.Equal(["win.image.json", "win.iso"], bench.FileNames);
-        Assert.Contains("Image prête : win.iso.", bench.LogText);
+        Assert.Contains("Image prête : win.iso, non vérifiable sans empreinte.", bench.LogText);
         Assert.Equal((false, null, null, 0), (bench.Queue.IsActive, bench.Queue.Name, bench.Queue.Text, bench.Queue.PendingCount));
         Assert.Equal(0, bench.Sleep.Active);
     });

@@ -6,23 +6,33 @@ les tests dans `tests/Ntlike.Core.Tests/Downloads/`. La page est décrite dans `
 
 ## Sources
 
-Seulement des serveurs de Microsoft, ou l'adresse donnée par l'utilisateur. Aucun miroir. NTLike s'annonce `NTLike/<version>`.
+Les images, les catalogues et leurs empreintes viennent toujours de Microsoft, ou de l'adresse donnée par l'utilisateur. Un seul serveur tiers est lu, pour
+savoir où sont les anciens catalogues. NTLike s'annonce `NTLike/<version>`. Aucune adresse datée de catalogue n'est livrée : elles sont lues à l'exécution.
 
-| Source | Contenu | Vérification |
-|---|---|---|
-| Catalogues de l'outil de création de support (`catalogs`) | `products.xml` dans un CAB : fichiers `.esd`, toutes les langues, éditions grand public et entreprise | Catalogue lu en https ; SHA-1, ou SHA-256 dans les récents |
-| Centre d'évaluation (`isoImages`) | ISO de Windows Entreprise, LTSC, IoT LTSC, Server 2008 R2 à 2025, Hyper-V Server 2019 ; durée d'évaluation indiquée | SHA-256 pour les fichiers en-US recensés |
-| Adresse de l'utilisateur | https, http, chemin réseau ou local | SHA-256 facultatif ; http sans empreinte seulement si `AllowInsecure` |
-| Pages publiques (`pages`) | Ouvertes dans le navigateur, jamais automatisées | — |
+| Source | Adresse | Lue | Vérification | Essai réel |
+|---|---|---|---|---|
+| Windows 11 26H2 et 25H2 | Pages 108844 et 108396 du Centre de téléchargement : lien vers `products*.xml` ou `.cab` | À l'ouverture de la page, une fois par jour | https, hôte de Microsoft ; SHA-1 ou SHA-256 par fichier | Jamais |
+| Windows 11 24H2, Windows 10 22H2 | `fwlink 2156292` et `841361` | À l'ouverture de la page, une fois par jour | Idem | Jamais |
+| Versions plus anciennes de 10 et 11 | Index du projet WoR (`index`) : dates et liens des catalogues | Sur demande, une fois par jour ; un catalogue daté est gardé pour toujours | Seuls les liens https de Microsoft sont suivis | Jamais : forme du XML inconnue |
+| Évaluations, toutes langues (`evaluations`) | Pages `evalcenter/download-<produit>` | Pour le produit regardé, une fois par jour | Aucune empreinte publiée : taille annoncée par le serveur, puis contenu de l'ISO | Jamais |
+| Évaluations en-US recensées (`isoImages`) | Adresses de dockur/windows | Livrées avec NTLike | SHA-256 pour les fichiers recensés avec leur empreinte | Jamais |
+| Adresse de l'utilisateur | https, http, chemin réseau ou local | — | SHA-256 facultatif ; http sans empreinte seulement si `AllowInsecure` | — |
+| Pages publiques (`pages`) | Ouvertes dans le navigateur, jamais automatisées | — | — | — |
 
-- **Windows 11 24H2** : `fwlink 2156292`, qui ne suit plus les versions. **Windows 10 22H2** : `fwlink 841361`.
-- **Windows 11 25H2 et 26H2** : leur catalogue se prend sur la page officielle et s'importe ; il reste ensuite disponible.
+- **Page du Centre de téléchargement** (`DownloadLinks`) : attributs et bloc JSON sont lus de la même façon. Le catalogue n'est téléchargé de nouveau que si le lien
+  a changé. Page changée ou injoignable : la dernière copie sert, sinon la version est « indisponible », avec sa page et l'import.
+- **Index** (`CatalogIndex`) : tout élément ou attribut qui porte un lien https vers un `.cab` ou un `.xml` compte ; la date, le build et « 10 » ou « 11 » sont cherchés sur
+  lui, ses voisins, ses ancêtres et dans l'adresse. Il annonce les versions sans lire leurs catalogues.
+- **Choix du catalogue** (`CatalogSearch`) : le plus récent dont le build est celui de la version ; sans build, celui que la date de sortie (`releases`) désigne. Au plus cinq
+  catalogues lus pour une version.
+- **Évaluations** (`EvaluationReader`) : la langue vient de `culture`, sinon de la redirection de chaque lien, demandée par `HEAD` et non suivie. Quatre requêtes à la fois, 150
+  liens au plus. Page illisible : les adresses en-US recensées restent.
 - **Version** : lue dans le nom du fichier (`26300.1234.…`) par `WindowsReleases` ; un build inconnu est montré par son numéro.
 - **http** : les `.esd` sont servis en http. C'est accepté parce que l'empreinte vient du catalogue, lu en https. Un catalogue qui désigne un hôte
   hors de `microsoft.com` et `windowsupdate.com` perd ces fichiers.
 - **Chiffrement** : un fichier chiffré (élément `Key`, ou en-tête reconnu après réception) est marqué inutilisable. Rien n'est déchiffré.
-- **Cache** : `%LOCALAPPDATA%\NTLike\Catalogues`. Un catalogue courant est relu après un jour, un catalogue daté sur demande. Un catalogue injoignable garde sa
-  dernière copie ; sans copie, sa version est listée comme indisponible et les autres restent utilisables.
+- **Cache** : `%LOCALAPPDATA%\NTLike\Catalogues`. Un catalogue injoignable garde sa dernière copie ; sans copie, sa version est listée comme indisponible et les autres
+  restent utilisables.
 
 ## Transfert (`FileDownloader`)
 
@@ -59,17 +69,22 @@ Point d'entrée de la page et de `ntlike download list|get|url`.
 
 ```csharp
 using var http = DownloadHttp.CreateClient();
-var catalogs = new DownloadCatalogService(http, processRunner, DownloadCatalogService.DefaultCacheFolder);
+using var direct = DownloadHttp.CreateClient(followRedirects: false);
+var catalogs = new DownloadCatalogService(http, processRunner, DownloadCatalogService.DefaultCacheFolder, direct: direct);
 
-// list
-var catalog = await catalogs.LoadAsync(WindowsFamily.Windows11, refresh: false, cancellationToken);
-var images = catalog.Find(new DownloadQuery
+// list : ne lit l'index ou une page d'évaluation que si la demande l'exige
+var query = new DownloadQuery
 {
     Version = "24H2",
     Language = "fr-FR",
     Architecture = ImageArchitectures.Parse("x64"),
     EditionFamily = DownloadEditionFamily.Consumer,
-});
+};
+var catalog = await catalogs.LoadAsync(WindowsFamily.Windows11, query, refresh: false, cancellationToken);
+var images = catalog.Find(query);
+
+// un identifiant suffit, quelle que soit la source
+var image = await catalogs.FindAsync("windows11-24h2-iot-ltsc-fr-fr", cancellationToken);
 
 // get, ou url avec library.Add(adresse, sha256, allowInsecure)
 var library = new ImageLibrary(folder);
@@ -80,8 +95,9 @@ var item = await downloader.RunAsync(library, library.Add(images[0]), options: n
 
 | Type | Rôle |
 |---|---|
-| `DownloadCatalogService` | `LoadAsync(famille, refresh, jeton)`, `ImportAsync(fichier ou adresse, jeton)`, `PageOf(famille)`, `LooksLikeCatalog(texte)` |
-| `DownloadCatalog` | `Images` (la plus récente d'abord), `Versions`, `Catalogs` (état et erreur de chacun), `Find(DownloadQuery)` |
+| `DownloadCatalogService` | `LoadAsync(famille, refresh, jeton)` (versions courantes), `LoadAsync(famille, DownloadQuery, refresh, jeton)`, `LoadOlderAsync`, `LoadVersionAsync(famille, version)`, `LoadEvaluationsAsync(famille, version)`, `FindAsync(id)`, `ImportAsync(fichier ou adresse, jeton)`, `PageOf(famille)`, `LooksLikeCatalog(texte)` |
+| `DownloadCatalog` | `Images` (la plus récente d'abord), `Versions`, `Catalogs` et `Evaluations` (état et erreur de chacun), `HasOlderVersions`, `UnreadEvaluations`, `Find(DownloadQuery)` |
+| `DownloadVersion` | `IsAvailable` ; `IsAnnounced` : connue de l'index, catalogue pas encore lu |
 | `DownloadableImage` | `Id` stable, `Name`, `Version`, `Build`, `Language`, `Architecture`, `EditionFamily`, `EditionText`, `Size`, `IsDownloadable`, `IsEncrypted`, `PageAddress` |
 | `ImageLibrary` | `Add(image)`, `Add(adresse, sha256, allowInsecure)`, `List()`, `Find(nom)`, `Describe(entrée)`, `Delete(image)` |
 | `ImageDownloader` | `RunAsync` : télécharge, vérifie, prépare, range ; relancer reprend |
@@ -92,11 +108,17 @@ var item = await downloader.RunAsync(library, library.Add(images[0]), options: n
 | `DownloadException` | `Kind`, `CanRetry`, message d'une phrase prêt à afficher |
 
 - `OperationCanceledException` = pause ; la même commande reprend. `DownloadException` = échec.
+- `LoadOlderAsync` échoue si l'index est illisible et n'a jamais été lu. Les autres lectures ne lèvent pas : la raison est dans `Catalogs` ou `Evaluations`.
 - Une image sans `Address` s'obtient sur `PageAddress`, puis par `Add(adresse)`.
 - `progress` reçoit au plus cinq rapports par seconde, depuis un autre fil.
 
 ## Limites
 
-- Aucun essai contre les serveurs de Microsoft : les adresses viennent de pages de Microsoft et de dockur/windows.
+- Rien n'a été essayé contre un vrai serveur. À vérifier en premier : la page 108844, puis la forme de l'index. Si l'une d'elles n'est pas comprise, l'import d'un catalogue
+  pris sur la page Microsoft reste possible.
+- L'index s'arrête, d'après ce qui en est publié, à fin 2023. Une version dont Microsoft a retiré le catalogue ou les fichiers n'est plus téléchargeable : sa ligne ouvre la page Microsoft.
+- Les catalogues ne couvrent ni Windows Server ni les LTSC : seules des évaluations, ou une adresse personnelle.
+- La taille et l'empreinte des évaluations autres qu'en-US ne sont pas connues d'avance.
+- Les dates de `releases` pour Windows 11 21H2, 22H2 et 23H2 n'ont pas été vérifiées dans une source.
 - La préparation est testée avec un DISM simulé.
 - SHA-1 est la seule empreinte publiée pour les anciennes versions.

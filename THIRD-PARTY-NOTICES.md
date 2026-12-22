@@ -31,7 +31,7 @@ et dans [celui de WPF](https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTIC
 | [Windows Desktop Optimization Tool](https://github.com/The-Virtual-Desktop-Team/Windows-Desktop-Optimization-Tool) | Un motif de nom de paquet (`packages.json`) | MIT | Copyright (c) 2025 The Virtual Desktop Team |
 | [winutil](https://github.com/ChrisTitusTech/winutil) | Identifiants winget et Chocolatey (`software.json`), recoupement des listes d'applications | MIT | Copyright (c) 2022 CT Tech Group LLC |
 | [winget-pkgs](https://github.com/microsoft/winget-pkgs) | Identifiants, paramètres silencieux et codes de retour d'installateurs (`software.json`) | MIT | Copyright (c) Microsoft Corporation |
-| [dockur/windows](https://github.com/dockur/windows) | Adresses, tailles et empreintes d'ISO publiées par Microsoft (`downloads.json`) | MIT | Auteurs de dockur/windows |
+| [dockur/windows](https://github.com/dockur/windows) | Adresses, tailles et empreintes d'ISO publiées par Microsoft (`downloads.json`) ; façon de lire les pages d'évaluation et l'index des anciens catalogues | MIT | Auteurs de dockur/windows |
 
 ## 3. Informations publiées par Microsoft
 

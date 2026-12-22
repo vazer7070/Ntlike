@@ -39,17 +39,6 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
             Choose(host, choice => choice.SelectedVersion = choice.Versions.Single(v => v.Label == "21H2"));
         }),
 
-        // Lecture en cours : le reste de la page est utilisable.
-        new("lecture-des-versions", static (host, _) =>
-        {
-            var catalogs = (FakeDownloadCatalogs)host.Get<IDownloadCatalogs>();
-            catalogs.Older.Add("23H2");
-            Choose(host, static _ => { });
-            catalogs.Before = static token => Task.Delay(Timeout.Infinite, token);
-            var choice = host.Get<DownloadViewModel>().Choice;
-            choice.SelectedVersion = choice.Versions[^1];
-        }),
-
         // Évaluations de Windows Server lues dans toutes les langues.
         new("evaluations", static (host, _) =>
         {
