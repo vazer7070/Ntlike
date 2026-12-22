@@ -559,21 +559,17 @@ public sealed partial class FeaturesViewModel : PageViewModel
                 await Task.Delay(delay, cancellationToken);
             }
 
-            var source = IntegrationPaths.Clean(Options.FeatureSource);
-            var path = IntegrationPaths.FromSession(Session).Resolve(source);
+            if (Source.Error is not null)
+            {
+                ShowSourceFindings([]);
+                return;
+            }
+
+            var (text, paths, hasSource) = (Options.FeatureSource, IntegrationPaths.FromSession(Session), Session.SourcePath is not null);
             var needsNetFx3 = ComponentPlanner.EnablesNetFx3(Session.Preset);
-            var hasError = Source.Error is not null;
-            var (exists, hasNetFx3) = path is null || hasError
-                ? (false, false)
-                : await Task.Run(
-                    () =>
-                    {
-                        var found = _inputs.DirectoryExists(path);
-                        return (found, found && needsNetFx3 && _inputs.EnumerateFiles(path, NetFx3Package, recurse: false).Count > 0);
-                    },
-                    cancellationToken);
+            var state = await Task.Run(() => SourceFolder.Inspect(text, paths, hasSource, _inputs, needsNetFx3 ? NetFx3Package : null), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            ShowSourceFindings(hasError ? [] : SourceFindings(source, path, exists, needsNetFx3, hasNetFx3).ToList());
+            ShowSourceFindings(SourceFinding(state, needsNetFx3) is { } finding ? [finding] : []);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -589,31 +585,23 @@ public sealed partial class FeaturesViewModel : PageViewModel
         RefreshChoices();
     }
 
-    private IEnumerable<IssueLine> SourceFindings(string source, string? path, bool exists, bool needsNetFx3, bool hasNetFx3)
+    private static IssueLine? SourceFinding(SourceFolderState state, bool needsNetFx3)
     {
         var severity = needsNetFx3 ? IssueSeverity.Error : IssueSeverity.Warning;
-        if (source.Length == 0)
+        return state switch
         {
-            yield return needsNetFx3
-                ? new IssueLine(severity, "Le dossier source est vide : .NET Framework 3.5 ne peut pas être activé sans ses fichiers.")
-                : new IssueLine(IssueSeverity.Info, "Sans dossier source, seules les fonctionnalités dont les fichiers sont dans l'image peuvent être activées.");
-        }
-        else if (path is null)
-        {
-            yield return Session.SourcePath is null
-                ? new IssueLine(IssueSeverity.Info, "Aucun support n'est ouvert : le dossier source sera vérifié plus tard.")
-                : new IssueLine(severity, @"La source choisie est un fichier image seul, sans support : indiquez le dossier sources\sxs d'un support de la même version de Windows.");
-        }
-        else if (!exists)
-        {
-            yield return new IssueLine(severity, "Dossier source introuvable sur cet ordinateur.");
-        }
-        else if (needsNetFx3 && !hasNetFx3)
-        {
-            yield return new IssueLine(
+            SourceFolderState.Empty when needsNetFx3 => new(severity, "Le dossier source est vide : .NET Framework 3.5 ne peut pas être activé sans ses fichiers."),
+            SourceFolderState.Empty => new(IssueSeverity.Info, "Sans dossier source, seules les fonctionnalités dont les fichiers sont dans l'image peuvent être activées."),
+            SourceFolderState.MediaNotOpen => new(IssueSeverity.Info, "Aucun support n'est ouvert : le dossier source sera vérifié plus tard."),
+            SourceFolderState.NoMedia => new(
+                severity,
+                @"La source choisie est un fichier image seul, sans support : indiquez le dossier sources\sxs d'un support de la même version de Windows."),
+            SourceFolderState.Missing => new(severity, "Dossier source introuvable sur cet ordinateur."),
+            SourceFolderState.WithoutPackages => new(
                 IssueSeverity.Warning,
-                @"Le dossier source ne contient pas le paquet de .NET Framework 3.5 (microsoft-windows-netfx3-ondemand-package….cab) : choisissez le dossier sources\sxs d'un support de la même version de Windows.");
-        }
+                @"Le dossier source ne contient pas le paquet de .NET Framework 3.5 (microsoft-windows-netfx3-ondemand-package….cab) : choisissez le dossier sources\sxs d'un support de la même version de Windows."),
+            _ => null,
+        };
     }
 
     /// <summary>Valeurs par défaut du preset, pour les boutons « valeur habituelle ».</summary>

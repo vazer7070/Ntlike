@@ -4,7 +4,6 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
-using Ntlike.Core.Security;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
@@ -100,7 +99,7 @@ public static partial class UpdateAnalyzer
         ArgumentNullException.ThrowIfNull(inputs);
         var cached = new AnalysisInputs(inputs, cancellationToken);
         var preset = request.Preset;
-        var context = CreateContext(request, cached);
+        var context = AnalysisContext.Create(preset, request.Paths, request.SourcePath, request.Edition, cached);
         var images = PreviewOrder(context, request.Edition, cancellationToken);
         var issues = PresetValidator.Validate(preset, PresetValidationContexts.FromCatalogs(request.Edition))
             .Where(i => i.Path?.StartsWith("updates", StringComparison.Ordinal) == true)
@@ -150,20 +149,6 @@ public static partial class UpdateAnalyzer
         return new UpdatePackageAnalysis(path, UpdatePathState.Missing, [], issues);
     }
 
-    private static PlanContext CreateContext(UpdateAnalysisRequest request, IPlanInputs inputs)
-    {
-        var layout = new WorkspaceLayout(request.Paths.WorkspaceRoot);
-        var build = new BuildRequest
-        {
-            SourcePath = string.IsNullOrWhiteSpace(request.SourcePath) ? layout.MediaDirectory : request.SourcePath,
-            WorkspaceRoot = layout.Root,
-            PresetDirectory = request.Paths.PresetDirectory,
-            Indexes = [request.Edition?.Index ?? 1],
-            KnownImages = request.Edition is { } edition ? [edition] : [],
-        };
-        return new PlanContext(request.Preset, build, layout, SecretResolver.Basic, inputs: inputs);
-    }
-
     private static List<UpdateOrderImage> PreviewOrder(PlanContext context, WimImageInfo? edition, CancellationToken cancellationToken)
     {
         var updates = context.Preset.Updates;
@@ -195,7 +180,7 @@ public static partial class UpdateAnalyzer
                 return;
             }
 
-            context.BeginEdition(CreateTarget(context, edition, kind));
+            context.BeginEdition(AnalysisContext.CreateTarget(context, edition, kind));
             var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
             if (kind == ImageTargetKind.Install)
             {
@@ -216,27 +201,6 @@ public static partial class UpdateAnalyzer
                     Details(s).Where(shown.Add).ToList(),
                     s.Phase != PlanPhase.EnableFeatures && !s.Id.Contains("capabilit", StringComparison.Ordinal))).ToList()));
         }
-    }
-
-    private static ImageTarget CreateTarget(PlanContext context, WimImageInfo? edition, ImageTargetKind kind)
-    {
-        var architecture = edition?.Architecture is { } known && known != ImageArchitecture.Unknown ? known : ImageArchitecture.Amd64;
-        return new ImageTarget
-        {
-            Kind = kind,
-            ImageFile = context.InstallImagePath,
-            Index = kind switch
-            {
-                ImageTargetKind.Install => edition?.Index ?? 1,
-                ImageTargetKind.BootSetup => 2,
-                _ => 1,
-            },
-            Name = kind == ImageTargetKind.Install ? edition?.Name : null,
-            Info = kind == ImageTargetKind.Install ? edition : null,
-            Architecture = architecture,
-            Build = kind is ImageTargetKind.Install or ImageTargetKind.WinRE ? edition?.Build : null,
-            MountDirectory = context.Layout.MountDirectoryFor(kind),
-        };
     }
 
     /// <summary>Descriptions des commandes d'une étape, sauf si elles ne font que répéter son titre.</summary>
