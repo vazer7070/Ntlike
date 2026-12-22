@@ -5,9 +5,9 @@
 | Réglages | `TweaksViewModel` | `registry.tweaks`, `registry.operations` (valeurs et annulations) | Configurer / 10 |
 | Services | `ServicesViewModel` | `services.changes`, `services.remove`, `additions.services` | Configurer / 20 |
 | Registre | `RegistryViewModel` | `registry.operations`, `registry.regFiles` | Configurer / 30 |
-| Paramètres système | `SettingsViewModel` | `settings` (sauf `files` et `oemFolder`), `additions.power`, nom, propriétaire et organisation de `unattend` | Configurer / 40 |
+| Paramètres système | `SettingsViewModel` | `settings` (sauf `appearance`, `files` et `oemFolder`), `additions.power`, nom, propriétaire et organisation de `unattend` | Configurer / 40 |
 
-`settings.files` et `settings.oemFolder` appartiennent à la page « Fichiers ».
+`settings.files` et `settings.oemFolder` appartiennent à la page « Fichiers », `settings.appearance` à la page « Bureau ».
 
 ## Fichiers
 
