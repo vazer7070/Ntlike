@@ -99,9 +99,11 @@
                       <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Support" Style="{StaticResource FactLabel}" Visibility="{Binding MediaText, Converter={StaticResource NullToVisibility}}" />
-                    <TextBlock Text="{Binding MediaText}" Style="{StaticResource FactValue}" />
-                    <TextBlock Grid.Row="1" Text="Image d'installation" Style="{StaticResource FactLabel}" />
-                    <TextBlock Grid.Row="1" Text="{Binding InstallImageText}" Style="{StaticResource FactValue}" />
+                    <TextBlock Text="{Binding MediaText}" Style="{StaticResource FactValue}" Visibility="{Binding MediaText, Converter={StaticResource NullToVisibility}}" />
+                    <TextBlock Grid.Row="1" Text="Image d'installation" Style="{StaticResource FactLabel}"
+                               Visibility="{Binding InstallImageText, Converter={StaticResource NullToVisibility}}" />
+                    <TextBlock Grid.Row="1" Text="{Binding InstallImageText}" Style="{StaticResource FactValue}"
+                               Visibility="{Binding InstallImageText, Converter={StaticResource NullToVisibility}}" />
                   </Grid>
                   <Button Content="Ouvrir le support complet" Style="{StaticResource LinkButton}" Margin="-5,6,0,0" ToolTip="{Binding ContainingMedia}"
                           Command="{Binding OpenPathCommand}" CommandParameter="{Binding ContainingMedia}"

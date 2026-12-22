@@ -219,8 +219,8 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Support complet auquel appartient l'image choisie seule, ou null.</summary>
     public string? ContainingMedia => Session.MediaRoot is null ? Inspection?.ContainingMedia : null;
 
-    public string InstallImageText => Session.InstallImagePath is not { Length: > 0 } path
-        ? string.Empty
+    public string? InstallImageText => Session.InstallImagePath is not { Length: > 0 } path
+        ? null
         : string.Concat(
             path,
             Inspection is { SplitFileCount: > 1 } split ? $" ({split.SplitFileCount} fichiers)" : string.Empty,
