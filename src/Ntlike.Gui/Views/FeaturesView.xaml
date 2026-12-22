@@ -16,7 +16,8 @@
     <Style x:Key="ChoiceHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-    <!-- Un bouton par cellule : c'est le modèle de vue qui assure le choix unique, pas un groupe de boutons. -->
+    <!-- Un bouton par cellule : c'est le modèle de vue qui assure le choix unique, pas un groupe de boutons.
+         UpdateSourceTrigger est indispensable dans une cellule : sinon la grille attend une validation de ligne qui ne vient jamais. -->
     <Style x:Key="ChoiceButton" TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -74,7 +75,7 @@
               <DataGridTemplateColumn Header="Inchangée" Width="88" CanUserResize="False" HeaderStyle="{StaticResource ChoiceHeader}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <RadioButton Style="{StaticResource ChoiceButton}" IsChecked="{Binding Choice, Converter={StaticResource EnumToBool}, ConverterParameter=Unchanged}"
+                    <RadioButton Style="{StaticResource ChoiceButton}" IsChecked="{Binding Choice, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource EnumToBool}, ConverterParameter=Unchanged}"
                                  ToolTip="Garder l'état de l'image" AutomationProperties.Name="{Binding Name, StringFormat='Ne pas changer : {0}'}" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
@@ -82,7 +83,7 @@
               <DataGridTemplateColumn Header="Activer" Width="76" CanUserResize="False" HeaderStyle="{StaticResource ChoiceHeader}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <RadioButton Style="{StaticResource ChoiceButton}" IsChecked="{Binding Choice, Converter={StaticResource EnumToBool}, ConverterParameter=Enable}"
+                    <RadioButton Style="{StaticResource ChoiceButton}" IsChecked="{Binding Choice, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource EnumToBool}, ConverterParameter=Enable}"
                                  ToolTip="Activer dans l'image, avec les fonctionnalités dont elle dépend" AutomationProperties.Name="{Binding Name, StringFormat='Activer : {0}'}" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
@@ -90,7 +91,7 @@
               <DataGridTemplateColumn Header="Désactiver" Width="88" CanUserResize="False" HeaderStyle="{StaticResource ChoiceHeader}">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <RadioButton Style="{StaticResource ChoiceButton}" IsChecked="{Binding Choice, Converter={StaticResource EnumToBool}, ConverterParameter=Disable}"
+                    <RadioButton Style="{StaticResource ChoiceButton}" IsChecked="{Binding Choice, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource EnumToBool}, ConverterParameter=Disable}"
                                  IsEnabled="{Binding CanDisable}" ToolTip="Désactiver dans l'image" AutomationProperties.Name="{Binding Name, StringFormat='Désactiver : {0}'}" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
@@ -153,7 +154,7 @@
                   <TextBlock Style="{StaticResource CaptionText}"
                              Text="{}{media} désigne le support choisi sur la page « Source », {preset} le dossier du preset." />
                   <Button Content="Utiliser le support d'installation" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,2,0,0" Command="{Binding UseDefaultSourceCommand}"
-                          ToolTip="{}{media}\sources\sxs" />
+                          ToolTip="{}{media}\sources\sxs" Visibility="{Binding UsesDefaultSource, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                 </StackPanel>
               </Grid>
               <ContentControl Margin="0,6,0,0" Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"

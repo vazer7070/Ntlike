@@ -77,6 +77,13 @@ public sealed partial class FeaturesViewModel : PageViewModel
             Placeholder = FeatureOptionsDefaults.FeatureSource,
             AllowFolder = true,
         };
+        Source.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PathFieldViewModel.Text))
+            {
+                OnPropertyChanged(nameof(UsesDefaultSource));
+            }
+        };
         EnableNames = new StringListEditorViewModel(() => session.Preset.Features.EnableFeatures, ListsEdited, ValidateName)
         {
             Hint = "Noms techniques exacts, sans joker. Exemple : TelnetClient.",
@@ -147,8 +154,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
     [
         new(FeatureFilter.All, "Toutes"),
         new(FeatureFilter.Changed, "Modifiées par le preset"),
-        new(FeatureFilter.On, "Activées dans l'image"),
-        new(FeatureFilter.Off, "Désactivées dans l'image"),
+        new(FeatureFilter.On, "Activées dans Windows"),
+        new(FeatureFilter.Off, "Désactivées dans Windows"),
     ];
 
     [ObservableProperty]
@@ -170,6 +177,9 @@ public sealed partial class FeaturesViewModel : PageViewModel
 
     /// <summary>Dossier des fichiers des fonctionnalités.</summary>
     public PathFieldViewModel Source { get; }
+
+    /// <summary>Le dossier source est celui du support (<c>sources\sxs</c>).</summary>
+    public bool UsesDefaultSource => WinPath.EqualsPath(IntegrationPaths.Clean(Source.Text), FeatureOptionsDefaults.FeatureSource);
 
     public IssueListViewModel SourceIssues { get; } = new();
 
