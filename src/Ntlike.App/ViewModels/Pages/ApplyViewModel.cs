@@ -8,6 +8,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
@@ -143,6 +144,11 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     public bool HasNoIssue => IssueGroups.Count == 0;
 
+    /// <summary>Sans source, seuls les réglages du preset ont pu être contrôlés.</summary>
+    public string NoIssueText => HasPlan
+        ? "Aucun problème trouvé."
+        : "Aucun problème trouvé dans les réglages du preset. Le reste sera contrôlé une fois la source choisie.";
+
     /// <summary>Continue avec l'étape suivante quand une étape échoue.</summary>
     [ObservableProperty]
     private bool _continueOnError;
@@ -166,6 +172,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     /// <summary>Plan d'aperçu ; null sans source ou si sa construction a échoué.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPlan))]
+    [NotifyPropertyChangedFor(nameof(NoIssueText))]
     private BuildPlan? _plan;
 
     public bool HasPlan => Plan is not null;
@@ -750,12 +757,12 @@ public sealed partial class ApplyViewModel : PageViewModel
         {
             { IsChecking: true } => (ApplyReadiness.Checking, "Vérification en cours…", "Lecture du preset, de la source et des fichiers à intégrer."),
             _ when _planError is { } error => (ApplyReadiness.Blocked, "Le plan n'a pas pu être construit", error),
-            { Plan: null } => (ApplyReadiness.Blocked, "Aucune source choisie", "Choisissez l'ISO, le dossier de support ou le fichier image à personnaliser."),
+            { Plan: null } => (ApplyReadiness.Incomplete, "Aucune source choisie", "Choisissez l'ISO, le dossier de support ou le fichier image à personnaliser."),
             _ when errors > 0 => (
                 ApplyReadiness.Blocked,
                 $"{FinishText.Count(errors, "erreur")} à corriger",
                 "Le plan ne peut être ni simulé ni exécuté tant qu'il contient des erreurs."),
-            _ when missing is not null => (ApplyReadiness.Blocked, "Simulation seulement", missing.Text),
+            _ when missing is not null => (ApplyReadiness.Incomplete, "Simulation possible, exécution impossible pour l'instant", missing.Text),
             { Plan: { } plan } => (
                 warnings > 0 ? ApplyReadiness.Attention : ApplyReadiness.Ready,
                 "Prêt à appliquer",

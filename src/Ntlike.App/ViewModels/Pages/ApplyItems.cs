@@ -9,7 +9,10 @@ public enum ApplyReadiness
     /// <summary>Le plan est en cours de construction.</summary>
     Checking,
 
-    /// <summary>L'exécution est impossible.</summary>
+    /// <summary>Il manque une source ou un prérequis.</summary>
+    Incomplete,
+
+    /// <summary>Le plan contient des erreurs.</summary>
     Blocked,
 
     /// <summary>L'exécution est possible ; des avertissements restent à lire.</summary>
