@@ -86,6 +86,7 @@ internal static class UnattendIssueCodes
     public const string LocalAccountScreenShown = "NTL-UNATT-086";
     public const string InvalidCharacters = "NTL-UNATT-087";
     public const string DeviceCleanupWithoutPersist = "NTL-UNATT-088";
+    public const string FragmentInvalid = "NTL-UNATT-089";
 }
 
 /// <summary>
