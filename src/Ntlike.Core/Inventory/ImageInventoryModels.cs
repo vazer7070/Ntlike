@@ -20,6 +20,24 @@ public sealed record ImageServiceInfo(string Name)
     public bool IsPerUser { get; init; }
 
     public string? ImagePath { get; init; }
+
+    /// <summary>Bibliothèque chargée par svchost.exe (<c>Parameters\ServiceDll</c>).</summary>
+    public string? ServiceDll { get; init; }
+
+    /// <summary>Type natif (<c>Type</c>) : 0x1 noyau, 0x2 système de fichiers, 0x10 processus propre, 0x20 processus partagé, 0x40 par utilisateur.</summary>
+    public int? Type { get; init; }
+
+    /// <summary>Compte d'exécution (<c>ObjectName</c>).</summary>
+    public string? Account { get; init; }
+
+    /// <summary>Groupe de démarrage.</summary>
+    public string? Group { get; init; }
+
+    /// <summary>Services ou pilotes requis (<c>DependOnService</c>).</summary>
+    public IReadOnlyList<string> Dependencies { get; init; } = [];
+
+    /// <summary>Démarré ou arrêté par des déclencheurs (<c>TriggerInfo</c>).</summary>
+    public bool HasTriggers { get; init; }
 }
 
 /// <summary>Tâche planifiée d'une image.</summary>

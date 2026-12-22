@@ -52,6 +52,15 @@ public sealed class TweakEntry : CatalogEntry
     public string? ApplyWarning { get; set; }
 
     /// <summary>
+    /// Valeurs que Windows a sans le réglage, quand il ne suffit pas de supprimer celles que le réglage écrit
+    /// (<see cref="GetRevertOperations"/>).
+    /// </summary>
+    public List<RegistryOperation> Revert { get; set; } = new();
+
+    /// <summary>Le réglage ne peut pas être annulé dans l'image (clé supprimée, valeur d'origine inconnue).</summary>
+    public bool Irreversible { get; set; }
+
+    /// <summary>
     /// Vrai si une opération vise <c>HKCU\Software\Classes</c> (UsrClass.dat, absent hors ligne) : cette partie est
     /// appliquée par un script à la première ouverture de session de chaque utilisateur.
     /// </summary>
@@ -64,6 +73,42 @@ public sealed class TweakEntry : CatalogEntry
 
     /// <summary>Opérations de toutes les variantes (par défaut puis variantes).</summary>
     public IEnumerable<RegistryOperation> AllOperations() => Operations.Concat(Variants.SelectMany(v => v.Operations));
+
+    /// <summary>
+    /// Opérations qui remettent les valeurs de Windows : celles de <see cref="Revert"/>, puis la suppression des autres valeurs
+    /// écrites et des clés créées. Vide si le réglage est irréversible.
+    /// </summary>
+    public IReadOnlyList<RegistryOperation> GetRevertOperations()
+    {
+        if (Irreversible)
+        {
+            return [];
+        }
+
+        var result = new List<RegistryOperation>(Revert);
+        foreach (var operation in AllOperations().Where(o => !result.Any(r => Covers(r, o))))
+        {
+            switch (operation.Kind)
+            {
+                case RegistryOperationKind.SetValue:
+                    result.Add(new RegistryOperation { Kind = RegistryOperationKind.DeleteValue, Key = operation.Key, Name = operation.Name });
+                    break;
+                case RegistryOperationKind.CreateKey:
+                    result.Add(RegistryOperation.DeleteKey(operation.Key));
+                    break;
+                default:
+                    return [];
+            }
+        }
+
+        return result;
+
+        static bool Covers(RegistryOperation revert, RegistryOperation operation) =>
+            revert.Kind == RegistryOperationKind.DeleteKey
+                ? (operation.Key + "\\").StartsWith(revert.Key + "\\", StringComparison.OrdinalIgnoreCase)
+                : revert.Key.Equals(operation.Key, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(revert.Name ?? string.Empty, operation.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Détermine si le réglage s'applique à une image et quelles opérations écrire.</summary>
     /// <param name="build">Build de l'image (null = inconnue : pas de filtrage).</param>
