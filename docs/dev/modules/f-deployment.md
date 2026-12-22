@@ -20,6 +20,7 @@ Ce module relie l'image produite par NTLike aux outils de déploiement :
 | `src/Ntlike.Core/Templates/Deployment/*.ps1` | Modèles Windows PowerShell 5.1 : `Fog-PrepareCapture.ps1`, `Wds-*.ps1` (lus par `EmbeddedTemplates.ReadText("Deployment/<fichier>")`). |
 | `src/Ntlike.Core/Presets/DeploymentOptions.cs` | Options du preset : `Deployment.Fog`, `Deployment.Wds`, `Deployment.Network`. |
 | `tests/Ntlike.Core.Tests/Deployment/**` | Tests : serveur FOG simulé, planificateurs, scripts générés, encodages, secrets. |
+| `tests/EndToEnd/fog/*`, `FogLiveServerTests` | Mêmes opérations contre un vrai serveur FOG 1.8.1 jetable (tests ignorés sans les variables `NTLIKE_FOG_*`). |
 
 ## 1. Place dans le plan de construction
 
@@ -111,13 +112,16 @@ appelé pendant la planification).
 - **Robustesse** : pas de redirection automatique, nouvelles tentatives sur 429 et 503 en respectant `Retry-After`
   (`MaxRetries` = 3, `MaxRetryDelay` = 30 s), en-tête `Idempotency-Key` sur les POST, pagination suivie par
   `links.next` uniquement s'il reste sur l'API du serveur configuré (les identifiants ne partent jamais vers une autre
-  origine ; 200 pages au plus, boucle détectée), recherche par nom avec repli en filtrage local.
+  origine ; 200 pages au plus, boucle détectée), recherche par nom avec repli en filtrage local. Le routeur de FOG ne
+  décode pas le chemin : `Search*Async` ne passe par `{classe}/search/{terme}` que si le terme n'a rien à encoder, sinon
+  la liste complète est filtrée ici.
 - **Erreurs** : `FogApiException` (réponse RFC 9457 ou erreur OAuth : `StatusCode`, `Code` stable — voir
   `FogProblemCodes` —, `Detail`, `Instance`, `RequestId`, `Errors`, `RetryAfter`, `RequiredScope`), message français
   sans secret. Avant de créer une tâche, le client vérifie l'hôte, son image (présente, activée) et l'absence de tâche
   active, et lève `FogPreconditionException` (`FogPreconditionReason`) : le serveur renverrait sinon une erreur 500 au
   détail masqué.
-- **Opérations** : `TestConnectionAsync`, `GetSystemInfoAsync`, `WhoAmIAsync` ; images (`List`, `Search`, `Get`,
+- **Opérations** : `TestConnectionAsync` (`Version`, `ServerName`), `GetSystemInfoAsync`, `WhoAmIAsync` (identité du
+  **serveur**, pas du compte : la route sert surtout à vérifier les identifiants) ; images (`List`, `Search`, `Get`,
   `FindImageByName`, `CreateImageAsync(FogImageDefinition)`, `Update`, `Delete`) ; hôtes (`List`, `Search`, `Get`,
   `FindHostByName`, `FindHostByMacAsync`, `RegisterHostAsync(FogHostRegistration)`, `UpdateHostAsync(FogHostUpdate)`,
   `Delete`) ; groupes, snapins (`UploadSnapinAsync`, multipart `snapin/createwithfile`), stockage, référentiels ;
@@ -130,7 +134,7 @@ Exemple (commande `fog` de la CLI ou page FOG de l'interface) :
 ```csharp
 var options = FogApiClientOptions.FromPreset(preset.Deployment.Fog, secrets, warning: message => log.Warning(message));
 using var fog = await FogApiClient.CreateAsync(options, cancellationToken);
-var connection = await fog.TestConnectionAsync(cancellationToken);           // version, identité
+var connection = await fog.TestConnectionAsync(cancellationToken);           // version, nom du serveur
 var host = await fog.FindHostByMacAsync("AA-BB-CC-DD-EE-FF", cancellationToken)
     ?? throw new InvalidOperationException("Hôte FOG inconnu.");
 var taskId = await fog.CreateCaptureTaskAsync(host.Id!.Value, cancellationToken: cancellationToken);

@@ -103,16 +103,30 @@ public class FogApiClientTests
         Assert.Empty(_warnings);
     }
 
+    [Theory]
+    [InlineData("""{"NET_hostname":"fog01","NET_fog_server_ip":"192.0.2.10"}""", "fog01")]
+    [InlineData("""{"NET_hostname":""}""", null)]
+    [InlineData("""{}""", null)]
+    public async Task ConnectionTest_GivesTheNameOfTheServer(string identity, string? expected)
+    {
+        _server.OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""").OnJson(HttpMethod.Get, "whoami", identity);
+        using var client = Client();
+
+        var connection = await client.TestConnectionAsync();
+
+        Assert.Equal(expected, connection.ServerName);
+    }
+
     [Fact]
     public async Task LegacyTokens_AreSentInDocumentedHeaders()
     {
-        _server.OnJson(HttpMethod.Get, "whoami", """{"user":"api"}""");
+        _server.OnJson(HttpMethod.Get, "whoami", """{"NET_hostname":"fog01","FOG_install_type":"N"}""");
         var credentials = new FogLegacyTokenCredentials { ApiToken = SecretValue.FromPlain("Z2xvYmFs"), UserToken = SecretValue.FromPlain("dXNlcg==") };
         using var client = Client(credentials);
 
         var identity = await client.WhoAmIAsync();
 
-        Assert.Equal("api", identity.GetProperty("user").GetString());
+        Assert.Equal("fog01", identity.GetProperty("NET_hostname").GetString());
         var request = _server.Requests.Single();
         Assert.Equal("Z2xvYmFs", request.Header("fog-api-token"));
         Assert.Equal("dXNlcg==", request.Header("fog-user-token"));
@@ -889,16 +903,33 @@ public class FogApiClientTests
         Assert.Equal(12345678901L, (await client.ListSnapinsAsync()).Data.Single().Size);
     }
 
-    [Fact]
-    public async Task Search_EscapesTerm()
+    [Theory]
+    [InlineData("SALLE-01")]
+    [InlineData("aa:bb:cc")]
+    public async Task Search_IsDoneByTheServer_WhenThePathNeedsNoEncoding(string term)
     {
-        _server.OnJson(HttpMethod.Get, "host/search/salle a", """{"data":[{"id":1,"name":"SALLEA-01"}]}""");
+        _server.OnJson(HttpMethod.Get, "host/search/" + term, """{"data":[{"id":1,"name":"SALLE-01"}]}""");
         using var client = Client();
 
-        var hosts = await client.SearchHostsAsync("salle a");
+        var hosts = await client.SearchHostsAsync($" {term} ");
 
         Assert.Single(hosts.Data);
-        Assert.EndsWith("/host/search/salle%20a", _server.Requests.Single().Uri.AbsoluteUri, StringComparison.Ordinal);
+        Assert.EndsWith("/host/search/" + term, _server.Requests.Single().Uri.AbsoluteUri, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le routeur de FOG 1.8 ne décode pas le chemin : « salle%20a » n'y trouve rien (constaté sur un vrai serveur).</summary>
+    [Theory]
+    [InlineData("salle a")]
+    [InlineData("SALLE A")]
+    public async Task Search_IsDoneLocally_WhenThePathWouldBeEncoded(string term)
+    {
+        _server.OnJson(HttpMethod.Get, "host", """{"data":[{"id":1,"name":"Salle A 01"},{"id":2,"name":"PC-2","primac":"00:11:22:33:44:55"}]}""");
+        using var client = Client();
+
+        var hosts = await client.SearchHostsAsync(term);
+
+        Assert.Equal(1, Assert.Single(hosts.Data).Id);
+        Assert.EndsWith("/host", _server.Requests.Single().Uri.AbsolutePath, StringComparison.Ordinal);
     }
 
     [Fact]

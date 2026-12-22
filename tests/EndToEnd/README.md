@@ -29,3 +29,21 @@ Dans une console PowerShell ouverte en administrateur :
 
 `-Install` et `-Wds` configurent la machine (Hyper-V, DHCP, NAT, rôle WDS) : utilisez une machine jetable. Sans ces options,
 seul le dossier de travail est modifié.
+
+## Serveur FOG jetable
+
+`fog/start-fog.sh` démarre l'interface web et l'API d'un vrai serveur FOG (ni DHCP, ni TFTP, ni NFS), à l'écoute de
+127.0.0.1 seulement, avec sa propre autorité de certification et un nœud de stockage joignable par SSH. Les tests
+`FogLiveServerTests` y essaient les trois modes d'authentification, l'épinglage du certificat, les images, les hôtes, les
+tâches, les groupes, le menu iPXE et l'envoi de snapins. Sans serveur décrit par les variables `NTLIKE_FOG_*`, ils sont ignorés.
+
+```bash
+git clone --depth 1 --branch 1.8.1.30 https://github.com/FOGProject/fogproject /tmp/fogproject
+sudo tests/EndToEnd/fog/start-fog.sh /tmp/fogproject /tmp/fog-server
+set -a; . /tmp/fog-server/fog.env; set +a
+dotnet test tests/Ntlike.Core.Tests --filter "FullyQualifiedName~FogLiveServerTests"
+sudo tests/EndToEnd/fog/stop-fog.sh /tmp/fog-server
+```
+
+Le script installe des identifiants et un compte local : utilisez une machine jetable, jamais votre serveur FOG. Dans
+GitHub Actions, c'est le mode **fog** de l'essai complet (quelques minutes de machine Linux).

@@ -263,4 +263,16 @@ public sealed record FogTaskProgress(
 public sealed record FogTaskResult(FogTaskOutcome Outcome, FogTask? LastState);
 
 /// <summary>Résultat d'un test de connexion.</summary>
-public sealed record FogConnectionInfo(string? Version, System.Text.Json.JsonElement? Identity);
+/// <param name="Version">Version de FOG.</param>
+/// <param name="Identity">Réponse de <c>whoami</c> : identité du serveur ; null sans identifiants.</param>
+public sealed record FogConnectionInfo(string? Version, System.Text.Json.JsonElement? Identity)
+{
+    /// <summary>Nom du serveur FOG, s'il le publie (<c>NET_hostname</c>).</summary>
+    public string? ServerName =>
+        Identity is { ValueKind: System.Text.Json.JsonValueKind.Object } identity
+        && identity.TryGetProperty("NET_hostname", out var name)
+        && name.ValueKind == System.Text.Json.JsonValueKind.String
+        && name.GetString() is { Length: > 0 } text
+            ? text
+            : null;
+}

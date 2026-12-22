@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; fog : essaie l'API sur un serveur FOG jetable ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, machine]
+        options: [complet, fog, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -52,6 +52,34 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Show-Machine.ps1 -TestVirtualMachine -ImageUrl "${env:EVALUATION}_fr-fr.iso", "${env:EVALUATION}_en-us.iso"
+
+  fog:
+    name: Client FOG sur un serveur jetable
+    if: inputs.mode == 'fog'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install server packages
+        run: |
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null && sudo chmod +x /usr/sbin/policy-rc.d
+          sudo apt-get purge -y -qq 'mysql-*' > /dev/null && sudo rm -rf /etc/mysql /var/lib/mysql
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mariadb-server nginx openssh-server php8.3-fpm php8.3-mysql php8.3-bcmath php8.3-curl php8.3-xml php8.3-mbstring php8.3-ssh2 > /dev/null
+      - name: Start FOG 1.8.1
+        run: |
+          git init -q "$RUNNER_TEMP/fogproject" && cd "$RUNNER_TEMP/fogproject"
+          git fetch -q --depth 1 https://github.com/FOGProject/fogproject cd60b891acadc912b591bd9e91dff9cedbabbe2c && git checkout -q FETCH_HEAD
+          sudo "$GITHUB_WORKSPACE/tests/EndToEnd/fog/start-fog.sh" "$RUNNER_TEMP/fogproject" "$RUNNER_TEMP/fog-server"
+          sudo cat "$RUNNER_TEMP/fog-server/fog.env" >> "$GITHUB_ENV"
+      - name: Test
+        run: dotnet test tests/Ntlike.Core.Tests/Ntlike.Core.Tests.csproj --filter "FullyQualifiedName~FogLiveServerTests" --logger "console;verbosity=normal"
+      - name: Server logs
+        if: failure()
+        run: sudo tail -n 80 "$RUNNER_TEMP"/fog-server/run/*.log
 
   complet:
     name: Image personnalisée puis installée

@@ -185,14 +185,17 @@ public sealed class FogApiClient : IDisposable
     public Task<FogSystemInfo> GetSystemInfoAsync(CancellationToken cancellationToken = default) =>
         GetRequiredAsync<FogSystemInfo>("system/info", authenticate: false, cancellationToken);
 
-    /// <summary>Identité associée aux identifiants : <c>GET whoami</c> (forme renvoyée telle quelle).</summary>
+    /// <summary>
+    /// Identité du serveur FOG (nom, adresse, type d'installation) : <c>GET whoami</c>, forme renvoyée telle quelle. La route
+    /// exige des identifiants valides mais ne dit rien de leur propriétaire.
+    /// </summary>
     public async Task<JsonElement> WhoAmIAsync(CancellationToken cancellationToken = default)
     {
         using var document = await GetRequiredAsync<JsonDocument>("whoami", authenticate: true, cancellationToken).ConfigureAwait(false);
         return document.RootElement.Clone();
     }
 
-    /// <summary>Teste la connexion : version publique puis identité authentifiée (si des identifiants sont configurés).</summary>
+    /// <summary>Teste la connexion : version publique, puis route protégée <c>whoami</c> si des identifiants sont configurés.</summary>
     public async Task<FogConnectionInfo> TestConnectionAsync(CancellationToken cancellationToken = default)
     {
         var info = await GetSystemInfoAsync(cancellationToken).ConfigureAwait(false);
@@ -206,9 +209,9 @@ public sealed class FogApiClient : IDisposable
     public Task<FogPage<FogImage>> ListImagesAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogImage>("image", query, cancellationToken);
 
-    /// <summary>Recherche textuelle (<c>GET image/search/{terme}</c>).</summary>
+    /// <summary>Images dont le nom contient le texte donné (<c>GET image/search/{terme}</c>).</summary>
     public Task<FogPage<FogImage>> SearchImagesAsync(string term, CancellationToken cancellationToken = default) =>
-        ListAsync<FogImage>("image/search/" + Uri.EscapeDataString(term), null, cancellationToken);
+        SearchAsync<FogImage>("image", term, image => [image.Name], cancellationToken);
 
     /// <summary>Image par identifiant ; null si absente (ou hors de portée : v1 répond alors 404).</summary>
     public Task<FogImage?> GetImageAsync(int id, CancellationToken cancellationToken = default) =>
@@ -242,9 +245,9 @@ public sealed class FogApiClient : IDisposable
     public Task<FogPage<FogHost>> ListHostsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
         ListAsync<FogHost>("host", query, cancellationToken);
 
-    /// <summary>Recherche textuelle (nom, identifiant ou MAC partielle) : <c>GET host/search/{terme}</c>.</summary>
+    /// <summary>Hôtes dont le nom ou l'adresse MAC contient le texte donné (<c>GET host/search/{terme}</c>).</summary>
     public Task<FogPage<FogHost>> SearchHostsAsync(string term, CancellationToken cancellationToken = default) =>
-        ListAsync<FogHost>("host/search/" + Uri.EscapeDataString(term), null, cancellationToken);
+        SearchAsync<FogHost>("host", term, host => [host.Name, host.PrimaryMac], cancellationToken);
 
     /// <summary>Hôte par identifiant ; null si absent.</summary>
     public Task<FogHost?> GetHostAsync(int id, CancellationToken cancellationToken = default) =>
@@ -757,6 +760,24 @@ public sealed class FogApiClient : IDisposable
                 page = await ListAsync<T>(route, (query ?? new FogQuery()).CopyWithStart(offset), cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Recherche textuelle. Le routeur de FOG compare le chemin tel quel, sans décoder les caractères encodés : un terme
+    /// contenant une espace ou un accent ne trouverait jamais rien. La recherche se fait alors ici, sur la liste complète.
+    /// </summary>
+    private async Task<FogPage<T>> SearchAsync<T>(string route, string term, Func<T, IEnumerable<string?>> texts, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(term);
+        var text = term.Trim();
+        if (text.Any(char.IsAsciiLetterOrDigit) && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or ':' or '@'))
+        {
+            return await ListAsync<T>(route + "/search/" + text, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        var all = await ListAllAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
+        var found = all.FindAll(item => texts(item).Any(value => value?.Contains(text, StringComparison.OrdinalIgnoreCase) == true));
+        return new FogPage<T> { Data = found, Page = new FogPageInfo { Start = 0, Returned = found.Count } };
     }
 
     private async Task<T?> FindByNameAsync<T>(string route, string name, Func<T, string?> getName, CancellationToken cancellationToken)
