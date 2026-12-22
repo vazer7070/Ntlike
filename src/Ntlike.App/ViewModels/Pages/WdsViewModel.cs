@@ -51,6 +51,13 @@ public sealed class WdsViewModel : PageViewModel
                 Server.ReadCommand.Execute(null);
             }
         };
+        Server.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WdsServerViewModel.Status))
+            {
+                Import.SetGroups(Server.Status?.Groups ?? []);
+            }
+        };
         session.PresetReplaced += (_, _) => Reload();
         Validate();
     }

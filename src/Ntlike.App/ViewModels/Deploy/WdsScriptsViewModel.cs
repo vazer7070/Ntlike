@@ -46,7 +46,12 @@ public sealed partial class WdsScriptsViewModel : ObservableObject
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
         _log = log ?? throw new ArgumentNullException(nameof(log));
         Preview = new WdsFilesViewModel(plans, WdsKitPart.WdsScripts, clipboard);
-        ImageFile = new TextFieldViewModel("Image à importer", () => _imageFile, TextFieldViewModel.Free(v => _imageFile = v), NotifyCommands) { Placeholder = plans.DescribeImage().Path };
+        ImageFile = new TextFieldViewModel("Image à importer", () => _imageFile, TextFieldViewModel.Free(v => _imageFile = v), NotifyCommands) 
+        {
+            Placeholder = plans.DescribeImage().Path,
+            ActionText = "Parcourir…",
+            ActionCommand = BrowseImageCommand,
+        };
         ImageIndex = new TextFieldViewModel("Index", () => _imageIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), TextFieldViewModel.Number(v => _imageIndex = v, 1), static () => { });
         operation.IdleChanged += (_, _) => NotifyCommands();
         Preview.PropertyChanged += (_, e) =>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.Core.Validation;
@@ -65,8 +66,14 @@ public abstract class WdsFormViewModel : ObservableObject
     }
 
     /// <summary>Champ de texte libre ; vide, la propriété vaut null.</summary>
-    protected TextFieldViewModel Text(string label, string path, Func<string?> read, Action<string?> write, string? placeholder = null) =>
-        Add(path, new TextFieldViewModel(label, read, TextFieldViewModel.Free(write), OnChanged) { Placeholder = placeholder });
+    /// <param name="browse">Bouton « Parcourir… », facultatif.</param>
+    protected TextFieldViewModel Text(string label, string path, Func<string?> read, Action<string?> write, string? placeholder = null, IRelayCommand? browse = null) =>
+        Add(path, new TextFieldViewModel(label, read, TextFieldViewModel.Free(write), OnChanged)
+        {
+            Placeholder = placeholder,
+            ActionText = browse is null ? null : "Parcourir…",
+            ActionCommand = browse,
+        });
 
     protected TextFieldViewModel Number(string label, string path, Func<int> read, Action<int> write, int minimum = 0) =>
         Add(path, new TextFieldViewModel(label, () => read().ToString(CultureInfo.InvariantCulture), TextFieldViewModel.Number(write, minimum), OnChanged));

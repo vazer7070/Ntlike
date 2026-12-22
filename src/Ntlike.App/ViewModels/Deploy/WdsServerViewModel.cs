@@ -152,12 +152,7 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
         operation.IdleChanged += (_, _) => NotifyCommands();
     }
 
-    /// <summary>L'état vient d'être lu.</summary>
-    public event EventHandler? StatusRead;
-
     public TextFieldViewModel Server { get; }
-
-    public ObservableCollection<string> Groups { get; } = [];
 
     public ObservableCollection<WdsImageRow> InstallImages { get; } = [];
 
@@ -264,7 +259,6 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
         var (install, boot, multicast) = (SelectedInstall?.Image, SelectedBoot?.Image, MulticastImage?.Image);
         Clear();
         Status = status;
-        Fill(Groups, status.Groups);
         Fill(InstallImages, status.InstallImages.Select(i => new WdsImageRow(i)));
         Fill(BootImages, status.BootImages.Select(i => new WdsImageRow(i)));
         SelectedInstall = Same(InstallImages, install);
@@ -274,7 +268,6 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
         ErrorDetail = status.Error;
         State = status is { Installed: true, IsRunning: true, RootFolder: not null } ? WdsServerState.Ready : WdsServerState.Incomplete;
         NotifyCommands();
-        StatusRead?.Invoke(this, EventArgs.Empty);
     }
 
     private static WdsImageRow? Same(IEnumerable<WdsImageRow> rows, WdsServerImage? image) => image is null
@@ -301,7 +294,6 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
     {
         Status = null;
         SelectedInstall = SelectedBoot = MulticastImage = null;
-        Groups.Clear();
         InstallImages.Clear();
         BootImages.Clear();
         NotifyCommands();
@@ -441,6 +433,9 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
 
         return Confirm("wdsutil", $"Lancer cette commande sur {Where} ?") ? UtilAsync("wdsutil…", command) : Task.CompletedTask;
     }
+
+    [RelayCommand]
+    private void CloseOutput() => Output = null;
 
     private Task EnableAsync(WdsImageRow row, bool enabled) =>
         UtilAsync(enabled ? "Activation de l'image…" : "Désactivation de l'image…", WdsCommands.Enable(row.Image, enabled));

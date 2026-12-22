@@ -1,0 +1,32 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.NetworkKitBuildView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="WdsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel Margin="0,0,8,0">
+    <Border DockPanel.Dock="Top" Style="{StaticResource CardBorder}">
+      <StackPanel>
+        <deploy:WdsField Header="Dossier">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Ouvrir" Command="{Binding OpenFolderCommand}" Margin="8,0,0,0" />
+            <TextBlock Text="{Binding Folder}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" />
+          </DockPanel>
+        </deploy:WdsField>
+        <ContentControl Content="{Binding ImageFile}" ContentTemplate="{StaticResource WdsTextField}" Focusable="False" />
+        <WrapPanel Margin="0,8,0,0">
+          <Button Content="Construire le kit" Command="{Binding BuildCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+          <Button Content="Exporter les fichiers…" Command="{Binding ExportCommand}" />
+        </WrapPanel>
+        <TextBlock Text="{Binding Result}" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Result, Converter={StaticResource NullToVisibility}}" />
+      </StackPanel>
+    </Border>
+    <ContentControl Content="{Binding Preview}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+  </DockPanel>
+</UserControl>

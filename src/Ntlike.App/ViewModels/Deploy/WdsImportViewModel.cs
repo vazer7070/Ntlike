@@ -12,6 +12,7 @@ public sealed partial class WdsImportViewModel : WdsFormViewModel
 {
     private readonly IDialogService _dialogs;
     private readonly WdsNetworkKitPlans _plans;
+    private bool _isChangingGroups;
 
     public WdsImportViewModel(ProjectSession session, IDialogService dialogs, WdsNetworkKitPlans plans)
         : base(session, "enabled", "importInstallImage", "attachUnattend", "attachUnattendSecrets", "importBootImage", "runImport", "useRemoting", "includeBiosClients")
@@ -19,10 +20,11 @@ public sealed partial class WdsImportViewModel : WdsFormViewModel
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _plans = plans ?? throw new ArgumentNullException(nameof(plans));
         ImageGroup = Text("Groupe", "imageGroup", () => Wds.ImageGroup, v => Wds.ImageGroup = v ?? string.Empty);
+        ImageGroup.PropertyChanged += (_, _) => OnPropertyChanged(nameof(GroupText));
         InstallImageName = Text("Nom", "installImageName", () => Wds.InstallImageName, v => Wds.InstallImageName = v);
         InstallImageDescription = Text("Description", "installImageDescription", () => Wds.InstallImageDescription, v => Wds.InstallImageDescription = v);
         InstallImageIndex = OptionalNumber("Édition", "installImageIndex", () => Wds.InstallImageIndex, v => Wds.InstallImageIndex = v, "Première traitée");
-        BootImagePath = Text("Fichier", "bootImagePath", () => Wds.BootImagePath, v => Wds.BootImagePath = v is null ? null : IntegrationPaths.Clean(v), "WinPE du kit réseau");
+        BootImagePath = Text("Fichier", "bootImagePath", () => Wds.BootImagePath, v => Wds.BootImagePath = v is null ? null : IntegrationPaths.Clean(v), "WinPE du kit réseau", BrowseBootImageCommand);
         BootImageName = Text("Nom", "bootImageName", () => Wds.BootImageName, v => Wds.BootImageName = v, "NTLike WinPE (x64)");
         StagingPath = Text("Dossier de transit", "stagingPath", () => Wds.StagingPath, v => Wds.StagingPath = v ?? string.Empty, @"C:\NTLikeStaging");
         RefreshContext();
@@ -35,6 +37,25 @@ public sealed partial class WdsImportViewModel : WdsFormViewModel
     }
 
     public TextFieldViewModel ImageGroup { get; }
+
+    /// <summary>
+    /// Texte du groupe pour la liste modifiable : elle le vide elle-même quand ses propositions changent, ce qui n'est pas une
+    /// saisie.
+    /// </summary>
+    public string GroupText
+    {
+        get => ImageGroup.Text;
+        set
+        {
+            if (!_isChangingGroups)
+            {
+                ImageGroup.Text = value;
+            }
+        }
+    }
+
+    /// <summary>Groupes lus sur le serveur.</summary>
+    public IReadOnlyList<string> Groups { get; private set; } = [];
 
     public TextFieldViewModel InstallImageName { get; }
 
@@ -105,6 +126,16 @@ public sealed partial class WdsImportViewModel : WdsFormViewModel
             ?? Session.SelectedIndexes.Order().Select(image.FinalIndexOf).FirstOrDefault(i => i is not null);
         EditionName = image.Editions.FirstOrDefault(e => e.FinalIndex == index)?.Name;
         OnPropertyChanged(nameof(EditionName));
+    }
+
+    /// <summary>Remplace les groupes proposés.</summary>
+    internal void SetGroups(IReadOnlyList<string> groups)
+    {
+        _isChangingGroups = true;
+        Groups = groups;
+        OnPropertyChanged(nameof(Groups));
+        _isChangingGroups = false;
+        OnPropertyChanged(nameof(GroupText));
     }
 
     [RelayCommand]
