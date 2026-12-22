@@ -381,8 +381,8 @@ function Split-NtlOutput {
             $Stream['AlreadyEmitted'] = $false
             $Stream['AfterProgressBar'] = $false
             if ($Stream['ProgressBars'] -and $part.Contains(']')) {
-                $bar = [regex]::Match($Stream['Line'], '^\s*\[[=\s]*\d{1,3}(?:[.,]\d+)?\s*%[=\s]*\]')
-                if ($bar.Success) {
+                # Plusieurs barres complètes peuvent se suivre sans fin de ligne dans un même bloc.
+                while (($bar = [regex]::Match($Stream['Line'], '^\s*\[[=\s]*\d{1,3}(?:[.,]\d+)?\s*%[=\s]*\]')).Success) {
                     $lines.Add($bar.Value)
                     $Stream['Line'] = $Stream['Line'].Substring($bar.Length).TrimStart($script:NtlBlanks)
                     $Stream['AlreadyEmitted'] = $Stream['Line'].Length -eq 0
