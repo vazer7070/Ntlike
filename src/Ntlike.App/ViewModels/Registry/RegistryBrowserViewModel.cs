@@ -257,7 +257,8 @@ public sealed partial class RegistryBrowserViewModel : ObservableObject
         }
 
         _isStale = false;
-        var key = KeyPath;
+        // Une clé absente de l'image précédente est cherchée dans la nouvelle.
+        var key = Error is null ? KeyPath : OfflineRegistryTranslator.NormalizeKey(Address) ?? KeyPath;
         _tree.Cancel();
         _tree = new CancellationTokenSource();
         SelectedNode = null;
@@ -273,14 +274,11 @@ public sealed partial class RegistryBrowserViewModel : ObservableObject
         }
 
         Nodes.ReplaceAll(Roots.Select(r => new RegistryTreeNode(r, r, LoadChildrenAsync)).ToList());
+        Nodes[0].IsExpanded = true;
+        await Nodes[0].LoadAsync();
         if (key is not null)
         {
             await ShowAsync(key);
-        }
-        else
-        {
-            Nodes[0].IsExpanded = true;
-            await Nodes[0].LoadAsync();
         }
     }
 

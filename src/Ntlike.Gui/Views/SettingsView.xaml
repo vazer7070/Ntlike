@@ -179,7 +179,7 @@
               <TextBlock Text="Mode" Style="{StaticResource FieldLabel}" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding PowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PowerPlan}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Mode d'alimentation" />
-              <TextBlock Grid.Row="1" Text="Veille prolongée" Style="{StaticResource FieldLabel}" />
+              <TextBlock Grid.Row="1" Text="Veille prolongée" Style="{StaticResource FieldLabel}" Margin="0,6,12,0" />
               <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding HibernateModes}" DisplayMemberPath="Label" SelectedItem="{Binding Hibernate}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Veille prolongée" />
             </Grid>
