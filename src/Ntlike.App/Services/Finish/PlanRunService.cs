@@ -327,7 +327,7 @@ public sealed partial class PlanRunService : ObservableObject
         public void StepStarted(PlanStep step, int stepNumber, int stepCount) => Post(() =>
         {
             run.OnStepStarted(step);
-            owner._busy.Report(run.OverallProgress, $"{run.PositionText} : {run.CurrentStep?.Title}");
+            owner._busy.Report(run.OverallProgress, run.PositionText.Length == 0 ? run.CurrentStep?.Title : $"{run.PositionText} : {run.CurrentStep?.Title}");
         });
 
         public void ActionStarted(PlanStep step, PlanAction action)

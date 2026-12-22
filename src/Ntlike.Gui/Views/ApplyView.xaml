@@ -418,7 +418,7 @@
                                  AutomationProperties.Name="{Binding StatusText}" />
                       <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" Margin="8,1,0,0" />
                       <StackPanel>
-                        <TextBlock TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" /> <Run Text="{Binding Title, Mode=OneWay}" /></TextBlock>
+                        <TextBlock TextWrapping="Wrap"><Run Text="{Binding NumberText, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" /><Run Text="{Binding Title, Mode=OneWay}" /></TextBlock>
                         <TextBlock Text="{Binding Details}" MaxHeight="66" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}"
                                    Visibility="{Binding Details, Converter={StaticResource NullToVisibility}}">
                           <TextBlock.Style>
