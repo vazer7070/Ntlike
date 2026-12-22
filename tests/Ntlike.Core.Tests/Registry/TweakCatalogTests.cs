@@ -108,6 +108,78 @@ public class TweakCatalogTests
     }
 
     [Fact]
+    public void Catalog_covers_the_usual_areas_without_repeating_itself()
+    {
+        Assert.True(Catalog.Entries.Count >= 200, $"{Catalog.Entries.Count} réglages");
+        foreach (var category in new[] { "Explorateur", "Barre des tâches et menu Démarrer", "Sécurité", "Réseau", "Énergie et performances", "Ouverture de session", "Accès à distance", "Windows Server", "Microsoft Edge", "Microsoft Store" })
+        {
+            Assert.Contains(category, Catalog.Categories);
+        }
+
+        var contents = Catalog.Entries.ToDictionary(e => e.Id, e => e.Operations.Select(o => o.ToString().ToUpperInvariant()).ToHashSet());
+        foreach (var (id, operations) in contents)
+        {
+            Assert.DoesNotContain(contents, other => other.Key != id && other.Value.IsSupersetOf(operations));
+        }
+    }
+
+    [Fact]
+    public void Tweaks_that_write_different_values_are_in_conflict()
+    {
+        var entries = Catalog.Entries.Where(e => e.Variants.Count == 0).ToList();
+        foreach (var entry in entries)
+        {
+            foreach (var other in entries.Where(o => string.CompareOrdinal(entry.Id, o.Id) < 0 && !entry.Conflicts.Contains(o.Id)))
+            {
+                foreach (var operation in entry.Operations.Where(o => o.Kind == RegistryOperationKind.SetValue))
+                {
+                    var same = other.Operations.FirstOrDefault(o => o.Key.Equals(operation.Key, StringComparison.OrdinalIgnoreCase) && string.Equals(o.Name, operation.Name, StringComparison.OrdinalIgnoreCase));
+                    Assert.True(same is null || same.Data == operation.Data, $"{entry.Id} / {other.Id} : {operation}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Texts_are_short()
+    {
+        Assert.All(Catalog.Entries, e => Assert.True(e.Name.Length <= 80, e.Id));
+        Assert.All(Catalog.Entries, e => Assert.DoesNotContain('\n', e.Description!));
+    }
+
+    [Fact]
+    public void Every_tweak_can_be_reverted_unless_it_says_otherwise()
+    {
+        Assert.Equal(
+            ["consumer.disable-oobe-app-auto-install", "security.disable-smart-app-control"],
+            Catalog.Entries.Where(e => e.Irreversible).Select(e => e.Id).Order(StringComparer.Ordinal));
+        foreach (var entry in Catalog.Entries.Where(e => !e.Irreversible))
+        {
+            var revert = entry.GetRevertOperations();
+            Assert.NotEmpty(revert);
+            Assert.False(OfflineRegistryTranslator.Translate(revert.ToList()).HasErrors, entry.Id);
+            // Un service sans valeur Start ne démarre plus : elle est rétablie, jamais supprimée.
+            Assert.DoesNotContain(revert, o => o.Kind == RegistryOperationKind.DeleteValue && o.Name == "Start");
+        }
+    }
+
+    [Fact]
+    public void Revert_restores_known_defaults_and_deletes_the_rest()
+    {
+        var policy = Assert.Single(Catalog.Find("security.disable-llmnr")!.GetRevertOperations());
+        Assert.Equal((RegistryOperationKind.DeleteValue, "EnableMulticast"), (policy.Kind, policy.Name));
+
+        var rdp = Assert.Single(Catalog.Find("remote.enable-rdp")!.GetRevertOperations());
+        Assert.Equal((RegistryOperationKind.SetValue, "fDenyTSConnections", "1"), (rdp.Kind, rdp.Name, rdp.Data));
+
+        var menu = Assert.Single(Catalog.Find("shell.classic-context-menu")!.GetRevertOperations());
+        Assert.Equal((RegistryOperationKind.DeleteKey, @"HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"), (menu.Kind, menu.Key));
+
+        Assert.Equal(RegistryOperationKind.DeleteKey, Assert.Single(Catalog.Find("network.no-location-prompt")!.GetRevertOperations()).Kind);
+        Assert.Empty(Catalog.Find("security.disable-smart-app-control")!.GetRevertOperations());
+    }
+
+    [Fact]
     public void Dangerous_tweaks_are_marked()
     {
         Assert.Equal(RiskLevel.Dangerous, Catalog.Find("security.disable-uac")!.Risk);
