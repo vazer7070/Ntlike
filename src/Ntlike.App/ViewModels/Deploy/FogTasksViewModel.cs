@@ -255,6 +255,14 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
             {
                 // Section quittée ou autre liste choisie.
             }
+            finally
+            {
+                // Terminée d'elle-même (historique) : elle n'est plus à annuler.
+                if (ReferenceEquals(_polling, cancellation))
+                {
+                    _polling = null;
+                }
+            }
         }
     }
 

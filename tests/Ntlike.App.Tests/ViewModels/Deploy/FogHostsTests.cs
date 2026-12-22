@@ -466,6 +466,25 @@ public class FogHostsTests
     }
 
     [Fact]
+    public async Task Tasks_HistoryIsReadOnce_AndTheSectionCanBeLeftAndShownAgain()
+    {
+        using var host = new FogHost();
+        host.Site.Add("tasklog", new() { ["taskID"] = 9, ["stateID"] = 4, ["hostName"] = "PC-01", ["taskTypeName"] = "Deploy" });
+        var page = await host.ConnectAsync();
+        page.Tasks.View = FogTaskView.History;
+        page.SelectedTab = TasksTab;
+        await page.OnActivatedAsync();
+        await page.Tasks.Polling;
+        Assert.Single(page.Tasks.Rows);
+
+        page.SelectedTab = 0;
+        page.SelectedTab = TasksTab;
+        await page.Tasks.Polling;
+        page.OnDeactivated();
+        Assert.Single(page.Tasks.Rows);
+    }
+
+    [Fact]
     public async Task FailedRead_IsShown_ThenForgottenByTheNextOne()
     {
         using var host = new FogHost();
