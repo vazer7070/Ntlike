@@ -108,7 +108,9 @@ public static class ValidationIssues
         var added = new List<ValidationIssue>();
         foreach (var issue in planIssues)
         {
-            if (known.Exists(k => k.Severity >= issue.Severity && IsRepeated(k, issue, sameSetting)))
+            // Une même remarque revient à chaque édition traitée.
+            if (added.Exists(a => a.Severity == issue.Severity && a.Code == issue.Code && a.Message == issue.Message && a.Path == issue.Path)
+                || known.Exists(k => k.Severity >= issue.Severity && IsRepeated(k, issue, sameSetting)))
             {
                 continue;
             }

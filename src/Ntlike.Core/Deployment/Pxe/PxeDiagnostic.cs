@@ -214,7 +214,7 @@ public static partial class PxeDiagnostic
             var days = (int)Math.Floor((expires - now).TotalDays);
             if (days < 0)
             {
-                yield return new PxeCheck(PxeCheckStatus.Error, "Certificat", $"Expiré depuis le {expires.LocalDateTime:dd/MM/yyyy}.", "Renouvelez le certificat du serveur FOG.");
+                yield return new PxeCheck(PxeCheckStatus.Error, "Certificat", $"Expiré depuis le {expires.LocalDateTime.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.", "Renouvelez le certificat du serveur FOG.");
             }
             else if (page.PrivateCertificate && microsoftChain)
             {
@@ -226,7 +226,7 @@ public static partial class PxeDiagnostic
             }
             else
             {
-                yield return new PxeCheck(PxeCheckStatus.Ok, "Certificat", $"Valide jusqu'au {expires.LocalDateTime:dd/MM/yyyy}.");
+                yield return new PxeCheck(PxeCheckStatus.Ok, "Certificat", $"Valide jusqu'au {expires.LocalDateTime.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.");
             }
         }
 

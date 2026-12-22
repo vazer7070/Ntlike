@@ -184,7 +184,7 @@ public sealed partial class IsoMountService
         if (process.TimedOut)
         {
             throw new SourceOperationException(
-                $"Ouverture trop longue ({timeout.TotalMinutes.ToString("0", CultureInfo.CurrentCulture)} min) : {isoPath}",
+                $"Ouverture trop longue ({timeout.TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} min) : {isoPath}",
                 "Copiez l'ISO sur un disque local.");
         }
 

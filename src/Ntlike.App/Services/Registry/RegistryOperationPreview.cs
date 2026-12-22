@@ -230,7 +230,7 @@ public sealed class RegistryOperationPreview
     }
 
     private static string Capitalize(string text) =>
-        text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
+        text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.InvariantCulture) + text[1..];
 }
 
 /// <summary>Opérations consécutives d'une même clé, pour un affichage groupé.</summary>

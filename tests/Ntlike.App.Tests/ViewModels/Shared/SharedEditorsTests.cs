@@ -282,6 +282,7 @@ public class ImageStatusTests
 
         Assert.False(status.IsMounted);
         Assert.Equal("Rien de monté.", status.Description);
+        Assert.Equal("Aucune image montée", new ImageStatusViewModel(session, host.Messenger).Description);
 
         session.Mounted = new MountedImageState(@"C:\NTLike\Media\sources\install.wim", 6, @"C:\NTLike\Mount\Install", true,
             new Ntlike.Core.Imaging.WimImageInfo { Index = 6, Name = "Windows 11 Pro", Build = 26100 });

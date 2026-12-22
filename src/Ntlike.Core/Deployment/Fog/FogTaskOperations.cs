@@ -184,7 +184,7 @@ public sealed class FogTaskSchedule
 
     public override string ToString() => _cron is not null
         ? string.Join(' ', _cron)
-        : _date!.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        : Utilities.FrenchFormat.DateAndTime(_date!.Value);
 
     internal void AddTo(JsonObject json)
     {

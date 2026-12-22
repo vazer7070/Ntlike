@@ -199,7 +199,7 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
 (Windows 11 24H2 et 25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, `explorer.exe`, le menu
 Démarrer et Paramètres peuvent ensuite échouer). Sous SYSTEM (`S-1-5-18`), le script s'arrête avant toute modification, sauf
-avec `-SkipSysprep`. Les README du kit et des snapins le rappellent, un logiciel qui lance sysprep n'est pas converti en
+avec `-SkipSysprep`. Le README du kit le rappelle, un logiciel qui lance sysprep n'est pas converti en
 snapin (`NTL-FOG-020`) et un script ou un logiciel de la phase SetupComplete qui le lance est signalé (`NTL-POST-042`).
 
 **SetupComplete.cmd** : rien n'est exécuté après `exit`. Les lignes de réactivation sont donc insérées avant la ligne

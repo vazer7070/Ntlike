@@ -111,7 +111,7 @@ internal static partial class RemoveText
     }
 
     public static string Count(int count, string singular, string plural) =>
-        count < 2 ? $"{count} {singular}" : $"{count.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)} {plural}";
+        count < 2 ? $"{count} {singular}" : $"{count.ToString("N0", Ntlike.Core.Utilities.FrenchFormat.Culture)} {plural}";
 
     /// <summary>Remarque d'un catalogue sans ses renvois à la documentation (« Réf. A38. ») ; null s'il n'en reste rien.</summary>
     public static string? Notes(string? notes) =>

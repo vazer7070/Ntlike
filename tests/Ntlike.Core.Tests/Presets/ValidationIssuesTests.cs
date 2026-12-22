@@ -42,4 +42,13 @@ public class ValidationIssuesTests
         Assert.Equal(
             ["NTL-UNATT-126", "NTL-UNATT-023"],
             Merged(Issue(IssueSeverity.Warning, "NTL-UNATT-126", "unattend.localAccounts[0].password"), Issue(IssueSeverity.Warning, "NTL-UNATT-023", "unattend.localAccounts[1].password")));
+
+    [Fact]
+    public void SameRemarkForEveryEdition_IsReportedOnce()
+    {
+        var remark = Issue(IssueSeverity.Warning, "NTL-REG-019", "registry.tweaks");
+        var other = Issue(IssueSeverity.Warning, "NTL-REG-019", "registry.tweaks[1]");
+
+        Assert.Equal([remark, other], ValidationIssues.Merge([], [remark, other, remark with { }]));
+    }
 }
