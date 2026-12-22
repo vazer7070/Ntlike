@@ -59,11 +59,15 @@ public sealed class DownloadCatalogServiceTests : IAsyncLifetime
         Assert.True(stale.Catalogs.Single(c => c.Id == "current").IsAvailable);
     }
 
-    [Fact]
-    public async Task Cabinet_is_extracted_with_the_system_tool()
+    /// <remarks>expand.exe donne le nom du CAB au fichier extrait lorsqu'il est seul.</remarks>
+    [Theory]
+    [InlineData("products.xml")]
+    [InlineData("products.cab")]
+    public async Task Cabinet_is_extracted_with_the_system_tool(string extracted)
     {
         _server.Files["/win11.xml"] = new ServedFile { Content = SampleCatalogs.Cabinet("products.xml", Encoding.UTF8.GetBytes(SampleCatalogs.Recent)) };
         _runner.Xml = SampleCatalogs.Recent;
+        _runner.Extracted = extracted;
 
         var catalog = await Service().LoadAsync(WindowsFamily.Windows11);
 
@@ -179,11 +183,13 @@ public sealed class DownloadCatalogServiceTests : IAsyncLifetime
 
         public string Xml { get; set; } = string.Empty;
 
+        public string Extracted { get; set; } = "products.xml";
+
         public async Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
             var cabinet = request.Arguments.Split('"').First(p => p.EndsWith("products.cab", StringComparison.Ordinal));
-            await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(cabinet)!, "xml", "products.xml"), Xml, cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(cabinet)!, "xml", Extracted), Xml, cancellationToken);
             return new ProcessResult(0, string.Empty, string.Empty, TimeSpan.Zero);
         }
     }

@@ -454,6 +454,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
 
     private void MeasureBundles()
     {
+        var measured = _allRows.Where(r => r is { IsBundle: false, Size: not null }).ToLookup(r => r.Group);
         foreach (var row in _allRows)
         {
             if (row.Bundle is not { } bundle)
@@ -461,14 +462,18 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
                 continue;
             }
 
-            var items = _allRows.Where(r => r is { IsBundle: false, Size: not null } && IsIn(r, bundle)).Sum(r => r.Size!.Value);
-            var size = items + _bundleFileSizes.GetValueOrDefault(bundle.Id);
+            var size = _bundleFileSizes.GetValueOrDefault(bundle.Id);
+            foreach (var group in measured)
+            {
+                if (ComponentGroups.ListOf(bundle, group.Key) is { Count: > 0 } patterns)
+                {
+                    var rules = new RemovalRules([], [new BundlePatterns(bundle.Name, patterns)]);
+                    size += group.Where(r => RemovalListEditor.Evaluate(r.Target, rules).State is RemovalState.Removed or RemovalState.Partial).Sum(r => r.Size!.Value);
+                }
+            }
+
             row.Size = size > 0 ? size : null;
         }
-
-        static bool IsIn(ComponentRow row, RemovalBundle bundle) =>
-            ComponentGroups.ListOf(bundle, row.Group) is { Count: > 0 } patterns
-            && RemovalListEditor.Evaluate(row.Target, new RemovalRules([], [new BundlePatterns(bundle.Name, patterns)])).State is RemovalState.Removed or RemovalState.Partial;
     }
 
     private void RefreshChoices()

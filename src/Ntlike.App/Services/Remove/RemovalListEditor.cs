@@ -1,3 +1,4 @@
+using System.Collections;
 using Ntlike.Core.Components;
 using Ntlike.Core.Utilities;
 
@@ -26,7 +27,11 @@ public readonly record struct RemovalVerdict(RemovalState State, string? Pattern
 /// <summary>Plus petit élément reconnu par les motifs : un paquet, une tâche, une application.</summary>
 /// <param name="Name">Motif qui désigne cet élément seul.</param>
 /// <param name="Matches">Vrai si un motif (sans <c>!</c>) le désigne.</param>
-public sealed record RemovalUnit(string Name, Func<string, bool> Matches);
+public sealed record RemovalUnit(string Name, Func<string, bool> Matches)
+{
+    /// <summary>Noms comparés aux motifs à jokers, ou null si <see cref="Matches"/> suit une autre règle.</summary>
+    internal IReadOnlyList<string>? Names { get; init; }
+}
 
 /// <summary>Ligne d'une page : ce qu'elle représente et les motifs écrits pour la retirer.</summary>
 /// <param name="Patterns">Motifs écrits dans le preset quand la ligne est retirée ou conservée.</param>
@@ -48,14 +53,53 @@ public sealed class RemovalRules
         {
             if (!string.IsNullOrWhiteSpace(pattern) && RemovalPatterns.Bare(pattern) is { Length: > 0 } body)
             {
-                (RemovalPatterns.IsKeep(pattern) ? Kept : Removed).Add((body, bundle));
+                (RemovalPatterns.IsKeep(pattern) ? Kept : Removed).Add(body, bundle);
             }
         }
     }
 
-    internal List<(string Pattern, string? Bundle)> Kept { get; } = [];
+    internal RuleList Kept { get; } = new();
 
-    internal List<(string Pattern, string? Bundle)> Removed { get; } = [];
+    internal RuleList Removed { get; } = new();
+
+    /// <summary>Motifs de même effet, dans l'ordre du preset puis des ensembles.</summary>
+    internal sealed class RuleList : IReadOnlyCollection<(string Pattern, string? Bundle)>
+    {
+        private readonly List<(string Pattern, string? Bundle)> _rules = [];
+        private readonly WildcardIndex _index = new();
+
+        public int Count => _rules.Count;
+
+        public IEnumerator<(string Pattern, string? Bundle)> GetEnumerator() => _rules.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public void Add(string pattern, string? bundle)
+        {
+            _rules.Add((pattern, bundle));
+            _index.Add(pattern);
+        }
+
+        /// <summary>Premier motif qui désigne l'élément, ou null.</summary>
+        public (string Pattern, string? Bundle)? Find(RemovalUnit unit)
+        {
+            var first = -1;
+            if (unit.Names is { } names)
+            {
+                foreach (var name in names)
+                {
+                    var rank = _index.FirstMatch(name);
+                    first = rank >= 0 && (first < 0 || rank < first) ? rank : first;
+                }
+            }
+            else
+            {
+                first = _rules.FindIndex(r => unit.Matches(r.Pattern));
+            }
+
+            return first < 0 ? null : _rules[first];
+        }
+    }
 }
 
 /// <summary>
@@ -65,31 +109,25 @@ public sealed class RemovalRules
 public static class RemovalListEditor
 {
     /// <summary>Unité dont les noms sont comparés aux motifs à jokers.</summary>
-    public static RemovalUnit Unit(string name, params string?[] names) =>
-        new(name, pattern => Wildcard.IsMatch(name, pattern) || names.Any(n => Wildcard.IsMatch(n, pattern)));
+    public static RemovalUnit Unit(string name, params string?[] names)
+    {
+        var all = names.Prepend(name).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return new RemovalUnit(name, pattern => Array.Exists(all, n => Wildcard.IsMatch(n, pattern))) { Names = all };
+    }
 
     /// <summary>Sort d'un élément.</summary>
     public static RemovalVerdict Evaluate(RemovalUnit unit, RemovalRules rules)
     {
         ArgumentNullException.ThrowIfNull(unit);
         ArgumentNullException.ThrowIfNull(rules);
-        foreach (var (pattern, bundle) in rules.Kept)
+        if (rules.Kept.Find(unit) is { } kept)
         {
-            if (unit.Matches(pattern))
-            {
-                return new RemovalVerdict(RemovalState.Kept, bundle is null ? pattern : null, bundle);
-            }
+            return new RemovalVerdict(RemovalState.Kept, kept.Bundle is null ? kept.Pattern : null, kept.Bundle);
         }
 
-        foreach (var (pattern, bundle) in rules.Removed)
-        {
-            if (unit.Matches(pattern))
-            {
-                return new RemovalVerdict(RemovalState.Removed, bundle is null ? pattern : null, bundle);
-            }
-        }
-
-        return default;
+        return rules.Removed.Find(unit) is { } removed
+            ? new RemovalVerdict(RemovalState.Removed, removed.Bundle is null ? removed.Pattern : null, removed.Bundle)
+            : default;
     }
 
     /// <summary>Sort d'une ligne : celui de ses éléments s'ils ont tous le même, sinon <see cref="RemovalState.Partial"/>.</summary>

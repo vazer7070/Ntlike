@@ -38,10 +38,12 @@ internal static class CatalogCabinet
                 throw new DownloadException(DownloadErrorKind.InvalidCatalog, "Extraction du catalogue Microsoft impossible.", ex);
             }
 
+            // expand.exe donne au fichier extrait le nom du CAB lorsque celui-ci n'en contient qu'un (cas du catalogue Microsoft).
             var file = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
                 .Select(p => new FileInfo(p))
-                .Where(f => f.Extension.Equals(".xml", StringComparison.OrdinalIgnoreCase))
-                .MaxBy(f => f.Length);
+                .OrderByDescending(f => f.Extension.Equals(".xml", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(f => f.Length)
+                .FirstOrDefault();
             if (result.ExitCode != 0 || file is null || file.Length > MediaCatalogParser.MaxXmlSize)
             {
                 var details = string.Join(" ", (result.StandardError + "\n" + result.StandardOutput).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3));
