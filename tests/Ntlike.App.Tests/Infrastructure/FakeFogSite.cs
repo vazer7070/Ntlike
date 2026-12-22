@@ -404,7 +404,7 @@ public sealed class FakeFogConnector(FakeFogSite site) : FogConnector
 public sealed class FakeFogAccess(IProcessRunner processes, IHostEnvironment host) : FogSystemAccess(processes, host)
 {
     public const string Fingerprint = "3f7a0c5d1e2b4896a7c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd";
-    public const string SshKey = "SHA256:n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg";
+    public const string SshKey = "SHA256:n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg";
 
     public IReadOnlyList<string> Switches { get; set; } = ["Commutateur par défaut", "Réseau de l'atelier"];
 

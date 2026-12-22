@@ -52,7 +52,9 @@ public sealed partial class FogHostRow : ObservableObject
 
     public DateTimeOffset? LastContact { get; }
 
-    public string LastContactText => LastContact?.ToString("g", CultureInfo.CurrentCulture) ?? "Jamais";
+    public string LastContactText => LastContact?.ToString("d", CultureInfo.CurrentCulture) ?? "Jamais";
+
+    public string? LastContactDetail => LastContact?.ToString("g", CultureInfo.CurrentCulture);
 
     public bool IsPending { get; }
 

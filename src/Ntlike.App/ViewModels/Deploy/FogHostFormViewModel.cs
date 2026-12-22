@@ -105,6 +105,11 @@ public sealed partial class FogHostFormViewModel : ObservableObject
     /// <summary>Snapins du poste ; en lot, snapins à ajouter.</summary>
     public FogNamesFieldViewModel Snapins { get; }
 
+    /// <summary>Effet d'un champ laissé vide en lot.</summary>
+    public string UnchangedText => IsBulk ? "Inchangée" : string.Empty;
+
+    public string? PasswordHint => IsNew ? null : "Vide : inchangé";
+
     public string GroupsLabel => IsBulk ? "Ajouter aux groupes" : "Groupes";
 
     public string SnapinsLabel => IsBulk ? "Ajouter les snapins" : "Snapins";

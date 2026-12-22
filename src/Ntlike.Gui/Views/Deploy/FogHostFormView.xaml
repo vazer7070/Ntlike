@@ -36,7 +36,7 @@
                 </deploy:FogField>
               </StackPanel>
               <deploy:FogField Header="Description">
-                <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding UnchangedText}" />
               </deploy:FogField>
               <deploy:FogField Header="Image">
                 <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
@@ -68,7 +68,7 @@
                 <deploy:FogField Header="Compte">
                   <TextBox Text="{Binding DomainUser, UpdateSourceTrigger=PropertyChanged}" />
                 </deploy:FogField>
-                <deploy:FogField Header="Mot de passe">
+                <deploy:FogField Header="Mot de passe" ToolTip="{Binding PasswordHint}">
                   <PasswordBox infra:PasswordBoxAssistant.BoundPassword="{Binding DomainPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </deploy:FogField>
               </StackPanel>

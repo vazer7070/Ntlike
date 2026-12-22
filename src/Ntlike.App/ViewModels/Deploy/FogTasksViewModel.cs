@@ -87,7 +87,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
     private string? _readDetail;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanCancelRows), nameof(HasProgress), nameof(WhenHeader))]
+    [NotifyPropertyChangedFor(nameof(CanCancelRows), nameof(HasProgress))]
     [NotifyCanExecuteChangedFor(nameof(CancelTasksCommand))]
     private FogTaskView _view;
 
@@ -124,8 +124,6 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
     public bool CanCancelRows => View != FogTaskView.History;
 
     public bool HasProgress => View is FogTaskView.Active or FogTaskView.Multicast;
-
-    public string WhenHeader => View == FogTaskView.Scheduled ? "Planification" : View == FogTaskView.History ? "Date" : "Début";
 
     /// <summary>Relit la liste montrée.</summary>
     [RelayCommand(CanExecute = nameof(CanRefresh))]

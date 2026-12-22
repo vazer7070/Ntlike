@@ -169,8 +169,10 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
         await Connection.ReloadListsAsync();
     }
 
+    private bool CanClose => Operation.IsIdle;
+
     /// <summary>Referme l'aperçu ou le compte rendu.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanClose))]
     private void Close()
     {
         Lines.Clear();
@@ -197,6 +199,7 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
     {
         PreviewCommand.NotifyCanExecuteChanged();
         SendCommand.NotifyCanExecuteChanged();
+        CloseCommand.NotifyCanExecuteChanged();
     }
 
     private async Task<FogPublishReport> RunAsync(Preset preset, bool apply, IProgress<FogProgress> progress, CancellationToken token)

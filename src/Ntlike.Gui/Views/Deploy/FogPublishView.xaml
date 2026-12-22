@@ -29,6 +29,7 @@
       <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
         <Button Content="Publier maintenant…" Command="{Binding PreviewCommand}" />
       </StackPanel>
+      <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
       <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,12,0,0" Visibility="{Binding HasReport, Converter={StaticResource BoolToVisibility}}">
         <StackPanel>
           <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
@@ -65,7 +66,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding Operation.IsIdle, Converter={StaticResource BoolToVisibility}}">
             <Button Content="Envoyer" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding SendCommand}" Visibility="{Binding IsPreview, Converter={StaticResource BoolToVisibility}}" />
             <Button Content="Fermer" Command="{Binding CloseCommand}" />
           </StackPanel>
@@ -73,7 +74,6 @@
       </Border>
       <TextBlock Text="{Binding Summary}" Margin="0,8,0,0" Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}" />
       <TextBlock Text="{Binding Connection.Error}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Connection.Error, Converter={StaticResource NullToVisibility}}" />
-      <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
     </StackPanel>
   </Border>
 </UserControl>

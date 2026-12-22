@@ -18,7 +18,7 @@
           <Button Content="Nouveau…" Command="{Binding AddCommand}" Margin="8,0,0,0" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding IsLoaded, Converter={StaticResource BoolToVisibility}}" />
-        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Nom, MAC, modèle, image, groupe" MaxWidth="420" HorizontalAlignment="Stretch" AutomationProperties.Name="Rechercher un poste" />
+        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Nom, MAC, modèle, image, groupe" AutomationProperties.Name="Rechercher un poste" />
       </DockPanel>
       <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
         <DockPanel>
@@ -52,7 +52,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="1.2*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="1.6*" MinWidth="120" ElementStyle="{StaticResource CellText}" />
             <DataGridTemplateColumn Header="Adresse MAC" Width="138" SortMemberPath="Mac">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
@@ -63,7 +63,13 @@
             <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="1.1*" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="1.1*" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="*" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Dernier contact" Binding="{Binding LastContactText}" Width="122" ElementStyle="{StaticResource CellText}" SortMemberPath="LastContact" />
+            <DataGridTemplateColumn Header="Contact" Width="82" SortMemberPath="LastContact">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding LastContactText}" ToolTip="{Binding LastContactDetail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="État" Width="84" SortMemberPath="State">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>

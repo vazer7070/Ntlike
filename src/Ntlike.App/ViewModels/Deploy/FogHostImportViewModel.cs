@@ -94,6 +94,11 @@ public sealed partial class FogHostImportViewModel : ObservableObject
 
     public ObservableCollection<FogImportColumn> Columns { get; } = [];
 
+    /// <summary>Champs moins courants, repliés tant que le fichier ne les donne pas.</summary>
+    public ObservableCollection<FogImportColumn> OtherColumns { get; } = [];
+
+    public bool HasOtherColumns => OtherColumns.Any(c => c.Column != FogImportColumn.None);
+
     /// <summary>Image des postes dont le fichier n'en donne pas.</summary>
     public FogIdFieldViewModel Image { get; }
 
@@ -136,6 +141,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         var mapping = _csv.SuggestMapping();
         IReadOnlyList<Choice<int>> columns = [new(FogImportColumn.None, "—"), .. _csv.Headers.Select((h, i) => new Choice<int>(i, h))];
         Columns.Clear();
+        OtherColumns.Clear();
         foreach (var (field, label) in new[]
         {
             (FogHostField.Name, "Nom"), (FogHostField.Macs, "Adresses MAC"), (FogHostField.Image, "Image"), (FogHostField.Groups, "Groupes"),
@@ -144,8 +150,10 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         {
             var column = new FogImportColumn(field, label, columns, mapping.TryGetValue(field, out var index) ? index : FogImportColumn.None);
             column.PropertyChanged += (_, _) => Outdate();
-            Columns.Add(column);
+            (field is FogHostField.Name or FogHostField.Macs or FogHostField.Image or FogHostField.Groups ? Columns : OtherColumns).Add(column);
         }
+
+        OnPropertyChanged(nameof(HasOtherColumns));
 
         Outdate();
         await CheckAsync();
@@ -165,7 +173,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         IReadOnlyList<FogHostImportRow> rows = [];
         var options = new FogHostImportOptions
         {
-            Mapping = Columns.Where(c => c.Column != FogImportColumn.None).ToDictionary(c => c.Field, c => c.Column),
+            Mapping = Columns.Concat(OtherColumns).Where(c => c.Column != FogImportColumn.None).ToDictionary(c => c.Field, c => c.Column),
             UpdateExisting = UpdateExisting,
             DefaultImageId = _imageId,
             Groups = [.. _groups],

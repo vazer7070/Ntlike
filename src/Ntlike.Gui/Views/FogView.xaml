@@ -32,8 +32,8 @@
             </Ellipse.Style>
           </Ellipse>
           <TextBlock Text="{Binding Connection.StateText}" VerticalAlignment="Center" Margin="0,0,12,0" />
-          <Button Content="Déconnecter" Command="{Binding Connection.DisconnectCommand}" Margin="0,0,8,0" Visibility="{Binding Connection.IsConnected, Converter={StaticResource BoolToVisibility}}" />
-          <Button Content="Connecter" Command="{Binding Connection.ConnectCommand}" Style="{StaticResource PrimaryButton}" />
+          <Button Content="Déconnecter" Command="{Binding Connection.DisconnectCommand}" Visibility="{Binding Connection.IsConnected, Converter={StaticResource BoolToVisibility}}" />
+          <Button Content="Connecter" Command="{Binding Connection.ConnectCommand}" Style="{StaticResource PrimaryButton}" Visibility="{Binding Connection.IsConnected, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
         </StackPanel>
         <ComboBox IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Server.KnownServers}" Text="{Binding Server.ServerUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Adresse du serveur FOG" />
       </DockPanel>

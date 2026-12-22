@@ -111,8 +111,8 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
 
     public IReadOnlyList<Choice<FogModelMatch>> Matches { get; } =
     [
-        new(FogModelMatch.Exact, "Nom exact"),
-        new(FogModelMatch.Prefix, "Début du nom"),
+        new(FogModelMatch.Exact, "Est"),
+        new(FogModelMatch.Prefix, "Commence par"),
         new(FogModelMatch.Contains, "Contient"),
     ];
 

@@ -8,6 +8,15 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="FogStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
+      <ItemsPanelTemplate x:Key="ColumnsPanel">
+        <UniformGrid Columns="4" />
+      </ItemsPanelTemplate>
+      <DataTemplate x:Key="ColumnTemplate">
+        <StackPanel Margin="0,0,8,8">
+          <TextBlock Text="{Binding Label}" Style="{StaticResource CaptionText}" Margin="0,0,0,2" />
+          <ComboBox ItemsSource="{Binding Columns}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Column}" AutomationProperties.Name="{Binding Label}" />
+        </StackPanel>
+      </DataTemplate>
     </ResourceDictionary>
   </UserControl.Resources>
   <DockPanel>
@@ -25,28 +34,14 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
-        <RowDefinition Height="*" MinHeight="120" />
+        <RowDefinition Height="*" />
       </Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,8">
         <Button Content="Parcourir…" Command="{Binding BrowseCommand}" DockPanel.Dock="Right" Margin="8,0,0,0" />
         <TextBox Text="{Binding File, Mode=OneWay}" IsReadOnly="True" infra:Placeholder.Text="Fichier CSV" AutomationProperties.Name="Fichier CSV" />
       </DockPanel>
       <StackPanel Grid.Row="1" Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}">
-        <ItemsControl ItemsSource="{Binding Columns}" Focusable="False">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <UniformGrid Columns="4" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <StackPanel Margin="0,0,8,8">
-                <TextBlock Text="{Binding Label}" Style="{StaticResource CaptionText}" Margin="0,0,0,2" />
-                <ComboBox ItemsSource="{Binding Columns}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Column}" AutomationProperties.Name="{Binding Label}" />
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Columns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
         <Grid Margin="0,0,0,8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -63,6 +58,9 @@
           </StackPanel>
           <CheckBox Grid.Column="2" IsChecked="{Binding UpdateExisting}" Content="Mettre à jour les postes inscrits" VerticalAlignment="Bottom" Margin="8,0,0,6" />
         </Grid>
+        <Expander Header="Autres colonnes" IsExpanded="{Binding HasOtherColumns, Mode=OneWay}" Margin="0,0,0,4">
+          <ItemsControl ItemsSource="{Binding OtherColumns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
+        </Expander>
       </StackPanel>
       <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" IsReadOnly="True" AutomationProperties.Name="Postes du fichier">
         <DataGrid.Columns>

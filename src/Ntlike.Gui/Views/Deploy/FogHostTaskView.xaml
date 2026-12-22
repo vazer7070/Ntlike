@@ -49,7 +49,11 @@
                 <StackPanel Orientation="Horizontal">
                   <ComboBox Style="{StaticResource ChoiceBox}" MinWidth="140" ItemsSource="{Binding Moments}" SelectedValue="{Binding When}" AutomationProperties.Name="Quand" />
                   <StackPanel Orientation="Horizontal" Visibility="{Binding IsOnce, Converter={StaticResource BoolToVisibility}}">
-                    <DatePicker SelectedDate="{Binding Date}" Margin="8,0,0,0" VerticalContentAlignment="Center" MinHeight="32" AutomationProperties.Name="Date" />
+                    <DatePicker SelectedDate="{Binding Date}" Margin="8,0,0,0" Height="32" Padding="4,0" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="{StaticResource BorderStrongBrush}" AutomationProperties.Name="Date">
+                      <DatePicker.Resources>
+                        <Style TargetType="Button" />
+                      </DatePicker.Resources>
+                    </DatePicker>
                     <TextBox Text="{Binding Time, UpdateSourceTrigger=PropertyChanged}" Width="64" Margin="8,0,0,0" AutomationProperties.Name="Heure" />
                   </StackPanel>
                   <TextBox Text="{Binding Cron, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="8,0,0,0" ToolTip="Minute, heure, jour, mois, jour de la semaine"

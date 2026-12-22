@@ -205,6 +205,8 @@ internal sealed class FogScenarios : IGuiScenarioSource
         site.AddTask(third, FogTaskTypes.AllSnapins);
         site.Add("multicastsession", new JsonObject { ["name"] = "Salles", ["stateID"] = 3, ["percent"] = 63, ["clients"] = 24, ["image"] = image, ["starttime"] = "2026-12-22 08:20:00" });
         site.Add("scheduledtask", new JsonObject { ["name"] = "Nuit", ["hostID"] = rooms, ["isGroupTask"] = "1", ["taskTypeID"] = 1, ["type"] = "C", ["minute"] = "0", ["hour"] = "20", ["dayOfMonth"] = "*", ["month"] = "*", ["dayOfWeek"] = "1-5", ["imageID"] = image });
+        site.Add("tasklog", new JsonObject { ["taskID"] = 1, ["stateID"] = 4, ["createdTime"] = "2026-12-21 20:04:00", ["hostName"] = "PC-ACCUEIL-01", ["taskTypeName"] = "Deploy", ["imageName"] = "Windows 11 24H2 Accueil" });
+        site.Add("tasklog", new JsonObject { ["taskID"] = 2, ["stateID"] = 6, ["createdTime"] = "2026-12-21 20:01:00", ["hostName"] = "PC-SALLE-01", ["taskTypeName"] = "All Snapins", ["imageName"] = "Windows 11 24H2 Accueil" });
         site.Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reginput", ["description"] = "Perform Full Host Registration and Inventory", ["default"] = false, ["regMenu"] = 0, ["order"] = 2, ["parent"] = 0 });
         site.Add("pxemenuoptions", new JsonObject
         {
