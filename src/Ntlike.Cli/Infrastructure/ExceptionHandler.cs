@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net.Http;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -65,6 +67,8 @@ internal static class ExceptionHandler
         FogPreconditionException precondition => (ExitCodes.RemoteServiceFailed, "Serveur FOG", precondition.Message, null),
         FogCertificateException certificate => (ExitCodes.RemoteServiceFailed, "Certificat du serveur FOG", certificate.Message, null),
         FogConnectionException connection => (ExitCodes.RemoteServiceFailed, "Connexion impossible", connection.Message, null),
+        UpdateCatalogException catalog => (ExitCodes.RemoteServiceFailed, "Mises à jour", catalog.Message, catalog.Address),
+        DownloadException download => (ExitCodes.RemoteServiceFailed, "Téléchargement impossible", download.Message, null),
         HttpRequestException http => (ExitCodes.RemoteServiceFailed, "Connexion impossible", InnermostMessage(http), null),
         TimeoutException timeout => (ExitCodes.RemoteServiceFailed, "Délai dépassé", timeout.Message, null),
         UnauthorizedAccessException denied => (ExitCodes.Error, "Accès refusé", denied.Message, null),

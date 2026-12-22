@@ -2,8 +2,10 @@ using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -73,6 +75,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         var options = new PlanPreparationOptions(needsSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
         {
             Tools = scriptTools,
+            OnlineUpdates = settings.OnlineUpdates(host.IsWindows ? OnlineUpdateMode.Download : OnlineUpdateMode.Search),
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
@@ -107,6 +110,11 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         });
         var path = OutputFiles.WriteText(settings.Output!, script, PowerShellScriptExporter.FileEncoding, sensitive: settings.IncludeSecrets);
         WriteNextSteps(prepared.Plan, settings, path);
+        if (prepared.Issues.Any(i => i.Code == UpdateIssueCodes.OnlineToDownload))
+        {
+            errors.Console.WriteWarning("mises à jour en ligne non téléchargées : placez-les dans l'espace de travail avant de lancer le script, avec « ntlike updates get ».");
+        }
+
         if (!host.IsWindows && FindLocalPaths(prepared.Request, script) is { Count: > 0 } paths)
         {
             errors.Console.WriteWarning($"le script désigne des emplacements de ce système, absents de l'ordinateur de construction : {string.Join(", ", paths)}. Relancez l'export en donnant à ces options leur chemin sous Windows.");

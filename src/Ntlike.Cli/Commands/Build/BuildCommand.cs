@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -72,7 +73,12 @@ internal sealed class BuildCommand(
         }
 
         // Une simulation ne lit aucun secret ; une construction exige les éditions de la source et les vrais secrets.
-        var options = new PlanPreparationOptions(settings.WhatIf ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: true, RequireInspection: !settings.WhatIf);
+        var options = new PlanPreparationOptions(settings.WhatIf ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: true, RequireInspection: !settings.WhatIf)
+        {
+            // Une reprise garde les mises à jour de la construction interrompue : le plan doit rester le même.
+            OnlineUpdates = settings.OnlineUpdates(
+                settings.StartAt is not null ? OnlineUpdateMode.Offline : settings.WhatIf ? OnlineUpdateMode.Search : OnlineUpdateMode.Download),
+        };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
         {

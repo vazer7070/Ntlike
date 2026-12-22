@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -69,7 +70,10 @@ internal sealed class ValidateCommand(IAnsiConsole console, ErrorConsole errors,
         }
         else
         {
-            var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false);
+            var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
+            {
+                OnlineUpdates = settings.OnlineUpdates(OnlineUpdateMode.Offline),
+            };
             var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
             loaded = prepared.Loaded;
             issues = prepared.Issues;

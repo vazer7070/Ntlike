@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Validation;
@@ -46,7 +47,10 @@ internal sealed class PlanCommand(IAnsiConsole console, ErrorConsole errors, Pla
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false);
+        var options = new PlanPreparationOptions(settings.ResolveSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
+        {
+            OnlineUpdates = settings.OnlineUpdates(OnlineUpdateMode.Search),
+        };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
         {
