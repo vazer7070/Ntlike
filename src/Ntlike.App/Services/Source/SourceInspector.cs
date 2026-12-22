@@ -35,6 +35,9 @@ public sealed record SourceInspection
 
     /// <summary>Support complet auquel appartient une image choisie seule, ou null.</summary>
     public string? ContainingMedia { get; init; }
+
+    /// <summary>Vrai si la source ne peut pas être modifiée sur place (ISO, lecteur optique) : montage en lecture seule uniquement.</summary>
+    public bool IsReadOnlyMedia { get; init; }
 }
 
 /// <summary>
@@ -53,6 +56,7 @@ public sealed class SourceInspector
     private readonly IFileSystem _fileSystem;
     private readonly IPlanInputs _inputs;
     private readonly IsoMountService _isoMounts;
+    private readonly IDriveProbe _drives;
     private readonly IHostEnvironment _host;
     private readonly IUiDispatcher _dispatcher;
     private readonly ActivityLog _log;
@@ -65,6 +69,7 @@ public sealed class SourceInspector
         IFileSystem fileSystem,
         IPlanInputs inputs,
         IsoMountService isoMounts,
+        IDriveProbe drives,
         IHostEnvironment host,
         IUiDispatcher dispatcher,
         ActivityLog log)
@@ -75,6 +80,7 @@ public sealed class SourceInspector
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _inputs = inputs ?? throw new ArgumentNullException(nameof(inputs));
         _isoMounts = isoMounts ?? throw new ArgumentNullException(nameof(isoMounts));
+        _drives = drives ?? throw new ArgumentNullException(nameof(drives));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _log = log ?? throw new ArgumentNullException(nameof(log));
@@ -229,6 +235,7 @@ public sealed class SourceInspector
                     InstallImageBytes = SizeOf(image),
                     IsoBytes = kind == SourceKind.Iso ? _inputs.GetFileSize(source) : null,
                     SplitFileCount = image.Kind == SourceKind.Swm ? SourceClassifier.SplitFiles(image.Path, _fileSystem).Count : 1,
+                    IsReadOnlyMedia = kind == SourceKind.Iso || IsOptical(root),
                 };
             default:
                 if (kind == SourceKind.Swm)
@@ -245,9 +252,12 @@ public sealed class SourceInspector
                     InstallImageBytes = SizeOf(single),
                     SplitFileCount = kind == SourceKind.Swm ? SourceClassifier.SplitFiles(source, _fileSystem).Count : 1,
                     ContainingMedia = SourceClassifier.FindContainingMedia(source, _fileSystem),
+                    IsReadOnlyMedia = IsOptical(source),
                 };
         }
     }
+
+    private bool IsOptical(string path) => _drives.Find(path)?.Type == DriveType.CDRom;
 
     private long? SizeOf(InstallImageLocation image)
     {
