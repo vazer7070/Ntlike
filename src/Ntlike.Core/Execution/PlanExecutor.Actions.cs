@@ -362,10 +362,9 @@ public sealed partial class PlanExecutor
         }
 
         /// <summary>
-        /// Avant une prise de possession récursive, supprime les liens contenus dans le dossier (qui va être supprimé).
-        /// Précaution : nous n'avons pas pu vérifier que <c>takeown /R</c> et <c>icacls /T</c> ne les suivent pas. Or la cible
-        /// des jonctions d'une image Windows est un chemin absolu (<c>C:\Users\Public\Music</c>…) : le propriétaire et les droits
-        /// de dossiers de cet ordinateur pourraient être changés.
+        /// Avant une prise de possession récursive, supprime les liens contenus dans le dossier (qui va être supprimé) :
+        /// <c>icacls /T</c> change les droits du contenu de la cible d'une jonction. Or la cible des jonctions d'une image Windows
+        /// est un chemin absolu (<c>C:\Users\Public\Music</c>…), donc un dossier de cet ordinateur.
         /// </summary>
         /// <returns>Faux s'il reste un lien : aucune commande récursive ne doit alors être lancée.</returns>
         private async Task<bool> RemoveLinksAsync(StepContext context, string path, CancellationToken token)

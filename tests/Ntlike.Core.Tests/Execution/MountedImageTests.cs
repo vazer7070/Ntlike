@@ -85,12 +85,15 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(Content, Relative(copy, _files.EnumerateFiles(copy, "*", recurse: true)));
         Assert.False(Directory.Exists(Path.Combine(copy, "sous", "Ma musique")));
 
+        // Windows PowerShell 5.1 échoue sur un dossier qui contient une jonction : le script doit le vider lui-même.
+        await LinkAsync(Path.Combine(copy, "sous", "profond", "Ma musique"));
+
         // Suppression par NTLike, par le script exporté et par un motif de « components.removePaths ».
         var run = await ExecuteAsync(new DeletePathAction(engine) { TakeOwnership = true }, PatternRemoval(@"Windows\Motif-*"));
         Assert.True(run.Success, run.Error);
         Assert.Empty(run.Warnings);
-        await RunExportedScriptAsync(new DeletePathAction(script) { TakeOwnership = true });
-        Assert.All([engine, script, pattern], folder => Assert.False(Directory.Exists(folder), folder));
+        await RunExportedScriptAsync(new DeletePathAction(script) { TakeOwnership = true }, new DeletePathAction(copy));
+        Assert.All([engine, script, pattern, copy], folder => Assert.False(Directory.Exists(folder), folder));
         Assert.Equal("données de l'ordinateur", File.ReadAllText(Path.Combine(Host, "à garder.txt")));
 
         // L'image enregistrée ne contient plus que le dossier conservé.
@@ -127,7 +130,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
 
             File.SetAttributes(Path.Combine(folder, Content[1]), FileAttributes.ReadOnly);
             File.SetAttributes(Path.Combine(folder, Content[2]), FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly);
-            await RunAsync(Path.Combine(System32, "cmd.exe"), $"/d /c mklink /J {CommandLine.QuoteAlways(Path.Combine(folder, "sous", "Ma musique"))} {CommandLine.QuoteAlways(Host)}");
+            await LinkAsync(Path.Combine(folder, "sous", "Ma musique"));
             var protectedFolder = CommandLine.QuoteAlways(Path.Combine(folder, "sous"));
             var icacls = Path.Combine(System32, "icacls.exe");
             await RunAsync(icacls, $"{CommandLine.QuoteAlways(Path.Combine(folder, Content[1]))} /setowner \"NT SERVICE\\TrustedInstaller\" /Q");
@@ -138,6 +141,10 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
         // /NoRpFix : la jonction vers l'extérieur du dossier est capturée telle quelle, comme celles d'une image de Windows.
         await RunAsync(Dism, $"/English /Capture-Image /ImageFile:\"{ImageFile}\" /CaptureDir:\"{source}\" /Name:essai /Compress:none /NoRpFix");
     }
+
+    /// <summary>Crée une jonction vers un dossier de cet ordinateur.</summary>
+    private Task<string> LinkAsync(string path) =>
+        RunAsync(Path.Combine(System32, "cmd.exe"), $"/d /c mklink /J {CommandLine.QuoteAlways(path)} {CommandLine.QuoteAlways(Host)}");
 
     private PlanAction PatternRemoval(string pattern)
     {

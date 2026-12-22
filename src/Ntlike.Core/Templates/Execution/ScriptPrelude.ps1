@@ -1015,7 +1015,8 @@ function Clear-NtlReadOnlyTree {
 }
 
 # Suppression d'un dossier et de son contenu. La méthode récursive de .NET Framework ne descend pas dans
-# un sous-dossier marqué « point d'analyse », même s'il n'est pas un lien : ceux-là sont vidés un par un.
+# un sous-dossier marqué « point d'analyse », même s'il n'est pas un lien, et échoue après avoir retiré une
+# jonction : le reste est alors vidé dossier par dossier.
 function Remove-NtlTree {
     param([Parameter(Mandatory = $true)][string]$Path)
     try {
@@ -1023,10 +1024,13 @@ function Remove-NtlTree {
         return
     }
     catch [System.IO.IOException] {
-        # 0x80070091 : dossier non vide.
-        if ($_.Exception.GetBaseException().HResult -ne -2147024751) {
+        # 0x80070091 : dossier non vide ; 0x80070057 : jonction (retirée malgré l'erreur).
+        if (@(-2147024751, -2147024809) -notcontains $_.Exception.GetBaseException().HResult) {
             throw
         }
+    }
+    foreach ($file in [System.IO.Directory]::GetFiles($Path)) {
+        [System.IO.File]::Delete($file)
     }
     foreach ($directory in [System.IO.Directory]::GetDirectories($Path)) {
         if (Test-NtlLink -Path $directory) {
@@ -1098,9 +1102,9 @@ function Grant-NtlOwnership {
     Invoke-NtlProcess -FileName $script:NtlIcacls -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
 }
 
-# Précaution : takeown /R et icacls /T pourraient suivre les liens (non vérifié), or la
-# cible des jonctions d'une image Windows est un chemin absolu (« C:\Users\Public\Music »),
-# donc un dossier de cet ordinateur. Les liens du dossier, qui va être supprimé, sont
+# icacls /T change les droits du contenu de la cible d'une jonction, or la cible des
+# jonctions d'une image Windows est un chemin absolu (« C:\Users\Public\Music »), donc
+# un dossier de cet ordinateur. Les liens du dossier, qui va être supprimé, sont
 # retirés d'abord ; s'il en reste un, aucune commande n'est récursive.
 function Grant-NtlTreeOwnership {
     param([Parameter(Mandatory = $true)][string]$Path)
