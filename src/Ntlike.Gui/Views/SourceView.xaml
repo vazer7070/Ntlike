@@ -1,0 +1,248 @@
+<UserControl x:Class="Ntlike.Gui.Views.SourceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             AllowDrop="True"
+             PreviewDragEnter="OnDragOver"
+             PreviewDragOver="OnDragOver"
+             PreviewDragLeave="OnDragLeave"
+             PreviewDrop="OnDrop">
+  <UserControl.Resources>
+    <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
+
+    <DataTemplate x:Key="NoticeTemplate">
+      <DockPanel Margin="0,6,0,0">
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}"
+                   Style="{StaticResource IconText}" FontSize="15" VerticalAlignment="Top" Margin="0,1,10,0"
+                   Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+      </DockPanel>
+    </DataTemplate>
+
+    <Style x:Key="FactLabel" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="Margin" Value="0,3,12,3" />
+    </Style>
+    <Style x:Key="FactValue" TargetType="TextBlock">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="0,3" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+    </Style>
+    <Style x:Key="TrimmedCell" TargetType="TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+    </Style>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Opération en cours : toujours visible, même si la page défile. -->
+    <Grid Visibility="{Binding Operation.IsRunning, Converter={StaticResource BoolToVisibility}}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <Border Style="{StaticResource InfoBanner}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" Command="{Binding Operation.CancelCommand}" ToolTipService.ShowOnDisabled="True"
+                  ToolTip="Un montage ou un démontage commencé va toujours à son terme : l'interrompre endommagerait l'image." />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Operation.Text}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+            <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Operation.Percent, Mode=OneWay, TargetNullValue=0}"
+                         IsIndeterminate="{Binding Operation.IsPercentUnknown}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <Grid Margin="0,0,8,0">
+        <!-- Largeur de lecture bornée, indépendante du contenu des cartes. -->
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="980" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <Border Style="{StaticResource WarningBanner}" Visibility="{Binding HostWarning, Converter={StaticResource NullToVisibility}}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Espace de travail" Margin="16,0,0,0" VerticalAlignment="Center" Command="{Binding GoToWorkspaceCommand}"
+                      Visibility="{Binding NeedsElevation, Converter={StaticResource BoolToVisibility}}" />
+              <TextBlock Text="{Binding HostWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+
+          <!-- ===== Source ===== -->
+          <Border Style="{StaticResource CardBorder}">
+            <StackPanel>
+              <TextBlock Text="Windows à personnaliser" Style="{StaticResource SectionTitleText}" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="PathBox" IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding RecentSources}"
+                          Text="{Binding PathInput, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnPathKeyDown"
+                          AutomationProperties.Name="Chemin de la source" ToolTip="Saisissez un chemin, ou choisissez une source récente dans la liste" />
+                <TextBlock Text="Chemin d'un ISO, d'un dossier ou d'une image, par exemple D:\ISO\Win11.iso" IsHitTestVisible="False"
+                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="11,0,34,0" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding PathInput, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}" />
+                <Button Grid.Column="1" Content="Charger" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" MinWidth="96" Command="{Binding LoadCommand}" />
+              </Grid>
+              <WrapPanel Margin="0,8,0,0">
+                <Button Content="Choisir un ISO…" Margin="0,0,8,4" Command="{Binding ChooseIsoCommand}" />
+                <Button Content="Choisir un dossier…" Margin="0,0,8,4" Command="{Binding ChooseFolderCommand}"
+                        ToolTip="Dossier d'un support Windows déjà extrait (il contient le dossier « sources »)" />
+                <Button Content="Choisir une image…" Margin="0,0,12,4" Command="{Binding ChooseImageCommand}"
+                        ToolTip="Fichier WIM, ESD ou SWM seul, sans le reste du support" />
+                <TextBlock Text="ou déposez le fichier ou le dossier sur cette page" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,0,4" />
+              </WrapPanel>
+
+              <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,14,0,0"
+                      Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                      <Button Content="Ouvrir le dossier" Margin="0,0,8,0" Command="{Binding ShowSourceCommand}" />
+                      <Button Content="Actualiser" Margin="0,0,8,0" Command="{Binding RefreshCommand}" ToolTip="Relire les éditions de la source" />
+                      <Button Content="Fermer" Command="{Binding CloseSourceCommand}" ToolTip="Oublier cette source et éjecter son ISO" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="{Binding SourceName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding Session.SourcePath}" />
+                      <TextBlock Text="{Binding TotalSizeText}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="160" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Racine du support" Style="{StaticResource FactLabel}" />
+                    <TextBlock Text="{Binding MediaText}" Style="{StaticResource FactValue}" />
+                    <TextBlock Grid.Row="1" Text="Image d'installation" Style="{StaticResource FactLabel}" />
+                    <TextBlock Grid.Row="1" Text="{Binding InstallImageText}" Style="{StaticResource FactValue}" />
+                    <TextBlock Grid.Row="2" Text="Image de démarrage" Style="{StaticResource FactLabel}" />
+                    <TextBlock Grid.Row="2" Text="{Binding BootImageText}" Style="{StaticResource FactValue}" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Notices}" ItemTemplate="{StaticResource NoticeTemplate}" Focusable="False" Margin="0,4,0,0" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- ===== Première utilisation ===== -->
+          <Border Style="{StaticResource InfoBanner}" Visibility="{Binding HasNoSource, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+              <TextBlock Text="Quelle source choisir ?" FontWeight="SemiBold" Margin="0,0,0,4" />
+              <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
+                         Text="• ISO de Windows : NTLike l'ouvre en lecture seule, puis copie son contenu dans l'espace de travail lors de l'application." />
+              <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
+                         Text="• Dossier d'un support extrait : même résultat, sans ISO à ouvrir." />
+              <TextBlock TextWrapping="Wrap"
+                         Text="• Image WIM, ESD ou SWM seule : seule l'image d'installation est personnalisée, par exemple pour WDS ou FOG ; aucun ISO amorçable n'est possible." />
+            </StackPanel>
+          </Border>
+
+          <!-- ===== Éditions ===== -->
+          <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasEditions, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,4">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Content="Tout cocher" Style="{StaticResource LinkButton}" Margin="0,0,8,0" Command="{Binding CheckAllCommand}" />
+                  <Button Content="Tout décocher" Style="{StaticResource LinkButton}" Command="{Binding UncheckAllCommand}" />
+                </StackPanel>
+                <TextBlock Text="Éditions" Style="{StaticResource SectionTitleText}" Margin="0" />
+              </DockPanel>
+              <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,10"
+                         Text="Cochez « Traiter » pour les éditions à personnaliser ; chacune allonge l'application d'autant. La ligne sélectionnée est l'édition à monter ci-dessous." />
+              <DataGrid x:Name="EditionsGrid" ItemsSource="{Binding Editions}" SelectedItem="{Binding SelectedEdition}" SelectionMode="Single" IsReadOnly="True"
+                        MaxHeight="1000" PreviewMouseWheel="OnGridMouseWheel" AutomationProperties.Name="Éditions de la source">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Traiter" Width="60" CanUserResize="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <CheckBox HorizontalAlignment="Center" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Name}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="N°" Width="36" Binding="{Binding Index, Mode=OneWay}" />
+                  <DataGridTemplateColumn Header="Nom" Width="2*" MinWidth="140" SortMemberPath="Name">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Text="&#xE958;" Style="{StaticResource IconText}" FontSize="15" Margin="6,0,0,0"
+                                     Foreground="{StaticResource AccentBrush}" ToolTip="Édition montée" AutomationProperties.Name="Édition montée"
+                                     Visibility="{Binding IsMounted, Converter={StaticResource BoolToVisibility}}" />
+                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Description}" />
+                        </DockPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="Édition" Width="*" MinWidth="84" Binding="{Binding EditionId, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+                  <DataGridTextColumn Header="Arch." Width="50" Binding="{Binding Architecture, Mode=OneWay}" />
+                  <DataGridTextColumn Header="Version" Width="86" Binding="{Binding Build, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+                  <DataGridTextColumn Header="Langues" Width="68" Binding="{Binding Languages, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+                  <DataGridTextColumn Header="Taille" Width="66" SortMemberPath="Info.SizeBytes" Binding="{Binding Size, Mode=OneWay}" />
+                </DataGrid.Columns>
+              </DataGrid>
+              <TextBlock Text="{Binding SelectionText}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,10,0,0" />
+            </StackPanel>
+          </Border>
+
+          <!-- ===== Consultation ===== -->
+          <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasEditions, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+              <TextBlock Text="Consulter une édition" Style="{StaticResource SectionTitleText}" />
+              <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,10"
+                         Text="Montez l'édition sélectionnée pour que les autres pages listent son contenu réel : applications, capacités, fonctionnalités, paquets et pilotes. C'est facultatif : l'application du preset monte elle-même les images à traiter." />
+
+              <Border Background="{StaticResource AccentLightBrush}" CornerRadius="6" Padding="12,10" Margin="0,0,0,12"
+                      Visibility="{Binding IsMounted, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="&#xE958;" Style="{StaticResource IconText}" FontSize="20" Foreground="{StaticResource AccentBrush}"
+                             VerticalAlignment="Top" Margin="0,2,12,0" />
+                  <StackPanel>
+                    <TextBlock Text="{Binding MountedTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding MountedModeText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding MountDirectory}" Style="{StaticResource MonoText}" Foreground="{StaticResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding MountDirectory}" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+
+              <WrapPanel Visibility="{Binding IsMounted, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="Ouvrir le dossier" Margin="0,0,8,4" Command="{Binding OpenMountDirectoryCommand}" />
+                <Button Content="Démonter" Margin="0,0,8,4" Command="{Binding UnmountCommand}" ToolTip="Démonter sans enregistrer" />
+                <Button Content="Enregistrer et démonter…" Margin="0,0,8,4" Command="{Binding SaveAndUnmountCommand}"
+                        Visibility="{Binding CanSaveChanges, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Écrire les modifications du dossier de montage dans l'image d'origine" />
+              </WrapPanel>
+
+              <StackPanel Margin="0,4,0,0" Visibility="{Binding CanOfferMount, Converter={StaticResource BoolToVisibility}}">
+                <CheckBox Content="Autoriser les modifications (lecture-écriture)" IsChecked="{Binding AllowChanges}" IsEnabled="{Binding CanAllowChanges}" />
+                <TextBlock Text="{Binding ChangesHint}" Style="{StaticResource CaptionText}" Margin="26,0,0,10" />
+                <Button Content="{Binding MountButtonText}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Command="{Binding MountCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+
+    <!-- Indication affichée pendant le glisser-déposer. -->
+    <Border x:Name="DropOverlay" Grid.RowSpan="2" Background="#CCF3F4F6" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2" CornerRadius="8"
+            IsHitTestVisible="False" Visibility="Collapsed">
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+        <TextBlock Text="&#xE896;" Style="{StaticResource IconText}" FontSize="36" HorizontalAlignment="Center" Foreground="{StaticResource AccentBrush}" />
+        <TextBlock Text="Déposez pour charger cette source" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,0" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

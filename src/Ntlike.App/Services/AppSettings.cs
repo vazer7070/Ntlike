@@ -37,6 +37,21 @@ public sealed class AppSettings
             RecentPresets.RemoveRange(10, RecentPresets.Count - 10);
         }
     }
+
+    /// <summary>Dernières sources ouvertes (ISO, dossiers de support, images), de la plus récente à la plus ancienne.</summary>
+    public List<string> RecentSources { get; set; } = new();
+
+    /// <summary>Place la source en tête de <see cref="RecentSources"/> (dix au plus, sans doublon).</summary>
+    public void AddRecentSource(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        RecentSources.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentSources.Insert(0, path);
+        if (RecentSources.Count > 10)
+        {
+            RecentSources.RemoveRange(10, RecentSources.Count - 10);
+        }
+    }
 }
 
 public interface IAppSettingsStore

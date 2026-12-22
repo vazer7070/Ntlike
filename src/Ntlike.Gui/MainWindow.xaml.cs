@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Windows;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
+using Ntlike.Gui.Infrastructure;
 
 namespace Ntlike.Gui;
 
@@ -25,6 +26,15 @@ public partial class MainWindow : Window
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (ElevatedFileDrop.IsNeeded())
+        {
+            ElevatedFileDrop.Attach(this);
+        }
+    }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
