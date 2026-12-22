@@ -4,6 +4,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
+    <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
+    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+      <Style.Triggers>
+        <Trigger Property="Name" Value="PART_FillerColumnHeader">
+          <Setter Property="Visibility" Value="Hidden" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
     <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
     <infra:FractionConverter x:Key="Fraction" />
 
@@ -17,7 +26,7 @@
       <DockPanel Margin="0,0,0,4">
         <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}"
                    FontSize="13" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
-        <TextBlock Text="{Binding Text}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
+        <TextBlock Text="{Binding Text, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
       </DockPanel>
     </DataTemplate>
 
@@ -145,7 +154,7 @@
                  Text="{Binding Key, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. HKLM\SOFTWARE\Policies\Contoso"
                  AutomationProperties.Name="Clé"
                  ToolTip="Clé telle qu'elle apparaît sur un PC démarré : HKLM\SOFTWARE, HKLM\SYSTEM\CurrentControlSet, HKCU (profil par défaut), HKU\.DEFAULT ou HKCR. Le chemin copié de l'Éditeur du Registre est accepté." />
-        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding KeyError}" Style="{StaticResource ErrorText}" Margin="0,3,0,0"
+        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding KeyError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,3,0,0"
                    Visibility="{Binding KeyError, Converter={StaticResource NullToVisibility}}" />
 
         <TextBlock Grid.Row="3" Text="Nom de la valeur" VerticalAlignment="Top" Margin="0,14,0,0"
@@ -161,7 +170,7 @@
                  Text="{Binding Data, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding DataExample}"
                  AutomationProperties.Name="Donnée" ToolTip="{Binding DataHint}"
                  Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}" />
-        <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DataError}" Style="{StaticResource ErrorText}" Margin="0,3,0,0"
+        <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DataError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,3,0,0"
                    Visibility="{Binding DataError, Converter={StaticResource NullToVisibility}}" />
 
         <TextBlock Grid.Row="5" Text="Commentaire" VerticalAlignment="Center" Margin="0,6,0,0" />
@@ -179,7 +188,7 @@
                      ToolTip="{Binding Preview.DestinationDetail}">
             <Run Text="{Binding Preview.Destination, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Preview.DestinationSummary, Mode=OneWay}" />
           </TextBlock>
-          <TextBlock Text="{Binding Remark}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+          <TextBlock Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
                      Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}" />
         </StackPanel>
       </Grid>
@@ -211,7 +220,7 @@
             </TextBox.InputBindings>
           </TextBox>
         </DockPanel>
-        <TextBlock Grid.Row="1" Text="{Binding RegFiles.Error}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
+        <TextBlock Grid.Row="1" Text="{Binding RegFiles.Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
                    Visibility="{Binding RegFiles.Error, Converter={StaticResource NullToVisibility}}" />
 
         <DockPanel Grid.Row="2" Margin="0,8,0,4">

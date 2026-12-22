@@ -4,6 +4,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
+    <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
+    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+      <Style.Triggers>
+        <Trigger Property="Name" Value="PART_FillerColumnHeader">
+          <Setter Property="Visibility" Value="Hidden" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
     <infra:WidthToVisibilityConverter x:Key="WidthToVisibility" />
     <!-- Les colonnes d'une grille ne font pas partie de l'arbre visuel : la largeur de la page leur parvient par ce relais. -->
     <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
@@ -26,12 +35,12 @@
             <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" Margin="0,0,10,0" />
             <TextBlock Text="{Binding TechnicalName}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
           </WrapPanel>
-          <TextBlock Text="{Binding Warning}" Style="{StaticResource WarningText}" Margin="0,0,0,4"
+          <TextBlock Text="{Binding Warning, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" Margin="0,0,0,4"
                      Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}" />
-          <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding Kind}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+          <TextBlock Text="{Binding Description, Converter={StaticResource FrenchSpacing}}" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Kind, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
                      Visibility="{Binding Kind, Converter={StaticResource NullToVisibility}}" />
-          <TextBlock Text="{Binding Notes}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+          <TextBlock Text="{Binding Notes, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
                      Visibility="{Binding Notes, Converter={StaticResource NullToVisibility}}" />
           <TextBlock Style="{StaticResource CaptionText}">
             <Run Text="Écrit dans l'image :" /> <Run Text="{Binding Effect, Mode=OneWay}" />
@@ -64,7 +73,7 @@
                   Command="{Binding GoToSourceCommand}"
                   Visibility="{Binding HasTarget, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
           <TextBlock DockPanel.Dock="Left" Text="&#xE958;" Style="{StaticResource IconText}" Margin="0,0,10,0" Foreground="{StaticResource AccentBrush}" />
-          <TextBlock Text="{Binding TargetText}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding TargetText, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
         </DockPanel>
       </Border>
       <Button Grid.Column="1" Content="Appliquer les modes conseillés" Margin="12,0,0,0" VerticalAlignment="Center"
@@ -111,7 +120,7 @@
             <Button Content="Annuler" Margin="8,0,0,0" Command="{Binding ToggleAddCommand}" />
           </StackPanel>
         </Grid>
-        <TextBlock Text="{Binding NewServiceError}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
+        <TextBlock Text="{Binding NewServiceError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
                    Visibility="{Binding NewServiceError, Converter={StaticResource NullToVisibility}}" />
         <TextBlock Style="{StaticResource CaptionText}" Margin="0,6,0,0"
                    Text="Le nom court est celui de la clé sous HKLM\SYSTEM\CurrentControlSet\Services ; services.msc l'affiche sous «&#160;Nom du service&#160;». S'il n'existe pas dans l'image, la modification est ignorée." />
