@@ -1,0 +1,21 @@
+<UserControl x:Class="Ntlike.Gui.Views.Integrate.ImageReadingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Image montée lue par la page (DataContext : ImageReadingViewModel). -->
+  <StackPanel>
+    <DockPanel>
+      <!-- La marge basse est celle du bandeau. -->
+      <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="8,0,0,12" VerticalAlignment="Center" Command="{Binding RefreshCommand}"
+              ToolTip="Relire l'image montée" AutomationProperties.Name="Relire l'image montée"
+              Visibility="{Binding Status.IsMounted, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
+      </Button>
+      <ContentControl Content="{Binding Status}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </DockPanel>
+    <Border Style="{StaticResource WarningBanner}" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}">
+      <TextBlock Text="{Binding Error}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
+    </Border>
+    <TextBlock Text="{Binding LoadingText}" Style="{StaticResource CaptionText}" Margin="0,0,0,12"
+               Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+  </StackPanel>
+</UserControl>

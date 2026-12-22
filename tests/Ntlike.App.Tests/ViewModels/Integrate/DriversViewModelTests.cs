@@ -378,8 +378,8 @@ public class DriversViewModelTests
         await page.OnActivatedAsync();
 
         var removal = page.Removal;
-        Assert.True(removal.HasImage);
-        Assert.False(removal.IsLoading);
+        Assert.True(removal.Image.HasImage);
+        Assert.False(removal.Image.IsLoading);
         Assert.Equal(["iastorvd.inf", "netwtw10.inf", "netwtw08.inf"], removal.Checklist.AllItems.Select(i => i.Name));
         Assert.Equal(["oem2.inf"], removal.Checklist.AllItems.Where(i => i.IsChecked).Select(i => i.Id));
         Assert.Contains("absent*.inf", removal.Notice, StringComparison.Ordinal);
@@ -446,7 +446,7 @@ public class DriversViewModelTests
         var page = Open(host);
         await page.OnActivatedAsync();
         var removal = page.Removal;
-        Assert.False(removal.HasImage);
+        Assert.False(removal.Image.HasImage);
         Assert.Empty(host.Dism.Calls);
 
         removal.Patterns.NewItem = "*";
@@ -475,24 +475,24 @@ public class DriversViewModelTests
         var page = Page(host);
 
         await page.OnActivatedAsync();
-        Assert.Contains("démontée puis remontée", page.Removal.LoadError, StringComparison.Ordinal);
-        Assert.False(page.Removal.HasImage);
-        Assert.False(page.Removal.IsLoading);
+        Assert.Contains("démontée puis remontée", page.Removal.Image.Error, StringComparison.Ordinal);
+        Assert.False(page.Removal.Image.HasImage);
+        Assert.False(page.Removal.Image.IsLoading);
         Assert.Empty(host.Dialogs.Messages);
 
-        await page.Removal.RefreshCommand.ExecuteAsync(null);
-        Assert.Null(page.Removal.LoadError);
+        await page.Removal.Image.RefreshCommand.ExecuteAsync(null);
+        Assert.Null(page.Removal.Image.Error);
         Assert.Equal(3, page.Removal.Checklist.AllItems.Count);
 
         host.Dism.Drivers.RemoveAt(0);
         host.Session.Contents.Invalidate();
         host.Host.Messenger.Send(new ImageContentsChanged());
-        await page.Removal.Loading;
+        await page.Removal.Image.Completion;
         Assert.Equal(2, page.Removal.Checklist.AllItems.Count);
 
         host.Session.Mounted = null;
-        await page.Removal.Loading;
-        Assert.False(page.Removal.HasImage);
+        await page.Removal.Image.Completion;
+        Assert.False(page.Removal.Image.HasImage);
     });
 
     [Fact]

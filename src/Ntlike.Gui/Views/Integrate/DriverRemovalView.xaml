@@ -15,26 +15,12 @@
   </UserControl.Resources>
   <ScrollViewer x:Name="RemovalScroll" VerticalScrollBarVisibility="Auto">
     <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=RemovalScroll}">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding RefreshCommand}"
-                ToolTip="Relire les pilotes de l'image montée" AutomationProperties.Name="Relire les pilotes de l'image montée"
-                Visibility="{Binding ImageStatus.IsMounted, Converter={StaticResource BoolToVisibility}}">
-          <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
-        </Button>
-        <ContentControl Content="{Binding ImageStatus}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-      </DockPanel>
+      <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
-      <Border Style="{StaticResource WarningBanner}" Margin="0,8,0,0" Visibility="{Binding LoadError, Converter={StaticResource NullToVisibility}}">
-        <TextBlock Text="{Binding LoadError}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
-      </Border>
+      <ContentControl integrate:FillPanel.Fill="True" MinHeight="260" Margin="0,0,0,12" Content="{Binding Checklist}" ContentTemplateSelector="{StaticResource ViewLocator}"
+                      Focusable="False" Visibility="{Binding Image.HasImage, Converter={StaticResource BoolToVisibility}}" />
 
-      <TextBlock Text="Lecture des pilotes de l'image…" Style="{StaticResource CaptionText}" Margin="0,12,0,0"
-                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-
-      <ContentControl integrate:FillPanel.Fill="True" MinHeight="260" Margin="0,8,0,0" Content="{Binding Checklist}" ContentTemplateSelector="{StaticResource ViewLocator}"
-                      Focusable="False" Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
-
-      <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+      <Border Style="{StaticResource CardBorder}" Margin="0">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />

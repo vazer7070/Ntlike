@@ -83,6 +83,10 @@ internal static partial class IntegrationText
         };
     }
 
+    /// <summary>Remarque d'un catalogue sans ses renvois à la documentation interne (« Réf. F07. »), ou null si elle est vide.</summary>
+    public static string? CatalogNote(string? notes) =>
+        CatalogReference().Replace(notes ?? string.Empty, string.Empty).Trim() is { Length: > 0 } text ? text : null;
+
     /// <summary>
     /// Retire l'empreinte ajoutée par le catalogue Microsoft Update aux noms de fichiers
     /// (<c>windows11.0-kb5043080-x64_9534…83e8.msu</c>), illisible et sans intérêt à l'écran.
@@ -103,4 +107,7 @@ internal static partial class IntegrationText
 
     [GeneratedRegex(@"_[0-9a-f]{40}(?=\.(?:msu|cab)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CatalogHash();
+
+    [GeneratedRegex(@"\s*Réf\. [A-Z]\d+\.", RegexOptions.CultureInvariant)]
+    private static partial Regex CatalogReference();
 }

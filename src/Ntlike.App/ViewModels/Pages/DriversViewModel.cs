@@ -52,7 +52,7 @@ public sealed partial class DriversViewModel : PageViewModel
                     Contents.OptionsChanged();
                     break;
                 case nameof(ProjectSession.Mounted) when _isActive:
-                    Removal.LoadAsync();
+                    Removal.Image.LoadAsync();
                     break;
             }
         };
@@ -60,7 +60,7 @@ public sealed partial class DriversViewModel : PageViewModel
         {
             if (page._isActive)
             {
-                page.Removal.LoadAsync();
+                page.Removal.Image.LoadAsync();
             }
         });
     }
@@ -164,14 +164,14 @@ public sealed partial class DriversViewModel : PageViewModel
     {
         _isActive = true;
         Load();
-        await Task.WhenAll(Inspect(TimeSpan.Zero), Removal.LoadAsync());
+        await Task.WhenAll(Inspect(TimeSpan.Zero), Removal.Image.LoadAsync());
     }
 
     public override void OnDeactivated()
     {
         _isActive = false;
         _inspection.Cancel();
-        Removal.CancelLoading();
+        Removal.Image.Cancel();
         IsBusy = false;
     }
 
