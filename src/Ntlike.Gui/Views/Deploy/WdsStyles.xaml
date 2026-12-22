@@ -93,6 +93,6 @@
     <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
   <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="Margin" Value="0,0,8,8" />
   </Style>
 </ResourceDictionary>

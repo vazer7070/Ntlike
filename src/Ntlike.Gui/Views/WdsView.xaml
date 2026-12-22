@@ -33,7 +33,12 @@
           </Ellipse>
           <TextBlock Text="{Binding Server.StateText}" VerticalAlignment="Center" />
         </StackPanel>
-        <TextBox Text="{Binding Server.Server.Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Server.Server.Placeholder}" MaxWidth="420" HorizontalAlignment="Stretch" AutomationProperties.Name="Serveur WDS" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="420" />
+          </Grid.ColumnDefinitions>
+          <TextBox Text="{Binding Server.Server.Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Server.Server.Placeholder}" AutomationProperties.Name="Serveur WDS" />
+        </Grid>
       </DockPanel>
       <post:FieldIssueLine DataContext="{Binding Server.Server.Issue}" />
       <StackPanel Margin="0,8,0,0" Visibility="{Binding Server.Error, Converter={StaticResource NullToVisibility}}">

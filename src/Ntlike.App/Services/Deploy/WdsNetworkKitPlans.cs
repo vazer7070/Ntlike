@@ -104,8 +104,9 @@ public sealed class WdsNetworkKitPlans
 
     /// <summary>Établit la part demandée.</summary>
     /// <exception cref="SourceOperationException">Réglage invalide : rien ne peut être généré.</exception>
-    /// <exception cref="OperationCanceledException">Annulation, ou saisie d'un mot de passe annulée.</exception>
-    public async Task<WdsKitPlan> PrepareAsync(WdsKitRequest request, CancellationToken cancellationToken = default)
+    /// <exception cref="OperationCanceledException">Annulation.</exception>
+    /// <returns>Part prête, ou null si la saisie d'un mot de passe a été refusée.</returns>
+    public async Task<WdsKitPlan?> PrepareAsync(WdsKitRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var preset = Snapshot(_session.Preset, request);
@@ -135,7 +136,12 @@ public sealed class WdsNetworkKitPlans
             var answers = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (key, secret, purpose) in used)
             {
-                answers[key] = Resolve(secret, purpose);
+                if (Resolve(secret, purpose) is not { } answer)
+                {
+                    return null;
+                }
+
+                answers[key] = answer;
             }
 
             placeholders.Answer(answers);
@@ -436,19 +442,17 @@ public sealed class WdsNetworkKitPlans
         };
     }
 
-    private string Resolve(SecretValue secret, string purpose)
+    /// <summary>Valeur d'un secret, ou null si la saisie a été annulée.</summary>
+    private string? Resolve(SecretValue secret, string purpose)
     {
-        string? value;
         try
         {
-            value = _secrets.Resolve(secret, purpose);
+            return _secrets.Resolve(secret, purpose) is { Length: > 0 } value ? value : null;
         }
         catch (SecretResolutionException ex)
         {
             throw new SourceOperationException("Mot de passe illisible.", ex.Message, ex);
         }
-
-        return string.IsNullOrEmpty(value) ? throw new OperationCanceledException($"Saisie annulée : {purpose}.") : value;
     }
 
     /// <summary>Avancement d'une exécution : l'étape en cours, puis ce que le programme affiche.</summary>

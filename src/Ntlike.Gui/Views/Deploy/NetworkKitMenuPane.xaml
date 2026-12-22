@@ -14,21 +14,22 @@
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
       <deploy:WdsField Header="Emplacement">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Actualiser" Command="{Binding RefreshCommand}" Margin="8,0,0,0" />
+          <Button DockPanel.Dock="Right" Content="Actualiser" Command="{Binding ReloadMenuCommand}" Margin="8,0,0,0" />
           <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Locations}" SelectedValue="{Binding IsPublished}" Style="{StaticResource ChoiceBox}" MinWidth="170" />
           <TextBlock Text="{Binding Folder}" Style="{StaticResource UnitText}" ToolTip="{Binding Folder}" />
         </DockPanel>
       </deploy:WdsField>
       <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" ToolTip="{Binding ErrorDetail}" Margin="190,0,0,4" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
     </StackPanel>
-    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-      <Button Content="Enregistrer" Command="{Binding SaveMenuCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,16,0" />
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,-8">
+      <Button Content="Enregistrer" Command="{Binding SaveMenuCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,16,8" />
       <Button Content="Ajouter" Command="{Binding AddEntryCommand}" Style="{StaticResource ActionButton}" />
       <Button Content="Retirer" Command="{Binding RemoveEntryCommand}" Style="{StaticResource ActionButton}" />
       <Button Content="Choisir l'image…" Command="{Binding BrowseImageCommand}" Style="{StaticResource ActionButton}" />
       <Button Content="Choisir les réponses…" Command="{Binding BrowseAnswerFileCommand}" Style="{StaticResource ActionButton}" />
-      <Button Content="Relire" Command="{Binding ReloadMenuCommand}" />
     </WrapPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding MenuWarning}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+               Visibility="{Binding MenuWarning, Converter={StaticResource NullToVisibility}}" />
     <Grid>
       <DataGrid ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" SelectionMode="Single" AutomationProperties.Name="Images ajoutées au menu">
         <DataGrid.Columns>

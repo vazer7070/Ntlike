@@ -84,13 +84,19 @@ public sealed partial class NetworkKitBuildViewModel : ObservableObject
     {
         Result = null;
         IReadOnlyList<string> notes = [];
+        var done = false;
         if (await _operation.RunAsync("Construction du kit…", "Kit réseau", async (progress, token) =>
         {
             HostRequirements.Demand(_host, "Construction du kit");
-            var plan = await _plans.PrepareAsync(new WdsKitRequest(WdsKitPart.Kit) { ImageFile = _imageFile }, token);
+            if (await _plans.PrepareAsync(new WdsKitRequest(WdsKitPart.Kit) { ImageFile = _imageFile }, token) is not { } plan)
+            {
+                return;
+            }
+
             notes = plan.Notes;
             await _plans.ExecuteAsync(plan, progress, line => _log.Info(line), token);
-        }))
+            done = true;
+        }) && done)
         {
             Result = string.Join(' ', [$"Kit construit dans {Folder}.", .. notes]);
             _log.Success($"Kit réseau : {Result}");
@@ -111,14 +117,16 @@ public sealed partial class NetworkKitBuildViewModel : ObservableObject
         var count = 0;
         if (await _operation.RunAsync("Export du kit…", "Kit réseau", async (_, token) =>
         {
-            var plan = await _plans.PrepareAsync(new WdsKitRequest(WdsKitPart.KitFiles), token);
-            count = await Task.Run(() => _plans.Export(plan, folder), token);
-        }))
+            if (await _plans.PrepareAsync(new WdsKitRequest(WdsKitPart.KitFiles), token) is { } plan)
+            {
+                count = await Task.Run(() => _plans.Export(plan, folder), token);
+            }
+        }) && count > 0)
         {
             Result = $"{count} fichiers écrits dans {folder}.";
         }
     }
 
     [RelayCommand]
-    private void OpenFolder() => _shell.OpenFolder(Folder);
+    private void OpenFolder() => WdsFolders.Open(_shell, _dialogs, Folder);
 }

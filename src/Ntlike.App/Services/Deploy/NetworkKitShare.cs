@@ -68,9 +68,11 @@ public sealed class NetworkKitShare(IFileSystem files, string root)
 
     public IReadOnlyList<NetworkKitMenuEntry> ReadMenu() => files.FileExists(MenuFile) ? ParseMenu(files.ReadAllText(MenuFile)) : [];
 
+    /// <summary>Remplace les images du menu ; les lignes de commentaire de l'administrateur sont gardées.</summary>
     public void WriteMenu(IEnumerable<NetworkKitMenuEntry> entries)
     {
-        var text = new StringBuilder(MenuHeader);
+        var comments = files.FileExists(MenuFile) ? Lines(files.ReadAllText(MenuFile)).Where(l => l.StartsWith(';')).ToList() : [];
+        var text = new StringBuilder(comments.Count == 0 ? MenuHeader : string.Concat(comments.Select(c => c + "\r\n")));
         foreach (var entry in entries)
         {
             text.Append(CleanTitle(entry.Title)).Append('|').Append(Clean(entry.File)).Append('|').Append(entry.Index.ToString(CultureInfo.InvariantCulture));
@@ -86,8 +88,7 @@ public sealed class NetworkKitShare(IFileSystem files, string root)
         files.WriteAllText(MenuFile, text.ToString(), TextFileEncoding.Utf8);
     }
 
-    internal static IReadOnlyList<NetworkKitMenuEntry> ParseMenu(string text) => text
-        .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+    internal static IReadOnlyList<NetworkKitMenuEntry> ParseMenu(string text) => Lines(text)
         .Where(l => !l.StartsWith(';'))
         .Select(l => l.Split('|', StringSplitOptions.RemoveEmptyEntries))
         .Where(p => p.Length > 0)
@@ -98,12 +99,14 @@ public sealed class NetworkKitShare(IFileSystem files, string root)
             p.ElementAtOrDefault(3)?.Trim() ?? string.Empty))
         .ToList();
 
+    private static string[] Lines(string text) => text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+
     /// <summary>Titre affichable par la console de WinPE : sans accent ni caractère spécial de cmd.exe.</summary>
     internal static string CleanTitle(string title)
     {
         var plain = title.Normalize(NormalizationForm.FormD)
             .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-            .Select(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '(' or ')' ? c : ' ')
+            .Select(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '(' or ')' or '\'' ? c : ' ')
             .ToArray();
         var text = string.Join(' ', new string(plain).Split(' ', StringSplitOptions.RemoveEmptyEntries));
         return text.Length == 0 ? "Windows" : text;

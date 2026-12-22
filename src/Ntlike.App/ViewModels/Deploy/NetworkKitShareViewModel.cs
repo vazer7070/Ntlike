@@ -64,6 +64,10 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RemoveEntryCommand), nameof(BrowseImageCommand), nameof(BrowseAnswerFileCommand))]
     private NetworkKitMenuRow? _selectedEntry;
 
+    /// <summary>Chemin que la console de WinPE ne lira pas, ou null.</summary>
+    [ObservableProperty]
+    private string? _menuWarning;
+
     /// <summary>Le menu affiché diffère du fichier.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveMenuCommand))]
@@ -95,7 +99,11 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
             RemoveDriversCommand.NotifyCanExecuteChanged();
             SaveMenuCommand.NotifyCanExecuteChanged();
         };
-        Entries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasEntries));
+        Entries.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasEntries));
+            CheckMenu();
+        };
         Drivers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasDrivers));
     }
 
@@ -107,11 +115,21 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
         get => _isPublished;
         set
         {
-            if (SetProperty(ref _isPublished, value))
+            if (value == _isPublished)
             {
-                OnPropertyChanged(nameof(Folder));
-                _ = RefreshAsync();
+                return;
             }
+
+            if (!DiscardMenu())
+            {
+                OnPropertyChanged();
+                return;
+            }
+
+            _isPublished = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Folder));
+            _ = RefreshAsync();
         }
     }
 
@@ -207,7 +225,7 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenDrivers() => _shell.OpenFolder(Share.DriversDirectory);
+    private void OpenDrivers() => WdsFolders.Open(_shell, _dialogs, Share.DriversDirectory);
 
     // ----- Menu -----
 
@@ -251,10 +269,18 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task ReloadMenuAsync()
+    private Task ReloadMenuAsync() => DiscardMenu() ? RefreshAsync() : Task.CompletedTask;
+
+    /// <summary>Abandonne les modifications du menu, avec l'accord de l'utilisateur.</summary>
+    private bool DiscardMenu()
     {
+        if (IsMenuModified && !_dialogs.Confirm("Menu du kit", "Abandonner les modifications du menu ?", isDanger: true))
+        {
+            return false;
+        }
+
         IsMenuModified = false;
-        return RefreshAsync();
+        return true;
     }
 
     private void Browse(string title, string filter, Action<NetworkKitMenuRow, string> write)
@@ -274,6 +300,11 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
         }
     }
 
+    private void CheckMenu() =>
+        MenuWarning = Entries.SelectMany(e => new[] { e.File, e.AnswerFile }).FirstOrDefault(p => !System.Text.Ascii.IsValid(p)) is { } path
+            ? $"Accents illisibles dans WinPE : {path}."
+            : null;
+
     private void ShowMenu(IEnumerable<NetworkKitMenuEntry> entries)
     {
         Entries.Clear();
@@ -288,7 +319,11 @@ public sealed partial class NetworkKitShareViewModel : ObservableObject
 
     private void Track(NetworkKitMenuRow row)
     {
-        row.PropertyChanged += (_, _) => IsMenuModified = true;
+        row.PropertyChanged += (_, _) =>
+        {
+            IsMenuModified = true;
+            CheckMenu();
+        };
         Entries.Add(row);
     }
 }

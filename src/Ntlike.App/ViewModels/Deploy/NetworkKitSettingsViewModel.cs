@@ -66,7 +66,7 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
         RefreshContext();
     }
 
-    public static IReadOnlyList<Choice<DiskLayoutKind>> DiskLayouts { get; } =
+    public IReadOnlyList<Choice<DiskLayoutKind>> DiskLayouts { get; } =
     [
         new(DiskLayoutKind.UefiGptWithRecovery, "UEFI (GPT), avec récupération"),
         new(DiskLayoutKind.UefiGpt, "UEFI (GPT)"),
@@ -75,7 +75,7 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
         new(DiskLayoutKind.None, "Aucune"),
     ];
 
-    public static IReadOnlyList<Choice<NetworkKitImageSource>> ImageSources { get; } =
+    public IReadOnlyList<Choice<NetworkKitImageSource>> ImageSources { get; } =
     [
         new(NetworkKitImageSource.Auto, "Automatique", "ADK s'il est installé, sinon boot.wim de la source"),
         new(NetworkKitImageSource.Adk, "ADK"),
@@ -83,7 +83,7 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
         new(NetworkKitImageSource.None, "Aucune"),
     ];
 
-    public static IReadOnlyList<InternationalChoice> Keyboards => InternationalChoices.Keyboards;
+    public IReadOnlyList<InternationalChoice> Keyboards => InternationalChoices.Keyboards;
 
     // ----- Partage -----
 

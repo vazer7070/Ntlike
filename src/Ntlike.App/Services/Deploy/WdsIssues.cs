@@ -4,7 +4,8 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Services.Deploy;
 
-/// <summary>Remarques du moteur sur une section du preset, rangées par propriété.</summary>
+/// <summary>Avertissements et erreurs du moteur sur une section du preset, rangés par propriété.</summary>
+/// <remarks>Les simples informations répètent ce que montre déjà la page.</remarks>
 internal static class WdsIssues
 {
     /// <param name="section">Chemin de la section (<c>deployment.wds</c>).</param>
@@ -13,6 +14,7 @@ internal static class WdsIssues
     {
         ArgumentNullException.ThrowIfNull(validator);
         return validator.Validate(preset, section)
+            .Where(i => i.Severity != IssueSeverity.Info)
             .Select(i => (i.Path!.Length > section.Length ? i.Path[(section.Length + 1)..] : string.Empty, i))
             .ToList();
     }

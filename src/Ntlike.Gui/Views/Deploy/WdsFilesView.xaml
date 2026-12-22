@@ -16,16 +16,19 @@
         <ColumnDefinition Width="270" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}" BorderThickness="0,0,1,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Fichiers">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+      <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" />
+      <DockPanel Margin="0,0,1,0">
+        <Button DockPanel.Dock="Bottom" Content="Copier le contenu" Command="{Binding CopyCommand}" HorizontalAlignment="Left" Margin="8"
+                Visibility="{Binding Selected, Converter={StaticResource NullToVisibility}}" />
+        <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Fichiers">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
       <TextBox Grid.Column="1" Text="{Binding Content, Mode=OneWay}" Style="{StaticResource CodeTextBox}" IsReadOnly="True" BorderThickness="0" AutomationProperties.Name="Contenu" />
-      <Button Grid.Column="1" Content="Copier" Command="{Binding CopyCommand}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,24,0"
-              Visibility="{Binding Selected, Converter={StaticResource NullToVisibility}}" />
       <StackPanel Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{StaticResource SurfaceBrush}" ToolTip="{Binding ErrorDetail}"
                   Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}">
         <TextBlock Text="{Binding Error}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />

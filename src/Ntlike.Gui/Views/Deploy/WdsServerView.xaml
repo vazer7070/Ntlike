@@ -32,10 +32,10 @@
               <TextBlock Text="{Binding FolderText}" TextWrapping="Wrap" VerticalAlignment="Center" />
             </deploy:WdsField>
             <deploy:WdsField Header="Mode mains libres">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Bloquer" Command="{Binding BlockHandsFreeCommand}" Visibility="{Binding CanBlockHandsFree, Converter={StaticResource BoolToVisibility}}" />
+              <StackPanel Orientation="Horizontal">
                 <TextBlock Text="{Binding HandsFreeText}" VerticalAlignment="Center" />
-              </DockPanel>
+                <Button Content="Bloquer" Command="{Binding BlockHandsFreeCommand}" Margin="16,0,0,0" Visibility="{Binding CanBlockHandsFree, Converter={StaticResource BoolToVisibility}}" />
+              </StackPanel>
             </deploy:WdsField>
           </StackPanel>
         </StackPanel>
@@ -45,10 +45,10 @@
         <StackPanel>
           <DockPanel Margin="0,0,0,8">
             <WrapPanel DockPanel.Dock="Right">
-              <TextBox Text="{Binding NewGroup, UpdateSourceTrigger=PropertyChanged}" Width="150" infra:Placeholder.Text="Nouveau groupe" AutomationProperties.Name="Nouveau groupe" />
+              <TextBox Text="{Binding NewGroup, UpdateSourceTrigger=PropertyChanged}" Width="130" infra:Placeholder.Text="Nouveau groupe" AutomationProperties.Name="Nouveau groupe" />
               <Button Content="Créer" Command="{Binding AddGroupCommand}" Margin="8,0,16,0" />
-              <Button Content="Activer" Command="{Binding EnableInstallCommand}" Style="{StaticResource ActionButton}" />
-              <Button Content="Désactiver" Command="{Binding DisableInstallCommand}" Style="{StaticResource ActionButton}" />
+              <Button Content="Activer" Command="{Binding EnableInstallCommand}" Margin="0,0,8,0" />
+              <Button Content="Désactiver" Command="{Binding DisableInstallCommand}" Margin="0,0,8,0" />
               <Button Content="Supprimer" Command="{Binding RemoveInstallCommand}" />
             </WrapPanel>
             <TextBlock Text="Images d'installation" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center" Margin="0" />
@@ -72,9 +72,9 @@
         <StackPanel>
           <DockPanel Margin="0,0,0,8">
             <WrapPanel DockPanel.Dock="Right">
-              <Button Content="Par défaut" Command="{Binding SetDefaultBootCommand}" Style="{StaticResource ActionButton}" />
-              <Button Content="Activer" Command="{Binding EnableBootCommand}" Style="{StaticResource ActionButton}" />
-              <Button Content="Désactiver" Command="{Binding DisableBootCommand}" Style="{StaticResource ActionButton}" />
+              <Button Content="Par défaut" Command="{Binding SetDefaultBootCommand}" Margin="0,0,8,0" />
+              <Button Content="Activer" Command="{Binding EnableBootCommand}" Margin="0,0,8,0" />
+              <Button Content="Désactiver" Command="{Binding DisableBootCommand}" Margin="0,0,8,0" />
               <Button Content="Supprimer" Command="{Binding RemoveBootCommand}" />
             </WrapPanel>
             <TextBlock Text="Images de démarrage" Style="{StaticResource SectionTitleText}" VerticalAlignment="Center" Margin="0" />
@@ -127,11 +127,11 @@
             </WrapPanel>
           </deploy:WdsField>
           <TextBlock Text="{Binding MulticastError}" Style="{StaticResource ErrorText}" Margin="190,0,0,4" Visibility="{Binding MulticastError, Converter={StaticResource NullToVisibility}}" />
-          <WrapPanel Margin="190,4,0,0">
+          <WrapPanel Margin="190,4,0,-8">
             <Button Content="Créer" Command="{Binding CreateTransmissionCommand}" Style="{StaticResource ActionButton}" />
             <Button Content="Démarrer" Command="{Binding StartTransmissionCommand}" Style="{StaticResource ActionButton}" />
             <Button Content="Retirer" Command="{Binding RemoveTransmissionCommand}" Style="{StaticResource ActionButton}" />
-            <Button Content="Afficher la liste" Command="{Binding ListTransmissionsCommand}" />
+            <Button Content="Afficher la liste" Command="{Binding ListTransmissionsCommand}" Style="{StaticResource ActionButton}" />
           </WrapPanel>
         </StackPanel>
       </Border>

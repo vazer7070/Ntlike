@@ -28,9 +28,9 @@
         </DockPanel>
       </deploy:WdsField>
     </StackPanel>
-    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,-8">
       <Button Content="Supprimer" Command="{Binding RemoveDriversCommand}" Style="{StaticResource ActionButton}" />
-      <Button Content="Ouvrir le dossier" Command="{Binding OpenDriversCommand}" />
+      <Button Content="Ouvrir le dossier" Command="{Binding OpenDriversCommand}" Style="{StaticResource ActionButton}" />
     </WrapPanel>
     <Grid>
       <DataGrid ItemsSource="{Binding Drivers}" SelectedItem="{Binding SelectedDrivers}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Pilotes par modèle">

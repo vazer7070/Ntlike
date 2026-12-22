@@ -16,6 +16,8 @@
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <StackPanel>
+        <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,0,0,8"
+                      Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <CheckBox IsChecked="{Binding ImportInstallImage}" Content="Image d'installation" FontWeight="SemiBold" HorizontalAlignment="Left" Margin="0,0,0,6" />
@@ -49,7 +51,6 @@
             <ContentControl Content="{Binding StagingPath}" ContentTemplate="{StaticResource WdsTextField}" Focusable="False" />
             <CheckBox IsChecked="{Binding UseRemoting}" Content="Scripts lancés à distance (WinRM)" Style="{StaticResource FieldCheckBox}" />
             <CheckBox IsChecked="{Binding RunImport}" Content="Importer à la fin de la construction" Style="{StaticResource FieldCheckBox}" />
-            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
           </StackPanel>
         </Border>
       </StackPanel>

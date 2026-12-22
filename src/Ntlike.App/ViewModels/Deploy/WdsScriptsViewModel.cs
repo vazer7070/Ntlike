@@ -119,9 +119,11 @@ public sealed partial class WdsScriptsViewModel : ObservableObject
         var count = 0;
         if (await _operation.RunAsync("Export des scripts…", "Scripts WDS", async (_, token) =>
         {
-            var plan = await _plans.PrepareAsync(new WdsKitRequest(WdsKitPart.WdsScripts), token);
-            count = await Task.Run(() => _plans.Export(plan, folder), token);
-        }))
+            if (await _plans.PrepareAsync(new WdsKitRequest(WdsKitPart.WdsScripts), token) is { } plan)
+            {
+                count = await Task.Run(() => _plans.Export(plan, folder), token);
+            }
+        }) && count > 0)
         {
             Result = $"{count} fichiers écrits dans {folder}.";
         }
@@ -156,7 +158,7 @@ public sealed partial class WdsScriptsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenFolder() => _shell.OpenFolder(Folder);
+    private void OpenFolder() => WdsFolders.Open(_shell, _dialogs, Folder);
 
     private async Task ImportAsync(string? script)
     {
@@ -177,6 +179,7 @@ public sealed partial class WdsScriptsViewModel : ObservableObject
     {
         Result = null;
         IReadOnlyList<string> notes = [];
+        var done = false;
         var completed = await _operation.RunAsync(message, title, async (progress, token) =>
         {
             if (!_host.IsWindows)
@@ -184,17 +187,22 @@ public sealed partial class WdsScriptsViewModel : ObservableObject
                 throw new SourceOperationException("Windows est nécessaire.", "Sur un autre système, exportez les scripts.");
             }
 
-            var plan = await _plans.PrepareAsync(request, token);
+            if (await _plans.PrepareAsync(request, token) is not { } plan)
+            {
+                return;
+            }
+
             notes = plan.Notes;
             await _plans.ExecuteAsync(plan, progress, line => _log.Info(line), token);
+            done = true;
         });
-        if (completed)
+        if (completed && done)
         {
             Result = string.Join(' ', [success, .. notes]);
             _log.Success($"{title} : {Result}");
         }
 
-        return completed;
+        return completed && done;
     }
 
     private void NotifyCommands()

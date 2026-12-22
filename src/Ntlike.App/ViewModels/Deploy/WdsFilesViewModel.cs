@@ -67,7 +67,7 @@ public sealed partial class WdsFilesViewModel : ObservableObject
         {
             var plan = await _plans.PrepareAsync(new WdsKitRequest(_part) { Preview = true }, token);
             token.ThrowIfCancellationRequested();
-            Show(plan.Files.Select(f => new WdsFileRow(f.Path[plan.Root.Length..].TrimStart(WinPath.Separator), f.Content)));
+            Show(plan!.Files.Select(f => new WdsFileRow(f.Path[plan.Root.Length..].TrimStart(WinPath.Separator), f.Content)));
             Error = ErrorDetail = null;
         }
         catch (Exception ex) when (SourceErrors.IsExpected(ex))
