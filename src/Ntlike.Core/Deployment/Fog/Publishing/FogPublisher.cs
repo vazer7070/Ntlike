@@ -715,7 +715,8 @@ public sealed partial class FogPublisher : IDisposable
             if (apply && (await SettingsAsync().ConfigureAwait(false)).TryGetValue("FOG_AD_DEFAULT_PASSWORD", out var setting) && setting.Id is { } id
                 && owner._secrets.Resolve(password, "Mot de passe de jonction au domaine") is { Length: > 0 } secret)
             {
-                await Client.UpdateSettingAsync(id, secret, cancellationToken).ConfigureAwait(false);
+                // Base64 : FOG déforme un mot de passe brut qui contient « | » ou qui se lit déjà en base64.
+                await Client.UpdateSettingAsync(id, FogRequestJson.EncodeAdPassword(secret), cancellationToken).ConfigureAwait(false);
             }
         }
 
