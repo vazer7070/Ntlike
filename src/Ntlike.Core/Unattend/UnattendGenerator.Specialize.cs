@@ -33,6 +33,12 @@ public sealed partial class UnattendGenerator
     /// <summary>Commande specialize qui exécute <see cref="RecoveryAttributesScript"/>.</summary>
     internal const string RecoveryAttributesCommand = "powershell.exe -NoProfile -NonInteractive -Command \"" + RecoveryAttributesScript + "\"";
 
+    /// <summary>Le fichier crée une partition de récupération GPT : disposition automatique ou partitions d'un fragment.</summary>
+    private static bool CreatesRecoveryPartition(GenerationState s) =>
+        s.DiskLayout?.Partitions.Any(p => p.TypeId == UnattendDiskLayout.RecoveryGptTypeId) == true
+        || (s.Options.Fragments ?? []).Any(f => f is { Enabled: true, Pass: UnattendPass.WindowsPE, Xml: { } xml }
+            && xml.Contains(UnattendDiskLayout.RecoveryGptTypeId, StringComparison.OrdinalIgnoreCase));
+
     private static void AddSpecialize(GenerationState s)
     {
         var options = s.Options;
@@ -98,8 +104,7 @@ public sealed partial class UnattendGenerator
                 "unattend.bypassNetworkRequirement");
         }
 
-        if (scenario == UnattendScenario.MediaInstall
-            && s.DiskLayout?.Partitions.Any(p => p.TypeId == UnattendDiskLayout.RecoveryGptTypeId) == true)
+        if (scenario == UnattendScenario.MediaInstall && CreatesRecoveryPartition(s))
         {
             generated.Add(new UnattendCommand
             {

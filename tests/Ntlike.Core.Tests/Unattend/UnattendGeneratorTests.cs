@@ -345,6 +345,30 @@ public sealed class UnattendGeneratorTests
         ScriptChecks.AssertPowerShell51(UnattendGenerator.RecoveryAttributesScript);
     }
 
+    [Theory]
+    [InlineData("de94bba4-06d1-4d40-a16a-bfd50179d6ac", true, true)]
+    [InlineData("DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", true, true)]
+    [InlineData("de94bba4-06d1-4d40-a16a-bfd50179d6ac", false, false)]
+    [InlineData("0x27", true, false)]
+    public void Recovery_partition_of_a_fragment_gets_its_attributes_too(string typeId, bool enabled, bool expected)
+    {
+        var options = UnattendTestData.Minimal();
+        options.DiskLayout = DiskLayoutKind.None;
+        options.Fragments.Add(new UnattendFragment
+        {
+            Name = "Partitions",
+            Pass = UnattendPass.WindowsPE,
+            Enabled = enabled,
+            Xml = "<component name=\"Microsoft-Windows-Setup\"><DiskConfiguration><Disk wcm:action=\"add\"><DiskID>0</DiskID><ModifyPartitions>"
+                + $"<ModifyPartition wcm:action=\"add\"><Order>1</Order><PartitionID>4</PartitionID><TypeID>{typeId}</TypeID></ModifyPartition>"
+                + "</ModifyPartitions></Disk></DiskConfiguration></component>",
+        });
+
+        var commands = UnattendTestData.Generate(UnattendScenario.MediaInstall, options).Commands("specialize");
+
+        Assert.Equal(expected, commands.Contains(UnattendGenerator.RecoveryAttributesCommand));
+    }
+
     [Fact]
     public void Gpt_layout_without_recovery_needs_no_attribute_command()
     {
