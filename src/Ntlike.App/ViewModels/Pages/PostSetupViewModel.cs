@@ -1,0 +1,271 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services;
+using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services.PostSetup;
+using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.App.ViewModels.Pages;
+
+/// <summary>Scripts exécutés sur le poste, options de la post-installation et fichiers produits (<c>postSetup</c>).</summary>
+public sealed partial class PostSetupViewModel : PostSetupPageViewModel
+{
+    private const int PreviewTab = 2;
+
+    private readonly IDialogService _dialogs;
+    private readonly IClipboardService _clipboard;
+    private readonly GeneratedFilesService _generated;
+    private readonly ScriptFiles _files;
+    private readonly LatestTask _preview = new();
+    private readonly Dictionary<string, TextFieldViewModel> _options;
+
+    [ObservableProperty]
+    private int _selectedTab;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CopyFileCommand))]
+    private GeneratedFile? _selectedFile;
+
+    /// <summary>L'aperçu n'a pas pu être calculé.</summary>
+    [ObservableProperty]
+    private string? _previewError;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoFile))]
+    private bool _isPreviewing;
+
+    public PostSetupViewModel(
+        ProjectSession session,
+        PostSetupChecker checker,
+        GeneratedFilesService generated,
+        IDialogService dialogs,
+        IClipboardService clipboard,
+        IPlanInputs inputs)
+        : base(session, checker)
+    {
+        _dialogs = dialogs;
+        _clipboard = clipboard;
+        _generated = generated;
+        _files = new ScriptFiles(Title, session, dialogs, clipboard, inputs);
+        List = new StagedListViewModel(
+            "Aucun script",
+            () => Scripts.Where(s => s is not null).Select(s => new ScriptItemViewModel(s, _files)),
+            items =>
+            {
+                Scripts.Clear();
+                Scripts.AddRange(items.Select(i => (ScriptItem)i.Model));
+            },
+            OnEdited);
+        NetworkTimeout = new TextFieldViewModel(
+            "Attente maximale du réseau (secondes)",
+            () => Options.NetworkTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+            TextFieldViewModel.Number(v => Options.NetworkTimeoutSeconds = v, minimum: 1),
+            OnEdited);
+        LogDirectory = new TextFieldViewModel("Dossier des journaux", () => Options.LogDirectory, TextFieldViewModel.Free(v => Options.LogDirectory = v ?? string.Empty), OnEdited);
+        ChocolateyUrl = new TextFieldViewModel("Script d'installation de Chocolatey", () => Options.ChocolateyBootstrapUrl, TextFieldViewModel.Free(v => Options.ChocolateyBootstrapUrl = v ?? string.Empty), OnEdited);
+        _options = new Dictionary<string, TextFieldViewModel>(StringComparer.Ordinal)
+        {
+            ["networkTimeoutSeconds"] = NetworkTimeout,
+            ["logDirectory"] = LogDirectory,
+            ["chocolateyBootstrapUrl"] = ChocolateyUrl,
+        };
+        Load();
+    }
+
+    public override string Title => "Post-installation";
+
+    public override string Glyph => "\uE756";
+
+    public override NavGroup Group => NavGroup.Configure;
+
+    public override int Order => 90;
+
+    public StagedListViewModel List { get; }
+
+    public TextFieldViewModel NetworkTimeout { get; }
+
+    public TextFieldViewModel LogDirectory { get; }
+
+    public TextFieldViewModel ChocolateyUrl { get; }
+
+    /// <summary>Fichiers que la construction écrira dans l'image.</summary>
+    public ObservableCollection<GeneratedFile> Files { get; } = new();
+
+    public bool HasNoFile => Files.Count == 0 && !IsPreviewing;
+
+    public bool WaitForNetwork
+    {
+        get => Options.WaitForNetwork;
+        set => SetOption(Options.WaitForNetwork, value, v => Options.WaitForNetwork = v);
+    }
+
+    public bool RebootWhenDone
+    {
+        get => Options.RebootWhenDone;
+        set => SetOption(Options.RebootWhenDone, value, v => Options.RebootWhenDone = v);
+    }
+
+    public bool CleanupAnswerFiles
+    {
+        get => Options.CleanupAnswerFiles;
+        set => SetOption(Options.CleanupAnswerFiles, value, v => Options.CleanupAnswerFiles = v);
+    }
+
+    public bool DeletePayloadWhenDone
+    {
+        get => Options.DeletePayloadWhenDone;
+        set => SetOption(Options.DeletePayloadWhenDone, value, v => Options.DeletePayloadWhenDone = v);
+    }
+
+    public bool WingetUseClientModule
+    {
+        get => Options.WingetUseClientModule;
+        set => SetOption(Options.WingetUseClientModule, value, v => Options.WingetUseClientModule = v);
+    }
+
+    /// <summary>Fin du calcul de l'aperçu en cours.</summary>
+    internal Task Preview => _preview.Completion;
+
+    private PostSetupOptions Options => Session.Preset.PostSetup;
+
+    private List<ScriptItem> Scripts => Options.Scripts;
+
+    private bool CanCopyFile => SelectedFile is { IsSensitive: false };
+
+    /// <summary>Ajoute des fichiers de script ; le texte d'un .reg est repris dans un script PowerShell.</summary>
+    public void AddFiles(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        List.Add(paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0)
+            .Select(_files.CreateScript).OfType<ScriptItem>()
+            .Select(s => new ScriptItemViewModel(s, _files)).ToList());
+    }
+
+    public override async Task OnActivatedAsync()
+    {
+        await base.OnActivatedAsync();
+        StartPreview(TimeSpan.Zero);
+    }
+
+    public override void OnDeactivated()
+    {
+        base.OnDeactivated();
+        _preview.Cancel();
+        IsPreviewing = false;
+    }
+
+    protected override void Load()
+    {
+        List.Load();
+        foreach (var field in _options.Values)
+        {
+            field.Reload();
+        }
+
+        OnPropertyChanged(nameof(WaitForNetwork));
+        OnPropertyChanged(nameof(RebootWhenDone));
+        OnPropertyChanged(nameof(CleanupAnswerFiles));
+        OnPropertyChanged(nameof(DeletePayloadWhenDone));
+        OnPropertyChanged(nameof(WingetUseClientModule));
+        StartPreview(TimeSpan.Zero);
+    }
+
+    protected override void ShowIssues(IReadOnlyList<LocatedIssue> issues)
+    {
+        List.SetIssues(issues);
+        foreach (var (property, field) in _options)
+        {
+            field.SetChecked(FieldIssue.Worst(issues.Where(i => i.Model is null && i.Property == property).Select(i => FieldIssue.From(i.Issue))));
+        }
+    }
+
+    protected override void OnEdited()
+    {
+        base.OnEdited();
+        StartPreview(EditDelay);
+    }
+
+    protected override void OnSessionChanged() => StartPreview(EditDelay);
+
+    [RelayCommand]
+    private void NewScript() => List.Add([new ScriptItemViewModel(new ScriptItem { Name = "Nouveau script" }, _files)]);
+
+    [RelayCommand]
+    private void BrowseFiles() => AddFiles(_dialogs.OpenFiles("Ajouter des scripts", ScriptFiles.ScriptFilter, _files.InitialDirectory));
+
+    [RelayCommand(CanExecute = nameof(CanCopyFile))]
+    private void CopyFile()
+    {
+        if (SelectedFile is { IsSensitive: false } file)
+        {
+            _clipboard.SetText(file.Content);
+        }
+    }
+
+    partial void OnSelectedTabChanged(int value) => StartPreview(TimeSpan.Zero);
+
+    /// <summary>L'aperçu n'est calculé que lorsqu'il est affiché.</summary>
+    private void StartPreview(TimeSpan delay)
+    {
+        if (!IsActive || SelectedTab != PreviewTab)
+        {
+            return;
+        }
+
+        _preview.Start(async token =>
+        {
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, token);
+            }
+
+            IsPreviewing = true;
+            try
+            {
+                var files = await _generated.GetAsync(token);
+                token.ThrowIfCancellationRequested();
+                ShowFiles(files);
+                PreviewError = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
+            {
+                ShowFiles([]);
+                PreviewError = $"Aperçu impossible : {ex.Message}";
+            }
+            finally
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    IsPreviewing = false;
+                }
+            }
+        });
+    }
+
+    private void ShowFiles(IReadOnlyList<GeneratedFile> files)
+    {
+        var selected = SelectedFile?.Path;
+        Files.Clear();
+        foreach (var file in files)
+        {
+            Files.Add(file);
+        }
+
+        SelectedFile = Files.FirstOrDefault(f => f.Path == selected) ?? Files.FirstOrDefault();
+        OnPropertyChanged(nameof(HasNoFile));
+    }
+
+    private void SetOption(bool current, bool value, Action<bool> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
+    {
+        if (current != value)
+        {
+            set(value);
+            OnPropertyChanged(property);
+            OnEdited();
+        }
+    }
+}
