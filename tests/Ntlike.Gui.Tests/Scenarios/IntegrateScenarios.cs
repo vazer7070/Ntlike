@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
 using Ntlike.Gui.Tests.Infrastructure;
 
@@ -20,6 +21,7 @@ internal sealed class IntegrateScenarios : IGuiScenarioSource
             var preset = CreatePreset();
             host.Session.LoadPreset(preset, Path.Combine(root, "postes-atelier.ntlike.json"));
             SampleImage.Mount(host, dism);
+            host.Main.Pages.OfType<DriversViewModel>().Single().Contents.AnalyzeCommand.Execute(null);
         }),
         new("integration-manuel", static (host, dism) =>
         {

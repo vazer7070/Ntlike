@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Services.Integrate;
 
@@ -21,6 +22,7 @@ internal static partial class IntegrationText
         ("« featureSource »", "« Dossier source »"),
         (" (« packagePath »)", string.Empty),
         (" (« path »)", string.Empty),
+        (" (install, winRE, bootWinPE, bootSetup)", string.Empty),
     ];
 
     /// <summary>Remplace les noms de propriétés JSON d'un message par les libellés de l'interface.</summary>
@@ -49,6 +51,36 @@ internal static partial class IntegrationText
         ImageArchitecture.Arm64 => "ARM64",
         _ => null,
     };
+
+    /// <summary>
+    /// Avertissement si des images ciblées ne sont pas traitées par le preset (réglages de la page « Images de démarrage »),
+    /// ou null.
+    /// </summary>
+    public static string? UnprocessedTargets(ImageTargets targets, BootImageOptions? boot)
+    {
+        var ignored = new List<string>();
+        if (targets.HasFlag(ImageTargets.WinRE) && boot is not { ServiceWinRE: true })
+        {
+            ignored.Add("WinRE");
+        }
+
+        if (targets.HasFlag(ImageTargets.BootWinPE) && boot is not { Enabled: true, ProcessWinPE: true })
+        {
+            ignored.Add("WinPE");
+        }
+
+        if (targets.HasFlag(ImageTargets.BootSetup) && boot is not { Enabled: true, ProcessSetup: true })
+        {
+            ignored.Add("Programme d'installation");
+        }
+
+        return ignored switch
+        {
+            [] => null,
+            [var single] => $"L'image « {single} » ne sera pas traitée : activez-la dans la page « Images de démarrage ».",
+            _ => $"Les images {string.Join(" et ", ignored.Select(i => $"« {i} »"))} ne seront pas traitées : activez-les dans la page « Images de démarrage ».",
+        };
+    }
 
     /// <summary>
     /// Retire l'empreinte ajoutée par le catalogue Microsoft Update aux noms de fichiers

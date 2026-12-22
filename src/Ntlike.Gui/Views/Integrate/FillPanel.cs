@@ -56,7 +56,7 @@ public sealed class FillPanel : Panel
         var height = 0d;
         foreach (UIElement child in InternalChildren)
         {
-            if (!GetFill(child))
+            if (!IsFilling(child))
             {
                 Measure(child, double.PositiveInfinity);
             }
@@ -65,7 +65,7 @@ public sealed class FillPanel : Panel
         var remaining = ViewportHeight - height;
         foreach (UIElement child in InternalChildren)
         {
-            if (GetFill(child))
+            if (IsFilling(child))
             {
                 var minimum = child is FrameworkElement element ? element.MinHeight + element.Margin.Top + element.Margin.Bottom : 0;
                 Measure(child, Math.Max(minimum, remaining));
@@ -85,15 +85,18 @@ public sealed class FillPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var fixedHeight = InternalChildren.Cast<UIElement>().Where(c => !GetFill(c)).Sum(c => c.DesiredSize.Height);
+        var fixedHeight = InternalChildren.Cast<UIElement>().Where(c => !IsFilling(c)).Sum(c => c.DesiredSize.Height);
         var top = 0d;
         foreach (UIElement child in InternalChildren)
         {
-            var height = GetFill(child) ? Math.Max(child.DesiredSize.Height, finalSize.Height - fixedHeight) : child.DesiredSize.Height;
+            var height = IsFilling(child) ? Math.Max(child.DesiredSize.Height, finalSize.Height - fixedHeight) : child.DesiredSize.Height;
             child.Arrange(new Rect(0, top, finalSize.Width, height));
             top += height;
         }
 
         return finalSize;
     }
+
+    /// <summary>Une liste masquée ne réserve pas de place : les enfants suivants remontent.</summary>
+    private static bool IsFilling(UIElement child) => GetFill(child) && child.Visibility != Visibility.Collapsed;
 }

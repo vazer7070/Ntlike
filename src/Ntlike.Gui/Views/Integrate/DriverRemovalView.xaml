@@ -1,0 +1,64 @@
+<UserControl x:Class="Ntlike.Gui.Views.Integrate.DriverRemovalView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
+  <!-- Pilotes tiers à supprimer (DataContext : DriverRemovalViewModel). -->
+  <UserControl.Resources>
+    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+      <Style.Triggers>
+        <Trigger Property="Name" Value="PART_FillerColumnHeader">
+          <Setter Property="Visibility" Value="Hidden" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+  <ScrollViewer x:Name="RemovalScroll" VerticalScrollBarVisibility="Auto">
+    <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=RemovalScroll}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding RefreshCommand}"
+                ToolTip="Relire les pilotes de l'image montée" AutomationProperties.Name="Relire les pilotes de l'image montée"
+                Visibility="{Binding ImageStatus.IsMounted, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
+        </Button>
+        <ContentControl Content="{Binding ImageStatus}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </DockPanel>
+
+      <Border Style="{StaticResource WarningBanner}" Margin="0,8,0,0" Visibility="{Binding LoadError, Converter={StaticResource NullToVisibility}}">
+        <TextBlock Text="{Binding LoadError}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
+      </Border>
+
+      <TextBlock Text="Lecture des pilotes de l'image…" Style="{StaticResource CaptionText}" Margin="0,12,0,0"
+                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+
+      <ContentControl integrate:FillPanel.Fill="True" MinHeight="260" Margin="0,8,0,0" Content="{Binding Checklist}" ContentTemplateSelector="{StaticResource ViewLocator}"
+                      Focusable="False" Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
+
+      <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="24" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Pilotes à supprimer" Style="{StaticResource SectionTitleText}" />
+            <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+              <ContentControl Content="{Binding Patterns}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,8,0" />
+            </ScrollViewer>
+            <TextBlock Text="{Binding Notice}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                       Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Images concernées" Style="{StaticResource SectionTitleText}" />
+            <ContentControl Content="{Binding Targets}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <TextBlock Text="{Binding TargetNotice}" Style="{StaticResource WarningText}" Margin="0,8,0,0"
+                       Visibility="{Binding TargetNotice, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                       Text="Seuls les pilotes ajoutés à Windows peuvent être supprimés ; ceux fournis avec Windows sont conservés." />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </integrate:FillPanel>
+  </ScrollViewer>
+</UserControl>

@@ -7,7 +7,7 @@
     <infra:BindingProxy x:Key="Page" Data="{Binding}" />
     <infra:OneBasedConverter x:Key="OneBased" />
     <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-    <Style x:Key="PackageHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
       <Style.Triggers>
         <Trigger Property="Name" Value="PART_FillerColumnHeader">
           <Setter Property="Visibility" Value="Hidden" />
@@ -59,7 +59,7 @@
 
           <Grid integrate:FillPanel.Fill="True" MinHeight="170">
             <DataGrid ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" SelectionMode="Single" CanUserSortColumns="False"
-                      ColumnHeaderStyle="{StaticResource PackageHeader}" AutomationProperties.Name="Mises à jour à intégrer">
+                      AutomationProperties.Name="Mises à jour à intégrer">
               <DataGrid.InputBindings>
                 <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
               </DataGrid.InputBindings>
