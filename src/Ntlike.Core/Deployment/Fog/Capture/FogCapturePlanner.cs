@@ -115,7 +115,7 @@ public static class FogCapturePlanner
             ["NAME"] = ScriptText.PsQuote(HostName(options.HostName)),
             ["DISK"] = ScriptText.PsQuote(DiskPath(context)),
             ["SWITCH"] = ScriptText.PsQuote(options.VirtualSwitch?.Trim() ?? string.Empty),
-            ["MEMORY"] = ScriptText.Int(options.MemoryMb),
+            ["MEMORY"] = ScriptText.Int((options.MemoryMb + 1) / 2 * 2), // Hyper-V : multiple de 2 Mo.
         }));
     }
 

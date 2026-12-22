@@ -165,57 +165,55 @@ internal static partial class NetworkKitPlanner
     {
         var network = context.Preset.Deployment.Network;
         var failed = false;
-        void Error(string code, string message, string path)
+        void Error(string code, string message, string path, string? detail = null)
         {
             failed = true;
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Error, code, message, path);
+            context.Report(IssueSeverity.Error, code, message, path, detail);
         }
 
-        void Warning(string code, string message, string path) => DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, code, message, path);
-        void Info(string code, string message, string path) => DeploymentSupport.IssueOnce(context, IssueSeverity.Info, code, message, path);
+        void Warning(string code, string message, string path, string? detail = null) => context.Report(IssueSeverity.Warning, code, message, path, detail);
+        void Info(string code, string message, string path) => context.Report(IssueSeverity.Info, code, message, path);
 
         var share = (network.SharePath ?? string.Empty).Trim().TrimEnd('\\');
         if (!IsSharePath(share))
         {
-            Error("NTL-NET-001", $"Partage du kit réseau invalide : « {network.SharePath} » (chemin UNC \\\\serveur\\partage attendu ; lettres, chiffres, espaces et . - _ $ uniquement).", "Deployment.Network.SharePath");
+            Error("NTL-NET-001", $"Partage du kit réseau non valide : « {network.SharePath} ».", "Deployment.Network.SharePath", "\\\\serveur\\partage : lettres sans accent, chiffres, espaces et . - _ $.");
         }
 
         var user = string.IsNullOrWhiteSpace(network.ShareUser) ? null : network.ShareUser.Trim();
         if (user is not null && !AccountName().IsMatch(user))
         {
-            Error("NTL-NET-006", $"Compte du partage invalide : « {user} » (lettres, chiffres, espaces et . - _ @ \\ uniquement).", "Deployment.Network.ShareUser");
+            Error("NTL-NET-006", $"Compte du partage non valide : « {user} ».", "Deployment.Network.ShareUser", "Lettres sans accent, chiffres, espaces et . - _ @ \\.");
         }
         else if (user is null)
         {
-            Warning("NTL-NET-005", "Aucun compte de partage (ShareUser) : le nom d'utilisateur et le mot de passe seront demandés au démarrage du kit.", "Deployment.Network.ShareUser");
+            Warning("NTL-NET-005", "Le kit demandera le compte et le mot de passe du partage à chaque démarrage.", "Deployment.Network.ShareUser");
         }
 
         string? password = null;
         if (network.EmbedSharePassword)
         {
-            if (user is null)
+            if (user is null || !DeploymentSupport.HasSecret(network.SharePassword))
             {
-                Error("NTL-NET-003", "EmbedSharePassword exige ShareUser (compte en lecture seule dédié).", "Deployment.Network.ShareUser");
-            }
-
-            if (!DeploymentSupport.HasSecret(network.SharePassword))
-            {
-                Error("NTL-NET-003", "EmbedSharePassword exige SharePassword.", "Deployment.Network.SharePassword");
+                Warning(
+                    "NTL-NET-003",
+                    "Rien n'est intégré au kit sans compte et mot de passe : ils seront demandés.",
+                    user is null ? "Deployment.Network.ShareUser" : "Deployment.Network.SharePassword");
             }
             else if (DeploymentSupport.TryResolveSecret(context, network.SharePassword, "Mot de passe du partage du kit réseau", "Deployment.Network.SharePassword", out var resolved))
             {
                 if (string.IsNullOrEmpty(resolved))
                 {
-                    Error("NTL-NET-003", "Le mot de passe du partage est vide.", "Deployment.Network.SharePassword");
+                    Warning("NTL-NET-003", "Le mot de passe du partage est vide : il sera demandé.", "Deployment.Network.SharePassword");
                 }
                 else if (!ScriptText.IsBatchSafe(resolved))
                 {
-                    Error("NTL-NET-006", "Le mot de passe du partage ne peut pas être intégré à startnet.cmd : caractères ASCII imprimables sans guillemet double uniquement.", "Deployment.Network.SharePassword");
+                    Error("NTL-NET-006", "Le mot de passe du partage contient un caractère que startnet.cmd ne peut pas porter.", "Deployment.Network.SharePassword", "Caractères ASCII imprimables, sans guillemet double.");
                 }
                 else
                 {
                     password = resolved;
-                    Warning("NTL-NET-004", "Le mot de passe du partage est intégré à startnet.cmd : toute personne qui obtient le WinPE du kit (PXE, HTTP, clé USB) peut le lire. N'utilisez qu'un compte dédié, en lecture seule sur ce seul partage.", "Deployment.Network.EmbedSharePassword");
+                    Warning("NTL-NET-004", "Le mot de passe du partage est lisible par quiconque obtient le WinPE du kit.", "Deployment.Network.EmbedSharePassword", "Compte dédié, en lecture seule sur ce seul partage.");
                 }
             }
             else
@@ -225,29 +223,29 @@ internal static partial class NetworkKitPlanner
         }
         else if (DeploymentSupport.HasSecret(network.SharePassword))
         {
-            Info("NTL-NET-023", "SharePassword n'est utilisé qu'avec EmbedSharePassword : le mot de passe sera demandé au démarrage du kit.", "Deployment.Network.SharePassword");
+            Info("NTL-NET-023", "SharePassword n'est écrit dans le kit qu'avec EmbedSharePassword : il sera demandé.", "Deployment.Network.SharePassword");
         }
 
         if (network.DiskLayout == DiskLayoutKind.None)
         {
-            Error("NTL-NET-002", "Le kit réseau a besoin d'une disposition de disque (UefiGpt, UefiGptWithRecovery, BiosMbr ou BiosMbrWithRecovery).", "Deployment.Network.DiskLayout");
+            Error("NTL-NET-002", "Le kit réseau a besoin d'une disposition de disque.", "Deployment.Network.DiskLayout", "UefiGpt, UefiGptWithRecovery, BiosMbr ou BiosMbrWithRecovery ; AutoDetectFirmware l'adapte au poste.");
         }
 
         var architecture = DeploymentSupport.Architecture(context);
         var biosLayout = network.DiskLayout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery;
         if (architecture == ImageArchitecture.Arm64 && biosLayout)
         {
-            Error("NTL-NET-019", $"Les postes ARM64 démarrent uniquement en UEFI : la disposition {network.DiskLayout} est impossible.", "Deployment.Network.DiskLayout");
+            Error("NTL-NET-019", $"Un poste ARM64 ne démarre qu'en UEFI : disposition {network.DiskLayout} impossible.", "Deployment.Network.DiskLayout");
         }
 
         if (network.DiskId < 0)
         {
-            Error("NTL-NET-007", "DiskId doit être positif ou nul.", "Deployment.Network.DiskId");
+            Error("NTL-NET-007", "DiskId commence à 0.", "Deployment.Network.DiskId");
         }
 
         if (network.ImageIndex < 1)
         {
-            Error("NTL-NET-007", "ImageIndex doit être supérieur ou égal à 1.", "Deployment.Network.ImageIndex");
+            Error("NTL-NET-007", "ImageIndex commence à 1.", "Deployment.Network.ImageIndex");
         }
         else
         {
@@ -273,19 +271,19 @@ internal static partial class NetworkKitPlanner
             Error("NTL-NET-017", recoveryProblem, "Unattend.RecoveryPartitionSizeMb");
         }
 
-        var imagePath = ImagePath(context, network, Error, Warning);
+        var imagePath = ImagePath(context, network, (c, m, p) => Warning(c, m, p));
         var timeout = network.NetworkTimeoutSeconds;
         if (timeout is < 10 or > 3600)
         {
             timeout = Math.Clamp(timeout, 10, 3600);
-            Warning("NTL-NET-018", $"NetworkTimeoutSeconds ramené à {timeout} s (10 à 3600).", "Deployment.Network.NetworkTimeoutSeconds");
+            Warning("NTL-NET-018", $"Délai du réseau ramené à {timeout} s.", "Deployment.Network.NetworkTimeoutSeconds", "10 à 3600 secondes.");
         }
 
-        var keyboard = KeyboardLayout(context, network, Error);
+        var keyboard = KeyboardLayout(context, network, (c, m, p) => Error(c, m, p));
 
         if (unattend.EmbedInImage && (unattend.Enabled || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
-            Info("NTL-NET-013", "Le fichier de réponses est déjà intégré à l'image (Unattend.EmbedInImage) : le partage n'en contient pas.", "Unattend.EmbedInImage");
+            Info("NTL-NET-013", "Fichier de réponses déjà intégré à l'image : le partage n'en contient pas.", "Unattend.EmbedInImage");
         }
 
         if (failed || imagePath is null)
@@ -312,7 +310,23 @@ internal static partial class NetworkKitPlanner
             network.UseBootEx,
             efi,
             recovery,
-            system);
+            system)
+        {
+            Menu = Menu(context, network),
+        };
+    }
+
+    /// <summary>Éditions traitées de l'image du partage, celle du preset d'abord ; une seule sans confirmation au démarrage.</summary>
+    private static IReadOnlyList<(string Title, int Index)> Menu(PlanContext context, NetworkDeployOptions network)
+    {
+        var editions = network.StageImage ? ImagePlanner.DescribeFinalInstallImage(context).Editions : [];
+        var processed = DeploymentSupport.ProcessedIndexes(context);
+        return editions
+            .Where(e => e.FinalIndex == network.ImageIndex || (network.ConfirmBeforeWipe && processed.Contains(e.SourceIndex)))
+            .OrderBy(e => e.FinalIndex == network.ImageIndex ? 0 : 1)
+            .ThenBy(e => e.FinalIndex)
+            .Select(e => (e.Name ?? $"Windows {ScriptText.Int(e.FinalIndex)}", e.FinalIndex))
+            .ToList();
     }
 
     /// <summary>Chemin UNC <c>\\serveur\partage[\dossier]</c> utilisable tel quel dans les scripts du kit (cmd.exe).</summary>
@@ -334,31 +348,37 @@ internal static partial class NetworkKitPlanner
         return ComponentName().IsMatch(name) ? name : null;
     }
 
-    /// <summary>Taille de la partition EFI refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    /// <summary>Taille de la partition EFI impossible à formater ou à remplir ; null si elle convient ou n'est pas utilisée.</summary>
     internal static string? EfiPartitionSizeProblem(NetworkDeployOptions network, int size) =>
-        (network.AutoDetectFirmware || network.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery) && size is < 100 or > 4096
-            ? "Taille de la partition EFI invalide (Unattend.EfiPartitionSizeMb : 100 à 4096 Mo ; 260 au moins pour les disques 4Kn)."
+        (network.AutoDetectFirmware || network.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery) && size < MinimumSystemPartitionMb
+            ? $"Partition EFI de {ScriptText.Int(size)} Mo trop petite : {MinimumSystemPartitionMb} Mo au moins (260 sur un disque 4Kn)."
             : null;
 
-    /// <summary>Taille de la partition système BIOS/MBR refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    /// <summary>Taille de la partition système BIOS/MBR impossible à remplir ; null si elle convient ou n'est pas utilisée.</summary>
     internal static string? SystemPartitionSizeProblem(NetworkDeployOptions network, int size) =>
-        (network.AutoDetectFirmware || network.DiskLayout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery) && size is < 100 or > 4096
-            ? "Taille de la partition système BIOS/MBR invalide (Unattend.SystemPartitionSizeMb : 100 à 4096 Mo)."
+        (network.AutoDetectFirmware || network.DiskLayout is DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery) && size < MinimumSystemPartitionMb
+            ? $"Partition système de {ScriptText.Int(size)} Mo trop petite : {MinimumSystemPartitionMb} Mo au moins."
             : null;
 
-    /// <summary>Taille de la partition de récupération refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    /// <summary>Taille de la partition de récupération impossible ; null si elle convient ou n'est pas utilisée.</summary>
     internal static string? RecoveryPartitionSizeProblem(NetworkDeployOptions network, int size) =>
-        network.DiskLayout is (DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery) && size is < 300 or > 32768
-            ? "Taille de la partition de récupération invalide (Unattend.RecoveryPartitionSizeMb : 300 à 32768 Mo)."
-            : null;
+        HasRecovery(network) && size < MinimumNtfsMb ? $"Partition de récupération de {ScriptText.Int(size)} Mo : NTFS en demande {MinimumNtfsMb} au moins." : null;
 
-    private static string? ImagePath(PlanContext context, NetworkDeployOptions network, Action<string, string, string> error, Action<string, string, string> warning)
+    /// <summary>Partition de récupération où Winre.wim ne tiendra sans doute pas (Windows démarre, sans récupération).</summary>
+    internal static bool RecoveryPartitionIsSmall(NetworkDeployOptions network, int size) => HasRecovery(network) && size is >= MinimumNtfsMb and < 500;
+
+    private const int MinimumSystemPartitionMb = 100;
+    private const int MinimumNtfsMb = 8;
+
+    private static bool HasRecovery(NetworkDeployOptions network) => network.DiskLayout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
+
+    private static string? ImagePath(PlanContext context, NetworkDeployOptions network, Action<string, string, string> warning)
     {
         var relative = DeploymentLayout.ShareImageRelativePath(network);
         var extension = WinPath.GetExtension(relative).ToLowerInvariant();
         if (!IsShareRelativePath(relative) || extension is not (".wim" or ".esd" or ".swm"))
         {
-            error("NTL-NET-016", $"ImageFileName invalide : « {network.ImageFileName} » (chemin relatif au partage, fichier .wim, .esd ou .swm ; lettres, chiffres, espaces et . - _ uniquement).", "Deployment.Network.ImageFileName");
+            context.Report(IssueSeverity.Error, "NTL-NET-016", $"Fichier image du partage non valide : « {network.ImageFileName} ».", "Deployment.Network.ImageFileName", "Chemin relatif au partage, en .wim, .esd ou .swm : lettres sans accent, chiffres, espaces et . - _.");
             return null;
         }
 
@@ -373,7 +393,7 @@ internal static partial class NetworkKitPlanner
             if (produced != extension)
             {
                 var adjusted = WinPath.ChangeExtension(relative, produced);
-                warning("NTL-NET-020", $"L'image produite est un fichier {produced} : elle est copiée sur le partage sous {adjusted}.", "Deployment.Network.ImageFileName");
+                warning("NTL-NET-020", $"L'image du partage est nommée {adjusted}, d'après son format.", "Deployment.Network.ImageFileName");
                 return adjusted;
             }
         }
@@ -388,7 +408,7 @@ internal static partial class NetworkKitPlanner
             var value = network.KeyboardLayout.Trim();
             if (!KeyboardLayoutId().IsMatch(value))
             {
-                error("NTL-NET-012", $"Disposition de clavier invalide : « {value} » (format wpeutil xxxx:xxxxxxxx, ex. 040c:0000040c).", "Deployment.Network.KeyboardLayout");
+                error("NTL-NET-012", $"Disposition de clavier non valide : « {value} » (ex. 040c:0000040c).", "Deployment.Network.KeyboardLayout");
                 return null;
             }
 
@@ -406,22 +426,22 @@ internal static partial class NetworkKitPlanner
         switch (network.KitImageSource)
         {
             case NetworkKitImageSource.Adk when kit.Source == KitBuildSource.None:
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-014", $"Module WinPE de l'ADK introuvable ({AdkArchitectureLabel(kit)}) : l'image WinPE du kit n'est pas construite ; suivez le mode d'emploi du dossier NetworkKit.", "Deployment.Network.KitImageSource");
+                context.Report(IssueSeverity.Warning, "NTL-NET-014", $"WinPE de l'ADK ({AdkArchitectureLabel(kit)}) introuvable : l'image du kit n'est pas construite.", "Deployment.Network.KitImageSource", "Installez le module WinPE de l'ADK, ou suivez le mode d'emploi du dossier NetworkKit.");
                 break;
             case NetworkKitImageSource.MediaBootImage when kit.Source == KitBuildSource.None:
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-015", "La source n'est pas un support Windows complet (ISO ou dossier) : pas de boot.wim pour construire le kit ; suivez le mode d'emploi du dossier NetworkKit.", "Deployment.Network.KitImageSource");
+                context.Report(IssueSeverity.Warning, "NTL-NET-015", "La source n'a pas de boot.wim : l'image du kit n'est pas construite.", "Deployment.Network.KitImageSource", "Partez d'un ISO ou d'un dossier de support, ou suivez le mode d'emploi du dossier NetworkKit.");
                 break;
             case NetworkKitImageSource.None:
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-NET-008", "Image WinPE du kit non construite (KitImageSource = None) : scripts et mode d'emploi seulement.", "Deployment.Network.KitImageSource");
+                context.Report(IssueSeverity.Info, "NTL-NET-008", "Image WinPE du kit non construite, comme demandé : scripts seulement.", "Deployment.Network.KitImageSource");
                 break;
             case NetworkKitImageSource.Auto when kit.Source == KitBuildSource.None:
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-008", "Ni ADK (module WinPE) ni support Windows complet : l'image WinPE du kit n'est pas construite ; suivez le mode d'emploi du dossier NetworkKit.", "Deployment.Network.KitImageSource");
+                context.Report(IssueSeverity.Warning, "NTL-NET-008", "Ni ADK ni support complet : l'image WinPE du kit n'est pas construite.", "Deployment.Network.KitImageSource", "Installez le module WinPE de l'ADK, ou suivez le mode d'emploi du dossier NetworkKit.");
                 break;
         }
 
         if (kit.Source == KitBuildSource.MediaBootImage)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-NET-024", "Kit construit à partir du boot.wim du support (index 1). Pour WDS, préférez le WinPE de l'ADK : WDS bloque le boot.wim des supports Windows 11.", "Deployment.Network.KitImageSource");
+            context.Report(IssueSeverity.Info, "NTL-NET-024", "Kit construit à partir du boot.wim du support.", "Deployment.Network.KitImageSource", "Pour WDS, préférez le WinPE de l'ADK : WDS bloque le boot.wim des supports Windows 11.");
         }
     }
 
@@ -436,7 +456,7 @@ internal static partial class NetworkKitPlanner
         {
             if (OptionalComponentName(raw) is not { } name)
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-NET-022", $"Composant facultatif WinPE invalide : « {raw} » (nom de paquet de l'ADK attendu, ex. WinPE-WMI).", "Deployment.Network.WinPEOptionalComponents");
+                context.Report(IssueSeverity.Error, "NTL-NET-022", $"Composant WinPE non valide : « {raw} » (ex. WinPE-WMI).", "Deployment.Network.WinPEOptionalComponents");
                 continue;
             }
 
@@ -450,12 +470,12 @@ internal static partial class NetworkKitPlanner
                 if (!requested.Contains("WinPE-SecureBootCmdlets", StringComparer.OrdinalIgnoreCase))
                 {
                     requested.Add("WinPE-SecureBootCmdlets");
-                    DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-NET-010", "UseBootEx : WinPE-PowerShell et WinPE-SecureBootCmdlets (et leurs dépendances) sont ajoutés au kit pour vérifier la base db du micrologiciel.", "Deployment.Network.UseBootEx");
+                    context.Report(IssueSeverity.Info, "NTL-NET-010", "PowerShell et SecureBootCmdlets sont ajoutés au kit pour UseBootEx.", "Deployment.Network.UseBootEx");
                 }
             }
             else
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-010", "UseBootEx demande PowerShell et Get-SecureBootUEFI dans le WinPE (composants de l'ADK) : sans eux, deploy.cmd écrit les fichiers de démarrage standard.", "Deployment.Network.UseBootEx");
+                context.Report(IssueSeverity.Warning, "NTL-NET-010", "UseBootEx est sans effet sans le WinPE de l'ADK : fichiers de démarrage standard.", "Deployment.Network.UseBootEx", "PowerShell et Get-SecureBootUEFI, qui lisent la base db du micrologiciel, viennent de l'ADK.");
             }
         }
 
@@ -463,7 +483,7 @@ internal static partial class NetworkKitPlanner
         {
             if (network.WinPEOptionalComponents.Count > 0)
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-009", "Les composants facultatifs WinPE ne peuvent être ajoutés qu'au WinPE de l'ADK : ils sont ignorés.", "Deployment.Network.WinPEOptionalComponents");
+                context.Report(IssueSeverity.Warning, "NTL-NET-009", "Composants WinPE ignorés : seul le WinPE de l'ADK les accepte.", "Deployment.Network.WinPEOptionalComponents");
             }
 
             return [];
@@ -512,6 +532,12 @@ internal static partial class NetworkKitPlanner
             },
         };
 
+        actions.Add(new WriteTextFileAction(WinPath.Combine(scripts, NetworkKitScripts.MenuFileName), NetworkKitScripts.MenuFile(settings))
+        {
+            Encoding = TextFileEncoding.Ascii,
+            Description = "Images proposées au démarrage du kit",
+        });
+
         if (settings.IsUefiLayout || settings.AutoDetectFirmware)
         {
             actions.Add(new WriteTextFileAction(
@@ -550,7 +576,7 @@ internal static partial class NetworkKitPlanner
 
             if (answer.MayContainSecrets)
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-NET-011", $"Le fichier de réponses du partage (Unattend\\unattend.xml) {answer.SecretsClause} : il est lisible par tout compte ayant accès au partage. Restreignez le partage au compte de déploiement ou intégrez le fichier à l'image.", "Unattend");
+                context.Report(IssueSeverity.Warning, "NTL-NET-011", $"Le fichier de réponses du partage {answer.SecretsClause}.", "Unattend", "Tout compte ayant accès au partage peut le lire : réservez le partage au compte de déploiement, ou intégrez le fichier à l'image.");
             }
 
             actions.Add(new CreateDirectoryAction(WinPath.Combine(share, "Unattend")) { Description = "Dossier du fichier de réponses" });
@@ -633,7 +659,7 @@ internal static partial class NetworkKitPlanner
         }
 
         var target = network.SharePath.Trim().TrimEnd('\\');
-        DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-NET-026", $"Publication vers {target} : le compte qui exécute la construction doit pouvoir y écrire ; le compte du kit n'a besoin que de la lecture.", "Deployment.Network.PublishToShare");
+        context.Report(IssueSeverity.Info, "NTL-NET-026", $"Le compte qui lance la construction doit pouvoir écrire sur {target}.", "Deployment.Network.PublishToShare");
         return new PlanStep
         {
             Id = context.StepId("net-publish"),
@@ -765,7 +791,7 @@ internal static partial class NetworkKitPlanner
             var package = WinPath.Combine(root, component + ".cab");
             if (context.Inputs.IsAvailable && !context.Inputs.FileExists(package))
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-NET-022", $"Composant facultatif WinPE introuvable dans l'ADK : {package}.", "Deployment.Network.WinPEOptionalComponents");
+                context.Report(IssueSeverity.Error, "NTL-NET-022", $"Composant WinPE introuvable dans l'ADK : {package}.", "Deployment.Network.WinPEOptionalComponents");
             }
 
             actions.Add(DismCommand.Create(context, DismArgs.AddPackage(image, package), $"Composant {component}", servicing: true));
@@ -816,7 +842,7 @@ internal static partial class NetworkKitPlanner
     {
         if (context.Tools.OscdimgPath is not { } oscdimg)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-NET-027", "oscdimg (ADK, outils de déploiement) introuvable : pas d'ISO du kit ; le support du kit reste utilisable (WDS, FOG, clé USB).", "Deployment.Network");
+            context.Report(IssueSeverity.Info, "NTL-NET-027", "oscdimg (ADK) introuvable : pas d'ISO du kit.", "Deployment.Network", "Le support du kit reste utilisable par WDS, FOG ou clé USB.");
             return null;
         }
 
@@ -897,6 +923,8 @@ internal static partial class NetworkKitPlanner
             .Append(context.Preset.Deployment.Network.StageImage ? ", copiée par la construction" : ", **à copier vous-même**").Append(" ;\n");
         s.Append("  - `Drivers\\<modèle>\\` et `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("\\` : pilotes ajoutés à Windows selon le modèle détecté (voir `Drivers\\README.txt`) ;\n");
         s.Append("  - `Unattend\\unattend.xml` (s'il est présent) : copié dans `W:\\Windows\\Panther\\unattend.xml` (passes specialize et oobeSystem).\n");
+        s.Append("  - `Scripts\\").Append(NetworkKitScripts.MenuFileName).Append("` : images proposées au démarrage, une par ligne (`titre|fichier du partage|index|fichier de réponses`) ; ajoutez les vôtres dans `Scripts\\")
+            .Append(NetworkKitScripts.LocalMenuFileName).Append("`, que NTLike n'écrit jamais. Avec une seule image, rien n'est demandé.\n");
         s.Append("- `WinPE\\startnet.cmd` : script de démarrage du WinPE (déjà intégré à l'image du kit si elle est construite).\n");
         if (kit.BuildsBootImage)
         {

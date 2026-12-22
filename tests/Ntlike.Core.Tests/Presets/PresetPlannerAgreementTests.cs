@@ -47,14 +47,17 @@ public class PresetPlannerAgreementTests
         "NTL-DOM-109", "NTL-DOM-120",
         "NTL-DRV-101", "NTL-DRV-104", "NTL-DRV-105",
         "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
+        "NTL-FOG-131", "NTL-FOG-133", "NTL-FOG-135", "NTL-FOG-136", "NTL-FOG-137", "NTL-FOG-138",
+        "NTL-FOG-140", "NTL-FOG-141", "NTL-FOG-142", "NTL-FOG-145",
         "NTL-ISO-101", "NTL-ISO-102", "NTL-ISO-103",
         "NTL-MEDIA-103", "NTL-MEDIA-104",
         "NTL-POST-118",
         "NTL-PRESET-022", "NTL-PRESET-023", "NTL-PRESET-025", "NTL-PRESET-026",
+        "NTL-PXE-103", "NTL-PXE-104", "NTL-PXE-105", "NTL-PXE-106", "NTL-PXE-107", "NTL-PXE-108",
         "NTL-REG-101",
         "NTL-UNATT-106", "NTL-UNATT-112", "NTL-UNATT-124", "NTL-UNATT-132", "NTL-UNATT-138", "NTL-UNATT-139", "NTL-UNATT-141",
         "NTL-UPD-101",
-        "NTL-WDS-108", "NTL-WDS-113",
+        "NTL-VHD-102", "NTL-VHD-104",
     ];
 
     [Fact]

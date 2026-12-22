@@ -3135,6 +3135,30 @@
               "type": "string",
               "default": "255.255.255.0"
             },
+            "rangeStart": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rangeEnd": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gateway": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dnsServers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "biosBootFile": {
               "type": "string",
               "default": "undionly.kkpxe"
@@ -3152,6 +3176,16 @@
               ]
             },
             "uefiArm64BootFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ipxeBootFile": {
+              "type": "string",
+              "default": "default.ipxe"
+            },
+            "httpBootUrl": {
               "type": [
                 "string",
                 "null"

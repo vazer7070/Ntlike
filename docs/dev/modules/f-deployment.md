@@ -270,7 +270,7 @@ Scripts (Windows PowerShell 5.1, module `WDS` du serveur) :
 
 | Script | Rôle |
 |---|---|
-| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) seulement s'il ne contient ni mot de passe ni identifiant. |
+| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) ; ses mots de passe sont signalés (`NTL-WDS-005`). |
 | `Import-NtlikeBootImage.ps1` | `ImportBootImage` : WinPE du kit (par défaut) ou `BootImagePath`, `Import-WdsBootImage`, `-SetAsDefault` (`wdsutil /Set-Server /BootImage`, x64). `NTL-WDS-006` à la planification si l'image est le boot.wim d'un support Windows (bloqué par WDS pour Windows 11). |
 | `Set-NtlikeWdsClientUnattend.ps1` | `ConfigureClientUnattend` : copie de `NTLike-WdsClient.xml` dans `RemoteInstall\WdsClientUnattend` et `wdsutil /Set-Server /WdsUnattend /Policy:Enabled` (UEFI x64, BIOS x64 avec `IncludeBiosClients`). |
 
@@ -278,7 +278,8 @@ Paramètres communs : `-Server` et `-UseRemoting` (le travail est fait dans un b
 sur le serveur) et `-Credential` ; les scripts d'import ont aussi `-Replace` et `-KeepStaging`.
 
 L'image importée est celle que décrit `ImagePlanner.DescribeFinalInstallImage` (chemin, format, éditions et leurs index
-après la finalisation) : WIM uniquement (`NTL-WDS-009` pour un ESD ou des SWM). `InstallImageIndex` est un index **de
+après la finalisation). WDS n'importe que des .wim : l'édition d'un ESD ou de SWM est d'abord exportée dans `{output}\WDS`
+(`NTL-WDS-009`). `InstallImageIndex` est un index **de
 l'image produite**, renumérotée si `Output.RemoveOtherEditions` supprime des éditions ; sans valeur, c'est la première
 édition traitée (`NTL-WDS-018` indique laquelle s'il y en a plusieurs). Un index qui ne désigne aucune édition, ou une
 édition non traitée par le preset, est signalé (`NTL-WDS-018`).
@@ -293,12 +294,13 @@ bloqué sur un serveur à jour) :
   l'opération dans `%ProgramData%\NTLike\Logs\wds-handsfree.log` et redémarre `WDSServer` ;
 - sans `AllowHandsFreeOverride`, le paramètre `-Force` n'existe pas ; `RunImport` ne passe jamais `-Force`.
 
-`NTLike-WdsClient.xml` ne contient jamais d'identifiants (`ClientDomain`, `ClientUsername`, `ClientPassword` ne sont pas
-écrits : `NTL-WDS-004`) ; le client WDS les demande. Il n'est lu que par le client WDS du programme d'installation
+`NTLike-WdsClient.xml` ne contient le compte (`ClientDomain`, `ClientUsername`, `ClientPassword`) qu'avec
+`AllowHandsFreeOverride` (`NTL-WDS-004`) ; sinon le client WDS le demande. Il n'est lu que par le client WDS du programme d'installation
 (boot.wim d'un support), que WDS bloque pour Windows 11 (`NTL-WDS-013`).
 
 `RunImport` ajoute en fin de plan une étape `wds-run` par script (`& '<script>' -Replace`), en `OnFailure = Continue`.
-Sans `RunImport`, le README décrit la commande à lancer sur le serveur.
+Un `Server` sans `UseRemoting` est alors atteint par PowerShell à distance (`NTL-WDS-007`). Sans `RunImport`, le README décrit
+la commande à lancer sur le serveur.
 
 ## 5. Kit de déploiement réseau (`{output}\NetworkKit`)
 
@@ -321,6 +323,11 @@ avertissement `NTL-NET-004`), ou compte et mot de passe demandés si `ShareUser`
 `Scripts\deploy.cmd`.
 
 ### 5.3 `deploy.cmd` (sur le partage)
+
+Choix de l'image d'abord : `Scripts\menu.txt` (écrit par NTLike, les éditions traitées ; une seule sans `ConfirmBeforeWipe`) puis
+`Scripts\menu-local.txt` (à l'administrateur, jamais écrit), une image par ligne :
+`titre|fichier du partage|index|fichier de réponses`. Le numéro n'est demandé que s'il y a plusieurs lignes ; Entrée choisit la
+première, l'édition d'`ImageIndex`. Une image .swm est reconnue à son extension. Ensuite :
 
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
@@ -366,16 +373,16 @@ Les options sont décrites dans `DeploymentOptions.cs` (documentation XML). Ajou
   `PublishToShare`, `NetworkTimeoutSeconds`.
 
 Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`, `AgentEnrollmentToken`,
-`ClientPassword` (WDS, jamais écrit), `SharePassword`. Une résolution impossible donne `NTL-SECRET-001`.
+`ClientPassword` (WDS, écrit avec `AllowHandsFreeOverride`), `SharePassword`. Une résolution impossible donne `NTL-SECRET-001`.
 
 ## 7. Sécurité
 
-- **CVE-2026-0386** : aucun identifiant dans le fichier de réponses du client WDS ; écriture de
+- **CVE-2026-0386** : aucun identifiant dans le fichier de réponses du client WDS sans `AllowHandsFreeOverride` ; écriture de
   `AllowHandsFreeFunctionality = 1` uniquement avec la double condition preset + `-Force` manuel ; NTLike ne l'écrit
   jamais lui-même.
 - **REMINST** : WDS place le fichier de réponses de l'image sous `RemoteInstall`, lisible par tout utilisateur du
-  domaine ; NTLike ne l'associe que s'il ne contient ni mot de passe ni identifiant (`NTL-WDS-005`). Une clé de produit non
-  publiée (MAK, clé commerciale) n'empêche pas l'association, mais elle est signalée (`NTL-WDS-019`). Le fichier du client
+  domaine : ses mots de passe (`NTL-WDS-005`) et une clé de produit non publiée (`NTL-WDS-019`) sont signalés.
+  `AttachUnattend = false` évite de l'y placer. Le fichier du client
   WDS, lisible sans authentification, ne la reçoit jamais (`NTL-UNATT-076`).
 - **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits
   (`WriteTextFileAction`) ou copiés (`CopyAction`) avec `Sensitive = true` et ne sont jamais journalisés : `startnet.cmd` avec
@@ -406,8 +413,11 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec des secrets, fichier de réponses impossible à produire. |
 | `NTL-FOG-020`, `NTL-FOG-023` à `NTL-FOG-025` | Snapins : logiciel non convertible, aucun snapin, client non installé, fichier introuvable. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
-| `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), identifiants refusés (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
+| `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), compte du client (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
 | `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
+| `NTL-FOG-030`, `NTL-FOG-031` | Pilotes par modèle : dossier introuvable, aucun pilote pour l'architecture. |
+| `NTL-FOG-032` à `NTL-FOG-034` | Capture automatique : édition restée montée, index de l'édition, fichier de réponses. |
+| `NTL-VHD-001` à `NTL-VHD-004` | Disque virtuel : édition restée montée, chemin, index de l'édition, fichier de réponses. |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |
 
 Les messages sont en français et indiquent l'option du preset concernée (`Path` du problème). Les planificateurs sont
@@ -445,6 +455,8 @@ jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Win
   selon la langue du WinPE. Ce nom de protocole n'est traduit dans aucune langue de Windows connue (non vérifié pour toutes).
 - L'entrée iPXE vise les postes x64 (BIOS et UEFI) ; ARM64 non vérifié (`NTL-FOG-029`). Le module WinPE x86 de l'ADK
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.
+- Le nom du partage, le compte et le nom du fichier image du kit sont limités à l'ASCII : `cmd.exe` lit les scripts dans la
+  page de codes du WinPE.
 - Un seul disque cible ; BitLocker, disques dynamiques et stockage RAID non gérés par `deploy.cmd`.
 - `ImageIndex` (kit réseau) vaut 1 par défaut, même si l'édition 1 n'est pas traitée : `NTL-NET-021` le signale quand les
   éditions de la source sont connues.
