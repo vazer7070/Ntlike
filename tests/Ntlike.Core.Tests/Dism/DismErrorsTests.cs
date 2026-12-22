@@ -116,6 +116,7 @@ public class DismErrorsTests
     [InlineData(0x800F0831u)]
     [InlineData(0x8007007Eu)]
     [InlineData(0xC1420117u)]
+    [InlineData(0xC1420115u)]
     [InlineData(0xC1420127u)]
     [InlineData(0xC142011Cu)]
     [InlineData(0xC1420121u)]
@@ -152,6 +153,68 @@ public class DismErrorsTests
         Assert.False(DismErrors.Find(87u)!.IsSuccess);
     }
 
+    [Theory]
+    [InlineData(0, "/Image:C:\\M /Get-Packages", true)]
+    [InlineData(3010, "/Image:C:\\M /Add-Package /PackagePath:a.cab", true)]
+    [InlineData(1641, "/Image:C:\\M /Add-Package /PackagePath:a.cab", false)]
+    [InlineData(1641, "/Online /Add-Package /PackagePath:a.cab", true)]
+    [InlineData(1641, "/english /online /Enable-Feature /FeatureName:NetFx3", true)]
+    [InlineData(1641, "/Image:\"D:\\/Online\" /Get-Packages", false)]
+    [InlineData(1641, null, false)]
+    [InlineData(42, "/Online /Remove-Package /PackageName:x", false)]
+    [InlineData(127, "/Online /Remove-Package /PackageName:x", false)]
+    public void IsSuccessExitCode_AcceptsRebootInitiatedOnlineOnly(int exitCode, string? arguments, bool expected) =>
+        Assert.Equal(expected, DismErrors.IsSuccessExitCode(exitCode, arguments));
+
+    [Fact]
+    public void AccessDenied_GivesTheDocumentedWorkaround()
+    {
+        var entry = DismErrors.Find(5u)!;
+
+        Assert.DoesNotContain("/EA", entry.Remediation, StringComparison.Ordinal);
+        Assert.Contains("KB3179598", entry.Remediation, StringComparison.Ordinal);
+        Assert.Contains("installez-le après l'application de l'image", entry.Remediation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InvalidParameter_ExplainsCompactOsImages()
+    {
+        var entry = DismErrors.Find(87u)!;
+
+        Assert.Contains("avec ou sans /Compact", entry.Remediation, StringComparison.Ordinal);
+        Assert.Contains("Wofadk.sys", entry.Remediation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0xC1420115u)]
+    [InlineData(0xC1420127u)]
+    [InlineData(0xC142011Cu)]
+    [InlineData(0xC1510111u)]
+    public void UnconfirmedMountCodes_PointToTheDismLogFirst(uint code)
+    {
+        var entry = DismErrors.Find(code)!;
+
+        Assert.Null(entry.SymbolicName);
+        Assert.Contains("signification non vérifiée", entry.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Consultez le journal DISM", entry.Remediation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0x800F0922u)]
+    [InlineData(0x800F0920u)]
+    [InlineData(3u)]
+    public void OfflineServicingAdvice_ReadsTheDismLogBeforeCbsLog(uint code)
+    {
+        var remediation = DismErrors.Find(code)!.Remediation;
+
+        var dism = remediation.IndexOf("journal DISM", StringComparison.Ordinal);
+        var cbs = remediation.IndexOf("CBS.log", StringComparison.Ordinal);
+        Assert.InRange(dism, 0, cbs - 1);
+    }
+
+    [Fact]
+    public void PendingOperations_AreMatchedByCodeWithoutUnverifiedName() => Assert.Null(DismErrors.Find(0x800F0806u)!.SymbolicName);
+
     [Fact]
     public void CreateException_FromVerbatimSourceMissingOutput_UsesDismCodeMessageAndLog()
     {
@@ -178,7 +241,7 @@ public class DismErrorsTests
 
         Assert.Equal("0x800f0806", ex.ErrorCode);
         Assert.Equal(
-            @"L'opération DISM /Enable-Feature a échoué (erreur 0x800f0806, CBS_E_PENDING) : The operation could not be completed due to pending operations. Journal DISM : C:\tiny11\tiny11-c147b000c50344c1b65e8656fc5c38b9\dism.log",
+            @"L'opération DISM /Enable-Feature a échoué (erreur 0x800f0806) : The operation could not be completed due to pending operations. Journal DISM : C:\tiny11\tiny11-c147b000c50344c1b65e8656fc5c38b9\dism.log",
             ex.Message);
         Assert.Contains("/RevertPendingActions", ex.Explanation, StringComparison.Ordinal);
     }

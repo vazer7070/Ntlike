@@ -36,7 +36,7 @@ public interface IDismService
 
     /// <summary>
     /// Exécute dism.exe avec les arguments donnés (sans <c>/English</c>, ajouté automatiquement).
-    /// Lève <see cref="DismException"/> si le code de sortie n'est pas un succès (0 ou 3010).
+    /// Lève <see cref="DismException"/> si le code de sortie n'est pas un succès (0 ou 3010, et 1641 avec <c>/Online</c>).
     /// </summary>
     Task<DismRunResult> RunAsync(string arguments, IProgress<double>? progress = null, IProgress<string>? output = null, CancellationToken cancellationToken = default);
 }
@@ -44,7 +44,8 @@ public interface IDismService
 /// <summary>Résultat brut d'une exécution de dism.exe.</summary>
 public sealed record DismRunResult(int ExitCode, string Output)
 {
-    public bool RebootRequired => ExitCode == 3010;
+    /// <summary>Redémarrage nécessaire (3010) ou déjà lancé (1641, commandes <c>/Online</c>).</summary>
+    public bool RebootRequired => ExitCode is 3010 or 1641;
 }
 
 /// <summary>Échec d'une commande DISM, avec explication en français lorsque le code est connu.</summary>

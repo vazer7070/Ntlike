@@ -175,6 +175,31 @@ function Copy-NtlikeKeepingAttributes {
     [System.IO.File]::SetAttributes($Destination, $attributes)
 }
 
+# Index amorçable inscrit dans l'en-tête d'un fichier WIM (entier de 32 bits au décalage 120) : 0 si aucune édition ne
+# l'est, -1 si l'en-tête n'est pas lisible.
+function Get-NtlikeBootIndex {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $header = New-Object byte[] 124
+    $length = 0
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        while ($length -lt $header.Length) {
+            $count = $stream.Read($header, $length, $header.Length - $length)
+            if ($count -le 0) {
+                break
+            }
+            $length += $count
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+    if ($length -lt $header.Length -or [System.Text.Encoding]::ASCII.GetString($header, 0, 5) -cne 'MSWIM') {
+        return -1
+    }
+    return [System.BitConverter]::ToInt32($header, 120)
+}
+
 # Fichier image présent et modifiable.
 function Assert-NtlikeImageFile {
     param([Parameter(Mandatory = $true)][string]$Path)

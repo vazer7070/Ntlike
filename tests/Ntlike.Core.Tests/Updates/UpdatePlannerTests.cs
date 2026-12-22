@@ -211,15 +211,134 @@ public class UpdatePlannerTests
         var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
 
         Assert.Equal(["updates-cu-ssu", "updates-safeos", "updates-cleanup"], steps.Select(Name));
-        var cumulative = Assert.IsType<RunProcessAction>(Assert.Single(steps[0].Actions));
-        Assert.Equal(AddPackage(@"D:\Updates\LCU\" + Target, "WinRE"), new[] { steps[0] }.DismArguments().Single());
+
+        // Un point de contrôle est à côté du paquet : DISM l'y trouverait, alors qu'il ne s'applique pas à WinRE.
+        const string isolated = @"C:\NTLike\Temp\Updates\CU-KB5048667-x64-WinRE";
+        Assert.Equal(2, steps[0].Actions.Count);
+        var staging = Assert.IsType<PowerShellAction>(steps[0].Actions[0]);
+        Assert.Contains($"$destination = '{isolated}'", staging.Script, StringComparison.Ordinal);
+        Assert.Contains(Target, staging.Script, StringComparison.Ordinal);
+        Assert.DoesNotContain(Checkpoint, staging.Script, StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(staging.Script);
+        var cumulative = Assert.IsType<RunProcessAction>(steps[0].Actions[1]);
+        Assert.Equal(AddPackage(isolated + @"\" + Target, "WinRE"), new[] { steps[0] }.DismArguments().Single());
+        Assert.DoesNotContain("points de contrôle présents", cumulative.Description, StringComparison.Ordinal);
         Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFound, cumulative.SuccessExitCodes);
+        Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFoundWin32, cumulative.SuccessExitCodes);
         Assert.Equal(-2147024770, UpdatePlanner.CombinedPackageModuleNotFound);
         Assert.Equal(FailurePolicy.Continue, steps[0].OnFailure);
         Assert.Equal([AddPackage(@"D:\Updates\SafeOS\windows11.0-kb5050575-x64_aaaa.cab", "WinRE")], new[] { steps[1] }.DismArguments());
         Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Message.Contains(Checkpoint, StringComparison.Ordinal));
         Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info && i.Message.StartsWith("WinRE", StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Message.Contains(isolated, StringComparison.Ordinal));
         Assert.Empty(UpdatePlanner.Cleanup(context));
+    }
+
+    private static PlanStep WinRECumulativeStep(Preset preset, IPlanInputs? inputs, int? build = 26100) =>
+        Assert.Single(UpdatePlanner.IntegrateUpdates(Context(preset, inputs, ImageTargetKind.WinRE, build)));
+
+    [Fact]
+    public void WinRE_AddsTheCumulativeInPlaceWhenItIsAloneInItsFolder()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\LCU", Targets = ImageTargets.WinRE });
+
+        var step = WinRECumulativeStep(preset, Files(@"D:\Updates\LCU\" + Target));
+
+        Assert.Single(step.Actions);
+        Assert.Equal([AddPackage(@"D:\Updates\LCU\" + Target, "WinRE")], new[] { step }.DismArguments());
+    }
+
+    [Fact]
+    public void WinRE_BeforeCheckpoints_AddsTheCumulativeInPlace()
+    {
+        const string cumulative = @"D:\Updates\windows11.0-kb5046633-x64.msu";
+        var preset = Updates(new UpdatePackage { Path = cumulative, Targets = ImageTargets.WinRE });
+
+        var step = WinRECumulativeStep(preset, Files(cumulative, @"D:\Updates\windows11.0-kb5043080-x64.msu"), build: 22631);
+
+        Assert.Single(step.Actions);
+        Assert.Equal([AddPackage(cumulative, "WinRE")], new[] { step }.DismArguments());
+    }
+
+    [Fact]
+    public void WinRE_SharesTheFolderPreparedForInstallWhenOnlyTheTargetIsKnown()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.Install | ImageTargets.WinRE });
+
+        // Entrées illisibles : un point de contrôle pourrait être à côté du paquet.
+        var step = WinRECumulativeStep(preset, inputs: null);
+        var install = Assert.Single(UpdatePlanner.IntegrateUpdates(Context(preset, inputs: null)));
+
+        const string shared = @"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target;
+        Assert.Equal(AddPackage(shared, "WinRE"), new[] { step }.DismArguments().Single());
+        Assert.Equal(AddPackage(shared), new[] { install }.DismArguments().Single());
+        Assert.Equal(((PowerShellAction)install.Actions[0]).Script, ((PowerShellAction)step.Actions[0]).Script);
+    }
+
+    [Fact]
+    public void WinRE_ManualOrder_IsolatesTheCumulativeToo()
+    {
+        var preset = Updates(
+            new UpdatePackage { Path = @"D:\Updates\LCU\" + Checkpoint, Targets = ImageTargets.Install | ImageTargets.WinRE, Order = 1 },
+            new UpdatePackage { Path = @"D:\Updates\LCU\" + Target, Targets = ImageTargets.Install | ImageTargets.WinRE, Order = 2 });
+
+        var step = WinRECumulativeStep(preset, Files(@"D:\Updates\LCU\" + Checkpoint, @"D:\Updates\LCU\" + Target));
+
+        Assert.Equal("updates-manual", Name(step));
+        Assert.Equal(FailurePolicy.Continue, step.OnFailure);
+        Assert.Equal(AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64-WinRE\" + Target, "WinRE"), new[] { step }.DismArguments().Single());
+        Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFound, Assert.IsType<RunProcessAction>(step.Actions[1]).SuccessExitCodes);
+    }
+
+    [Fact]
+    public void BootSetup_CopiesTheUpdatedSetupFilesToTheMedia()
+    {
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.Boot });
+        preset.Updates.StartComponentCleanup = true;
+
+        var setup = UpdatePlanner.IntegrateUpdates(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootSetup)).ToList();
+        var winPE = UpdatePlanner.IntegrateUpdates(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootWinPE)).ToList();
+
+        Assert.Equal(["updates-cu-ssu", "updates-cu", "updates-cleanup", "setup-files"], setup.Select(Name));
+        Assert.DoesNotContain("setup-files", winPE.Select(Name));
+        var copy = setup[^1];
+        Assert.Equal(PlanPhase.Media, copy.Phase);
+        Assert.Equal(FailurePolicy.Abort, copy.OnFailure);
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(copy.Actions));
+        Assert.Contains(@"$image = 'C:\NTLike\Mount\Boot\sources'", script.Script, StringComparison.Ordinal);
+        Assert.Contains(@"$media = 'C:\NTLike\Media\sources'", script.Script, StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(script.Script);
+
+        // Sans mise à jour cumulative, les fichiers du support correspondent déjà à ceux de boot.wim.
+        var components = Updates(new UpdatePackage { Path = @"D:\OC\WinPE-WMI.cab", Targets = ImageTargets.Boot });
+        Assert.DoesNotContain("setup-files", UpdatePlanner.IntegrateUpdates(Context(components, Files(@"D:\OC\WinPE-WMI.cab"), ImageTargetKind.BootSetup)).Select(Name));
+    }
+
+    [Fact]
+    public void SetupFilesScript_ReplacesReadOnlyFilesAndKeepsTheOthers()
+    {
+        if (!Dism.Planning.PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.Boot });
+        var step = UpdatePlanner.IntegrateUpdates(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootSetup)).Last();
+        using var ps = new Dism.Planning.PowerShellHarness();
+        ps.CreateFile("nouveau", "boot", "sources", "setup.exe");
+        var setup = ps.CreateFile("ancien", "media", "sources", "setup.exe");
+        var host = ps.CreateFile("d'origine", "media", "sources", "setuphost.exe");
+        File.SetAttributes(setup, FileAttributes.ReadOnly);
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script
+            .Replace(@"'C:\NTLike\Mount\Boot\sources'", $"'{ps.PathOf("boot", "sources")}'", StringComparison.Ordinal)
+            .Replace(@"'C:\NTLike\Media\sources'", $"'{ps.PathOf("media", "sources")}'", StringComparison.Ordinal);
+
+        var run = ps.RunScript(script);
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal("nouveau", File.ReadAllText(setup));
+        Assert.Equal("d'origine", File.ReadAllText(host));
+        Assert.Contains("setuphost.exe : absent de boot.wim, fichier du support conservé.", run.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -493,8 +612,13 @@ public class UpdatePlannerTests
         Assert.Equal(
             [
                 @"/Image:""C:\NTLike\Mount\Install"" /Add-Package /PackagePath:""C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target + @"""",
-                AddPackage(@"D:\Updates\" + Target, "WinRE"),
+                AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target, "WinRE"),
             ],
             updateSteps.Take(2).DismArguments());
+
+        // setup.exe et setuphost.exe : repris dans le support pendant que boot.wim #2 est monté, une seule fois.
+        var ids = plan.Steps.Select(s => s.Id[..s.Id.LastIndexOf(':')]).ToList();
+        Assert.Single(ids, i => i.EndsWith(":setup-files", StringComparison.Ordinal));
+        Assert.InRange(ids.IndexOf("boot#2:setup-files"), ids.IndexOf("boot#2:updates-cu") + 1, ids.IndexOf("boot#2:unmount") - 1);
     }
 }

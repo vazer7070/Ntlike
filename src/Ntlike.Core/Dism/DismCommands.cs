@@ -10,6 +10,12 @@ namespace Ntlike.Core.Dism;
 /// Arguments dism.exe (sans options globales). Les chemins sont toujours quotés : <c>/MountDir:"C:\NTLike\Mount\Install"</c>.
 /// Référence : DISM Image Management / Operating System Package Servicing command-line options.
 /// </summary>
+/// <remarks>
+/// Volontairement absents : <c>/Get-PackageInfo /PackagePath:</c>, qui n'accepte qu'un .cab ou le dossier d'un .cab
+/// développé, jamais un .msu ; <c>/Export-Image /All</c>, non documenté et évité par W10UI à partir de DISM 10.0.25115
+/// (chaque édition est exportée séparément) ; <c>/EA</c> avec <c>/Apply-Image</c>, que KB3179598 ne propose pas contre
+/// l'erreur 5 (voir <see cref="DismErrors"/>).
+/// </remarks>
 public static class DismArgs
 {
     private static string O(string name, string value) => CommandLine.Option(name, value);
@@ -174,6 +180,12 @@ public static class DismArgs
 
     public static string SetUILang(DismImageRef image, string language) => $"{Target(image)} /Set-UILang:{language}";
 
+    /// <summary>
+    /// Langue d'interface préférée du système (<c>/Set-SysUILang</c>). Fonctionne sur une image hors ligne, pas seulement
+    /// Windows PE ; échoue si la langue n'est pas installée dans l'image.
+    /// </summary>
+    public static string SetSysUILang(DismImageRef image, string language) => $"{Target(image)} /Set-SysUILang:{language}";
+
     public static string SetTimeZone(DismImageRef image, string timeZoneId) => $"{Target(image)} /Set-TimeZone:{CommandLine.QuoteAlways(timeZoneId)}";
 
     public static string ImportDefaultAppAssociations(DismImageRef image, string xmlPath) =>
@@ -193,7 +205,10 @@ public static class DismArgs
 /// <summary>Construit des <see cref="RunProcessAction"/> dism.exe avec les options globales du plan.</summary>
 public static class DismCommand
 {
-    /// <summary>Codes de sortie considérés comme un succès (3010 = redémarrage requis).</summary>
+    /// <summary>
+    /// Codes de sortie considérés comme un succès (3010 = redémarrage requis) ; <see cref="Create"/> y ajoute 1641 pour une
+    /// commande <c>/Online</c>.
+    /// </summary>
     public static readonly IReadOnlyList<int> SuccessCodes = [0, 3010];
 
     /// <summary>
@@ -212,7 +227,7 @@ public static class DismCommand
         return new RunProcessAction(context.Tools.DismPath, args)
         {
             Description = description,
-            SuccessExitCodes = SuccessCodes,
+            SuccessExitCodes = DismErrors.IsOnline(arguments) ? DismErrors.OnlineSuccessExitCodes : SuccessCodes,
             OutputKind = ProcessOutputKind.Dism,
         };
     }

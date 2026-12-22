@@ -23,6 +23,12 @@ public static class UpdatePlanner
     /// <summary>Code de sortie de DISM pour 0x8007007E (module introuvable), toléré à l'ajout d'un paquet combiné à WinRE ou WinPE.</summary>
     public const int CombinedPackageModuleNotFound = unchecked((int)0x8007007E);
 
+    /// <summary>
+    /// Même erreur sous sa forme Win32 (126, ERROR_MOD_NOT_FOUND) : DISM affiche les erreurs Win32 en décimal et rien ne
+    /// documente laquelle des deux formes son code de sortie prend.
+    /// </summary>
+    internal const int CombinedPackageModuleNotFoundWin32 = 126;
+
     /// <summary>Étapes d'intégration des mises à jour (et des capacités placées avant la mise à jour cumulative) pour la cible courante.</summary>
     public static IEnumerable<PlanStep> IntegrateUpdates(PlanContext context)
     {
@@ -96,6 +102,9 @@ public static class UpdatePlanner
                         + ") ; un échec, par exemple 0x800F0806 (opérations en attente), est consigné sans interrompre le plan",
                     servicing: true) with { AllowFailure = true });
                 break;
+            case UpdateOperationKind.SetupFiles:
+                actions.Add(SetupFilesAction(target, WinPath.Combine(context.MediaRoot!, "sources")));
+                break;
             case UpdateOperationKind.SetupDynamicUpdate:
                 var sources = WinPath.Combine(context.MediaRoot!, "sources");
                 actions.AddRange(operation.Files.Select(f => new RunProcessAction(context.Tools.ExpandPath, $"{CommandLine.QuoteAlways(f.Path)} -F:* {CommandLine.QuoteAlways(sources)}")
@@ -113,7 +122,7 @@ public static class UpdatePlanner
             TargetLabel = operation.Kind == UpdateOperationKind.SetupDynamicUpdate ? "Support d'installation" : target.Label,
             Actions = actions,
             OnFailure = operation.OnFailure,
-            IsLongRunning = operation.Kind != UpdateOperationKind.SetupDynamicUpdate,
+            IsLongRunning = operation.Kind is not (UpdateOperationKind.SetupDynamicUpdate or UpdateOperationKind.SetupFiles),
         };
     }
 
@@ -149,7 +158,7 @@ public static class UpdatePlanner
         return tolerant
             ? action with
             {
-                SuccessExitCodes = [.. DismCommand.SuccessCodes, CombinedPackageModuleNotFound],
+                SuccessExitCodes = [.. DismCommand.SuccessCodes, CombinedPackageModuleNotFound, CombinedPackageModuleNotFoundWin32],
                 Description = description + " (0x8007007E toléré : partie cumulative non applicable)",
             }
             : action;
@@ -190,9 +199,38 @@ public static class UpdatePlanner
         ]);
         return new PowerShellAction(PlanningSupport.Script(lines))
         {
-            Description = $"Copie {Count(files.Count)} dans {directory} (seuls la mise à jour cumulative cible et ses points de contrôle)",
+            Description = $"Copie {Count(files.Count)} dans {directory} "
+                + (files.Count == 1 ? "(ce paquet et aucun autre)" : "(seuls la mise à jour cumulative cible et ses points de contrôle)"),
         };
     }
+
+    /// <summary>
+    /// Après la mise à jour cumulative de boot.wim #2 : copie de <c>sources\setup.exe</c> et <c>sources\setuphost.exe</c>
+    /// (Windows 11 24H2 et ultérieurs) vers le dossier <c>sources</c> du support, dont les versions doivent rester celles de
+    /// boot.wim (procédure Microsoft de mise à jour d'un support, Windows IoT Enterprise « Media Refresh »).
+    /// </summary>
+    private static PowerShellAction SetupFilesAction(ImageTarget target, string mediaSources) => new(PlanningSupport.Script(
+    [
+        "$ErrorActionPreference = 'Stop'",
+        $"$image = {PlanningSupport.PowerShellLiteral(WinPath.InImage(target.MountDirectory, "sources"))}",
+        $"$media = {PlanningSupport.PowerShellLiteral(mediaSources)}",
+        "foreach ($name in @('setup.exe', 'setuphost.exe')) {",
+        "    $source = Join-Path $image $name",
+        "    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {",
+        "        Write-Output ($name + ' : absent de boot.wim, fichier du support conservé.')",
+        "        continue",
+        "    }",
+        "    $destination = Join-Path $media $name",
+        "    if (Test-Path -LiteralPath $destination -PathType Leaf) {",
+        "        [System.IO.File]::SetAttributes($destination, [System.IO.FileAttributes]::Normal)",
+        "    }",
+        "    Copy-Item -LiteralPath $source -Destination $destination -Force",
+        "    Write-Output ('Copié : ' + $name + ' ' + (Get-Item -LiteralPath $destination).VersionInfo.FileVersion)",
+        "}",
+    ]))
+    {
+        Description = $"Copie setup.exe et setuphost.exe de boot.wim (mis à jour) dans {mediaSources}",
+    };
 
     private static string Count(int count) => count > 1 ? $"{count} paquets" : "1 paquet";
 }

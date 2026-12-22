@@ -27,6 +27,9 @@ internal enum UpdateOperationKind
 
     /// <summary>Développement du Setup DU dans <c>sources</c> du support.</summary>
     SetupDynamicUpdate,
+
+    /// <summary>Copie de setup.exe et setuphost.exe de boot.wim #2, mis à jour, dans <c>sources</c> du support.</summary>
+    SetupFiles,
 }
 
 /// <summary>Moment où une opération est rendue en étapes.</summary>
@@ -66,7 +69,7 @@ internal sealed class UpdateOperation
 
     public IReadOnlyList<UpdateFileInfo> StagedFiles { get; init; } = [];
 
-    /// <summary>Tolère 0x8007007E (partie cumulative d'un paquet combiné non applicable à WinRE/WinPE).</summary>
+    /// <summary>Tolère 0x8007007E ou 126 (partie cumulative d'un paquet combiné non applicable à WinRE/WinPE).</summary>
     public bool Tolerant { get; init; }
 
     public FailurePolicy OnFailure { get; init; } = FailurePolicy.Abort;
@@ -133,7 +136,7 @@ internal static class UpdateScheduler
 
                 break;
             case ImageTargetKind.WinRE:
-                PlanWinRE(context, options, applicable, manual, schedule);
+                PlanWinRE(context, options, files, applicable, manual, schedule);
                 break;
             case ImageTargetKind.BootWinPE or ImageTargetKind.BootSetup or ImageTargetKind.Kit:
                 PlanBoot(context, options, applicable, manual, schedule);
@@ -469,13 +472,14 @@ internal static class UpdateScheduler
 
     // ----- WinRE -----
 
-    private static void PlanWinRE(PlanContext context, UpdateOptions options, List<UpdateFileInfo> applicable, bool manual, UpdateSchedule schedule)
+    private static void PlanWinRE(PlanContext context, UpdateOptions options, List<UpdateFileInfo> all, List<UpdateFileInfo> applicable, bool manual, UpdateSchedule schedule)
     {
         var ops = schedule.Operations;
         var cumulatives = applicable.Where(f => f.Kind == UpdateKind.Cumulative && !f.IsFolder).ToList();
         var target = SelectTarget(cumulatives, schedule.Issues);
         var ignored = cumulatives.Where(f => !ReferenceEquals(f, target)).ToList();
         var kept = applicable.Where(f => !ignored.Contains(f)).ToList();
+        var isolated = target is null ? null : WinREIsolationDirectory(context, target, all);
         if (target is not null)
         {
             schedule.Issues.Add(Issue(
@@ -483,13 +487,14 @@ internal static class UpdateScheduler
                 UpdateIssueCodes.WinRECumulative,
                 $"WinRE : la mise à jour cumulative {target.Display} n'est ajoutée que pour sa pile de maintenance ; l'échec 0x8007007E de sa partie cumulative, "
                     + "non applicable à WinRE, est toléré" + (ignored.Count > 0 ? $" et les autres mises à jour cumulatives ({PlanningSupport.FormatList(ignored.Select(f => f.FileName))}) sont ignorées" : string.Empty)
+                    + (isolated is null ? string.Empty : $". Le paquet est ajouté depuis {PlanningSupport.Quote(isolated)}, où il est seul : DISM y chercherait des points de contrôle, qui ne s'appliquent pas à WinRE")
                     + ". La mise à jour dynamique Safe OS actualise WinRE.",
                 "updates.packages"));
         }
 
         if (manual)
         {
-            PlanManual(context, options, kept, schedule, deferDotNet: false, reapplyCumulative: false);
+            PlanManual(context, options, kept, schedule, deferDotNet: false, reapplyCumulative: false, winREIsolation: isolated);
         }
         else
         {
@@ -499,15 +504,7 @@ internal static class UpdateScheduler
             AddFolders(ops, folders, UpdateKind.ServicingStack);
             if (target is not null)
             {
-                ops.Add(new UpdateOperation
-                {
-                    Kind = UpdateOperationKind.Cumulative,
-                    Name = "updates-cu-ssu",
-                    Title = $"Pile de maintenance de la mise à jour cumulative {target.Display}",
-                    Files = [target],
-                    Tolerant = true,
-                    OnFailure = FailurePolicy.Continue,
-                });
+                ops.Add(WinRECumulative(target, isolated, "updates-cu-ssu", $"Pile de maintenance de la mise à jour cumulative {target.Display}"));
             }
 
             AddFolders(ops, folders, UpdateKind.Cumulative);
@@ -520,6 +517,48 @@ internal static class UpdateScheduler
         }
 
         AddImageCleanup(options, schedule);
+    }
+
+    /// <summary>
+    /// WinRE : ajout du seul paquet cible, sur place ou depuis le dossier où il est isolé, en tolérant l'échec de sa partie
+    /// cumulative.
+    /// </summary>
+    private static UpdateOperation WinRECumulative(UpdateFileInfo target, string? isolationDirectory, string name, string title) => new()
+    {
+        Kind = UpdateOperationKind.Cumulative,
+        Name = name,
+        Title = title,
+        Files = isolationDirectory is null ? [target] : [],
+        CheckpointProcedure = isolationDirectory is not null,
+        Target = target,
+        StagingDirectory = isolationDirectory,
+        StagedFiles = isolationDirectory is null ? [] : [target],
+        Tolerant = true,
+        OnFailure = FailurePolicy.Continue,
+    };
+
+    /// <summary>
+    /// Dossier où isoler le paquet cible pour WinRE, ou null s'il peut être ajouté sur place. À partir de Windows 11 24H2,
+    /// DISM cherche les points de contrôle dans le dossier du paquet, or ils ne s'appliquent pas à WinRE : le paquet n'est
+    /// ajouté sur place que si son dossier, vérifié, ne contient que lui (ou si l'image est antérieure).
+    /// </summary>
+    private static string? WinREIsolationDirectory(PlanContext context, UpdateFileInfo target, List<UpdateFileInfo> all)
+    {
+        if (target.Extension != ".msu" || PlanningSupport.ResolveBuild(context) is { } build && build < UpdateClassifier.CheckpointFirstBuild)
+        {
+            return null;
+        }
+
+        var folder = WinPath.GetDirectoryName(target.Path);
+        if (folder is not null && PlanningSupport.CanVerify(context, folder) && HoldsOnly(context, folder, [target]))
+        {
+            return null;
+        }
+
+        // Sans autre mise à jour cumulative dans le preset, le dossier préparé pour install.wim ne contient aussi que ce
+        // paquet : le même nom évite de copier une seconde fois un fichier de plusieurs gigaoctets.
+        var alone = !all.Any(f => !f.IsFolder && IsCumulative(f.Kind) && !WinPath.EqualsPath(f.Path, target.Path));
+        return WinPath.Combine(context.Layout.TempDirectory, "Updates", StagingName(target) + (alone ? string.Empty : "-WinRE"));
     }
 
     // ----- boot.wim -----
@@ -559,6 +598,19 @@ internal static class UpdateScheduler
         }
 
         AddImageCleanup(options, schedule);
+
+        // Les fichiers du programme d'installation du support doivent rester ceux de boot.wim #2 : ils y sont repris après la
+        // mise à jour cumulative (la mise à jour dynamique du programme d'installation, plus tôt, a pu en remplacer une partie).
+        if (context.RequireTarget().Kind == ImageTargetKind.BootSetup && context.MediaRoot is not null && applicable.Any(f => IsCumulative(f.Kind)))
+        {
+            ops.Add(new UpdateOperation
+            {
+                Kind = UpdateOperationKind.SetupFiles,
+                Name = "setup-files",
+                Title = "Programme d'installation du support : setup.exe et setuphost.exe de boot.wim mis à jour",
+                Phase = PlanPhase.Media,
+            });
+        }
     }
 
     /// <summary>Nettoyage de WinRE ou de boot.wim, en fin d'intégration, si quelque chose y a été intégré.</summary>
@@ -576,9 +628,17 @@ internal static class UpdateScheduler
     /// Ordre manuel (<c>order</c> renseigné ou <c>autoOrder</c> désactivé) : chaque fichier est ajouté individuellement,
     /// sans procédure des points de contrôle (repli documenté : le point de contrôle d'abord). Les fichiers consécutifs de
     /// même type forment une étape. Avec <paramref name="reapplyCumulative"/>, la mise à jour cumulative la plus récente est
-    /// ajoutée de nouveau après l'activation des fonctionnalités.
+    /// ajoutée de nouveau après l'activation des fonctionnalités. <paramref name="winREIsolation"/> : dossier où isoler la
+    /// mise à jour cumulative ajoutée à WinRE.
     /// </summary>
-    private static void PlanManual(PlanContext context, UpdateOptions options, List<UpdateFileInfo> applicable, UpdateSchedule schedule, bool deferDotNet, bool reapplyCumulative)
+    private static void PlanManual(
+        PlanContext context,
+        UpdateOptions options,
+        List<UpdateFileInfo> applicable,
+        UpdateSchedule schedule,
+        bool deferDotNet,
+        bool reapplyCumulative,
+        string? winREIsolation = null)
     {
         var target = context.RequireTarget();
         IEnumerable<UpdateFileInfo> ordered = options.AutoOrder
@@ -608,16 +668,18 @@ internal static class UpdateScheduler
             }
 
             var kind = run[0].Kind;
-            var tolerant = target.Kind == ImageTargetKind.WinRE && kind == UpdateKind.Cumulative;
-            ops.Add(new UpdateOperation
-            {
-                Kind = UpdateOperationKind.Packages,
-                Name = "updates-manual",
-                Title = $"{Capitalize(UpdateClassifier.KindLabel(kind))} ({Count(run.Count, "paquet", "paquets")}, ordre manuel)",
-                Files = run.ToList(),
-                Tolerant = tolerant,
-                OnFailure = tolerant ? FailurePolicy.Continue : FailurePolicy.Abort,
-            });
+            var title = $"{Capitalize(UpdateClassifier.KindLabel(kind))} ({Count(run.Count, "paquet", "paquets")}, ordre manuel)";
+
+            // WinRE : une seule mise à jour cumulative est conservée, pour sa pile de maintenance.
+            ops.Add(target.Kind == ImageTargetKind.WinRE && kind == UpdateKind.Cumulative
+                ? WinRECumulative(run[0], winREIsolation, "updates-manual", title)
+                : new UpdateOperation
+                {
+                    Kind = UpdateOperationKind.Packages,
+                    Name = "updates-manual",
+                    Title = title,
+                    Files = run.ToList(),
+                });
             run.Clear();
         }
 

@@ -263,6 +263,121 @@ public class DismScriptBehaviorTests
         Assert.False(File.Exists(work));
     }
 
+    private const string BootSummary = """
+        Details for image : boot.wim
+
+        Index : 1
+        Name : Microsoft Windows PE (amd64)
+
+        Index : 2
+        Name : Microsoft Windows Setup (amd64)
+
+        The operation completed successfully.
+        """;
+
+    /// <summary>En-tête d'un fichier WIM dont l'index amorçable (décalage 120) est donné.</summary>
+    private static byte[] WimHeader(int bootIndex)
+    {
+        var header = new byte[208];
+        "MSWIM\0\0\0"u8.CopyTo(header);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8), header.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(120), bootIndex);
+        return header;
+    }
+
+    private static PowerShellRun RebuildBoot(PowerShellHarness ps, byte[] source, byte[] rebuilt, out string boot)
+    {
+        boot = ps.CreateFile(source, "sources", "boot.wim");
+        ps.CreateFile(rebuilt, "destination.bin");
+        ps.SetDismOutput(DismSamples.Crlf(BootSummary));
+        return ps.Run(
+            EmbeddedTemplates.ReadText("Dism/RebuildBootImage.ps1") + "\nWrite-Output 'R:ok'",
+            variables: Vars(("NtlBootWim", boot), ("NtlWorkFile", ps.PathOf("Temp", "boot-export.wim"))));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RebuildBootImage_FlagsOnlyTheBootIndexOfTheOriginal(int bootIndex)
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = RebuildBoot(ps, WimHeader(bootIndex), WimHeader(bootIndex), out var boot);
+
+        run.AssertSucceeded();
+        var exports = run.Calls.Where(c => c[0] == "/Export-Image").ToList();
+        Assert.Equal(["/SourceIndex:1", "/SourceIndex:2"], exports.Select(c => c[2]));
+        Assert.Equal("/SourceIndex:" + bootIndex, Assert.Single(exports, c => c.Contains("/Bootable"))[2]);
+
+        // L'en-tête suffit : aucune lecture détaillée des éditions.
+        Assert.DoesNotContain(run.Calls, c => c.Any(a => a.StartsWith("/Index:", StringComparison.Ordinal)));
+        Assert.Equal(WimHeader(bootIndex), File.ReadAllBytes(boot));
+    }
+
+    [Fact]
+    public void RebuildBootImage_WithoutBootableImage_AddsNoFlag()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = RebuildBoot(ps, WimHeader(0), WimHeader(0), out _);
+
+        run.AssertSucceeded();
+        Assert.DoesNotContain(run.Calls, c => c.Contains("/Bootable"));
+    }
+
+    [Fact]
+    public void RebuildBootImage_KeepsTheOriginalWhenTheBootIndexIsLost()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = RebuildBoot(ps, WimHeader(2), WimHeader(0), out var boot);
+
+        Assert.Equal("Édition amorçable de boot.wim perdue pendant la reconstruction (index 0 au lieu de 2) : l'original est conservé.", run.Failure);
+        Assert.Equal(WimHeader(2), File.ReadAllBytes(boot));
+    }
+
+    [Fact]
+    public void GetBootIndex_ReadsTheWimHeader()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var truncated = WimHeader(2)[..100];
+        var foreign = WimHeader(2);
+        foreign[0] = (byte)'X';
+        var run = ps.Run(
+            """
+            foreach ($path in $NtlPaths) {
+                Write-Output ('R:' + (Get-NtlikeBootIndex -Path $path))
+            }
+            """,
+            variables: Vars(("NtlPaths", new[]
+            {
+                ps.CreateFile(WimHeader(2), "setup.wim"),
+                ps.CreateFile(WimHeader(0), "none.wim"),
+                ps.CreateFile(truncated, "truncated.wim"),
+                ps.CreateFile(foreign, "foreign.wim"),
+            })));
+
+        run.AssertSucceeded();
+        Assert.Equal(["2", "0", "-1", "-1"], run.Results);
+    }
+
     private static Dictionary<string, object?> MediaVariables(PowerShellHarness ps) => Vars(
         ("NtlSources", ps.PathOf("sources")),
         ("NtlWim", ps.PathOf("sources", "install.wim")),

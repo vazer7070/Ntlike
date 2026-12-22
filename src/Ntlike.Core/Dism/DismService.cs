@@ -206,7 +206,7 @@ public sealed class DismService : IDismService
                 "Augmentez le délai maximal ou relancez l'opération ; si une image était montée, vérifiez son état (/Get-MountedImageInfo).");
         }
 
-        if (!DismErrors.IsSuccessExitCode(result.ExitCode))
+        if (!DismErrors.IsSuccessExitCode(result.ExitCode, arguments))
         {
             throw DismErrors.CreateException(result.ExitCode, text, effective, logPath);
         }
