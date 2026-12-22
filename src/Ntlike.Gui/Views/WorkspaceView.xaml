@@ -148,6 +148,15 @@
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="16"
                                    VerticalAlignment="Top" Margin="0,1,10,0" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button Content="Reprendre" Margin="8,0,0,0" Visibility="{Binding CanResume, Converter={StaticResource BoolToVisibility}}"
+                                  Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                          <Button Content="Remonter" Margin="8,0,0,0" Visibility="{Binding CanRemount, Converter={StaticResource BoolToVisibility}}"
+                                  ToolTip="dism /Remount-Image"
+                                  Command="{Binding DataContext.RemountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                          <Button Content="{Binding DiscardText}" Margin="8,0,0,0"
+                                  Command="{Binding DataContext.DiscardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        </StackPanel>
                         <StackPanel>
                           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Mount.ImageFile}" />
                           <TextBlock Text="{Binding Mount.MountDirectory}" Style="{StaticResource MonoText}" Foreground="{StaticResource TextSecondaryBrush}"
@@ -155,15 +164,6 @@
                           <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
                           <TextBlock Text="{Binding OriginText}" Style="{StaticResource WarningText}" Margin="0,2,0,0"
                                      Visibility="{Binding OriginText, Converter={StaticResource NullToVisibility}}" />
-                          <WrapPanel Margin="0,8,0,0">
-                            <Button Content="Reprendre" Margin="0,0,8,4" Visibility="{Binding CanResume, Converter={StaticResource BoolToVisibility}}"
-                                    Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                            <Button Content="Remonter" Margin="0,0,8,4" Visibility="{Binding CanRemount, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="dism /Remount-Image"
-                                    Command="{Binding DataContext.RemountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                            <Button Content="{Binding DiscardText}" Margin="0,0,8,4"
-                                    Command="{Binding DataContext.DiscardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                          </WrapPanel>
                         </StackPanel>
                       </DockPanel>
                     </Border>

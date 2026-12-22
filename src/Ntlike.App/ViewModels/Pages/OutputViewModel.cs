@@ -82,10 +82,6 @@ public sealed partial class EditionRow : ObservableObject
         }
     }
 
-    /// <summary>L'édition fait partie de celles que le plan modifie.</summary>
-    [ObservableProperty]
-    private bool _isProcessed;
-
     /// <summary>L'édition est retirée de l'image finale.</summary>
     [ObservableProperty]
     private bool _isRemoved;
@@ -96,12 +92,17 @@ public sealed partial class EditionRow : ObservableObject
 }
 
 /// <summary>
-/// Sortie : renommage et tri des éditions, reconstruction, compression et découpage de l'image, création de l'ISO. Les
+/// Sortie : renommage et tri des éditions, reconstruction, compression et découpage de l'image, ISO et disque virtuel. Les
 /// combinaisons impossibles sont signalées pendant la saisie par les règles du moteur (<see cref="OutputAnalyzer"/>).
 /// </summary>
 public sealed partial class OutputViewModel : PageViewModel
 {
     private const string IsoFilter = "Image ISO (*.iso)|*.iso";
+    private const string DiskFilter = "Disque virtuel (*.vhdx)|*.vhdx";
+    private const string FirstEdition = "Première";
+
+    /// <summary>Taille maximale d'un disque VHDX : 64 To.</summary>
+    private const int MaximumDiskGb = 65536;
 
     private readonly BuildService _build;
     private readonly OutputAnalyzer _analyzer;
@@ -116,6 +117,8 @@ public sealed partial class OutputViewModel : PageViewModel
     private readonly IMessenger _messenger;
     private OutputAnalysis _analysis;
     private string _splitSizeText = string.Empty;
+    private string _diskSizeText = string.Empty;
+    private string _diskEditionText = string.Empty;
     private bool _isReloading;
 
     public OutputViewModel(
@@ -192,43 +195,6 @@ public sealed partial class OutputViewModel : PageViewModel
         set => Change(Options.RemoveOtherEditions != value, () => Options.RemoveOtherEditions = value, nameof(RemoveOtherEditions));
     }
 
-    /// <summary>Conséquence de l'option sur les éditions de la source et leur numéro.</summary>
-    public string EditionsNote
-    {
-        get
-        {
-            if (_analysis.FinalImage is not { } final)
-            {
-                return RemoveOtherEditions
-                    ? "Les éditions gardées sont renumérotées à partir de 1."
-                    : "Toutes les éditions de la source restent dans l'image finale.";
-            }
-
-            var renumbered = final.Editions.Where(e => e.SourceIndex != e.FinalIndex).ToList();
-            if (renumbered.Count > 0)
-            {
-                var changes = string.Join(", ", renumbered.Select(e => $"{e.SourceIndex} devient {e.FinalIndex}"));
-                return $"Les éditions gardées changent de numéro : {changes}. Le fichier de réponses de NTLike en tient compte ; corrigez vous-même les numéros saisis ailleurs (kit réseau, WDS, scripts).";
-            }
-
-            if (!RemoveOtherEditions)
-            {
-                return "Toutes les éditions de la source restent dans l'image finale, avec le même numéro.";
-            }
-
-            return Session.Editions.All(e => _analysis.ProcessedEditions.Contains(e.Index))
-                ? "Toutes les éditions de la source sont traitées : aucune ne sera supprimée."
-                : "Les éditions gardées conservent leur numéro.";
-        }
-    }
-
-    public bool HasRenames => Options.Renames.Any(r => r is not null && (!string.IsNullOrWhiteSpace(r.Name) || !string.IsNullOrWhiteSpace(r.Description)));
-
-    /// <summary>Limite du renommage : une étape facultative écrit la description et le nom affiché.</summary>
-    public string RenameNote => _analysis.IsExported
-        ? "La description et le nom affiché par le programme d'installation sont écrits par une étape facultative. Si elle échoue, seul le nom interne change et un avertissement est noté."
-        : "Le nom et la description sont écrits par une étape facultative. Si elle échoue, les éditions gardent leurs noms et un avertissement est noté.";
-
     /// <summary>Numéro de l'édition à renommer, quand les éditions de la source ne sont pas connues.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AddRenameCommand))]
@@ -248,10 +214,10 @@ public sealed partial class OutputViewModel : PageViewModel
 
     public IReadOnlyList<Choice<CompressionKind>> Compressions { get; } =
     [
-        new(CompressionKind.Maximum, "Maximale (WIM), recommandée", "Le bon choix dans presque tous les cas : ISO, clé USB, WDS, kit réseau."),
-        new(CompressionKind.Fast, "Rapide (WIM)", "Export plus court, fichier plus gros. Pratique pour des essais."),
-        new(CompressionKind.None, "Aucune (WIM)", "Export le plus court, fichier très gros. À réserver aux essais."),
-        new(CompressionKind.Recovery, "Récupération (ESD)", "Fichier install.esd, le plus petit, mais très long à produire. Il ne peut plus être monté, ni importé dans WDS."),
+        new(CompressionKind.Maximum, "Maximale (WIM)"),
+        new(CompressionKind.Fast, "Rapide (WIM)"),
+        new(CompressionKind.None, "Aucune (WIM)"),
+        new(CompressionKind.Recovery, "Récupération (ESD)", "Le fichier le plus petit et le plus long à produire ; refusé par WDS."),
     ];
 
     public CompressionKind Compression
@@ -259,8 +225,6 @@ public sealed partial class OutputViewModel : PageViewModel
         get => Options.Compression;
         set => Change(Options.Compression != value, () => Options.Compression = value, nameof(Compression));
     }
-
-    public string? CompressionDescription => Compressions.FirstOrDefault(c => c.Value == Compression)?.Description;
 
     public bool SplitImage
     {
@@ -295,26 +259,9 @@ public sealed partial class OutputViewModel : PageViewModel
     /// <summary>Fichier final, ou null sans source.</summary>
     public string? FinalImagePath => _analysis.FinalImage?.Path;
 
-    public string FinalImageNote
-    {
-        get
-        {
-            if (_analysis.FinalImage is not { } final)
-            {
-                return "Choisissez une source pour connaître le fichier obtenu.";
-            }
-
-            if (final.Format == InstallImageFormat.Swm)
-            {
-                var stem = WinPath.GetFileNameWithoutExtension(final.Path);
-                return $"Première partie ; les suivantes s'appellent {stem}2.swm, {stem}3.swm…";
-            }
-
-            return _analysis.IsImageFileSource && WinPath.EqualsPath(final.WorkingImagePath, Session.SourcePath)
-                ? "Le fichier source est modifié sur place : gardez-en une copie."
-                : "La source n'est pas modifiée.";
-        }
-    }
+    /// <summary>L'image choisie seule est modifiée sur place.</summary>
+    public bool ReplacesSource =>
+        _analysis is { IsImageFileSource: true, FinalImage: { } final } && WinPath.EqualsPath(final.WorkingImagePath, Session.SourcePath);
 
     // ---------------------------------------------------------------------------------------------------------------
     // ISO
@@ -377,8 +324,8 @@ public sealed partial class OutputViewModel : PageViewModel
 
     public IReadOnlyList<Choice<IsoBootMode>> IsoBootModes { get; } =
     [
-        new(IsoBootMode.BiosAndUefi, "BIOS et UEFI, recommandé", "L'ISO démarre sur tous les ordinateurs, anciens et récents."),
-        new(IsoBootMode.UefiOnly, "UEFI seulement", "L'ISO ne démarre pas en mode BIOS. Pour des ordinateurs récents ou des machines virtuelles de génération 2."),
+        new(IsoBootMode.BiosAndUefi, "BIOS et UEFI"),
+        new(IsoBootMode.UefiOnly, "UEFI seulement"),
     ];
 
     public IsoBootMode IsoBootMode
@@ -387,24 +334,20 @@ public sealed partial class OutputViewModel : PageViewModel
         set => Change(Options.IsoBootMode != value, () => Options.IsoBootMode = value, nameof(IsoBootMode));
     }
 
-    public string? IsoBootModeDescription => IsoBootModes.FirstOrDefault(c => c.Value == IsoBootMode)?.Description;
-
     public IReadOnlyList<Choice<IsoBootCertificate>> IsoBootCertificates { get; } =
     [
         new(
             IsoBootCertificate.Auto,
-            "Automatique, recommandé",
-            "Certificat 2023 si boot.wim fournit les fichiers correspondants (mises à jour d'avril 2024 ou plus récentes), sinon certificat 2011. " +
-            "Avec le démarrage sécurisé, une ISO 2023 ne démarre que sur un ordinateur dont le micrologiciel connaît ce certificat."),
+            "Automatique",
+            "Certificat 2023 si boot.wim fournit ses fichiers, sinon 2011"),
         new(
             IsoBootCertificate.Pca2011,
             "Windows Production PCA 2011",
-            "Fichiers d'origine du support. À choisir si le micrologiciel de vos ordinateurs n'a pas reçu le certificat 2023. " +
-            "Un ordinateur où le certificat 2011 est révoqué refusera cette ISO."),
+            "Refusé par un ordinateur où ce certificat est révoqué"),
         new(
             IsoBootCertificate.UefiCa2023,
             "Windows UEFI CA 2023",
-            "Impose le certificat 2023. À choisir pour des ordinateurs où le certificat 2011 est révoqué."),
+            "Refusé par un ordinateur dont le micrologiciel ne le connaît pas"),
     ];
 
     public IsoBootCertificate IsoBootCertificate
@@ -412,8 +355,6 @@ public sealed partial class OutputViewModel : PageViewModel
         get => Options.IsoBootCertificate;
         set => Change(Options.IsoBootCertificate != value, () => Options.IsoBootCertificate = value, nameof(IsoBootCertificate));
     }
-
-    public string? IsoBootCertificateDescription => IsoBootCertificates.FirstOrDefault(c => c.Value == IsoBootCertificate)?.Description;
 
     public bool IsoNoPrompt
     {
@@ -424,6 +365,95 @@ public sealed partial class OutputViewModel : PageViewModel
     public IReadOnlyList<ValidationIssue> IsoIssues { get; private set; } = [];
 
     private bool HasOscdimg => !string.IsNullOrWhiteSpace(_build.Tools.OscdimgPath);
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Disque virtuel
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private VirtualDiskOptions Disk => Options.VirtualDisk;
+
+    public bool CreateDisk
+    {
+        get => Disk.Enabled;
+        set => Change(Disk.Enabled != value, () => Disk.Enabled = value, nameof(CreateDisk));
+    }
+
+    public string? DiskPath
+    {
+        get => Disk.Path;
+        set
+        {
+            var path = string.IsNullOrWhiteSpace(value) ? null : value;
+            Change(Disk.Path != path, () => Disk.Path = path, nameof(DiskPath));
+        }
+    }
+
+    /// <summary>Chemin par défaut, affiché quand le champ est vide.</summary>
+    public string DefaultDiskPath => @"{output}\" + DefaultDiskFileName;
+
+    private string DefaultDiskFileName => IsoOutputPath.SanitizeFileName(Session.Preset.Name) + ".vhdx";
+
+    /// <summary>Taille en Go ; un texte qui n'est pas une taille possible n'est pas écrit dans le preset.</summary>
+    public string DiskSizeText
+    {
+        get => _diskSizeText;
+        set
+        {
+            if (!SetProperty(ref _diskSizeText, value ?? string.Empty))
+            {
+                return;
+            }
+
+            if (TryParseDiskSize(_diskSizeText, out var size))
+            {
+                Change(Disk.SizeGb != size, () => Disk.SizeGb = size);
+            }
+
+            OnPropertyChanged(nameof(HasInvalidDiskSize));
+        }
+    }
+
+    public bool HasInvalidDiskSize => !TryParseDiskSize(_diskSizeText, out _);
+
+    public bool IsDiskFixedSize
+    {
+        get => Disk.FixedSize;
+        set => Change(Disk.FixedSize != value, () => Disk.FixedSize = value, nameof(IsDiskFixedSize));
+    }
+
+    public bool DiskRecoveryPartition
+    {
+        get => Disk.RecoveryPartition;
+        set => Change(Disk.RecoveryPartition != value, () => Disk.RecoveryPartition = value, nameof(DiskRecoveryPartition));
+    }
+
+    /// <summary>Éditions proposées : la première, puis celles de l'image finale (« 2 · Windows 11 Professionnel »).</summary>
+    public ObservableCollection<string> DiskEditions { get; } = new();
+
+    /// <summary>Édition installée sur le disque : son numéro dans l'image finale, ou la première.</summary>
+    public string DiskEditionText
+    {
+        get => _diskEditionText;
+        set
+        {
+            // Pendant la mise à jour de la liste, une liste déroulante modifiable efface son texte.
+            if (_isReloading || !SetProperty(ref _diskEditionText, value ?? string.Empty))
+            {
+                return;
+            }
+
+            if (TryParseEdition(_diskEditionText, out var index))
+            {
+                Change(Disk.EditionIndex != index, () => Disk.EditionIndex = index);
+            }
+
+            OnPropertyChanged(nameof(HasInvalidDiskEdition));
+        }
+    }
+
+    public bool HasInvalidDiskEdition => !TryParseEdition(_diskEditionText, out _);
+
+    public IReadOnlyList<ValidationIssue> DiskIssues { get; private set; } = [];
 
     // ---------------------------------------------------------------------------------------------------------------
     // Dossier de sortie
@@ -504,29 +534,34 @@ public sealed partial class OutputViewModel : PageViewModel
     private void BrowseIsoPath()
     {
         var name = _analysis.Iso.Path is { } current ? WinPath.GetFileName(current) : IsoOutputPath.DefaultFileName(Session.Preset.Name);
-        if (_dialogs.SaveFile("Fichier ISO à créer", IsoFilter, name, OutputDirectory) is { Length: > 0 } path)
+        IsoPath = ChooseOutput("Fichier ISO", IsoFilter, name) ?? IsoPath;
+    }
+
+    [RelayCommand]
+    private void BrowseDiskPath() => DiskPath = ChooseOutput("Disque virtuel", DiskFilter, DefaultDiskFileName) ?? DiskPath;
+
+    /// <summary>Fichier à créer ; dans le dossier de sortie, le jeton garde le preset utilisable avec un autre espace de travail.</summary>
+    private string? ChooseOutput(string title, string filter, string name)
+    {
+        if (_dialogs.SaveFile(title, filter, name, OutputDirectory) is not { Length: > 0 } path)
         {
-            // Le jeton garde le preset utilisable avec un autre espace de travail.
-            IsoPath = WinPath.IsUnder(path, OutputDirectory) && !WinPath.EqualsPath(path, OutputDirectory)
-                ? "{output}" + WinPath.Normalize(path)[WinPath.TrimTrailingSeparator(OutputDirectory).Length..]
-                : path;
+            return null;
         }
+
+        return WinPath.IsUnder(path, OutputDirectory) && !WinPath.EqualsPath(path, OutputDirectory)
+            ? "{output}" + WinPath.Normalize(path)[WinPath.TrimTrailingSeparator(OutputDirectory).Length..]
+            : path;
     }
 
     [RelayCommand]
     private void OpenOutputDirectory()
     {
-        if (!_files.DirectoryExists(OutputDirectory))
-        {
-            _dialogs.ShowInfo("Dossier de sortie", $"Ce dossier sera créé à la première exécution :\n{OutputDirectory}");
-            return;
-        }
-
         try
         {
+            _files.CreateDirectory(OutputDirectory);
             _shell.OpenFolder(OutputDirectory);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _dialogs.ShowError("Dossier de sortie", ex.Message);
         }
@@ -559,13 +594,13 @@ public sealed partial class OutputViewModel : PageViewModel
                 return;
             }
 
-            var folder = _dialogs.OpenFolder("Dossier de support Windows (il contient le dossier « sources »)", _build.Layout.MediaDirectory);
+            var folder = _dialogs.OpenFolder("Support Windows à mettre en ISO", _build.Layout.MediaDirectory);
             if (string.IsNullOrWhiteSpace(folder))
             {
                 return;
             }
 
-            var isoPath = _dialogs.SaveFile("Fichier ISO à créer", IsoFilter, IsoOutputPath.DefaultFileName(Session.Preset.Name), OutputDirectory);
+            var isoPath = _dialogs.SaveFile("Fichier ISO", IsoFilter, IsoOutputPath.DefaultFileName(Session.Preset.Name), OutputDirectory);
             if (string.IsNullOrWhiteSpace(isoPath))
             {
                 return;
@@ -577,22 +612,20 @@ public sealed partial class OutputViewModel : PageViewModel
                 plan = await _build.CreateIsoPlanAsync(folder, isoPath);
             }
 
-            if (plan.HasErrors)
+            if (plan.HasErrors && plan.Steps.Count == 0)
             {
-                _dialogs.ShowError(title, "Cette ISO ne peut pas être créée :\n\n" + Bullets(plan.Issues.Where(i => i.Severity == IssueSeverity.Error)));
+                _dialogs.ShowError(title, "ISO impossible à créer.\n" + Bullets(plan.Issues.Where(i => i.Severity == IssueSeverity.Error)));
                 return;
             }
 
-            var warnings = plan.Issues.Where(i => i.Severity == IssueSeverity.Warning).ToList();
-            var message = $"Créer {isoPath}\nà partir de {folder} ?\n\nLe dossier est complété sur place si des fichiers de démarrage 2023 y manquent."
-                + (warnings.Count == 0 ? string.Empty : "\n\nÀ savoir :\n" + Bullets(warnings));
-            if (!_dialogs.Confirm(title, message))
+            var problems = plan.Issues.Where(i => i.Severity >= IssueSeverity.Warning).OrderByDescending(i => i.Severity).ToList();
+            if (problems.Count > 0 && !_dialogs.Confirm(title, "Créer l'ISO quand même ?\n" + Bullets(problems)))
             {
                 return;
             }
 
             _messenger.Send(new NavigateToPageNamedRequest("ApplyViewModel"));
-            await _runs.RunAsync(plan, new PlanRunOptions { Artifacts = [new RunArtifact("ISO", isoPath)] });
+            await _runs.RunAsync(plan, new PlanRunOptions { Artifacts = [new RunArtifact("ISO", isoPath)], AllowPlanWithErrors = plan.HasErrors });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -606,6 +639,34 @@ public sealed partial class OutputViewModel : PageViewModel
 
     private static bool TryParseNumber(string? text, out int value) =>
         int.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+
+    private static bool TryParseDiskSize(string? text, out int value) => TryParseNumber(text, out value) && value is >= 1 and <= MaximumDiskGb;
+
+    /// <summary>« 2 », « 2 · Windows 11 Professionnel », ou rien pour la première édition (<paramref name="index"/> null).</summary>
+    private static bool TryParseEdition(string text, out int? index)
+    {
+        index = null;
+        text = text.Trim();
+        if (text.Length == 0 || string.Equals(text, FirstEdition, StringComparison.CurrentCultureIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!TryParseNumber(text.Split('·')[0], out var number) || number < 1)
+        {
+            return false;
+        }
+
+        index = number;
+        return true;
+    }
+
+    private string DescribeDiskEdition() => Disk.EditionIndex is { } index
+        ? DiskEditions.FirstOrDefault(e => TryParseEdition(e, out var known) && known == index) ?? DescribeEdition(index, null)
+        : FirstEdition;
+
+    private static string DescribeEdition(int index, string? name) =>
+        string.IsNullOrWhiteSpace(name) ? index.ToString(CultureInfo.InvariantCulture) : $"{index} · {name}";
 
     private void OnSourceChanged(object? sender, NotifyCollectionChangedEventArgs e) => Reload();
 
@@ -635,6 +696,7 @@ public sealed partial class OutputViewModel : PageViewModel
         try
         {
             _splitSizeText = Options.SplitSizeMb.ToString(CultureInfo.InvariantCulture);
+            _diskSizeText = Disk.SizeGb.ToString(CultureInfo.InvariantCulture);
             var known = Session.Editions.OrderBy(e => e.Index).ToList();
             var others = Options.Renames.Where(r => r is not null && known.All(k => k.Index != r.Index)).Select(r => r.Index).Distinct().Order();
             Editions.Clear();
@@ -643,12 +705,14 @@ public sealed partial class OutputViewModel : PageViewModel
                 Editions.Add(new EditionRow(this, edition.Index, edition, isMissing: false));
             }
 
-            foreach (var index in others)
+            foreach (var other in others)
             {
-                Editions.Add(new EditionRow(this, index, null, isMissing: known.Count > 0));
+                Editions.Add(new EditionRow(this, other, null, isMissing: known.Count > 0));
             }
 
+            _diskEditionText = string.Empty;
             Analyze();
+            _diskEditionText = DescribeDiskEdition();
         }
         finally
         {
@@ -662,18 +726,17 @@ public sealed partial class OutputViewModel : PageViewModel
     private void Analyze()
     {
         _analysis = _analyzer.Analyze();
-        var visible = _analysis.Issues.Where(IsShown).ToList();
-        var sections = visible.ToLookup(SectionOf);
+        var sections = _analysis.Issues.Where(i => i.Severity >= IssueSeverity.Warning).ToLookup(SectionOf);
         EditionIssues = sections[Section.Editions].ToList();
         ImageIssues = sections[Section.Image].ToList();
         IsoPathIssues = sections[Section.IsoPath].ToList();
         IsoLabelIssues = sections[Section.IsoLabel].ToList();
         IsoIssues = sections[Section.Iso].ToList();
+        DiskIssues = sections[Section.Disk].ToList();
 
         var final = _analysis.FinalImage;
         foreach (var row in Editions)
         {
-            row.IsProcessed = _analysis.ProcessedEditions.Contains(row.Index);
             var finalIndex = final?.FinalIndexOf(row.Index);
             row.IsRemoved = final is not null && !row.IsMissing && finalIndex is null;
             row.ResultText = row.IsMissing
@@ -682,16 +745,35 @@ public sealed partial class OutputViewModel : PageViewModel
                     ? string.Empty
                     : finalIndex is null
                         ? "Supprimée"
-                        : finalIndex == row.Index ? $"N° {row.Index}" : $"Devient le n° {finalIndex}";
+                        : $"N° {finalIndex}";
         }
+
+        ShowDiskEditions(final);
     }
 
-    /// <summary>
-    /// Les informations simples sont déjà données par les textes de la page (renumérotation, format, certificat) : seuls les
-    /// avertissements et les erreurs sont listés, ainsi que l'adaptation du démarrage à ARM64.
-    /// </summary>
-    private static bool IsShown(ValidationIssue issue) =>
-        issue.Severity >= IssueSeverity.Warning || issue.Code == MediaIssues.Arm64UefiOnly;
+    private void ShowDiskEditions(FinalInstallImage? final)
+    {
+        var editions = (final?.Editions ?? []).OrderBy(e => e.FinalIndex).Select(e => DescribeEdition(e.FinalIndex, FindRename(e.SourceIndex)?.Name ?? NameOf(e.SourceIndex)));
+        List<string> choices = [FirstEdition, .. editions];
+        if (choices.SequenceEqual(DiskEditions))
+        {
+            return;
+        }
+
+        var wasReloading = _isReloading;
+        _isReloading = true;
+        DiskEditions.Clear();
+        choices.ForEach(DiskEditions.Add);
+        _isReloading = wasReloading;
+        if (!wasReloading && !HasInvalidDiskEdition)
+        {
+            _diskEditionText = DescribeDiskEdition();
+        }
+
+        OnPropertyChanged(nameof(DiskEditionText));
+
+        string? NameOf(int index) => Session.Editions.FirstOrDefault(e => e.Index == index)?.Name;
+    }
 
     private enum Section
     {
@@ -700,6 +782,7 @@ public sealed partial class OutputViewModel : PageViewModel
         IsoPath,
         IsoLabel,
         Iso,
+        Disk,
     }
 
     private static Section SectionOf(ValidationIssue issue)
@@ -708,6 +791,11 @@ public sealed partial class OutputViewModel : PageViewModel
         if (StartsWith("output.renames") || StartsWith("output.removeOther"))
         {
             return Section.Editions;
+        }
+
+        if (StartsWith("output.virtualDisk") || issue.Code.StartsWith("NTL-VHD-", StringComparison.Ordinal))
+        {
+            return Section.Disk;
         }
 
         if (StartsWith("output.isoPath"))
@@ -729,22 +817,17 @@ public sealed partial class OutputViewModel : PageViewModel
 
     private void OnAnalysisChanged()
     {
-        OnPropertyChanged(nameof(EditionsNote));
-        OnPropertyChanged(nameof(HasRenames));
-        OnPropertyChanged(nameof(RenameNote));
         OnPropertyChanged(nameof(EditionIssues));
         OnPropertyChanged(nameof(ImageIssues));
         OnPropertyChanged(nameof(IsoIssues));
-        OnPropertyChanged(nameof(CompressionDescription));
+        OnPropertyChanged(nameof(DiskIssues));
         OnPropertyChanged(nameof(FinalImagePath));
-        OnPropertyChanged(nameof(FinalImageNote));
+        OnPropertyChanged(nameof(ReplacesSource));
         OnPropertyChanged(nameof(ResolvedIsoPath));
         OnPropertyChanged(nameof(IsoPathError));
         OnPropertyChanged(nameof(IsoPathIssues));
         OnPropertyChanged(nameof(IsoLabelError));
         OnPropertyChanged(nameof(IsoLabelIssues));
         OnPropertyChanged(nameof(EffectiveIsoLabel));
-        OnPropertyChanged(nameof(IsoBootModeDescription));
-        OnPropertyChanged(nameof(IsoBootCertificateDescription));
     }
 }

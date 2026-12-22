@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Source;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
@@ -39,7 +41,7 @@ public class ApplyViewModelTests
         host.Session.Preset.Services.Changes.Add(new ServiceChange { Name = " " });
         var page = await OpenAsync(host);
 
-        Assert.Equal((ApplyReadiness.Incomplete, "Aucune source choisie"), (page.Readiness, page.Headline));
+        Assert.Equal((ApplyReadiness.Incomplete, "Aucune source"), (page.Readiness, page.Headline));
         var source = page.PreconditionRows[0];
         Assert.Equal((PreconditionStatus.Missing, "Ouvrir Source"), (source.Status, source.ActionText));
         Assert.Contains(page.IssueGroups, g => g.Severity == IssueSeverity.Error && g.Issues.Any(i => i.Page == IssuePages.Services));
@@ -62,7 +64,7 @@ public class ApplyViewModelTests
 
         Assert.NotNull(page.Plan);
         Assert.True(BuildService.IsPreview(page.Plan));
-        Assert.Equal("Prêt à appliquer", page.Headline);
+        Assert.Equal(page.IssueGroups.Any(g => g.Severity == IssueSeverity.Warning) ? ApplyReadiness.Attention : ApplyReadiness.Ready, page.Readiness);
         Assert.StartsWith($"{page.Plan.Steps.Count} étapes, dont ", page.HeadlineDetails, StringComparison.Ordinal);
         Assert.True(page.ApplyCommand.CanExecute(null));
         Assert.True(page.SimulateCommand.CanExecute(null));
@@ -96,15 +98,16 @@ public class ApplyViewModelTests
         var page = await OpenAsync(host);
 
         Assert.Equal(ApplyReadiness.Blocked, page.Readiness);
-        Assert.EndsWith("à corriger", page.Headline, StringComparison.Ordinal);
+        Assert.Contains("erreur", page.Headline, StringComparison.Ordinal);
+        Assert.True(page.HasProblems);
         Assert.Equal(page.IssueGroups.OrderByDescending(g => g.Severity), page.IssueGroups);
         var errors = page.IssueGroups[0];
         Assert.Equal((IssueSeverity.Error, true), (errors.Severity, errors.IsExpanded));
         Assert.All(page.IssueGroups.Where(g => g.Severity == IssueSeverity.Info), g => Assert.False(g.IsExpanded));
 
-        // Un plan avec des erreurs n'est ni exécutable ni simulable, mais reste lisible et exportable.
-        Assert.False(page.ApplyCommand.CanExecute(null));
-        Assert.False(page.SimulateCommand.CanExecute(null));
+        // Un plan avec des erreurs reste simulable, exécutable et exportable.
+        Assert.True(page.ApplyCommand.CanExecute(null));
+        Assert.True(page.SimulateCommand.CanExecute(null));
         Assert.True(page.HasPlan);
         Assert.True(page.ExportScriptCommand.CanExecute(null));
 
@@ -133,7 +136,8 @@ public class ApplyViewModelTests
         var page = await OpenAsync(host);
 
         Assert.Equal(ApplyReadiness.Incomplete, page.Readiness);
-        Assert.Contains(reason, page.HeadlineDetails, StringComparison.Ordinal);
+        Assert.Equal("Exécution impossible", page.Headline);
+        Assert.Contains(reason, Assert.Single(page.PreconditionIssues).Text, StringComparison.Ordinal);
         Assert.False(page.ApplyCommand.CanExecute(null));
         Assert.True(page.SimulateCommand.CanExecute(null));
     }
@@ -153,19 +157,71 @@ public class ApplyViewModelTests
     }
 
     [Fact]
-    public async Task AFileThatDisappears_BlocksTheRunWithItsError()
+    public async Task AFileThatDisappears_AsksBeforeRunning()
     {
         var inputs = new SwitchInputs();
         using var host = Ready(services => services.AddSingleton<IPlanInputs>(inputs));
         var page = await OpenAsync(host);
-        Assert.True(page.ApplyCommand.CanExecute(null));
         inputs.AreFilesPresent = false;
+        host.Dialogs.ConfirmAnswer = false;
 
         await page.ApplyCommand.ExecuteAsync(null);
 
         Assert.Null(page.Run);
-        Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error" && m.Message.Contains("introuvable", StringComparison.Ordinal));
+        var question = Assert.Single(host.Dialogs.Messages);
+        Assert.Equal("confirm", question.Kind);
+        Assert.StartsWith("Appliquer « Poste standard » malgré ", question.Message, StringComparison.Ordinal);
+        Assert.Contains("introuvable", question.Message, StringComparison.Ordinal);
+        Assert.Equal((ApplyReadiness.Blocked, ApplyViewModel.CheckTab), (page.Readiness, page.SelectedTab));
+    }
+
+    [Fact]
+    public async Task APlanWithErrors_RunsAfterOneConfirmation()
+    {
+        using var host = Ready();
+        host.Session.Preset.Output.Compression = CompressionKind.Recovery;
+        host.Session.Preset.Output.SplitImage = true;
+        var page = await OpenAsync(host);
         Assert.Equal(ApplyReadiness.Blocked, page.Readiness);
+
+        await page.SimulateCommand.ExecuteAsync(null);
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.True(page.Run!.State is PlanRunState.Succeeded or PlanRunState.SucceededWithWarnings, page.Run.Error);
+
+        await WaitAsync(() => page.ApplyCommand.CanExecute(null));
+        await page.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal("confirm", Assert.Single(host.Dialogs.Messages).Kind);
+        Assert.True(page.Run!.Options.AllowPlanWithErrors);
+        Assert.Contains(host.Runner.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task MissingRights_OfferToRestart()
+    {
+        var tools = new FakeToolStatusProvider();
+        using var host = Ready(services => services.AddSingleton<IToolStatusProvider>(tools));
+        host.Environment.IsElevated = false;
+        host.Session.IsDirty = false;
+        var page = await OpenAsync(host);
+        var row = Assert.Single(page.PreconditionIssues);
+        Assert.Equal("Relancer en administrateur", row.ActionText);
+
+        await page.ResolvePreconditionCommand.ExecuteAsync(row);
+
+        Assert.Equal(1, tools.Restarts);
+    }
+
+    [Fact]
+    public async Task IssueDetail_IsKeptForTheTooltip()
+    {
+        using var host = Ready();
+        host.Session.Preset.Output.SplitImage = true;
+        host.Session.Preset.Output.Compression = CompressionKind.Recovery;
+        var page = await OpenAsync(host);
+
+        var expected = page.Plan!.Issues.Select(i => (i.Code, i.Detail)).ToHashSet();
+        Assert.All(page.IssueGroups.SelectMany(g => g.Issues), i => Assert.Contains((i.Code, i.Detail), expected));
     }
 
     [Fact]
@@ -194,7 +250,7 @@ public class ApplyViewModelTests
         var page = host.Get<ApplyViewModel>();
         var check = page.OnActivatedAsync();
         Assert.True(page.IsChecking);
-        Assert.Equal("Vérification en cours…", page.Headline);
+        Assert.Equal("Vérification…", page.Headline);
         Assert.False(page.ApplyCommand.CanExecute(null));
 
         page.OnDeactivated();
@@ -256,7 +312,7 @@ public class ApplyViewModelTests
         Assert.Equal(ApplyViewModel.RunTab, page.SelectedTab);
         Assert.Equal((true, PlanRunState.Succeeded, null), (page.Run!.IsSimulation, page.Run.State, page.Run.LogFile));
         Assert.True(page.HasResult);
-        Assert.Equal("Rien n'a été modifié.", page.ResultHint);
+        Assert.Null(page.ResultWarning);
         Assert.Empty(page.Artifacts);
         Assert.Null(page.ResumeText);
         Assert.Single(page.History);
@@ -266,7 +322,7 @@ public class ApplyViewModelTests
     }
 
     [Fact]
-    public async Task Apply_ConfirmsThenRunsThePlan()
+    public async Task Apply_RunsThePlanWithoutQuestion_WhenNothingIsLost()
     {
         using var host = Ready();
         host.Session.Preset.Output.CreateIso = true;
@@ -275,11 +331,7 @@ public class ApplyViewModelTests
 
         await page.ApplyCommand.ExecuteAsync(null);
 
-        var question = Assert.Single(host.Dialogs.Messages, m => m.Kind == "confirm").Message;
-        Assert.Contains("« Poste standard »", question, StringComparison.Ordinal);
-        Assert.Contains("Win11.iso : Windows 11 Professionnel", question, StringComparison.Ordinal);
-        Assert.DoesNotContain("sur place", question, StringComparison.Ordinal);
-
+        Assert.Empty(host.Dialogs.Messages);
         var run = page.Run!;
         Assert.True(run.State is PlanRunState.Succeeded or PlanRunState.SucceededWithWarnings, run.Error);
         Assert.False(BuildService.IsPreview(run.Plan));
@@ -290,7 +342,7 @@ public class ApplyViewModelTests
 
         // Fichiers produits : l'ISO n'existe pas, le moteur est simulé.
         Assert.Equal([("Image d'installation", true), ("ISO", false)], page.Artifacts.Select(a => (a.Label, a.Exists)));
-        Assert.Equal("ISO : fichier introuvable", page.Artifacts[1].StatusText);
+        Assert.Equal("ISO introuvable", page.Artifacts[1].StatusText);
         page.ShowArtifactCommand.Execute(page.Artifacts[0]);
         page.OpenLogCommand.Execute(run.LogFile);
         page.OpenOutputDirectoryCommand.Execute(null);
@@ -300,14 +352,23 @@ public class ApplyViewModelTests
     }
 
     [Fact]
-    public async Task Apply_RefusedByTheUser_RunsNothing()
+    public async Task Apply_AsksBeforeReplacingAFile()
     {
         using var host = Ready();
+        var output = host.Session.Preset.Output;
+        output.CreateIso = true;
+        output.VirtualDisk.Enabled = true;
+        output.VirtualDisk.Path = @"{output}\essai.vhdx";
         var page = await OpenAsync(host);
+        host.Files.AddFile(host.Workspace + @"\Output\Poste standard.iso");
+        host.Files.AddFile(host.Workspace + @"\Output\essai.vhdx");
         host.Dialogs.ConfirmAnswer = false;
 
         await page.ApplyCommand.ExecuteAsync(null);
 
+        Assert.Equal(
+            "Appliquer « Poste standard » ?\n« Poste standard.iso » sera remplacé.\n« essai.vhdx » sera remplacé.",
+            Assert.Single(host.Dialogs.Messages).Message);
         Assert.Null(page.Run);
         Assert.Empty(host.Runner.Commands);
         Assert.True(page.ApplyCommand.CanExecute(null));
@@ -326,7 +387,6 @@ public class ApplyViewModelTests
         Assert.NotNull(failed.Error);
         Assert.Equal(failed.CurrentStep, failed.ResumeStep);
         Assert.Equal($"Reprendre à l'étape {failed.ResumeStep!.Number}", page.ResumeText);
-        Assert.StartsWith("Corrigez la cause", page.ResultHint, StringComparison.Ordinal);
         Assert.Empty(page.Artifacts);
 
         host.Runner.ClearAnswers();
@@ -334,7 +394,7 @@ public class ApplyViewModelTests
         host.Dialogs.Messages.Clear();
         await page.ResumeCommand.ExecuteAsync(null);
 
-        Assert.Contains($"étape {failed.ResumeStep.Number}", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Empty(host.Dialogs.Messages);
         Assert.NotSame(failed, page.Run);
         Assert.Same(failed.Plan, page.Run!.Plan);
         Assert.Equal(RunStepStatus.Skipped, page.Run.Steps[0].Status);
@@ -343,6 +403,31 @@ public class ApplyViewModelTests
         Assert.False(page.ResumeCommand.CanExecute(null));
         Assert.NotEmpty(page.Artifacts);
         Assert.Equal(2, page.History.Count);
+    }
+
+    [Fact]
+    public async Task Resume_StartsAtTheChosenStep()
+    {
+        using var host = Ready();
+        var page = await OpenAsync(host);
+        await page.ApplyCommand.ExecuteAsync(null);
+        var run = page.Run!;
+        Assert.Null(page.ResumeText);
+
+        // Étape faite dans l'image montée : il faut repartir du montage.
+        var mount = run.Steps.First(s => s.Step.OpensScope is not null);
+        page.SelectedRunStep = run.Steps[mount.Number];
+        Assert.Equal($"Reprendre à l'étape {mount.Number}", page.ResumeText);
+
+        var export = run.Steps.First(s => s.Step.Phase == PlanPhase.Export);
+        page.SelectedRunStep = export;
+        Assert.Equal($"Reprendre à l'étape {export.Number}", page.ResumeText);
+        host.Runner.Commands.Clear();
+        await page.ResumeCommand.ExecuteAsync(null);
+
+        Assert.All(page.Run!.Steps.Take(export.Number - 1), s => Assert.Equal(RunStepStatus.Skipped, s.Status));
+        Assert.DoesNotContain(host.Runner.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
+        Assert.Contains(host.Runner.Commands, c => c.Contains("/Export-Image", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -360,12 +445,11 @@ public class ApplyViewModelTests
 
         Assert.Equal(PlanRunState.CompletedWithErrors, page.Run!.State);
         Assert.Contains("en échec", page.ResultText, StringComparison.Ordinal);
-        Assert.Contains("avant d'utiliser l'image", page.ResultHint, StringComparison.Ordinal);
         Assert.NotEmpty(page.Artifacts);
     }
 
     [Fact]
-    public async Task Cancel_IsConfirmed_AndImpossibleDuringAMount()
+    public async Task Cancel_IsConfirmed()
     {
         using var host = Ready();
         var mount = host.Runner.Hold("/Mount-Image");
@@ -375,10 +459,7 @@ public class ApplyViewModelTests
 
         var run = page.ApplyCommand.ExecuteAsync(null);
         await mount.Reached;
-        await WaitAsync(() => page.CancelNote is not null);
         Assert.True(page.IsRunning);
-        Assert.False(page.CancelRunCommand.CanExecute(null));
-        Assert.StartsWith("Montage ou démontage en cours", page.CancelNote, StringComparison.Ordinal);
         Assert.False(page.ApplyCommand.CanExecute(null));
         Assert.False(page.SimulateCommand.CanExecute(null));
         Assert.False(page.ExportScriptCommand.CanExecute(null));
@@ -396,10 +477,8 @@ public class ApplyViewModelTests
 
         Assert.True(export.WasKilled);
         Assert.Equal(PlanRunState.Cancelled, page.Run.State);
-        Assert.Contains("tant que NTLike reste ouvert", page.ResultHint, StringComparison.Ordinal);
         Assert.True(page.ResumeCommand.CanExecute(null));
         Assert.False(page.CancelRunCommand.CanExecute(null));
-        Assert.Null(page.CancelNote);
     }
 
     [Fact]
@@ -480,10 +559,12 @@ public class ApplyViewModelTests
         var page = await OpenAsync(host);
         var row = page.PreconditionRows.Single(r => r.Title == "Image montée");
         Assert.Equal((PreconditionStatus.Missing, "Démonter"), (row.Status, row.ActionText));
-        Assert.False(page.ApplyCommand.CanExecute(null));
+        Assert.True(page.ApplyCommand.CanExecute(null));
 
         // Montée en écriture : les modifications seraient perdues, il faut l'accord de l'utilisateur.
         host.Dialogs.ConfirmAnswer = false;
+        await page.ApplyCommand.ExecuteAsync(null);
+        Assert.Null(page.Run);
         await page.ResolvePreconditionCommand.ExecuteAsync(row);
         Assert.NotNull(host.Session.Mounted);
 
@@ -493,6 +574,20 @@ public class ApplyViewModelTests
         Assert.Null(host.Session.Mounted);
         Assert.DoesNotContain(page.PreconditionRows, r => r.Title == "Image montée");
         Assert.True(page.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ReadOnlyImage_IsUnmountedByTheRun()
+    {
+        using var host = Ready();
+        Mount(host, host.Workspace + @"\Mount\Install", readOnly: true);
+        var page = await OpenAsync(host);
+
+        await page.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Null(host.Session.Mounted);
+        Assert.NotNull(page.Run);
     }
 
     [Fact]
@@ -606,7 +701,7 @@ public class ApplyViewModelTests
         Assert.Empty(Directory.GetDirectories(host.Workspace));
         var script = page.ExportedScript!;
         Assert.Equal($"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{path}\"", script.LaunchCommand);
-        Assert.Contains("-SensitiveContentDirectory", script.Note, StringComparison.Ordinal);
+        Assert.Null(script.SensitiveFolder);
 
         page.CopyLaunchLineCommand.Execute(null);
         Assert.Equal(script.LaunchCommand, host.Host.Clipboard.Text);
@@ -622,23 +717,17 @@ public class ApplyViewModelTests
         var page = await OpenAsync(host);
         page.SensitiveMode = SensitiveContentMode.SeparateFolder;
         Assert.True(page.IsSensitiveModeRisky);
-        Assert.Contains("en clair", page.SensitiveModeDescription, StringComparison.Ordinal);
+        Assert.Contains("En clair", page.SensitiveModeDescription, StringComparison.Ordinal);
         var path = Path.Combine(host.Workspace, "poste.ps1");
         var folder = Path.Combine(host.Workspace, "poste-secrets");
 
-        // Refus : rien n'est écrit, aucun mot de passe n'est demandé.
-        host.Dialogs.ConfirmAnswer = false;
-        await page.ExportScriptCommand.ExecuteAsync(null);
-        Assert.Null(page.ExportedScript);
-
-        host.Dialogs.ConfirmAnswer = true;
         host.Dialogs.SecretAnswers.Enqueue(Secret);
         host.Dialogs.FilesToSave.Enqueue(path);
         await page.ExportScriptCommand.ExecuteAsync(null);
 
         Assert.Equal(folder, page.ExportedScript!.SensitiveFolder);
         Assert.EndsWith($" -SensitiveContentDirectory \"{folder}\"", page.ExportedScript.LaunchCommand, StringComparison.Ordinal);
-        Assert.Null(page.ExportedScript.Note);
+        Assert.Empty(host.Dialogs.Messages);
         Assert.Equal(page.SensitiveFiles.Select(f => f.FileName).Order(), Directory.GetFiles(folder).Select(Path.GetFileName).Order());
         Assert.DoesNotContain(Secret, File.ReadAllText(path), StringComparison.Ordinal);
     }
@@ -659,14 +748,14 @@ public class ApplyViewModelTests
         page.SensitiveMode = SensitiveContentMode.InsideScript;
         await page.ExportScriptCommand.ExecuteAsync(null);
 
-        Assert.Contains("mots de passe", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Empty(host.Dialogs.Messages);
         Assert.True(new FileInfo(including).Length > new FileInfo(asking).Length);
         Assert.Null(page.ExportedScript!.SensitiveFolder);
         Assert.Empty(Directory.GetDirectories(host.Workspace));
     }
 
     [Fact]
-    public async Task Script_OfAPlanWithErrors_NeedsAConfirmation()
+    public async Task Script_OfAPlanWithErrors_IsLaunchedDespiteThem()
     {
         using var host = Ready();
         host.Session.Preset.Output.Compression = CompressionKind.Recovery;
@@ -675,14 +764,11 @@ public class ApplyViewModelTests
         var path = Path.Combine(host.Workspace, "poste.ps1");
         host.Dialogs.FilesToSave.Enqueue(path);
 
-        host.Dialogs.ConfirmAnswer = false;
         await page.ExportScriptCommand.ExecuteAsync(null);
-        Assert.False(File.Exists(path));
 
-        host.Dialogs.ConfirmAnswer = true;
-        await page.ExportScriptCommand.ExecuteAsync(null);
         Assert.True(File.Exists(path));
-        Assert.All(host.Dialogs.Messages, m => Assert.Contains("-AllowPlanErrors", m.Message, StringComparison.Ordinal));
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.EndsWith(" -AllowPlanErrors", page.ExportedScript!.LaunchCommand, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -727,12 +813,10 @@ public class ApplyViewModelTests
         using var host = Ready();
         var page = await OpenAsync(host);
 
-        page.OpenLogDirectoryCommand.Execute(null);
-        Assert.Contains("n'existe pas encore", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
-
+        // Créé s'il n'existe pas encore.
         var logs = new WorkspaceLayout(host.Workspace).LogDirectory;
-        host.Files.CreateDirectory(logs);
         page.OpenLogDirectoryCommand.Execute(null);
+        Assert.True(host.Files.DirectoryExists(logs));
         Assert.Equal(["dossier " + logs], host.Shell.Opened);
 
         host.Shell.Error = "Explorateur indisponible";

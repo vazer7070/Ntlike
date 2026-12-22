@@ -77,7 +77,7 @@ public sealed partial class PlanRunService : ObservableObject
         ArgumentNullException.ThrowIfNull(options);
         if (IsRunning)
         {
-            throw new InvalidOperationException("Une exécution est déjà en cours : attendez sa fin ou annulez-la.");
+            throw new InvalidOperationException("Une exécution est déjà en cours.");
         }
 
         var startedAt = _clock.GetLocalNow();
@@ -99,9 +99,20 @@ public sealed partial class PlanRunService : ObservableObject
         _log.Info($"{(options.WhatIf ? "Simulation" : "Exécution")} démarrée : {run.Title} ({FinishText.Count(plan.Steps.Count, "étape")}).");
         try
         {
+            var started = _clock.GetTimestamp();
+            using (_clock.CreateTimer(_ => _dispatcher.Post(ShowElapsed), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
             using (_busy.Begin(options.WhatIf ? "Simulation…" : "Exécution…"))
             {
                 await ExecuteAsync(run, cancellation.Token);
+            }
+
+            void ShowElapsed()
+            {
+                // Un dernier battement peut arriver après la fin : la durée du moteur est la bonne.
+                if (run.IsRunning)
+                {
+                    run.Duration = _clock.GetElapsedTime(started);
+                }
             }
         }
         finally
@@ -163,6 +174,7 @@ public sealed partial class PlanRunService : ObservableObject
         {
             WhatIf = run.Options.WhatIf,
             ContinueOnError = run.Options.ContinueOnError,
+            AllowPlanWithErrors = run.Options.AllowPlanWithErrors,
             StartAtStepId = run.Options.StartAtStepId,
             LogFile = run.LogFile,
         };
@@ -242,15 +254,15 @@ public sealed partial class PlanRunService : ObservableObject
         if (run.IsUninterruptible)
         {
             _dialogs.ShowWarning(
-                "Fermeture impossible pour l'instant",
-                "DISM monte, enregistre ou démonte l'image. L'interrompre laisserait l'image inutilisable.\n\nAttendez la fin de cette opération, puis fermez NTLike.");
+                "Fermer NTLike",
+                "Montage ou démontage en cours : attendez la fin de cette opération.");
             return false;
         }
 
         if (!run.IsCancelling && !run.IsRollingBack
             && !_dialogs.Confirm(
-                "Arrêter l'exécution",
-                "Fermer NTLike annule l'exécution en cours. L'image est démontée sans enregistrer les modifications, ce qui peut prendre quelques minutes.\n\nArrêter l'exécution et fermer NTLike ?",
+                "Fermer NTLike",
+                "Arrêter l'exécution et fermer NTLike ?\nL'image en cours sera démontée sans enregistrer.",
                 isDanger: true))
         {
             return false;
@@ -326,7 +338,11 @@ public sealed partial class PlanRunService : ObservableObject
 
         public void Output(string line) => Post(() => run.OnOutput(line));
 
-        public void Progress(double percent) => Post(() => run.OnProgress(percent));
+        public void Progress(double percent) => Post(() =>
+        {
+            run.OnProgress(percent);
+            owner._busy.Report(run.OverallProgress);
+        });
 
         public void Warning(string message) => Post(() =>
         {

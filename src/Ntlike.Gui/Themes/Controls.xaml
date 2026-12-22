@@ -96,6 +96,21 @@
     </DockPanel>
   </DataTemplate>
 
+  <!-- Problème trouvé par les règles du moteur : message, code et détail en infobulle (DataContext = ValidationIssue). -->
+  <DataTemplate x:Key="ValidationIssueTemplate">
+    <DockPanel Margin="0,8,0,0" Background="Transparent">
+      <DockPanel.ToolTip>
+        <StackPanel>
+          <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" MaxWidth="460" Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}" />
+          <TextBlock Text="{Binding Code}" Style="{StaticResource CaptionText}" />
+        </StackPanel>
+      </DockPanel.ToolTip>
+      <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="14"
+                 Margin="0,1,8,0" VerticalAlignment="Top" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+      <TextBlock Text="{Binding Message}" Style="{StaticResource CaptionText}" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+    </DockPanel>
+  </DataTemplate>
+
   <!-- ===== Boutons ===== -->
   <Style x:Key="ButtonBase" TargetType="Button">
     <Setter Property="Padding" Value="14,6" />

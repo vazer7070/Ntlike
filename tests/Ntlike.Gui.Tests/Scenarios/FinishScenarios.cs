@@ -1,6 +1,7 @@
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -39,6 +40,10 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             preset.Output.IsoBootMode = IsoBootMode.UefiOnly;
             preset.Output.IsoBootCertificate = IsoBootCertificate.UefiCa2023;
             preset.Output.IsoNoPrompt = true;
+            preset.Output.VirtualDisk.Enabled = true;
+            preset.Output.VirtualDisk.Path = @"{output}\poste-standard.vhdx";
+            preset.Output.VirtualDisk.SizeGb = 127;
+            preset.Output.VirtualDisk.EditionIndex = 1;
             host.Session.LoadPreset(preset, @"C:\Presets\poste-standard.ntlike.json");
             SampleImage.Mount(host, dism);
             ShowRun(host, RunStage.Succeeded);
@@ -48,6 +53,7 @@ internal sealed class FinishScenarios : IGuiScenarioSource
         new("execution", static (host, _) =>
         {
             OpenIso(host);
+            host.Get<ApplyViewModel>().ShowOutput = true;
             ShowRun(host, RunStage.Running);
         }),
 
@@ -151,6 +157,7 @@ internal sealed class FinishScenarios : IGuiScenarioSource
         run.OnProgress(42);
         if (stage == RunStage.Running)
         {
+            run.Duration = new TimeSpan(0, 18, 4);
             return;
         }
 

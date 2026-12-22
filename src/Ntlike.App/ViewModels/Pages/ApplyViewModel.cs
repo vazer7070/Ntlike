@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
@@ -30,8 +31,9 @@ public sealed partial class ApplyViewModel : PageViewModel
 {
     public const int CheckTab = 0;
     public const int PlanTab = 1;
-    public const int ExportTab = 2;
+    public const int ScriptTab = 2;
     public const int RunTab = 3;
+    public const int HistoryTab = 4;
 
     private readonly BuildService _build;
     private readonly PlanRunService _runs;
@@ -41,6 +43,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     private readonly IDialogService _dialogs;
     private readonly IShellService _shell;
     private readonly IClipboardService _clipboard;
+    private readonly IToolStatusProvider _tools;
     private readonly BusyService _busy;
     private readonly ActivityLog _log;
     private readonly IMessenger _messenger;
@@ -59,6 +62,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         IDialogService dialogs,
         IShellService shell,
         IClipboardService clipboard,
+        IToolStatusProvider tools,
         BusyService busy,
         ActivityLog log,
         IMessenger messenger)
@@ -72,6 +76,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         _dialogs = dialogs;
         _shell = shell;
         _clipboard = clipboard;
+        _tools = tools;
         _busy = busy;
         _log = log;
         _messenger = messenger;
@@ -90,7 +95,8 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     public override int Order => 40;
 
-    /// <summary>Onglet affiché (<see cref="CheckTab"/>, <see cref="PlanTab"/>, <see cref="ExportTab"/>, <see cref="RunTab"/>).</summary>
+    /// <summary>Onglet affiché (<see cref="CheckTab"/>, <see cref="PlanTab"/>, <see cref="ScriptTab"/>, <see cref="RunTab"/>,
+    /// <see cref="HistoryTab"/>).</summary>
     [ObservableProperty]
     private int _selectedTab;
 
@@ -104,8 +110,9 @@ public sealed partial class ApplyViewModel : PageViewModel
     [ObservableProperty]
     private string _headline = string.Empty;
 
+    /// <summary>Taille du plan ou raison du blocage ; null s'il n'y a rien à ajouter.</summary>
     [ObservableProperty]
-    private string _headlineDetails = string.Empty;
+    private string? _headlineDetails;
 
     /// <summary>Le plan est en cours de construction.</summary>
     [ObservableProperty]
@@ -133,19 +140,20 @@ public sealed partial class ApplyViewModel : PageViewModel
     private IReadOnlyList<PresetSummaryLine> _summary;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreconditionIssues))]
+    [NotifyPropertyChangedFor(nameof(HasProblems))]
     private IReadOnlyList<PreconditionRow> _preconditionRows = [];
+
+    /// <summary>Prérequis à régler ; les autres ne sont pas annoncés.</summary>
+    public IReadOnlyList<PreconditionRow> PreconditionIssues => PreconditionRows.Where(p => p.Status != PreconditionStatus.Ok).ToList();
 
     /// <summary>Problèmes du preset et du plan, du plus grave au moins grave.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNoIssue))]
+    [NotifyPropertyChangedFor(nameof(HasProblems))]
     private IReadOnlyList<IssueGroup> _issueGroups = [];
 
-    public bool HasNoIssue => IssueGroups.Count == 0;
-
-    /// <summary>Sans source, seuls les réglages du preset ont pu être contrôlés.</summary>
-    public string NoIssueText => HasPlan
-        ? "Aucun problème trouvé."
-        : "Aucun problème trouvé dans les réglages du preset. Le reste sera contrôlé une fois la source choisie.";
+    /// <summary>Quelque chose est à lire ou à régler avant de lancer.</summary>
+    public bool HasProblems => IssueGroups.Count > 0 || PreconditionRows.Any(p => p.Status != PreconditionStatus.Ok);
 
     /// <summary>Continue avec l'étape suivante quand une étape échoue.</summary>
     [ObservableProperty]
@@ -170,7 +178,6 @@ public sealed partial class ApplyViewModel : PageViewModel
     /// <summary>Plan d'aperçu ; null sans source ou si sa construction a échoué.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPlan))]
-    [NotifyPropertyChangedFor(nameof(NoIssueText))]
     private BuildPlan? _plan;
 
     public bool HasPlan => Plan is not null;
@@ -203,18 +210,9 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     public IReadOnlyList<Choice<SensitiveContentMode>> SensitiveModes { get; } =
     [
-        new(
-            SensitiveContentMode.AskAtLaunch,
-            "Ne pas les exporter",
-            "Le script ne contient aucun de ces fichiers et les demande à son lancement. Une saisie au clavier ne convient qu'à un contenu d'une ligne : pour un fichier de réponses, indiquez un dossier avec le paramètre -SensitiveContentDirectory."),
-        new(
-            SensitiveContentMode.SeparateFolder,
-            "Les écrire dans un dossier à côté du script",
-            "Les mots de passe sont en clair dans ce dossier. Limitez son accès et supprimez-le après usage."),
-        new(
-            SensitiveContentMode.InsideScript,
-            "Les inclure dans le script",
-            "Les mots de passe sont encodés, pas chiffrés : toute personne qui lit le script peut les retrouver. Limitez son accès et supprimez-le après usage."),
+        new(SensitiveContentMode.AskAtLaunch, "Demandés au lancement", "Au clavier, ou lus dans -SensitiveContentDirectory"),
+        new(SensitiveContentMode.SeparateFolder, "Dans un dossier à côté du script", "En clair : limitez l'accès à ce dossier."),
+        new(SensitiveContentMode.InsideScript, "Dans le script", "Encodés, pas chiffrés : limitez l'accès au script."),
     ];
 
     [ObservableProperty]
@@ -222,6 +220,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(IsSensitiveModeRisky))]
     private SensitiveContentMode _sensitiveMode;
 
+    /// <summary>Précision du choix ; un risque est affiché, le reste n'est qu'en infobulle.</summary>
     public string? SensitiveModeDescription => SensitiveModes.FirstOrDefault(m => m.Value == SensitiveMode)?.Description;
 
     public bool IsSensitiveModeRisky => SensitiveMode != SensitiveContentMode.AskAtLaunch;
@@ -263,40 +262,49 @@ public sealed partial class ApplyViewModel : PageViewModel
         }
     }
 
-    /// <summary>Ce que le résultat implique et la suite conseillée.</summary>
-    public string? ResultHint
+    /// <summary>Ce qui reste à faire après l'exécution, ou null.</summary>
+    public string? ResultWarning => Run is { IsRunning: false, Result.RollbackErrors.Count: > 0 }
+        ? "Une image est peut-être restée montée : à démonter dans l'espace de travail."
+        : null;
+
+    /// <summary>
+    /// Étape choisie dans la liste : l'étape en cours pendant l'exécution, puis celle où l'utilisateur veut reprendre.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResumeText))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeCommand))]
+    private RunStep? _selectedRunStep;
+
+    public string? ResumeText => ResumeStep is { } step ? $"Reprendre à l'étape {step.Number}" : null;
+
+    /// <summary>
+    /// Étape de reprise : celle que propose le moteur, ou celle que l'utilisateur a choisie. Une étape qui demande une image
+    /// montée est ramenée au montage : l'image a été démontée à la fin de l'exécution.
+    /// </summary>
+    private RunStep? ResumeStep
     {
         get
         {
-            if (Run is not { IsRunning: false } run)
+            if (Run is not { IsRunning: false, IsSimulation: false } run)
             {
                 return null;
             }
 
-            return run switch
+            if (SelectedRunStep is not { } selected
+                || !run.Steps.Contains(selected)
+                || (run.ResumeStep is not null && ReferenceEquals(selected, run.CurrentStep)))
             {
-                { IsSimulation: true } => "Rien n'a été modifié.",
-                { Result.RollbackErrors.Count: > 0 } => "Une image est peut-être restée montée. NTLike proposera de la démonter au prochain lancement.",
-                { State: PlanRunState.Failed, ResumeStep: not null } => "Corrigez la cause, puis reprenez. Les étapes précédentes ne seront pas refaites.",
-                { State: PlanRunState.Cancelled, ResumeStep: not null } => "Les modifications en cours n'ont pas été enregistrées. Vous pouvez reprendre plus tard, tant que NTLike reste ouvert.",
-                { State: PlanRunState.CompletedWithErrors } => "Les autres étapes sont faites. Lisez les étapes en échec avant d'utiliser l'image.",
-                { State: PlanRunState.SucceededWithWarnings } => "Chaque avertissement est affiché sous son étape.",
-                _ => null,
-            };
+                return run.ResumeStep;
+            }
+
+            var id = PlanScopes.SafeResumeStepId(run.Plan, selected.Step.Id);
+            return run.Steps.FirstOrDefault(s => string.Equals(s.Step.Id, id, StringComparison.Ordinal));
         }
     }
 
-    public string? ResumeText => Run?.ResumeStep is { } step ? $"Reprendre à l'étape {step.Number}" : null;
-
-    /// <summary>Pourquoi l'annulation n'est pas possible maintenant, ou ce qu'elle est en train de faire.</summary>
-    public string? CancelNote => Run switch
-    {
-        { IsRollingBack: true } => "Les images montées sont démontées sans enregistrer.",
-        { IsCancelling: true, IsUninterruptible: true } => "Annulation demandée : elle aura lieu à la fin de cette opération.",
-        { IsCancelling: true } => "Annulation demandée…",
-        { IsUninterruptible: true } => "Montage ou démontage en cours : vous pourrez annuler à la fin de cette opération.",
-        _ => null,
-    };
+    /// <summary>Montre la sortie des commandes à côté des étapes.</summary>
+    [ObservableProperty]
+    private bool _showOutput;
 
     /// <summary>Fichiers produits par la dernière exécution, si elle est allée à son terme.</summary>
     public IReadOnlyList<ArtifactRow> Artifacts { get; private set; } = [];
@@ -304,11 +312,11 @@ public sealed partial class ApplyViewModel : PageViewModel
     /// <summary>Exécutions terminées de cette session, la plus récente d'abord.</summary>
     public ObservableCollection<PlanRunSummary> History => _runs.History;
 
-    private bool CanLaunch => !IsChecking && !IsWorking && !IsRunning && Plan is { HasErrors: false };
+    private bool CanLaunch => !IsChecking && !IsWorking && !IsRunning && Plan is { Steps.Count: > 0 };
 
-    private bool CanApply => CanLaunch && PreconditionRows.All(p => p.Status != PreconditionStatus.Missing);
+    private bool CanApply => CanLaunch && PreconditionRows.All(p => !IsBlocking(p.Item));
 
-    private bool CanResume => !IsWorking && !IsRunning && Run?.ResumeStep is not null;
+    private bool CanResume => !IsWorking && !IsRunning && ResumeStep is not null;
 
     private bool CanCancelRun => Run is { CanCancel: true } && IsRunning;
 
@@ -346,13 +354,23 @@ public sealed partial class ApplyViewModel : PageViewModel
     [RelayCommand]
     private async Task ResolvePreconditionAsync(PreconditionRow? row)
     {
-        if (row?.Item.Action == PreconditionAction.Unmount)
+        switch (row?.Item.Action)
         {
-            await WorkAsync("Démonter l'image", UnmountAsync);
-        }
-        else
-        {
-            GoTo(row?.Item.Page?.PageTypeName);
+            case PreconditionAction.Unmount:
+                await WorkAsync("Démonter l'image", async () =>
+                {
+                    if (await UnmountAsync())
+                    {
+                        await CheckAsync();
+                    }
+                });
+                break;
+            case PreconditionAction.RestartElevated:
+                ElevatedRestart.Run(Session, _tools, _dialogs, _log);
+                break;
+            default:
+                GoTo(row?.Item.Page?.PageTypeName);
+                break;
         }
     }
 
@@ -362,7 +380,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         _build.ForgetPromptedSecrets();
         HasPromptedSecrets = false;
-        _log.Info("Mots de passe saisis oubliés : ils seront redemandés au prochain lancement.");
+        _log.Info("Mots de passe saisis oubliés.");
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -397,17 +415,20 @@ public sealed partial class ApplyViewModel : PageViewModel
             }
 
             HasPromptedSecrets = _build.HasPromptedSecrets;
-            if (plan.HasErrors)
+            if (ConfirmRun(title, plan, isInPlace, artifacts))
             {
-                SelectedTab = CheckTab;
-                _dialogs.ShowError(title, "Le plan contient des erreurs, il ne peut pas être exécuté :\n\n" + Bullets(plan, IssueSeverity.Error));
-                await CheckAsync();
-                return;
+                await _runs.RunAsync(plan, new PlanRunOptions
+                {
+                    ContinueOnError = ContinueOnError,
+                    AllowPlanWithErrors = plan.HasErrors,
+                    Artifacts = artifacts,
+                });
             }
-
-            if (_dialogs.Confirm(title, ConfirmationText(plan, isInPlace), isInPlace))
+            else
             {
-                await _runs.RunAsync(plan, new PlanRunOptions { ContinueOnError = ContinueOnError, Artifacts = artifacts });
+                // Le plan réel peut avoir d'autres problèmes que l'aperçu : la page montre les derniers.
+                SelectedTab = CheckTab;
+                await CheckAsync();
             }
         });
     }
@@ -418,25 +439,18 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         if (Plan is { } plan)
         {
-            await _runs.RunAsync(plan, new PlanRunOptions { WhatIf = true, ContinueOnError = ContinueOnError });
+            await _runs.RunAsync(plan, new PlanRunOptions { WhatIf = true, ContinueOnError = ContinueOnError, AllowPlanWithErrors = plan.HasErrors });
         }
     });
 
-    /// <summary>Reprend le même plan à l'étape sûre indiquée par le moteur.</summary>
+    /// <summary>Reprend le même plan à l'étape proposée ou choisie, même si le preset a changé depuis.</summary>
     [RelayCommand(CanExecute = nameof(CanResume))]
     private Task ResumeAsync()
     {
         const string title = "Reprendre l'exécution";
         return WorkAsync(title, async () =>
         {
-            if (Run is not { ResumeStep: { } step } run || !await PrepareHostAsync(title, _preconditions.CheckResume(CreateRequest()), run.Plan.Layout))
-            {
-                return;
-            }
-
-            var message = $"Reprendre à l'étape {step.Number} ({step.Title}) ?\n\n"
-                + "Les étapes précédentes ne sont pas refaites. Le plan reste celui de la dernière exécution : les changements faits depuis dans le preset n'en font pas partie.";
-            if (_dialogs.Confirm(title, message))
+            if (ResumeStep is { } step && Run is { } run && await PrepareHostAsync(title, _preconditions.CheckResume(CreateRequest()), run.Plan.Layout))
             {
                 await _runs.RunAsync(run.Plan, run.Options with { StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
             }
@@ -450,7 +464,7 @@ public sealed partial class ApplyViewModel : PageViewModel
             && (run.IsSimulation
                 || _dialogs.Confirm(
                     "Annuler l'exécution",
-                    "Les images montées seront démontées sans enregistrer : les modifications de l'image en cours seront perdues.\n\nAnnuler l'exécution ?",
+                    "Annuler l'exécution ?\nLes modifications de l'image en cours seront perdues.",
                     isDanger: true)))
         {
             _runs.Cancel();
@@ -492,8 +506,8 @@ public sealed partial class ApplyViewModel : PageViewModel
     }
 
     /// <summary>
-    /// Écrit le script PowerShell autonome. Par défaut il ne contient aucun mot de passe ; les deux autres choix demandent
-    /// une confirmation, car ils les écrivent en clair.
+    /// Écrit le script PowerShell autonome. Par défaut il ne contient aucun mot de passe ; les deux autres choix, que la page
+    /// signale comme risqués, les écrivent en clair.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanExport))]
     private Task ExportScriptAsync()
@@ -503,21 +517,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         {
             var mode = HasSensitiveFiles ? SensitiveMode : SensitiveContentMode.AskAtLaunch;
             if (Plan is not { } plan
-                || (plan.HasErrors && !_dialogs.Confirm(
-                    title,
-                    "Le plan contient des erreurs : le script refusera de démarrer, sauf avec le paramètre -AllowPlanErrors.\n\nExporter quand même ?"))
-                || (mode != SensitiveContentMode.AskAtLaunch && !_dialogs.Confirm(
-                    title,
-                    (mode == SensitiveContentMode.InsideScript
-                        ? "Les mots de passe seront lisibles par toute personne qui ouvre le script."
-                        : "Les mots de passe seront écrits en clair dans un dossier, à côté du script.")
-                    + " Limitez l'accès à cet emplacement et supprimez les fichiers après usage.\n\nExporter les mots de passe ?",
-                    isDanger: true)))
-            {
-                return;
-            }
-
-            if (_dialogs.SaveFile(title, "Script PowerShell (*.ps1)|*.ps1", FileName(".ps1"), _build.Layout.OutputDirectory) is not { Length: > 0 } path)
+                || _dialogs.SaveFile(title, "Script PowerShell (*.ps1)|*.ps1", FileName(".ps1"), _build.Layout.OutputDirectory) is not { Length: > 0 } path)
             {
                 return;
             }
@@ -549,11 +549,9 @@ public sealed partial class ApplyViewModel : PageViewModel
             ExportedScript = new ExportedScript(
                 path,
                 "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(path)
-                    + (folder is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(folder)),
-                folder,
-                mode == SensitiveContentMode.AskAtLaunch && HasSensitiveFiles
-                    ? $"{FinishText.Count(SensitiveFiles.Count, "fichier sensible n'est pas dans le script", "fichiers sensibles ne sont pas dans le script")} : il faudra les fournir au lancement, au clavier ou avec -SensitiveContentDirectory."
-                    : null);
+                    + (folder is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(folder))
+                    + (plan.HasErrors ? " -AllowPlanErrors" : string.Empty),
+                folder);
             _log.Success($"Script exporté : {path}");
         });
     }
@@ -588,14 +586,11 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     private void OpenFolder(string title, string folder)
     {
-        if (_files.DirectoryExists(folder))
+        Open(title, () =>
         {
-            Open(title, () => _shell.OpenFolder(folder));
-        }
-        else
-        {
-            _dialogs.ShowInfo(title, $"Ce dossier n'existe pas encore :\n{folder}");
-        }
+            _files.CreateDirectory(folder);
+            _shell.OpenFolder(folder);
+        });
     }
 
     [RelayCommand]
@@ -745,7 +740,7 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     private static IReadOnlyList<IssueGroup> GroupIssues(IEnumerable<ValidationIssue> issues, SecretMasker masker) =>
         issues
-            .Select(i => new IssueRow(i.Severity, i.Code, masker.Apply(i.Message), IssuePages.Find(i)))
+            .Select(i => new IssueRow(i.Severity, i.Code, masker.Apply(i.Message), i.Detail is { Length: > 0 } detail ? masker.Apply(detail) : null, IssuePages.Find(i)))
             .Distinct()
             .GroupBy(i => i.Severity)
             .OrderByDescending(g => g.Key)
@@ -764,23 +759,22 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         var errors = CountIssues(IssueSeverity.Error);
         var warnings = CountIssues(IssueSeverity.Warning);
-        var missing = PreconditionRows.FirstOrDefault(p => p.Status == PreconditionStatus.Missing);
+        var missing = PreconditionRows.FirstOrDefault(p => IsBlocking(p.Item));
         (Readiness, Headline, HeadlineDetails) = this switch
         {
-            { IsChecking: true } => (ApplyReadiness.Checking, "Vérification en cours…", "Lecture du preset, de la source et des fichiers à intégrer."),
+            { IsChecking: true } => (ApplyReadiness.Checking, "Vérification…", null),
             _ when _planError is { } error => (ApplyReadiness.Blocked, "Le plan n'a pas pu être construit", error),
-            { Plan: null } => (ApplyReadiness.Incomplete, "Aucune source choisie", "Choisissez l'ISO, le dossier de support ou le fichier image à personnaliser."),
-            _ when errors > 0 => (
-                ApplyReadiness.Blocked,
-                $"{FinishText.Count(errors, "erreur")} à corriger",
-                "Le plan ne peut être ni simulé ni exécuté tant qu'il contient des erreurs."),
-            _ when missing is not null => (ApplyReadiness.Incomplete, "Simulation possible, exécution impossible pour l'instant", missing.Text),
+            { Plan: null } => (ApplyReadiness.Incomplete, "Aucune source", null),
             { Plan: { } plan } => (
-                warnings > 0 ? ApplyReadiness.Attention : ApplyReadiness.Ready,
-                "Prêt à appliquer",
-                warnings > 0
-                    ? $"{PlanOutline.StepCount(plan)}. {FinishText.Count(warnings, "avertissement")} à lire avant de lancer."
-                    : $"{PlanOutline.StepCount(plan)}. Aucun problème trouvé."),
+                missing is not null ? ApplyReadiness.Incomplete
+                    : errors > 0 ? ApplyReadiness.Blocked
+                    : warnings > 0 ? ApplyReadiness.Attention
+                    : ApplyReadiness.Ready,
+                missing is not null ? "Exécution impossible"
+                    : errors > 0 ? FinishText.Count(errors, "erreur")
+                    : warnings > 0 ? FinishText.Count(warnings, "avertissement")
+                    : "Prêt",
+                (string?)PlanOutline.StepCount(plan)),
         };
         ApplyCommand.NotifyCanExecuteChanged();
         SimulateCommand.NotifyCanExecuteChanged();
@@ -815,34 +809,57 @@ public sealed partial class ApplyViewModel : PageViewModel
             artifacts.Add(new RunArtifact("ISO", iso));
         }
 
+        if (Session.Preset.Output.VirtualDisk is { Enabled: true } disk && ResolveDisk(context, disk.Path) is { } file)
+        {
+            artifacts.Add(new RunArtifact("Disque virtuel", file));
+        }
+
         var isInPlace = WinPath.EqualsPath(image.WorkingImagePath, request.SourcePath)
             || (CanModifyMediaInPlace && !request.CopySourceToWorkspace);
         return (artifacts, isInPlace);
     }
 
-    private string ConfirmationText(BuildPlan plan, bool isInPlace)
+    /// <summary>Fichier du disque virtuel, ou null si son chemin n'est pas utilisable (le plan le signale).</summary>
+    private string? ResolveDisk(PlanContext context, string? path)
     {
-        var source = PreconditionRows.FirstOrDefault()?.Text ?? Session.SourcePath;
-        var text = new StringBuilder($"Appliquer « {Session.Preset.Name} » à cette source ?\n{source}\n\n{PlanOutline.StepCount(plan)}. Cela peut prendre plus d'une heure.");
+        try
+        {
+            var file = string.IsNullOrWhiteSpace(path) ? FileName(".vhdx") : context.ExpandTokens(path.Trim());
+            return WinPath.IsRooted(file) ? WinPath.Normalize(file) : WinPath.Combine(context.Layout.OutputDirectory, file);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Une seule question, posée seulement si le plan contient des erreurs ou si un fichier existant est perdu.</summary>
+    private bool ConfirmRun(string title, BuildPlan plan, bool isInPlace, IReadOnlyList<RunArtifact> artifacts)
+    {
+        var lines = Bullets(plan, IssueSeverity.Error);
+        var errors = plan.Issues.Count(i => i.Severity == IssueSeverity.Error);
         if (isInPlace)
         {
-            text.Append("\n\nLa source est modifiée sur place : gardez-en une copie.");
+            lines.Add("La source est modifiée sur place.");
         }
 
-        if (plan.Issues.Count(i => i.Severity == IssueSeverity.Warning) is > 0 and var warnings)
-        {
-            text.Append($"\n\n{FinishText.Count(warnings, "avertissement")} à lire dans l'onglet « Vérification ».");
-        }
-
-        return text.ToString();
+        // Le premier fichier est l'image de travail, que l'exécution prépare elle-même.
+        lines.AddRange(artifacts.Skip(1).Where(a => _files.FileExists(a.Path)).Select(a => $"« {WinPath.GetFileName(a.Path)} » sera remplacé."));
+        var question = $"Appliquer « {Session.Preset.Name} »{(errors > 0 ? $" malgré {FinishText.Count(errors, "erreur")}" : string.Empty)} ?";
+        return lines.Count == 0 || _dialogs.Confirm(title, question + "\n" + string.Join("\n", lines), isDanger: true);
     }
 
     /// <summary>Dernier contrôle avant une exécution réelle : prérequis, puis images laissées montées par une exécution interrompue.</summary>
     private async Task<bool> PrepareHostAsync(string title, IReadOnlyList<Precondition> preconditions, WorkspaceLayout layout)
     {
-        if (preconditions.FirstOrDefault(p => p.Status == PreconditionStatus.Missing) is { } missing)
+        if (preconditions.FirstOrDefault(IsBlocking) is { } missing)
         {
-            _dialogs.ShowWarning(title, missing.Text);
+            _dialogs.ShowWarning(title, $"{missing.Title} : {missing.Text}");
+            return false;
+        }
+
+        if (preconditions.Any(p => p is { Status: PreconditionStatus.Missing, Action: PreconditionAction.Unmount }) && !await UnmountAsync())
+        {
             return false;
         }
 
@@ -864,10 +881,9 @@ public sealed partial class ApplyViewModel : PageViewModel
             return true;
         }
 
-        var list = string.Join("\n", leftovers.Select(m => "• " + m.MountDir));
         if (!_dialogs.Confirm(
             title,
-            $"Des images sont restées montées après une exécution ou une session interrompue :\n{list}\n\nLes démonter sans enregistrer, puis continuer ?",
+            $"Démonter {FinishText.Count(leftovers.Count, "ancien montage", "anciens montages")} ?\nLes modifications non enregistrées seront perdues.",
             isDanger: true))
         {
             return false;
@@ -884,20 +900,23 @@ public sealed partial class ApplyViewModel : PageViewModel
         return true;
     }
 
-    private async Task UnmountAsync()
+    /// <summary>Prérequis qu'un clic sur « Appliquer » ne règle pas ; l'image montée, elle, est démontée au lancement.</summary>
+    private static bool IsBlocking(Precondition item) => item is { Status: PreconditionStatus.Missing, Action: not PreconditionAction.Unmount };
+
+    /// <returns>Faux si l'utilisateur garde l'image montée.</returns>
+    private async Task<bool> UnmountAsync()
     {
         if (Session.Mounted is not { } mounted)
         {
-            await CheckAsync();
-            return;
+            return true;
         }
 
         if (!mounted.ReadOnly && !_dialogs.Confirm(
             "Démonter l'image",
-            $"{mounted.DisplayName} est montée en écriture. Les modifications non enregistrées seront perdues ; pour les garder, enregistrez-les d'abord sur la page Source.\n\nDémonter sans enregistrer ?",
+            $"Démonter {mounted.DisplayName} sans enregistrer ?\nSes modifications seront perdues.",
             isDanger: true))
         {
-            return;
+            return false;
         }
 
         using (_busy.Begin($"Démontage de {mounted.DisplayName}…"))
@@ -907,7 +926,7 @@ public sealed partial class ApplyViewModel : PageViewModel
 
         Session.Mounted = null;
         _log.Success($"Image démontée : {mounted.DisplayName}");
-        await CheckAsync();
+        return true;
     }
 
     /// <summary>Exécute une commande de la page : une seule à la fois, erreurs journalisées et affichées.</summary>
@@ -929,7 +948,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            var message = ex is DismException { Explanation: { Length: > 0 } explanation } ? $"{ex.Message}\n\n{explanation}" : ex.Message;
+            var message = ex is DismException { Explanation: { Length: > 0 } explanation } ? $"{ex.Message}\n{explanation}" : ex.Message;
             _log.Error($"{title} : {ex.Message}");
             _dialogs.ShowError(title, message);
         }
@@ -945,7 +964,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         {
             open();
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             _dialogs.ShowError(title, ex.Message);
         }
@@ -966,11 +985,12 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     private string FileName(string suffix) => IsoOutputPath.SanitizeFileName(Session.Preset.Name) + suffix;
 
-    private static string Bullets(BuildPlan plan, IssueSeverity severity)
+    private static List<string> Bullets(BuildPlan plan, IssueSeverity severity)
     {
+        const int max = 3;
         var masker = BuildService.GetMasker(plan);
         var messages = plan.Issues.Where(i => i.Severity == severity).Select(i => "• " + masker.Apply(i.Message)).Distinct().ToList();
-        return string.Join("\n", messages.Take(5)) + (messages.Count > 5 ? $"\n… et {messages.Count - 5} autres." : string.Empty);
+        return messages.Count > max ? [.. messages.Take(max), $"• et {messages.Count - max} de plus"] : messages;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -1016,6 +1036,7 @@ public sealed partial class ApplyViewModel : PageViewModel
             _observedRun.PropertyChanged += OnRunChanged;
         }
 
+        SelectedRunStep = _observedRun?.CurrentStep;
         OnPropertyChanged(nameof(Run));
         OnRunStateChanged();
     }
@@ -1024,13 +1045,15 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         switch (e.PropertyName)
         {
+            case nameof(PlanRun.CurrentStep):
+                SelectedRunStep = Run?.CurrentStep;
+                break;
             case nameof(PlanRun.State):
             case nameof(PlanRun.ResumeStep):
                 OnRunStateChanged();
                 break;
             case nameof(PlanRun.CanCancel):
                 CancelRunCommand.NotifyCanExecuteChanged();
-                OnPropertyChanged(nameof(CancelNote));
                 break;
         }
     }
@@ -1043,9 +1066,8 @@ public sealed partial class ApplyViewModel : PageViewModel
         OnPropertyChanged(nameof(Artifacts));
         OnPropertyChanged(nameof(HasResult));
         OnPropertyChanged(nameof(ResultText));
-        OnPropertyChanged(nameof(ResultHint));
+        OnPropertyChanged(nameof(ResultWarning));
         OnPropertyChanged(nameof(ResumeText));
-        OnPropertyChanged(nameof(CancelNote));
         ResumeCommand.NotifyCanExecuteChanged();
         CancelRunCommand.NotifyCanExecuteChanged();
     }

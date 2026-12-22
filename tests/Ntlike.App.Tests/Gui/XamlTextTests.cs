@@ -12,14 +12,11 @@ public class XamlTextTests
     private static readonly HashSet<string> Pending = new(StringComparer.OrdinalIgnoreCase)
     {
         "AdditionsView.xaml",
-        "ApplyView.xaml",
-        "BootImageView.xaml",
         "CapabilityAdditionsView.xaml",
         "DriverContentsView.xaml",
         "DriverRemovalView.xaml",
         "DriversView.xaml",
         "FeaturesView.xaml",
-        "OutputView.xaml",
         "PathFieldView.xaml",
         "RegistryView.xaml",
         "ServicesView.xaml",

@@ -18,14 +18,8 @@ public sealed record OutputAnalysis
     /// <summary>Chemin de l'ISO après remplacement des jetons, ou raison pour laquelle il n'est pas utilisable.</summary>
     public required IsoOutputResolution Iso { get; init; }
 
-    /// <summary>Numéros des éditions qui seront traitées.</summary>
-    public IReadOnlyList<int> ProcessedEditions { get; init; } = [];
-
     /// <summary>La source est un fichier image seul : aucune ISO ne peut être créée.</summary>
     public bool IsImageFileSource { get; init; }
-
-    /// <summary>L'image d'installation est réexportée (reconstruction, éditions retirées ou format ESD) : la compression s'applique.</summary>
-    public bool IsExported { get; init; }
 }
 
 /// <summary>
@@ -46,13 +40,12 @@ public sealed class OutputAnalyzer
     public OutputAnalysis Analyze()
     {
         var preset = _session.Preset;
-        var output = preset.Output;
         var context = _build.CreateContext();
         var validation = context is null ? PresetValidationContexts.FromCatalogs() : PresetValidationContexts.FromCatalogs(context.Request);
         var issues = PresetValidator.Validate(preset, validation).Where(IsOutputIssue).ToList();
         if (context is null)
         {
-            return new OutputAnalysis { Issues = issues, Iso = _build.ResolveIsoOutput(), IsExported = IsExported(output) };
+            return new OutputAnalysis { Issues = issues, Iso = _build.ResolveIsoOutput() };
         }
 
         FinalInstallImage? final = null;
@@ -64,6 +57,7 @@ public sealed class OutputAnalyzer
             Discard(ImagePlanner.PrepareInstallImage(context));
             Discard(ImagePlanner.FinalizeInstallImage(context));
             Discard(MediaPlanner.CreateIso(context));
+            Discard(VirtualDiskPlanner.Create(context));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
         {
@@ -83,14 +77,9 @@ public sealed class OutputAnalyzer
             Issues = issues,
             FinalImage = final,
             Iso = _build.ResolveIsoOutput(),
-            ProcessedEditions = PlanBuilder.ResolveEditions(context.Request).Select(e => e.Index).ToList(),
             IsImageFileSource = context.MediaRoot is null,
-            IsExported = IsExported(output),
         };
     }
-
-    private static bool IsExported(OutputOptions output) =>
-        output.RebuildImage || output.RemoveOtherEditions || output.Compression == CompressionKind.Recovery;
 
     private static bool IsOutputIssue(ValidationIssue issue) => IssuePages.Find(issue) == IssuePages.Output;
 
