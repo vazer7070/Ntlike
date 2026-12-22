@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -32,14 +33,18 @@ internal static class PresetSummary
             Section("registry", "Registre", DescribeRegistry(preset.Registry)),
             Section("services", "Services", DescribeServices(preset.Services)),
             Section("settings", "Paramètres système", DescribeSettings(preset.Settings)),
+            Section("additions", "Ajouts à l'image", DescribeAdditions(preset.Additions)),
+            Section("commands", "Commandes de construction", [List("Commandes", preset.Commands.Where(c => c.Enabled).Select(c => $"{c.Name} — {StageLabel(c.Stage)}"))]),
             Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend)),
             Section("domain", "Domaine", DescribeDomain(preset.Domain)),
             Section("postSetup", "Post-installation", DescribePostSetup(preset.PostSetup)),
             Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
+            Section("media", "Support d'installation", DescribeMedia(preset.Media)),
             Section("output", "Image et support produits", DescribeOutput(preset.Output)),
             Section("deployment.fog", "Intégration FOG", DescribeFog(preset.Deployment.Fog)),
             Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
             Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
+            Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset.Deployment.Pxe)),
         ];
         return sections.Where(s => s.Groups.Count > 0).ToList();
     }
@@ -49,6 +54,7 @@ internal static class PresetSummary
 
     private static IEnumerable<PresetSummaryGroup?> DescribeComponents(ComponentOptions options)
     {
+        yield return List("Ensembles supprimés", options.RemoveBundles.Select(b => BundleCatalog.Default.Find(b) is { } bundle ? $"{bundle.Id} — {bundle.Name}" : b));
         yield return List("Applications supprimées", options.RemoveAppx.Select(p => WithName(ComponentKind.Appx, p)));
         yield return List("Capacités supprimées", options.RemoveCapabilities.Select(p => WithName(ComponentKind.Capability, p)));
         yield return List(
@@ -56,7 +62,11 @@ internal static class PresetSummary
             options.DisableFeatures.Select(p => WithName(ComponentKind.Feature, p)));
         yield return List("Paquets supprimés", options.RemovePackages.Select(p => WithName(ComponentKind.Package, p)));
         yield return Statement(options.UnhidePackages && options.RemovePackages.Count > 0, "Paquets masqués rendus supprimables");
+        yield return List("Applications système supprimées", options.RemoveSystemApps);
+        yield return List("Tâches planifiées supprimées", options.RemoveTasks);
+        yield return List("Tâches planifiées désactivées", options.DisableTasks);
         yield return List("Fichiers et dossiers supprimés", options.RemovePaths);
+        yield return Statement(options.TrimComponentStore, "Magasin de composants réduit : plus aucune mise à jour ni fonctionnalité ajoutable");
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeFeatures(FeatureOptions options)
@@ -80,6 +90,7 @@ internal static class PresetSummary
             s.Path + (string.IsNullOrWhiteSpace(s.Label) ? string.Empty : $" — {s.Label}") + Targets(s.Targets)));
         yield return Statement(options.ForceUnsigned && options.Sources.Exists(s => s.Enabled), "Pilotes non signés acceptés");
         yield return List("Pilotes supprimés", options.RemoveDrivers.Select(d => d + Targets(options.RemoveDriverTargets)));
+        yield return List("Pilotes de Windows supprimés", options.RemoveInboxDrivers);
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeRegistry(RegistryOptions options)
@@ -219,6 +230,7 @@ internal static class PresetSummary
         yield return List("Éditions renommées", options.Renames.Select(r => $"index {Number(r.Index)} : {r.Name}"));
         yield return Statement(options.SplitImage, $"Image découpée en fichiers de {Number(options.SplitSizeMb)} Mo au plus");
         yield return Statement(options.CreateIso, $"ISO créée : {options.IsoPath ?? @"{workspace}\Output\<preset>.iso"} (étiquette {options.IsoLabel})");
+        yield return Statement(options.VirtualDisk.Enabled, $"Disque virtuel créé : {options.VirtualDisk.Path ?? "dossier de sortie"} ({Number(options.VirtualDisk.SizeGb)} Go)");
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeFog(FogOptions options)
@@ -234,6 +246,11 @@ internal static class PresetSummary
         yield return Statement(options.GenerateCaptureKit, "Kit de capture");
         yield return Statement(options.GenerateIpxeMenu, "Menu iPXE");
         yield return Statement(options.GenerateSnapins, "Snapins");
+        yield return Statement(options.Publish.Enabled, "Publication sur le serveur à la fin de la construction");
+        yield return Statement(options.Capture.Enabled, "Capture automatique par une machine virtuelle");
+        yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
+        yield return Statement(options.Menu.Enabled, "Menu PXE réglé");
+        yield return options.ModelDrivers.Enabled ? List("Pilotes par modèle", options.ModelDrivers.Models.Where(m => m.Enabled).Select(m => $"{m.Model} — {m.Path}")) : null;
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeWds(WdsOptions options)
@@ -268,6 +285,53 @@ internal static class PresetSummary
         yield return Statement(true, $"Disque {Number(options.DiskId)} effacé et partitionné : {DiskLayoutLabel(options.DiskLayout)}{(options.ConfirmBeforeWipe ? ", après confirmation" : ", sans confirmation")}");
         yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
     }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribePxe(PxeOptions options)
+    {
+        yield return Statement(options.Enabled, $"Configurations DHCP produites : {options.DhcpServers}");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeAdditions(AdditionOptions options)
+    {
+        yield return List("Certificats", options.Certificates.Where(c => c.Enabled).Select(c => c.Path));
+        yield return List("Réseaux Wi-Fi", options.WifiProfiles.Where(w => w.Enabled).Select(w => string.IsNullOrWhiteSpace(w.ProfileFile) ? w.Ssid : w.ProfileFile));
+        yield return List("Fichier hosts", options.Hosts.Where(h => h.Enabled).Select(h => $"{h.Address} {string.Join(' ', h.Names)}"));
+        yield return List("Règles de pare-feu", options.FirewallRules.Where(r => r.Enabled).Select(r => r.Name));
+        yield return List("Variables d'environnement", options.EnvironmentVariables.Where(v => v.Enabled).Select(v => v.Name));
+        yield return List("Services ajoutés", options.Services.Where(s => s.Enabled).Select(s => s.Name));
+        yield return List("Tâches planifiées ajoutées", options.Tasks.Where(t => t.Enabled).Select(t => string.IsNullOrWhiteSpace(t.Name) ? t.XmlFile ?? string.Empty : t.Name));
+        yield return List("Raccourcis", options.Shortcuts.Where(s => s.Enabled).Select(s => s.Name));
+        yield return List("Polices", options.Fonts);
+        yield return List("Imprimantes", options.Printers.Where(p => p.Enabled).Select(p => p.Name));
+        yield return List("Stratégies de groupe", options.Policies.Where(p => p.Enabled).Select(p => p.Path));
+        var power = options.Power;
+        yield return Statement(
+            power.Plan != PowerPlanKind.Keep || !string.IsNullOrWhiteSpace(power.PlanFile) || power.Hibernate is not null
+            || (power.DisplayTimeoutAc ?? power.DisplayTimeoutDc ?? power.SleepTimeoutAc ?? power.SleepTimeoutDc) is not null,
+            "Alimentation réglée");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeMedia(MediaOptions options)
+    {
+        yield return List("Éléments ajoutés au support", options.Files.Where(f => f.Enabled).Select(f => $"{f.Source} -> {f.Destination}"));
+        yield return List("Éléments supprimés du support", options.RemovePaths);
+        yield return Statement(options.EditionConfig is not null, $"ei.cfg : {(string.IsNullOrWhiteSpace(options.EditionConfig?.EditionId) ? "édition non imposée" : options.EditionConfig.EditionId)}");
+        yield return Statement(!string.IsNullOrWhiteSpace(options.SetupProductKey), "Clé de produit du programme d'installation (PID.txt)");
+    }
+
+    private static string StageLabel(BuildStage stage) => stage switch
+    {
+        BuildStage.BeforeBuild => "avant la construction",
+        BuildStage.SourceReady => "avant le montage",
+        BuildStage.ImageMounted => "image montée",
+        BuildStage.RegistryLoaded => "ruches chargées",
+        BuildStage.BeforeUnmount => "avant le démontage",
+        BuildStage.WinREMounted => "Winre.wim monté",
+        BuildStage.WinPEMounted => "Windows PE monté",
+        BuildStage.SetupMounted => "programme d'installation monté",
+        BuildStage.MediaReady => "avant l'ISO",
+        _ => "après la construction",
+    };
 
     /// <summary>« motif — noms du catalogue ».</summary>
     private static string WithName(ComponentKind kind, string pattern)

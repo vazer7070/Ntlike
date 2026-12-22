@@ -169,18 +169,28 @@ public sealed class PresetCommandTests : IDisposable
     public void Summary_CoversEverySectionOfTheModel()
     {
         var preset = CompletePreset();
+        preset.Components.RemoveSystemApps.Add("MicrosoftEdge");
+        preset.Components.RemoveTasks.Add(@"\Microsoft\Windows\Defrag\ScheduledDefrag");
+        preset.Additions.EnvironmentVariables.Add(new EnvironmentVariableAddition { Name = "JETON_API", Value = "valeur-cachée" });
+        preset.Commands.Add(new BuildCommandItem { Name = "Nettoyer", Content = "valeur-cachée" });
+        preset.Media.RemovePaths.Add("support");
+        preset.Output.VirtualDisk.Enabled = true;
+        preset.Deployment.Fog.Registration.Enabled = true;
+        preset.Deployment.Pxe.Enabled = true;
 
         var sections = PresetSummary.Describe(preset);
 
         Assert.Equal(
-            ["components", "features", "updates", "drivers", "registry", "services", "settings", "unattend", "domain", "postSetup", "bootImage", "output", "deployment.fog", "deployment.wds", "deployment.network"],
+            ["components", "features", "updates", "drivers", "registry", "services", "settings", "additions", "commands", "unattend", "domain", "postSetup", "bootImage", "media", "output", "deployment.fog", "deployment.wds", "deployment.network", "deployment.pxe"],
             sections.Select(s => s.Id));
         var text = string.Join("\n", sections.SelectMany(s => s.Groups).SelectMany(g => g.Items.Prepend(g.Title)));
         Assert.Contains("disque 0", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("boot.wim installation", text);
         Assert.Contains(@"HKLM\SOFTWARE\Test\MotDePasse_Password = ********", text);
         Assert.Contains(@"HKLM\SOFTWARE\Test\Texte = valeur (String)", text);
+        Assert.All(["MicrosoftEdge", @"\Microsoft\Windows\Defrag\ScheduledDefrag", "JETON_API", "Nettoyer — avant le démontage", "Disque virtuel", "PC-{SYSSERIAL}"], s => Assert.Contains(s, text));
         Assert.DoesNotContain("AAAAA-BBBBB", text);
+        Assert.DoesNotContain("valeur-cachée", text);
         Assert.DoesNotContain("\n\n", text);
     }
 
