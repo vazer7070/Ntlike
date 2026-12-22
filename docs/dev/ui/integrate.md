@@ -19,7 +19,8 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
 - **Ordre des mises à jour.** Déplacer un paquet passe à l'ordre de la liste (`autoOrder` = false). Cocher `resetBase` coche aussi le
   nettoyage, sans lequel il n'a pas d'effet.
 - **Ajouter une capacité** l'excepte de `components.removeCapabilities` ; la page de retrait reste celle des composants.
-- **Messages du moteur.** `IssueLine` coupe une phrase trop longue et garde le texte entier dans l'infobulle.
+- **Messages du moteur.** `IssueLine` coupe une phrase trop longue et garde le texte entier dans l'infobulle. L'onglet « Ordre » ne montre que
+  les avertissements et les erreurs.
 
 ## Limites
 

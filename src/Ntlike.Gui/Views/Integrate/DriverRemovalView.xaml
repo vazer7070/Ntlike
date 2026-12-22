@@ -34,19 +34,19 @@
             <KeyBinding Key="Space" Command="{Binding List.ToggleRemoveCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Pilote" Width="2*" MinWidth="170" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
+            <DataGridTemplateColumn Header="Pilote" Width="2*" MinWidth="140" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
             <DataGridTemplateColumn Header="Retirer" Width="70" CanUserResize="False" SortMemberPath="IsRemoved" CellTemplate="{StaticResource ContentRemoveCell}" />
-            <DataGridTextColumn Header="Publié" Width="90" Binding="{Binding PublishedName, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
+            <DataGridTextColumn Header="Publié" Width="84" Binding="{Binding PublishedName, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.IsThirdParty, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
             <DataGridTextColumn Header="Classe" Width="1.4*" MinWidth="90" Binding="{Binding Group, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.List.IsGrouped, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
             <DataGridTextColumn Header="Fournisseur" Width="1.2*" MinWidth="80" Binding="{Binding Provider, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
-                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=700}" />
+            <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="76" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=660}" />
             <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="TotalSize"
                                 ElementStyle="{StaticResource ListRightCell}"
                                 Visibility="{Binding Data.IsInbox, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
-            <DataGridTemplateColumn Header="Choix" Width="1.2*" MinWidth="104" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
+            <DataGridTemplateColumn Header="Choix" Width="1.2*" MinWidth="84" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
           </DataGrid.Columns>
         </DataGrid>
         <TextBlock Text="{Binding List.EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"

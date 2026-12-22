@@ -144,7 +144,7 @@ public sealed partial class ContentRow : ObservableObject
 
     public string ToolTip => string.Join(
         Environment.NewLine,
-        new[] { Name, Caption, PublishedName, Description }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase));
+        new[] { Name, Caption, PublishedName, Version, Description }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase));
 
     internal string SearchKey => _searchKey ??= ChecklistViewModel.Fold(
         string.Join(' ', Names.Concat([Name, Caption, Group, Provider, Version, PublishedName, Description]).Concat(Keywords).Where(s => !string.IsNullOrEmpty(s))));

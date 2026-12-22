@@ -11,6 +11,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
@@ -543,6 +544,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
             OrderImages.Add(image);
         }
 
-        Notes.Set(analysis.Issues.Select(IssueLine.From));
+        // L'ordre affiché dit déjà ce que les remarques d'information expliquent.
+        Notes.Set(analysis.Issues.Where(i => i.Severity >= IssueSeverity.Warning).Select(IssueLine.From));
     }
 }

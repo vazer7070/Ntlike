@@ -56,6 +56,12 @@ internal static partial class IntegrationText
             }
         }
 
+        // La précision finale entre parenthèses est la moins utile.
+        if (message.TrimEnd('.').EndsWith(')') && message.LastIndexOf(" (", StringComparison.Ordinal) is > 20 and < MaxMessageLength and var parenthesis)
+        {
+            return (message[..parenthesis] + ".", message);
+        }
+
         // Phrase unique trop longue : coupée à une virgule ou entre deux mots, et montrée entière à la demande.
         var cut = message.LastIndexOf(", ", MaxMessageLength - 1, StringComparison.Ordinal) is > 40 and var comma ? comma : message.LastIndexOf(' ', MaxMessageLength - 1);
         return cut > 0 ? (message[..cut] + "…", message) : (message, null);

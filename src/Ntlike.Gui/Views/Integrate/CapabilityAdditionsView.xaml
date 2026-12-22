@@ -38,7 +38,8 @@
             <DataGridTextColumn Header="État" Width="80" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.Image.HasImage, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
             <DataGridTemplateColumn Header="Ajouter" Width="72" CanUserResize="False" SortMemberPath="IsAdded" CellTemplate="{StaticResource ContentAddCell}" />
-            <DataGridTextColumn Header="Identité" Width="2*" MinWidth="100" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
+            <DataGridTextColumn Header="Identité" Width="2*" MinWidth="100" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=750}" />
             <DataGridTextColumn Header="Catégorie" Width="1.1*" MinWidth="90" Binding="{Binding Group, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.List.IsGrouped, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
             <DataGridTemplateColumn Header="Choix" Width="1.1*" MinWidth="100" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
