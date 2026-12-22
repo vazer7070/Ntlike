@@ -36,10 +36,12 @@ public sealed class MainViewModelTests : IDisposable
         Assert.IsType<HomeViewModel>(main.SelectedPage);
     }
 
-    [Fact]
-    public void PageTitlesAndGlyphsAreUnique()
+    [Theory]
+    [InlineData(PresetSystem.Windows)]
+    [InlineData(PresetSystem.Linux)]
+    public void PageTitlesAndGlyphsAreUnique(PresetSystem system)
     {
-        var pages = _host.Main.Pages;
+        var pages = _host.Main.Pages.Where(p => p.IsFor(system)).ToList();
         Assert.Empty(pages.GroupBy(p => p.Title).Where(g => g.Count() > 1).Select(g => g.Key));
         Assert.Empty(pages.GroupBy(p => p.Glyph).Where(g => g.Count() > 1).Select(g => string.Join(", ", g.Select(p => p.Title))));
     }

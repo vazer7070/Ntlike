@@ -9,8 +9,17 @@ public sealed class LinuxFileOptions
     /// <summary>Fichiers et dossiers copiés depuis l'ordinateur de construction.</summary>
     public List<LinuxFileCopy> Copy { get; set; } = new();
 
-    /// <summary>Chemins retirés de l'image.</summary>
+    /// <summary>Chemins retirés de l'image ; <c>*</c> accepté, et <c>!</c> devant un chemin à garder.</summary>
     public List<string> Remove { get; set; } = new();
+
+    /// <summary>Textes remplacés dans des fichiers de l'image.</summary>
+    public List<LinuxFileEdit> Edit { get; set; } = new();
+
+    /// <summary>Liens symboliques créés.</summary>
+    public List<LinuxFileLink> Links { get; set; } = new();
+
+    /// <summary>Droits et propriétaires changés.</summary>
+    public List<LinuxFilePermission> Permissions { get; set; } = new();
 }
 
 /// <summary>Fichier texte écrit dans l'image.</summary>
@@ -23,6 +32,12 @@ public sealed class LinuxTextFile
 
     /// <summary>Droits en octal (<c>0644</c>).</summary>
     public string Mode { get; set; } = "0644";
+
+    /// <summary>Propriétaire et groupe (<c>root:root</c>).</summary>
+    public string Owner { get; set; } = "root:root";
+
+    /// <summary>Ajoute le contenu à la fin du fichier au lieu de le remplacer.</summary>
+    public bool Append { get; set; }
 }
 
 /// <summary>Fichier ou dossier de l'ordinateur de construction copié dans l'image.</summary>
@@ -33,4 +48,52 @@ public sealed class LinuxFileCopy
 
     /// <summary>Chemin absolu dans l'image.</summary>
     public string Path { get; set; } = string.Empty;
+
+    /// <summary>Droits des fichiers, en octal ; null = 0644, ou 0755 pour un programme.</summary>
+    public string? Mode { get; set; }
+
+    /// <summary>Propriétaire et groupe (<c>root:root</c>).</summary>
+    public string Owner { get; set; } = "root:root";
+}
+
+/// <summary>Remplacement dans un fichier de l'image.</summary>
+public sealed class LinuxFileEdit
+{
+    /// <summary>Chemin absolu dans l'image.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Texte recherché.</summary>
+    public string Find { get; set; } = string.Empty;
+
+    /// <summary>Texte qui le remplace.</summary>
+    public string Replace { get; set; } = string.Empty;
+
+    /// <summary><see cref="Find"/> est une expression régulière.</summary>
+    public bool Regex { get; set; }
+}
+
+/// <summary>Lien symbolique.</summary>
+public sealed class LinuxFileLink
+{
+    /// <summary>Chemin du lien dans l'image.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Destination.</summary>
+    public string Target { get; set; } = string.Empty;
+}
+
+/// <summary>Droits et propriétaire d'un élément de l'image.</summary>
+public sealed class LinuxFilePermission
+{
+    /// <summary>Chemin absolu dans l'image ; <c>*</c> accepté.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Droits en octal ; null = inchangés.</summary>
+    public string? Mode { get; set; }
+
+    /// <summary>Propriétaire et groupe ; null = inchangés.</summary>
+    public string? Owner { get; set; }
+
+    /// <summary>S'applique aussi à tout le contenu du dossier.</summary>
+    public bool Recursive { get; set; }
 }

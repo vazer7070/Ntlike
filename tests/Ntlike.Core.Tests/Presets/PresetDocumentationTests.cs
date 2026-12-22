@@ -32,14 +32,19 @@ public partial class PresetDocumentationTests
             .Select(m => (m.Groups["code"].Value, m.Groups["severity"].Value.Trim()))
             .ToList();
 
-    /// <summary>Codes écrits en dur dans les sources du module (validation et chargement).</summary>
+    /// <summary>
+    /// Codes écrits en dur dans les sources du module (validation et chargement) et dans les contrôles des modules Linux, numérotés
+    /// à partir de 100 ; en dessous, ce sont ceux de leur planification.
+    /// </summary>
     private static HashSet<string> CodesInSources()
     {
-        var directory = PresetTestFiles.InRepo("src", "Ntlike.Core", "Presets");
-        var codes = Directory.GetFiles(directory, "*.cs")
-            .SelectMany(file => CodeLiteral().Matches(File.ReadAllText(file)).Select(m => m.Groups[1].Value))
-            .ToHashSet(StringComparer.Ordinal);
-        return codes;
+        var presets = Directory.GetFiles(PresetTestFiles.InRepo("src", "Ntlike.Core", "Presets"), "*.cs").SelectMany(Codes);
+        var linux = Directory.GetFiles(PresetTestFiles.InRepo("src", "Ntlike.Core", "Linux"), "*.cs", SearchOption.AllDirectories)
+            .SelectMany(Codes)
+            .Where(code => code[^3] != '0');
+        return presets.Concat(linux).ToHashSet(StringComparer.Ordinal);
+
+        static IEnumerable<string> Codes(string file) => CodeLiteral().Matches(File.ReadAllText(file)).Select(m => m.Groups[1].Value);
     }
 
     private static IEnumerable<string> LoaderCodes() =>
@@ -142,7 +147,7 @@ public partial class PresetDocumentationTests
             .Select(m => (Title: CodesIn(m.Groups["title"].Value), Name: m.Groups["title"].Value, Cited: CodesIn(m.Value)))
             .ToList();
         var missing = new List<string>();
-        foreach (var (root, node) in PresetSchema.GenerateNode()["properties"]!.AsObject())
+        foreach (var (root, node) in PresetSchema.GenerateNode()["properties"]!.AsObject().Where(p => p.Key != "linux"))
         {
             var section = sections.FirstOrDefault(s => s.Title.Contains(root));
             var cited = section.Cited ?? sections.Single(s => s.Name == "Sections").Cited;
@@ -188,6 +193,60 @@ public partial class PresetDocumentationTests
 
         Assert.True(missing.Count == 0, "Propriétés absentes de leur section de docs/presets.md :\n" + string.Join("\n", missing));
     }
+
+    /// <summary>
+    /// Chaque propriété de <c>linux</c> est décrite dans la partie de sa section, par son nom ou son chemin (<c>add[].url</c>). Un objet cité
+    /// lui-même est décrit en entier : ses propriétés le sont ailleurs (<c>items[].conditions</c>).
+    /// </summary>
+    [Fact]
+    public void Documentation_DescribesEveryLinuxProperty()
+    {
+        var parts = LinuxPart().Matches(Documentation.Value.Replace("\r\n", "\n", StringComparison.Ordinal))
+            .ToDictionary(m => m.Groups["section"].Value, m => CodesIn(m.Groups["body"].Value), StringComparer.Ordinal);
+        var missing = new List<string>();
+        foreach (var (section, node) in PresetSchema.GenerateNode()["properties"]!["linux"]!["properties"]!.AsObject())
+        {
+            if (!parts.TryGetValue(section, out var cited))
+            {
+                missing.Add($"linux.{section} (partie absente)");
+                continue;
+            }
+
+            Visit(node!, string.Empty);
+
+            void Visit(JsonNode parent, string prefix)
+            {
+                foreach (var (name, child) in parent["properties"]!.AsObject())
+                {
+                    var secret = child!["properties"]?["storage"] is not null;
+                    if (child["properties"] is not null && !secret)
+                    {
+                        if (!cited.Contains(prefix + name))
+                        {
+                            Visit(child, prefix + name + ".");
+                        }
+
+                        continue;
+                    }
+
+                    if (!cited.Contains(prefix + name) && !cited.Contains(name))
+                    {
+                        missing.Add($"linux.{section}.{prefix}{name}");
+                    }
+
+                    if (child["items"]?["properties"] is not null)
+                    {
+                        Visit(child["items"]!, prefix + name + "[].");
+                    }
+                }
+            }
+        }
+
+        Assert.True(missing.Count == 0, "Propriétés absentes de leur partie de docs/presets-linux.md :\n" + string.Join("\n", missing));
+    }
+
+    [GeneratedRegex(@"^#### `linux\.(?<section>\w+)`[^\n]*\n(?<body>.*?)(?=^#{2,4} |\z)", RegexOptions.Singleline | RegexOptions.Multiline)]
+    private static partial Regex LinuxPart();
 
     private static HashSet<string> CodesIn(string text) =>
         InlineCode().Matches(text).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);

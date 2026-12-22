@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Images;
 
 namespace Ntlike.App.Services.Linux;
 
@@ -12,5 +13,7 @@ public static class LinuxServices
         services.AddSingleton<ILinuxHost>(_ => OperatingSystem.IsWindows() ? new WslLinuxHost() : new LocalLinuxHost());
         services.AddSingleton<LinuxSessions>();
         services.AddSingleton<LinuxSource>();
+        services.AddSingleton<ILinuxRootReader, LinuxRootReader>();
+        services.AddSingleton<LinuxContents>();
     }
 }

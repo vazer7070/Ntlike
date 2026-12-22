@@ -1,3 +1,4 @@
+using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
@@ -7,20 +8,23 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.Core.Linux.Media;
 
 /// <summary>Type d'image : dispose, autour des étapes des modules, ce qu'il faut pour les appliquer et refaire l'image.</summary>
-/// <remarks>Une classe par famille de supports. <see cref="Edit"/> les exécute dans une racine ouverte ; <see cref="Payload"/> les
+/// <remarks>Une classe par famille de supports. <see cref="Edit"/> exécute les étapes dans une racine ouverte ; <see cref="Payload"/> les
 /// écrit pour qu'un installeur les exécute dans le système installé.</remarks>
 public abstract class LinuxMedia
 {
-    /// <summary>Portée des étapes qui ont besoin de la session et du système racine ouvert.</summary>
+    /// <summary>Portée des étapes qui ont besoin de la session : une seule par plan.</summary>
     public const string ScopeId = "linux";
+
+    /// <summary>Dossier des étapes jointes à un support, depuis sa racine.</summary>
+    public const string PayloadFolder = "ntlike";
 
     /// <summary>Types d'images pris en charge.</summary>
     public abstract IReadOnlyList<LinuxImageKind> Kinds { get; }
 
     /// <summary>Étapes du plan, de l'ouverture de l'image à l'image refaite.</summary>
     /// <param name="context">Contexte du plan.</param>
-    /// <param name="steps">Étapes des modules, dans leur ordre d'application.</param>
-    public abstract IEnumerable<PlanStep> Plan(LinuxPlanContext context, IReadOnlyList<LinuxStep> steps);
+    /// <param name="work">Ce que les modules demandent.</param>
+    public abstract IEnumerable<PlanStep> Plan(LinuxPlanContext context, LinuxWork work);
 
     /// <summary>Fichiers que le plan produira : nom montré, chemin sur l'ordinateur.</summary>
     public virtual IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context) => [];
@@ -28,12 +32,17 @@ public abstract class LinuxMedia
     /// <summary>Support d'un type d'image, ou null s'il n'est pas encore pris en charge.</summary>
     public static LinuxMedia? For(LinuxImageKind kind) => LinuxMedias.All.FirstOrDefault(m => m.Kinds.Contains(kind));
 
+    /// <summary>Fichier produit dans le dossier de sortie : chemin du preset, ou nom du preset et extension.</summary>
+    protected internal static string OutputPath(LinuxPlanContext context, string? path, string extension) => path is { Length: > 0 }
+        ? context.HostPath(path)
+        : WinPath.Combine(context.Common.Layout.OutputDirectory, SafeFileName.From(context.Preset.Name, "image") + extension);
+
     /// <summary>Ouvre la session, puis exécute les scripts d'ouverture ; un échec ou une annulation plus loin referme tout.</summary>
     protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => new()
     {
         Id = context.Common.StepId("linux-open"),
-        Title = "Ouverture de l'image",
-        Phase = PlanPhase.Mount,
+        Title = "Ouverture du système Linux",
+        Phase = PlanPhase.Prepare,
         OpensScope = new ScopeOpen(ScopeId, [new CloseLinuxSessionAction()]),
         Actions = [new OpenLinuxSessionAction { Tools = tools }, .. scripts],
     };
@@ -41,52 +50,95 @@ public abstract class LinuxMedia
     protected static PlanStep Close(LinuxPlanContext context) => new()
     {
         Id = context.Common.StepId("linux-close"),
-        Title = "Fermeture de l'image",
+        Title = "Fermeture du système Linux",
         Phase = PlanPhase.Unmount,
         ClosesScope = new ScopeClose(ScopeId),
         Actions = [new CloseLinuxSessionAction()],
     };
 
+    /// <summary>Étape du système qui construit : montage, paquetage, ISO.</summary>
+    protected static PlanStep Host(LinuxPlanContext context, LinuxTarget? target, string name, string title, PlanPhase phase, LinuxScript script, params IReadOnlyList<string> lines) => new()
+    {
+        Id = context.Common.StepId("linux-" + name),
+        Title = title,
+        Phase = phase,
+        TargetLabel = target?.Name,
+        IsLongRunning = phase is PlanPhase.Export or PlanPhase.Iso,
+        Actions = [new LinuxScriptAction(script) { Description = title, Lines = lines }],
+    };
+
     /// <summary>Une étape de plan par étape de module, exécutée dans la racine ouverte.</summary>
-    protected static IEnumerable<PlanStep> Edit(LinuxPlanContext context, IEnumerable<LinuxStep> steps) => steps.Select(step => new PlanStep
+    protected static IEnumerable<PlanStep> Edit(LinuxPlanContext context, LinuxTargetWork work) => work.Steps.Select(step => new PlanStep
     {
         Id = context.Common.StepId(step.Name),
         Title = step.Title,
         Phase = step.Phase,
+        TargetLabel = work.Target.Name,
+        IsLongRunning = step.IsLongRunning,
         OnFailure = step.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
-        Actions = [new LinuxScriptAction(context.Script(step, LinuxPlace.Root)) { Description = step.Title, Lines = step.Lines }],
+        Actions = [new LinuxScriptAction(context.Script(step)) { Description = step.Title, Lines = step.Lines }],
     });
 
-    /// <summary>Les mêmes étapes, en fichiers à joindre au support : <c>executer.sh</c>, <c>common.sh</c>, une étape par fichier, <c>inputs/</c>.</summary>
-    protected static PlanStep Payload(LinuxPlanContext context, IEnumerable<LinuxStep> steps, string directory)
+    /// <summary>Les mêmes étapes, en fichiers à joindre au support, sous <see cref="PayloadFolder"/>.</summary>
+    protected static IReadOnlyList<LinuxFile> Payload(LinuxPlanContext context, IEnumerable<LinuxStep> steps) => LinuxPayload
+        .Files(steps.Select(s => context.Script(s)))
+        .Select(f => new LinuxFile { Path = $"{PayloadFolder}/{f.Path}", Content = f.Content, Source = f.Source, Mode = f.Mode, Sensitive = f.Sensitive })
+        .ToList();
+
+    /// <summary>
+    /// Refait l'ISO de la source : <paramref name="files"/>, calculés au moment du plan, puis ce que les étapes ont laissé sous
+    /// <c>$NTL_OUT/media</c> et <c>$NTL_SESSION/media</c>, sans <paramref name="remove"/> (chemins ou motifs depuis la racine du support).
+    /// </summary>
+    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove)
     {
-        var actions = new List<PlanAction>
-        {
-            Text("executer.sh", LinuxShell.Template("payload.sh"), "Lancement"),
-            Text("common.sh", LinuxShell.Common(), "Fonctions communes"),
-        };
-        foreach (var step in steps)
-        {
-            var script = context.Script(step, LinuxPlace.Root);
-            actions.Add(Text($"{script.Name}.sh", script.Text(), step.Title));
-            actions.AddRange(step.Inputs.Select(i => new CopyAction(i.HostPath, WinPath.Combine(directory, "inputs", i.Name)) { Description = i.Name }));
-        }
+        var list = files.ToList();
+        var content = LinuxFileScript.For(list, string.Empty, "media");
+        var removed = string.Concat(remove.Select(r => "/" + r.TrimStart('/') + "\n"));
+        var body = "NTL_TARGET=$NTL_SESSION/media\nmkdir -p -- \"$NTL_TARGET\"\n" + content.Body + (removed.Length > 0 ? "\nntl_write /.remove 0644 " + LinuxShell.Quote(removed) : string.Empty);
+        yield return Host(
+            context, null, "media", "Contenu du support", PlanPhase.Media,
+            context.HostScript("media", body, inputs: content.Inputs, secrets: content.Secrets),
+            [.. list.Select(f => "/" + f.Path), .. remove.Select(r => "retrait de /" + r.TrimStart('/'))]);
 
-        return new PlanStep
-        {
-            Id = context.Common.StepId("linux-payload"),
-            Title = "Modifications à appliquer après l'installation",
-            Phase = PlanPhase.Media,
-            Actions = actions,
-        };
-
-        WriteTextFileAction Text(string name, string content, string description) =>
-            new(WinPath.Combine(directory, name), content) { Encoding = TextFileEncoding.Utf8, Description = description };
+        var iso = context.Options.Output.Iso;
+        var path = OutputPath(context, iso.Path, ".iso");
+        yield return Host(
+            context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
+            context.HostScript(
+                "iso", $"ntl_build_iso \"$SOURCE\" \"$OUTPUT\" {LinuxShell.Quote(iso.Label)}",
+                new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath, ["OUTPUT"] = path }),
+            path);
     }
+
+    /// <summary>Écrit des fichiers dans un dossier de l'ordinateur.</summary>
+    protected static PlanStep Write(LinuxPlanContext context, string title, string directory, IEnumerable<LinuxFile> files) => new()
+    {
+        Id = context.Common.StepId("linux-files"),
+        Title = title,
+        Phase = PlanPhase.Media,
+        Actions = files.Select(PlanAction (f) =>
+        {
+            var path = WinPath.Combine([directory, .. f.Path.Split('/')]);
+            return f.Source is { } source
+                ? new CopyAction(source, path) { Description = f.Path }
+                : new WriteTextFileAction(path, f.Content ?? string.Empty) { Encoding = TextFileEncoding.Utf8, Sensitive = f.Sensitive, Description = f.Path };
+        }).ToList(),
+    };
 }
 
 /// <summary>Types d'images pris en charge. Une équipe remplit sa classe sans modifier cette liste.</summary>
 public static class LinuxMedias
 {
-    public static IReadOnlyList<LinuxMedia> All { get; } = [new CasperMedia(), new InstallerMedia()];
+    public static IReadOnlyList<LinuxMedia> All { get; } =
+    [
+        new CasperMedia(),
+        new DebianLiveMedia(),
+        new DebianInstallerMedia(),
+        new AnacondaMedia(),
+        new FedoraLiveMedia(),
+        new SuseMedia(),
+        new ArchisoMedia(),
+        new RootMedia(),
+        new DiskMedia(),
+    ];
 }

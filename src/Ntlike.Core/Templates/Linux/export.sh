@@ -5,6 +5,7 @@
 #   --list      affiche les étapes sans rien exécuter
 #   --secrets   dossier qui contient un fichier par secret demandé, nommé comme lui
 set -uo pipefail
+umask 022
 
 @@HOST@@
 ntl_list() {
@@ -35,7 +36,7 @@ ntl_step() {
 ntl_main() {
     NTL_FAILED=0
     trap 'exit 130' INT TERM HUP
-    ntl_dirs "$1" "$1/partage"
+    ntl_dirs "$1" "$1/share"
     ntl_open || exit 1
     ntl_files
 @@RUN@@

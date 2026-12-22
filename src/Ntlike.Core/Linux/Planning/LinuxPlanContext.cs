@@ -2,6 +2,8 @@ using System.Globalization;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Linux.Planning;
 
@@ -9,31 +11,78 @@ namespace Ntlike.Core.Linux.Planning;
 public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
 {
     private int _scripts;
+    private LinuxTarget? _target;
 
     /// <summary>Contexte commun ; <c>FogPublishPlanner</c> et <c>PxePlanner</c> l'emploient tel quel. <c>Target</c> y reste null.</summary>
     public PlanContext Common { get; } = common;
+
+    public Preset Preset => Common.Preset;
 
     public LinuxOptions Options => Common.Preset.Linux;
 
     public LinuxImageInfo Image { get; } = image;
 
+    /// <summary>Systèmes modifiés par le plan.</summary>
+    public IReadOnlyList<LinuxTarget> Targets { get; } = LinuxTargets.Of(image, common.Preset.Linux.Image);
+
+    /// <summary>Système en cours de planification.</summary>
+    public LinuxTarget Target => _target ?? throw new InvalidOperationException("Aucun système en cours (LinuxPlanContext.Target).");
+
+    /// <summary>Le système en cours est le premier du plan : moment de faire ce qui ne doit l'être qu'une fois.</summary>
+    public bool IsFirstTarget => _target is not null && ReferenceEquals(_target, Targets[0]);
+
     /// <summary>Script exécuté dans l'image ou le système qui construit, numéroté dans l'ordre du plan.</summary>
-    public LinuxScript Script(LinuxStep step, LinuxPlace place) => new()
+    public LinuxScript Script(LinuxStep step, LinuxPlace place = LinuxPlace.Root)
     {
-        Name = $"{(++_scripts).ToString("D3", CultureInfo.InvariantCulture)}-{step.Name}",
-        Place = place,
-        Body = step.Body,
-        Arguments = step.Arguments,
-        Inputs = step.Inputs,
-        Secrets = step.Secrets,
-    };
+        ArgumentNullException.ThrowIfNull(step);
+        return new LinuxScript
+        {
+            Name = Number(step.Name),
+            Place = place,
+            Body = step.Body,
+            Arguments = step.Arguments,
+            Inputs = step.Inputs,
+            Secrets = step.Secrets,
+        };
+    }
 
     /// <summary>Script du système qui construit : montage, paquetage, ISO.</summary>
-    public LinuxScript HostScript(string name, string body, IReadOnlyDictionary<string, string>? hostPaths = null) => new()
+    /// <param name="name">Nom stable, en minuscules.</param>
+    /// <param name="body">Instructions bash : appels des fonctions de <c>Templates/Linux/host</c>.</param>
+    /// <param name="hostPaths">Variables dont la valeur est un chemin de l'ordinateur.</param>
+    /// <param name="inputs">Fichiers de l'ordinateur, montrés sous <c>$NTL_DIR/inputs/NOM</c>.</param>
+    /// <param name="secrets">Secrets, reçus par l'entrée standard.</param>
+    public LinuxScript HostScript(
+        string name, string body, IReadOnlyDictionary<string, string>? hostPaths = null, IReadOnlyList<LinuxInput>? inputs = null,
+        IReadOnlyDictionary<string, string>? secrets = null) => new()
     {
-        Name = $"{(++_scripts).ToString("D3", CultureInfo.InvariantCulture)}-{name}",
+        Name = Number(name),
         Place = LinuxPlace.Host,
         Body = body,
         HostPaths = hostPaths ?? new Dictionary<string, string>(),
+        Inputs = inputs ?? [],
+        Secrets = secrets ?? new Dictionary<string, string>(),
     };
+
+    /// <summary>Secret en clair, à placer dans <see cref="LinuxStep.Secrets"/> ; null, avec une erreur du plan, s'il ne peut être résolu.</summary>
+    public string? Secret(SecretValue? secret, string purpose, string path) => Common.ResolveSecret(secret, purpose, path);
+
+    /// <summary>Remplace les jetons d'un chemin de l'ordinateur (<c>{preset}</c>, <c>{workspace}</c>, <c>{output}</c>…).</summary>
+    public string HostPath(string path) => Common.ExpandTokens(path);
+
+    /// <summary>Planifie un module pour un système.</summary>
+    internal IReadOnlyList<LinuxStep> PlanFor(LinuxTarget target, IEnumerable<LinuxModule> modules)
+    {
+        _target = target;
+        try
+        {
+            return modules.SelectMany(m => m.Plan(this)).OrderBy(s => s.Stage).ToList();
+        }
+        finally
+        {
+            _target = null;
+        }
+    }
+
+    private string Number(string name) => $"{(++_scripts).ToString("D3", CultureInfo.InvariantCulture)}-{name}";
 }

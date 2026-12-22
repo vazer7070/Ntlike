@@ -19,8 +19,14 @@ public static class LinuxShell
     internal static string Template(string name) => EmbeddedTemplates.ReadText("Linux/" + name).ReplaceLineEndings("\n");
 
     /// <summary>Fonctions des étapes, le fichier <c>common.sh</c> : <c>common/00-base.sh</c>, puis un fichier par module, dans l'ordre des noms.</summary>
-    internal static string Common() => string.Concat(EmbeddedTemplates.ListFiles()
-        .Where(name => name.StartsWith("Linux/common/", StringComparison.Ordinal))
+    internal static string Common() => Folder("common/");
+
+    /// <summary>Fonctions de la machine qui construit, le fichier <c>host.sh</c> : les fichiers de <c>host/</c>, dans l'ordre des noms.</summary>
+    internal static string Host() => Folder("host/");
+
+    private static string Folder(string folder) => string.Join('\n', EmbeddedTemplates.ListFiles()
+        .Where(name => name.StartsWith("Linux/" + folder, StringComparison.Ordinal))
+        .Order(StringComparer.Ordinal)
         .Select(name => Template(name["Linux/".Length..])));
 
     /// <summary>Lignes « NOM=base64 » que lit <c>ntl_secrets</c>.</summary>

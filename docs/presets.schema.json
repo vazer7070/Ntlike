@@ -3615,7 +3615,220 @@
     "linux": {
       "type": "object",
       "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "variants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeOthers": {
+              "type": "boolean",
+              "default": false
+            },
+            "modifyLive": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "repositories": {
+          "type": "object",
+          "properties": {
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "suite": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "key": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "priority": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "buildOnly": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "disable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mirror": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "components": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "packages": {
+          "type": "object",
+          "properties": {
+            "removeGroups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeOnly": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "keep": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeUnused": {
+              "type": "boolean",
+              "default": true
+            },
+            "install": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "recommended": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "upgrade": {
+              "enum": [
+                "none",
+                "security",
+                "all"
+              ],
+              "default": "none"
+            },
+            "hold": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "snaps": {
+          "type": "object",
+          "properties": {
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeSnapd": {
+              "type": "boolean",
+              "default": false
+            },
+            "install": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "classic": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "flatpaks": {
           "type": "object",
           "properties": {
             "remove": {
@@ -3628,6 +3841,911 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            },
+            "remotes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "kernel": {
+          "type": "object",
+          "properties": {
+            "install": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeParameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "loadModules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "blockModules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "moduleOptions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "module": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "drivers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "inInitramfs": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "firmware": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "recommendedDrivers": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "identity": {
+          "type": "object",
+          "properties": {
+            "hostName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "language": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "locales": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "keyboardLayout": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "keyboardVariant": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timeZone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timeServers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "accounts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "fullName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "password": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "storage": {
+                        "enum": [
+                          "plain",
+                          "protected",
+                          "environment",
+                          "prompt"
+                        ],
+                        "default": "plain"
+                      },
+                      "data": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "protector": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "administrator": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "passwordlessSudo": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "groups": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sshKeys": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "changePassword": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "uid": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "shell": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "home": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "system": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "removeAccounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "gid": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "rootPassword": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "lockRoot": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "rootSshKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sudoRules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "apply": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sysctl": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "separator": {
+                    "type": "string",
+                    "default": "="
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "environment": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "services": {
+          "type": "object",
+          "properties": {
+            "enable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "disable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mask": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unmask": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "override": {
+              "type": "array",
+              "items": {
+                "$ref": "#/properties/linux/properties/services/properties/add/items"
+              }
+            },
+            "defaultTarget": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "network": {
+          "type": "object",
+          "properties": {
+            "renderer": {
+              "enum": [
+                "automatic",
+                "networkManager",
+                "networkd"
+              ],
+              "default": "automatic"
+            },
+            "interfaces": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "match": {
+                    "type": "string"
+                  },
+                  "dhcp": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "addresses": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "gateways": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "dnsServers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "searchDomains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "mtu": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "vlan": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "wakeOnLan": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "wifi": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ssid": {
+                    "type": "string"
+                  },
+                  "security": {
+                    "enum": [
+                      "open",
+                      "wpa2",
+                      "wpa3",
+                      "enterprise",
+                      "enterpriseCertificate"
+                    ],
+                    "default": "wpa2"
+                  },
+                  "key": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "storage": {
+                        "enum": [
+                          "plain",
+                          "protected",
+                          "environment",
+                          "prompt"
+                        ],
+                        "default": "plain"
+                      },
+                      "data": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "protector": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "identity": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "authorityFile": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "certificateFile": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "hidden": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "autoConnect": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dnsServers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "searchDomains": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hosts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "proxy": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "autoConfigUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "exceptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "disableIpv6": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "security": {
+          "type": "object",
+          "properties": {
+            "firewall": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "blockIncoming": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "port": {
+                        "type": "string"
+                      },
+                      "protocol": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "source": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "block": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "ssh": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "port": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "passwordAuthentication": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "rootLogin": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "allow": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "authorities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "accessControl": {
+              "enum": [
+                "unchanged",
+                "enforcing",
+                "permissive",
+                "disabled"
+              ],
+              "default": "unchanged"
+            }
+          },
+          "additionalProperties": false
+        },
+        "desktop": {
+          "type": "object",
+          "properties": {
+            "environment": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "removeEnvironments": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "autoLogin": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "skipWelcome": {
+              "type": "boolean",
+              "default": false
+            },
+            "wallpaper": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lockScreen": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "loginScreen": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dark": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "theme": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "iconTheme": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "favorites": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "defaultApplications": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "application": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "shortcuts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "onDesktop": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "inMenu": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "terminal": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "fonts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dconf": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "locked": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
               }
             }
           },
@@ -3650,9 +4768,698 @@
                   "mode": {
                     "type": "string",
                     "default": "0644"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "default": "root:root"
+                  },
+                  "append": {
+                    "type": "boolean",
+                    "default": false
                   }
                 },
                 "additionalProperties": false
+              }
+            },
+            "copy": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "owner": {
+                    "type": "string",
+                    "default": "root:root"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "edit": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "find": {
+                    "type": "string"
+                  },
+                  "replace": {
+                    "type": "string"
+                  },
+                  "regex": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "owner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recursive": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "domain": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "domain": {
+              "type": "string"
+            },
+            "method": {
+              "enum": [
+                "account",
+                "oneTimePassword",
+                "keytab"
+              ],
+              "default": "account"
+            },
+            "account": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "password": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "keytabFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "organizationalUnit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dnsServers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "allow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "administrators": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "shortNames": {
+              "type": "boolean",
+              "default": true
+            },
+            "createHomes": {
+              "type": "boolean",
+              "default": true
+            },
+            "groupPolicyAccess": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "software": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "package",
+                      "installer",
+                      "archive",
+                      "appImage",
+                      "snap",
+                      "flatpak"
+                    ],
+                    "default": "package"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "arguments": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "secretArguments": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "storage": {
+                        "enum": [
+                          "plain",
+                          "protected",
+                          "environment",
+                          "prompt"
+                        ],
+                        "default": "plain"
+                      },
+                      "data": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "protector": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "moment": {
+                    "enum": [
+                      "image",
+                      "install",
+                      "firstBoot"
+                    ],
+                    "default": "image"
+                  },
+                  "embed": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "conditions": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "architectures": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/architectures"
+                      },
+                      "editions": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/editions"
+                      },
+                      "minimumBuild": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "maximumBuild": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "manufacturers": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/manufacturers"
+                      },
+                      "models": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/models"
+                      },
+                      "computerKinds": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/computerKinds"
+                      },
+                      "computerNames": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/computerNames"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "detection": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "restartAfter": {
+                    "enum": [
+                      "atEnd",
+                      "whenRequested",
+                      "always"
+                    ],
+                    "default": "atEnd"
+                  },
+                  "successExitCodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "default": [
+                      0
+                    ]
+                  },
+                  "timeoutMinutes": {
+                    "type": "integer",
+                    "default": 30
+                  },
+                  "continueOnError": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "scripts": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "moment": {
+                    "enum": [
+                      "imageStart",
+                      "image",
+                      "build",
+                      "install",
+                      "firstBoot",
+                      "firstLogin"
+                    ],
+                    "default": "image"
+                  },
+                  "content": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "arguments": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "secretArguments": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "storage": {
+                        "enum": [
+                          "plain",
+                          "protected",
+                          "environment",
+                          "prompt"
+                        ],
+                        "default": "plain"
+                      },
+                      "data": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "protector": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "conditions": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "architectures": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/architectures"
+                      },
+                      "editions": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/editions"
+                      },
+                      "minimumBuild": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "maximumBuild": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "manufacturers": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/manufacturers"
+                      },
+                      "models": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/models"
+                      },
+                      "computerKinds": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/computerKinds"
+                      },
+                      "computerNames": {
+                        "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/computerNames"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "restartAfter": {
+                    "enum": [
+                      "atEnd",
+                      "whenRequested",
+                      "always"
+                    ],
+                    "default": "atEnd"
+                  },
+                  "needsNetwork": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "successExitCodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "default": [
+                      0
+                    ]
+                  },
+                  "timeoutMinutes": {
+                    "type": "integer",
+                    "default": 60
+                  },
+                  "continueOnError": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "install": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "unattended": {
+              "type": "boolean",
+              "default": true
+            },
+            "keepManual": {
+              "type": "boolean",
+              "default": true
+            },
+            "variant": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "layout": {
+              "enum": [
+                "wholeDisk",
+                "lvm",
+                "custom",
+                "ask"
+              ],
+              "default": "wholeDisk"
+            },
+            "disk": {
+              "type": "string",
+              "default": "largest"
+            },
+            "fileSystem": {
+              "type": "string",
+              "default": "ext4"
+            },
+            "swapMegabytes": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "diskPassphrase": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "partitions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mount": {
+                    "type": "string"
+                  },
+                  "megabytes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "fileSystem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "keep": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "updates": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "thirdParty": {
+              "type": "boolean",
+              "default": false
+            },
+            "end": {
+              "enum": [
+                "restart",
+                "shutDown",
+                "wait"
+              ],
+              "default": "restart"
+            },
+            "answerFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "extra": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "media": {
+          "type": "object",
+          "properties": {
+            "kernelParameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "menuTimeout": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "menuDefault": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "removeEntries": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             },
             "copy": {
@@ -3675,6 +5482,10 @@
               "items": {
                 "type": "string"
               }
+            },
+            "embedPackages": {
+              "type": "boolean",
+              "default": true
             }
           },
           "additionalProperties": false
@@ -3691,17 +5502,97 @@
               ],
               "default": "same"
             },
-            "path": {
-              "type": [
-                "string",
-                "null"
-              ]
+            "iso": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
             },
-            "label": {
-              "type": [
-                "string",
-                "null"
-              ]
+            "disk": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "format": {
+                  "enum": [
+                    "qcow2",
+                    "vhdx",
+                    "vmdk",
+                    "vdi",
+                    "raw"
+                  ],
+                  "default": "qcow2"
+                },
+                "boot": {
+                  "enum": [
+                    "uefi",
+                    "bios",
+                    "both"
+                  ],
+                  "default": "uefi"
+                },
+                "gigabytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "fileSystem": {
+                  "type": "string",
+                  "default": "ext4"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "archive": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "format": {
+                  "enum": [
+                    "tarGz",
+                    "tarXz",
+                    "tarZst",
+                    "wsl",
+                    "squashFs"
+                  ],
+                  "default": "tarGz"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

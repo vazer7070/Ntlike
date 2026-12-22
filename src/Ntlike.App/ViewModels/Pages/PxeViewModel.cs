@@ -113,6 +113,8 @@ public sealed partial class PxeViewModel : PageViewModel
 
     public override int Order => 20;
 
+    public override PageSystems Systems => PageSystems.All;
+
     public FogConnection Connection { get; }
 
     private PxeOptions Pxe => Session.Preset.Deployment.Pxe;

@@ -1,0 +1,161 @@
+# Images Linux : conception
+
+Une image Linux s'ouvre, se télécharge, se modifie, se construit et se déploie dans la même application que celles de Windows, avec les mêmes
+gestes. Le système choisi (`preset.system`) décide des pages, des options et des étapes ; le reste est commun : aperçu, simulation, journal, export en
+script, tâches, secrets, FOG, PXE, ligne de commande.
+
+Options : [presets-linux.md](../presets-linux.md). Recherches et essais : `research/linux-*.md`.
+
+## 1. Mots
+
+| Mot | Sens |
+|---|---|
+| image | fichier ouvert : ISO, squashfs, archive, disque |
+| variante | système que l'image sait installer (« Ubuntu Server (minimized) ») : l'équivalent d'une édition de Windows |
+| couche | squashfs ou erofs de l'image ; une variante est une pile de couches, une langue une couche de plus |
+| cible (`LinuxTarget`) | système modifié : variante, variante + langue, ou session live. Les modules sont planifiés une fois par cible |
+| étape (`LinuxStep`) | modification décrite par un module, sans savoir où elle s'exécutera |
+| moment (`LinuxMoment`) | `Image` : à la construction ; `Install` : à la fin de l'installation, disques en place ; `FirstBoot` : au premier démarrage de chaque poste |
+| charge (`LinuxPayload`) | étapes réunies dans un dossier autonome, lancé par `run.sh` sans NTLike |
+| hôte (`ILinuxHost`) | système Linux qui construit : distribution WSL 2 « NTLike », machine locale, machine jointe par SSH |
+
+Un installeur sans système racine (Debian, Anaconda, YaST, Agama) a une seule cible, `system` : ses étapes `Image` s'exécutent à la fin de
+l'installation, depuis une charge placée sur le support.
+
+## 2. Du preset au plan
+
+```
+Preset ─► PlanBuilder.Build ─► LinuxPlanBuilder
+             PresetValidator ─► LinuxModule.Check           contrôle des options, sans lire l'image
+             LinuxModules.All ─► PlanMedia (une fois)        fichiers du support, entrées de menu, paramètres du noyau
+                             └► Plan (par cible)            LinuxStep, triées par LinuxStage puis par ordre des modules
+             LinuxMedia.For(kind).Plan(context, work)       où s'exécutent les étapes, comment l'image est refaite
+             PxePlanner, FogPublishPlanner                  communs aux deux systèmes
+```
+
+- Un module = une section de `linux`, une classe d'options (`LinuxXxxOptions`), une classe `LinuxXxxModule` dans `Linux/<Dossier>/`, un préfixe de codes.
+- Un module ne lit ni l'image ni le disque : tout vient des options et de `LinuxImageInfo`. Ce qui dépend du contenu réel (paquet présent ou non) est décidé par
+  l'étape elle-même.
+- Une image a **deux représentations** à connaître : `LinuxImageInfo` (ce que le plan sait d'elle, lu une fois à l'ouverture) et `ILinuxRoot` (son
+  contenu, lu à la demande par les pages et la ligne de commande : paquets, services, fichiers).
+- Les textes du support (`boot/grub/grub.cfg`, `isolinux/*.cfg`, `casper/install-sources.yaml`, réponses) sont calculés en C# au moment du plan, à partir de
+  `LinuxImageInfo.Texts` ; bash ne fait que ce qui exige l'administrateur.
+
+| Section | Dossier, classes | Codes | Page |
+|---|---|---|---|
+| `image` | `Images` | `NTL-LIMG` | Source |
+| `repositories` | `Packages` | `NTL-LREP` | Dépôts |
+| `packages` | `Packages` | `NTL-LPKG` | Paquets |
+| `snaps`, `flatpaks` | `Packages` | `NTL-LSNP`, `NTL-LFLT` | Paquets |
+| `kernel` | `Kernel` | `NTL-LKRN` | Noyau et pilotes |
+| `identity` | `Identity` | `NTL-LSYS` | Système |
+| `settings` | `Settings` | `NTL-LSET` | Réglages |
+| `services` | `Services` | `NTL-LSVC` | Services |
+| `network`, `security` | `Network`, `Security` | `NTL-LNET`, `NTL-LSEC` | Réseau et sécurité |
+| `desktop` | `Desktop` | `NTL-LDSK` | Bureau |
+| `files` | `Files` | `NTL-LFIC` | Fichiers |
+| `domain` | `Domain` | `NTL-LDOM` | Domaine |
+| `software` | `Software` | `NTL-LSOF` | Logiciels |
+| `scripts` | `Scripts` | `NTL-LSCR` | Scripts |
+| `install` | `Install` | `NTL-LINS` | Installation |
+| `media` | `Media` | `NTL-LMED` | Support |
+| `output` | `Output` | `NTL-LOUT` | Sortie |
+| — | `Hosts` | `NTL-LHST` | Espace de travail |
+| — | `Planning` | `NTL-LIN` | Source |
+
+Codes : à partir de 101 pour le validateur (`Check`), de 001 pour la planification et l'exécution.
+
+## 3. Une étape
+
+```csharp
+yield return new LinuxStep
+{
+    Name = "packages-remove",             // identifiant d'étape et nom de fichier
+    Title = "Retrait de 3 paquets",       // montré à l'utilisateur
+    Stage = LinuxStage.Remove,            // place dans le moment
+    Lines = options.Remove,               // aperçu
+    Body = "ntl_packages_remove \"$@\"",  // appel d'une fonction de Templates/Linux/common
+    Arguments = options.Remove,
+};
+```
+
+- **Elle s'exécute toujours dans le système qu'elle modifie** : dans l'image ouverte (chroot), dans le système fraîchement installé, ou sur le poste. Les chemins
+  sont donc ceux du système, sans préfixe. Une seule écriture sert aux trois.
+- Le corps est court : il appelle des fonctions de `Templates/Linux/common/<sujet>.sh`. Les données passent par `Arguments` ou `LinuxShell.Quote`, jamais par
+  une concaténation. Les fichiers de l'ordinateur passent par `Inputs`, les secrets par `Secrets` (entrée standard, `ntl_secrets` en fait des variables).
+- Une étape réussit deux fois de suite (idempotente) et ne suppose pas de réseau, sauf `NeedsNetwork`.
+- `set -euo pipefail` est actif. Une fonction qui ne trouve pas sa cible appelle `ntl_warn` et continue ; une demande impossible à satisfaire appelle `ntl_fail`.
+
+| Variable | Contenu |
+|---|---|
+| `NTL_FAMILY` | `debian`, `redhat`, `suse`, `arch` : outils de paquets du système |
+| `NTL_ID`, `NTL_VERSION`, `NTL_CODENAME` | `ID`, `VERSION_ID`, `VERSION_CODENAME` d'os-release |
+| `NTL_MOMENT` | `image`, `install`, `firstboot`, `snapin` |
+| `NTL_DIR/inputs/NOM` | fichiers de l'ordinateur |
+| `NTL_OUT` | moment `image` : résultats pour la suite de la construction ; `NTL_OUT/media/CHEMIN` rejoint l'ISO au même chemin |
+
+| Fonction de base | Effet |
+|---|---|
+| `ntl_progress N`, `ntl_warn TEXTE`, `ntl_fail TEXTE` | progression, avertissement du résultat, arrêt de l'étape |
+| `ntl_write CHEMIN DROITS CONTENU`, `ntl_copy ENTRÉE CHEMIN` | fichiers |
+| `ntl_first_boot_enable` | active les étapes du premier démarrage |
+
+## 4. Fonctions bash
+
+- `Templates/Linux/common/*.sh` : fonctions des étapes, réunies dans `common.sh`, un fichier par équipe. `Templates/Linux/host/*.sh` : fonctions de la machine qui
+  construit (`host.sh`) : racine, couches, ISO, disques. Aucune équipe ne modifie le fichier d'une autre.
+- Noms : `ntl_<sujet>_<verbe>`, identifiants en anglais, commentaires et messages en français. Contrôle : `shellcheck -s bash` sans remarque.
+- Le système modifié peut être très réduit : bash, coreutils, grep, sed, awk. Ni python, ni perl, ni jq, ni curl sans vérifier leur présence.
+- Le même texte de script sert dans la session, dans le script exporté et dans la charge : ne rien écrire qui n'existe que dans l'un des trois.
+
+## 5. La machine qui construit
+
+`Templates/Linux/session.sh` tient une session par plan : un espace de montage et de processus privé, piloté par son entrée standard. Montages et processus
+disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change.
+
+- Racine ouverte (`ntl_enter_root`) : `/dev` sans aucun disque de la machine, `/run` en mémoire, aucun service démarré (`policy-rc.d`), listes et paquets d'apt
+  dans un cache hors de l'image (`NTL_CACHE`).
+- Couches (`ntl_open_layers`) : lues dans l'ISO à leur position, sans extraction ; un overlay reçoit les changements ; à la fermeture, les traces du travail sont
+  effacées **dans la couche** et non dans la racine, où elles deviendraient des retraits.
+- ISO (`ntl_rebuild_iso`) : refaite par xorriso à partir de l'original, avec les seuls fichiers changés ; démarrage repris à l'identique.
+- Sous Windows : l'ISO source et les résultats restent sur les disques de Windows (`/mnt/c`), tout le reste vit dans la distribution.
+
+## 6. Types d'images
+
+`LinuxMedia` : une classe par famille de supports, dans `Linux/Media/`. `LayeredMedia` ouvre chaque cible, exécute ses étapes, paquète la couche des
+modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge et les réponses sur le support.
+
+| Classe | Images | Changement du système installé |
+|---|---|---|
+| `CasperMedia` | Ubuntu et dérivées | une couche ajoutée par cible, nommée dans le catalogue ; `filesystem.squashfs` refait pour les anciennes |
+| `DebianLiveMedia` | Debian live et dérivées | `live/filesystem.squashfs` |
+| `FedoraLiveMedia` | Fedora live et dérivées | `LiveOS/squashfs.img` |
+| `ArchisoMedia` | Arch et dérivées | `airootfs` |
+| `RootMedia`, `DiskMedia` | archive, squashfs seul, distribution WSL ; disque | sur place |
+| `DebianInstallerMedia`, `AnacondaMedia`, `SuseMedia` | installeurs | charge à la fin de l'installation |
+
+`LinuxRootOutputs` ajoute à une cible ouverte les autres sorties : disque (VHDX, qcow2…), archive, distribution WSL, image FOG.
+
+## 7. Premier démarrage
+
+Les étapes `FirstBoot` sont déposées dans `/var/lib/ntlike` avec une unité systemd : exécution dans l'ordre, reprise après un redémarrage demandé, journal et
+résultats dans `/var/log/ntlike`, secrets effacés dès qu'ils ont servi, retrait complet à la fin. Conditions par modèle et redémarrages : mêmes options que
+pour Windows (`DeploymentConditions`, `RestartBehavior`).
+
+## 8. Application
+
+- Une page déclare ses systèmes (`Systems`) ; `ViewModels/Linux/LinuxXxxViewModel` ↔ `Views/Linux/LinuxXxxView`.
+- `LinuxContents` : cible regardée et lectures gardées (`ReadAsync("packages", (root, token) => …)`), fermées avec l'image.
+- Les blocs communs servent aux deux systèmes (listes, explorateur, champs de secret). Une liste de noms Linux respecte la casse (`ignoreCase: false`).
+- Règles d'interface : [gui-conventions.md](gui-conventions.md). Rien d'inutile à l'écran, rien d'interdit : un retrait dangereux avertit et passe.
+
+## 9. Commandes libres
+
+`commands` d'un preset Linux s'exécute sur l'ordinateur qui construit, avant (`beforeBuild`) et après (`afterBuild`) ; les autres moments sont propres à Windows
+(`NTL-CMD-104`). Pour agir dans l'image : `linux.scripts`.
+
+## 10. Essais
+
+- `tests/Shared/` : images d'exemple (`LinuxSamples`), système racine en mémoire (`FakeLinuxRoot`), communs aux quatre projets d'essais.
+- Règles du validateur : `tests/Ntlike.Core.Tests/Presets/PresetRuleCases.Linux<Section>.cs`, une classe par domaine.
+- Exécution réelle (root, Linux) : essais qui ne font rien sans `NTLIKE_LINUX_ISO`, le chemin d'une image `ubuntu-…-live-server`.

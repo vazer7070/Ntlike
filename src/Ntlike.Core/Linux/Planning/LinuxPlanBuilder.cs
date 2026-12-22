@@ -1,5 +1,8 @@
+using Ntlike.Core.Commands;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Linux.FirstBoot;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -9,8 +12,8 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Linux.Planning;
 
 /// <summary>
-/// Plan d'une image Linux : les modules décrivent des <see cref="LinuxStep"/>, le type d'image (<see cref="LinuxMedia"/>) décide où elles
-/// s'exécutent, puis viennent les planificateurs communs (PXE, FOG).
+/// Plan d'une image Linux : les modules décrivent des <see cref="LinuxStep"/> pour chaque système de l'image, le type d'image
+/// (<see cref="LinuxMedia"/>) décide où elles s'exécutent, puis viennent les planificateurs communs (PXE, FOG).
 /// </summary>
 public static class LinuxPlanBuilder
 {
@@ -41,14 +44,52 @@ public static class LinuxPlanBuilder
         else
         {
             var context = new LinuxPlanContext(common, image);
-            plan.Steps.AddRange(media.Plan(context, LinuxModules.All.SelectMany(module => module.Plan(context)).ToList()));
+            plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.BeforeBuild));
+            plan.Steps.AddRange(media.Plan(context, Collect(context, LinuxModules.All)));
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
             plan.Steps.AddRange(FogPublishPlanner.Publish(common));
+            plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));
         }
 
         plan.PlanningIssues = common.Issues.ToList();
         plan.Issues.AddRange(ValidationIssues.Merge(issues, common.Issues));
         PlanBuilder.EnsureUniqueIds(plan);
         return plan;
+    }
+
+    /// <summary>
+    /// Étapes des modules, par système et par moment. Les étapes du premier démarrage deviennent une étape de l'image qui les y dépose ;
+    /// celles de la fin de l'installation sont prises une fois, dans le premier système.
+    /// </summary>
+    internal static LinuxWork Collect(LinuxPlanContext context, IReadOnlyList<LinuxModule> modules)
+    {
+        var content = new LinuxMediaContent();
+        foreach (var module in modules)
+        {
+            module.PlanMedia(content, context);
+        }
+
+        var targets = new List<LinuxTargetWork>();
+        IReadOnlyList<LinuxStep> install = [];
+        foreach (var target in context.Targets)
+        {
+            var steps = context.PlanFor(target, modules);
+            var now = steps.Where(s => s.Moment == LinuxMoment.Image).ToList();
+            var later = steps.Where(s => s.Moment == LinuxMoment.FirstBoot).ToList();
+            if (later.Count > 0 && target.Kind == LinuxTargetKind.Installed)
+            {
+                // Avant la remise en ordre, qui efface les traces de la construction.
+                var position = now.FindIndex(s => s.Stage > LinuxStage.Deployment);
+                now.Insert(position < 0 ? now.Count : position, LinuxFirstBoot.Embed(context, later));
+            }
+
+            targets.Add(new LinuxTargetWork(target, now));
+            if (install.Count == 0)
+            {
+                install = steps.Where(s => s.Moment == LinuxMoment.Install).ToList();
+            }
+        }
+
+        return new LinuxWork(targets, install, content);
     }
 }

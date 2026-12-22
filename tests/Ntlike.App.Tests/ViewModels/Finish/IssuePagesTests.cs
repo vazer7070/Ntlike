@@ -2,8 +2,10 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Tests.ViewModels.Finish;
@@ -40,6 +42,9 @@ public class IssuePagesTests
     [InlineData("Deployment.Network.ShareUser", "NetworkKitViewModel")]
     [InlineData("bootImage", "BootImageViewModel")]
     [InlineData("output.isoLabel", "OutputViewModel")]
+    [InlineData("linux.packages.remove[0]", "LinuxPackagesViewModel")]
+    [InlineData("linux.identity.accounts[0].password", "LinuxSystemViewModel")]
+    [InlineData("linux.image.variants[0]", "SourceViewModel")]
     [InlineData("outputs.other", null)]
     [InlineData("deployment", null)]
     [InlineData("", null)]
@@ -54,6 +59,9 @@ public class IssuePagesTests
     [InlineData("NTL-ISO-003", null, "OutputViewModel")]
     [InlineData("NTL-SECRET-001", "domain.password", "DomainViewModel")]
     [InlineData("NTL-SECRET-001", null, null)]
+    [InlineData("NTL-LDOM-001", null, "LinuxDomainViewModel")]
+    [InlineData("NTL-LHST-001", null, "WorkspaceViewModel")]
+    [InlineData("NTL-LIN-001", null, "SourceViewModel")]
     [InlineData("NTL-PLAN-001", null, null)]
     [InlineData("quelconque", null, null)]
     public void Issue_UsesItsPath_ThenItsCode(string code, string? path, string? expected) =>
@@ -69,6 +77,13 @@ public class IssuePagesTests
         Assert.All(codes, code => Assert.True(IssuePages.FromCode(code) is not null, code));
     }
 
+    [Fact]
+    public void EveryLinuxModule_HasAPageAndADomain()
+    {
+        Assert.Equal(LinuxModules.All.Select(m => m.Section), LinuxPages.All.Select(p => p.Section));
+        Assert.Equal(LinuxPages.All.Length, LinuxPages.All.Select(p => p.Domain).Distinct().Count());
+    }
+
     /// <summary>Les titres recopiés ici doivent rester ceux des pages (réalisées par d'autres domaines).</summary>
     [Fact]
     public void Titles_MatchTheRealPages()
@@ -76,7 +91,7 @@ public class IssuePagesTests
         using var host = new TestHost();
         var pages = host.Services.GetServices<PageViewModel>().ToDictionary(p => p.GetType().Name, p => p.Title);
         var known = typeof(IssuePages).GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Select(f => f.GetValue(null)).OfType<IssuePage>().ToList();
+            .Select(f => f.GetValue(null)).OfType<IssuePage>().Concat(LinuxPages.All.Select(p => p.Page)).ToList();
 
         Assert.True(known.Count >= 24);
         foreach (var page in known)

@@ -36,7 +36,13 @@ public static partial class PresetValidator
                     Error("NTL-CMD-103", path + ".stage", $"{name} utilise {{mount}} alors qu'aucune image n'est montée.");
                 }
 
-                var reached = command.Stage switch
+                if (P.System == PresetSystem.Linux && command.Stage is not (BuildStage.BeforeBuild or BuildStage.AfterBuild))
+                {
+                    WarningDetailed(
+                        "NTL-CMD-104", path + ".stage", $"{name} ne s'exécutera pas : moment propre aux images Windows.", "Page « Scripts » pour agir dans l'image.");
+                }
+
+                var reached = P.System == PresetSystem.Linux || command.Stage switch
                 {
                     BuildStage.WinREMounted => ProcessesWinRE,
                     BuildStage.WinPEMounted => ProcessesBootWinPE,

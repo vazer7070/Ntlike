@@ -377,6 +377,12 @@ public static partial class BuildCommandPlanner
     /// <summary>Signale les commandes d'une image que le plan ne monte jamais.</summary>
     private static void WarnUnreachableStages(PlanContext context)
     {
+        if (context.Preset.System == PresetSystem.Linux)
+        {
+            // Le validateur l'a déjà dit : ces moments sont propres aux images Windows.
+            return;
+        }
+
         var commands = context.Preset.Commands ?? [];
         for (var i = 0; i < commands.Count; i++)
         {

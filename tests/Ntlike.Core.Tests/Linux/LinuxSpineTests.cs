@@ -67,7 +67,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         var plan = Plan(Preset(), Casper);
 
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
-        Assert.Equal(["linux-open", "packages-remove", "files", "linux-pack", "linux-close"], plan.Steps.Select(Name));
+        Assert.Equal(["linux-open", "linux-mount", "packages-remove", "files", "linux-pack", "linux-collect", "linux-close"], plan.Steps.Select(Name));
         Assert.Equal("linux", plan.Steps[0].OpensScope!.ScopeId);
         Assert.Equal("linux", plan.Steps[^1].ClosesScope!.ScopeId);
         output.WriteLine(PlanTextRenderer.Render(plan));
@@ -133,8 +133,8 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         var (code, text) = await Bash($"NTLIKE_WORK={_directory}/travail bash {script}");
         output.WriteLine($"script exporté : code {code}, {watch.ElapsedMilliseconds} ms\n{text}");
         Assert.Equal(0, code);
-        var (_, lists) = await Bash($"unsquashfs -ll {_directory}/a/Output/ntlike.squashfs | sed 's/ [0-9-]* [0-9:]* / /' | grep -v 'var/log\\|var/cache' >{_directory}/1; "
-            + $"unsquashfs -ll {_directory}/b/Output/ntlike.squashfs | sed 's/ [0-9-]* [0-9:]* / /' | grep -v 'var/log\\|var/cache' >{_directory}/2; diff {_directory}/1 {_directory}/2 && wc -l <{_directory}/1; ls -la {_directory}/a/Output");
+        var (_, lists) = await Bash($"unsquashfs -ll {_directory}/a/Output/system.squashfs | sed -E 's/ [0-9]{{4}}(-[0-9]{{2}}){{2}} [0-9]{{2}}:[0-9]{{2}} / /' | grep -v 'var/log\\|var/cache' >{_directory}/1; "
+            + $"unsquashfs -ll {_directory}/b/Output/system.squashfs | sed -E 's/ [0-9]{{4}}(-[0-9]{{2}}){{2}} [0-9]{{2}}:[0-9]{{2}} / /' | grep -v 'var/log\\|var/cache' >{_directory}/2; diff {_directory}/1 {_directory}/2 && wc -l <{_directory}/1; ls -la {_directory}/a/Output");
         output.WriteLine(lists);
         Assert.DoesNotContain('<', lists);
     }
@@ -148,7 +148,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         }
 
         var plan = Plan(Preset(), Read(iso), iso, "c");
-        Replace(plan.Steps[1], new LinuxScript { Name = "attente", Body = "echo attente; sleep 1000 & sleep 1000" });
+        Replace(plan.Steps[2], new LinuxScript { Name = "attente", Body = "echo attente; sleep 1000 & sleep 1000" });
         using var source = new CancellationTokenSource();
         var watch = new Stopwatch();
         var executed = await Execute(plan, source.Token, line =>
@@ -163,7 +163,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"annulation puis retour arrière : {watch.ElapsedMilliseconds} ms");
         Assert.True(executed.Result.Cancelled);
         Assert.Empty(executed.Result.RollbackErrors);
-        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(_directory, "travail")));
+        Assert.Equal(["cache"], Left());
         Assert.DoesNotContain(_directory, File.ReadAllText("/proc/mounts"));
     }
 
@@ -176,13 +176,13 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         }
 
         var plan = Plan(Preset(), Read(iso), iso, "d");
-        Replace(plan.Steps[1], new LinuxScript { Name = "echec", Body = "apt-get -y purge paquet-inexistant" });
+        Replace(plan.Steps[2], new LinuxScript { Name = "echec", Body = "apt-get -y purge paquet-inexistant" });
         var executed = await Execute(plan, CancellationToken.None);
 
-        output.WriteLine(executed.Result.Steps[1].Error);
+        output.WriteLine(executed.Result.Steps[2].Error);
         Assert.False(executed.Result.Success);
         Assert.Empty(executed.Result.RollbackErrors);
-        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(_directory, "travail")));
+        Assert.Equal(["cache"], Left());
     }
 
     /// <summary>NTLIKE_LINUX_IMAGES désigne un dossier d'images.</summary>
@@ -205,6 +205,9 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
             }
         }
     }
+
+    /// <summary>Dossiers restés sur le système qui construit ; seul le cache est gardé d'une session à l'autre.</summary>
+    private IEnumerable<string?> Left() => Directory.EnumerateDirectories(Path.Combine(_directory, "travail")).Select(Path.GetFileName);
 
     /// <summary>Nom donné par le module, au milieu de l'identifiant (<c>global:linux-open:001</c>).</summary>
     private static string Name(PlanStep step) => step.Id.Split(':')[1];

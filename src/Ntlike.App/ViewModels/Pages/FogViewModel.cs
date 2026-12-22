@@ -66,6 +66,8 @@ public sealed partial class FogViewModel : PageViewModel
 
     public override int Order => 10;
 
+    public override PageSystems Systems => PageSystems.All;
+
     public FogConnection Connection => _context.Connection;
 
     public FogServerViewModel Server { get; }

@@ -5,6 +5,7 @@ using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Domain;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Presets;
 
@@ -71,6 +72,12 @@ public class PresetPlannerAgreementTests
         {
             var preset = new Preset { Name = "Accord" };
             rule.Arrange(preset);
+            if (preset.System == PresetSystem.Linux)
+            {
+                // Les modules Linux contrôlent leurs options à un seul endroit, LinuxModule.Check : leur planification ne redit rien.
+                continue;
+            }
+
             var context = Context();
             var errors = PresetValidator.Validate(preset, context).Where(i => i.Severity == IssueSeverity.Error).Select(i => i.Code).ToList();
             if (errors.Count > 0 && !Plan(preset, context).PlanningIssues.Any(i => i.Severity == IssueSeverity.Error))
@@ -198,6 +205,12 @@ public class PresetPlannerAgreementTests
     /// <summary>Plan complet : source, outils et fichiers d'entrée présents, secrets disponibles.</summary>
     private static BuildPlan Plan(Preset preset, PresetValidationContext context)
     {
+        if (preset.System == PresetSystem.Linux)
+        {
+            var linux = new BuildRequest { SourcePath = "/images/ubuntu.iso", WorkspaceRoot = "/travail", LinuxImage = context.LinuxImage ?? LinuxSamples.UbuntuServer() };
+            return new PlanBuilder(inputs: new PresentInputs()).Build(preset, linux, new AvailableSecrets(), context);
+        }
+
         var request = TestContexts.IsoRequest(6);
         request.KnownImages = [TestContexts.Windows11Pro()];
         return new PlanBuilder(inputs: new PresentInputs()).Build(preset, request, new AvailableSecrets(), context);

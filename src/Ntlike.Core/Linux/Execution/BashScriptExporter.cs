@@ -29,7 +29,7 @@ public sealed class BashScriptExporter
 
         var steps = new StringBuilder("ntl_files() {\n");
         AppendFile(steps, "common.sh", LinuxShell.Common());
-        AppendFile(steps, "host.sh", LinuxShell.Template("host.sh"));
+        AppendFile(steps, "host.sh", LinuxShell.Host());
         steps.Append("}\n\n");
         var list = new StringBuilder();
         var run = new StringBuilder();
@@ -58,7 +58,7 @@ public sealed class BashScriptExporter
             .Replace("@@FILE@@", fileName, StringComparison.Ordinal)
             .Replace("@@LIST@@", list.ToString().TrimEnd('\n'), StringComparison.Ordinal)
             .Replace("@@RUN@@", run.ToString().TrimEnd('\n'), StringComparison.Ordinal)
-            .Replace("@@HOST@@", LinuxShell.Template("host.sh"), StringComparison.Ordinal)
+            .Replace("@@HOST@@", LinuxShell.Host(), StringComparison.Ordinal)
             .Replace("@@STEPS@@", steps.ToString().TrimEnd('\n'), StringComparison.Ordinal);
     }
 

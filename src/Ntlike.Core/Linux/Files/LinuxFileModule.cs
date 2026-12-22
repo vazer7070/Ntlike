@@ -58,7 +58,7 @@ public sealed class LinuxFileModule : LinuxModule
         foreach (var (copy, index) in options.Copy.Select((c, i) => (c, i)))
         {
             var name = $"copie-{index + 1}";
-            inputs.Add(new LinuxInput(name, context.Common.ExpandTokens(copy.Source)));
+            inputs.Add(new LinuxInput(name, context.HostPath(copy.Source)));
             body.Add($"ntl_copy {LinuxShell.Quote(name)} {LinuxShell.Quote(copy.Path)}");
         }
 
@@ -67,6 +67,7 @@ public sealed class LinuxFileModule : LinuxModule
             Name = "files",
             Title = "Fichiers",
             Phase = PlanPhase.Files,
+            Stage = LinuxStage.Files,
             Lines = [.. options.Remove.Select(p => "Retirer " + p), .. options.Write.Select(f => "Écrire " + f.Path), .. options.Copy.Select(c => $"Copier {c.Source} vers {c.Path}")],
             Body = string.Join('\n', body),
             Inputs = inputs,

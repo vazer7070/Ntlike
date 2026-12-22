@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Ntlike.Core.Linux.Images;
 
 /// <summary>Nature d'une image, qui décide où s'appliquent les modifications.</summary>
@@ -6,7 +8,7 @@ public enum LinuxImageKind
     /// <summary>Ubuntu et dérivées : couches squashfs dans <c>casper/</c>.</summary>
     Casper,
 
-    /// <summary>Debian live : <c>live/filesystem.squashfs</c>.</summary>
+    /// <summary>Debian live et dérivées : <c>live/filesystem.squashfs</c>.</summary>
     DebianLive,
 
     /// <summary>Installeur Debian : paquets dans <c>pool/</c>, aucun système racine.</summary>
@@ -15,10 +17,13 @@ public enum LinuxImageKind
     /// <summary>Fedora, RHEL et dérivées : installeur Anaconda (<c>images/install.img</c>), aucun système racine à livrer.</summary>
     Anaconda,
 
-    /// <summary>Fedora live : <c>LiveOS/squashfs.img</c>.</summary>
+    /// <summary>Fedora live et dérivées : <c>LiveOS/squashfs.img</c>.</summary>
     LiveOs,
 
-    /// <summary>Arch Linux : <c>arch/x86_64/airootfs.sfs</c>.</summary>
+    /// <summary>openSUSE et SLES : installeur YaST ou Agama.</summary>
+    SuseInstaller,
+
+    /// <summary>Arch Linux et dérivées : <c>arch/x86_64/airootfs.sfs</c>.</summary>
     Archiso,
 
     /// <summary>Système racine seul : squashfs, archive, distribution WSL.</summary>
@@ -33,41 +38,145 @@ public enum LinuxFamily
 {
     Unknown,
 
+    /// <summary>dpkg et apt.</summary>
     Debian,
 
+    /// <summary>rpm et dnf.</summary>
     RedHat,
 
+    /// <summary>rpm et zypper.</summary>
     Suse,
 
+    /// <summary>pacman.</summary>
     Arch,
 }
 
-/// <summary>Couche squashfs à l'intérieur d'une image.</summary>
-/// <param name="Name">Nom sans extension (<c>minimal.standard</c>).</param>
+/// <summary>Programme d'installation d'une image : il décide du format des réponses.</summary>
+public enum LinuxInstaller
+{
+    None,
+
+    /// <summary>Ubuntu Server : <c>autoinstall</c>.</summary>
+    Subiquity,
+
+    /// <summary>Ubuntu Desktop depuis 23.04 : <c>autoinstall</c>.</summary>
+    DesktopProvision,
+
+    /// <summary>Ubuntu Desktop jusqu'à 22.04, Linux Mint : preseed.</summary>
+    Ubiquity,
+
+    /// <summary>Kubuntu, Lubuntu, Debian live… : aucune installation sans question.</summary>
+    Calamares,
+
+    /// <summary>Debian et Ubuntu Server « legacy » : preseed.</summary>
+    DebianInstaller,
+
+    /// <summary>Fedora, RHEL et dérivées : kickstart.</summary>
+    Anaconda,
+
+    /// <summary>openSUSE Leap 15, SLES 15 : AutoYaST.</summary>
+    Yast,
+
+    /// <summary>openSUSE Leap 16, SLES 16 : profil JSON.</summary>
+    Agama,
+
+    /// <summary>Arch Linux : configuration JSON d'<c>archinstall</c>.</summary>
+    Archinstall,
+}
+
+/// <summary>Format d'une couche.</summary>
+public enum LinuxLayerFormat
+{
+    SquashFs,
+
+    Erofs,
+
+    /// <summary>Image d'un système de fichiers (ext4…), parfois elle-même dans un squashfs.</summary>
+    FileSystem,
+}
+
+/// <summary>Couche du système racine à l'intérieur d'une image.</summary>
+/// <param name="Name">Nom sans extension (<c>minimal.standard</c>), unique dans l'image.</param>
 /// <param name="Offset">Position dans le fichier de l'image.</param>
 /// <param name="Size">Taille en octets.</param>
-public sealed record LinuxLayer(string Name, long Offset, long Size);
+public sealed record LinuxLayer(string Name, long Offset, long Size)
+{
+    /// <summary>Chemin sur le support (<c>casper/minimal.standard.squashfs</c>).</summary>
+    public string? Path { get; init; }
 
-/// <summary>Image Linux reconnue.</summary>
+    public LinuxLayerFormat Format { get; init; }
+}
+
+/// <summary>Système que l'image sait installer (« Ubuntu Server », « Ubuntu Desktop (minimal) ») : l'équivalent d'une édition de Windows.</summary>
+public sealed record LinuxVariant
+{
+    /// <summary>Identifiant stable, celui de l'image (<c>ubuntu-server-minimal</c>).</summary>
+    public required string Id { get; init; }
+
+    public string? Name { get; init; }
+
+    public string? Description { get; init; }
+
+    /// <summary>Noms des couches (<see cref="LinuxLayer.Name"/>), de la plus basse à la plus haute, sans celle d'une langue.</summary>
+    public IReadOnlyList<string> Layers { get; init; } = [];
+
+    /// <summary>Langues livrées dans une couche à part, avec le nom de cette couche ; vide si l'image n'en a pas.</summary>
+    public IReadOnlyDictionary<string, string> Languages { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Taille du système déplié, en octets.</summary>
+    public long? Size { get; init; }
+
+    public bool IsDefault { get; init; }
+}
+
+/// <summary>Image Linux reconnue : tout ce qu'un plan a besoin de savoir d'elle, lu une fois à l'ouverture.</summary>
 public sealed record LinuxImageInfo
 {
     public required LinuxImageKind Kind { get; init; }
 
     public LinuxFamily Family { get; init; }
 
+    /// <summary>Distribution, comme <c>ID</c> d'os-release (<c>ubuntu</c>, <c>debian</c>, <c>linuxmint</c>, <c>fedora</c>, <c>almalinux</c>, <c>opensuse-leap</c>, <c>arch</c>).</summary>
+    public string? Distribution { get; init; }
+
     /// <summary>Nom complet (« Ubuntu 24.04.5 LTS »).</summary>
     public string? Name { get; init; }
 
     public string? Version { get; init; }
 
+    /// <summary>Nom de code (<c>noble</c>).</summary>
+    public string? Codename { get; init; }
+
+    /// <summary>Édition (<c>server</c>, <c>desktop</c>, <c>netinst</c>, <c>workstation</c>).</summary>
+    public string? Edition { get; init; }
+
+    /// <summary>Architecture, avec les noms de Debian (<c>amd64</c>, <c>arm64</c>).</summary>
     public string? Architecture { get; init; }
 
-    /// <summary>Couches du système racine, de la plus basse à la plus haute, lues dans le fichier de l'image.</summary>
-    public IReadOnlyList<LinuxLayer> Layers { get; init; } = [];
+    /// <summary>Date de fabrication (<c>20260826</c>).</summary>
+    public string? Date { get; init; }
 
-    /// <summary>Étiquette du volume ISO.</summary>
+    public LinuxInstaller Installer { get; init; }
+
+    /// <summary>Étiquette du volume ISO, que les chargeurs de démarrage recherchent parfois.</summary>
     public string? Label { get; init; }
 
-    /// <summary>Vrai si l'image contient un système racine modifiable tout de suite ; sinon les étapes s'exécutent après l'installation.</summary>
-    public bool HasRoot => Kind is not (LinuxImageKind.DebianInstaller or LinuxImageKind.Anaconda);
+    /// <summary>Couches présentes dans l'image.</summary>
+    public IReadOnlyList<LinuxLayer> Layers { get; init; } = [];
+
+    /// <summary>Systèmes installables ; vide si l'image n'en contient pas (installeur) ou n'en décrit qu'un (toutes ses couches).</summary>
+    public IReadOnlyList<LinuxVariant> Variants { get; init; } = [];
+
+    /// <summary>Couches de la session live, de la plus basse à la plus haute.</summary>
+    public IReadOnlyList<string> LiveLayers { get; init; } = [];
+
+    /// <summary>
+    /// Petits fichiers texte du support dont un plan a besoin (menus de démarrage, <c>casper/install-sources.yaml</c>, <c>.treeinfo</c>,
+    /// <c>md5sum.txt</c>), par chemin : les modifications de texte se calculent en C#, avant l'exécution.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Vrai si l'image contient un système racine modifiable tout de suite ; sinon les étapes s'exécutent à la fin de l'installation.</summary>
+    [JsonIgnore]
+    public bool HasRoot => Kind is not (LinuxImageKind.DebianInstaller or LinuxImageKind.Anaconda or LinuxImageKind.SuseInstaller);
 }

@@ -50,7 +50,7 @@ internal sealed class LinuxShellSession : ILinuxSession
             await session.SendAsync($"travail {workDirectory}\n").ConfigureAwait(false);
             await session.WaitAsync("travail", cancellationToken).ConfigureAwait(false);
             await session.SendFileAsync("fichier", "common.sh", LinuxShell.Common()).ConfigureAwait(false);
-            await session.SendFileAsync("fichier", "host.sh", LinuxShell.Template("host.sh")).ConfigureAwait(false);
+            await session.SendFileAsync("fichier", "host.sh", LinuxShell.Host()).ConfigureAwait(false);
             var lines = new List<string>();
             if (await session.StepAsync("ouvrir", session._prologue + "ntl_open\n", lines.Add, cancellationToken).ConfigureAwait(false) != 0)
             {
@@ -271,7 +271,7 @@ internal sealed class LinuxShellSession : ILinuxSession
 }
 
 /// <summary>Session du plan en cours, partagée par ses étapes ; service unique de l'application.</summary>
-public sealed class LinuxSessions(ILinuxHost host) : IAsyncDisposable
+public sealed class LinuxSessions(ILinuxHost host) : IAsyncDisposable, IDisposable
 {
     public ILinuxHost Host { get; } = host;
 
@@ -293,4 +293,7 @@ public sealed class LinuxSessions(ILinuxHost host) : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => new(CloseAsync());
+
+    /// <summary>Fermeture de l'application ; en temps normal, l'étape de fermeture du plan est déjà passée.</summary>
+    public void Dispose() => Task.Run(CloseAsync).GetAwaiter().GetResult();
 }

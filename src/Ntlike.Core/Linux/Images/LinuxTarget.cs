@@ -1,0 +1,91 @@
+namespace Ntlike.Core.Linux.Images;
+
+/// <summary>Nature d'un système modifié.</summary>
+public enum LinuxTargetKind
+{
+    /// <summary>Système livré ou installé.</summary>
+    Installed,
+
+    /// <summary>Session live, qui porte le programme d'installation.</summary>
+    Live,
+}
+
+/// <summary>
+/// Système modifié par un plan : celui d'une variante de l'image, dans une langue, ou la session live. Les modules sont planifiés une
+/// fois par cible, comme pour chaque édition de Windows.
+/// </summary>
+public sealed record LinuxTarget
+{
+    /// <summary>Identifiant unique dans l'image, en minuscules (<c>ubuntu-server</c>, <c>ubuntu-desktop-fr</c>, <c>live</c>) : nom de la couche ajoutée.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Nom montré à l'utilisateur.</summary>
+    public required string Name { get; init; }
+
+    public LinuxTargetKind Kind { get; init; }
+
+    public LinuxVariant? Variant { get; init; }
+
+    /// <summary>Langue de la couche employée, ou null.</summary>
+    public string? Language { get; init; }
+
+    /// <summary>Couches à empiler, de la plus basse à la plus haute ; vide pour un installeur ou un disque.</summary>
+    public IReadOnlyList<LinuxLayer> Layers { get; init; } = [];
+}
+
+/// <summary>Cibles d'une image d'après les choix du preset (<c>linux.image</c>) : une seule règle pour le plan et l'interface.</summary>
+public static class LinuxTargets
+{
+    /// <summary>Cibles, dans l'ordre de l'image ; la session live vient en dernier.</summary>
+    public static IReadOnlyList<LinuxTarget> Of(LinuxImageInfo image, LinuxImageOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(options);
+        var layers = image.Layers.ToDictionary(l => l.Name, StringComparer.Ordinal);
+        var targets = new List<LinuxTarget>();
+        foreach (var variant in image.Variants.Where(v => IsChosen(v, options)))
+        {
+            var name = variant.Name ?? variant.Id;
+            var stack = Stack(variant.Layers);
+            var languages = variant.Languages.Where(l => options.Languages.Contains(l.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (languages.Count == 0)
+            {
+                targets.Add(new LinuxTarget { Id = variant.Id, Name = name, Variant = variant, Layers = stack });
+            }
+
+            foreach (var (language, layer) in languages)
+            {
+                targets.Add(new LinuxTarget
+                {
+                    Id = $"{variant.Id}-{language.ToLowerInvariant()}",
+                    Name = $"{name} ({language})",
+                    Variant = variant,
+                    Language = language,
+                    Layers = [.. stack, .. Stack([layer])],
+                });
+            }
+        }
+
+        if (image.Variants.Count == 0)
+        {
+            targets.Add(new LinuxTarget { Id = "system", Name = image.Name ?? image.Label ?? "Système", Layers = image.Layers });
+        }
+
+        if (options.ModifyLive && image.LiveLayers.Count > 0)
+        {
+            targets.Add(new LinuxTarget { Id = "live", Name = "Session live", Kind = LinuxTargetKind.Live, Layers = Stack(image.LiveLayers) });
+        }
+
+        return targets;
+
+        List<LinuxLayer> Stack(IEnumerable<string> names) => names.Select(n => layers.GetValueOrDefault(n)).OfType<LinuxLayer>().ToList();
+    }
+
+    /// <summary>Variante gardée et modifiée : toutes si le preset n'en nomme aucune de l'image.</summary>
+    public static bool IsChosen(LinuxVariant variant, LinuxImageOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(variant);
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Variants.Count == 0 || options.Variants.Contains(variant.Id, StringComparer.OrdinalIgnoreCase);
+    }
+}

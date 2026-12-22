@@ -28,14 +28,14 @@ public sealed class LinuxApplyTests
             page.PreconditionRows.Take(2).Select(r => (r.Status, r.Text)));
         Assert.Equal([("Paquets", "1 paquet retiré")], page.Summary.Select(l => (l.Page.Title, l.Text)));
         Assert.Equal(
-            ["Ouverture de l'image", "Retrait d'un paquet", "Système de fichiers", "Fermeture de l'image"],
+            ["Ouverture du système Linux", "Ouverture de l'image", "Retrait d'un paquet", "Système de fichiers", "Résultat", "Fermeture du système Linux"],
             page.Plan!.Steps.Select(s => s.Title));
         Assert.DoesNotContain(page.IssueGroups, g => g.Severity == Ntlike.Core.Validation.IssueSeverity.Error);
 
         await page.ApplyCommand.ExecuteAsync(null);
 
         Assert.True(page.Run!.Result!.Success, string.Join('\n', host.Dialogs.Messages));
-        Assert.Equal(["tools", "001-open", "002-packages-remove", "003-pack"], linux.Scripts);
+        Assert.Equal(["tools", "001-mount-system", "002-packages-remove", "003-pack-system", "004-collect"], linux.Scripts);
         Assert.Equal(linux.Opened, linux.Closed);
 
         host.Dialogs.FilesToSave.Enqueue(Path.Combine(host.Workspace, "construction.sh"));

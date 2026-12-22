@@ -127,6 +127,7 @@ public static partial class PresetValidator
             if (P.System == PresetSystem.Linux)
             {
                 CheckLinux();
+                CheckCommands();
                 CheckFog();
                 CheckFogAutomation();
                 CheckPxe();

@@ -34,6 +34,7 @@ public class PresetValidatorRuleTests
         ["PRESET-029 variable inhabituelle"] = new("NTL-PRESET-029", Warning, p => p.Domain.Password = SecretValue.FromEnvironment("MA VARIABLE"), "domain.password"),
         ["PRESET-029 variable accentuée"] = new("NTL-PRESET-029", Warning, p => p.Deployment.Network.SharePassword = SecretValue.FromEnvironment("MOT_DE_PASSE_PARTAGÉ"), "deployment.network.sharePassword"),
         ["PRESET-030 secret DPAPI"] = new("NTL-PRESET-030", Info, p => p.Deployment.Fog.ApiToken = SecretValue.FromProtected("dpapi-user", "AQAAANCMnd8BFdERjHoAwE"), "deployment.fog.apiToken"),
+        ["PRESET-031 section de l'autre système"] = new("NTL-PRESET-031", Info, p => { p.System = PresetSystem.Linux; p.Components.RemoveAppx.Add("Microsoft.BingNews*"); }, "components"),
 
         // Composants, fonctionnalités, mises à jour, pilotes.
         ["COMP-101 motif vide"] = new("NTL-COMP-101", Error, p => p.Components.RemoveAppx.Add(""), "components.removeAppx[0]"),

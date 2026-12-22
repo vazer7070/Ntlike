@@ -100,9 +100,11 @@ trap interrompre TERM
 executer() {   # $1 = nom, $2 = script
   local premier='' code=0 reste
   dire "debut $1"
-  env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=dumb \
-    NTLIKE_FICHIERS="$prive/fichiers" NTLIKE_SECRETS="$prive/secrets" NTLIKE_TRAVAIL="$travail" \
-    setsid /bin/bash "$2" </dev/null 2>&1 3<&- 4<&- &
+  # Droits habituels des fichiers créés par l'étape : ceux de la session (077) rendraient l'image illisible pour ses utilisateurs.
+  ( umask 022
+    exec env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=dumb \
+      NTLIKE_FICHIERS="$prive/fichiers" NTLIKE_SECRETS="$prive/secrets" NTLIKE_TRAVAIL="$travail" \
+      setsid /bin/bash "$2" ) </dev/null 2>&1 3<&- 4<&- &
   etape=$!
   # Veille sur l'entrée pendant l'étape : « annuler » (10), fermeture (11), autre chose (12)
   ( trap - TERM; IFS= read -r mot || exit 11; [[ ${mot%$'\r'} == annuler ]] && exit 10; exit 12 ) <&3 4<&- &
