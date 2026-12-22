@@ -1,0 +1,200 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services.Desktop;
+using Ntlike.App.ViewModels.Desktop;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.App.ViewModels.Pages;
+
+/// <summary>Réseau et sécurité : certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes et stratégies de groupe.</summary>
+public sealed partial class NetworkViewModel : AdditionPageViewModel
+{
+    private const long MaxHostsSize = 4 * 1024 * 1024;
+
+    private readonly AdditionServices _services;
+
+    [ObservableProperty]
+    private int _selectedTab;
+
+    public NetworkViewModel(AdditionServices services)
+        : base(services.Session)
+    {
+        _services = services;
+        Certificates = new AdditionListViewModel(
+            "Certificats", "Aucun certificat", AdditionSource.Of(() => Additions.Certificates, i => new CertificateViewModel(i, services)), OnChanged)
+        {
+            KindHeader = "Magasin",
+            ExtraHeader = "Expire",
+            Actions = [new("Fichiers…", AddCertificatesCommand)],
+            AddPaths = paths => AddingCertificates = AddCertificateFilesAsync(Portable(paths)),
+        };
+        Wifi = new AdditionListViewModel(
+            "Wi-Fi", "Aucun réseau Wi-Fi", AdditionSource.Of(() => Additions.WifiProfiles, i => new WifiProfileViewModel(i, services)), OnChanged)
+        {
+            NameHeader = "Réseau",
+            KindHeader = "Sécurité",
+            Actions = [new("Ajouter", new RelayCommand(() => Wifi!.Add([new WifiProfileAddition()]))), new("Fichiers XML…", AddWifiFilesCommand, "Profils de « netsh wlan export profile »")],
+            AddPaths = AddWifiProfiles,
+        };
+        Firewall = new AdditionListViewModel(
+            "Pare-feu", "Aucune règle", AdditionSource.Of(() => Additions.FirewallRules, i => new FirewallRuleViewModel(i, services)), OnChanged)
+        {
+            KindHeader = "Règle",
+            ExtraHeader = "Protocole",
+            Actions = [new("Ajouter", new RelayCommand(() => Firewall!.Add([new FirewallRuleAddition()])))],
+            Templates = FirewallRuleViewModel.Templates,
+            TemplatesText = "Règle courante…",
+        };
+        Hosts = new AdditionListViewModel(
+            "Hosts", "Aucune ligne", AdditionSource.Of(() => Additions.Hosts, i => new HostsEntryViewModel(i, services)), OnChanged)
+        {
+            NameHeader = "Adresse",
+            KindHeader = "Noms",
+            Actions = [new("Ajouter", new RelayCommand(() => Hosts!.Add([new HostsEntry()]))), new("Importer…", ImportHostsCommand, "Fichier hosts")],
+            AddPaths = paths => ImportingHosts = ImportHostsAsync(paths),
+        };
+        Variables = new AdditionListViewModel(
+            "Variables", "Aucune variable", AdditionSource.Of(() => Additions.EnvironmentVariables, i => new EnvironmentVariableViewModel(i, services)), OnChanged)
+        {
+            KindHeader = "Action",
+            ExtraHeader = "Valeur",
+            Actions = [new("Ajouter", new RelayCommand(() => Variables!.Add([new EnvironmentVariableAddition()])))],
+        };
+        Printers = new AdditionListViewModel(
+            "Imprimantes", "Aucune imprimante", AdditionSource.Of(() => Additions.Printers, i => new PrinterViewModel(i, services)), OnChanged)
+        {
+            KindHeader = "Adresse",
+            ExtraHeader = "Pilote",
+            Actions = [new("Ajouter", new RelayCommand(() => Printers!.Add([new PrinterAddition()]))), new("Pilote…", AddPrinterDriverCommand, "Imprimante d'après son fichier .inf")],
+            AddPaths = paths => Printers!.Add(Portable(paths).Select(p => new PrinterAddition { DriverInf = p })),
+        };
+        Policies = new AdditionListViewModel(
+            "Stratégies", "Aucune stratégie", AdditionSource.Of(() => Additions.Policies, i => new GroupPolicyViewModel(i, services)), OnChanged)
+        {
+            KindHeader = "Partie",
+            ExtraHeader = "Contenu",
+            Actions = [new("Fichiers .pol…", AddPolicyFilesCommand), new("Dossier…", AddPolicyFolderCommand, "Sauvegarde de GPO ou dossier GroupPolicy")],
+            AddPaths = AddPolicies,
+        };
+        Lists = [Certificates, Wifi, Firewall, Hosts, Variables, Printers, Policies];
+        Load();
+    }
+
+    public override string Title => "Réseau et sécurité";
+
+    public override string Glyph => "\uE774";
+
+    public override NavGroup Group => NavGroup.Configure;
+
+    public override int Order => 60;
+
+    public AdditionListViewModel Certificates { get; }
+
+    public AdditionListViewModel Wifi { get; }
+
+    public AdditionListViewModel Firewall { get; }
+
+    public AdditionListViewModel Hosts { get; }
+
+    public AdditionListViewModel Variables { get; }
+
+    public AdditionListViewModel Printers { get; }
+
+    public AdditionListViewModel Policies { get; }
+
+    /// <summary>Fin de l'ajout de certificats déposés.</summary>
+    internal Task AddingCertificates { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Fin de l'import d'un fichier hosts déposé.</summary>
+    internal Task ImportingHosts { get; private set; } = Task.CompletedTask;
+
+    protected override IReadOnlyList<AdditionListViewModel> Lists { get; }
+
+    private AdditionOptions Additions => Session.Preset.Additions;
+
+    private IReadOnlyList<string> Portable(IReadOnlyList<string> paths) => paths.Select(_services.Paths.ToPortablePath).ToList();
+
+    [RelayCommand]
+    private Task AddCertificates() => AddCertificateFilesAsync(_services.OpenFiles("Certificats", CertificateViewModel.Filter));
+
+    /// <summary>Ajoute des certificats, puis leur propose le magasin qui convient à leur contenu.</summary>
+    private async Task AddCertificateFilesAsync(IReadOnlyList<string> files)
+    {
+        var rows = Certificates.Add(files.Select(f => new CertificateAddition
+        {
+            Path = f,
+            Store = CertificateFacts.IsPfx(f) ? CertificateStoreKind.Personal : CertificateStoreKind.Root,
+        })).Cast<CertificateViewModel>().ToList();
+        foreach (var row in rows)
+        {
+            await row.Inspection;
+
+            // Magasin déjà choisi à la main entre-temps, ou fichier illisible : rien à proposer.
+            if (row is { HasCertificates: true, Store: CertificateStoreKind.Root })
+            {
+                row.Store = CertificateFacts.SuggestStore(row.File.Text, row.Certificates);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void AddWifiFiles() => Wifi.Add(_services.OpenFiles("Profils Wi-Fi", WifiProfileViewModel.Filter).Select(f => new WifiProfileAddition { ProfileFile = f }));
+
+    private void AddWifiProfiles(IReadOnlyList<string> paths) => Wifi.Add(Portable(paths).Select(p => new WifiProfileAddition { ProfileFile = p }));
+
+    [RelayCommand]
+    private async Task ImportHosts()
+    {
+        if (_services.Dialogs.OpenFile("Fichier hosts", AdditionServices.AllFiles, _services.Paths.PresetDirectory) is { } file)
+        {
+            await ImportHostsAsync([file]);
+        }
+    }
+
+    private async Task ImportHostsAsync(IReadOnlyList<string> files)
+    {
+        foreach (var file in files)
+        {
+            var content = await _services.Inspector.ReadAsync(file, MaxHostsSize, CancellationToken.None);
+            var entries = content is null ? [] : HostsText.Parse(PlanInputText.Decode(content));
+            if (entries.Count == 0)
+            {
+                _services.Dialogs.ShowError(Title, content is null ? "Lecture impossible." : "Aucune ligne « adresse nom » dans ce fichier.");
+                continue;
+            }
+
+            Hosts.Add(entries);
+        }
+    }
+
+    [RelayCommand]
+    private void AddPrinterDriver()
+    {
+        if (_services.OpenFile("Pilote d'imprimante", PrinterViewModel.Filter) is { } file)
+        {
+            Printers.Add([new PrinterAddition { DriverInf = file }]);
+        }
+    }
+
+    [RelayCommand]
+    private void AddPolicyFiles() => Policies.Add(_services.OpenFiles("Stratégies", GroupPolicyViewModel.Filter).Select(CreatePolicy));
+
+    [RelayCommand]
+    private void AddPolicyFolder()
+    {
+        if (_services.OpenFolder("Dossier GroupPolicy ou sauvegarde de GPO") is { } folder)
+        {
+            Policies.Add([CreatePolicy(folder)]);
+        }
+    }
+
+    private void AddPolicies(IReadOnlyList<string> paths) => Policies.Add(Portable(paths).Select(CreatePolicy));
+
+    /// <summary>Un fichier rangé dans un dossier <c>User</c> concerne l'utilisateur.</summary>
+    private static GroupPolicyAddition CreatePolicy(string path) => new()
+    {
+        Path = path,
+        Scope = path.EndsWith(@"\User\Registry.pol", StringComparison.OrdinalIgnoreCase) ? GroupPolicyScope.User : GroupPolicyScope.Computer,
+    };
+}
