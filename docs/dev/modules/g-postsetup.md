@@ -128,7 +128,7 @@ Elle se supprime elle-même quand il ne reste rien à faire, puis supprime Defer
 ### Redémarrages intermédiaires (`Restart.ps1`)
 
 `restartAfter` d'un logiciel ou d'un script : `atEnd` (défaut : un code 3010 ou 1641 redémarre à la fin de la phase),
-`whenRequested` (redémarrage aussitôt si l'élément le demande) ou `always`. Un seul mécanisme, pour les phases SetupComplete et
+`whenRequested` (redémarrage aussitôt si l'élément le demande) ou `always` (s'il réussit). Un seul mécanisme, pour les phases SetupComplete et
 FirstLogon :
 
 1. avant l'élément, la reprise est armée : l'avancement (étapes terminées et leur résultat, étape en cours, nombre de
@@ -174,10 +174,11 @@ tenir compte de la casse.
 |---|---|
 | `msi` | le code de produit est inscrit (vues 64 et 32 bits, machine et utilisateur), avec `minimumVersion` s'il y en a une |
 | `file` | le fichier ou dossier `path` existe (variables d'environnement développées) ; `minimumVersion` compare la version du fichier |
-| `registry` | la clé existe, puis `valueName`, sa donnée `value` ou une version au moins égale à `minimumVersion` ; `registryView` = 64 ou 32 bits |
+| `registry` | la clé `registryKey` existe, puis `valueName`, sa donnée `valueData` ou une version au moins égale à `minimumVersion` ; `registryView` = 64 ou 32 bits |
 | `script` | le script PowerShell termine avec le code 0 et une sortie dont la dernière ligne n'est pas `False` |
 
-Après une installation qui demande un redémarrage immédiat, la détection a lieu avant ce redémarrage.
+Après une installation qui demande un redémarrage immédiat, la détection a lieu avant ce redémarrage :
+un logiciel qui n'apparaît qu'après lui est noté en échec.
 
 ### Contrat des extraits (`PostSetupHook`)
 
