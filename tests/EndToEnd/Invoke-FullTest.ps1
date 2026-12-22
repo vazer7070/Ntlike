@@ -105,8 +105,14 @@ if (Test-Path -LiteralPath $iso) {
         $failures += $LASTEXITCODE
     }
     if ($Install) {
-        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'machine') -TimeoutMinutes $InstallTimeoutMinutes -MemoryMegabytes $(if ($Domain) { 3584 } else { 4096 })
+        $machine = @{ Preset = $preset; ReportDirectory = $report; WorkDirectory = (Join-Path $WorkDirectory 'machine'); TimeoutMinutes = $InstallTimeoutMinutes; MemoryMegabytes = $(if ($Domain) { 3584 } else { 4096 }) }
+        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -Iso $iso
         $failures += $LASTEXITCODE
+        $virtualDisk = Join-Path $workspace 'Output\essai.vhdx'
+        if (Test-Path -LiteralPath $virtualDisk) {
+            & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -VirtualDisk $virtualDisk
+            $failures += $LASTEXITCODE
+        }
     }
 }
 else { Write-Host "Pas d'ISO à contrôler : $iso"; $failures++ }

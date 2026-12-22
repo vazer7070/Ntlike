@@ -345,6 +345,22 @@ try {
     }
     & $dism /English /Unmount-Image "/MountDir:$mount" /Discard /Quiet
 
+    if ($options.output.virtualDisk.enabled) {
+        Write-Section 'Disque virtuel'
+        $file = Join-Path $output 'essai.vhdx'
+        Confirm-That 'Le disque virtuel existe' { Test-Path -LiteralPath $file } $file
+        if (Test-Path -LiteralPath $file) {
+            $number = (Mount-DiskImage -ImagePath $file -Access ReadOnly -PassThru | Get-DiskImage).Number
+            try {
+                $partitions = @(Get-Partition -DiskNumber $number)
+                $partitions | ForEach-Object { '  {0} : {1}, {2:N0} Mo' -f $_.PartitionNumber, $_.Type, ($_.Size / 1MB) } | Write-Host
+                foreach ($type in 'System', 'Reserved', 'Basic', 'Recovery') { Confirm-That "Partition $type" { @($partitions | Where-Object { "$($_.Type)" -eq $type }).Count -eq 1 } }
+                Confirm-Equal 'Taille du disque virtuel (Go)' $options.output.virtualDisk.sizeGb ([Math]::Round((Get-Disk -Number $number).Size / 1GB))
+            }
+            finally { Dismount-DiskImage -ImagePath $file | Out-Null }
+        }
+    }
+
     Write-Section 'Images de démarrage'
     foreach ($bootIndex in 1, 2) {
         & $dism /English /Mount-Image "/ImageFile:$(Join-Path $media 'sources\boot.wim')" "/Index:$bootIndex" "/MountDir:$mount" /ReadOnly /Quiet

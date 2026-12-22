@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Installe l'ISO produite dans une machine virtuelle Hyper-V, sans intervention, puis contrôle le poste obtenu.
+  Avec -VirtualDisk, la machine démarre directement sur le disque virtuel produit (ouvert en lecture seule).
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
@@ -9,7 +10,8 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $Iso,
+    [string] $Iso,
+    [string] $VirtualDisk,
     [Parameter(Mandatory)] [string] $Preset,
     [Parameter(Mandatory)] [string] $WorkDirectory,
     [Parameter(Mandatory)] [string] $ReportDirectory,
@@ -26,7 +28,8 @@ $account = $options.unattend.localAccounts[0].name
 $joins = "$($options.domain.mode)" -eq 'postSetup'
 $password = ConvertTo-SecureString $env:NTLIKE_ESSAI_MOTDEPASSE -AsPlainText -Force
 $credential = New-Object System.Management.Automation.PSCredential $account, $password
-$screens = Join-Path $ReportDirectory 'ecrans'
+$part = if ($VirtualDisk) { 'disque-virtuel' } else { 'installation' }
+$screens = Join-Path $ReportDirectory "ecrans-$part"
 New-Item -ItemType Directory -Force -Path $screens, $WorkDirectory | Out-Null
 $script:lastScreen = $null
 
@@ -61,11 +64,11 @@ try {
     Write-Section 'Création de la machine virtuelle'
     $disk = Join-Path $WorkDirectory 'disque.vhdx'
     if (Test-Path -LiteralPath $disk) { Remove-Item -LiteralPath $disk -Force }
-    New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null
+    if ($VirtualDisk) { New-VHD -Path $disk -ParentPath $VirtualDisk -Differencing | Out-Null } else { New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null }
     New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -SwitchName $script:NetworkName -Path $WorkDirectory | Out-Null
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
-    Add-VMDvdDrive -VMName $name -Path $Iso
-    Set-VMFirmware -VMName $name -FirstBootDevice (Get-VMDvdDrive -VMName $name) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+    if (-not $VirtualDisk) { Add-VMDvdDrive -VMName $name -Path $Iso }
+    Set-VMFirmware -VMName $name -FirstBootDevice $(if ($VirtualDisk) { Get-VMHardDiskDrive -VMName $name } else { Get-VMDvdDrive -VMName $name }) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
     Start-VM -Name $name
     $started = Get-Date
     $limit = $started.AddMinutes($TimeoutMinutes)
@@ -169,7 +172,7 @@ try {
         } | ConvertTo-Json -Depth 6
     }
     $facts = "$json" | ConvertFrom-Json
-    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'poste.json'), "$json", (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory "poste-$part.json"), "$json", (New-Object System.Text.UTF8Encoding $false))
     foreach ($property in $facts.PSObject.Properties) {
         if ($property.Name -in 'Journaux', 'ToutesTaches', 'TousServices', 'ApplicationsSysteme', 'PilotesOrigine', 'CertificatsRacine') { continue }
         Write-Host ('  {0} : {1}' -f $property.Name, ((@($property.Value) | ForEach-Object { "$_".Trim() }) -join ' | '))
@@ -183,7 +186,7 @@ try {
         Confirm-That "Compte ordinateur dans l'unité d'organisation, sous son nom définitif" {
             $computers = @(Find-DomainComputer '*')
             $found = $computers | Where-Object { $_.Nom -eq $facts.Ordinateur -and $_.Chemin -eq "CN=$($facts.Ordinateur),$($options.domain.organizationalUnit)" -and $_.NomDns -eq "$($facts.Ordinateur).$($options.domain.domain)" }
-            if ($found -and $computers.Count -eq 1) { $true } else { ($computers | ForEach-Object { "$($_.Chemin) ($($_.NomDns))" }) -join ' ; ' }
+            if ($found -and ($VirtualDisk -or $computers.Count -eq 1)) { $true } else { ($computers | ForEach-Object { "$($_.Chemin) ($($_.NomDns))" }) -join ' ; ' }
         }
         foreach ($group in $options.domain.localAdministrators) { Confirm-That "Administrateur local venu du domaine : $group" { if ($group -in $facts.Administrateurs) { $true } else { $facts.Administrateurs -join ', ' } } }
         Confirm-That 'Session ouverte avec un compte du domaine' {
@@ -292,4 +295,4 @@ finally {
         Remove-VM -Name $name -Force -ErrorAction SilentlyContinue
     }
 }
-exit [Math]::Min(1, (Save-Checks $ReportDirectory 'installation'))
+exit [Math]::Min(1, (Save-Checks $ReportDirectory $part))
