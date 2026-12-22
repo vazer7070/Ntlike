@@ -9,6 +9,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Gui.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Infrastructure;
@@ -47,6 +48,7 @@ internal sealed class GuiSession : IDisposable
         {
             services.AddSingleton<IUiDispatcher, WpfDispatcher>();
             services.AddSingleton<IDismService>(dism);
+            services.AddSingleton<IImageInventory>(SampleInventory.Create());
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
         });

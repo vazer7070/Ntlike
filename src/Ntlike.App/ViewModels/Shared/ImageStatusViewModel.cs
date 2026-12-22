@@ -8,8 +8,8 @@ using Ntlike.App.Services;
 namespace Ntlike.App.ViewModels.Shared;
 
 /// <summary>
-/// Bandeau d'état de l'image montée pour les pages qui lisent le contenu de l'image (applications, capacités, pilotes...) :
-/// édition montée, ou invitation à monter une édition sur la page « Source ».
+/// Rappel « aucune image montée », avec un lien vers la page « Source », pour les pages qui lisent le contenu de l'image.
+/// Rien n'est affiché quand une image est montée.
 /// </summary>
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Shared.ImageStatusView</c>.</remarks>
 public sealed partial class ImageStatusViewModel : ObservableObject
@@ -29,9 +29,7 @@ public sealed partial class ImageStatusViewModel : ObservableObject
     public ProjectSession Session { get; }
 
     /// <summary>Texte affiché quand aucune édition n'est montée (propre à la page).</summary>
-    public string NotMountedText { get; init; } =
-        "Aucune édition montée : montez une édition sur la page « Source » pour lister le contenu réel de l'image. " +
-        "Les sélections et motifs saisis ici sont enregistrés dans le preset et s'appliqueront quand même.";
+    public string NotMountedText { get; init; } = "Aucune image montée";
 
     public bool IsMounted => Session.IsMounted;
 

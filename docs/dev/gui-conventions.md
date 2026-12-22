@@ -46,8 +46,8 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   WinPE / Programme d'installation pour les éléments ciblant des images (mises à jour, pilotes...).
 - `Choice<T>` et `Choices.ForEnum<T>(libellé, exclusions...)` : listes déroulantes à libellés français
   (`DisplayMemberPath="Label" SelectedValuePath="Value"`).
-- `ImageStatusViewModel(Session, messenger) { NotMountedText = "…" }` : bandeau « édition montée / aucune édition montée »
-  avec bouton vers la page Source, pour les pages qui lisent le contenu de l'image.
+- `ImageStatusViewModel(Session, messenger)` : ligne « Aucune image montée » avec un lien vers la page Source, pour les pages
+  qui lisent le contenu de l'image ; rien n'est affiché quand une image est montée.
 - `Ntlike.Gui.Infrastructure.BindingProxy` : liaisons depuis les colonnes de `DataGrid` (hors arbre visuel).
 
 ## Services et navigation propres à un domaine
@@ -98,6 +98,8 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
   un seul bandeau ; le code et le détail (`ValidationIssue.Detail`) sont en infobulle. Un état normal ne s'annonce pas.
 - Liste vide : deux ou trois mots (« Aucun pilote »), avec le bouton d'ajout.
 - Bouton : un verbe, avec son complément s'il est ambigu (« Ajouter », « Retirer », « Importer un .reg »).
+- `XamlTextTests` mesure les textes des vues (libellé 40 caractères, bouton 60, infobulle 100, aucun `InfoBanner`) ; les messages
+  des ViewModels sont à relire.
 - Boîte de confirmation : une question, et une phrase de conséquence si elle n'est pas évidente. Seulement avant une perte
   irréversible (disque, fichier, modifications d'une image montée) ou une action sur un serveur.
 - Français, vocabulaire de Windows (« fonctionnalités », « capacités », « paquets », « pilotes », « fichier de réponses »,
@@ -146,6 +148,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 ## Tests de l'interface
 - `TestHost` (conteneur configuré comme l'application) + doublures : `FakeDialogService`, `FakeClipboard`,
   `FakeDismService` (éditions, contenu de l'image, montages, erreurs injectables `FailNext`, `Delay`),
+  `FakeImageInventory` (services, tâches, applications système, paquets, pilotes, fichiers et clés de registre de l'image),
   `FakeProcessRunner` (réponses par prédicat, demandes enregistrées), `FakeFileSystem` (chemins Windows en mémoire).
   Remplacer un service : `new TestHost(s => s.AddSingleton<IDismService>(dism))`.
 - Les doublures propres à un domaine vont dans le dossier de tests du domaine (`tests/Ntlike.App.Tests/ViewModels/<Domaine>/`).

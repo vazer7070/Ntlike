@@ -11,7 +11,7 @@
               ToolTip="boot.wim, index 1 (Windows PE)" />
     <CheckBox Content="Programme d'installation" IsChecked="{Binding BootSetup}" Margin="0,0,14,0"
               ToolTip="boot.wim, index 2 (Installation de Windows)" />
-    <TextBlock Text="Aucune image ciblée : cet élément ne sera pas appliqué." Style="{StaticResource WarningText}" VerticalAlignment="Center"
+    <TextBlock Text="Aucune image" Style="{StaticResource WarningText}" VerticalAlignment="Center"
                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
   </WrapPanel>
 </UserControl>
