@@ -116,6 +116,21 @@ public class ServiceCatalogTests
     }
 
     [Fact]
+    public void Catalog_covers_the_services_of_a_windows_11_image()
+    {
+        Assert.True(Catalog.Entries.Count >= 280, $"{Catalog.Entries.Count} services");
+        string[] names = ["Dhcp", "Dnscache", "WlanSvc", "dot3svc", "LanmanServer", "Netlogon", "BFE", "mpssvc", "TrustedInstaller", "msiserver", "Schedule", "W32Time", "InventorySvc", "whesvc", "vmicheartbeat", "USBSTOR", "UCPD"];
+        Assert.All(names, name => Assert.NotNull(Catalog.FindByServiceName(name)));
+    }
+
+    [Fact]
+    public void Suggestions_change_something_and_never_target_essential_services()
+    {
+        Assert.All(Catalog.Entries.Where(e => e.SuggestedStartMode is not null), e => Assert.NotEqual(e.ClientDefault, e.SuggestedStartMode));
+        Assert.All(Catalog.Entries.Where(e => e.Risk == RiskLevel.Dangerous && !e.Tags.Contains("opt-in")), e => Assert.Null(e.SuggestedStartMode));
+    }
+
+    [Fact]
     public void Risky_entries_explain_why()
     {
         Assert.All(Catalog.Entries.Where(e => e.Risk >= RiskLevel.Risky), e => Assert.False(string.IsNullOrWhiteSpace(e.Notes)));

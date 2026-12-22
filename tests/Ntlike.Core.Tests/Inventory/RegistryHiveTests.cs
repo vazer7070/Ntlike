@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using System.Text;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Inventory.Hives;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Tests.Inventory;
@@ -358,6 +361,27 @@ public sealed class RegistryHiveTests : IDisposable
             Assert.True(keys > 100, path);
             Assert.Equal(0, hive.DamagedCells);
         }
+    }
+
+    /// <summary>Services des mêmes ruches, comparés à la liste établie par Windows (<c>nom|type|démarrage|…</c>) si elle est à côté.</summary>
+    [Fact]
+    public async Task RealHives_GiveTheServicesSeenByWindows()
+    {
+        if (Environment.GetEnvironmentVariable("NTLIKE_REAL_HIVES") is not { Length: > 0 } folder)
+        {
+            return;
+        }
+
+        _folder.Write(@"Windows\System32\config\SYSTEM", File.ReadAllBytes(Path.Combine(folder, "ruche-SYSTEM")));
+        _folder.Write(@"Windows\System32\config\DRIVERS", File.ReadAllBytes(Path.Combine(folder, "ruche-DRIVERS")));
+        IImageInventory inventory = new OfflineImageInventory(new PhysicalFileSystem());
+        var services = (await inventory.GetServicesAsync(_folder.Path)).ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
+        var expected = File.ReadAllLines(Path.Combine(folder, "..", "services.txt"))
+            .Select(line => line.Split('|')).Where(f => f.Length > 6 && int.TryParse(f[1], out _)).ToList();
+
+        Assert.Equal(expected.Select(f => f[0]).Order(StringComparer.OrdinalIgnoreCase), services.Keys.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.All(expected, f => Assert.Equal((f[1], f[2]), ($"{services[f[0]].Type}", $"{(int?)(services[f[0]].StartMode is ServiceStartMode.AutomaticDelayed ? ServiceStartMode.Automatic : services[f[0]].StartMode)}")));
+        Assert.NotEmpty(await inventory.GetDriversAsync(_folder.Path));
     }
 
     private static (byte[] Old, byte[] Updated) OldAndNew()

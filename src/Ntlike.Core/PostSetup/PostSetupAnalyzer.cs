@@ -167,7 +167,7 @@ internal static partial class PostSetupAnalyzer
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : l'empreinte SHA-256 est ignorée pour un paquet {manager} (le gestionnaire vérifie lui-même ses téléchargements).", path + ".sha256");
             }
 
-            if (item.Phase != PostSetupPhase.SetupComplete)
+            if (item.Phase != PostSetupPhase.SetupComplete && !IsPerUserPackage(item))
             {
                 var detail = item.Kind == SoftwareKind.Winget
                     ? item.Phase == PostSetupPhase.EveryUserFirstLogon
@@ -324,6 +324,12 @@ internal static partial class PostSetupAnalyzer
             Sha256 = sha256,
         };
     }
+
+    /// <summary>Paquet winget que le catalogue dit installable seulement par utilisateur : sa phase utilisateur est la bonne.</summary>
+    private static bool IsPerUserPackage(SoftwareItem item) =>
+        item is { Kind: SoftwareKind.Winget, Phase: PostSetupPhase.EveryUserFirstLogon }
+        && SoftwareCatalog.Find(item.CatalogId) is { PerUser: true } entry
+        && string.Equals(entry.WingetId, item.PackageId?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static void CheckKindRules(PostSetupModel model, SoftwareItem item, string label, string path, string? arguments, IssueSink sink)
     {
