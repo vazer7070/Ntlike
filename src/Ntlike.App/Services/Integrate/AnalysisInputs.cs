@@ -1,0 +1,53 @@
+using Ntlike.Core.Planning;
+
+namespace Ntlike.App.Services.Integrate;
+
+/// <summary>
+/// Entrées d'une analyse lancée depuis l'interface : chaque accès au disque vérifie l'annulation, et les recherches de
+/// fichiers sont mémorisées (le même dossier est consulté pour chaque image ciblée).
+/// </summary>
+internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancellationToken) : IPlanInputs
+{
+    private readonly Dictionary<string, bool> _files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _directories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IReadOnlyList<string>> _listings = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsAvailable => inner.IsAvailable;
+
+    public bool FileExists(string path) => Remember(_files, path, () => inner.FileExists(path));
+
+    public bool DirectoryExists(string path) => Remember(_directories, path, () => inner.DirectoryExists(path));
+
+    public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse) =>
+        Remember(_listings, $"{directory}|{searchPattern}|{recurse}", () => inner.EnumerateFiles(directory, searchPattern, recurse));
+
+    public string? TryReadText(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.TryReadText(path);
+    }
+
+    public byte[]? TryReadBytes(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.TryReadBytes(path);
+    }
+
+    public long? GetFileSize(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.GetFileSize(path);
+    }
+
+    private T Remember<T>(Dictionary<string, T> cache, string key, Func<T> read)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!cache.TryGetValue(key, out var value))
+        {
+            value = read();
+            cache[key] = value;
+        }
+
+        return value;
+    }
+}
