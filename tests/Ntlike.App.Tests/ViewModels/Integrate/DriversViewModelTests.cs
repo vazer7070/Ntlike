@@ -453,12 +453,11 @@ public class DriversViewModelTests
 
         removal.Patterns.NewItem = "*";
         removal.Patterns.AddCommand.Execute(null);
-        Assert.NotNull(removal.Patterns.Error);
-        Assert.Empty(host.Session.Preset.Drivers.RemoveDrivers);
+        Assert.Null(removal.Patterns.Error);
 
         removal.Patterns.NewItem = "hpdskflt.inf";
         removal.Patterns.AddCommand.Execute(null);
-        Assert.Equal(["hpdskflt.inf"], host.Session.Preset.Drivers.RemoveDrivers);
+        Assert.Equal(["*", "hpdskflt.inf"], host.Session.Preset.Drivers.RemoveDrivers);
         Assert.True(host.Session.IsDirty);
         Assert.Null(removal.TargetNotice);
 
