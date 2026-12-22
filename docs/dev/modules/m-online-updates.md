@@ -1,0 +1,62 @@
+# Module M : mises à jour et pilotes en ligne
+
+Trouver dans le catalogue Microsoft Update les mises à jour d'une image, les télécharger, les ajouter au preset ou à chaque construction. Le code
+est dans `src/Ntlike.Core/Downloads/Updates/`, les tests dans `tests/Ntlike.Core.Tests/Downloads/Updates/`.
+
+| Fichier | Rôle |
+|---|---|
+| `CatalogUpdate.cs` | Modèles, `IUpdateCatalog`, `UpdateCatalogException` (message affichable et adresse à ouvrir) |
+| `CatalogPageParser.cs`, `UpdateCatalogClient.cs` | Recherche, pages, fichiers, cache |
+| `UpdateTitle.cs` | Type, KB, build, version, architecture et titre court d'après un titre anglais |
+| `UpdateAdvisor.cs` | Ce qu'il faut à une image, et ce qu'elle contient déjà |
+| `UpdateStore.cs` | Dossier des fichiers : `Updates\Windows11-24H2-x64\KB…`, liste `ntlike-updates.json` |
+| `OnlineUpdateResolver.cs` | `updates.online` : copie du preset complétée avant la planification |
+| `DriverCabinet.cs` | Extraction d'un pilote `.cab` (`expand -F:*`) |
+
+## Catalogue
+
+Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, une demande à la fois, sans session ni jeton.
+
+- **Forme des pages** : lecture tolérante (identifiants de lignes et de cellules, adresses des fichiers). Une page sans résultat reconnu et sans la phrase « aucun
+  résultat » est une erreur `NotUnderstood` avec l'adresse, jamais une liste vide.
+- **Fichiers** : seulement en https ou http depuis `microsoft.com` et `windowsupdate.com`, avec l'empreinte SHA-256 publiée, sinon SHA-1 (publiée ou dans le nom).
+- **Cache** : `%LOCALAPPDATA%\NTLike\Catalogues\MicrosoftUpdate` ; 6 h pour une recherche, 3 jours pour les fichiers. Une réponse plus ancienne sert quand le
+  catalogue est injoignable (`CatalogRead.CacheOnly`).
+
+## Conseils
+
+- Recherches à la manière de Microsoft (`-Dynamic Cumulative Update for Windows 11 version 24H2 for x64`), puis filtre sur le titre analysé : type, version,
+  architecture, préversion.
+- Versions activées par un petit paquet (25H2 et 26H2 sur 24H2, 22H2 sur 2004…) : la mise à jour de la base sert si le catalogue ne nomme pas la version.
+- **Déjà dans l'image** : révision au moins égale pour la cumulative ; sinon date de création de l'image.
+- **Pile de maintenance** : seulement avant Windows 11 et Server 2022. **Points de contrôle** : livrés avec la cumulative, type `checkpoint`.
+- **Images** : `UpdateAdvisor.Targets` se limite aux images que le preset traite (WinRE, `boot.wim`).
+
+## Construction
+
+`IOnlineUpdateResolver.ResolveAsync` rend `Preset` (copie), `Issues` (à insérer dans le plan) et `WrapInputs` (fichiers à venir vus par le plan).
+
+| Mode | Réseau | Utilisé par |
+|---|---|---|
+| `Offline` | non | aperçu de l'interface, `validate`, reprise (`--start-at`) |
+| `Search` | recherche | `plan`, `build --what-if`, `export-script` hors de Windows |
+| `Download` | recherche et téléchargement | « Appliquer », `build`, `export-script` sous Windows |
+
+- Sans réseau, les derniers fichiers du dossier de la version servent, avec un avertissement (`NTL-UPD-024`) ; sans aucun fichier, une seule erreur
+  (`NTL-UPD-025`), et la construction peut continuer sans eux.
+- Une mise à jour déjà dans les paquets du preset n'est pas ajoutée deux fois.
+- `updates get <source> --output C:\NTLike\Updates` prépare le même dossier pour un poste sans réseau.
+- Le dossier `Updates` de l'espace de travail est rempli avant la planification : ses fichiers sont vérifiés et utilisés sur place.
+
+## Vérifié, non vérifié
+
+- Vérifié par les tests, sur des pages d'exemple : recherche, pages suivantes, fichiers, erreurs, reprise, empreinte fausse, annulation.
+- **Jamais essayé sur le vrai catalogue** : identifiants des éléments HTML, numérotation des pages, champ `sha256`, recherche par identifiant (GUID), tri par date.
+  Un écart se traduit par une erreur avec l'adresse, à corriger dans `CatalogPageParser`.
+- Les titres viennent de la documentation de Microsoft : la forme simplifiée affichée par Windows Update ne s'applique pas au catalogue.
+
+## Limites
+
+- Les anciens dossiers `KB…` ne sont pas supprimés.
+- Éditions de plusieurs versions de Windows dans une même construction : seule la première est servie (`NTL-UPD-027`).
+- « Déjà dans l'image » compare des dates pour .NET, Safe OS et le programme d'installation.
