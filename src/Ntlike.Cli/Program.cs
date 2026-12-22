@@ -154,11 +154,14 @@ public static class Program
 
         config.AddBranch("fog", fog =>
         {
-            fog.SetDescription("FOG Project : artefacts de déploiement d'un preset, consultation et tâches du serveur.");
+            fog.SetDescription("FOG Project : publication d'un preset, hôtes, tâches, menu et réglages du serveur.");
             fog.AddCommand<FogTestCommand>("test")
-                .WithDescription("Teste la connexion au serveur FOG : réponse, version, chiffrement et validité du jeton.")
+                .WithDescription("Teste la connexion au serveur FOG et le jeton.")
                 .WithExample("fog", "test", "poste.ntlike.json")
                 .WithExample("fog", "test", "--server", "https://fog.exemple.local/fog", "--token-env", "FOG_JETON");
+            fog.AddCommand<FogStatusCommand>("status")
+                .WithDescription("Affiche la version, les services et le stockage du serveur FOG.")
+                .WithExample("fog", "status", "poste.ntlike.json");
             fog.AddCommand<FogPublishCommand>("publish")
                 .WithDescription("Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu.")
                 .WithExample("fog", "publish", "poste.ntlike.json", "--what-if")
@@ -178,13 +181,37 @@ public static class Program
                 .WithDescription("Liste les images du serveur FOG.")
                 .WithExample("fog", "images", "poste.ntlike.json")
                 .WithExample("fog", "images", "--server", "https://fog.exemple.local/fog", "--token-env", "FOG_JETON", "--json");
-            fog.AddCommand<FogHostsCommand>("hosts")
-                .WithDescription("Liste les hôtes du serveur FOG, ou trouve celui qui porte une adresse MAC.")
-                .WithExample("fog", "hosts", "poste.ntlike.json", "--search", "PC-")
-                .WithExample("fog", "hosts", "poste.ntlike.json", "--mac", "AA-BB-CC-DD-EE-FF", "--json");
+            fog.AddCommand<FogGroupsCommand>("groups")
+                .WithDescription("Liste les groupes.")
+                .WithExample("fog", "groups", "poste.ntlike.json");
+            fog.AddCommand<FogSnapinsCommand>("snapins")
+                .WithDescription("Liste les snapins.")
+                .WithExample("fog", "snapins", "poste.ntlike.json");
+            fog.AddBranch("hosts", hosts =>
+            {
+                hosts.SetDescription("Hôtes du serveur FOG.");
+                hosts.SetDefaultCommand<FogHostsCommand>();
+                hosts.AddCommand<FogHostsCommand>("list")
+                    .WithDescription("Liste les hôtes, ou trouve celui qui porte une adresse MAC.")
+                    .WithExample("fog", "hosts", "list", "poste.ntlike.json", "--search", "PC-")
+                    .WithExample("fog", "hosts", "list", "poste.ntlike.json", "--mac", "AA-BB-CC-DD-EE-FF", "--json");
+                hosts.AddCommand<FogHostImportCommand>("import")
+                    .WithDescription("Enregistre les hôtes d'un fichier CSV.")
+                    .WithExample("fog", "hosts", "import", "postes.csv", "--preset", "poste.ntlike.json", "--what-if")
+                    .WithExample("fog", "hosts", "import", "postes.csv", "--preset", "poste.ntlike.json", "--group", "\"Salle 12\"", "--update", "--yes");
+                hosts.AddCommand<FogHostCreateCommand>("create")
+                    .WithDescription("Enregistre un hôte.")
+                    .WithExample("fog", "hosts", "create", "PC-001", "--mac", "AA-BB-CC-DD-EE-FF", "--image", "Win11", "--preset", "poste.ntlike.json");
+                hosts.AddCommand<FogHostEditCommand>("edit")
+                    .WithDescription("Modifie un hôte : seules les options données changent.")
+                    .WithExample("fog", "hosts", "edit", "PC-001", "--image", "Win11", "--group", "\"Salle 12\"", "--preset", "poste.ntlike.json");
+                hosts.AddCommand<FogHostDeleteCommand>("delete")
+                    .WithDescription("Supprime des hôtes.")
+                    .WithExample("fog", "hosts", "delete", "PC-001", "--preset", "poste.ntlike.json", "--yes");
+            });
             fog.AddBranch("task", task =>
             {
-                task.SetDescription("Crée, suit et annule les tâches de capture et de déploiement du serveur FOG.");
+                task.SetDescription("Tâches du serveur FOG.");
                 task.AddCommand<FogTaskListCommand>("list")
                     .WithDescription("Liste les tâches actives.")
                     .WithExample("fog", "task", "list", "--preset", "poste.ntlike.json");
@@ -192,20 +219,65 @@ public static class Program
                     .WithDescription("Affiche l'état et l'avancement d'une tâche.")
                     .WithExample("fog", "task", "show", "45", "--preset", "poste.ntlike.json");
                 task.AddCommand<FogTaskCaptureCommand>("capture")
-                    .WithDescription("Crée une tâche de capture : l'image de l'hôte est remplacée par le contenu de son disque.")
+                    .WithDescription("Capture le disque d'un hôte dans son image.")
                     .WithExample("fog", "task", "capture", "PC-REFERENCE", "--preset", "poste.ntlike.json", "--wait");
                 task.AddCommand<FogTaskDeployCommand>("deploy")
-                    .WithDescription("Crée une tâche de déploiement : le disque de l'hôte est effacé et remplacé par son image.")
+                    .WithDescription("Déploie une image sur un hôte ou un groupe, dont les disques sont effacés.")
                     .WithExample("fog", "task", "deploy", "PC-001", "--preset", "poste.ntlike.json")
-                    .WithExample("fog", "task", "deploy", "AA-BB-CC-DD-EE-FF", "--preset", "poste.ntlike.json", "--no-snapins", "--yes");
+                    .WithExample("fog", "task", "deploy", "--group", "\"Salle 12\"", "--at", "\"2026-12-24 22:00\"", "--preset", "poste.ntlike.json", "--yes");
+                task.AddCommand<FogTaskStartCommand>("start")
+                    .WithDescription("Lance n'importe quelle tâche de FOG sur un hôte ou un groupe.")
+                    .WithExample("fog", "task", "start", "inventory", "PC-001", "--preset", "poste.ntlike.json")
+                    .WithExample("fog", "task", "start", "multicast", "--group", "\"Salle 12\"", "--preset", "poste.ntlike.json", "--yes")
+                    .WithExample("fog", "task", "start", "snapin", "PC-001", "--snapin", "7-Zip", "--cron", "\"0 22 * * 1-5\"", "--preset", "poste.ntlike.json", "--yes");
                 task.AddCommand<FogTaskWaitCommand>("wait")
-                    .WithDescription("Attend la fin d'une tâche ; le code de sortie est 8 si elle échoue ou si elle est annulée.")
+                    .WithDescription("Attend la fin d'une tâche ; code de sortie 8 en cas d'échec ou d'annulation.")
                     .WithExample("fog", "task", "wait", "45", "--preset", "poste.ntlike.json", "--timeout", "120");
                 task.AddCommand<FogTaskCancelCommand>("cancel")
-                    .WithDescription("Annule une tâche, ou la tâche active d'un hôte.")
-                    .WithExample("fog", "task", "cancel", "45", "--preset", "poste.ntlike.json")
-                    .WithExample("fog", "task", "cancel", "--host", "PC-001", "--preset", "poste.ntlike.json");
+                    .WithDescription("Annule une tâche, celles d'un hôte ou d'un groupe, une tâche planifiée ou une session multicast.")
+                    .WithExample("fog", "task", "cancel", "45", "--preset", "poste.ntlike.json", "--yes")
+                    .WithExample("fog", "task", "cancel", "--host", "PC-001", "--preset", "poste.ntlike.json")
+                    .WithExample("fog", "task", "cancel", "--scheduled", "7", "--preset", "poste.ntlike.json");
+                task.AddCommand<FogTaskScheduledCommand>("scheduled")
+                    .WithDescription("Liste les tâches planifiées.")
+                    .WithExample("fog", "task", "scheduled", "--preset", "poste.ntlike.json");
+                task.AddCommand<FogTaskMulticastCommand>("multicast")
+                    .WithDescription("Liste les sessions multicast en cours.")
+                    .WithExample("fog", "task", "multicast", "--preset", "poste.ntlike.json");
+                task.AddCommand<FogTaskHistoryCommand>("history")
+                    .WithDescription("Affiche les derniers changements d'état des tâches.")
+                    .WithExample("fog", "task", "history", "--preset", "poste.ntlike.json", "--count", "100");
             });
+            fog.AddBranch("menu", menu =>
+            {
+                menu.SetDescription("Menu PXE du serveur FOG.");
+                menu.AddCommand<FogMenuListCommand>("list")
+                    .WithDescription("Liste les entrées du menu PXE.")
+                    .WithExample("fog", "menu", "list", "poste.ntlike.json");
+                menu.AddCommand<FogMenuSetCommand>("set")
+                    .WithDescription("Crée ou modifie une entrée du menu PXE.")
+                    .WithExample("fog", "menu", "set", "winpe", "--label", "\"WinPE de secours\"", "--script", "winpe.ipxe", "--visible", "tous", "--preset", "poste.ntlike.json");
+                menu.AddCommand<FogMenuDeleteCommand>("delete")
+                    .WithDescription("Supprime une entrée du menu PXE.")
+                    .WithExample("fog", "menu", "delete", "winpe", "--preset", "poste.ntlike.json", "--yes");
+            });
+            fog.AddBranch("registration", registration =>
+            {
+                registration.SetDescription("Inscription des postes inconnus.");
+                registration.AddCommand<FogRegistrationListCommand>("list")
+                    .WithDescription("Liste les profils d'inscription.")
+                    .WithExample("fog", "registration", "list", "poste.ntlike.json");
+                registration.AddCommand<FogRegistrationSetCommand>("set")
+                    .WithDescription("Crée ou modifie un profil d'inscription.")
+                    .WithExample("fog", "registration", "set", "salle12", "--mask", "S12-***", "--image", "Win11", "--deploy", "oui", "--preset", "poste.ntlike.json");
+                registration.AddCommand<FogRegistrationDeleteCommand>("delete")
+                    .WithDescription("Supprime un profil d'inscription.")
+                    .WithExample("fog", "registration", "delete", "salle12", "--preset", "poste.ntlike.json", "--yes");
+            });
+            fog.AddCommand<FogApiCommand>("api")
+                .WithDescription("Envoie une requête à l'API de FOG et affiche la réponse JSON.")
+                .WithExample("fog", "api", "get", "host", "--filter", "name=PC-001", "--preset", "poste.ntlike.json")
+                .WithExample("fog", "api", "put", "setting", "12", "--data", "@reglage.json", "--preset", "poste.ntlike.json");
             fog.AddCommand<FogArtifactsCommand>("artifacts")
                 .WithDescription("Génère le kit de capture, l'entrée de menu iPXE et les snapins FOG d'un preset, sans construire d'image.")
                 .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog")

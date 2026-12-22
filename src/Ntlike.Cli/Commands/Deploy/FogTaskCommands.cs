@@ -18,7 +18,7 @@ internal sealed record FogTaskJson
 
     public int? StateId { get; init; }
 
-    /// <summary><c>deploy</c>, <c>capture</c>, <c>multicast</c>, <c>snapins</c> ou <c>other</c>.</summary>
+    /// <summary><c>deploy</c>, <c>capture</c>, <c>multicast</c>, <c>snapins</c>, un autre nom de <see cref="FogTaskKinds"/> ou <c>other</c>.</summary>
     public required string Type { get; init; }
 
     public int? TypeId { get; init; }
@@ -72,7 +72,7 @@ internal sealed record FogTaskJson
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
-    private static string StateName(int? id) => id switch
+    internal static string StateName(int? id) => id switch
     {
         FogTaskStates.Queued => "queued",
         FogTaskStates.CheckedIn => "checkedIn",
@@ -89,7 +89,7 @@ internal sealed record FogTaskJson
         FogTaskTypes.Capture or FogTaskTypes.CaptureDebug => "capture",
         FogTaskTypes.Multicast => "multicast",
         FogTaskTypes.AllSnapins or FogTaskTypes.SingleSnapin => "snapins",
-        _ => "other",
+        _ => FogTaskKinds.NameOf(id) ?? "other",
     };
 }
 
@@ -117,8 +117,7 @@ internal static class FogTasks
             ? host
             : throw new CliException(
                 ExitCodes.RemoteServiceFailed,
-                $"Aucun hôte FOG ne correspond à « {key} » (nom, adresse MAC ou numéro).",
-                "Hôtes connus : ntlike fog hosts.");
+                $"Aucun hôte FOG ne correspond à « {key} » (nom, adresse MAC ou numéro).");
     }
 
     /// <summary>Lecture facultative : null si le jeton n'a pas le droit de lire l'objet ou s'il n'existe plus.</summary>
@@ -154,8 +153,7 @@ internal static class FogTasks
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            output.WriteNote($"L'attente est interrompue ; la tâche n° {taskId} continue sur le serveur FOG.");
-            output.WriteNote($"Annulation : {settings.FollowUp($"fog task cancel {taskId}")}");
+            output.WriteNote($"La tâche n° {taskId} continue. Annulation : {settings.FollowUp($"fog task cancel {taskId}")}");
             throw;
         }
     }
@@ -165,8 +163,8 @@ internal static class FogTasks
     {
         FogTaskOutcome.Completed => (ExitCodes.Success, $"Tâche n° {taskId} terminée."),
         FogTaskOutcome.Cancelled => (ExitCodes.RemoteServiceFailed, $"la tâche n° {taskId} a été annulée."),
-        FogTaskOutcome.Failed => (ExitCodes.RemoteServiceFailed, $"la tâche n° {taskId} est en échec : consultez le poste et les journaux du serveur FOG."),
-        FogTaskOutcome.TimedOut => (ExitCodes.RemoteServiceFailed, $"délai d'attente écoulé ; la tâche n° {taskId} continue sur le serveur FOG."),
+        FogTaskOutcome.Failed => (ExitCodes.RemoteServiceFailed, $"la tâche n° {taskId} est en échec."),
+        FogTaskOutcome.TimedOut => (ExitCodes.RemoteServiceFailed, $"délai d'attente écoulé ; la tâche n° {taskId} continue."),
         _ => (ExitCodes.RemoteServiceFailed, $"la tâche FOG n° {taskId} est introuvable."),
     };
 
@@ -297,7 +295,7 @@ internal sealed class FogTaskShowCommand(IAnsiConsole console, ErrorConsole erro
     {
         var client = connection.Client;
         var task = await client.GetTaskAsync(settings.TaskId, cancellationToken).ConfigureAwait(false)
-                   ?? throw new CliException(ExitCodes.RemoteServiceFailed, $"La tâche FOG n° {settings.TaskId} est introuvable.", $"Tâches actives : {settings.FollowUp("fog task list")}");
+                   ?? throw new CliException(ExitCodes.RemoteServiceFailed, $"La tâche FOG n° {settings.TaskId} est introuvable.");
         var host = task.HostId is > 0 ? await FogTasks.TryGetAsync(() => client.GetHostAsync(task.HostId.Value, cancellationToken)).ConfigureAwait(false) : null;
         var image = task.ImageId is > 0 ? await FogTasks.TryGetAsync(() => client.GetImageAsync(task.ImageId.Value, cancellationToken)).ConfigureAwait(false) : null;
         if (settings.Json)
@@ -338,218 +336,609 @@ internal sealed class FogTaskShowCommand(IAnsiConsole console, ErrorConsole erro
     }
 }
 
-/// <summary>Options communes à la création d'une tâche de capture ou de déploiement.</summary>
+/// <summary>Types de tâche de FOG, sous les noms de la ligne de commande ; un numéro est toujours accepté.</summary>
+internal static class FogTaskKinds
+{
+    public static IReadOnlyList<(string Name, int Id)> Known { get; } =
+    [
+        ("deploy", FogTaskTypes.Deploy),
+        ("deploy-no-snapins", FogTaskTypes.DeployNoSnapins),
+        ("deploy-debug", FogTaskTypes.DeployDebug),
+        ("capture", FogTaskTypes.Capture),
+        ("capture-debug", FogTaskTypes.CaptureDebug),
+        ("multicast", FogTaskTypes.Multicast),
+        ("snapins", FogTaskTypes.AllSnapins),
+        ("snapin", FogTaskTypes.SingleSnapin),
+        ("wake", FogTaskTypes.WakeUp),
+        ("inventory", FogTaskTypes.HardwareInventory),
+        ("password-reset", FogTaskTypes.PasswordReset),
+        ("wipe-fast", FogTaskTypes.FastWipe),
+        ("wipe", FogTaskTypes.NormalWipe),
+        ("wipe-full", FogTaskTypes.FullWipe),
+        ("debug", FogTaskTypes.Debug),
+        ("memtest", FogTaskTypes.Memtest),
+        ("testdisk", FogTaskTypes.TestDisk),
+        ("disk-surface", FogTaskTypes.DiskSurfaceTest),
+        ("recover", FogTaskTypes.Recover),
+        ("disk-diagnostics", FogTaskTypes.DiskDiagnostics),
+        ("performance", FogTaskTypes.PerformanceTest),
+        ("secureboot-enroll", FogTaskTypes.EnrollSecureBootKey),
+        ("secureboot-test", FogTaskTypes.EnrollSecureBootTest),
+        ("secureboot-dbx", FogTaskTypes.SecureBootDbxUpdate),
+        ("firmware-inventory", FogTaskTypes.FirmwareInventory),
+        ("firmware-update", FogTaskTypes.FirmwareUpdate),
+        ("network-discovery", FogTaskTypes.NetworkDiscovery),
+    ];
+
+    public static int? Parse(string text) =>
+        Known.FirstOrDefault(k => string.Equals(k.Name, text.Trim(), StringComparison.OrdinalIgnoreCase)) is { Name: not null } known ? known.Id : FogNames.Number(text);
+
+    public static string? NameOf(int? id) => Known.FirstOrDefault(k => k.Id == id).Name;
+
+    public static bool IsCapture(int id) => id is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug;
+
+    public static bool UsesImage(int id) => IsCapture(id) || id is FogTaskTypes.Deploy or FogTaskTypes.DeployNoSnapins or FogTaskTypes.DeployDebug or FogTaskTypes.Multicast;
+}
+
+/// <summary>Options communes au lancement d'une tâche.</summary>
 internal abstract class FogTaskCreationSettings : FogTaskSettings
 {
-    [CommandArgument(0, "<hôte>")]
-    [Description("Hôte FOG : nom, adresse MAC ou numéro.")]
-    public string HostKey { get; set; } = string.Empty;
+    [CommandOption("--group <GROUPE>")]
+    [Description("Vise tous les hôtes d'un groupe (nom ou numéro).")]
+    public string? Group { get; set; }
+
+    [CommandOption("--image <IMAGE>")]
+    [Description("Image à employer (nom ou numéro) ; par défaut celle de l'hôte.")]
+    public string? Image { get; set; }
 
     [CommandOption("-n|--name <NOM>")]
-    [Description("Nom de la tâche dans FOG.")]
+    [Description("Nom de la tâche.")]
     public string? TaskName { get; set; }
 
     [CommandOption("--shutdown")]
-    [Description("Éteint le poste à la fin de la tâche (il redémarre sinon).")]
+    [Description("Éteint le poste à la fin.")]
     public bool Shutdown { get; set; }
 
     [CommandOption("--no-wol")]
-    [Description("N'envoie pas de réveil réseau (Wake-on-LAN) au poste.")]
+    [Description("N'allume pas le poste par le réseau.")]
     public bool NoWakeOnLan { get; set; }
 
+    [CommandOption("--at <DATE>")]
+    [Description("Planifie la tâche (ex. \"2026-12-24 22:00\", heure de cet ordinateur).")]
+    public string? At { get; set; }
+
+    [CommandOption("--cron <EXPRESSION>")]
+    [Description("Répète la tâche (ex. \"0 22 * * 1-5\", heure du serveur).")]
+    public string? Cron { get; set; }
+
+    [CommandOption("--replace")]
+    [Description("Avec --group : remplace les tâches en attente au lieu de laisser ces hôtes de côté.")]
+    public bool Replace { get; set; }
+
     [CommandOption("--wait")]
-    [Description("Attend la fin de la tâche ; le code de sortie est 8 si elle échoue ou si elle est annulée.")]
+    [Description("Attend la fin ; code de sortie 8 en cas d'échec ou d'annulation.")]
     public bool Wait { get; set; }
 
     [CommandOption("--interval <SECONDES>")]
-    [Description("Avec --wait : délai entre deux interrogations du serveur.")]
+    [Description("Délai entre deux interrogations du serveur.")]
     [DefaultValue(FogWaitOptions.DefaultInterval)]
     public int Interval { get; set; } = FogWaitOptions.DefaultInterval;
 
     [CommandOption("--timeout <MINUTES>")]
-    [Description("Avec --wait : durée maximale de l'attente (illimitée par défaut) ; la tâche continue ensuite sur le serveur.")]
+    [Description("Durée maximale de l'attente ; la tâche continue ensuite.")]
     public int? Timeout { get; set; }
 
     [CommandOption("-y|--yes")]
-    [Description("N'affiche pas la demande de confirmation. Obligatoire quand la console n'est pas interactive.")]
+    [Description("Sans confirmation.")]
     public bool Yes { get; set; }
+
+    /// <summary>Hôte visé, ou null avec <c>--group</c>.</summary>
+    internal abstract string? HostKey { get; }
+
+    internal abstract FogTaskOptions CreateOptions(int? imageId, int? snapinId);
+
+    internal virtual string? SnapinKey => null;
+
+    internal FogTaskSchedule? Schedule => Cron is not null ? FogTaskSchedule.Cron(Cron) : ParseDate(At) is { } date ? FogTaskSchedule.At(date) : null;
 
     public override ValidationResult Validate()
     {
-        if (string.IsNullOrWhiteSpace(HostKey))
+        if (string.IsNullOrWhiteSpace(HostKey) == string.IsNullOrWhiteSpace(Group))
         {
-            return ValidationResult.Error("Indiquez l'hôte FOG : nom, adresse MAC ou numéro.");
+            return ValidationResult.Error("Indiquez soit un hôte (nom, adresse MAC ou numéro), soit --group <GROUPE>.");
+        }
+
+        if (At is not null && Cron is not null)
+        {
+            return ValidationResult.Error("--at et --cron ne s'utilisent pas ensemble.");
+        }
+
+        if (At is not null && ParseDate(At) is null)
+        {
+            return ValidationResult.Error($"--at : date illisible « {At} » (ex. \"2026-12-24 22:00\").");
+        }
+
+        if (Cron is not null && FogTaskSchedule.ValidateCron(Cron) is { } problem)
+        {
+            return ValidationResult.Error(problem);
+        }
+
+        if (Wait && (At ?? Cron) is not null)
+        {
+            return ValidationResult.Error("--wait ne s'utilise pas avec une tâche planifiée.");
         }
 
         var wait = FogWaitOptions.Validate(Interval, Timeout);
         return wait.Successful ? base.Validate() : wait;
     }
+
+    private static DateTimeOffset? ParseDate(string? text)
+    {
+        string[] formats = ["yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mmzzz", "yyyy-MM-dd'T'HH:mm:sszzz", "dd/MM/yyyy HH:mm", "HH:mm"];
+        return DateTimeOffset.TryParseExact(text?.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date) ? date : null;
+    }
 }
 
-/// <summary>Création d'une tâche : hôte et image vérifiés, confirmation, création, attente facultative.</summary>
+/// <summary>Lancement d'une tâche : cible et image vérifiées, confirmation, création, attente facultative.</summary>
 internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, ErrorConsole errors, FogConnector connector) : FogCommand<TSettings>(console, errors, connector)
     where TSettings : FogTaskCreationSettings
 {
-    protected override void BeforeConnection(TSettings settings) =>
-        Confirmation.EnsurePossible(Prompts, settings.Yes, "Ajoutez --yes pour créer la tâche sans confirmation.");
+    protected override void BeforeConnection(TSettings settings) => Confirmation.EnsurePossible(Prompts, settings.Yes, "Ajoutez --yes.");
 
     protected override async Task<int> RunAsync(FogConnection connection, TSettings settings, CancellationToken cancellationToken)
     {
         var client = connection.Client;
-        var host = await FogTasks.FindHostAsync(client, settings.HostKey, cancellationToken).ConfigureAwait(false);
-        if (!host.HasImage)
+        var snapin = settings.SnapinKey is null ? null : await FogNames.SnapinAsync(client, settings.SnapinKey, cancellationToken).ConfigureAwait(false);
+        var chosen = settings.Image is null ? null : await FogNames.ImageAsync(client, settings.Image, cancellationToken).ConfigureAwait(false);
+        var options = settings.CreateOptions(chosen?.Id, snapin?.Id);
+        var usesImage = FogTaskKinds.UsesImage(options.TaskTypeId);
+        FogTaskTarget target;
+        string label;
+        string name;
+        FogHost? host = null;
+        var image = chosen;
+        if (settings.Group is null)
         {
-            throw new CliException(ExitCodes.RemoteServiceFailed, $"L'hôte FOG « {host.Name} » n'a pas d'image associée.", "Associez-lui une image dans FOG avant de créer la tâche.");
+            host = await FogTasks.FindHostAsync(client, settings.HostKey!, cancellationToken).ConfigureAwait(false);
+            if (usesImage && chosen is null)
+            {
+                if (!host.HasImage)
+                {
+                    throw new CliException(ExitCodes.RemoteServiceFailed, $"L'hôte FOG « {host.Name} » n'a pas d'image associée.", "Ajoutez --image <IMAGE>.");
+                }
+
+                image = await FogTasks.TryGetAsync(() => client.GetImageAsync(host.ImageId!.Value, cancellationToken)).ConfigureAwait(false)
+                        ?? new FogImage { Id = host.ImageId, Name = host.ImageName };
+            }
+
+            target = FogTaskTarget.Host(host.Id!.Value);
+            name = host.Name ?? settings.HostKey!;
+            label = FogLabels.Named(host.Name, host.Id.Value) + (host.PrimaryMac is null ? string.Empty : $", {host.PrimaryMac}");
+        }
+        else
+        {
+            var group = await FogNames.GroupAsync(client, settings.Group, cancellationToken).ConfigureAwait(false);
+            target = FogTaskTarget.Group(group.Id!.Value);
+            name = $"tous les hôtes de {group.Name}";
+            label = "groupe " + FogLabels.Named(group.Name, group.Id.Value);
         }
 
-        var image = await FogTasks.TryGetAsync(() => client.GetImageAsync(host.ImageId!.Value, cancellationToken)).ConfigureAwait(false);
-        var hostLabel = FogLabels.Named(host.Name, host.Id!.Value) + (host.PrimaryMac is null ? string.Empty : $", {host.PrimaryMac}");
-        var imageLabel = FogLabels.Named(image?.Name ?? host.ImageName, host.ImageId!.Value);
+        if (options.Validate(target) is { Count: > 0 } problems)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, string.Join(" ", problems));
+        }
+
+        var schedule = settings.Schedule;
+        var what = FogLabels.TaskType(options.TaskTypeId) + (snapin is null ? string.Empty : $" {snapin.Name}") + (schedule is null ? string.Empty : $", {schedule}");
+        var where = label + (usesImage && image?.Id is { } imageId ? $", image {FogLabels.Named(image.Name, imageId)}" : string.Empty);
         if (!settings.Yes)
         {
-            Prompts.WriteMarkupLine($"Hôte  : {hostLabel}");
-            Prompts.WriteMarkupLine($"Image : {imageLabel}");
-            Prompts.WriteWarning(Consequence(host.Name ?? settings.HostKey));
-            if (!await Confirmation.AskAsync(Prompts, "Créer la tâche ?", cancellationToken).ConfigureAwait(false))
+            Prompts.WriteMarkupLine($"{where}");
+            if (FogTaskKinds.IsCapture(options.TaskTypeId))
             {
-                Errors.WriteWarning("tâche abandonnée : rien n'a été créé.");
+                Prompts.WriteWarning($"le contenu de cette image sera remplacé par le disque de {name}.");
+            }
+            else if (FogTaskTypes.ErasesDisk(options.TaskTypeId))
+            {
+                Prompts.WriteWarning($"le disque de {name} sera effacé.");
+            }
+
+            if (!await Confirmation.AskAsync(Prompts, $"Lancer la tâche ({what}) ?", cancellationToken).ConfigureAwait(false))
+            {
+                Errors.WriteWarning("rien n'a été créé.");
                 return ExitCodes.Cancelled;
             }
         }
 
-        var taskId = await CreateAsync(client, host.Id.Value, settings, cancellationToken).ConfigureAwait(false);
-        if (!settings.Json)
+        var launch = await client.LaunchTaskAsync(target, options, schedule, cancellationToken).ConfigureAwait(false);
+        if (launch.ScheduledTaskId is { } scheduled)
         {
-            Console.WriteMarkupLine($"[green]Tâche n° {taskId} créée[/] ({Kind}) : {hostLabel}, image {imageLabel}.");
+            return ShowScheduled(settings, scheduled, options, target, what, where);
         }
 
-        if (!settings.Wait)
+        if (!settings.Json)
         {
-            if (settings.Json)
+            Console.WriteMarkupLine($"[green]{Created(launch.TaskIds)}[/] ({what}) : {where}.");
+        }
+
+        var tasks = new List<FogTaskJson>();
+        var exitCode = ExitCodes.Success;
+        foreach (var id in launch.TaskIds)
+        {
+            if (settings.Wait)
             {
-                var created = await FogTasks.TryGetAsync(() => client.GetTaskAsync(taskId, cancellationToken)).ConfigureAwait(false)
-                              ?? new FogTask { Id = taskId, HostId = host.Id, ImageId = host.ImageId };
-                Console.WriteJson(FogTaskJson.From(created, host.Name, image?.Name ?? host.ImageName));
+                var result = await FogTasks.WaitAsync(
+                    client,
+                    id,
+                    TimeSpan.FromSeconds(settings.Interval),
+                    settings.Timeout is { } minutes ? TimeSpan.FromMinutes(minutes) : null,
+                    settings,
+                    settings.Json ? Errors : Console,
+                    cancellationToken).ConfigureAwait(false);
+                exitCode = Math.Max(exitCode, FogTaskWaitCommand.Report(Console, Errors, id, result, settings.Json));
+                tasks.Add(FogTaskJson.From(result.LastState ?? new FogTask { Id = id }, host?.Name, image?.Name, result.Outcome));
+            }
+            else if (settings.Json)
+            {
+                var created = await FogTasks.TryGetAsync(() => client.GetTaskAsync(id, cancellationToken)).ConfigureAwait(false)
+                              ?? new FogTask { Id = id, HostId = host?.Id, ImageId = image?.Id, TypeId = options.TaskTypeId };
+                tasks.Add(FogTaskJson.From(created, host?.Name, image?.Name));
+            }
+        }
+
+        if (settings.Json)
+        {
+            if (host is not null && tasks.Count == 1)
+            {
+                Console.WriteJson(tasks[0]);
             }
             else
             {
-                Console.WriteNote($"Suivi : {settings.FollowUp($"fog task wait {taskId}")}");
-                Console.WriteNote($"Annulation : {settings.FollowUp($"fog task cancel {taskId}")}");
+                Console.WriteJson(tasks);
             }
-
-            return ExitCodes.Success;
         }
 
-        var result = await FogTasks.WaitAsync(
-            client,
-            taskId,
-            TimeSpan.FromSeconds(settings.Interval),
-            settings.Timeout is { } minutes ? TimeSpan.FromMinutes(minutes) : null,
-            settings,
-            settings.Json ? Errors : Console,
-            cancellationToken).ConfigureAwait(false);
-        return FogTaskWaitCommand.Report(Console, Errors, taskId, result, settings.Json, host.Name, image?.Name ?? host.ImageName);
+        return exitCode;
     }
 
-    /// <summary>Nature de la tâche, au milieu d'une phrase.</summary>
-    protected abstract string Kind { get; }
+    private int ShowScheduled(TSettings settings, int id, FogTaskOptions options, FogTaskTarget target, string what, string where)
+    {
+        if (settings.Json)
+        {
+            Console.WriteJson(new FogScheduledTaskJson(id, options.Name, FogTaskKinds.NameOf(options.TaskTypeId) ?? "other", options.TaskTypeId, settings.Schedule!.ToString(), settings.Cron is not null, target.IsGroup ? null : target.Id, target.IsGroup ? target.Id : null, options.ImageId));
+        }
+        else
+        {
+            Console.WriteMarkupLine($"[green]Tâche planifiée n° {id}[/] ({what}) : {where}.");
+        }
 
-    /// <summary>Conséquence irréversible rappelée avant la confirmation.</summary>
-    protected abstract string Consequence(string host);
+        return ExitCodes.Success;
+    }
 
-    protected abstract Task<int> CreateAsync(FogApiClient client, int hostId, TSettings settings, CancellationToken cancellationToken);
+    private static string Created(IReadOnlyList<int> ids) => ids.Count switch
+    {
+        0 => "Demande envoyée",
+        1 => $"Tâche n° {ids[0]} créée",
+        _ => $"{ids.Count} tâches créées, n° {string.Join(", ", ids)}",
+    };
 }
 
-/// <summary>Crée une tâche de capture : l'image de l'hôte est remplacée par le contenu de son disque.</summary>
+/// <summary>Capture : l'image de l'hôte est remplacée par le contenu de son disque.</summary>
 internal sealed class FogTaskCaptureCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
     : FogTaskCreationCommand<FogTaskCaptureCommand.Settings>(console, errors, connector)
 {
     internal sealed class Settings : FogTaskCreationSettings
     {
+        [CommandArgument(0, "[hôte]")]
+        [Description("Hôte : nom, adresse MAC ou numéro.")]
+        public string? Host { get; set; }
+
+        internal override string? HostKey => Host;
+
+        internal override FogTaskOptions CreateOptions(int? imageId, int? snapinId) => new()
+        {
+            TaskTypeId = FogTaskTypes.Capture,
+            Name = TaskName,
+            ImageId = imageId,
+            Shutdown = Shutdown,
+            Wake = !NoWakeOnLan,
+        };
     }
-
-    protected override string Kind => "capture";
-
-    protected override string Consequence(string host) =>
-        $"le contenu actuel de cette image sera remplacé par le disque de {host}, qui doit avoir été préparé avec sysprep.";
-
-    protected override Task<int> CreateAsync(FogApiClient client, int hostId, Settings settings, CancellationToken cancellationToken) =>
-        client.CreateCaptureTaskAsync(hostId, settings.TaskName, settings.Shutdown, !settings.NoWakeOnLan, cancellationToken);
 }
 
-/// <summary>Crée une tâche de déploiement : le disque de l'hôte est effacé.</summary>
+/// <summary>Déploiement : le disque des postes est effacé.</summary>
 internal sealed class FogTaskDeployCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
     : FogTaskCreationCommand<FogTaskDeployCommand.Settings>(console, errors, connector)
 {
     internal sealed class Settings : FogTaskCreationSettings
     {
+        [CommandArgument(0, "[hôte]")]
+        [Description("Hôte : nom, adresse MAC ou numéro.")]
+        public string? Host { get; set; }
+
         [CommandOption("--no-snapins")]
-        [Description("Déploie l'image sans les snapins associés à l'hôte.")]
+        [Description("Sans les snapins.")]
         public bool NoSnapins { get; set; }
+
+        internal override string? HostKey => Host;
+
+        internal override FogTaskOptions CreateOptions(int? imageId, int? snapinId) => new()
+        {
+            TaskTypeId = NoSnapins ? FogTaskTypes.DeployNoSnapins : FogTaskTypes.Deploy,
+            Name = TaskName,
+            ImageId = imageId,
+            Shutdown = Shutdown,
+            Wake = !NoWakeOnLan,
+            Conflicts = Replace ? FogGroupTaskConflicts.Replace : FogGroupTaskConflicts.Exclude,
+        };
     }
-
-    protected override string Kind => "déploiement";
-
-    protected override string Consequence(string host) => $"le disque de {host} sera effacé et remplacé par cette image.";
-
-    protected override Task<int> CreateAsync(FogApiClient client, int hostId, Settings settings, CancellationToken cancellationToken) =>
-        client.CreateDeployTaskAsync(hostId, !settings.NoSnapins, settings.TaskName, settings.Shutdown, !settings.NoWakeOnLan, cancellationToken);
 }
 
-/// <summary>Annule une tâche, ou la tâche active d'un hôte.</summary>
+/// <summary>Lance n'importe quelle tâche de FOG.</summary>
+internal sealed class FogTaskStartCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
+    : FogTaskCreationCommand<FogTaskStartCommand.Settings>(console, errors, connector)
+{
+    internal sealed class Settings : FogTaskCreationSettings
+    {
+        [CommandArgument(0, "<type>")]
+        [Description("Type de tâche : nom (deploy, inventory, wipe…) ou numéro.")]
+        public string Kind { get; set; } = string.Empty;
+
+        [CommandArgument(1, "[hôte]")]
+        [Description("Hôte : nom, adresse MAC ou numéro.")]
+        public string? Host { get; set; }
+
+        [CommandOption("--snapin <SNAPIN>")]
+        [Description("Snapin à exécuter (nom ou numéro).")]
+        public string? Snapin { get; set; }
+
+        [CommandOption("--stop-on-failure")]
+        [Description("Arrête au premier snapin en échec.")]
+        public bool StopOnFailure { get; set; }
+
+        [CommandOption("--account <COMPTE>")]
+        [Description("Compte Windows dont le mot de passe est effacé (password-reset).")]
+        public string? Account { get; set; }
+
+        [CommandOption("--debug")]
+        [Description("Ouvre une console sur le poste avant l'exécution.")]
+        public bool Debug { get; set; }
+
+        [CommandOption("--split")]
+        [Description("Multicast : une session par groupe de stockage.")]
+        public bool Split { get; set; }
+
+        internal override string? HostKey => Host;
+
+        internal override string? SnapinKey => Snapin;
+
+        internal override FogTaskOptions CreateOptions(int? imageId, int? snapinId) => new()
+        {
+            TaskTypeId = FogTaskKinds.Parse(Kind)!.Value,
+            Name = TaskName,
+            ImageId = imageId,
+            Shutdown = Shutdown,
+            Wake = !NoWakeOnLan,
+            Debug = Debug ? true : null,
+            SnapinId = snapinId,
+            StopOnSnapinFailure = StopOnFailure ? true : null,
+            AccountToReset = Account,
+            Conflicts = Replace ? FogGroupTaskConflicts.Replace : FogGroupTaskConflicts.Exclude,
+            SplitByStorageGroup = Split ? true : null,
+        };
+
+        public override ValidationResult Validate() => FogTaskKinds.Parse(Kind) is null
+            ? ValidationResult.Error($"Type de tâche inconnu : « {Kind} ». Types : {string.Join(", ", FogTaskKinds.Known.Select(k => k.Name))}, ou un numéro.")
+            : base.Validate();
+    }
+}
+
+/// <summary>Annule une tâche : par son numéro, celles d'un hôte ou d'un groupe, une tâche planifiée, une session multicast.</summary>
 internal sealed class FogTaskCancelCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
     : FogCommand<FogTaskCancelCommand.Settings>(console, errors, connector)
 {
     internal sealed class Settings : FogTaskSettings
     {
         [CommandArgument(0, "[numéro]")]
-        [Description("Numéro de la tâche à annuler.")]
+        [Description("Numéro de la tâche.")]
         public int? TaskId { get; set; }
 
         [CommandOption("--host <HOTE>")]
-        [Description("Annule la tâche active de cet hôte (nom, adresse MAC ou numéro), au lieu d'une tâche désignée par son numéro.")]
+        [Description("Tâche active de cet hôte (nom, adresse MAC ou numéro).")]
         public string? HostKey { get; set; }
+
+        [CommandOption("--group <GROUPE>")]
+        [Description("Tâches actives de ce groupe (nom ou numéro).")]
+        public string? Group { get; set; }
+
+        [CommandOption("--scheduled <NUMERO>")]
+        [Description("Tâche planifiée.")]
+        public int? Scheduled { get; set; }
+
+        [CommandOption("--multicast <NUMERO>")]
+        [Description("Session multicast.")]
+        public int? Multicast { get; set; }
+
+        [CommandOption("-y|--yes")]
+        [Description("Sans confirmation.")]
+        public bool Yes { get; set; }
 
         public override ValidationResult Validate()
         {
-            if ((TaskId is null) == string.IsNullOrWhiteSpace(HostKey))
-            {
-                return ValidationResult.Error("Indiquez soit le numéro de la tâche, soit --host <HOTE>.");
-            }
-
-            return TaskId is < 1 ? ValidationResult.Error("Le numéro de tâche est un entier positif.") : base.Validate();
+            var targets = new[] { TaskId is not null, !string.IsNullOrWhiteSpace(HostKey), !string.IsNullOrWhiteSpace(Group), Scheduled is not null, Multicast is not null }.Count(t => t);
+            return targets != 1 ? ValidationResult.Error("Indiquez un numéro de tâche, --host, --group, --scheduled ou --multicast.")
+                : TaskId is < 1 || Scheduled is < 1 || Multicast is < 1 ? ValidationResult.Error("Le numéro est un entier positif.")
+                : base.Validate();
         }
     }
 
     protected override async Task<int> RunAsync(FogConnection connection, Settings settings, CancellationToken cancellationToken)
     {
-        bool cancelled;
-        string target;
-        if (settings.TaskId is { } taskId)
+        var client = connection.Client;
+        var (target, cancel) = await FindAsync(client, settings, cancellationToken).ConfigureAwait(false);
+        if (!settings.Yes && Prompts.Profile.Capabilities.Interactive && !await Confirmation.AskAsync(Prompts, $"Annuler {target} ?", cancellationToken).ConfigureAwait(false))
         {
-            target = $"la tâche n° {taskId}";
-            cancelled = await connection.Client.CancelTaskAsync(taskId, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            var host = await FogTasks.FindHostAsync(connection.Client, settings.HostKey!, cancellationToken).ConfigureAwait(false);
-            target = $"la tâche active de l'hôte {host.Name}";
-            cancelled = await connection.Client.CancelHostTaskAsync(host.Id!.Value, cancellationToken).ConfigureAwait(false);
+            return ExitCodes.Cancelled;
         }
 
+        var cancelled = await cancel().ConfigureAwait(false);
         if (settings.Json)
         {
             Console.WriteJson(new { cancelled });
         }
         else if (cancelled)
         {
-            Console.WriteMarkupLine($"[green]Annulation acceptée :[/] {target}.");
+            Console.WriteMarkupLine($"[green]Annulation acceptée[/] : {target}.");
         }
         else
         {
-            Console.WriteNote($"Rien à annuler : {target} n'existe pas ou n'est plus active.");
+            Console.WriteRawLine($"Rien à annuler : {target}.");
         }
 
+        return ExitCodes.Success;
+    }
+
+    private static async Task<(string Target, Func<Task<bool>> Cancel)> FindAsync(FogApiClient client, Settings settings, CancellationToken cancellationToken)
+    {
+        if (settings.TaskId is { } task)
+        {
+            return ($"la tâche n° {task}", () => client.CancelTaskAsync(task, cancellationToken));
+        }
+
+        if (settings.Scheduled is { } scheduled)
+        {
+            return ($"la tâche planifiée n° {scheduled}", () => client.CancelScheduledTaskAsync(scheduled, cancellationToken));
+        }
+
+        if (settings.Multicast is { } session)
+        {
+            return ($"la session multicast n° {session}", () => client.CancelMulticastSessionAsync(session, cancellationToken));
+        }
+
+        if (settings.Group is not null)
+        {
+            var group = await FogNames.GroupAsync(client, settings.Group, cancellationToken).ConfigureAwait(false);
+            return ($"les tâches du groupe {group.Name}", () => client.CancelTasksAsync(FogTaskTarget.Group(group.Id!.Value), cancellationToken));
+        }
+
+        var host = await FogTasks.FindHostAsync(client, settings.HostKey!, cancellationToken).ConfigureAwait(false);
+        return ($"la tâche de l'hôte {host.Name}", () => client.CancelTasksAsync(FogTaskTarget.Host(host.Id!.Value), cancellationToken));
+    }
+}
+
+/// <summary>Tâche planifiée en JSON.</summary>
+internal sealed record FogScheduledTaskJson(int? Id, string? Name, string Type, int? TypeId, string Schedule, bool Recurring, int? HostId, int? GroupId, int? ImageId);
+
+/// <summary>Liste les tâches planifiées.</summary>
+internal sealed class FogTaskScheduledCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
+    : FogCommand<FogTaskScheduledCommand.Settings>(console, errors, connector)
+{
+    internal sealed class Settings : FogTaskSettings
+    {
+    }
+
+    protected override async Task<int> RunAsync(FogConnection connection, Settings settings, CancellationToken cancellationToken)
+    {
+        var tasks = await connection.Client.ListScheduledTasksAsync(cancellationToken).ConfigureAwait(false);
+        if (settings.Json)
+        {
+            Console.WriteJson(tasks.Select(t => new FogScheduledTaskJson(
+                t.Id, t.Name, FogTaskKinds.NameOf(t.TaskTypeId) ?? "other", t.TaskTypeId, t.Schedule, t.IsRecurring, t.IsGroupTask == true ? null : t.TargetId, t.IsGroupTask == true ? t.TargetId : null, t.ImageId is > 0 ? t.ImageId : null)));
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("N°", "Nom", "Type", "Quand", "Cible");
+        foreach (var task in tasks)
+        {
+            table.AddTextRow(
+                task.Id?.ToString(CultureInfo.InvariantCulture),
+                task.Name,
+                task.TaskTypeId is null && task.TaskTypeName is not null ? task.TaskTypeName : FogLabels.TaskType(task.TaskTypeId),
+                task.Schedule,
+                $"{(task.IsGroupTask == true ? "groupe" : "hôte")} n° {task.TargetId}");
+        }
+
+        Console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+}
+
+/// <summary>Session multicast en JSON.</summary>
+internal sealed record FogMulticastSessionJson(int? Id, string? Name, int? Clients, int? Percent, string State, DateTimeOffset? StartedAt);
+
+/// <summary>Liste les sessions multicast en cours.</summary>
+internal sealed class FogTaskMulticastCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
+    : FogCommand<FogTaskMulticastCommand.Settings>(console, errors, connector)
+{
+    internal sealed class Settings : FogTaskSettings
+    {
+    }
+
+    protected override async Task<int> RunAsync(FogConnection connection, Settings settings, CancellationToken cancellationToken)
+    {
+        var sessions = await connection.Client.ListMulticastSessionsAsync(cancellationToken).ConfigureAwait(false);
+        if (settings.Json)
+        {
+            Console.WriteJson(sessions.Select(s => new FogMulticastSessionJson(s.Id, s.Name, s.Clients, s.Percent, FogTaskJson.StateName(s.StateId), s.StartTime)));
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("N°", "Nom", "Postes", "Avancement", "État", "Début");
+        foreach (var session in sessions)
+        {
+            table.AddTextRow(
+                session.Id?.ToString(CultureInfo.InvariantCulture),
+                session.Name,
+                session.Clients?.ToString(CultureInfo.InvariantCulture),
+                session.Percent is { } percent ? $"{percent} %" : null,
+                FogTaskStates.Describe(session.StateId),
+                FogLabels.Date(session.StartTime));
+        }
+
+        Console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+}
+
+/// <summary>Changement d'état d'une tâche en JSON.</summary>
+internal sealed record FogTaskHistoryJson(int? TaskId, DateTimeOffset? At, string? Host, string? Type, string? Image, string? State, string? By);
+
+/// <summary>Derniers changements d'état des tâches.</summary>
+internal sealed class FogTaskHistoryCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
+    : FogCommand<FogTaskHistoryCommand.Settings>(console, errors, connector)
+{
+    internal sealed class Settings : FogTaskSettings
+    {
+        [CommandOption("--count <N>")]
+        [Description("Nombre de lignes.")]
+        [DefaultValue(50)]
+        public int Count { get; set; } = 50;
+
+        public override ValidationResult Validate() => Count is < 1 or > 5000 ? ValidationResult.Error("--count attend un nombre de 1 à 5000.") : base.Validate();
+    }
+
+    protected override async Task<int> RunAsync(FogConnection connection, Settings settings, CancellationToken cancellationToken)
+    {
+        var entries = await connection.Client.ListTaskHistoryAsync(settings.Count, cancellationToken).ConfigureAwait(false);
+        if (settings.Json)
+        {
+            Console.WriteJson(entries.Select(e => new FogTaskHistoryJson(e.TaskId, e.CreatedTime, e.HostName, e.TaskTypeName, e.ImageName, e.StateName, e.CreatedBy)));
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("Date", "Tâche", "Hôte", "Type", "Image", "État");
+        foreach (var entry in entries)
+        {
+            table.AddTextRow(
+                FogLabels.Date(entry.CreatedTime),
+                entry.TaskId?.ToString(CultureInfo.InvariantCulture),
+                entry.HostName ?? (entry.HostId is > 0 ? $"n° {entry.HostId}" : null),
+                entry.TaskTypeName,
+                entry.ImageName,
+                FogTaskStates.Describe(entry.StateId));
+        }
+
+        Console.WriteFull(table);
         return ExitCodes.Success;
     }
 }
@@ -570,7 +959,7 @@ internal sealed class FogTaskWaitCommand(IAnsiConsole console, ErrorConsole erro
         public int Interval { get; set; } = FogWaitOptions.DefaultInterval;
 
         [CommandOption("--timeout <MINUTES>")]
-        [Description("Durée maximale de l'attente (illimitée par défaut) ; la tâche continue ensuite sur le serveur.")]
+        [Description("Durée maximale de l'attente ; la tâche continue ensuite.")]
         public int? Timeout { get; set; }
 
         public override ValidationResult Validate()
@@ -595,18 +984,18 @@ internal sealed class FogTaskWaitCommand(IAnsiConsole console, ErrorConsole erro
             settings,
             settings.Json ? Errors : Console,
             cancellationToken).ConfigureAwait(false);
+        if (settings.Json)
+        {
+            Console.WriteJson(FogTaskJson.From(result.LastState ?? new FogTask { Id = settings.TaskId }, outcome: result.Outcome));
+        }
+
         return Report(Console, Errors, settings.TaskId, result, settings.Json);
     }
 
     /// <summary>Affiche l'issue d'une attente et retourne le code de sortie.</summary>
-    internal static int Report(IAnsiConsole console, IAnsiConsole errors, int taskId, FogTaskResult result, bool json, string? host = null, string? image = null)
+    internal static int Report(IAnsiConsole console, IAnsiConsole errors, int taskId, FogTaskResult result, bool json)
     {
         var (exitCode, message) = FogTasks.Describe(taskId, result.Outcome);
-        if (json)
-        {
-            console.WriteJson(FogTaskJson.From(result.LastState ?? new FogTask { Id = taskId }, host, image, result.Outcome));
-        }
-
         if (exitCode != ExitCodes.Success)
         {
             errors.WriteError(message);

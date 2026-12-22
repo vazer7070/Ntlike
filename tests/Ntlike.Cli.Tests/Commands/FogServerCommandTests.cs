@@ -71,8 +71,7 @@ public sealed class FogServerCommandTests : IDisposable
         var result = _host.Run("fog", "test", "--server", "fog.exemple.local");
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("aucune : seule la réponse du serveur est vérifiée", result.Output);
-        Assert.Contains("--token-env", result.Output);
+        Assert.Contains("aucune", result.Output);
         Assert.Equal(["GET system/info"], _server.Calls);
         Assert.Null(_server.Requests[0].Authorization);
     }
@@ -407,7 +406,7 @@ public sealed class FogServerCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("Tâche n° 45 créée", result.Output);
-        Assert.Contains("ntlike fog task wait 45", result.Output);
+        Assert.Single(result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         using var body = JsonDocument.Parse(_server.Requests.Single(r => r.Method == "POST").Body!);
         Assert.Equal(FogTaskTypes.DeployNoSnapins, body.RootElement.GetProperty("taskTypeID").GetInt32());
         Assert.Equal("Salle 3", body.RootElement.GetProperty("taskName").GetString());
@@ -515,26 +514,17 @@ public sealed class FogServerCommandTests : IDisposable
         var result = await _host.RunAsync(cancellation.Token, "fog", "task", "wait", "45", "--preset", PresetFile());
 
         Assert.Equal(ExitCodes.Cancelled, result.ExitCode);
-        Assert.Contains("continue sur le serveur FOG", result.All);
+        Assert.Contains("La tâche n° 45 continue", result.All);
         Assert.Contains($"ntlike fog task cancel 45 --preset {CommandLine.Quote(PresetFile())}\n", result.All);
         Assert.DoesNotContain(_server.Requests, r => r.Method == "DELETE");
     }
 
-    /// <summary>Les commandes proposées s'adressent au même serveur ; ni les jetons ni les identifiants d'une adresse n'y figurent.</summary>
+    /// <summary>La commande proposée s'adresse au même serveur ; ni les jetons ni les identifiants d'une adresse n'y figurent.</summary>
     [Fact]
-    public void FollowUpCommands_RepeatTheConnectionOptions()
+    public void FollowUpCommand_RepeatsTheConnectionOptions()
     {
-        HostAndImage().On("GET task/current", """{"data":[]}""").On("POST host/12/task", """{"tasks":[{"id":45}]}""", HttpStatusCode.Created);
-        _host.Host.Variables["FOG_JETON"] = Token;
-
-        var preset = _host.Run("fog", "task", "deploy", "PC-001", "--preset", PresetFile(), "--yes");
-        var server = _host.Run("fog", "task", "deploy", "PC-001", "--server", "https://admin:motdepasse@fog.exemple.local/fog/management", "--token-env", "FOG_JETON", "--yes");
-
-        Assert.Contains($"Suivi : ntlike fog task wait 45 --preset {CommandLine.Quote(PresetFile())}\n", preset.Output);
-        Assert.Contains($"Annulation : ntlike fog task cancel 45 --preset {CommandLine.Quote(PresetFile())}\n", preset.Output);
-        Assert.Contains($"Suivi : ntlike fog task wait 45 --server {FakeFogServer.Url} --token-env FOG_JETON\n", server.Output);
-        Assert.DoesNotContain("motdepasse", server.All);
-        Assert.DoesNotContain(Token, preset.All + server.All);
+        var settings = new FogTaskWaitCommand.Settings { Server = "https://admin:motdepasse@fog.exemple.local/fog/management", TokenVariable = "FOG_JETON" };
+        Assert.Equal($"ntlike fog task cancel 45 --server {FakeFogServer.Url} --token-env FOG_JETON", settings.FollowUp("fog task cancel 45"));
     }
 
     [Fact]
