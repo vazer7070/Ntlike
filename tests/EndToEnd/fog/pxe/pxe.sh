@@ -8,7 +8,7 @@
 #                                                            démarre un poste, jusqu'au texte attendu (console ou journal web)
 #   pxe.sh <dossier de travail> ntlike <étape> [poste]        lance une étape de PxeFieldTests (projet de tests déjà compilé)
 #   pxe.sh <dossier de travail> in|probe <commande…>         lance une commande sur le serveur, ou depuis un autre poste
-#   pxe.sh <dossier de travail> stop                         arrête et démonte tout
+#   pxe.sh <dossier de travail> stop                         arrête, démonte et efface tout, sauf les fichiers téléchargés
 #
 # Tout vit dans des espaces de noms (réseau, montages, processus) : arrêter le premier processus efface le réseau d'essai.
 set -euo pipefail
@@ -19,7 +19,8 @@ shift 2
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 server=10.77.0.1
 run="$work/run"
-mkdir -p "$run" "$work"/{dl,images,base,tftp,pxe,screens}
+folders() { mkdir -p "$run" "$work"/{dl,images,base,tftp,pxe,screens,disks}; }
+folders
 
 inside() { env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy nsenter -t "$(cat "$run/pid")" -m -n -p -- "$@"; }
 
@@ -83,17 +84,63 @@ boot_files() { # fichiers de démarrage publiés par FOG pour cette version, et 
     chmod -R a+rX "$work/tftp"
 }
 
+administrator() { # compte SSH de l'administrateur du serveur FOG, avec sudo
+    local password
+    password=$(openssl rand -hex 16)
+    printf '%s\n' "ntlike-admin:$password" | inside bash -c 'useradd --create-home --home-dir /opt/ntlike-admin --shell /bin/bash ntlike-admin 2> /dev/null
+        chpasswd; echo "ntlike-admin ALL=(ALL) ALL" > /etc/sudoers.d/ntlike-admin; chmod 440 /etc/sudoers.d/ntlike-admin'
+    printf 'NTLIKE_FOG_SSH_USER=ntlike-admin\nNTLIKE_FOG_SSH_PASSWORD=%s\n' "$password" >> "$work/fog/fog.env"
+}
+
 start() {
     local source
     source=$(cd "$1" && pwd)
+    stop
+    folders
     boot_files "$source"
     network
     inside env FOG_ADDRESS=$server FOG_INTERFACE=br0 FOG_CIDR=10.77.0.0/24 FOG_HTTP_PORT=80 FOG_HTTPS_PORT=443 FOG_SSH_PORT=22 \
-        FOG_IMAGES=/images FOG_BASE=/opt/fog FOG_TFTP=/tftpboot bash "$here/../start-fog.sh" "$source" "$work/fog"
+        FOG_SSH_ADMIN=ntlike-admin FOG_IMAGES=/images FOG_BASE=/opt/fog FOG_TFTP=/tftpboot bash "$here/../start-fog.sh" "$source" "$work/fog"
     cp "$work"/dl/{bzImage,init.xz} "$work/fog/www/fog/service/ipxe/"
     ln -sfn /tftpboot "$work/fog/www/boot"
+    administrator
+    nfs
     inside bash -c "dnsmasq --port=0 --user=root --pid-file=/run/tftp.pid --conf-file=/dev/null --enable-tftp --tftp-root=/tftpboot --log-facility=$run/tftp.log"
 }
+
+nfs() { # partage /images comme le fait l'installeur de FOG, par un serveur NFS sans module du noyau
+    cat > "$run/ganesha.conf" <<CONF
+NFS_CORE_PARAM { Protocols = 3; NFS_Port = 2049; MNT_Port = 20048; Enable_NLM = false; Enable_RQUOTA = false; }
+EXPORT_DEFAULTS { Squash = All_Squash; Anonymous_Uid = $(inside id -u fogproject); Anonymous_Gid = $(inside id -g fogproject); SecType = sys; Transports = TCP, UDP; }
+EXPORT { Export_Id = 1; Path = /images; Pseudo = /images; Access_Type = RO; Tag = images; FSAL { Name = VFS; } }
+EXPORT { Export_Id = 2; Path = /images/dev; Pseudo = /images/dev; Access_Type = RW; Tag = dev; FSAL { Name = VFS; } }
+CONF
+    inside bash -c "touch /images/.mntcheck /images/dev/.mntcheck; mkdir -p /run/ganesha /var/run/ganesha /run/rpcbind
+        rpcbind -w; ganesha.nfsd -f $run/ganesha.conf -L $run/ganesha.log -p /run/ganesha.pid"
+}
+
+disk() { # disque MBR d'une partition NTFS : un dossier Windows, ses ruches, et assez de données pour que la progression se voie
+    local part="$work/disks/partition.img" mount="$work/disks/mount" start=2048 sectors=$((1200 * 2048))
+    mkdir -p "$mount"
+    truncate -s $((sectors * 512)) "$part"
+    mkntfs -Q -F -L Windows -p $start -S 63 -H 255 -s 512 "$part" > "$run/mkntfs.log" 2>&1
+    inside bash -ec "ntfs-3g $part $mount
+        cp -r $work/windows $mount/Windows
+        mkdir -p $mount/Windows/{Setup/Scripts,explorer} $mount/Users
+        printf '@echo off\r\necho existant\r\n' > $mount/Windows/Setup/Scripts/SetupComplete.cmd
+        head -c 250M /dev/urandom > $mount/Windows/explorer/donnees.bin
+        umount $mount"
+    rm -f "$work/disks/source.raw" "$work/disks/cible.raw"
+    truncate -s $(((start + sectors + 2048) * 512)) "$work/disks/source.raw"
+    dd if="$part" of="$work/disks/source.raw" bs=1M seek=1 conv=notrunc,sparse status=none
+    # Entrée de partition : active, type 7 (NTFS).
+    { head -c 440 /dev/zero; printf 'NTLK\0\0\x80\xfe\xff\xff\x07\xfe\xff\xff'; le32 $start; le32 $sectors; head -c 48 /dev/zero; printf '\x55\xaa'; } \
+        | dd of="$work/disks/source.raw" conv=notrunc status=none
+    truncate -s 4G "$work/disks/cible.raw"
+    rm -f "$part"
+}
+
+le32() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)))"; }
 
 media() { # WinPE factice : les signatures attendues par FOG et wimboot, un exécutable UEFI à la place du chargeur, 96 Mo de données
     local tree="$work/media-tree/Windows"
@@ -171,6 +218,10 @@ stop() {
         kill -9 "$(cat "$run/pid")" 2> /dev/null || true
         rm -f "$run/pid"
     fi
+    local snapins
+    snapins=$(cat "$work/fog/run/snapins.path" 2> /dev/null || true)
+    [[ $snapins != /tmp/ntlike-fog-snapins.* ]] || rm -rf "$snapins"
+    rm -rf "$run" "$work"/{fog,images,base,tftp,layers,disks,windows,drivers,media}
     rmdir /images /tftpboot 2> /dev/null || true
 }
 
@@ -178,6 +229,7 @@ case $verb in
     start) start "$@" ;;
     stop) stop ;;
     media) media ;;
+    disk) disk ;;
     dhcp) dhcp "$@" ;;
     boot) boot "$@" ;;
     ntlike) ntlike "$@" ;;

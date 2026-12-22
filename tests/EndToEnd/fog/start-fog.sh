@@ -178,7 +178,7 @@ Port $ssh_port
 ListenAddress $address
 HostKey $work/pki/ssh_host
 PidFile $work/run/sshd.pid
-AllowUsers $ssh_account
+AllowUsers $ssh_account ${FOG_SSH_ADMIN:-}
 PasswordAuthentication yes
 UsePAM no
 Subsystem sftp internal-sftp

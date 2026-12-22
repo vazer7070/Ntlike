@@ -1,11 +1,17 @@
 using System.Security.Cryptography;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Capture;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Inventory;
 using Xunit.Abstractions;
 
 namespace Ntlike.Core.Tests.Deployment.Pxe;
@@ -49,6 +55,9 @@ public sealed class PxeFieldTests(ITestOutputHelper output)
         deployment.Fog.CaFingerprint = Variable("CA_FINGERPRINT");
         deployment.Fog.Publish.UserName = Variable("WEB_USER");
         deployment.Fog.Publish.Password = SecretValue.FromPlain(Variable("WEB_PASSWORD"));
+        deployment.Fog.Ssh.Enabled = true;
+        deployment.Fog.Ssh.UserName = Variable("SSH_USER");
+        deployment.Fog.Ssh.Password = SecretValue.FromPlain(Variable("SSH_PASSWORD"));
         deployment.Pxe.Enabled = true;
         deployment.Pxe.DhcpServers = DhcpServerKinds.Isc | DhcpServerKinds.Kea | DhcpServerKinds.DnsmasqProxy;
         deployment.Pxe.UefiX86BootFile = "i386-efi/snponly.efi";
@@ -112,6 +121,168 @@ public sealed class PxeFieldTests(ITestOutputHelper output)
         var third = await PublishAsync(client, preset);
         Assert.Equal(["BCD"], third.Items.Where(i => i.Outcome == FogPublishOutcome.Updated).SelectMany(i => i.Changes).Select(c => c.Label));
         await CheckServedAsync(entry.WinpeId!.Value);
+    }
+
+    /// <summary>Ruches du Windows factice que capture FOS : les clés que ses outils et NTLike modifient.</summary>
+    [PxeFieldFact]
+    public void Windows_HivesAreWritten()
+    {
+        var system = new HiveBuilder();
+        system.Key(@"ControlSet001\Control\ComputerName\ComputerName").Set("ComputerName", "MODELE");
+        system.Key(@"ControlSet001\Services\Tcpip\Parameters").Set("Hostname", "MODELE").Set("NV Hostname", "MODELE");
+        system.Key("MountedDevices").Raw(@"\DosDevices\C:", 3, new byte[12]);
+        system.Key("Select").Set("Current", 1).Set("Default", 1);
+        system.Save(Path.Combine(Work, "windows", "System32", "config", "SYSTEM"));
+
+        var software = new HiveBuilder();
+        software.Key(@"Microsoft\Windows\CurrentVersion").Set("DevicePath", RegistryValueType.ExpandString, FogModelDriversPlanner.DevicePath);
+        software.Save(Path.Combine(Work, "windows", "System32", "config", "SOFTWARE"));
+    }
+
+    /// <summary>Envoi des pilotes par SSH et installation du script de FOS avec le mot de passe de sudo, puis une seconde fois.</summary>
+    [PxeFieldFact]
+    public async Task Drivers_ArePublished()
+    {
+        var preset = Preset();
+        foreach (var (model, match, file) in new[] { ("Latitude Essai", FogModelMatch.Prefix, "reseau.inf"), ("OptiPlex Essai 7010", FogModelMatch.Exact, "autre.inf") })
+        {
+            var folder = Path.Combine(Work, "drivers", model);
+            Directory.CreateDirectory(Path.Combine(folder, "net"));
+            await File.WriteAllTextAsync(Path.Combine(folder, "net", file), "[Version]\r\nSignature=\"$Windows NT$\"\r\n");
+            preset.Deployment.Fog.ModelDrivers.Models.Add(new FogModelDrivers { Model = model, Match = match, Path = folder });
+        }
+
+        var ssh = FogSshSettings.FromPreset(preset.Deployment.Fog)!;
+        ssh = ssh with { HostKeyFingerprint = await FogServerShell.ReadHostKeyAsync(ssh.Host, ssh.Port) };
+        var action = new PublishFogDriversAction(FogDriverKit.FromPreset(preset.Deployment.Fog.ModelDrivers), ssh, Deploy.Global(preset).Secrets) { KitDirectory = Work };
+
+        var first = new Context(output);
+        await action.RunAsync(first, default);
+        var second = new Context(output);
+        await action.RunAsync(second, default);
+
+        Assert.Empty(first.Warnings);
+        Assert.Empty(second.Warnings);
+        Assert.StartsWith("0 fichiers envoyés", second.Messages[^1], StringComparison.Ordinal);
+    }
+
+    /// <summary>Capture suivie jusqu'au bout ; le poste démarre quand le dossier de travail contient <c>run/machine</c>.</summary>
+    [PxeFieldFact]
+    public async Task Capture_IsFollowedToTheEnd()
+    {
+        var context = new Context(output);
+
+        await CaptureAction().RunAsync(context, default);
+
+        Assert.Empty(context.Warnings);
+        Assert.Contains(context.Percents, p => p is > 0 and < 100);
+        using var client = await FogApiClient.CreateAsync(Options);
+        Assert.NotNull(await client.FindImageByNameAsync(ImageName));
+        Assert.Null(await client.FindHostByNameAsync(CaptureHost));
+    }
+
+    /// <summary>Annulation pendant la capture : la tâche est annulée et l'hôte retiré.</summary>
+    [PxeFieldFact]
+    public async Task Capture_IsCancelled()
+    {
+        using var stop = new CancellationTokenSource();
+        var context = new Context(output) { OnMessage = m => { if (m.Contains("en cours", StringComparison.OrdinalIgnoreCase)) { stop.Cancel(); } } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CaptureAction().RunAsync(context, stop.Token));
+
+        Assert.Empty(context.Warnings);
+        using var client = await FogApiClient.CreateAsync(Options);
+        Assert.Null(await client.FindHostByNameAsync(CaptureHost));
+        Assert.Empty(await client.ListActiveTasksAsync());
+    }
+
+    /// <summary>Poste enregistré par NTLike, puis déploiement suivi jusqu'au bout.</summary>
+    [PxeFieldFact]
+    public async Task Deployment_IsFollowedToTheEnd()
+    {
+        using var client = await FogApiClient.CreateAsync(Options);
+        var image = await client.FindImageByNameAsync(ImageName);
+        if (await client.FindHostByNameAsync(DeployedHost) is { Id: { } known })
+        {
+            await client.CancelHostTaskAsync(known);
+            await client.DeleteHostAsync(known);
+        }
+
+        var host = await client.RegisterHostAsync(new FogHostRegistration { Name = DeployedHost, Macs = ["52:54:00:77:00:02"], ImageId = image!.Id });
+        var task = await client.CreateDeployTaskAsync(host.Id!.Value, deploySnapins: false, shutdown: true, wol: false);
+        var context = new Context(output);
+        context.Start();
+        var result = await client.WaitForTaskAsync(task, new Steps(p => context.Report($"{p.State} {p.Percent} % {p.DataCopied}/{p.DataTotal} {p.TimeRemaining}")), TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(30));
+
+        Assert.Equal(FogTaskOutcome.Completed, result.Outcome);
+    }
+
+    private const string ImageName = "ntlike-essai";
+
+    private const string CaptureHost = "NTLIKE-CAPTURE";
+
+    private const string DeployedHost = "NTLIKE-POSTE";
+
+    private static FogCaptureAction CaptureAction()
+    {
+        var preset = Preset();
+        preset.Deployment.Fog.ImageName = ImageName;
+        preset.Deployment.Fog.Capture.Enabled = true;
+        preset.Deployment.Fog.Capture.TimeoutMinutes = 30;
+        return FogCapturePlanner.CreateAction(Deploy.Global(preset));
+    }
+
+    private sealed class Steps(Action<FogTaskProgress> report) : IProgress<FogTaskProgress>
+    {
+        public void Report(FogTaskProgress value) => report(value);
+    }
+
+    /// <summary>Exécution réelle, sauf la machine Hyper-V, que <c>essai.sh</c> remplace par QEMU.</summary>
+    private sealed class Context(ITestOutputHelper output) : IHostedActionContext
+    {
+        public List<string> Messages { get; } = [];
+
+        public List<string> Warnings { get; } = [];
+
+        public List<double> Percents { get; } = [];
+
+        public Action<string>? OnMessage { get; init; }
+
+        public IProcessRunner Processes => new FakeProcessRunner()
+            .On("-Action State", FakeProcessRunner.Ok("525400770001 Off\r\n"))
+            .OnAsync(r => r.Arguments.EndsWith("Start", StringComparison.Ordinal), (_, _, _) =>
+            {
+                Start();
+                return Task.FromResult(FakeProcessRunner.Ok());
+            });
+
+        public IFileSystem Files { get; } = new InMemoryFileSystem();
+
+        public IToolLocator Tools => DefaultToolLocator.Instance;
+
+        public T? GetService<T>()
+            where T : class => null;
+
+        public void Start() => File.WriteAllText(Path.Combine(Work, "run", "machine"), string.Empty);
+
+        public void Report(string message)
+        {
+            Messages.Add(message);
+            output.WriteLine($"{DateTime.Now:HH:mm:ss} {message}");
+            OnMessage?.Invoke(message);
+        }
+
+        public void ReportProgress(double percent)
+        {
+            Percents.Add(percent);
+            output.WriteLine($"{DateTime.Now:HH:mm:ss} {percent:0} %");
+        }
+
+        public void Warn(string message)
+        {
+            Warnings.Add(message);
+            output.WriteLine("! " + message);
+        }
     }
 
     private async Task CheckServedAsync(int id)
