@@ -2,8 +2,11 @@ using System.Net.Http;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.ViewModels;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Planning;
@@ -35,6 +38,11 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
         services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
+        services.AddSingleton<FakeFogSite>();
+        services.AddSingleton<FogConnector, FakeFogConnector>();
+        services.AddSingleton<FogSystemAccess, FakeFogAccess>();
+        services.AddSingleton<FakePxeNetwork>();
+        services.AddSingleton<IPxeProbeNetwork>(sp => sp.GetRequiredService<FakePxeNetwork>());
 
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);

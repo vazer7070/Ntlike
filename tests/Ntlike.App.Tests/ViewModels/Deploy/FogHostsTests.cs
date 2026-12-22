@@ -1,0 +1,495 @@
+using System.Net;
+using System.Text;
+using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Deploy;
+using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.App.Tests.ViewModels.Deploy;
+
+/// <summary>Postes et tâches de la page « FOG ».</summary>
+public class FogHostsTests
+{
+    private const int HostsTab = 2;
+    private const int TasksTab = 3;
+
+    // ----- Liste -----
+
+    [Fact]
+    public async Task List_IsReadOnceVisible_AndCanBeSearched()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        var group = host.Site.AddGroup("Salles");
+        var first = host.Site.AddHost("PC-SALLE-01", "0a:1b:2c:00:00:01", "OptiPlex 7020", image, group);
+        host.Site.Add("macaddressassociation", new() { ["hostID"] = first, ["mac"] = "0a:1b:2c:00:00:f1", ["primary"] = false });
+        host.Site.Named("host", "PC-SALLE-01")["lastping"] = "2026-12-22 08:14:00";
+        host.Site.Named("host", "PC-SALLE-01")["pingstatuscode"] = "111";
+        host.Site.AddHost("PC-ACCUEIL", "0a:1b:2c:00:00:02", "Latitude 5450");
+        host.Site.AddHost("inconnu", "0a:1b:2c:00:00:03");
+        host.Site.Named("host", "inconnu")["pending"] = true;
+        var page = await host.ConnectAsync();
+        await page.OnActivatedAsync();
+        Assert.DoesNotContain("host", host.Site.Reads);
+
+        page.SelectedTab = HostsTab;
+        await FogHost.WaitAsync(() => page.Hosts.IsLoaded);
+
+        Assert.Equal(["inconnu", "PC-ACCUEIL", "PC-SALLE-01"], page.Hosts.Hosts.Select(h => h.Name));
+        var row = page.Hosts.Hosts[2];
+        Assert.Equal(("0a:1b:2c:00:00:01 (+1)", "OptiPlex 7020", "Windows 11", "Salles", "En ligne"), (row.Mac, row.Model, row.Image, row.Groups, row.State));
+        Assert.Equal(("À approuver", "Jamais"), (page.Hosts.Hosts[0].State, page.Hosts.Hosts[0].LastContactText));
+
+        page.Hosts.Search = "00:F1";
+        Assert.Equal(["PC-SALLE-01"], page.Hosts.Hosts.Select(h => h.Name));
+        Assert.Equal("1 sur 3 postes", page.Hosts.CountText);
+        page.Hosts.Search = "latitude";
+        Assert.Equal(["PC-ACCUEIL"], page.Hosts.Hosts.Select(h => h.Name));
+    }
+
+    [Fact]
+    public async Task Targets_AreTheCheckedHosts_OtherwiseTheSelectedOne()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 3);
+        Assert.False(page.Hosts.EditCommand.CanExecute(null));
+        Assert.Equal(false, page.Hosts.AllChecked);
+
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        Assert.Equal("PC-01", page.Hosts.TargetText);
+        page.Hosts.Hosts[1].IsChecked = true;
+        Assert.Equal("PC-02", page.Hosts.TargetText);
+        Assert.Null(page.Hosts.AllChecked);
+        page.Hosts.AllChecked = true;
+        Assert.Equal("3 postes choisis", page.Hosts.TargetText);
+
+        // La relecture garde les cases.
+        await page.Hosts.RefreshAsync();
+        Assert.Equal(3, page.Hosts.Targets.Count);
+    }
+
+    [Fact]
+    public async Task Hosts_AreDeletedAfterOneQuestion()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 3);
+        page.Hosts.Hosts[0].IsChecked = true;
+        page.Hosts.Hosts[1].IsChecked = true;
+
+        host.Dialogs.ConfirmAnswer = false;
+        await page.Hosts.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(3, host.Site.All("host").Count);
+
+        host.Dialogs.ConfirmAnswer = true;
+        await page.Hosts.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(["PC-03"], page.Hosts.Hosts.Select(h => h.Name));
+        Assert.Equal(["Supprimer 2 postes de FOG ?", "Supprimer 2 postes de FOG ?"], host.Dialogs.Messages.Select(m => m.Message));
+    }
+
+    [Fact]
+    public async Task OneRefusedHost_DoesNotStopTheOthers()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 3);
+        page.Hosts.AllChecked = true;
+        var refused = host.Site.Named("host", "PC-02")["id"];
+        host.Site.Intercept = (method, route) => method == HttpMethod.Delete && route == "host/" + refused
+            ? FakeFogSite.Problem(HttpStatusCode.Forbidden, "auth.scope_insufficient", "Forbidden")
+            : null;
+
+        await page.Hosts.DeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(["PC-02"], page.Hosts.Hosts.Select(h => h.Name));
+        Assert.Equal("PC-02 : Ce compte FOG n'a pas ce droit.", page.Hosts.Operation.Error);
+    }
+
+    [Fact]
+    public async Task PendingHosts_AreApproved()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 2);
+        Assert.False(page.Hosts.HasPending);
+        host.Site.Named("host", "PC-02")["pending"] = true;
+        await page.Hosts.RefreshAsync();
+        page.Hosts.AllChecked = true;
+
+        await page.Hosts.ApproveCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("PUT host/", Assert.Single(host.Site.Writes), StringComparison.Ordinal);
+        Assert.Equal("0", host.Site.Named("host", "PC-02")["pending"]!.ToString());
+    }
+
+    // ----- Formulaire -----
+
+    [Fact]
+    public async Task NewHost_IsCreatedWithItsImageGroupsSnapinsAndDomain()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        host.Site.AddSnapin("7-Zip");
+        var preset = host.Host.Session.Preset;
+        preset.Domain.Domain = "exemple.fr";
+        preset.Domain.Username = "svc-jonction";
+        preset.Domain.OrganizationalUnit = "OU=Postes,DC=exemple,DC=fr";
+        preset.Domain.Password = SecretValue.FromPlain("Azerty-1234!");
+        var page = await LoadAsync(host, 0);
+        page.Hosts.AddCommand.Execute(null);
+        var form = Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+        Assert.False(page.Hosts.IsListVisible);
+        Assert.Equal((true, false, "Nouveau poste"), (form.IsNew, form.IsBulk, form.Title));
+
+        form.Name = "PC-NEUF";
+        form.Macs = "pas une adresse";
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Adresse MAC invalide : « pas ».", form.Operation.Error);
+
+        form.Macs = "0A-1B-2C-00-00-09\r\n0a:1b:2c:00:00:0a";
+        form.Image.Text = "Windows 11";
+        form.Groups.Text = "Salles";
+        form.Snapins.Text = "7-Zip";
+        await form.UsePresetDomainCommand.ExecuteAsync(null);
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.Null(page.Hosts.Panel);
+        var created = host.Site.Named("host", "PC-NEUF");
+        Assert.Equal((image.ToString(), "exemple.fr", "svc-jonction"), (created["imageID"]!.ToString(), created["ADDomain"]!.ToString(), created["ADUser"]!.ToString()));
+        Assert.Contains("0a:1b:2c:00:00:0a", page.Hosts.Hosts[0].Macs);
+        Assert.Equal("Salles", page.Hosts.Hosts[0].Groups);
+        Assert.Contains("Salles", host.Connection.Lists.Groups.Select(g => g.Name));
+        Assert.DoesNotContain("Azerty", host.Log, StringComparison.Ordinal);
+        Assert.False(host.Host.Session.IsDirty);
+    }
+
+    [Fact]
+    public async Task EditedHost_ShowsItsValues_AndLeavesOrJoinsGroups()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        var rooms = host.Site.AddGroup("Salles");
+        host.Site.AddGroup("Accueil");
+        var snapin = host.Site.AddSnapin("7-Zip");
+        var id = host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, image, rooms);
+        host.Site.Add("snapinassociation", new() { ["hostID"] = id, ["snapinID"] = snapin });
+        var record = host.Site.Named("host", "PC-01");
+        (record["useAD"], record["ADDomain"], record["description"]) = ("1", "exemple.fr", "Salle 1");
+        var page = await LoadAsync(host, 0);
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        await page.Hosts.EditCommand.ExecuteAsync(null);
+        var form = Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+
+        Assert.Equal(("PC-01", "Salle 1", "Windows 11", "Salles", "7-Zip"), (form.Name, form.Description, form.Image.Text, form.Groups.Text, form.Snapins.Text));
+        Assert.Equal((true, "exemple.fr"), (form.JoinsDomain, form.Domain));
+
+        form.Name = "PC-SALLE-01";
+        form.Groups.Text = "Accueil";
+        form.Snapins.Text = string.Empty;
+        form.Image.Text = string.Empty;
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        var row = Assert.Single(page.Hosts.Hosts);
+        Assert.Equal(("PC-SALLE-01", "Accueil", string.Empty), (row.Name, row.Groups, row.Image));
+        Assert.Empty(host.Site.All("snapinassociation"));
+    }
+
+    [Fact]
+    public async Task SeveralHosts_ChangeOnlyWhatIsFilledIn()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        host.Site.AddSnapin("7-Zip");
+        var rooms = host.Site.AddGroup("Salles");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, null, rooms);
+        host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", null, null, rooms);
+        host.Site.Named("host", "PC-01")["description"] = "À garder";
+        var page = await LoadAsync(host, 0);
+        page.Hosts.AllChecked = true;
+        await page.Hosts.EditCommand.ExecuteAsync(null);
+        var form = Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+        Assert.Equal((true, "2 postes", "Inchangée", null), (form.IsBulk, form.Title, form.Image.Placeholder, form.JoinsDomain));
+
+        form.Image.Text = "Windows 11";
+        form.Groups.Text = "Accueil";
+        form.RemovedGroups.Text = "Salles";
+        form.Snapins.Text = "7-Zip";
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.All(page.Hosts.Hosts, h => Assert.Equal(("Windows 11", "Accueil"), (h.Image, h.Groups)));
+        Assert.Equal(2, host.Site.All("snapinassociation").Count);
+        Assert.Equal("À garder", host.Site.Named("host", "PC-01")["description"]!.ToString());
+        Assert.Equal(image.ToString(), host.Site.Named("host", "PC-02")["imageID"]!.ToString());
+        Assert.Equal("0", host.Site.Named("host", "PC-02")["useAD"]!.ToString());
+    }
+
+    // ----- Importation -----
+
+    [Fact]
+    public async Task CsvFile_IsMappedCheckedThenImported()
+    {
+        using var host = new FogHost();
+        host.Site.AddImage("Windows 11");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        var page = await LoadAsync(host, 0);
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllBytesAsync(file, Encoding.Latin1.GetBytes("Machine;Adresse;Salle\nPC-01;0A1B2C000001;\nPC-02;0A:1B:2C:00:00:02;Équipe\nPC-03;0A:1B;\n"));
+            page.Hosts.ImportCommand.Execute(null);
+            var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
+            Assert.False(import.ImportCommand.CanExecute(null));
+            host.Dialogs.FilesToOpen.Enqueue(file);
+            await import.BrowseCommand.ExecuteAsync(null);
+
+            Map(import, FogHostField.Name, 0);
+            Map(import, FogHostField.Macs, 1);
+            Map(import, FogHostField.Groups, 2);
+            import.Image.Text = "Windows 11";
+            Assert.Empty(import.Rows);
+            Assert.False(import.ImportCommand.CanExecute(null));
+
+            await import.CheckCommand.ExecuteAsync(null);
+            Assert.Equal(["Déjà inscrit", "À créer"], import.Rows.Take(2).Select(r => r.State));
+            Assert.True(import.Rows[2].IsProblem);
+            Assert.Equal("1 à créer, 1 déjà inscrits, 1 invalides", import.Summary);
+            Assert.Empty(host.Site.Writes);
+
+            await import.ImportCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        Assert.Null(page.Hosts.Panel);
+        var created = page.Hosts.Hosts.Single(h => h.Name == "PC-02");
+        Assert.Equal(("Équipe", "Windows 11"), (created.Groups, created.Image));
+
+        static void Map(FogHostImportViewModel import, FogHostField field, int column) =>
+            import.Columns.Concat(import.OtherColumns).Single(c => c.Field == field).Column = column;
+    }
+
+    // ----- Lancement -----
+
+    [Fact]
+    public async Task Task_IsLaunchedOnEachHost_ThenTheTasksAreShown()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, image);
+        host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", null, image);
+        var page = await LoadAsync(host, 0);
+        page.Hosts.AllChecked = true;
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        Assert.Equal("2 postes", form.TargetText);
+
+        await form.StartCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.Equal("Déploiement : effacer le disque de 2 postes ?", Assert.Single(host.Dialogs.Messages).Message);
+        Assert.Equal(2, host.Site.All("task").Count);
+        Assert.Equal((TasksTab, FogTaskView.Active), (page.SelectedTab, page.Tasks.View));
+        Assert.Null(page.Hosts.Panel);
+    }
+
+    [Fact]
+    public async Task ErasingTask_AsksOnce_AndDoesNothingWhenRefused()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 1);
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.TaskType = FogTaskTypes.FastWipe;
+        host.Dialogs.ConfirmAnswer = false;
+
+        await form.StartCommand.ExecuteAsync(null);
+
+        Assert.True(form.IsErasing);
+        Assert.Contains("effacer le disque de PC-01", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Empty(host.Site.Writes);
+    }
+
+    [Fact]
+    public async Task Multicast_NeedsAGroup_CreatedFromTheChosenHosts()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, image);
+        var page = await LoadAsync(host, 0);
+        page.Hosts.AllChecked = true;
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.TaskType = FogTaskTypes.Multicast;
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Equal("Un déploiement multicast vise un groupe : donnez son nom.", form.Operation.Error);
+
+        form.Group.Text = "Salle neuve";
+        await form.StartCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.Equal("Déploiement multicast : effacer le disque de PC-01 et y mettre « Windows 11 » ?", Assert.Single(host.Dialogs.Messages).Message);
+        Assert.Single(host.Site.All("groupassociation"));
+        Assert.Contains("Salle neuve", host.Connection.Lists.Groups.Select(g => g.Name));
+        Assert.Contains(host.Site.Writes, w => w.StartsWith("POST group/", StringComparison.Ordinal) && w.Contains("/task", StringComparison.Ordinal));
+    }
+
+    /// <summary>FOG répond par une erreur 500 muette quand un poste du groupe n'a pas d'image : l'application le dit avant.</summary>
+    [Fact]
+    public async Task GroupTask_NamesTheHostWithoutImage_AndAcceptsOneForTheTask()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        var rooms = host.Site.AddGroup("Salles");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, image, rooms);
+        host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", null, null, rooms);
+        var page = await LoadAsync(host, 0);
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.TaskType = FogTaskTypes.Multicast;
+        form.Group.Text = "Salles";
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Equal("PC-02 sans image : choisissez celle de la tâche.", form.Operation.Error);
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Empty(host.Site.Writes);
+
+        form.Image.Text = "Windows 11";
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Null(form.Operation.Error);
+        Assert.Contains("le disque du groupe Salles et y mettre « Windows 11 »", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Task_CanBeScheduled_OnceOrRepeated()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 1);
+        page.Hosts.AllChecked = true;
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.TaskType = FogTaskTypes.WakeUp;
+        form.When = FogTaskWhen.Once;
+        form.Date = DateTime.Today.AddDays(-1);
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Equal("Cette date est passée.", form.Operation.Error);
+        form.Time = "vingt heures";
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Equal("Heure attendue, par exemple 20:00.", form.Operation.Error);
+
+        form.When = FogTaskWhen.Recurring;
+        form.Cron = "30 6 * * 1";
+        await form.StartCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        var planned = Assert.Single(host.Site.All("scheduledtask"));
+        Assert.Equal(("30", "6"), (planned["minute"]!.ToString(), planned["hour"]!.ToString()));
+
+        page.Tasks.View = FogTaskView.Scheduled;
+        await page.Tasks.RefreshAsync();
+        Assert.Equal(("PC-01", "Répétée"), (page.Tasks.Rows[0].Target, page.Tasks.Rows[0].State));
+    }
+
+    // ----- Tâches -----
+
+    [Fact]
+    public async Task Tasks_AreReadAgainOnlyWhileVisible()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        var id = host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, image);
+        host.Site.AddTask(id, FogTaskTypes.Deploy, percent: "10");
+        var page = await host.ConnectAsync();
+        page.Tasks.Interval = TimeSpan.FromMilliseconds(5);
+        page.SelectedTab = TasksTab;
+        await page.OnActivatedAsync();
+        await FogHost.WaitAsync(() => page.Tasks.Rows.Count == 1);
+        var row = page.Tasks.Rows[0];
+        Assert.Equal(("PC-01", "Déploiement", "Windows 11", 10.0), (row.Target, row.Type, row.Image, row.Percent));
+
+        // La ligne suit la progression sans être remplacée : la sélection et les cases restent.
+        row.IsChecked = true;
+        host.Site.All("task")[0]["percent"] = "55";
+        await FogHost.WaitAsync(() => row.Percent == 55);
+        Assert.Same(row, page.Tasks.Rows[0]);
+
+        var polling = page.Tasks.Polling;
+        page.SelectedTab = 0;
+        await polling;
+        var reads = host.Site.Reads.Count;
+        await Task.Delay(60);
+        Assert.Equal(reads, host.Site.Reads.Count);
+
+        page.SelectedTab = TasksTab;
+        await FogHost.WaitAsync(() => host.Site.Reads.Count > reads + 2);
+        page.OnDeactivated();
+        await page.Tasks.Polling;
+    }
+
+    [Fact]
+    public async Task Tasks_AreCancelled_InEveryList()
+    {
+        using var host = new FogHost();
+        var id = host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        host.Site.AddTask(id, FogTaskTypes.AllSnapins);
+        host.Site.Add("multicastsession", new() { ["name"] = "Salles", ["stateID"] = 3, ["percent"] = 63, ["clients"] = 24 });
+        host.Site.Add("tasklog", new() { ["taskID"] = 9, ["stateID"] = 4, ["hostName"] = "PC-01", ["taskTypeName"] = "Deploy" });
+        var page = await host.ConnectAsync();
+
+        await page.Tasks.RefreshAsync();
+        Assert.False(page.Tasks.CancelTasksCommand.CanExecute(null));
+        page.Tasks.Rows[0].IsChecked = true;
+        page.Tasks.Selected = page.Tasks.Rows[0];
+        host.Dialogs.ConfirmAnswer = false;
+        await page.Tasks.CancelTasksCommand.ExecuteAsync(null);
+        Assert.Single(host.Site.All("task"));
+        host.Dialogs.ConfirmAnswer = true;
+        await page.Tasks.CancelTasksCommand.ExecuteAsync(null);
+        Assert.True(page.Tasks.IsEmpty);
+
+        page.Tasks.View = FogTaskView.Multicast;
+        await page.Tasks.RefreshAsync();
+        Assert.Equal(("Salles", 63.0, "24 postes"), (page.Tasks.Rows[0].Target, page.Tasks.Rows[0].Percent, page.Tasks.Rows[0].Detail));
+        page.Tasks.Selected = page.Tasks.Rows[0];
+        await page.Tasks.CancelTasksCommand.ExecuteAsync(null);
+        Assert.Empty(host.Site.All("multicastsession"));
+
+        page.Tasks.View = FogTaskView.History;
+        await page.Tasks.RefreshAsync();
+        Assert.Equal(("PC-01", "Déploiement", "Terminée"), (page.Tasks.Rows[0].Target, page.Tasks.Rows[0].Type, page.Tasks.Rows[0].State));
+        page.Tasks.Selected = page.Tasks.Rows[0];
+        Assert.False(page.Tasks.CancelTasksCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task FailedRead_IsShown_ThenForgottenByTheNextOne()
+    {
+        using var host = new FogHost();
+        var page = await host.ConnectAsync();
+        host.Site.Intercept = static (_, route) => route == "task/current" ? FakeFogSite.Problem(HttpStatusCode.InternalServerError, "server.error", "Oops") : null;
+        await page.Tasks.RefreshAsync();
+        Assert.Equal("FOG a répondu par une erreur (500).", page.Tasks.ReadError);
+
+        host.Site.Intercept = null;
+        await page.Tasks.RefreshAsync();
+        Assert.Null(page.Tasks.ReadError);
+    }
+
+    /// <summary>Connexion, puis liste lue avec quelques postes.</summary>
+    private static async Task<FogViewModel> LoadAsync(FogHost host, int count)
+    {
+        for (var i = 1; i <= count; i++)
+        {
+            host.Site.AddHost($"PC-{i:00}", $"0a:1b:2c:00:00:{i:00}");
+        }
+
+        var page = await host.ConnectAsync();
+        await page.Hosts.RefreshAsync();
+        Assert.Null(page.Hosts.Operation.Error);
+        return page;
+    }
+}

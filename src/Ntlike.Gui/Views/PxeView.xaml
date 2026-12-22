@@ -1,0 +1,191 @@
+<UserControl x:Class="Ntlike.Gui.Views.PxeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Deploy/FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <TabControl SelectedIndex="{Binding SelectedTab}">
+    <TabItem Header="Configuration">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="0,0,8,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="980" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <CheckBox IsChecked="{Binding Enabled}" Content="Écrire les configurations pendant la construction" HorizontalAlignment="Left" Margin="0,0,0,12" />
+            <Border Style="{StaticResource CardBorder}">
+              <StackPanel>
+                <TextBlock Text="Serveur DHCP" Style="{StaticResource SectionTitleText}" />
+                <UniformGrid Columns="2">
+                  <CheckBox IsChecked="{Binding WindowsDhcp}" Content="Windows Server" HorizontalAlignment="Left" />
+                  <CheckBox IsChecked="{Binding DnsmasqProxy}" Content="dnsmasq en proxyDHCP" HorizontalAlignment="Left" ToolTip="Le serveur DHCP existant n'est pas modifié" />
+                  <CheckBox IsChecked="{Binding IscDhcp}" Content="ISC dhcpd" HorizontalAlignment="Left" />
+                  <CheckBox IsChecked="{Binding KeaDhcp}" Content="Kea" HorizontalAlignment="Left" />
+                </UniformGrid>
+                <deploy:FogField Header="Serveur TFTP">
+                  <TextBox Text="{Binding ServerAddress, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding ServerPlaceholder}" />
+                </deploy:FogField>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}">
+              <StackPanel>
+                <TextBlock Text="Fichiers de démarrage" Style="{StaticResource SectionTitleText}" />
+                <ItemsControl ItemsSource="{Binding BootFiles}" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,4">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="190" />
+                          <ColumnDefinition Width="*" MaxWidth="600" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox IsChecked="{Binding IsOffered}" Content="{Binding Label}" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Suggestions}" Text="{Binding File, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <deploy:FogField Header="Démarrage HTTP" ToolTip="Adresse web qui publie les mêmes fichiers">
+                  <TextBox Text="{Binding HttpBootUrl, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="http://serveur/tftpboot" />
+                </deploy:FogField>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}">
+              <StackPanel>
+                <TextBlock Text="Étendue" Style="{StaticResource SectionTitleText}" />
+                <deploy:FogField Header="Réseau">
+                  <TextBox Text="{Binding Subnet, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Toutes les étendues" />
+                </deploy:FogField>
+                <deploy:FogField Header="Masque">
+                  <TextBox Text="{Binding SubnetMask, UpdateSourceTrigger=PropertyChanged}" />
+                </deploy:FogField>
+                <deploy:FogField Header="Première adresse">
+                  <TextBox Text="{Binding RangeStart, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="192.168.1.100" />
+                </deploy:FogField>
+                <deploy:FogField Header="Dernière adresse">
+                  <TextBox Text="{Binding RangeEnd, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="192.168.1.200" />
+                </deploy:FogField>
+                <deploy:FogField Header="Passerelle">
+                  <TextBox Text="{Binding Gateway, UpdateSourceTrigger=PropertyChanged}" />
+                </deploy:FogField>
+                <deploy:FogField Header="Serveurs DNS">
+                  <TextBox Text="{Binding DnsServers, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Adresses séparées par « ; »" />
+                </deploy:FogField>
+                <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Fichiers">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,8">
+          <StackPanel Orientation="Horizontal">
+            <Button Content="Générer…" Command="{Binding GenerateCommand}" Style="{StaticResource PrimaryButton}" />
+            <Button Content="Copier" Command="{Binding CopyFileCommand}" Margin="8,0,0,0" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="Ouvrir le dossier" Command="{Binding OpenGeneratedFolderCommand}" Margin="8,0,0,0" Visibility="{Binding HasGeneratedFolder, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+          <ContentControl Content="{Binding Generate}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+        </StackPanel>
+        <Grid Grid.Row="1" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ListBox ItemsSource="{Binding GeneratedFiles}" SelectedItem="{Binding SelectedFile}" Margin="0,0,8,0" AutomationProperties.Name="Configurations">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,2">
+                  <TextBlock Text="{Binding Description}" />
+                  <TextBlock Text="{Binding Name}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBox Grid.Column="1" Text="{Binding SelectedFile.Content, Mode=OneWay}" Style="{StaticResource CodeTextBox}" IsReadOnly="True" AutomationProperties.Name="Contenu" />
+        </Grid>
+        <TextBlock Grid.Row="1" Text="Serveur TFTP à indiquer" Style="{StaticResource EmptyText}" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
+    </TabItem>
+    <TabItem Header="Diagnostic">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,8">
+          <DockPanel Margin="0,0,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button Content="Copier" Command="{Binding CopyChecksCommand}" Margin="8,0,0,0" />
+              <Button Content="Tester le démarrage réseau" Command="{Binding ProbeCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+            </StackPanel>
+            <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource IconButton}" Command="{Binding RefreshCardsCommand}" Margin="4,0,0,0" ToolTip="Relire les cartes réseau" AutomationProperties.Name="Relire les cartes réseau" />
+            <Grid>
+              <ComboBox ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}" DisplayMemberPath="Label" AutomationProperties.Name="Carte réseau" />
+              <TextBlock Text="Toutes les cartes réseau" Style="{StaticResource FieldPlaceholder}" Visibility="{Binding SelectedCard, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}" />
+            </Grid>
+          </DockPanel>
+          <ItemsControl ItemsSource="{Binding Clients}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding Name}" Margin="0,0,20,0" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ContentControl Content="{Binding Probe}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+        </StackPanel>
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Checks}" IsReadOnly="True" AutomationProperties.Name="Résultats du diagnostic">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Width="36" CanUserResize="False">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Status, Converter={StaticResource PxeStatusToGlyph}}" Style="{StaticResource IconText}" FontSize="15" HorizontalAlignment="Center"
+                             Foreground="{Binding Status, Converter={StaticResource PxeStatusToBrush}}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Point" Binding="{Binding Subject}" Width="110" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Constat" Binding="{Binding Message}" Width="1.4*" ElementStyle="{StaticResource WrapCell}" />
+            <DataGridTextColumn Header="Remède" Binding="{Binding Remedy}" Width="*" ElementStyle="{StaticResource WrapCell}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
+    </TabItem>
+    <TabItem Header="Serveur FOG">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+          <StackPanel Orientation="Horizontal">
+            <Button Content="Lire les fichiers de démarrage" Command="{Binding ReadServerFilesCommand}" Style="{StaticResource PrimaryButton}" />
+            <Button Content="Connecter" Command="{Binding Connection.ConnectCommand}" Margin="8,0,0,0" Visibility="{Binding Connection.IsConnected, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+            <TextBlock Text="{Binding Connection.StateText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+          </StackPanel>
+          <TextBlock Text="{Binding Connection.Error}" ToolTip="{Binding Connection.Detail}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Connection.Error, Converter={StaticResource NullToVisibility}}" />
+          <ContentControl Content="{Binding ServerFiles}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding ServerBootFiles}" IsReadOnly="True" AutomationProperties.Name="Fichiers de démarrage de FOG">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Usage" Binding="{Binding Label}" Width="*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Fichier" Binding="{Binding File}" Width="1.4*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="État" Binding="{Binding State}" Width="110" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Détail" Binding="{Binding Detail}" Width="*" ElementStyle="{StaticResource CellText}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </TabItem>
+  </TabControl>
+</UserControl>

@@ -1,0 +1,32 @@
+# Interface — FOG et PXE
+
+`FogViewModel` (Déploiement / 10) et `PxeViewModel` (Déploiement / 20). Sections de la page « FOG » : `ViewModels/Deploy/Fog*ViewModel.cs`, une vue
+chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les règles métier sont dans `docs/dev/modules/f-deployment.md`.
+
+## Décisions
+
+- **Connexion** (`FogConnection`) : partagée par les deux pages, ouverte à la demande. Changer l'adresse, un identifiant ou de preset la ferme. Le compte
+  de l'interface web ne sert qu'à la publication ; son refus laisse l'API utilisable.
+- **Certificat refusé** : « Accepter » lit l'autorité publiée par le serveur et l'épingle dans `caFingerprint`. La clé SSH s'accepte de la même façon.
+- **Secrets** (`FogSecretFieldViewModel`) : chiffrés si Windows le permet, sinon demandés à la construction. En clair seulement par choix.
+- **Champs à liste** : les listes du serveur sont des suggestions ; un numéro ou un nom absent de la liste est accepté.
+- **Opérations** (`FogOperation`) : une à la fois par section, annulable, erreur en une ligne et détail à la demande (`FogErrors`).
+- **Postes en lot** : seuls les champs remplis sont écrits. Le refus d'un poste n'arrête pas les autres.
+- **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
+- **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
+  nomme le poste en cause et la question indique l'image envoyée.
+- **Pilotes** : `FogDriversViewModel.AddModel(modèle, dossier)` ajoute ou complète une ligne. « Envoyer maintenant » n'a pas besoin d'image ouverte.
+- **PXE** : les fichiers sont calculés à chaque modification ; « Générer » les écrit. Un nom de serveur n'est résolu qu'à ce moment-là.
+- **Diagnostic par une carte** (`PxeCardNetwork`) : la demande DHCP part de l'adresse de la carte ; les transferts suivent les routes du système.
+
+## Tests
+
+- `FakeFogSite` est un serveur FOG 1.8 en mémoire derrière le vrai client ; `FakePxeNetwork` répond au DHCP, au TFTP et aux noms.
+- `FogPresetEditingTests` et `PxeViewModelTests` échouent si une propriété de `deployment.fog` ou `deployment.pxe` ne se modifie dans aucune page.
+- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-erreur`, `pxe`.
+
+## Limites
+
+- Essayé sur un serveur FOG 1.8.1 : connexion, publication, postes, importation, tâches, multicast, planification et menu.
+- Jamais essayé en réel : SSH, commutateurs Hyper-V, diagnostic par une carte sous Windows, réveil et extinction d'un poste.
+- Une session multicast annulée ne figure pas dans l'historique de FOG.

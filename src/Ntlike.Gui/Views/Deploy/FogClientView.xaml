@@ -1,0 +1,64 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.FogClientView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="0,0,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <CheckBox IsChecked="{Binding InstallClient}" Content="Installer le client FOG dans Windows" HorizontalAlignment="Left" Margin="0,0,0,12" />
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Paquet" Style="{StaticResource SectionTitleText}" />
+            <deploy:FogField Header="Client">
+              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Kinds}" SelectedValue="{Binding Kind}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Fichier MSI">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Parcourir…" Command="{Binding BrowseMsiCommand}" />
+                <TextBox Text="{Binding MsiPath, UpdateSourceTrigger=PropertyChanged}" />
+              </DockPanel>
+            </deploy:FogField>
+            <deploy:FogField Header="Adresse de téléchargement">
+              <TextBox Text="{Binding DownloadUrl, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="https://…" />
+            </deploy:FogField>
+            <deploy:FogField Header="Empreinte SHA-256">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Calculer" Command="{Binding ComputeHashCommand}" />
+                <TextBox Text="{Binding Sha256, UpdateSourceTrigger=PropertyChanged}" />
+              </DockPanel>
+            </deploy:FogField>
+            <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Réglages" Style="{StaticResource SectionTitleText}" />
+            <deploy:FogField Header="Serveur">
+              <TextBox Text="{Binding ServerAddress, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding ServerPlaceholder}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Jeton d'inscription" Visibility="{Binding IsAgent, Converter={StaticResource BoolToVisibility}}">
+              <ContentControl Content="{Binding EnrollmentToken}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <StackPanel Margin="190,0,0,0">
+              <CheckBox IsChecked="{Binding Https}" Content="HTTPS" HorizontalAlignment="Left" />
+              <CheckBox IsChecked="{Binding Tray}" Content="Icône dans la zone de notification" HorizontalAlignment="Left" />
+              <CheckBox IsChecked="{Binding DelayUntilSetupComplete}" Content="Démarrer après l'installation de Windows" HorizontalAlignment="Left" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

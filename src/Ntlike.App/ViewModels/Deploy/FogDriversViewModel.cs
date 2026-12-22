@@ -1,0 +1,396 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services;
+using Ntlike.App.Services.Deploy;
+using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.App.ViewModels.Deploy;
+
+/// <summary>Modèle et son dossier de pilotes ; écrit directement dans l'élément du preset.</summary>
+public sealed partial class FogDriverModelRow : ObservableObject
+{
+    private readonly Action _changed;
+    private readonly IDialogService _dialogs;
+
+    public FogDriverModelRow(FogModelDrivers item, IDialogService dialogs, Action changed)
+    {
+        Item = item ?? throw new ArgumentNullException(nameof(item));
+        _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
+        _changed = changed ?? throw new ArgumentNullException(nameof(changed));
+    }
+
+    public FogModelDrivers Item { get; }
+
+    public bool Enabled
+    {
+        get => Item.Enabled;
+        set => Write(Item.Enabled, value, v => Item.Enabled = v, nameof(Enabled));
+    }
+
+    /// <summary>Nom que le firmware annonce.</summary>
+    public string Model
+    {
+        get => Item.Model;
+        set => Write(Item.Model, value ?? string.Empty, v => Item.Model = v, nameof(Model));
+    }
+
+    public FogModelMatch Match
+    {
+        get => Item.Match;
+        set => Write(Item.Match, value, v => Item.Match = v, nameof(Match));
+    }
+
+    public string Path
+    {
+        get => Item.Path;
+        set => Write(Item.Path, value ?? string.Empty, v => Item.Path = v, nameof(Path));
+    }
+
+    [RelayCommand]
+    private void Browse()
+    {
+        if (_dialogs.OpenFolder("Pilotes de " + (Model.Length == 0 ? "ce modèle" : Model)) is { } folder)
+        {
+            Path = folder;
+        }
+    }
+
+    private void Write<T>(T current, T value, Action<T> write, string property)
+    {
+        if (!EqualityComparer<T>.Default.Equals(current, value))
+        {
+            write(value);
+            OnPropertyChanged(property);
+            _changed();
+        }
+    }
+}
+
+/// <summary>Section « Pilotes » : pilotes choisis au déploiement d'après le modèle du poste, et accès SSH qui les envoie.</summary>
+/// <remarks>
+/// La recherche d'un pack constructeur (<c>IDriverPackPicker</c>, écrit par le domaine des téléchargements) prend place dans la
+/// ligne d'un modèle, à côté de « Parcourir » : elle donne le dossier obtenu à <see cref="FogDriverModelRow.Path"/>, ou ajoute
+/// un modèle par <see cref="AddModel"/>.
+/// </remarks>
+public sealed partial class FogDriversViewModel : FogSectionViewModel
+{
+    private IReadOnlyList<string> _serverModels = [];
+
+    public FogDriversViewModel(FogContext context)
+        : base(context)
+    {
+        SshPassword = Secret("Mot de passe", () => Ssh.Password, v => Ssh.Password = v);
+        LoadModels();
+    }
+
+    public override IReadOnlyList<string> IssuePaths => ["modelDrivers", "ssh"];
+
+    private FogModelDriverOptions Options => Fog.ModelDrivers;
+
+    private FogSshOptions Ssh => Fog.Ssh;
+
+    public bool Enabled
+    {
+        get => Options.Enabled;
+        set => Change(Options.Enabled, value, v => Options.Enabled = v, nameof(Enabled));
+    }
+
+    public string ServerDirectory
+    {
+        get => Options.ServerDirectory;
+        set => Change(Options.ServerDirectory, (value ?? string.Empty).Trim(), v => Options.ServerDirectory = v, nameof(ServerDirectory));
+    }
+
+    public ObservableCollection<FogDriverModelRow> Models { get; } = [];
+
+    public IReadOnlyList<Choice<FogModelMatch>> Matches { get; } =
+    [
+        new(FogModelMatch.Exact, "Est"),
+        new(FogModelMatch.Prefix, "Commence par"),
+        new(FogModelMatch.Contains, "Contient"),
+    ];
+
+    /// <summary>Modèles des postes du serveur qui n'ont pas encore de pilotes.</summary>
+    public ObservableCollection<string> KnownModels { get; } = [];
+
+    public bool HasKnownModels => KnownModels.Count > 0;
+
+    /// <summary>Modèle du serveur choisi dans la liste : il est ajouté, et la liste revient à vide.</summary>
+    public string? PickedModel
+    {
+        get => null;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                AddModel(value);
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void Add() => AddModel(string.Empty);
+
+    /// <summary>Ajoute le modèle de cet ordinateur.</summary>
+    [RelayCommand]
+    private async Task AddThisComputerAsync()
+    {
+        string? model = null;
+        if (await Operation.RunAsync("Modèle de cet ordinateur", async (_, token) => model = await Context.Access.ReadComputerModelAsync(token)))
+        {
+            if (string.IsNullOrWhiteSpace(model))
+            {
+                Operation.Fail("Modèle", new FogError("Modèle de cet ordinateur introuvable."));
+                return;
+            }
+
+            AddModel(model);
+        }
+    }
+
+    [RelayCommand]
+    private void Remove(FogDriverModelRow? row)
+    {
+        if (row is not null && Models.Remove(row))
+        {
+            Options.Models.Remove(row.Item);
+            RefreshKnownModels();
+            Changed();
+        }
+    }
+
+    /// <summary>Ajoute un modèle, ou complète celui de la liste.</summary>
+    public FogDriverModelRow AddModel(string model, string? folder = null)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var name = model.Trim();
+        if (name.Length > 0 && Models.FirstOrDefault(m => string.Equals(m.Model.Trim(), name, StringComparison.OrdinalIgnoreCase)) is { } existing)
+        {
+            if (folder is not null)
+            {
+                existing.Path = folder;
+            }
+
+            return existing;
+        }
+
+        var item = new FogModelDrivers { Model = name, Path = folder ?? string.Empty };
+        Options.Models.Add(item);
+        var row = Row(item);
+        Models.Add(row);
+        RefreshKnownModels();
+        Changed();
+        return row;
+    }
+
+    // ----- SSH -----
+
+    public bool SshEnabled
+    {
+        get => Ssh.Enabled;
+        set => Change(Ssh.Enabled, value, v => Ssh.Enabled = v, nameof(SshEnabled));
+    }
+
+    public string? SshHost
+    {
+        get => Ssh.Host;
+        set => Change(Ssh.Host, Optional(value), v => Ssh.Host = v, nameof(SshHost));
+    }
+
+    public string? SshHostPlaceholder => FogServerAddress.TryParse(Fog.ServerUrl, out var server) ? server.Host : null;
+
+    public int SshPort
+    {
+        get => Ssh.Port;
+        set => Change(Ssh.Port, value, v => Ssh.Port = v, nameof(SshPort));
+    }
+
+    public string? SshUserName
+    {
+        get => Ssh.UserName;
+        set => Change(Ssh.UserName, Verbatim(value), v => Ssh.UserName = v, nameof(SshUserName));
+    }
+
+    /// <summary>Mot de passe du compte, ou de la clé privée.</summary>
+    public FogSecretFieldViewModel SshPassword { get; }
+
+    public string? SshKeyFile
+    {
+        get => Ssh.KeyFile;
+        set => Change(Ssh.KeyFile, Verbatim(value), v => Ssh.KeyFile = v, nameof(SshKeyFile));
+    }
+
+    public string? SshFingerprint
+    {
+        get => Ssh.HostKeyFingerprint;
+        set => Change(Ssh.HostKeyFingerprint, Optional(value), v => Ssh.HostKeyFingerprint = v, nameof(SshFingerprint));
+    }
+
+    [RelayCommand]
+    private void BrowseKey()
+    {
+        if (Context.Dialogs.OpenFile("Clé privée", "Tous les fichiers (*.*)|*.*") is { } path)
+        {
+            SshKeyFile = path;
+        }
+    }
+
+    /// <summary>Lit la clé du serveur et retient son empreinte.</summary>
+    [RelayCommand]
+    private async Task AcceptKeyAsync()
+    {
+        string? fingerprint = null;
+        var done = await Operation.RunAsync("Clé du serveur", async (_, token) =>
+        {
+            var host = SshHost ?? SshHostPlaceholder ?? throw new InvalidOperationException("Indiquez l'adresse du serveur.");
+            fingerprint = await Context.Access.ReadSshKeyAsync(host, SshPort, token);
+        });
+        if (done)
+        {
+            SshFingerprint = fingerprint;
+        }
+    }
+
+    // ----- Envoi -----
+
+    private bool CanSend => Operation.IsIdle;
+
+    /// <summary>Envoie les pilotes sans construire l'image.</summary>
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private async Task SendAsync()
+    {
+        FogHostedContext? hosted = null;
+        IReadOnlyList<string> problems = [];
+        var done = await Operation.RunAsync("Préparation des pilotes", async (progress, token) =>
+        {
+            var preset = PresetSerializer.Load(PresetSerializer.Save(Session.Preset)).Preset;
+            hosted = new FogHostedContext(Context.Processes, Context.Files, Context.Tools, Context.Services, progress);
+            var request = CreateRequest();
+            await Task.Run(
+                async () =>
+                {
+                    var plan = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), Connection.Secrets, Context.Tools, Context.Inputs);
+                    var action = FogModelDriversPlanner.CreateAction(plan);
+                    problems = plan.Issues.Select(i => i.Message).Distinct(StringComparer.Ordinal).ToList();
+                    if (action is null)
+                    {
+                        throw new InvalidOperationException(problems.Count > 0 ? problems[0] : Missing(preset.Deployment.Fog));
+                    }
+
+                    await action.RunAsync(hosted, token).ConfigureAwait(false);
+                },
+                token);
+        });
+        if (!done || hosted is null)
+        {
+            return;
+        }
+
+        var notes = problems.Concat(hosted.Warnings).ToList();
+        Operation.Result = hosted.LastLine;
+        Context.Log.Success("Pilotes FOG : " + hosted.LastLine);
+        if (notes.Count > 0)
+        {
+            Operation.Fail("Pilotes FOG", new FogError(notes[0], notes.Count > 1 ? string.Join(Environment.NewLine, notes.Skip(1)) : null));
+        }
+    }
+
+    public override void OnConnectionChanged()
+    {
+        _serverModels = [];
+        RefreshKnownModels();
+        base.OnConnectionChanged();
+    }
+
+    public override void OnVisibleChanged(bool isVisible)
+    {
+        OnPropertyChanged(nameof(SshHostPlaceholder));
+        if (isVisible && _serverModels.Count == 0)
+        {
+            _ = ReadServerModelsAsync();
+        }
+    }
+
+    public override void Reload()
+    {
+        LoadModels();
+        SshPassword.Reload();
+        Operation.Clear();
+        base.Reload();
+    }
+
+    protected override void RefreshCommands() => SendCommand.NotifyCanExecuteChanged();
+
+    /// <summary>Modèles relevés par l'inventaire des postes. Lecture facultative : un refus laisse la liste vide.</summary>
+    private async Task ReadServerModelsAsync()
+    {
+        if (Connection.Client is not { } client)
+        {
+            return;
+        }
+
+        try
+        {
+            var inventory = await FogInventory.ReadModelsAsync(client, CancellationToken.None);
+            if (ReferenceEquals(client, Connection.Client))
+            {
+                _serverModels = inventory.Values.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+                RefreshKnownModels();
+            }
+        }
+        catch (Exception ex) when (FogErrors.IsExpected(ex))
+        {
+            Context.Log.Warning("Modèles des postes FOG : " + FogErrors.Describe(ex).Message);
+        }
+    }
+
+    private void RefreshKnownModels()
+    {
+        KnownModels.Clear();
+        foreach (var model in _serverModels.Except(Models.Select(m => m.Model.Trim()), StringComparer.OrdinalIgnoreCase))
+        {
+            KnownModels.Add(model);
+        }
+
+        OnPropertyChanged(nameof(HasKnownModels));
+    }
+
+    private void LoadModels()
+    {
+        Models.Clear();
+        foreach (var item in Options.Models)
+        {
+            Models.Add(Row(item));
+        }
+
+        RefreshKnownModels();
+    }
+
+    private FogDriverModelRow Row(FogModelDrivers item) => new(item, Context.Dialogs, FieldChanged);
+
+    /// <summary>Demande sans source quand aucune n'est choisie : l'envoi des pilotes n'en a pas besoin.</summary>
+    private BuildRequest CreateRequest()
+    {
+        var layout = Context.Build.Layout;
+        return string.IsNullOrWhiteSpace(Session.SourcePath)
+            ? new BuildRequest
+            {
+                SourcePath = layout.MediaDirectory,
+                WorkspaceRoot = layout.Root,
+                PresetDirectory = string.IsNullOrEmpty(Session.PresetPath) ? null : Core.Utilities.WinPath.GetDirectoryName(Session.PresetPath),
+            }
+            : Context.Build.CreateRequest();
+    }
+
+    private static string Missing(FogOptions fog) =>
+        !fog.ModelDrivers.Models.Any(m => m.Enabled) ? "Aucun modèle à envoyer."
+        : !fog.Ssh.Enabled ? "Activez l'accès SSH pour envoyer les pilotes."
+        : "Indiquez le compte SSH du serveur.";
+}
