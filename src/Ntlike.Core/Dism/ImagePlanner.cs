@@ -85,6 +85,7 @@ public static partial class ImagePlanner
         var request = context.Request;
         var layout = context.Layout;
         ValidateEditions(context);
+        CheckDismVersion(context);
 
         var steps = new List<PlanStep>
         {
@@ -128,13 +129,8 @@ public static partial class ImagePlanner
         {
             case SourceKind.Iso:
             case SourceKind.MediaFolder:
+                // Dossier de support modifié sur place : signalé par MediaPlanner (NTL-MEDIA-004).
                 steps.Add(PrepareMediaStep(context));
-                if (context.SourceKind == SourceKind.MediaFolder && !request.CopySourceToWorkspace)
-                {
-                    AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-006",
-                        $"Le dossier de support {context.MediaRoot} est modifié sur place (copie dans l'espace de travail désactivée).");
-                }
-
                 break;
             case SourceKind.Esd:
             case SourceKind.Swm:
@@ -184,6 +180,34 @@ public static partial class ImagePlanner
         }
     }
 
+    /// <summary>
+    /// Avertit si une édition traitée est plus récente que ce que le dism.exe retenu prend en charge (versions connues
+    /// seulement ; les versions livrées par paquet d'activation sont ramenées à leur build de base).
+    /// </summary>
+    private static void CheckDismVersion(PlanContext context)
+    {
+        var dism = context.Tools.DismVersion;
+        var unsupported = PlanBuilder.ResolveEditions(context.Request)
+            .Select(e => (e.Index, Build: DismCompatibility.BuildOf(e.Info)))
+            .Where(e => DismCompatibility.Supports(dism, e.Build) == false)
+            .OrderByDescending(e => e.Build)
+            .ToList();
+        if (dism is null || unsupported.Count == 0)
+        {
+            return;
+        }
+
+        var build = unsupported[0].Build!.Value;
+        var baseBuild = DismCompatibility.ServicingBaseBuild(build);
+        var required = baseBuild == build
+            ? build.ToString(CultureInfo.InvariantCulture)
+            : $"{baseBuild.ToString(CultureInfo.InvariantCulture)}, base de maintenance de la build {build.ToString(CultureInfo.InvariantCulture)}";
+        AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-035",
+            $"L'image (build {build.ToString(CultureInfo.InvariantCulture)}) est plus récente que le DISM utilisé ({context.Tools.DismPath}, version {dism}) : "
+            + "un DISM ne prend en charge que les images de sa version ou plus anciennes, l'intégration de mises à jour, de fonctionnalités ou de pilotes peut échouer ou abîmer l'image. "
+            + $"Installez les outils de déploiement d'un Windows ADK plus récent (build {required}, ou ultérieure).");
+    }
+
     private static PlanStep PrepareMediaStep(PlanContext context)
     {
         var sources = MediaSourcesDirectory(context);
@@ -196,7 +220,7 @@ public static partial class ImagePlanner
             IsLongRunning = true,
             Actions =
             [
-                Script(
+                DismScript(
                     context,
                     "Détection de l'image d'installation du support et conversion en install.wim",
                     "préparation de l'image d'installation du support",
@@ -229,7 +253,7 @@ public static partial class ImagePlanner
             Actions =
             [
                 new CreateDirectoryAction(WinPath.GetDirectoryName(destination) ?? context.Layout.OutputDirectory) { Description = "Dossier de l'image convertie" },
-                Script(
+                DismScript(
                     context,
                     $"Export de toutes les éditions de {WinPath.GetFileName(source)} vers {destination} (compression maximale)",
                     "conversion de l'image source en WIM",
@@ -402,7 +426,7 @@ public static partial class ImagePlanner
         TargetLabel = target.Label,
         Actions =
         [
-            Script(
+            DismScript(
                 context,
                 "Vérification de l'image montée (état DISM, remontage si nécessaire, registre SOFTWARE présent)",
                 "vérification de l'image déjà montée",
@@ -615,6 +639,9 @@ public static partial class ImagePlanner
     {
         ArgumentNullException.ThrowIfNull(context);
         var output = context.Preset.Output;
+
+        // Mémorisée avant la mise à jour d'InstallImagePath : DescribeFinalInstallImage répond ensuite la même chose.
+        context.FinalInstallImage = ComputeFinalInstallImage(context);
         if (context.Request.ExistingMountDirectory is not null)
         {
             ReportSkippedFinalization(context);
@@ -664,10 +691,21 @@ public static partial class ImagePlanner
     /// Description de l'image d'installation finale (chemin, format, correspondance des index après suppression
     /// d'éditions, noms), calculée sans effet de bord à partir du preset et de la demande. Utile aux modules qui
     /// référencent l'image finale (fichier de réponses <c>/IMAGE/INDEX</c>, ISO, déploiement).
+    /// <para>
+    /// La réponse est la même avant et après <see cref="FinalizeInstallImage"/>, qui remplace pourtant
+    /// <see cref="PlanContext.InstallImagePath"/> par le fichier final : le calcul ne lit pas cette propriété, et la
+    /// finalisation mémorise son résultat (<see cref="PlanContext.FinalInstallImage"/>). Pour connaître l'image finale,
+    /// utiliser cette méthode plutôt que d'interpréter <see cref="PlanContext.InstallImagePath"/>.
+    /// </para>
     /// </summary>
     public static FinalInstallImage DescribeFinalInstallImage(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        return context.FinalInstallImage ?? ComputeFinalInstallImage(context);
+    }
+
+    private static FinalInstallImage ComputeFinalInstallImage(PlanContext context)
+    {
         var layout = ResolveOutput(context);
         var processed = ProcessedIndexes(context.Request);
         var known = KnownIndexes(context.Request);
@@ -676,7 +714,7 @@ public static partial class ImagePlanner
         {
             return new FinalInstallImage(
                 layout.WorkingImage,
-                InstallImageFormat.Wim,
+                FormatOf(layout.WorkingImage),
                 processed.Select(i => new FinalEdition(i, i, NameOf(context, renames, i))).ToList())
             {
                 WorkingImagePath = layout.WorkingImage,
@@ -946,7 +984,7 @@ public static partial class ImagePlanner
         {
             if (plan.VerifyIndexes)
             {
-                actions.Add(Script(
+                actions.Add(DismScript(
                     context,
                     $"Vérification des éditions de {WinPath.GetFileName(layout.WorkingImage)} ({string.Join(", ", indexes)})",
                     "vérification des éditions avant export",
@@ -967,7 +1005,7 @@ public static partial class ImagePlanner
         }
         else
         {
-            actions.Add(Script(
+            actions.Add(DismScript(
                 context,
                 $"Export de toutes les éditions de {WinPath.GetFileName(layout.WorkingImage)}",
                 "export de toutes les éditions",
@@ -1106,7 +1144,7 @@ public static partial class ImagePlanner
                 OnFailure = FailurePolicy.Continue,
                 Actions =
                 [
-                    Script(
+                    DismScript(
                         context,
                         "Export de chaque édition de boot.wim et remplacement de l'original",
                         "reconstruction de boot.wim",
@@ -1123,14 +1161,24 @@ public static partial class ImagePlanner
     // Chemins
     // ===================================================================================================
 
-    /// <summary>Image servie pendant la construction (avant finalisation).</summary>
+    /// <summary>
+    /// Image servie pendant la construction (avant finalisation). Une image déjà montée n'est jamais convertie : son
+    /// fichier reste celui de la demande.
+    /// </summary>
     internal static string WorkingInstallImage(PlanContext context) => context.SourceKind switch
     {
         SourceKind.Iso or SourceKind.MediaFolder => WinPath.Combine(MediaSourcesDirectory(context), "install.wim"),
-        SourceKind.Esd or SourceKind.Swm => WinPath.Combine(
+        SourceKind.Esd or SourceKind.Swm when context.Request.ExistingMountDirectory is null => WinPath.Combine(
             context.Layout.OutputDirectory,
             WinPath.GetFileNameWithoutExtension(context.Request.SourcePath) + ".wim"),
         _ => WinPath.Normalize(context.Request.SourcePath),
+    };
+
+    private static InstallImageFormat FormatOf(string imageFile) => WinPath.GetExtension(imageFile).ToLowerInvariant() switch
+    {
+        ".esd" => InstallImageFormat.Esd,
+        ".swm" => InstallImageFormat.Swm,
+        _ => InstallImageFormat.Wim,
     };
 
     private static string MediaSourcesDirectory(PlanContext context) =>
@@ -1191,6 +1239,13 @@ public static partial class ImagePlanner
     // ===================================================================================================
     // Scripts PowerShell
     // ===================================================================================================
+
+    /// <summary>
+    /// <see cref="Script"/> qui lance dism.exe : la sortie du script est analysée comme celle de DISM (progression en
+    /// pourcentage, ligne « Error: … »), car dism.exe hérite de la sortie standard de powershell.exe.
+    /// </summary>
+    private static PowerShellAction DismScript(PlanContext context, string description, string purpose, string body, params (string Name, object? Value)[] variables) =>
+        Script(context, description, purpose, body, variables) with { OutputKind = ProcessOutputKind.Dism };
 
     /// <summary>
     /// Script Windows PowerShell 5.1 : variables (littéraux entre apostrophes), fonctions communes

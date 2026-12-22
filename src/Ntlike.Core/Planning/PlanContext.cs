@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
@@ -132,6 +133,9 @@ public sealed class PlanContributions
 /// </summary>
 public sealed class PlanContext
 {
+    /// <summary>Code du problème « secret impossible à résoudre » (<see cref="ResolveSecret"/>).</summary>
+    public const string SecretIssueCode = "NTL-SECRET-001";
+
     private int _sequence;
 
     public PlanContext(Preset preset, BuildRequest request, WorkspaceLayout layout, ISecretResolver secrets, IToolLocator? tools = null, IPlanInputs? inputs = null)
@@ -187,6 +191,13 @@ public sealed class PlanContext
     /// Pour une source ISO/dossier, vaut <c>Media\sources\install.wim</c> (un .esd éventuel est converti à l'exécution).
     /// </summary>
     public string InstallImagePath { get; set; }
+
+    /// <summary>
+    /// Image d'installation finale, mémorisée par <see cref="ImagePlanner.FinalizeInstallImage"/> au moment où elle met à
+    /// jour <see cref="InstallImagePath"/> ; null avant la finalisation. Les modules appellent plutôt
+    /// <see cref="ImagePlanner.DescribeFinalInstallImage"/>, qui donne la même réponse avant et après la finalisation.
+    /// </summary>
+    public FinalInstallImage? FinalInstallImage { get; internal set; }
 
     /// <summary>Image en cours de traitement ; null pour les étapes globales.</summary>
     public ImageTarget? Target { get; set; }
@@ -272,7 +283,11 @@ public sealed class PlanContext
 
     public void Warn(string code, string message, string? path = null) => AddIssue(IssueSeverity.Warning, code, message, path);
 
-    /// <summary>Résout un secret ; en cas d'échec, consigne une erreur et retourne null.</summary>
+    /// <summary>
+    /// Résout un secret ; en cas d'échec, consigne une erreur (<see cref="SecretIssueCode"/>) et retourne null. Les
+    /// planificateurs étant appelés pour chaque édition, l'échec d'un même secret n'est signalé qu'une fois : par chemin
+    /// de preset s'il est connu (<paramref name="path"/>, sans tenir compte de la casse), sinon par message.
+    /// </summary>
     public string? ResolveSecret(SecretValue? secret, string purpose, string? path = null)
     {
         try
@@ -281,7 +296,14 @@ public sealed class PlanContext
         }
         catch (SecretResolutionException ex)
         {
-            AddIssue(IssueSeverity.Error, "NTL-SECRET-001", ex.Message, path);
+            var reported = Issues.Any(i => i.Code == SecretIssueCode
+                && string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)
+                && (path is not null || i.Message == ex.Message));
+            if (!reported)
+            {
+                AddIssue(IssueSeverity.Error, SecretIssueCode, ex.Message, path);
+            }
+
             return null;
         }
     }

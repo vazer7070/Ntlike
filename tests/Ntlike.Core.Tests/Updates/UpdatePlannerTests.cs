@@ -293,6 +293,20 @@ public class UpdatePlannerTests
     }
 
     [Fact]
+    public void SetupDynamicUpdate_UsesTheLocatedExpandTool()
+    {
+        const string cab = @"D:\Updates\SetupDU\windows11.0-kb5050576-x64_bbbb.cab";
+        var request = TestContexts.IsoRequest(1);
+        request.KnownImages = [TestContexts.Windows11Pro(1, 26100)];
+        var context = TestContexts.Create(
+            Updates(new UpdatePackage { Path = cab }), request, build: 26100, tools: TestTools.System32(), inputs: Files(cab));
+
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(context));
+
+        Assert.Equal(@"C:\Windows\System32\expand.exe", Assert.IsType<RunProcessAction>(Assert.Single(step.Actions)).FileName);
+    }
+
+    [Fact]
     public void SetupDynamicUpdate_WithoutMedia_IsSkippedWithAWarning()
     {
         const string cab = @"D:\Updates\setupdu.cab";

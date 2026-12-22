@@ -22,13 +22,16 @@ internal sealed class FakeHost
 
     public bool Is64BitProcess { get; set; } = true;
 
-    /// <summary>Windows avec dism.exe, reg.exe et powershell.exe dans System32 (ou Sysnative).</summary>
+    /// <summary>Windows avec dism.exe, reg.exe, powershell.exe, djoin.exe, expand.exe et icacls.exe dans System32 (ou Sysnative).</summary>
     public static FakeHost WithSystemTools(string? dismVersion = "10.0.26100.1", string systemFolder = "System32")
     {
         var host = new FakeHost();
         host.File($@"C:\Windows\{systemFolder}\dism.exe", dismVersion)
             .File($@"C:\Windows\{systemFolder}\reg.exe")
-            .File($@"C:\Windows\{systemFolder}\WindowsPowerShell\v1.0\powershell.exe");
+            .File($@"C:\Windows\{systemFolder}\WindowsPowerShell\v1.0\powershell.exe")
+            .File($@"C:\Windows\{systemFolder}\djoin.exe")
+            .File($@"C:\Windows\{systemFolder}\expand.exe")
+            .File($@"C:\Windows\{systemFolder}\icacls.exe");
         return host;
     }
 

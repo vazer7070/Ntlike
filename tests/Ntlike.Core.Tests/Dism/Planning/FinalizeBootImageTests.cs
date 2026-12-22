@@ -29,6 +29,7 @@ public class FinalizeBootImageTests
         var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
         Assert.Equal(@"'C:\NTLike\Media\sources\boot.wim'", script.Variable("NtlBootWim"));
         Assert.Equal(@"'C:\NTLike\Temp\global\boot-export.wim'", script.Variable("NtlWorkFile"));
+        Assert.Equal(ProcessOutputKind.Dism, script.OutputKind);
         Assert.Contains("WIM Bootable", script.Body(), StringComparison.Ordinal);
         Assert.Contains("/Bootable", script.Body(), StringComparison.Ordinal);
         Assert.Equal(@"C:\NTLike\Temp\global\boot-export.wim", Assert.IsType<DeletePathAction>(Assert.Single(step.Finally)).Path);

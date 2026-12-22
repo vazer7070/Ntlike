@@ -98,7 +98,7 @@ public static class UpdatePlanner
                 break;
             case UpdateOperationKind.SetupDynamicUpdate:
                 var sources = WinPath.Combine(context.MediaRoot!, "sources");
-                actions.AddRange(operation.Files.Select(f => new RunProcessAction("expand.exe", $"{CommandLine.QuoteAlways(f.Path)} -F:* {CommandLine.QuoteAlways(sources)}")
+                actions.AddRange(operation.Files.Select(f => new RunProcessAction(context.Tools.ExpandPath, $"{CommandLine.QuoteAlways(f.Path)} -F:* {CommandLine.QuoteAlways(sources)}")
                 {
                     Description = $"Développe {f.Display} dans {sources}",
                 }));

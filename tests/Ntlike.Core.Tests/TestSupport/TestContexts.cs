@@ -50,7 +50,9 @@ public static class TestContexts
 
     /// <summary>
     /// Contexte avec une cible courante (par défaut install.wim #<paramref name="index"/> montée sous C:\NTLike\Mount\Install).
-    /// <paramref name="kind"/> null : aucune cible (étapes globales).
+    /// <paramref name="kind"/> null : aucune cible (étapes globales). <paramref name="info"/> renseigne
+    /// <see cref="ImageTarget.Info"/>, et donne à la cible son nom, son architecture et sa build quand ils sont connus
+    /// (à la place de <paramref name="architecture"/> et <paramref name="build"/>).
     /// </summary>
     public static PlanContext Create(
         Preset? preset = null,
@@ -61,7 +63,8 @@ public static class TestContexts
         int? build = 26200,
         ISecretResolver? secrets = null,
         IToolLocator? tools = null,
-        IPlanInputs? inputs = null)
+        IPlanInputs? inputs = null,
+        WimImageInfo? info = null)
     {
         request ??= IsoRequest(index);
         var context = new PlanContext(
@@ -87,9 +90,10 @@ public static class TestContexts
                 ImageFile = imageFile,
                 Index = k == ImageTargetKind.BootSetup ? 2 : index,
                 MountDirectory = context.Layout.MountDirectoryFor(k),
-                Architecture = architecture,
-                Build = build,
-                Name = k == ImageTargetKind.Install ? "Windows 11 Pro" : null,
+                Architecture = info is { Architecture: not ImageArchitecture.Unknown } ? info.Architecture : architecture,
+                Build = info?.Build ?? build,
+                Name = info is { Name.Length: > 0 } ? info.Name : k == ImageTargetKind.Install ? "Windows 11 Pro" : null,
+                Info = info,
             });
         }
 
