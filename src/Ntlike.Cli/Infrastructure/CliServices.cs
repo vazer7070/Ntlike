@@ -31,6 +31,7 @@ public static class CliServices
         services.AddSingleton<IDismServiceFactory, DismServiceFactory>();
         services.AddSingleton<SourceInspector>();
         services.AddSingleton<PlanPreparer>();
+        services.AddSingleton<PlanRunner>();
         services.AddSingleton<DeploymentArtifacts>();
         services.AddSingleton<IFogClientFactory, FogClientFactory>();
         services.AddSingleton<FogConnector>();

@@ -179,6 +179,10 @@ public static class Program
         config.AddBranch("wds", wds =>
         {
             wds.SetDescription("Windows Deployment Services : scripts d'un preset et état du serveur.");
+            wds.AddCommand<WdsStatusCommand>("status")
+                .WithDescription("Affiche l'état d'un serveur WDS, sans rien modifier : service, mode mains libres, images (Windows).")
+                .WithExample("wds", "status")
+                .WithExample("wds", "status", "--server", "wds01.exemple.local", "--json");
             wds.AddCommand<WdsScriptsCommand>("scripts")
                 .WithDescription("Génère les scripts et fichiers de réponses WDS d'un preset, sans construire d'image.")
                 .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds")
@@ -219,6 +223,15 @@ public static class Program
                 .WithExample("image", "remount", "--dir", @"C:\Montage");
             image.AddCommand<ImageCleanupCommand>("cleanup")
                 .WithDescription("Supprime les points de montage orphelins ou endommagés.");
+        });
+
+        config.AddBranch("iso", iso =>
+        {
+            iso.SetDescription("Crée des ISO d'installation de Windows.");
+            iso.AddCommand<IsoCreateCommand>("create")
+                .WithDescription("Crée un ISO amorçable à partir d'un dossier de support Windows (Windows, administrateur).")
+                .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--label", "WIN11_PERSO")
+                .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--boot", "uefi", "--certificate", "uefica2023");
         });
 
         config.AddBranch("secret", secret =>

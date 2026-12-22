@@ -31,7 +31,11 @@ internal static class ExecutionReport
         };
     }
 
-    public static void Write(IAnsiConsole console, ExecutionResult result, SecretMasker masker)
+    /// <param name="console">Console de sortie.</param>
+    /// <param name="result">Résultat de l'exécution.</param>
+    /// <param name="masker">Masqueur des secrets.</param>
+    /// <param name="operation">Opération exécutée, nom féminin (« Construction », « Création de l'ISO »).</param>
+    public static void Write(IAnsiConsole console, ExecutionResult result, SecretMasker masker, string operation = "Construction")
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(result);
@@ -54,7 +58,7 @@ internal static class ExecutionReport
         console.WriteFull(table);
         var warnings = result.Warnings.Count();
         var tail = $" — durée {DurationText.Format(result.Duration)}, {(warnings == 0 ? "aucun avertissement" : warnings == 1 ? "1 avertissement" : $"{warnings} avertissements")}.";
-        var (color, title) = Headline(result);
+        var (color, title) = Headline(result, operation);
         console.WriteFull(new Markup($"[bold {color}]{Markup.Escape(title)}[/]{Markup.Escape(tail)}"));
         console.WriteRawLine();
         if (!result.Success && !string.IsNullOrWhiteSpace(result.Error))
@@ -73,9 +77,9 @@ internal static class ExecutionReport
         }
     }
 
-    private static (string Color, string Title) Headline(ExecutionResult result)
+    private static (string Color, string Title) Headline(ExecutionResult result, string operation)
     {
-        var what = result.WhatIf ? "Simulation" : "Construction";
+        var what = result.WhatIf ? "Simulation" : operation;
         return result switch
         {
             { Cancelled: true } => ("yellow", $"{what} annulée"),

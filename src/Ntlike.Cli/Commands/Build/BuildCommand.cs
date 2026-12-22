@@ -2,10 +2,8 @@ using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
-using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
-using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Spectre.Console;
@@ -19,11 +17,7 @@ internal sealed class BuildCommand(
     ErrorConsole errors,
     IHostEnvironment host,
     PlanPreparer preparer,
-    IProcessRunner runner,
-    IFileSystem files,
-    IDismServiceFactory dism,
-    IToolLocator tools,
-    IRegistryEditor registry) : AsyncCommand<BuildCommand.Settings>
+    PlanRunner runner) : AsyncCommand<BuildCommand.Settings>
 {
     internal sealed class Settings : BuildSettings
     {
@@ -74,13 +68,7 @@ internal sealed class BuildCommand(
         if (!settings.WhatIf)
         {
             host.RequireElevatedWindows("La construction d'une image", "Sur un autre système : simulez avec --what-if, ou exportez un script avec « ntlike export-script » et exécutez-le sous Windows.");
-            if (!settings.Yes && !console.Profile.Capabilities.Interactive)
-            {
-                throw new CliException(
-                    ExitCodes.InvalidArguments,
-                    "Confirmation impossible : la console n'est pas interactive.",
-                    "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
-            }
+            Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
         }
 
         // Une simulation ne lit aucun secret ; une construction exige les éditions de la source et les vrais secrets.
@@ -112,14 +100,8 @@ internal sealed class BuildCommand(
             return ExitCodes.Cancelled;
         }
 
-        var logFile = ResolveLogFile(settings, prepared.Plan);
-        var executor = new PlanExecutor(
-            runner,
-            files,
-            dism.Create(new DismServiceOptions { LogPath = prepared.Plan.Layout.DismLogFile, ScratchDirectory = prepared.Plan.Layout.ScratchDirectory }),
-            tools,
-            registry);
-        var result = await executor.ExecuteAsync(
+        var logFile = runner.ResolveLogFile(settings.LogFile, prepared.Plan, settings.WhatIf);
+        var result = await runner.RunAsync(
             prepared.Plan,
             new ExecutionOptions
             {
@@ -203,15 +185,4 @@ internal sealed class BuildCommand(
         console.WriteFull(table);
     }
 
-    private string? ResolveLogFile(Settings settings, BuildPlan plan)
-    {
-        if (!string.IsNullOrWhiteSpace(settings.LogFile))
-        {
-            return HostPaths.ToAbsolute(settings.LogFile);
-        }
-
-        return settings.WhatIf
-            ? null
-            : HostPaths.ToLocal(WinPath.Combine(plan.Layout.LogDirectory, "ntlike-" + host.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log"));
-    }
 }
