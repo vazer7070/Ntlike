@@ -149,6 +149,27 @@ public sealed class FogPublisherTests : IDisposable
     }
 
     [Fact]
+    public async Task Snapin_BuiltByThePlan_IsTheSameAsItsFiles()
+    {
+        var installer = Software("Lecteur", "contenu");
+        await PublishAsync();
+        var package = Assert.Single(FogSnapinPackage.List(_preset));
+        using (var zip = System.IO.Compression.ZipFile.Open(_temp.Combine(package.ZipFileName), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (var (name, text) in new[] { ("Lecteur.exe", "contenu"), (FogSnapinPackage.WrapperFileName, package.Wrapper) })
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open(), System.Text.Encoding.ASCII);
+                writer.Write(text);
+            }
+        }
+
+        File.Delete(installer);
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, _preset, new FogPublishInputs { SnapinsDirectory = _temp.FullName });
+        Assert.DoesNotContain((await publisher.PreviewAsync()).Items, i => i.Kind == FogPublishKind.Snapin && i.Outcome != Unchanged);
+    }
+
+    [Fact]
     public async Task MissingInstaller_FailsAlone_AndTheNextRunResumes()
     {
         var installer = Software("Lecteur", "contenu");

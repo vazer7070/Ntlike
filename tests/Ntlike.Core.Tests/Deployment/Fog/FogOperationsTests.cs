@@ -1,0 +1,201 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Core.Tests.Deployment.Fog;
+
+/// <summary>Opérations de l'API (tâches, planification, accès génériques, état du serveur) et session de l'interface web.</summary>
+public sealed class FogOperationsTests : IDisposable
+{
+    private readonly FakeFogServer _fake = new();
+    private readonly FogApiClient _client;
+
+    public FogOperationsTests() => _client = new FogApiClient(FogServerModel.Options, _fake, disposeHandler: false);
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _fake.Dispose();
+    }
+
+    // ----- Tâches -----
+
+    [Fact]
+    public async Task Deploy_SendsTheOptions_AfterCheckingTheHost()
+    {
+        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7,"name":"PC-7","imageID":3}""");
+        _fake.OnJson(HttpMethod.Get, "image/3", """{"id":3,"name":"W11","isEnabled":"1","osID":10,"imageTypeID":1}""");
+        _fake.OnJson(HttpMethod.Get, "task/current", """{"data":[],"links":{"next":null}}""");
+        _fake.OnJson(HttpMethod.Post, "host/7/task", """{"tasks":[{"id":41}]}""", HttpStatusCode.Created);
+
+        var launch = await _client.LaunchTaskAsync(FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.Deploy, Shutdown = true, Wake = true });
+
+        Assert.Equal([41], launch.TaskIds);
+        Assert.Null(launch.ScheduledTaskId);
+        var body = Body("host/7/task");
+        Assert.Equal(1, (int)body["taskTypeID"]!);
+        Assert.Equal(("true", "true", "true"), (body["shutdown"]!.ToString(), body["wol"]!.ToString(), body["deploySnapins"]!.ToString()));
+        Assert.False(body.ContainsKey("conflicts"));
+    }
+
+    [Fact]
+    public async Task GroupTask_LeavesBusyHostsAside_OrReplacesTheirTask()
+    {
+        _fake.OnJson(HttpMethod.Get, "group/4", """{"id":4,"name":"Salle 1","hostcount":2}""");
+        _fake.OnJson(HttpMethod.Post, "group/4/task", """{"tasks":[{"id":50},{"id":51}]}""", HttpStatusCode.Created);
+
+        var launch = await _client.LaunchTaskAsync(FogTaskTarget.Group(4), new FogTaskOptions { TaskTypeId = FogTaskTypes.Multicast, Conflicts = FogGroupTaskConflicts.Replace });
+
+        Assert.Equal([50, 51], launch.TaskIds);
+        Assert.Equal("replace", Body("group/4/task")["conflicts"]!.ToString());
+    }
+
+    [Fact]
+    public async Task ScheduledTasks_UseADateOrACronExpression()
+    {
+        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7,"name":"PC-7","imageID":3}""");
+        _fake.OnJson(HttpMethod.Get, "group/4", """{"id":4,"name":"Salle 1","hostcount":2}""");
+        _fake.OnJson(HttpMethod.Post, "scheduledtask", """{"id":9}""", HttpStatusCode.Created);
+
+        var date = new DateTimeOffset(2030, 6, 1, 22, 0, 0, TimeSpan.Zero);
+        var once = await _client.LaunchTaskAsync(FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.Deploy }, FogTaskSchedule.At(date));
+        await _client.LaunchTaskAsync(FogTaskTarget.Group(4), new FogTaskOptions { TaskTypeId = FogTaskTypes.HardwareInventory, Name = "Inventaire", Wake = true }, FogTaskSchedule.Cron(" 30  22 * * 1-5 "));
+
+        Assert.Equal(9, once.ScheduledTaskId);
+        var bodies = _fake.To(HttpMethod.Post, "scheduledtask").Select(r => JsonNode.Parse(r.Body!)!.AsObject()).ToList();
+        Assert.Equal(("S", date.ToUnixTimeSeconds(), "0", "-1"), (bodies[0]["type"]!.ToString(), (long)bodies[0]["scheduleTime"]!, bodies[0]["isGroupTask"]!.ToString(), bodies[0]["other2"]!.ToString()));
+        Assert.Equal(("C", "30", "22", "*", "*", "1-5"), (
+            bodies[1]["type"]!.ToString(), bodies[1]["minute"]!.ToString(), bodies[1]["hour"]!.ToString(),
+            bodies[1]["dayOfMonth"]!.ToString(), bodies[1]["month"]!.ToString(), bodies[1]["dayOfWeek"]!.ToString()));
+        Assert.Equal(("1", "Inventaire", "1"), (bodies[1]["isGroupTask"]!.ToString(), bodies[1]["name"]!.ToString(), bodies[1]["other4"]!.ToString()));
+    }
+
+    [Theory]
+    [InlineData("0 22 * * *", true)]
+    [InlineData("*/15 8-18 1,15 1-6/2 0", true)]
+    [InlineData("0 22 * *", false)]
+    [InlineData("60 22 * * *", false)]
+    [InlineData("0 18-8 * * *", false)]
+    [InlineData("0 */0 * * *", false)]
+    [InlineData("0 22 * * lundi", false)]
+    [InlineData("", false)]
+    public void Cron_IsCheckedBeforeSending(string expression, bool valid)
+    {
+        Assert.Equal(valid, FogTaskSchedule.ValidateCron(expression) is null);
+        if (!valid)
+        {
+            Assert.Throws<ArgumentException>(() => FogTaskSchedule.Cron(expression));
+        }
+    }
+
+    [Fact]
+    public void ImpossibleTasks_AreRefusedLocally()
+    {
+        Assert.Single(new FogTaskOptions { TaskTypeId = FogTaskTypes.Multicast }.Validate(FogTaskTarget.Host(1)));
+        Assert.Single(new FogTaskOptions { TaskTypeId = FogTaskTypes.Capture }.Validate(FogTaskTarget.Group(1)));
+        Assert.Single(new FogTaskOptions { TaskTypeId = FogTaskTypes.SingleSnapin }.Validate(FogTaskTarget.Host(1)));
+        Assert.Single(new FogTaskOptions { TaskTypeId = FogTaskTypes.PasswordReset }.Validate(FogTaskTarget.Host(1)));
+        Assert.Empty(new FogTaskOptions { TaskTypeId = FogTaskTypes.FastWipe }.Validate(FogTaskTarget.Group(1)));
+    }
+
+    [Fact]
+    public void DestructiveTasks_AreKnown()
+    {
+        Assert.All([FogTaskTypes.Deploy, FogTaskTypes.Multicast, FogTaskTypes.FastWipe], t => Assert.True(FogTaskTypes.ErasesDisk(t)));
+        Assert.All([FogTaskTypes.Capture, FogTaskTypes.HardwareInventory, FogTaskTypes.Memtest, FogTaskTypes.WakeUp], t => Assert.False(FogTaskTypes.ErasesDisk(t)));
+    }
+
+    [Fact]
+    public async Task ActiveTasks_NameTheirHostAndImage()
+    {
+        _fake.OnJson(HttpMethod.Get, "task/current", """
+            {"data":[{"id":40,"hostID":38,"stateID":3,"typeID":1,"pct":42,"timeRemaining":"00:03:10",
+            "hostLink":"<a href=\"?id=38\">(38) - SALLE-7</a>","imageLink":"<a href=\"?id=3\">(3) - W11 &amp; Office</a>"}],"links":{"next":null}}
+            """);
+
+        var task = Assert.Single(await _client.ListActiveTasksAsync());
+
+        Assert.Equal(("SALLE-7", "W11 & Office", 42), (task.HostName, task.ImageName, task.Pct));
+    }
+
+    // ----- Accès génériques -----
+
+    [Fact]
+    public async Task GenericAccess_ReachesAnyClass()
+    {
+        _fake.OnJson(HttpMethod.Get, "bundle/2", """{"id":2,"name":"Bureau","inconnu":[1,2]}""");
+        _fake.OnJson(HttpMethod.Put, "bundle/2", """{"id":2,"name":"Bureau"}""");
+        _fake.OnJson(HttpMethod.Post, "software", """{"id":5,"name":"7-Zip"}""", HttpStatusCode.Created);
+
+        Assert.Equal(2, (await _client.GetAsync(FogClasses.Bundle, 2))!.Value.GetProperty("inconnu").GetArrayLength());
+        Assert.Equal("Bureau", (await _client.GetAsync<FogBundle>(FogClasses.Bundle, 2))!.Name);
+        Assert.Null(await _client.GetAsync(FogClasses.Bundle, 3));
+        await _client.SendAsync(HttpMethod.Put, FogClasses.Bundle, 2, new JsonObject { ["description"] = "Postes de bureau" });
+        Assert.Equal("""{"description":"Postes de bureau"}""", Assert.Single(_fake.To(HttpMethod.Put, "bundle/2")).Body);
+
+        var created = await _client.CreateAsync(FogClasses.Software, new FogSoftware { Id = 99, Name = "7-Zip", Backend = "winget" });
+        Assert.Equal(5, created.Id);
+        Assert.False(Body("software").ContainsKey("id"));
+    }
+
+    [Theory]
+    [InlineData("../management")]
+    [InlineData("host?x=1")]
+    [InlineData("")]
+    public async Task GenericAccess_RefusesAnotherAddress(string fogClass) =>
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => _client.SendAsync(HttpMethod.Get, fogClass));
+
+    // ----- État du serveur -----
+
+    [Fact]
+    public async Task ServerState_ListsServicesNodesAndSpace()
+    {
+        using var model = new FogServerModel();
+        model.Add("storagenode", new JsonObject { ["name"] = "Principal", ["path"] = "/images", ["online"] = true }, id: 1);
+        model.Intercept = r => r.RequestUri!.AbsolutePath switch
+        {
+            "/fog/api/v1/system/info" => FakeFogServer.Json("""{"version":"1.8.1"}"""),
+            "/fog/management/other/ca.cert.der" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            _ => null,
+        };
+        using var client = model.Client();
+        using var session = await model.SignInAsync();
+
+        var state = await FogServerState.ReadAsync(client, session);
+
+        Assert.Equal("1.8.1", state.Version);
+        Assert.Equal(new FogServiceState("SCHEDULERGLOBALENABLED", "Tâches planifiées", true), Assert.Single(state.Services));
+        var node = Assert.Single(state.Nodes);
+        Assert.Equal((true, 400L, 1000L), (node.Online, node.Space!.Free, node.Space.Total));
+        Assert.Null(state.Authority);
+        Assert.Null((await FogServerState.ReadAsync(client)).Nodes[0].Space);
+    }
+
+    // ----- Interface web -----
+
+    [Fact]
+    public async Task WebSession_RefusesHttpAndABadPassword_WithoutShowingIt()
+    {
+        using var model = new FogServerModel();
+        var http = FogServerModel.Options with { Server = FogServerAddress.Parse("http://fog.example.test/fog") };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => FogWebSession.SignInAsync(http, "admin", SecretValue.FromPlain("mauvais-secret"), model));
+
+        var error = await Assert.ThrowsAsync<FogApiException>(() => FogWebSession.SignInAsync(FogServerModel.Options, "admin", SecretValue.FromPlain("mauvais-secret"), model));
+        Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
+        Assert.DoesNotContain("mauvais-secret", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WinPEHashes_AreReadNextToTheirField()
+    {
+        var (bcd, wim) = (new string('a', 64), new string('B', 64));
+        var hashes = FogWebSession.ParseWinPEHashes($"<input name=\"winpebcd\"><p>SHA-256 : {bcd}</p><input name=\"winpesdi\"><p>aucun</p><input name=\"winpewim\"><p>{wim}</p>");
+
+        Assert.Equal((bcd, null, wim.ToLowerInvariant()), (hashes.Bcd, hashes.BootSdi, hashes.BootWim));
+        Assert.False(hashes.IsComplete);
+    }
+
+    private JsonObject Body(string route) => JsonNode.Parse(Assert.Single(_fake.To(HttpMethod.Post, route)).Body!)!.AsObject();
+}
