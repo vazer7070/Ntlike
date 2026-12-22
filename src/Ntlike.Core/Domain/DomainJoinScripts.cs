@@ -36,32 +36,139 @@ internal sealed record PostSetupJoinSettings(
 
 /// <summary>
 /// Extraits PowerShell 5.1 des jonctions exécutées par la post-installation (SetupComplete, compte SYSTEM). Ils utilisent
-/// les fonctions du script principal (<c>Write-NtlikeLog</c>, <c>Wait-NtlikeNetwork</c>, <c>Invoke-NtlikeProcess</c>,
-/// <c>Request-NtlikeReboot</c>), signalent un échec en levant une exception et ne journalisent jamais de secret.
+/// les fonctions du script principal (<c>Write-NtlikeLog</c>, <c>Wait-NtlikeNetwork</c>, <c>Request-NtlikeReboot</c>),
+/// signalent un échec en levant une exception, ne journalisent jamais de secret et ne lisent jamais le texte (localisé) d'un
+/// outil de Windows.
 /// </summary>
 internal static class DomainJoinScripts
 {
     /// <summary>SID du groupe local Administrateurs (nom localisé selon la langue).</summary>
     public const string AdministratorsSid = "S-1-5-32-544";
 
-    /// <summary>Extrait de jonction au domaine (contient le mot de passe du compte de jonction).</summary>
+    /// <summary>NERR_UserExists (lmerr.h) : un compte du même nom existe ; la jonction est retentée une fois sans création.</summary>
+    public const int AccountExistsError = 2224;
+
+    /// <summary>NERR_AccountReuseBlockedByPolicy (0xaac, lmerr.h) : réutilisation du compte ordinateur interdite ; échec définitif.</summary>
+    public const int AccountReuseBlockedError = 2732;
+
+    /// <summary>
+    /// Conditions documentées de réutilisation d'un compte ordinateur existant (« Failure when you use an existing computer
+    /// account to join a domain », Microsoft Learn ; KB5020276).
+    /// </summary>
+    public const string AccountReuseExplanation =
+        "Un compte ordinateur de ce nom existe déjà dans le domaine et la stratégie de sécurité interdit de le réutiliser (erreur 2732, 0xaac). "
+        + "Windows ne le permet que si le compte de jonction a lui-même créé ce compte, si celui-ci a été créé par un membre des groupes "
+        + "Admins du domaine, Administrateurs de l'entreprise ou Administrateurs, ou si son propriétaire figure dans la stratégie de groupe "
+        + "« Domain controller: Allow computer account re-use during domain join » (mises à jour du 14 mars 2023 ou ultérieures sur les postes "
+        + "et les contrôleurs de domaine). Être propriétaire du compte ne suffit pas. Solutions : joindre avec le compte qui l'a créé, "
+        + "supprimer l'ancien compte s'il ne sert plus, donner un autre nom au poste ou configurer cette stratégie.";
+
+    /// <summary>
+    /// Erreurs qu'une nouvelle tentative ne peut pas corriger (codes Win32 et NetSetup), avec leur explication. Insister avec un
+    /// mot de passe refusé verrouillerait en outre le compte de jonction.
+    /// </summary>
+    internal static IReadOnlyList<(int Code, string Explanation)> FinalJoinErrors { get; } =
+    [
+        (AccountReuseBlockedError, AccountReuseExplanation),
+        (1326, "Nom d'utilisateur ou mot de passe du compte de jonction incorrect."),
+        (1330, "Le mot de passe du compte de jonction a expiré."),
+        (1331, "Le compte de jonction est désactivé."),
+        (1907, "Le mot de passe du compte de jonction doit être changé avant sa première utilisation."),
+        (1909, "Le compte de jonction est verrouillé."),
+        (8557, "Le compte de jonction a atteint le nombre de comptes ordinateurs qu'il peut créer (10 par défaut) ou n'a pas le droit "
+            + "d'ajouter des stations de travail au domaine : déléguez-lui la création de comptes ordinateurs dans l'unité d'organisation."),
+    ];
+
+    /// <summary>
+    /// Fonctions de la jonction, sans dépendance à la langue de Windows : contrôleurs de domaine (DNS SRV), test d'un port TCP et
+    /// code d'erreur d'<c>Add-Computer</c>. La cmdlet ne donne que le texte du code (<c>Win32Exception</c>) : il est comparé à
+    /// celui que le même processus produit pour les codes connus ; à défaut, <c>netsetup.log</c> (jamais traduit) donne le code de
+    /// la dernière jonction.
+    /// </summary>
+    internal const string JoinFunctions = """
+        function Get-NtlikeDomainController {
+            # Noms DNS des contrôleurs du domaine (enregistrements SRV), par priorité ; rien si le DNS ne les connaît pas.
+            param([string]$DomainName)
+            try {
+                Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$DomainName" -Type SRV -DnsOnly -ErrorAction Stop |
+                    Where-Object { $_.Type -eq 'SRV' } | Sort-Object -Property Priority |
+                    ForEach-Object { ([string]$_.NameTarget).TrimEnd('.') } | Where-Object { $_ }
+            }
+            catch { }
+        }
+        function Test-NtlikeTcpPort {
+            # Vrai si l'une des adresses du serveur accepte une connexion TCP sur ce port.
+            param([string]$HostName, [int]$Port, [int]$TimeoutMilliseconds = 3000)
+            try { $addresses = @([System.Net.Dns]::GetHostAddresses($HostName)) } catch { return $false }
+            foreach ($address in $addresses) {
+                $client = New-Object -TypeName System.Net.Sockets.TcpClient -ArgumentList $address.AddressFamily
+                try {
+                    $attempt = $client.BeginConnect($address, $Port, $null, $null)
+                    if ($attempt.AsyncWaitHandle.WaitOne($TimeoutMilliseconds, $false)) {
+                        $client.EndConnect($attempt)
+                        return $true
+                    }
+                }
+                catch { }
+                finally { $client.Close() }
+            }
+            return $false
+        }
+        function Get-NtlikeJoinErrorCode {
+            # Code d'erreur de la dernière jonction, 0 s'il est inconnu.
+            param([string]$Message, [int[]]$KnownCodes, [string]$LogPath, [long]$LogOffset)
+            foreach ($code in $KnownCodes) {
+                $text = (New-Object -TypeName System.ComponentModel.Win32Exception -ArgumentList $code).Message
+                if ($text -and $Message.Contains($text)) { return $code }
+            }
+            $status = 0
+            try {
+                $stream = New-Object -TypeName System.IO.FileStream -ArgumentList $LogPath, ([System.IO.FileMode]::Open), ([System.IO.FileAccess]::Read), ([System.IO.FileShare]::ReadWrite)
+                try {
+                    if ($LogOffset -le $stream.Length) { $null = $stream.Seek($LogOffset, [System.IO.SeekOrigin]::Begin) }
+                    $reader = New-Object -TypeName System.IO.StreamReader -ArgumentList $stream
+                    foreach ($line in [regex]::Matches($reader.ReadToEnd(), 'NetpDoDomainJoin: status: 0x([0-9a-fA-F]+)')) {
+                        $status = [System.Convert]::ToInt32($line.Groups[1].Value, 16)
+                    }
+                }
+                finally { $stream.Dispose() }
+            }
+            catch { $status = 0 }
+            return $status
+        }
+        """;
+
+    /// <summary>
+    /// Extrait de jonction au domaine (contient le mot de passe du compte de jonction). Le poste est d'abord renommé, puis joint
+    /// sous ce nom (<c>JoinWithNewName</c>, exemple 10 de la documentation d'<c>Add-Computer</c>) : le compte ordinateur est créé ou
+    /// réutilisé directement sous son nom définitif, avec un seul redémarrage. <c>Add-Computer -NewName</c> joindrait sous le nom
+    /// provisoire puis renommerait le compte, ce qui échoue si l'ancien compte du poste existe encore.
+    /// </summary>
     public static string PostSetupJoin(PostSetupJoinSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var q = PowerShellLiteral.Quote;
         var script = new StringBuilder();
         void Line(string text = "") => script.Append(text).Append("\r\n");
-
-        Line("# Jonction au domaine après l'installation (NTLike, module Unattend et domaine).");
-        var namePattern = settings.NameMode == ComputerNameMode.Pattern ? settings.ComputerName : null;
-        if (namePattern is not null)
+        void Block(string text, string indent = "")
         {
-            foreach (var line in ComputerNamePatternScript.Definition.Split('\n'))
+            foreach (var line in text.Split('\n'))
             {
-                Line(line.TrimEnd('\r'));
+                var content = line.TrimEnd('\r');
+                Line(content.Length == 0 ? content : indent + content);
             }
         }
 
+        var namePattern = settings.NameMode == ComputerNameMode.Pattern ? settings.ComputerName : null;
+        var fixedName = settings.NameMode == ComputerNameMode.Fixed ? settings.ComputerName : null;
+        Line("# Jonction au domaine après l'installation (NTLike, module Unattend et domaine).");
+        if (namePattern is not null)
+        {
+            Block(ComputerNamePatternScript.Definition);
+        }
+
+        Block(JoinFunctions);
+        Line();
         Line($"$ntlDomainName = {q(settings.Domain)}");
         Line($"$ntlRetryCount = {Int(settings.RetryCount)}");
         Line($"$ntlRetryDelay = {Int(settings.RetryDelaySeconds)}");
@@ -74,53 +181,28 @@ internal static class DomainJoinScripts
         Line("        Write-NtlikeLog -Message 'Aucune connexion réseau détectée : la jonction est tentée malgré tout.' -Level Warning");
         Line("    }");
         Line();
-        Line("    # Découverte d'un contrôleur de domaine : enregistrement DNS SRV, puis nltest.");
-        Line("    $ntlDcFound = $false");
-        Line("    for ($ntlTry = 1; ($ntlTry -le $ntlRetryCount) -and (-not $ntlDcFound); $ntlTry++) {");
-        Line("        try {");
-        Line("            $ntlSrv = @(Resolve-DnsName -Name \"_ldap._tcp.dc._msdcs.$ntlDomainName\" -Type SRV -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'SRV' })");
-        Line("            if ($ntlSrv.Count -gt 0) { $ntlDcFound = $true }");
-        Line("        }");
-        Line("        catch {");
-        Line("            $ntlDcFound = $false");
-        Line("        }");
-        Line("        if (-not $ntlDcFound) {");
-        Line("            try {");
-        Line("                $null = Invoke-NtlikeProcess -FilePath 'nltest.exe' -ArgumentList \"/dsgetdc:$ntlDomainName\" -SuccessExitCodes @(0)");
-        Line("                $ntlDcFound = $true");
-        Line("            }");
-        Line("            catch {");
-        Line("                $ntlDcFound = $false");
-        Line("            }");
-        Line("        }");
-        Line("        if ((-not $ntlDcFound) -and ($ntlTry -lt $ntlRetryCount)) {");
-        Line("            Write-NtlikeLog -Message \"Contrôleur de domaine de $ntlDomainName introuvable (tentative $ntlTry sur $ntlRetryCount).\" -Level Warning");
-        Line("            Start-Sleep -Seconds $ntlRetryDelay");
-        Line("        }");
-        Line("    }");
-        Line("    if (-not $ntlDcFound) {");
-        Line("        Write-NtlikeLog -Message \"Aucun contrôleur de domaine de $ntlDomainName n'a été trouvé : la jonction est tentée malgré tout.\" -Level Warning");
-        Line("    }");
-        Line();
-        Line("    # Nom de l'ordinateur : un renommage en attente (ou le nom voulu) est appliqué par la jonction elle-même.");
-        Line("    $ntlActiveName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName' -Name ComputerName).ComputerName");
-        Line("    $ntlPendingName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName' -Name ComputerName).ComputerName");
-        if (settings.NameMode == ComputerNameMode.Fixed && settings.ComputerName is { } fixedName)
+        Block(DiscoveryBlock, "    ");
+        if (fixedName is not null || namePattern is not null)
         {
-            Line($"    $ntlDesiredName = {q(fixedName)}");
-        }
-        else if (namePattern is not null)
-        {
-            Line("    if ($ntlPendingName -ne $ntlActiveName) {");
-            Line("        $ntlDesiredName = $ntlPendingName");
-            Line("    }");
-            Line("    else {");
-            Line($"        $ntlDesiredName = {ComputerNamePatternScript.Invocation(namePattern)}");
-            Line("    }");
-        }
-        else
-        {
-            Line("    $ntlDesiredName = $ntlPendingName");
+            Line();
+            Line("    # Nom de l'ordinateur : fixé avant la jonction, qui le reprend (JoinWithNewName) ; un seul redémarrage.");
+            Line("    $ntlActiveName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName' -Name ComputerName).ComputerName");
+            Line("    $ntlPendingName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName' -Name ComputerName).ComputerName");
+            if (fixedName is not null)
+            {
+                Line($"    $ntlDesiredName = {q(fixedName)}");
+            }
+            else
+            {
+                Line("    if ($ntlPendingName -ne $ntlActiveName) {");
+                Line("        $ntlDesiredName = $ntlPendingName");
+                Line("    }");
+                Line("    else {");
+                Line($"        $ntlDesiredName = {ComputerNamePatternScript.Invocation(namePattern!)}");
+                Line("    }");
+            }
+
+            Block(RenameBlock, "    ");
         }
 
         Line();
@@ -128,36 +210,21 @@ internal static class DomainJoinScripts
         Line($"    $ntlJoinUser = {q(settings.Username)}");
         Line($"    $ntlJoinPassword = ConvertTo-SecureString -String {q(settings.Password)} -AsPlainText -Force");
         Line("    $ntlCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList $ntlJoinUser, $ntlJoinPassword");
-        Line("    $ntlJoinParameters = @{ DomainName = $ntlDomainName; Credential = $ntlCredential; Force = $true; ErrorAction = 'Stop' }");
+        Line("    $ntlJoinParameters = @{ DomainName = $ntlDomainName; Credential = $ntlCredential; Options = @('JoinWithNewName', 'AccountCreate'); Force = $true; ErrorAction = 'Stop' }");
         if (!string.IsNullOrWhiteSpace(settings.OrganizationalUnit))
         {
             Line($"    $ntlJoinParameters['OUPath'] = {q(settings.OrganizationalUnit.Trim())}");
         }
 
-        Line("    if ($ntlDesiredName -and ($ntlDesiredName -ne $ntlActiveName)) {");
-        Line("        $ntlJoinParameters['NewName'] = $ntlDesiredName");
-        Line("        Write-NtlikeLog -Message \"Le poste est renommé $ntlDesiredName lors de la jonction.\"");
-        Line("    }");
         Line();
-        Line("    $ntlJoined = $false");
-        Line("    $ntlLastError = ''");
-        Line("    for ($ntlTry = 1; ($ntlTry -le $ntlRetryCount) -and (-not $ntlJoined); $ntlTry++) {");
-        Line("        try {");
-        Line("            Add-Computer @ntlJoinParameters");
-        Line("            $ntlJoined = $true");
-        Line("        }");
-        Line("        catch {");
-        Line("            $ntlLastError = $_.Exception.Message");
-        Line("            Write-NtlikeLog -Message \"Échec de la jonction au domaine $ntlDomainName (tentative $ntlTry sur $ntlRetryCount) : $ntlLastError\" -Level Warning");
-        Line("            if ($ntlTry -lt $ntlRetryCount) { Start-Sleep -Seconds $ntlRetryDelay }");
-        Line("        }");
-        Line("    }");
-        Line("    $ntlJoinPassword = $null");
-        Line("    $ntlCredential = $null");
-        Line("    if (-not $ntlJoined) {");
-        Line("        throw \"Jonction au domaine $ntlDomainName impossible après $ntlRetryCount tentatives : $ntlLastError\"");
-        Line("    }");
-        Line("    Write-NtlikeLog -Message \"Poste joint au domaine $ntlDomainName.\"");
+        Line("    # Erreurs qu'une nouvelle tentative ne corrige pas : explication, puis arrêt.");
+        Line("    $ntlFinalErrors = @{}");
+        foreach (var (code, explanation) in FinalJoinErrors)
+        {
+            Line($"    $ntlFinalErrors[{Int(code)}] = {q(explanation)}");
+        }
+
+        Block(JoinBlock, "    ");
         if (settings.LocalAdministrators.Count > 0)
         {
             Line();
@@ -172,6 +239,99 @@ internal static class DomainJoinScripts
         Line("}");
         return script.ToString();
     }
+
+    /// <summary>
+    /// Attente des enregistrements SRV du domaine, puis test des ports LDAP et SMB d'un contrôleur (pour le journal : la
+    /// jonction, qui choisit elle-même son contrôleur, est tentée dans tous les cas).
+    /// </summary>
+    private const string DiscoveryBlock = """
+        # Contrôleurs de domaine : enregistrements DNS SRV, puis ports TCP 389 (LDAP) et 445 (SMB).
+        $ntlControllers = @()
+        for ($ntlTry = 1; ($ntlTry -le $ntlRetryCount) -and ($ntlControllers.Count -eq 0); $ntlTry++) {
+            $ntlControllers = @(Get-NtlikeDomainController -DomainName $ntlDomainName)
+            if (($ntlControllers.Count -eq 0) -and ($ntlTry -lt $ntlRetryCount)) {
+                Write-NtlikeLog -Message "Contrôleur de domaine de $ntlDomainName introuvable dans le DNS (tentative $ntlTry sur $ntlRetryCount)." -Level Warning
+                Start-Sleep -Seconds $ntlRetryDelay
+            }
+        }
+        if ($ntlControllers.Count -eq 0) {
+            Write-NtlikeLog -Message "Aucun contrôleur de domaine de $ntlDomainName n'a été trouvé dans le DNS : la jonction est tentée malgré tout." -Level Warning
+        }
+        else {
+            $ntlReachable = $ntlControllers | Select-Object -First 10 |
+                Where-Object { (Test-NtlikeTcpPort -HostName $_ -Port 389) -and (Test-NtlikeTcpPort -HostName $_ -Port 445) } | Select-Object -First 1
+            if ($ntlReachable) {
+                Write-NtlikeLog -Message "Contrôleur de domaine joignable : $ntlReachable."
+            }
+            else {
+                Write-NtlikeLog -Message "Aucun contrôleur de domaine testé ne répond sur les ports TCP 389 et 445 : la jonction est tentée malgré tout." -Level Warning
+            }
+        }
+        """;
+
+    private const string RenameBlock = """
+        if ($ntlDesiredName -eq $ntlPendingName) {
+            Write-NtlikeLog -Message "Nom de l'ordinateur : $ntlPendingName."
+        }
+        elseif ($ntlComputerSystem.PartOfDomain) {
+            Write-NtlikeLog -Message "Le poste est membre du domaine $($ntlComputerSystem.Domain) : il n'est pas renommé $ntlDesiredName avant la jonction." -Level Warning
+        }
+        else {
+            try {
+                Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop
+            }
+            catch {
+                Write-NtlikeLog -Message "Le poste ne peut pas être renommé $ntlDesiredName : il n'est pas joint au domaine sous un autre nom. $($_.Exception.Message)" -Level Error
+                throw
+            }
+            Write-NtlikeLog -Message "Nom de l'ordinateur : $ntlDesiredName (repris par la jonction, effectif après le redémarrage)."
+        }
+        """;
+
+    /// <summary>
+    /// Jonction avec nouvelles tentatives : arrêt immédiat sur une erreur définitive ; compte existant (2224) : une tentative
+    /// supplémentaire sans création de compte ni unité d'organisation (le compte reste où il est), comme les clients FOG.
+    /// </summary>
+    private const string JoinBlock = """
+        $ntlJoinLog = Join-Path $env:SystemRoot 'debug\netsetup.log'
+        $ntlJoined = $false
+        $ntlStop = $false
+        $ntlReuse = $false
+        $ntlLastError = ''
+        for ($ntlTry = 1; ($ntlTry -le $ntlRetryCount) -and (-not $ntlJoined) -and (-not $ntlStop); $ntlTry++) {
+            $ntlJoinLogOffset = 0
+            if (Test-Path -LiteralPath $ntlJoinLog -PathType Leaf) { $ntlJoinLogOffset = (Get-Item -LiteralPath $ntlJoinLog -Force).Length }
+            try {
+                Add-Computer @ntlJoinParameters
+                $ntlJoined = $true
+            }
+            catch {
+                $ntlLastError = $_.Exception.Message
+                $ntlLastCode = Get-NtlikeJoinErrorCode -Message $ntlLastError -KnownCodes (@($ntlFinalErrors.Keys) + 2224) -LogPath $ntlJoinLog -LogOffset $ntlJoinLogOffset
+                Write-NtlikeLog -Message "Échec de la jonction au domaine $ntlDomainName (tentative $ntlTry sur $ntlRetryCount, code $ntlLastCode) : $ntlLastError" -Level Warning
+                if ($ntlFinalErrors.ContainsKey($ntlLastCode)) {
+                    Write-NtlikeLog -Message $ntlFinalErrors[$ntlLastCode] -Level Error
+                    $ntlStop = $true
+                }
+                elseif (($ntlLastCode -eq 2224) -and (-not $ntlReuse)) {
+                    Write-NtlikeLog -Message 'Un compte ordinateur de ce nom existe déjà : nouvelle tentative avec ce compte, sans création ni changement d''unité d''organisation.' -Level Warning
+                    $ntlReuse = $true
+                    $ntlJoinParameters['Options'] = 'JoinWithNewName'
+                    $ntlJoinParameters.Remove('OUPath')
+                    $ntlTry--
+                }
+                elseif ($ntlTry -lt $ntlRetryCount) { Start-Sleep -Seconds $ntlRetryDelay }
+            }
+        }
+        $ntlJoinParameters = $null
+        $ntlJoinPassword = $null
+        $ntlCredential = $null
+        if (-not $ntlJoined) {
+            Write-NtlikeLog -Message "Le poste n'est pas joint au domaine $ntlDomainName ; détails de Windows : $ntlJoinLog." -Level Error
+            throw "Jonction au domaine $ntlDomainName impossible : $ntlLastError"
+        }
+        Write-NtlikeLog -Message "Poste joint au domaine $ntlDomainName."
+        """;
 
     /// <summary>Extrait d'ajout de comptes du domaine aux administrateurs locaux (poste déjà joint).</summary>
     public static string LocalAdministrators(IReadOnlyList<string> members)

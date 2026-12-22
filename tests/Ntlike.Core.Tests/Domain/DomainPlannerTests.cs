@@ -78,8 +78,8 @@ public sealed class DomainPlannerTests
         Assert.Contains("$ntlRetryCount = 5", script, StringComparison.Ordinal);
         Assert.Contains("$ntlRetryDelay = 20", script, StringComparison.Ordinal);
         Assert.Contains("Wait-NtlikeNetwork -TimeoutSeconds 300", script, StringComparison.Ordinal);
-        Assert.Contains("_ldap._tcp.dc._msdcs.$ntlDomainName", script, StringComparison.Ordinal);
-        Assert.Contains("Invoke-NtlikeProcess -FilePath 'nltest.exe'", script, StringComparison.Ordinal);
+        Assert.Contains("_ldap._tcp.dc._msdcs.$DomainName", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("nltest", script, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(@"$ntlJoinUser = 'CORP\svc-join'", script, StringComparison.Ordinal);
         Assert.Contains("ConvertTo-SecureString -String 'J0in''Secret!' -AsPlainText -Force", script, StringComparison.Ordinal);
         Assert.Contains("$ntlJoinParameters['OUPath'] = 'OU=Postes,DC=corp,DC=contoso,DC=local'", script, StringComparison.Ordinal);
@@ -108,7 +108,7 @@ public sealed class DomainPlannerTests
 
         ScriptChecks.AssertPowerShell51(script);
         Assert.Contains("$ntlJoinUser = 'svc-join@corp.contoso.local'", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("OUPath", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("$ntlJoinParameters['OUPath'] =", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Add-LocalGroupMember", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Request-NtlikeReboot", script, StringComparison.Ordinal);
         Assert.False(context.Contributions.RebootRequired);
@@ -118,9 +118,9 @@ public sealed class DomainPlannerTests
     [Theory]
     [InlineData(ComputerNameMode.Fixed, "PC-0042", "$ntlDesiredName = 'PC-0042'")]
     [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}", "Get-NtlikeComputerNameFromPattern -Pattern 'PC-{SERIAL:6}'")]
-    [InlineData(ComputerNameMode.Random, null, "$ntlDesiredName = $ntlPendingName")]
-    [InlineData(ComputerNameMode.Prompt, null, "$ntlDesiredName = $ntlPendingName")]
-    public void Post_setup_hook_renames_consistently_with_the_naming_mode(ComputerNameMode mode, string? name, string expected)
+    [InlineData(ComputerNameMode.Random, null, null)]
+    [InlineData(ComputerNameMode.Prompt, null, null)]
+    public void Post_setup_hook_renames_consistently_with_the_naming_mode(ComputerNameMode mode, string? name, string? expected)
     {
         var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));
 
@@ -128,8 +128,19 @@ public sealed class DomainPlannerTests
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
         ScriptChecks.AssertPowerShell51(script);
-        Assert.Contains(expected, script, StringComparison.Ordinal);
-        Assert.Contains("$ntlJoinParameters['NewName'] = $ntlDesiredName", script, StringComparison.Ordinal);
+        Assert.Contains("Options = @('JoinWithNewName', 'AccountCreate')", script, StringComparison.Ordinal);
+        if (expected is null)
+        {
+            // Le poste garde son nom, ou le renommage déjà en attente (repris par JoinWithNewName).
+            Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(expected, script, StringComparison.Ordinal);
+            Assert.Contains("Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop", script, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("['NewName']", script, StringComparison.Ordinal);
         Assert.Equal(mode == ComputerNameMode.Pattern, script.Contains("function Get-NtlikeComputerNameFromPattern", StringComparison.Ordinal));
     }
 
@@ -148,7 +159,7 @@ public sealed class DomainPlannerTests
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
         ScriptChecks.AssertPowerShell51(script);
-        Assert.Contains("$ntlDesiredName = $ntlPendingName", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Get-NtlikeComputerNameFromPattern", script, StringComparison.Ordinal);
         Assert.Single(context.Issues, i => i.Code == code && i.Severity == IssueSeverity.Error && i.Path == "unattend.computerName");
 
@@ -174,7 +185,7 @@ public sealed class DomainPlannerTests
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
         Assert.DoesNotContain("PC-0042", script, StringComparison.Ordinal);
-        Assert.Contains("$ntlDesiredName = $ntlPendingName", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -426,7 +437,7 @@ public sealed class DomainPlannerTests
         var fog = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient }, Pattern));
         _ = DomainPlanner.ApplyOffline(fog).ToList();
 
-        // La jonction après l'installation renomme elle-même le poste (Add-Computer -NewName).
+        // La jonction après l'installation renomme elle-même le poste.
         Assert.Equal([DomainPlanner.PostSetupJoinLabel], postSetup.Contributions.SetupCompleteHooks.Select(h => h.Label));
         Assert.Empty(unattend.Contributions.SetupCompleteHooks);
         Assert.Contains(unattend.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
@@ -443,7 +454,7 @@ public sealed class DomainPlannerTests
         {
             u.ComputerNameMode = ComputerNameMode.Pattern;
             u.ComputerName = "PC-{RANDOM}";
-            u.CustomAnswerFile = @"D:.xml";
+            u.CustomAnswerFile = @"D:\a.xml";
         }));
         _ = DomainPlanner.ApplyOffline(custom).ToList();
         var disabled = TestContexts.Create(PresetWith(new DomainJoinOptions(), u =>
