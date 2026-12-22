@@ -273,13 +273,25 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [Fact]
+    public async Task BackgroundActivitiesAreRestoredAtStartup()
+    {
+        var activity = new Activity();
+        using var bench = new SourceTestBench(services => services.AddSingleton<IBackgroundActivity>(activity));
+
+        await bench.Host.Main.InitializeAsync();
+
+        Assert.Equal(1, activity.Restored);
+        Assert.Contains("Reprise impossible", bench.LogText);
+    }
+
+    [Fact]
     public void BackgroundActivitiesLeadToTheirPage()
     {
         var activity = new Activity();
         using var bench = new SourceTestBench(services => services.AddSingleton<IBackgroundActivity>(activity));
         var main = bench.Host.Main;
 
-        Assert.Same(activity, Assert.Single(main.Activities));
+        Assert.Contains(activity, main.Activities);
         main.ShowActivityCommand.Execute(activity);
 
         Assert.IsType<WorkspaceViewModel>(main.SelectedPage);
@@ -300,5 +312,13 @@ public sealed class MainWindowTests : IDisposable
         public double? Percent => 42;
 
         public string PageTypeName => nameof(WorkspaceViewModel);
+
+        public int Restored { get; private set; }
+
+        public Task RestoreAsync()
+        {
+            Restored++;
+            throw new IOException("Dossier illisible.");
+        }
     }
 }

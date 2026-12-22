@@ -19,4 +19,7 @@ public interface IBackgroundActivity : INotifyPropertyChanged
 
     /// <summary>Nom court du type de la page qui montre l'activité (ex. <c>DownloadViewModel</c>), ouverte d'un clic.</summary>
     string PageTypeName { get; }
+
+    /// <summary>Retrouve ce qu'une session précédente a laissé inachevé ; appelée à l'ouverture de la fenêtre principale.</summary>
+    Task RestoreAsync() => Task.CompletedTask;
 }
