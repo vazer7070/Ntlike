@@ -183,19 +183,19 @@ internal sealed class PlanPreparer(
     {
         if (!options.InspectSource)
         {
-            notes.Add("Éditions de la source non lues (--no-source-info) : architecture amd64 supposée, version de Windows inconnue, contrôles liés à l'édition non effectués.");
+            notes.Add("Éditions de la source non lues : amd64 supposé.");
             return [];
         }
 
         if (!host.IsWindows)
         {
-            notes.Add("Éditions de la source non lues (DISM exige Windows) : architecture amd64 supposée, version de Windows inconnue, contrôles liés à l'édition non effectués.");
+            notes.Add("Éditions de la source non lues (Windows nécessaire) : amd64 supposé.");
             return [];
         }
 
         if (!host.Elevation.IsElevated)
         {
-            notes.Add("Éditions de la source non lues (DISM exige les droits d'administrateur) : architecture amd64 supposée, version de Windows inconnue, contrôles liés à l'édition non effectués.");
+            notes.Add("Éditions de la source non lues (administrateur nécessaire) : amd64 supposé.");
             return [];
         }
 
@@ -245,8 +245,7 @@ internal sealed class PlanPreparer(
         // Des chemins Windows ne sont pas accessibles ici : un « fichier introuvable » serait trompeur. Le plan est
         // reconstruit sans lecture des fichiers d'entrée (contrôles et énumérations reportés à l'exécution).
         notes.Add(
-            "Chemins Windows inaccessibles depuis ce système, non vérifiés : " + string.Join(", ", inputs.UnverifiablePaths)
-            + ". Les fichiers d'entrée ne sont pas examinés ; utilisez des chemins relatifs au preset ({preset}) pour les contrôler ici.");
+            "Chemins inaccessibles ici, non vérifiés : " + string.Join(", ", inputs.UnverifiablePaths) + ".");
         return new PlanBuilder(planTools, NoPlanInputs.Instance).Build(online.Preset, request, secrets, context);
     }
 

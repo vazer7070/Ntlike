@@ -79,7 +79,7 @@ public sealed class IsoCreateCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("Simulation terminée", result.Output);
-        Assert.Contains("contenu non vérifié", result.Output);
+        Assert.Contains("Contenu non vérifié", result.Output);
         Assert.Contains("NTL-ISO-010", result.Output);
         Assert.Contains($"Création de {Iso}", result.Output);
         Assert.DoesNotContain("ISO créé", result.Output);

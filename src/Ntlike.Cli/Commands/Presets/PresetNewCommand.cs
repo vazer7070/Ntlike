@@ -34,26 +34,25 @@ internal sealed class PresetTemplatesCommand(IAnsiConsole console) : Command<Pre
         }
 
         console.WriteFull(table);
-        console.WriteNote("Nouveau preset : ntlike preset new --template <MODELE> -o <FICHIER>.");
         return ExitCodes.Success;
     }
 }
 
 /// <summary>Crée un preset, vide ou à partir d'un modèle.</summary>
-internal sealed class PresetNewCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host) : Command<PresetNewCommand.Settings>
+internal sealed class PresetNewCommand(IAnsiConsole console, IHostEnvironment host) : Command<PresetNewCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
     {
         [CommandOption("-o|--output <FICHIER>")]
-        [Description("Fichier à créer (.ntlike.json ajouté si le nom n'a pas d'extension). Sans cette option, le preset est écrit sur la sortie standard.")]
+        [Description("Fichier à créer. Par défaut : sortie standard.")]
         public string? Output { get; set; }
 
         [CommandOption("-t|--template <MODELE>")]
-        [Description("Modèle de départ (« ntlike preset templates ») ; sans modèle, le preset ne change rien à l'image.")]
+        [Description("Modèle de départ (« ntlike preset templates »).")]
         public string? Template { get; set; }
 
         [CommandOption("-n|--name <NOM>")]
-        [Description("Nom du preset (affiché, et utilisé pour nommer l'ISO). Par défaut : celui du modèle, ou celui du fichier.")]
+        [Description("Nom du preset. Par défaut : celui du modèle ou du fichier.")]
         public string? Name { get; set; }
 
         [CommandOption("--description <TEXTE>")]
@@ -91,12 +90,9 @@ internal sealed class PresetNewCommand(IAnsiConsole console, ErrorConsole errors
         var secrets = PresetSecrets.Find(preset);
         if (secrets.Count > 0)
         {
-            console.WriteNote($"Secrets à fournir : {string.Join(", ", secrets.Select(s => s.Path))} (détail : ntlike secret check \"{path}\").");
+            console.WriteNote($"Secrets à fournir : {string.Join(", ", secrets.Select(s => s.Path))}.");
         }
 
-        errors.Console.WriteNote(settings.Template is null
-            ? "Complétez-le avec un éditeur ou avec l'interface graphique (réglages disponibles : ntlike catalog list tweaks), puis contrôlez-le : ntlike validate."
-            : "Adaptez les noms de serveurs, de domaines et les chemins du modèle, puis contrôlez le preset : ntlike validate.");
         return ExitCodes.Success;
     }
 

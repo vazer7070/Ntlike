@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
@@ -65,14 +66,24 @@ internal static class ExceptionHandler
         SecretResolutionException secret => (ExitCodes.Error, "Secret indisponible", secret.Message, null),
         FogApiException fog => (ExitCodes.RemoteServiceFailed, "Serveur FOG", fog.Message, null),
         FogPreconditionException precondition => (ExitCodes.RemoteServiceFailed, "Serveur FOG", precondition.Message, null),
+        FogServerShellException shell => (ExitCodes.RemoteServiceFailed, "Serveur FOG", shell.Message, null),
         FogCertificateException certificate => (ExitCodes.RemoteServiceFailed, "Certificat du serveur FOG", certificate.Message, null),
         FogConnectionException connection => (ExitCodes.RemoteServiceFailed, "Connexion impossible", connection.Message, null),
         UpdateCatalogException catalog => (ExitCodes.RemoteServiceFailed, "Mises à jour", catalog.Message, catalog.Address),
-        DownloadException download => (ExitCodes.RemoteServiceFailed, "Téléchargement impossible", download.Message, null),
+        DownloadException download => (DownloadExitCode(download.Kind), "Erreur", download.Message, download.CanRetry ? "La même commande reprend." : null),
         HttpRequestException http => (ExitCodes.RemoteServiceFailed, "Connexion impossible", InnermostMessage(http), null),
         TimeoutException timeout => (ExitCodes.RemoteServiceFailed, "Délai dépassé", timeout.Message, null),
         UnauthorizedAccessException denied => (ExitCodes.Error, "Accès refusé", denied.Message, null),
         _ => (ExitCodes.Error, "Erreur", exception.Message, null),
+    };
+
+    private static int DownloadExitCode(DownloadErrorKind kind) => kind switch
+    {
+        DownloadErrorKind.InvalidAddress or DownloadErrorKind.InvalidCatalog => ExitCodes.InvalidArguments,
+        DownloadErrorKind.NotFound or DownloadErrorKind.Forbidden or DownloadErrorKind.ProxyAuthentication or DownloadErrorKind.Server
+            or DownloadErrorKind.Network or DownloadErrorKind.ResumeNotSupported => ExitCodes.RemoteServiceFailed,
+        DownloadErrorKind.Disk or DownloadErrorKind.DiskFull or DownloadErrorKind.InUse => ExitCodes.Error,
+        _ => ExitCodes.ExecutionFailed,
     };
 
     /// <summary>Console d'erreur injectée ; à défaut (erreur survenue avant la création des services), la console de repli.</summary>

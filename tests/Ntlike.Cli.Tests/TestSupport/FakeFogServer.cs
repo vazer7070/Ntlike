@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.Cli.Tests.TestSupport;
 
@@ -54,6 +55,17 @@ internal sealed class FakeFogServer : HttpMessageHandler, IFogClientFactory
         Options = options;
         return Task.FromResult(new FogApiClient(options with { Delay = (_, token) => token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask }, this, disposeHandler: false));
     }
+
+    /// <summary>Session de l'interface web rendue aux commandes.</summary>
+    public FogWebSession? WebSession { get; set; }
+
+    /// <summary>Autorité publiée par le serveur ; null = aucune.</summary>
+    public FogPublishedAuthority? Authority { get; set; }
+
+    public Task<FogWebSession?> SignInAsync(FogPublishOptions publish, FogApiClientOptions options, CancellationToken cancellationToken) => Task.FromResult(WebSession);
+
+    public Task<FogPublishedAuthority> ReadAuthorityAsync(FogServerAddress server, CancellationToken cancellationToken) =>
+        Authority is null ? throw new HttpRequestException("404") : Task.FromResult(Authority);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

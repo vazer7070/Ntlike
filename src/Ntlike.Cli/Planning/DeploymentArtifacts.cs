@@ -1,11 +1,9 @@
 using System.IO.Compression;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Execution;
-using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
-using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Spectre.Console;
@@ -28,6 +26,9 @@ internal enum ArtifactKind
 /// <summary>Fichier écrit, relatif au dossier de sortie.</summary>
 internal sealed record ArtifactFile(string RelativePath, bool Sensitive);
 
+/// <summary>Export DISM qui produit un fichier attendu par les scripts.</summary>
+internal sealed record ArtifactExport(RunProcessAction Action, string Source, string Destination);
+
 /// <summary>Artefacts planifiés, prêts à être écrits.</summary>
 internal sealed class ArtifactSet
 {
@@ -40,6 +41,9 @@ internal sealed class ArtifactSet
     public required string Root { get; init; }
 
     public required IReadOnlyList<PlanStep> Steps { get; init; }
+
+    /// <summary>Image à exporter dans <see cref="Root"/> (WDS et image .esd ou .swm) ; null sinon.</summary>
+    public ArtifactExport? Export { get; init; }
 
     public required IReadOnlyList<ValidationIssue> Issues { get; init; }
 
@@ -110,6 +114,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var export = FindExport(prepared, steps, root, kind);
         var issues = prepared.Loaded.Issues.Concat(FindIssues(prepared, resolver, kind)).Distinct().ToList();
         prepared.Secrets.ReportFailures(issues);
         return new ArtifactSet
@@ -118,6 +123,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
             Preset = preset,
             Root = root,
             Steps = steps,
+            Export = export,
             Issues = issues,
             Notes = prepared.Notes,
             Inputs = prepared.Inputs,
@@ -139,7 +145,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         try
         {
             Directory.CreateDirectory(output);
-            foreach (var action in artifacts.Steps.SelectMany(s => s.Actions))
+            foreach (var action in artifacts.Steps.SelectMany(s => s.Actions).Where(a => !IsExport(a, artifacts.Root)))
             {
                 Execute(action);
             }
@@ -208,17 +214,40 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
     private static List<PlanStep> PlanSteps(PreparedContext prepared, ISecretResolver secrets, string root)
     {
         var plan = new PlanBuilder(prepared.Tools, prepared.Inputs).Build(prepared.Preset, prepared.Request, secrets, PresetValidationContexts.FromCatalogs(prepared.Request));
-        return plan.Steps.Where(s => s.Phase == PlanPhase.Artifacts && s.Actions.Count > 0 && s.Actions.All(IsInside)).ToList();
+        return plan.Steps
+            .Where(s => s.Phase == PlanPhase.Artifacts && s.Actions.Count > 0 && s.Actions.All(a => IsInside(a, root) || IsExport(a, root)))
+            .ToList();
+    }
 
-        bool IsInside(PlanAction action) => action switch
+    private static bool IsInside(PlanAction action, string root) => action switch
+    {
+        CreateDirectoryAction create => WinPath.IsUnder(create.Path, root),
+        WriteTextFileAction text => WinPath.IsUnder(text.Path, root),
+        CopyAction copy => WinPath.IsUnder(copy.Destination, root),
+        PowerShellAction script => script.Script.Contains(root, StringComparison.OrdinalIgnoreCase),
+        MessageAction => true,
+        _ => false,
+    };
+
+    /// <summary>Export DISM vers le dossier des artefacts, et suppression de l'export précédent.</summary>
+    private static bool IsExport(PlanAction action, string root) => action switch
+    {
+        DeletePathAction delete => WinPath.IsUnder(delete.Path, root),
+        RunProcessAction { OutputKind: ProcessOutputKind.Dism } process => process.Arguments.Contains(root, StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
+
+    private static ArtifactExport? FindExport(PreparedContext prepared, IReadOnlyList<PlanStep> steps, string root, ArtifactKind kind)
+    {
+        if (kind != ArtifactKind.Wds)
         {
-            CreateDirectoryAction create => WinPath.IsUnder(create.Path, root),
-            WriteTextFileAction text => WinPath.IsUnder(text.Path, root),
-            CopyAction copy => WinPath.IsUnder(copy.Destination, root),
-            PowerShellAction script => script.Script.Contains(root, StringComparison.OrdinalIgnoreCase),
-            MessageAction => true,
-            _ => false,
-        };
+            return null;
+        }
+
+        var actions = steps.SelectMany(s => s.Actions).Where(a => IsExport(a, root)).ToList();
+        return actions.OfType<RunProcessAction>().FirstOrDefault() is { } process && actions.OfType<DeletePathAction>().FirstOrDefault() is { } previous
+            ? new ArtifactExport(process, DeploymentLayout.ProducedInstallImage(prepared.CreatePlanContext()), previous.Path)
+            : null;
     }
 
     /// <summary>
@@ -235,48 +264,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
 
         // Le kit réseau reste activé (FOG et WDS en dépendent), mais ses problèmes ne concernent que sa propre commande.
         return context.Issues
-            .Where(i => kind == ArtifactKind.NetworkKit || !i.Code.StartsWith("NTL-NET-", StringComparison.Ordinal))
-            .Concat(FindAnswerFileIssues(preset, prepared.Request, secrets, kind));
-    }
-
-    /// <summary>
-    /// Problèmes du fichier de réponses joint aux artefacts (valeur invalide omise, blob de jonction absent…), que la
-    /// génération des artefacts ne signale pas elle-même.
-    /// </summary>
-    private static IEnumerable<ValidationIssue> FindAnswerFileIssues(Preset preset, BuildRequest request, ISecretResolver secrets, ArtifactKind kind)
-    {
-        var unattend = preset.Unattend;
-        var wds = preset.Deployment.Wds;
-        var attached = kind switch
-        {
-            ArtifactKind.Fog => preset.Deployment.Fog.GenerateCaptureKit,
-            ArtifactKind.Wds => wds is { ImportInstallImage: true, AttachUnattend: true } && unattend is { Enabled: true, EmbedInImage: false },
-            _ => unattend is { Enabled: true, EmbedInImage: false },
-        };
-        if (!attached || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile))
-        {
-            return [];
-        }
-
-        var architecture = request.KnownImages.Select(i => i.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown);
-        var document = new UnattendGenerator().GenerateDocument(new UnattendRequest
-        {
-            Scenario = kind == ArtifactKind.Fog ? UnattendScenario.Sysprep : UnattendScenario.ImageEmbedded,
-            Options = unattend,
-            Domain = preset.Domain,
-            Architecture = architecture == ImageArchitecture.Unknown ? ImageArchitecture.Amd64 : architecture,
-            Build = request.KnownImages.Select(i => i.Build).FirstOrDefault(b => b is > 0),
-            Secrets = secrets,
-        });
-
-        // Le moteur n'insère pas le blob de jonction (propre à un seul poste) dans les fichiers de réponses des artefacts.
-        return document.Issues.Select(i => i.Code != "NTL-DOM-026" ? i : new ValidationIssue(
-            IssueSeverity.Warning,
-            i.Code,
-            "Le blob de jonction hors ligne n'est pas inséré dans ce fichier de réponses : le poste ne sera pas joint au domaine par ce moyen.")
-        {
-            Path = i.Path,
-        });
+            .Where(i => kind == ArtifactKind.NetworkKit || !i.Code.StartsWith("NTL-NET-", StringComparison.Ordinal));
     }
 
     /// <summary>Dossier d'un snapin dont le script crée le paquet zip.</summary>

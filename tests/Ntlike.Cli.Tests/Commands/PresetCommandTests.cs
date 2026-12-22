@@ -46,7 +46,7 @@ public sealed class PresetCommandTests : IDisposable
         Assert.Contains(path, result.Output);
         Assert.Equal("poste-atelier", PresetSerializer.LoadFile(path).Preset.Name);
         Assert.NotEqual(0xEF, File.ReadAllBytes(path)[0]);
-        Assert.Contains("ntlike validate", result.Errors);
+        Assert.Empty(result.Errors);
     }
 
     [Fact]
@@ -169,18 +169,28 @@ public sealed class PresetCommandTests : IDisposable
     public void Summary_CoversEverySectionOfTheModel()
     {
         var preset = CompletePreset();
+        preset.Components.RemoveSystemApps.Add("MicrosoftEdge");
+        preset.Components.RemoveTasks.Add(@"\Microsoft\Windows\Defrag\ScheduledDefrag");
+        preset.Additions.EnvironmentVariables.Add(new EnvironmentVariableAddition { Name = "JETON_API", Value = "valeur-cachée" });
+        preset.Commands.Add(new BuildCommandItem { Name = "Nettoyer", Content = "valeur-cachée" });
+        preset.Media.RemovePaths.Add("support");
+        preset.Output.VirtualDisk.Enabled = true;
+        preset.Deployment.Fog.Registration.Enabled = true;
+        preset.Deployment.Pxe.Enabled = true;
 
         var sections = PresetSummary.Describe(preset);
 
         Assert.Equal(
-            ["components", "features", "updates", "drivers", "registry", "services", "settings", "unattend", "domain", "postSetup", "bootImage", "output", "deployment.fog", "deployment.wds", "deployment.network"],
+            ["components", "features", "updates", "drivers", "registry", "services", "settings", "additions", "commands", "unattend", "domain", "postSetup", "bootImage", "media", "output", "deployment.fog", "deployment.wds", "deployment.network", "deployment.pxe"],
             sections.Select(s => s.Id));
         var text = string.Join("\n", sections.SelectMany(s => s.Groups).SelectMany(g => g.Items.Prepend(g.Title)));
         Assert.Contains("disque 0", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("boot.wim installation", text);
         Assert.Contains(@"HKLM\SOFTWARE\Test\MotDePasse_Password = ********", text);
         Assert.Contains(@"HKLM\SOFTWARE\Test\Texte = valeur (String)", text);
+        Assert.All(["MicrosoftEdge", @"\Microsoft\Windows\Defrag\ScheduledDefrag", "JETON_API", "Nettoyer — avant le démontage", "Disque virtuel", "PC-{SYSSERIAL}"], s => Assert.Contains(s, text));
         Assert.DoesNotContain("AAAAA-BBBBB", text);
+        Assert.DoesNotContain("valeur-cachée", text);
         Assert.DoesNotContain("\n\n", text);
     }
 
@@ -209,7 +219,7 @@ public sealed class PresetCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("NTL-PRESET-010", result.Errors);
-        Assert.Contains("ne sont pas repris", result.Errors);
+        Assert.Contains("non repris", result.Errors);
         var loaded = PresetSerializer.LoadFile(target);
         Assert.Empty(loaded.Issues);
         Assert.Equal(PresetSerializer.Save(loaded.Preset), File.ReadAllText(target));
@@ -276,7 +286,7 @@ public sealed class PresetCommandTests : IDisposable
         Assert.Equal(PresetSchema.Generate(), text.Output);
         Assert.Equal(ExitCodes.Success, file.ExitCode);
         Assert.Equal(Encoding.UTF8.GetBytes(PresetSchema.Generate()), File.ReadAllBytes(path));
-        Assert.Contains("$schema", file.Errors);
+        Assert.Empty(file.Errors);
     }
 
     /// <summary>Preset dont toutes les sections changent quelque chose.</summary>

@@ -31,6 +31,9 @@ public static class ExitCodes
     /// <summary>Un service distant (serveur FOG) est injoignable, a refusé la requête ou une tâche surveillée n'a pas abouti.</summary>
     public const int RemoteServiceFailed = 8;
 
+    /// <summary>Une autre construction est en cours sur cet ordinateur : rien n'a été exécuté.</summary>
+    public const int Busy = 9;
+
     /// <summary>Opération annulée (Ctrl+C).</summary>
     public const int Cancelled = 130;
 }

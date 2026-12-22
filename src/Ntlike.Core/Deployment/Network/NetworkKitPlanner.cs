@@ -433,10 +433,10 @@ internal static partial class NetworkKitPlanner
                 context.Report(IssueSeverity.Warning, "NTL-NET-015", "La source n'a pas de boot.wim : l'image du kit n'est pas construite.", "Deployment.Network.KitImageSource", "Partez d'un ISO ou d'un dossier de support, ou suivez le mode d'emploi du dossier NetworkKit.");
                 break;
             case NetworkKitImageSource.None:
-                context.Report(IssueSeverity.Info, "NTL-NET-008", "Image WinPE du kit non construite, comme demandé : scripts seulement.", "Deployment.Network.KitImageSource");
+                context.Report(IssueSeverity.Info, NetworkKitIssueCodes.WinPENotBuilt, "Image WinPE du kit non construite, comme demandé : scripts seulement.", "Deployment.Network.KitImageSource");
                 break;
             case NetworkKitImageSource.Auto when kit.Source == KitBuildSource.None:
-                context.Report(IssueSeverity.Warning, "NTL-NET-008", "Ni ADK ni support complet : l'image WinPE du kit n'est pas construite.", "Deployment.Network.KitImageSource", "Installez le module WinPE de l'ADK, ou suivez le mode d'emploi du dossier NetworkKit.");
+                context.Report(IssueSeverity.Warning, NetworkKitIssueCodes.WinPENotBuilt, "Ni ADK ni support complet : l'image WinPE du kit n'est pas construite.", "Deployment.Network.KitImageSource", "Installez le module WinPE de l'ADK, ou suivez le mode d'emploi du dossier NetworkKit.");
                 break;
         }
 
@@ -484,7 +484,7 @@ internal static partial class NetworkKitPlanner
         {
             if (network.WinPEOptionalComponents.Count > 0)
             {
-                context.Report(IssueSeverity.Warning, "NTL-NET-009", "Composants WinPE ignorés : seul le WinPE de l'ADK les accepte.", "Deployment.Network.WinPEOptionalComponents");
+                context.Report(IssueSeverity.Warning, NetworkKitIssueCodes.WinPEComponentsIgnored, "Composants WinPE ignorés : seul le WinPE de l'ADK les accepte.", "Deployment.Network.WinPEOptionalComponents");
             }
 
             return [];

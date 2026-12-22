@@ -19,7 +19,7 @@ public abstract record HostedAction : PlanAction
     public abstract IReadOnlyList<string> Details { get; }
 
     /// <summary>
-    /// Commande de <c>ntlike.exe</c> de même effet, sans le fichier de preset ni <c>--yes</c>, que le script exporté ajoute
+    /// Commande de <c>ntlike.exe</c> de même effet, sans le fichier de preset, <c>--yes</c> ni <c>--workspace</c>, que le script exporté ajoute
     /// (ex. <c>fog publish</c>).
     /// </summary>
     public abstract string Command { get; }

@@ -27,7 +27,7 @@ public sealed class ExportScriptCommandTests : IDisposable
     }
 
     [Fact]
-    public void Export_WritesAUtf8ScriptWithBomAndPrintsTheNextSteps()
+    public void Export_WritesAUtf8ScriptWithBomAndPrintsItsCommand()
     {
         var result = Export(TestPresets.Simple());
 
@@ -40,8 +40,6 @@ public sealed class ExportScriptCommandTests : IDisposable
         Assert.Contains("Script exporté", result.Output);
         Assert.Contains("construction.ps1", result.Output);
         Assert.Contains("powershell.exe -NoProfile -ExecutionPolicy Bypass -File", result.Output);
-        Assert.Contains("-StartAtStep", result.Output);
-        Assert.Contains("0 = succès ; 1 = arrêt ou annulation ; 2 = terminé avec des étapes en échec ; 3 = exécution refusée", result.Output);
         Assert.DoesNotContain("-SensitiveContentDirectory", result.Output);
     }
 
@@ -54,9 +52,9 @@ public sealed class ExportScriptCommandTests : IDisposable
         var result = Export(preset);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("Contenus sensibles demandés par le script", result.Output);
+        Assert.Contains("Contenu sensible", result.Output);
         Assert.Contains("-Sensitive1", result.Output);
-        Assert.Contains("--sensitive-dir", result.Output);
+        Assert.Contains("SensitiveContentDirectory", result.Output);
         AssertNoSecret(result.All);
         AssertNoSecret(File.ReadAllText(_script));
         Assert.DoesNotContain(PlaceholderSecretResolver.Placeholder, File.ReadAllText(_script));
@@ -73,7 +71,7 @@ public sealed class ExportScriptCommandTests : IDisposable
         var files = Directory.GetFiles(secrets);
         Assert.NotEmpty(files);
         Assert.Contains(files, f => File.ReadAllText(f).Contains(TestPresets.JoinPassword, StringComparison.Ordinal));
-        Assert.Contains("mots de passe en clair", result.Output);
+        Assert.Contains("Mots de passe en clair", result.Output);
         Assert.Contains("-SensitiveContentDirectory", result.Output);
         AssertNoSecret(result.All);
         AssertNoSecret(File.ReadAllText(_script));
@@ -81,15 +79,13 @@ public sealed class ExportScriptCommandTests : IDisposable
 
     /// <summary>Le script est exécuté sur un autre ordinateur : la commande affichée ne contient aucun chemin de ce système.</summary>
     [Fact]
-    public void NextSteps_DependOnTheComputerThatRunsTheScript()
+    public void Command_DependsOnTheComputerThatRunsTheScript()
     {
         var elsewhere = Export(TestPresets.WithSecrets(), "--sensitive-dir", _directory.File("secrets")).Output;
-        Assert.Contains("1. Copier construction.ps1 et le dossier secrets dans un dossier", elsewhere);
         Assert.Contains("-File construction.ps1 -SensitiveContentDirectory secrets\n", elsewhere);
 
         using var windows = CliTestHost.Windows();
         var here = windows.Run("export-script", _directory.Save(TestPresets.Simple()), "--source", Source, "--no-source-info", "-o", _script).Output;
-        Assert.DoesNotContain("Copier construction.ps1", here);
         Assert.Contains($"-File {CommandLine.Quote(_script)}\n", here);
     }
 
@@ -112,13 +108,12 @@ public sealed class ExportScriptCommandTests : IDisposable
     }
 
     [Fact]
-    public void IncludeSecrets_WarnsAndKeepsTheOutputClean()
+    public void IncludeSecrets_KeepsTheOutputClean()
     {
         var result = Export(TestPresets.WithSecrets(), "--include-secrets");
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("le script contient des mots de passe", result.Output);
-        Assert.DoesNotContain("Contenus sensibles demandés", result.Output);
+        Assert.DoesNotContain("Contenu sensible", result.Output);
         AssertNoSecret(result.All);
     }
 
@@ -176,7 +171,7 @@ public sealed class ExportScriptCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, local.ExitCode);
         Assert.Contains($"{_directory.File("Win11.iso")} (--source), {_directory.Path} (--preset-dir)", local.Errors);
         Assert.Equal(ExitCodes.Success, moved.ExitCode);
-        Assert.DoesNotContain("emplacements de ce système", moved.All);
+        Assert.DoesNotContain("chemins de ce système", moved.All);
         Assert.Contains(@"'D:\Presets\l''atelier\outil.msi'", File.ReadAllText(_script));
     }
 
@@ -202,13 +197,22 @@ public sealed class ExportScriptCommandTests : IDisposable
         var preset = _directory.Save(TestPresets.Simple());
 
         var noOutput = _host.Run("export-script", preset, "--source", Source);
-        var wrongExtension = _host.Run("export-script", preset, "--source", Source, "-o", "script.txt");
         var exclusive = _host.Run("export-script", preset, "--source", Source, "-o", _script, "--include-secrets", "--sensitive-dir", "x");
 
-        Assert.All([noOutput, wrongExtension, exclusive], r => Assert.Equal(ExitCodes.InvalidArguments, r.ExitCode));
+        Assert.All([noOutput, exclusive], r => Assert.Equal(ExitCodes.InvalidArguments, r.ExitCode));
         Assert.Contains("--output est obligatoire", noOutput.Errors);
-        Assert.Contains(".ps1", wrongExtension.Errors);
         Assert.Contains("s'excluent", exclusive.Errors);
+    }
+
+    [Fact]
+    public void Output_AcceptsAnyFileName()
+    {
+        var file = _directory.File("construction.txt");
+
+        var result = _host.Run("export-script", _directory.Save(TestPresets.Simple()), "--source", Source, "-o", file);
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("Poste de test", File.ReadAllText(file));
     }
 
     [Fact]

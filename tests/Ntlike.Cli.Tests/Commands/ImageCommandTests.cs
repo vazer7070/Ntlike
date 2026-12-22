@@ -95,7 +95,7 @@ public sealed class ImageCommandTests : IDisposable
     }
 
     [Fact]
-    public void Mount_CreatesTheDirectoryAndExplainsTheUnmount()
+    public void Mount_CreatesTheDirectory()
     {
         var result = _host.Run("image", "mount", Wim, "--index", "6", "--dir", @"C:\Montage");
 
@@ -104,7 +104,6 @@ public sealed class ImageCommandTests : IDisposable
         Assert.Contains(@"C:\Montage", _host.Files.Directories);
         Assert.Contains("Montage de install.wim, index 6", result.Output);
         Assert.Contains(@"Image montée : C:\Montage", result.Output);
-        Assert.Contains("--commit", result.Output);
 
         var readOnly = _host.Run("image", "mount", Wim, "-i", "1", "-d", @"C:\Lecture", "--read-only");
         Assert.Equal($@"Mount {Wim} #1 -> C:\Lecture (lecture seule)", _host.Dism.Calls[^1]);
@@ -216,7 +215,7 @@ public sealed class ImageCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, remount.ExitCode);
         Assert.Equal(ExitCodes.Success, cleanup.ExitCode);
-        Assert.Equal([@"Remount C:\Montage", "Cleanup", "GetMountedImages"], _host.Dism.Calls);
+        Assert.Equal([@"Remount C:\Montage", "Cleanup"], _host.Dism.Calls);
         Assert.Contains("nettoyés", cleanup.Output);
     }
 

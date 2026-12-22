@@ -1,0 +1,241 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Commands.Deploy;
+using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Cli.Tests.Commands;
+
+/// <summary>Opérations d'un preset relancées sans construction : publication, capture, pilotes. Ce sont les commandes des scripts exportés.</summary>
+public sealed class FogOperationCommandTests : IDisposable
+{
+    private readonly CliTestHost _host = new();
+    private readonly TemporaryDirectory _directory = new();
+    private readonly FakeFogServer _server = new();
+    private readonly FakeFogShells _shells = new();
+
+    public FogOperationCommandTests() => Register(_host);
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        _directory.Dispose();
+        _server.Dispose();
+    }
+
+    // ----- fog publish -----
+
+    [Fact]
+    public void Publish_CreatesTheImage()
+    {
+        _server.On("GET image", """{"data":[]}""").On("POST image", """{"id":7,"name":"Poste avec secrets"}""", HttpStatusCode.Created);
+
+        var result = _host.Run("fog", "publish", PresetFile(), "--yes", "--workspace", _directory.Path);
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.StartsWith("Image « Poste avec secrets » : créée", result.Output, StringComparison.Ordinal);
+        Assert.Single(_server.Calls, c => c == "POST image");
+        Assert.DoesNotContain(TestPresets.FogToken, result.All);
+    }
+
+    [Fact]
+    public void Publish_WhatIfOnlyCompares()
+    {
+        _server.On("GET image", """{"data":[]}""");
+
+        var text = _host.Run("fog", "publish", PresetFile(), "--what-if");
+        var json = _host.Run("fog", "publish", PresetFile(), "--what-if", "--json");
+
+        Assert.Equal(ExitCodes.Success, text.ExitCode);
+        Assert.Contains("à créer", text.Output);
+        using var document = JsonDocument.Parse(json.Output);
+        Assert.True(document.RootElement.GetProperty("preview").GetBoolean());
+        Assert.True(document.RootElement.GetProperty("hasChanges").GetBoolean());
+        var item = Assert.Single(document.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal("image", item.GetProperty("kind").GetString());
+        Assert.Equal("created", item.GetProperty("outcome").GetString());
+        Assert.All(_server.Requests, r => Assert.Equal("GET", r.Method));
+    }
+
+    [Fact]
+    public void Publish_FailureOfAnItemFailsTheCommand()
+    {
+        _server.On("GET image", """{"data":[]}""").Fails("POST image", HttpStatusCode.Forbidden, "auth.forbidden", "image.create");
+        var result = _host.Run("fog", "publish", PresetFile(), "--yes");
+        Assert.Equal(ExitCodes.RemoteServiceFailed, result.ExitCode);
+        Assert.Contains("échec", result.Output);
+    }
+
+    [Fact]
+    public void Publish_ShowsTheDifferencesBeforeTheQuestion()
+    {
+        _server.On("GET image", """{"data":[]}""").On("POST image", """{"id":7,"name":"x"}""", HttpStatusCode.Created);
+
+        var refused = _host.Run("fog", "publish", PresetFile());
+        _host.Interactive = true;
+        _host.Input.Add("n");
+        var declined = _host.Run("fog", "publish", PresetFile());
+
+        Assert.Equal(ExitCodes.InvalidArguments, refused.ExitCode);
+        Assert.Contains("--what-if", refused.Errors);
+        Assert.Equal(ExitCodes.Cancelled, declined.ExitCode);
+        Assert.Contains("à créer", declined.Output);
+        Assert.DoesNotContain("POST image", _server.Calls);
+    }
+
+    // ----- fog drivers, fog ssh-key -----
+
+    [Fact]
+    public void Drivers_UnknownServerKeyIsShownAndRefused()
+    {
+        var result = _host.Run("fog", "drivers", DriversPreset(), "--yes", "--workspace", _directory.Path);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains($"--host-key {FakeFogShells.HostKey}", result.Errors);
+        Assert.Null(_shells.Connected);
+        Assert.Equal(("fog.exemple.local", 22), _shells.Asked);
+    }
+
+    [Fact]
+    public void Drivers_AreSentOnceTheKeyIsAccepted()
+    {
+        var result = _host.Run("fog", "drivers", DriversPreset(), "--yes", "--workspace", _directory.Path, "--host-key", FakeFogShells.HostKey);
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Equal(FakeFogShells.HostKey, _shells.Connected!.HostKeyFingerprint);
+        Assert.Contains(_shells.Files, f => f.EndsWith("/carte.inf", StringComparison.Ordinal));
+        Assert.Contains("fichiers envoyés", result.Output);
+        Assert.DoesNotContain("motdepasse-ssh", result.All);
+    }
+
+    [Fact]
+    public void Drivers_InteractiveConsoleAsksForTheKeyThenForTheTransfer()
+    {
+        _host.Interactive = true;
+        _host.Input.AddRange(["o", "o"]);
+        var accepted = _host.Run("fog", "drivers", DriversPreset());
+        _host.Input[0] = "n";
+        var refused = _host.Run("fog", "drivers", DriversPreset());
+
+        Assert.True(accepted.ExitCode == ExitCodes.Success, accepted.All);
+        Assert.Contains(FakeFogShells.HostKey, accepted.Output);
+        Assert.Equal(ExitCodes.Cancelled, refused.ExitCode);
+    }
+
+    [Fact]
+    public void Drivers_WhatIfAndEmptyPreset()
+    {
+        var simulated = _host.Run("fog", "drivers", DriversPreset(), "--what-if");
+        var nothing = _host.Run("fog", "drivers", _directory.Save(FogPreset(), "vide.ntlike.json"), "--what-if");
+
+        Assert.Equal(ExitCodes.Success, simulated.ExitCode);
+        Assert.Contains("Latitude 5440", simulated.Output);
+        Assert.Null(_shells.Asked);
+        Assert.Equal(ExitCodes.ValidationFailed, nothing.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("fog.exemple.local", "fog.exemple.local", 22)]
+    [InlineData("fog.exemple.local:2222", "fog.exemple.local", 2222)]
+    [InlineData("https://fog.exemple.local/fog", "fog.exemple.local", 22)]
+    [InlineData(null, "fog.exemple.local", 22)]
+    public void SshKey_PrintsTheFingerprint(string? target, string host, int port)
+    {
+        var result = _host.Run("fog", "ssh-key", target ?? DriversPreset());
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Equal(FakeFogShells.HostKey, result.Output.Trim());
+        Assert.Equal((host, port), _shells.Asked);
+    }
+
+    // ----- fog capture -----
+
+    [Fact]
+    public void Capture_WhatIfListsTheThreeSteps()
+    {
+        var result = _host.Run("fog", "capture", PresetFile(), "--what-if", "--workspace", _directory.Path);
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("(3/3) Capture par FOG", result.Output);
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
+    public void Capture_ResumesWithTheMachineOfTheScript()
+    {
+        using var host = CliTestHost.Windows();
+        Register(host);
+        PrepareMachine();
+        host.Runner.Handler = request => FakeProcessRunner.Ok(request.Arguments.Contains("-Action State", StringComparison.Ordinal) ? "00155DAABBCC Off" : string.Empty);
+        _server
+            .On("GET image", """{"data":[]}""").On("POST image", """{"id":7,"name":"Poste avec secrets"}""", HttpStatusCode.Created).On("GET image/7", """{"id":7,"name":"Poste avec secrets","isEnabled":true}""")
+            .On("GET macaddressassociation", """{"data":[]}""").On("GET host", """{"data":[]}""").On("POST host", """{"id":5,"name":"NTLIKE-CAPTURE"}""", HttpStatusCode.Created)
+            .On("GET host/5", """{"id":5,"name":"NTLIKE-CAPTURE","imageID":7}""").On("GET task/current", """{"data":[]}""")
+            .On("POST host/5/task", """{"tasks":[{"id":9}]}""", HttpStatusCode.Created).On("GET task/9", """{"id":9,"hostID":5,"stateID":4,"typeID":2}""").On("DELETE host/5", "{}");
+
+        var result = host.Run("fog", "capture", PresetFile(), "--yes", "--workspace", _directory.Path);
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains("capturée.", result.Output);
+        Assert.DoesNotContain(host.Runner.Requests, r => r.Arguments.Contains("-Action Create", StringComparison.Ordinal));
+        Assert.Contains("DELETE host/5", _server.Calls);
+    }
+
+    [Fact]
+    public void Capture_ANewerImageRecreatesTheMachine()
+    {
+        PrepareMachine();
+        var image = _directory.Write(Path.Combine("Media", "sources", "install.wim"), "image");
+        File.SetLastWriteTimeUtc(image, DateTime.UtcNow.AddHours(1));
+
+        var newer = _host.Run("fog", "capture", PresetFile(), "--what-if", "--workspace", _directory.Path);
+        File.SetLastWriteTimeUtc(image, DateTime.UtcNow.AddHours(-1));
+        var ready = _host.Run("fog", "capture", PresetFile(), "--what-if", "--workspace", _directory.Path);
+        var asked = _host.Run("fog", "capture", PresetFile(), "--what-if", "--workspace", _directory.Path, "--recreate");
+
+        Assert.Contains("(3/3)", newer.Output);
+        Assert.Contains("(1/1)", ready.Output);
+        Assert.Contains("(3/3)", asked.Output);
+    }
+
+    [Fact]
+    public void Capture_NeedsWindows()
+    {
+        var result = _host.Run("fog", "capture", PresetFile(), "--yes");
+        Assert.Equal(ExitCodes.WindowsRequired, result.ExitCode);
+    }
+
+    private void Register(CliTestHost host)
+    {
+        host.Services.AddSingleton<IFogClientFactory>(_server);
+        host.Services.AddSingleton<IFogShells>(_shells);
+    }
+
+    private void PrepareMachine()
+    {
+        _directory.Write(Path.Combine("Capture", "machine.ps1"), "machine");
+        _directory.Write(Path.Combine("Capture", "NTLIKE-CAPTURE.vhdx"), "disque");
+    }
+
+    private string PresetFile() => _directory.Save(FogPreset());
+
+    private static Preset FogPreset()
+    {
+        var preset = TestPresets.WithSecrets();
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.ServerUrl = FakeFogServer.Url;
+        preset.Deployment.Fog.ApiToken = SecretValue.FromPlain(TestPresets.FogToken);
+        return preset;
+    }
+
+    private string DriversPreset()
+    {
+        _directory.Write(Path.Combine("pilotes", "carte.inf"), "[Version]\nSignature=\"$WINDOWS NT$\"\nClass=Net\nProvider=%P%\n[Manufacturer]\n%P%=M,NTamd64\n[M.NTamd64]\n[Strings]\nP=\"X\"\n");
+        var preset = FogPreset();
+        var fog = preset.Deployment.Fog;
+        fog.ModelDrivers.Models.Add(new FogModelDrivers { Model = "Latitude 5440", Path = @"{preset}\pilotes" });
+        fog.Ssh.UserName = "fog";
+        fog.Ssh.Password = SecretValue.FromPlain("motdepasse-ssh");
+        return _directory.Save(preset, "pilotes.ntlike.json");
+    }
+}

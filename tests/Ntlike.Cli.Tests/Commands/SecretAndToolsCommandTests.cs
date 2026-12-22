@@ -32,7 +32,7 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Equal(SecretStorage.Protected, secret.Storage);
         Assert.Equal("dpapi-user", secret.Protector);
         Assert.Equal(TestPresets.JoinPassword, _host.Protector.Unprotect(secret.Data!));
-        Assert.Contains("Collez cet objet", result.Errors);
+        Assert.Empty(result.Errors);
         Assert.DoesNotContain(TestPresets.JoinPassword, result.All);
     }
 
@@ -111,7 +111,7 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, scope.ExitCode);
         Assert.Contains("Portée non disponible", scope.Errors);
         Assert.Equal(ExitCodes.WindowsRequired, system.ExitCode);
-        Assert.Contains("variable d'environnement", system.Errors);
+        Assert.Contains("\"storage\": \"environment\"", system.Errors);
         Assert.Equal(ExitCodes.Success, explicitScope.ExitCode);
     }
 
@@ -130,7 +130,6 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Contains("chiffré (dpapi-user)", result.Output);
         Assert.Contains("variable d'environnement NTLIKE_ADMIN", result.Output);
         Assert.Contains("demandé à la construction", result.Output);
-        Assert.Contains("1 secret(s) en clair", result.Output);
         Assert.All([.. TestPresets.Secrets, "Valeur-Environnement!45"], secret => Assert.DoesNotContain(secret, result.All));
         Assert.DoesNotContain(_host.Protector.Protect(TestPresets.JoinPassword), result.All);
     }
@@ -224,7 +223,6 @@ public sealed class ToolsCommandTests
 
         Assert.Equal(ExitCodes.Success, text.ExitCode);
         Assert.Contains("dism.exe — recherché dans le PATH", text.Output);
-        Assert.Contains("la construction d'une image exige Windows", text.Output);
         using var document = JsonDocument.Parse(json.Output);
         Assert.False(document.RootElement.GetProperty("isWindows").GetBoolean());
         Assert.False(document.RootElement.GetProperty("canBuild").GetBoolean());

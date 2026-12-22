@@ -15,3 +15,12 @@ internal static class DeploymentIssues
         }
     }
 }
+
+/// <summary>Codes du kit de déploiement réseau que d'autres programmes reconnaissent.</summary>
+public static class NetworkKitIssueCodes
+{
+    /// <summary>L'image WinPE du kit n'est pas construite.</summary>
+    public const string WinPENotBuilt = "NTL-NET-008";
+
+    public const string WinPEComponentsIgnored = "NTL-NET-009";
+}

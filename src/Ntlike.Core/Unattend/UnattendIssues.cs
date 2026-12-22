@@ -7,7 +7,7 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Unattend;
 
 /// <summary>Codes des problèmes signalés par le module Unattend et domaine (documentés dans <c>docs/dev/modules/c-unattend-domain.md</c>).</summary>
-internal static class UnattendIssueCodes
+public static class UnattendIssueCodes
 {
     // ----- Fichier de réponses personnalisé -----
     public const string CustomFileMissing = "NTL-UNATT-001";

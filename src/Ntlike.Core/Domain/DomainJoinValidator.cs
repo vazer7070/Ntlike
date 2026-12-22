@@ -5,7 +5,7 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Domain;
 
 /// <summary>Codes des problèmes de jonction au domaine (documentés dans <c>docs/dev/modules/c-unattend-domain.md</c>).</summary>
-internal static class DomainIssueCodes
+public static class DomainIssueCodes
 {
     public const string DomainMissing = "NTL-DOM-001";
     public const string DomainInvalid = "NTL-DOM-002";

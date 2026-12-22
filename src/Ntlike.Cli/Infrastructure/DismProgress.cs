@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Ntlike.Cli;
 
@@ -16,10 +17,10 @@ internal static class DismProgress
         if (console.Profile.Out.IsTerminal && console.Profile.Capabilities.Ansi)
         {
             await console.Progress()
-                .Columns(new TaskDescriptionColumn(), new ProgressBarColumn(), new PercentageColumn(), new ElapsedTimeColumn())
+                .Columns(new PlainDescriptionColumn(), new ProgressBarColumn(), new PercentageColumn(), new ElapsedTimeColumn())
                 .StartAsync(async context =>
                 {
-                    var task = context.AddTask(Markup.Escape(title));
+                    var task = context.AddTask(title);
                     await operation(new SynchronousProgress(value => task.Value = Math.Clamp(value, 0, 100))).ConfigureAwait(false);
                     task.Value = 100;
                 }).ConfigureAwait(false);
@@ -30,6 +31,15 @@ internal static class DismProgress
         var watch = Stopwatch.StartNew();
         await operation(new SynchronousProgress(static _ => { })).ConfigureAwait(false);
         console.WriteNote($"Terminé en {DurationText.Format(watch.Elapsed)}.");
+    }
+
+    /// <summary>Titre de la tâche, sans interprétation.</summary>
+    internal sealed class PlainDescriptionColumn : ProgressColumn
+    {
+        protected override bool NoWrap => true;
+
+        public override IRenderable Render(RenderOptions options, ProgressTask task, TimeSpan deltaTime) =>
+            new Text(task.Description).Overflow(Overflow.Ellipsis);
     }
 
     /// <summary>Transmet chaque valeur immédiatement (contrairement à <see cref="Progress{T}"/>, qui la met en file).</summary>

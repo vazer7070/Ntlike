@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Deploy;
+using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads;
@@ -41,7 +42,16 @@ public static class CliServices
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
         services.AddSingleton<DeploymentArtifacts>();
+        services.AddSingleton(_ => new DownloadConnection());
+        services.AddSingleton<DownloadService>();
+        services.AddSingleton<Core.Deployment.Pxe.IPxeProbeNetwork>(_ => new Core.Deployment.Pxe.PxeProbeNetwork());
         services.AddSingleton<IFogClientFactory, FogClientFactory>();
+        services.AddSingleton<FogEngineServices>();
+        services.AddSingleton<Core.Deployment.Fog.Publishing.FogConnector>(sp => sp.GetRequiredService<FogEngineServices>());
+        services.AddSingleton<Core.Deployment.Fog.Capture.IFogCaptureClientFactory>(sp => sp.GetRequiredService<FogEngineServices>());
+        services.AddSingleton<IFogShells, FogShells>();
+        services.AddSingleton<Core.Deployment.Fog.ModelDrivers.IFogServerShellFactory>(sp => sp.GetRequiredService<IFogShells>());
+        services.AddSingleton<FogSsh>();
         services.AddSingleton<FogConnector>();
         return services;
     }

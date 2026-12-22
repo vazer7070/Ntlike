@@ -26,27 +26,27 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
     internal sealed class Settings : PresetSourceSettings
     {
         [CommandOption("-o|--output <CHEMIN>")]
-        [Description("Fichier à créer, ou dossier existant (nom habituel du scénario) ; un fichier existant est remplacé. Par défaut : sortie standard (la redirection « > » de Windows PowerShell 5.1 change l'encodage du fichier : préférez -o).")]
+        [Description("Fichier ou dossier. Par défaut : sortie standard.")]
         public string? Output { get; set; }
 
         [CommandOption("--scenario <SCENARIO>")]
-        [Description("Usage du fichier : media (autounattend.xml, racine du support), image (Windows\\Panther\\unattend.xml, dans l'image), sysprep (sysprep /unattend) ou wds (client WDS, sans identifiants). Par défaut : media, ou image si le preset intègre seulement le fichier à l'image.")]
+        [Description("media (racine du support), image (Windows\\Panther), sysprep ou wds. Par défaut : celui du preset.")]
         public string? Scenario { get; set; }
 
         [CommandOption("--architecture <ARCHITECTURE>")]
-        [Description("Architecture de Windows : amd64, arm64 ou x86. Par défaut : celle du preset, de la source, sinon amd64.")]
+        [Description("amd64, arm64 ou x86. Par défaut : celle du preset ou de la source.")]
         public string? Architecture { get; set; }
 
         [CommandOption("--build <NUMERO>")]
-        [Description("Build de Windows (ex. 26100), pour les réglages propres à une version. Par défaut : celle de la source, si elle est lue.")]
+        [Description("Build de Windows (ex. 26100). Par défaut : celle de la source.")]
         public int? Build { get; set; }
 
         [CommandOption("--no-secrets")]
-        [Description("Remplace les secrets (mots de passe, clé de produit, blob de jonction) par des valeurs fictives, sans rien lire ni demander : relecture du fichier, qui n'est alors pas utilisable tel quel.")]
+        [Description("Remplace les secrets par des valeurs fictives.")]
         public bool NoSecrets { get; set; }
 
         [CommandOption("--strict")]
-        [Description("Les avertissements donnent aussi le code de sortie 3 (le fichier n'est pas écrit).")]
+        [Description("Un avertissement donne aussi le code de sortie 3.")]
         public bool Strict { get; set; }
 
         protected override bool SourceRequired => false;
@@ -206,7 +206,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
                 ImageName = string.IsNullOrWhiteSpace(wds.InstallImageName) ? preset.Name : wds.InstallImageName.Trim(),
             },
         });
-        context.Issues.AddRange(document.Issues.Where(i => !blobReported || i.Code != "NTL-DOM-026"));
+        context.Issues.AddRange(document.Issues.Where(i => !blobReported || i.Code != DomainIssueCodes.BlobNotProvided));
         return new AnswerFile(document.GetBytes(), document.ContainsSecrets, document.Passes, Custom: false);
     }
 
@@ -215,23 +215,23 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
     {
         const string property = "unattend.customAnswerFile";
         var source = context.ExpandTokens(prepared.Preset.Unattend.CustomAnswerFile!.Trim());
-        if (ReadInput(prepared, context, source, "Fichier de réponses personnalisé", "NTL-UNATT-001", property) is not { } bytes)
+        if (ReadInput(prepared, context, source, "Fichier de réponses personnalisé", UnattendIssueCodes.CustomFileMissing, property) is not { } bytes)
         {
             return null;
         }
 
         if (UnattendPlanner.CheckCustomAnswerFile(bytes, out var hasWindowsPE) is { } error)
         {
-            context.AddIssue(IssueSeverity.Error, "NTL-UNATT-002", $"Fichier de réponses personnalisé invalide ({Display(source)}) : {error}.", property);
+            context.AddIssue(IssueSeverity.Error, UnattendIssueCodes.CustomFileInvalid, $"Fichier de réponses personnalisé invalide ({Display(source)}) : {error}.", property);
             return null;
         }
 
         if (scenario == UnattendScenario.MediaInstall && !hasWindowsPE)
         {
-            context.Warn("NTL-UNATT-005", "Le fichier de réponses personnalisé ne contient pas de passe windowsPE : placé à la racine du support, il n'est pas reporté dans Windows\\Panther.", property);
+            context.Warn(UnattendIssueCodes.CustomFileWithoutWindowsPE, "Le fichier de réponses personnalisé ne contient pas de passe windowsPE : placé à la racine du support, il n'est pas reporté dans Windows\\Panther.", property);
         }
 
-        context.AddIssue(IssueSeverity.Info, "NTL-UNATT-004", "Fichier de réponses personnalisé : il est copié tel quel, les autres réglages Unattend du preset ne sont pas appliqués.", property);
+        context.AddIssue(IssueSeverity.Info, UnattendIssueCodes.CustomFileIgnoresSettings, "Fichier de réponses personnalisé : il est copié tel quel, les autres réglages Unattend du preset ne sont pas appliqués.", property);
         using var stream = new MemoryStream(bytes, writable: false);
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         var root = XDocument.Load(reader).Root!;
@@ -260,7 +260,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
         }
 
         var path = context.ExpandTokens(domain.OfflineBlobFile.Trim());
-        if (ReadInput(prepared, context, path, "Fichier de jonction hors ligne", "NTL-DOM-008", property) is not { } bytes)
+        if (ReadInput(prepared, context, path, "Fichier de jonction hors ligne", DomainIssueCodes.BlobFileNotFound, property) is not { } bytes)
         {
             reported = true;
             return null;
@@ -270,7 +270,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
         if (!content.IsValid)
         {
             reported = true;
-            context.AddIssue(IssueSeverity.Error, "NTL-DOM-010", $"Fichier de jonction hors ligne invalide ({Display(path)}) : {content.Error}.", property);
+            context.AddIssue(IssueSeverity.Error, DomainIssueCodes.BlobInvalid, $"Fichier de jonction hors ligne invalide ({Display(path)}) : {content.Error}.", property);
         }
 
         return content.Blob;
@@ -299,30 +299,17 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
 
     private static void WriteAdvice(IAnsiConsole messages, Preset preset, UnattendScenario scenario, AnswerFile document, Settings settings)
     {
-        messages.WriteNote($"Passes : {string.Join(", ", document.Passes)}.");
-        messages.WriteNote(scenario switch
-        {
-            UnattendScenario.MediaInstall => "Emplacement : racine de la clé USB ou de l'ISO d'installation, sous le nom autounattend.xml.",
-            UnattendScenario.ImageEmbedded => "Emplacement : Windows\\Panther\\unattend.xml, dans l'image montée.",
-            UnattendScenario.Sysprep => "Utilisation, sur le poste de référence : sysprep.exe /generalize /oobe /shutdown /unattend:<fichier>.",
-            _ => "Publication sur le serveur WDS : « ntlike wds scripts » produit le script correspondant. Le fichier ne contient jamais d'identifiants (CVE-2026-0386).",
-        });
-        if (!preset.Unattend.Enabled && scenario != UnattendScenario.WdsClient)
-        {
-            messages.WriteNote("Le fichier de réponses n'est pas activé dans ce preset (unattend.enabled) : « ntlike build » ne l'écrira pas.");
-        }
-
         if (scenario != UnattendScenario.WdsClient && PresetSummary.Describe(preset).Any(s => s.Id == "postSetup" || (s.Id == "domain" && preset.Domain.Mode == DomainJoinMode.PostSetup)))
         {
-            messages.WriteNote("Les actions de post-installation du preset (logiciels, scripts, jonction après l'installation) ne sont pas dans ce fichier : « ntlike build » les ajoute à l'image.");
+            messages.WriteNote("Logiciels, scripts et jonction après l'installation : ajoutés à l'image par « ntlike build », absents de ce fichier.");
         }
 
         if (document.ContainsSecrets)
         {
             // Un fichier personnalisé est repris tel quel : --no-secrets n'y change rien.
             messages.WriteWarning(settings.NoSecrets && !document.Custom
-                ? "les secrets sont remplacés par des valeurs fictives : ce fichier n'est pas utilisable tel quel."
-                : "ce fichier contient des secrets (mots de passe, clé de produit ou blob de jonction), au mieux encodés mais jamais chiffrés : protégez-le et supprimez-le après l'installation.");
+                ? "secrets fictifs : fichier inutilisable tel quel."
+                : "ce fichier contient des secrets en clair.");
         }
     }
 }

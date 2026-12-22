@@ -62,7 +62,6 @@ public sealed class ArtifactCommandTests : IDisposable
         var unknown = Run("fog", "artifacts", preset, "--only", "iso");
 
         Assert.Equal(ExitCodes.Success, disabled.ExitCode);
-        Assert.Contains("n'est pas activée dans ce preset", disabled.Output);
         Assert.Equal([DeploymentLayout.ReadmeFileName, DeploymentLayout.IpxeScriptFileName, DeploymentLayout.PxeMenuEntryFileName], Files().Select(Path.GetFileName));
         Assert.Contains("NTL-FOG-022", disabled.Output);
         Assert.Equal(ExitCodes.InvalidArguments, none.ExitCode);
@@ -124,7 +123,7 @@ public sealed class ArtifactCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains(UnattendPassword.Encode(TestPresets.AccountPassword), File.ReadAllText(OutputFile("CaptureKit/" + DeploymentLayout.SysprepAnswerFileName)));
-        Assert.Contains("peut contenir des secrets", result.Output);
+        Assert.Contains("(secrets)", result.Output);
         AssertNoSecret(result);
     }
 
@@ -151,7 +150,7 @@ public sealed class ArtifactCommandTests : IDisposable
         var result = Run("fog", "artifacts", preset, "--no-secrets");
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("valeurs fictives", result.Output);
+        Assert.Contains("(secrets fictifs)", result.Output);
         var answer = File.ReadAllText(OutputFile("CaptureKit/" + DeploymentLayout.SysprepAnswerFileName));
         Assert.Contains(Enumerable.Range(1, 9), n => answer.Contains(UnattendPassword.Encode($"Secret-non-resolu-{n:D4}"), StringComparison.Ordinal));
     }
@@ -169,8 +168,6 @@ public sealed class ArtifactCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, byDefault.ExitCode);
         Assert.Contains(@"$UnattendFile = 'C:\NTLike\Output\WDS\NTLike-ImageUnattend.xml'", script);
-        Assert.Contains(@"C:\NTLike\Output\WDS", byDefault.Output);
-        Assert.Contains("runImport", byDefault.Output);
         Assert.Equal(ExitCodes.Success, moved.ExitCode);
         Assert.Contains(@"$UnattendFile = 'D:\L''atelier\WDS\NTLike-ImageUnattend.xml'", movedScript);
         Assert.DoesNotContain(@"C:\NTLike\Output\WDS", movedScript);
@@ -192,7 +189,7 @@ public sealed class ArtifactCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("NTL-WDS-005", result.Output);
-        Assert.Contains("peut contenir des secrets", result.Output);
+        Assert.Contains("(secrets)", result.Output);
         Assert.True(File.Exists(OutputFile(DeploymentLayout.WdsClientUnattendFileName)));
         Assert.Contains(UnattendPassword.Encode(TestPresets.AccountPassword), File.ReadAllText(OutputFile("NTLike-ImageUnattend.xml")));
         Assert.All(Files().Where(f => !f.EndsWith("NTLike-ImageUnattend.xml", StringComparison.Ordinal)), f =>
@@ -251,11 +248,9 @@ public sealed class ArtifactCommandTests : IDisposable
         Assert.True(Directory.Exists(OutputFile("Share/Images")));
         Assert.Contains("copype", File.ReadAllText(OutputFile(DeploymentLayout.ReadmeFileName)));
         Assert.Contains(@"Images\install.swm", File.ReadAllText(OutputFile("Share/Scripts/" + DeploymentLayout.DeployScriptFileName)));
-        Assert.Contains("« ntlike build » s'en charge", result.Output);
-        Assert.Contains("WinPE-WMI", result.Output);
+        Assert.Contains("construit par « ntlike build »", result.Output);
         Assert.DoesNotContain("NTL-NET-008", result.Output);
         Assert.DoesNotContain("NTL-NET-026", result.Output);
-        Assert.Contains(@"\\serveur\deploiement$", result.Output);
     }
 
     [Fact]
@@ -310,7 +305,7 @@ public sealed class ArtifactCommandTests : IDisposable
     }
 
     [Fact]
-    public void OfflineBlob_IsReportedAsMissingFromTheArtifacts()
+    public void OfflineBlob_IsInTheAnswerFile()
     {
         _directory.Write("blob.txt", Convert.ToBase64String([.. Enumerable.Range(0, 96).Select(i => (byte)i)]));
         var preset = FogPreset();
@@ -319,8 +314,27 @@ public sealed class ArtifactCommandTests : IDisposable
         var result = Run("fog", "artifacts", preset);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("NTL-DOM-026", result.Output);
-        Assert.Contains("ne sera pas joint au domaine", result.Output);
+        Assert.DoesNotContain("NTL-DOM-026", result.Output);
+        Assert.Contains("<AccountData>", File.ReadAllText(OutputFile("CaptureKit/" + DeploymentLayout.SysprepAnswerFileName)));
+    }
+
+    /// <summary>WDS n'importe que des .wim : l'édition d'une image .esd est exportée, ou la commande DISM est donnée.</summary>
+    [Fact]
+    public void Wds_EsdImage_IsExportedOrTheCommandIsGiven()
+    {
+        var preset = WdsPreset();
+        preset.Output.Compression = CompressionKind.Recovery;
+
+        var elsewhere = Run("wds", "scripts", preset, "--target-dir", @"D:\WDS");
+
+        Assert.Equal(ExitCodes.Error, elsewhere.ExitCode);
+        Assert.True(File.Exists(OutputFile(DeploymentLayout.WdsInstallImageScriptFileName)));
+        Assert.Matches(@"dism\.exe /Export-Image /SourceImageFile:""[^""]+\.esd"" /SourceIndex:1 /DestinationImageFile:""D:\\WDS\\[^""]+\.wim""", elsewhere.Errors);
+
+        // L'image déjà exportée à côté des scripts : plus rien à faire.
+        var name = System.Text.RegularExpressions.Regex.Match(elsewhere.Errors, @"DestinationImageFile:""D:\\WDS\\([^""]+)""").Groups[1].Value;
+        File.WriteAllText(OutputFile(name), "wim");
+        Assert.Equal(ExitCodes.Success, Run("wds", "scripts", preset, "--target-dir", @"D:\WDS").ExitCode);
     }
 
     [Theory]

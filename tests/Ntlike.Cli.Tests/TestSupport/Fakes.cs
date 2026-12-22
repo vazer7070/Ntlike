@@ -72,6 +72,10 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
 
     public List<MountedImageInfo> Mounted { get; set; } = [];
 
+    public List<AppxPackageInfo> Apps { get; } = [];
+
+    public List<FeatureInfo> Features { get; } = [];
+
     /// <summary>Exception levée par les opérations (DISM en échec).</summary>
     public Exception? Failure { get; set; }
 
@@ -133,13 +137,13 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
     }
 
     public Task<IReadOnlyList<AppxPackageInfo>> GetProvisionedAppxAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
-        Empty<AppxPackageInfo>($"Appx {image}");
+        Listed($"Appx {image}", Apps);
 
     public Task<IReadOnlyList<CapabilityInfo>> GetCapabilitiesAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
         Empty<CapabilityInfo>($"Capabilities {image}");
 
     public Task<IReadOnlyList<FeatureInfo>> GetFeaturesAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
-        Empty<FeatureInfo>($"Features {image}");
+        Listed($"Features {image}", Features);
 
     public Task<IReadOnlyList<PackageInfo>> GetPackagesAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
         Empty<PackageInfo>($"Packages {image}");
@@ -157,6 +161,12 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
     {
         CreatedWith.Add(options);
         return this;
+    }
+
+    private Task<IReadOnlyList<T>> Listed<T>(string call, List<T> items)
+    {
+        Record(call);
+        return Task.FromResult<IReadOnlyList<T>>(items);
     }
 
     private Task<IReadOnlyList<T>> Empty<T>(string call)

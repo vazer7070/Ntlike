@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Planning;
 
 namespace Ntlike.Cli.Tests;
 
@@ -11,18 +13,45 @@ public class HelpTests
         "build",
         "catalog list",
         "catalog show",
+        "download get",
+        "download list",
+        "download page",
+        "download url",
         "export-script",
+        "fog api",
         "fog artifacts",
-        "fog hosts",
+        "fog capture",
+        "fog drivers",
+        "fog groups",
+        "fog hosts create",
+        "fog hosts delete",
+        "fog hosts edit",
+        "fog hosts import",
+        "fog hosts list",
         "fog images",
+        "fog menu delete",
+        "fog menu list",
+        "fog menu set",
+        "fog publish",
+        "fog registration delete",
+        "fog registration list",
+        "fog registration set",
+        "fog snapins",
+        "fog ssh-key",
+        "fog status",
         "fog task cancel",
         "fog task capture",
         "fog task deploy",
+        "fog task history",
         "fog task list",
+        "fog task multicast",
+        "fog task scheduled",
         "fog task show",
+        "fog task start",
         "fog task wait",
         "fog test",
         "image cleanup",
+        "image inventory",
         "image list",
         "image mount",
         "image mounted",
@@ -37,6 +66,8 @@ public class HelpTests
         "preset show",
         "preset templates",
         "preset upgrade",
+        "pxe config",
+        "pxe test",
         "secret check",
         "secret protect",
         "tools",
@@ -73,6 +104,25 @@ public class HelpTests
         Assert.DoesNotContain("USAGE:", result.Output);
         var command = CommandModel.All.Single(c => c.Path == path);
         Assert.All(command.Options, option => Assert.Contains("--" + option.Long, result.Output));
+    }
+
+    /// <summary>Un script exporté lance « ntlike commande preset --yes --workspace dossier » pour ces actions.</summary>
+    [Fact]
+    public void HostedActions_NameACommandWithTheArgumentsOfTheScripts()
+    {
+        var names = typeof(HostedAction).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(HostedAction)) && !t.IsAbstract)
+            .Select(t => ((HostedAction)RuntimeHelpers.GetUninitializedObject(t)).Command)
+            .ToList();
+
+        Assert.NotEmpty(names);
+        Assert.All(names, name =>
+        {
+            var command = Assert.Single(CommandModel.Leaves, c => c.Path == name);
+            Assert.Equal("preset", Assert.Single(command.Arguments), ignoreCase: true);
+            Assert.Null(Assert.Single(command.Options, o => o.Long == "yes").Value);
+            Assert.NotNull(Assert.Single(command.Options, o => o.Long == "workspace").Value);
+        });
     }
 
     [Fact]

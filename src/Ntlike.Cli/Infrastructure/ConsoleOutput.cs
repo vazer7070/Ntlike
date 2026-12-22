@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Serialization;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -8,7 +11,7 @@ namespace Ntlike.Cli;
 /// Écriture des résultats : texte brut (ni balisage ni retour à la ligne automatique), JSON, et rendus Spectre qui ne
 /// coupent jamais un chemin, un code ou une commande lorsque la sortie est redirigée.
 /// </summary>
-internal static class ConsoleOutput
+internal static partial class ConsoleOutput
 {
     /// <summary>Largeur de rendu quand la sortie est redirigée : une ligne logique occupe une seule ligne.</summary>
     private const int UnboundedWidth = 32_000;
@@ -54,11 +57,73 @@ internal static class ConsoleOutput
         }
     }
 
+    /// <summary>
+    /// Texte dont seul le modèle est balisé (<c>[red]…[/]</c>) ; les valeurs sont écrites telles quelles. <see cref="Markup"/> ne
+    /// convient pas : il remplace un nom entre deux-points (<c>:fog:</c>) par un symbole, même échappé.
+    /// </summary>
+    public static IRenderable Styled(FormattableString value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var paragraph = new Paragraph();
+        var styles = new Stack<Style>([Style.Plain]);
+        var arguments = value.GetArguments();
+        var text = new StringBuilder();
+        var tag = new StringBuilder();
+        var inTag = false;
+        foreach (var part in CompositeFormat().Split(value.Format))
+        {
+            if (part is ['{', not '{', ..])
+            {
+                (inTag ? tag : text).Append(string.Format(CultureInfo.CurrentCulture, part, arguments));
+                continue;
+            }
+
+            foreach (var character in part.Replace("{{", "{", StringComparison.Ordinal).Replace("}}", "}", StringComparison.Ordinal))
+            {
+                if (character == '[')
+                {
+                    Flush();
+                    inTag = true;
+                }
+                else if (inTag && character == ']')
+                {
+                    inTag = false;
+                    if (tag.ToString() == "/")
+                    {
+                        styles.Pop();
+                    }
+                    else
+                    {
+                        styles.Push(Style.Parse(tag.ToString()));
+                    }
+
+                    tag.Clear();
+                }
+                else
+                {
+                    (inTag ? tag : text).Append(character);
+                }
+            }
+        }
+
+        Flush();
+        return paragraph;
+
+        void Flush()
+        {
+            if (text.Length > 0)
+            {
+                paragraph.Append(text.ToString(), styles.Peek());
+                text.Clear();
+            }
+        }
+    }
+
     /// <summary>Écrit une ligne balisée ; les valeurs interpolées sont échappées. Aucune coupure en sortie redirigée.</summary>
     public static void WriteMarkupLine(this IAnsiConsole console, FormattableString value)
     {
         ArgumentNullException.ThrowIfNull(console);
-        console.WriteFull(Markup.FromInterpolated(value));
+        console.WriteFull(Styled(value));
         console.WriteRawLine();
     }
 
@@ -80,7 +145,7 @@ internal static class ConsoleOutput
         var table = new Table().Border(TableBorder.Rounded);
         foreach (var column in columns)
         {
-            table.AddColumn(new TableColumn(Markup.Escape(column)));
+            table.AddColumn(new TableColumn(new Text(column)));
         }
 
         return table;
@@ -102,4 +167,8 @@ internal static class ConsoleOutput
         table.AddColumn("Valeur");
         return table;
     }
+
+    /// <summary>Emplacements <c>{0}</c> d'un modèle ; les accolades doublées restent dans le texte.</summary>
+    [GeneratedRegex(@"(?<!\{)(\{[0-9][^{}]*\})")]
+    private static partial Regex CompositeFormat();
 }

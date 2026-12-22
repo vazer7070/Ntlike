@@ -1,49 +1,47 @@
 # Ligne de commande `ntlike`
 
-`ntlike.exe` donne accès à toutes les fonctions de NTLike depuis une console, un script ou une chaîne d'intégration
-continue : préparer et contrôler un [preset](presets.md), afficher le plan qu'il produit, construire l'image, exporter un
-script PowerShell autonome, générer les fichiers de réponses et les artefacts de déploiement, piloter un serveur FOG.
-
-Construire une image, monter un WIM ou créer un ISO exige Windows et une console administrateur. Tout le reste (presets,
-plans, simulations, exports, fichiers de réponses, artefacts, FOG) fonctionne sur tout système.
+Construire, monter une image, créer un ISO ou capturer par FOG demande Windows et une console administrateur. Le reste
+fonctionne sur tout système.
 
 - [Démarrage rapide](#démarrage-rapide)
 - [Liste des commandes](#liste-des-commandes)
 - [Règles générales](#règles-générales)
 - [Codes de sortie](#codes-de-sortie)
 - [Options communes](#options-communes)
-- [Presets](#presets) : `preset new`, `preset templates`, `preset show`, `preset upgrade`, `preset schema`, `validate`
-- [Construction](#construction) : `plan`, `build`, `export-script`
-- [Catalogues](#catalogues) : `catalog list`, `catalog show`
-- [Fichier de réponses](#fichier-de-réponses) : `unattend generate`
-- [FOG](#fog) : `fog test`, `fog images`, `fog hosts`, `fog task …`, `fog artifacts`
-- [WDS](#wds) : `wds status`, `wds scripts`
-- [Kit de déploiement réseau](#kit-de-déploiement-réseau) : `network-kit generate`
-- [Sources et images](#sources-et-images) : `info`, `image …`
-- [ISO](#iso) : `iso create`
-- [Secrets](#secrets) : `secret protect`, `secret check`
-- [Outils et version](#outils-et-version) : `tools`, `version`
+- [Presets](#presets)
+- [Construction](#construction)
+- [Catalogues](#catalogues)
+- [Fichier de réponses](#fichier-de-réponses)
+- [Téléchargement](#téléchargement)
+- [FOG](#fog)
+- [PXE](#pxe)
+- [WDS](#wds)
+- [Kit de déploiement réseau](#kit-de-déploiement-réseau)
+- [Sources et images](#sources-et-images)
+- [ISO](#iso)
+- [Secrets](#secrets)
+- [Outils et version](#outils-et-version)
 - [Intégration continue](#intégration-continue)
 
 ## Démarrage rapide
 
 ```powershell
-# 1. Créer un preset à partir d'un modèle, puis l'adapter dans un éditeur de texte (ou dans l'interface graphique).
-ntlike preset templates
-ntlike preset new --template windows11-pro-allege -o poste.ntlike.json --name "Poste de travail"
+# Télécharger Windows 11 en français.
+ntlike download list windows11 --language fr-FR
+ntlike download get windows11-25h2-enterprise --language fr-FR -o D:\ISO\Win11.iso
 
-# 2. Relire et contrôler le preset.
-ntlike preset show poste.ntlike.json
+# Créer et contrôler un preset.
+ntlike preset new --template windows11-pro-allege -o poste.ntlike.json --name "Poste de travail"
 ntlike validate poste.ntlike.json
 
-# 3. Choisir l'édition (Windows, console administrateur).
+# Choisir l'édition, relire le plan, construire.
 ntlike info D:\ISO\Win11.iso
-
-# 4. Voir ce que NTLike fera, sans rien exécuter.
 ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --index 6
-
-# 5. Construire l'image et l'ISO (Windows, console administrateur).
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso
+
+# Publier sur FOG.
+ntlike fog publish poste.ntlike.json --what-if
+ntlike fog publish poste.ntlike.json --yes
 ```
 
 ## Liste des commandes
@@ -51,45 +49,74 @@ ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\
 | Commande | Rôle | Système et droits |
 |---|---|---|
 | [`preset new`](#ntlike-preset-new) | Crée un preset, vide ou à partir d'un modèle. | tous |
-| [`preset templates`](#ntlike-preset-templates) | Liste les modèles fournis. | tous |
-| [`preset show`](#ntlike-preset-show) | Résume ce que change un preset. | tous |
+| [`preset templates`](#ntlike-preset-templates) | Liste les modèles de presets fournis. | tous |
+| [`preset show`](#ntlike-preset-show) | Résume ce que change un preset, sans afficher ses secrets. | tous |
 | [`preset upgrade`](#ntlike-preset-upgrade) | Convertit un preset à la version actuelle du format. | tous |
-| [`preset schema`](#ntlike-preset-schema) | Produit le schéma JSON des presets. | tous |
-| [`validate`](#ntlike-validate) | Contrôle un preset et, avec une source, son plan. | tous |
-| [`plan`](#ntlike-plan) | Affiche le plan d'un preset. | tous |
-| [`build`](#ntlike-build) | Construit l'image. | Windows, administrateur ; tous avec `--what-if` |
-| [`export-script`](#ntlike-export-script) | Exporte le plan en script PowerShell. | tous |
+| [`preset schema`](#ntlike-preset-schema) | Écrit le schéma JSON des presets. | tous |
+| [`validate`](#ntlike-validate) | Contrôle un preset et, avec `--source`, le plan qu'il produit. | tous |
+| [`plan`](#ntlike-plan) | Affiche le plan d'un preset, sans rien exécuter. | tous |
+| [`build`](#ntlike-build) | Construit l'image décrite par un preset. | Windows, administrateur ; tous avec `--what-if` |
+| [`export-script`](#ntlike-export-script) | Exporte le plan d'un preset en script PowerShell autonome. | tous |
 | [`catalog list`](#ntlike-catalog-list) | Liste les entrées d'un catalogue. | tous |
-| [`catalog show`](#ntlike-catalog-show) | Détaille une entrée de catalogue. | tous |
+| [`catalog show`](#ntlike-catalog-show) | Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser. | tous |
 | [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source. | Windows, administrateur |
 | [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
 | [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
-| [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses. | tous |
-| [`fog test`](#ntlike-fog-test) | Teste la connexion au serveur FOG. | tous |
-| [`fog images`](#ntlike-fog-images) | Liste les images FOG. | tous |
-| [`fog hosts`](#ntlike-fog-hosts) | Liste ou cherche les hôtes FOG. | tous |
+| [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset. | tous |
+| [`download list`](#ntlike-download-list) | Liste les images proposées. | tous |
+| [`download get`](#ntlike-download-get) | Télécharge, vérifie et prépare une image. | tous |
+| [`download url`](#ntlike-download-url) | Télécharge une image à partir de son adresse. | tous |
+| [`download page`](#ntlike-download-page) | Affiche l'adresse de la page officielle. | tous |
+| [`fog test`](#ntlike-fog-test) | Teste la connexion au serveur FOG et le jeton. | tous |
+| [`fog status`](#ntlike-fog-status) | Affiche la version, les services et le stockage du serveur FOG. | tous |
+| [`fog publish`](#ntlike-fog-publish) | Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu. | tous |
+| [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur). | Windows, administrateur |
+| [`fog drivers`](#ntlike-fog-drivers) | Envoie les pilotes par modèle au serveur FOG (SSH). | tous |
+| [`fog ssh-key`](#ntlike-fog-ssh-key) | Affiche l'empreinte de la clé SSH du serveur. | tous |
+| [`fog images`](#ntlike-fog-images) | Liste les images du serveur FOG. | tous |
+| [`fog groups`](#ntlike-fog-groups) | Liste les groupes. | tous |
+| [`fog snapins`](#ntlike-fog-snapins) | Liste les snapins. | tous |
+| [`fog hosts list`](#ntlike-fog-hosts-list) | Liste les hôtes, ou trouve celui qui porte une adresse MAC. | tous |
+| [`fog hosts import`](#ntlike-fog-hosts-import) | Enregistre les hôtes d'un fichier CSV. | tous |
+| [`fog hosts create`](#ntlike-fog-hosts-create) | Enregistre un hôte. | tous |
+| [`fog hosts edit`](#ntlike-fog-hosts-edit) | Modifie un hôte : seules les options données changent. | tous |
+| [`fog hosts delete`](#ntlike-fog-hosts-delete) | Supprime des hôtes. | tous |
 | [`fog task list`](#ntlike-fog-task-list) | Liste les tâches actives. | tous |
-| [`fog task show`](#ntlike-fog-task-show) | Affiche une tâche. | tous |
-| [`fog task capture`](#ntlike-fog-task-capture) | Capture le disque d'un hôte. | tous |
-| [`fog task deploy`](#ntlike-fog-task-deploy) | Déploie l'image d'un hôte. | tous |
-| [`fog task wait`](#ntlike-fog-task-wait) | Attend la fin d'une tâche. | tous |
-| [`fog task cancel`](#ntlike-fog-task-cancel) | Annule une tâche. | tous |
-| [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, le menu iPXE et les snapins. | tous |
-| [`wds status`](#ntlike-wds-status) | Affiche l'état d'un serveur WDS. | Windows |
-| [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS. | tous |
-| [`network-kit generate`](#ntlike-network-kit-generate) | Génère le kit de déploiement réseau. | tous |
+| [`fog task show`](#ntlike-fog-task-show) | Affiche l'état et l'avancement d'une tâche. | tous |
+| [`fog task capture`](#ntlike-fog-task-capture) | Capture le disque d'un hôte dans son image. | tous |
+| [`fog task deploy`](#ntlike-fog-task-deploy) | Déploie une image sur un hôte ou un groupe, dont les disques sont effacés. | tous |
+| [`fog task start`](#ntlike-fog-task-start) | Lance n'importe quelle tâche de FOG sur un hôte ou un groupe. | tous |
+| [`fog task wait`](#ntlike-fog-task-wait) | Attend la fin d'une tâche ; code de sortie 8 en cas d'échec ou d'annulation. | tous |
+| [`fog task cancel`](#ntlike-fog-task-cancel) | Annule une tâche, celles d'un hôte ou d'un groupe, ou une tâche planifiée. | tous |
+| [`fog task scheduled`](#ntlike-fog-task-scheduled) | Liste les tâches planifiées. | tous |
+| [`fog task multicast`](#ntlike-fog-task-multicast) | Liste les sessions multicast en cours. | tous |
+| [`fog task history`](#ntlike-fog-task-history) | Affiche les derniers changements d'état des tâches. | tous |
+| [`fog menu list`](#ntlike-fog-menu-list) | Liste les entrées du menu PXE. | tous |
+| [`fog menu set`](#ntlike-fog-menu-set) | Crée ou modifie une entrée du menu PXE. | tous |
+| [`fog menu delete`](#ntlike-fog-menu-delete) | Supprime une entrée du menu PXE. | tous |
+| [`fog registration list`](#ntlike-fog-registration-list) | Liste les profils d'inscription. | tous |
+| [`fog registration set`](#ntlike-fog-registration-set) | Crée ou modifie un profil d'inscription. | tous |
+| [`fog registration delete`](#ntlike-fog-registration-delete) | Supprime un profil d'inscription. | tous |
+| [`fog api`](#ntlike-fog-api) | Envoie une requête à l'API de FOG et affiche la réponse JSON. | tous |
+| [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset. | tous |
+| [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq). | tous |
+| [`pxe test`](#ntlike-pxe-test) | Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème. | tous |
+| [`wds status`](#ntlike-wds-status) | Affiche l'état et les images d'un serveur WDS. | Windows |
+| [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS d'un preset. | tous |
+| [`network-kit generate`](#ntlike-network-kit-generate) | Génère le partage et les scripts du kit d'un preset. | tous |
 | [`info`](#ntlike-info) | Affiche les éditions d'une source. | Windows, administrateur |
-| [`image list`](#ntlike-image-list) | Affiche les images d'un fichier. | Windows, administrateur |
-| [`image mount`](#ntlike-image-mount) | Monte une image. | Windows, administrateur |
-| [`image unmount`](#ntlike-image-unmount) | Démonte une image. | Windows, administrateur |
-| [`image mounted`](#ntlike-image-mounted) | Affiche les images montées. | Windows, administrateur |
-| [`image remount`](#ntlike-image-remount) | Remonte une image après un redémarrage. | Windows, administrateur |
-| [`image cleanup`](#ntlike-image-cleanup) | Supprime les points de montage orphelins. | Windows, administrateur |
+| [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX. | Windows, administrateur |
+| [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
+| [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'une image montée : applications, services, tâches, pilotes, paquets. | tous |
+| [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
+| [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
+| [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
+| [`image cleanup`](#ntlike-image-cleanup) | Supprime les points de montage orphelins ou endommagés. | Windows, administrateur |
 | [`iso create`](#ntlike-iso-create) | Crée un ISO amorçable. | Windows, administrateur ; tous avec `--what-if` |
-| [`secret protect`](#ntlike-secret-protect) | Chiffre un secret. | Windows |
-| [`secret check`](#ntlike-secret-check) | Contrôle les secrets d'un preset. | tous |
-| [`tools`](#ntlike-tools) | Affiche les outils et les droits détectés. | tous |
-| [`version`](#ntlike-version) | Affiche la version de NTLike. | tous |
+| [`secret protect`](#ntlike-secret-protect) | Chiffre un secret (DPAPI, Windows) et affiche l'objet JSON à coller dans un preset. | Windows |
+| [`secret check`](#ntlike-secret-check) | Liste les secrets d'un preset, leur mode de stockage et leur disponibilité. | tous |
+| [`tools`](#ntlike-tools) | Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell), les droits et le système. | tous |
+| [`version`](#ntlike-version) | Affiche la version de NTLike et l'environnement d'exécution. | tous |
 
 ## Règles générales
 
@@ -101,32 +128,19 @@ ntlike [commande] [sous-commande] [arguments] [options]
 
 | Élément | Règle |
 |---|---|
-| Aide | `ntlike --help` liste les commandes ; `ntlike build --help` décrit une commande, avec des exemples. |
-| Version | `ntlike --version` (ou `-v`) écrit le seul numéro de version ; `ntlike version` le détaille. |
-| Valeur d'une option | `--source D:\Win11.iso`, `--source=D:\Win11.iso` ou `-s D:\Win11.iso`. Une option qui attend une valeur est refusée si elle n'en a pas. |
+| Aide | `ntlike --help`, `ntlike build --help`. |
+| Version | `ntlike --version` écrit le seul numéro ; `ntlike version` le détaille. |
+| Valeur d'une option | `--source D:\Win11.iso`, `--source=D:\Win11.iso` ou `-s D:\Win11.iso`. |
 | Valeur qui commence par un tiret | Avec le signe égal : `--search=-x`. |
-| Casse | Les noms de commandes et d'options sont en minuscules : `--Source` est refusé. |
-| Option répétable | L'option est répétée pour chaque valeur : `--index 1 --index 6` (et non `--index 1,6`). |
-| Option donnée deux fois | Pour les autres options, la dernière valeur l'emporte. |
-| Chemin avec des espaces | Entre guillemets : `"D:\Mes images\Win11.iso"`. |
-| Option ou commande inconnue | Refusée (code de sortie 2) : une faute de frappe n'est jamais ignorée. `--` n'est pas pris en charge. |
-
-`ntlike` seul affiche l'aide générale. Un groupe sans sous-commande (`ntlike fog`) affiche l'aide du groupe avec le code
-de sortie 1, puisque rien n'a été fait.
+| Casse | Minuscules : `--Source` est refusé. |
+| Option répétable | `--index 1 --index 6`. |
 
 ### Sorties, redirection et JSON
 
-- Le **résultat** d'une commande va sur la sortie standard ; les erreurs, avertissements et remarques qui ne font pas
-  partie du résultat vont sur la sortie d'erreur. Un fichier de réponses, un plan ou un JSON écrits sur la sortie standard
-  peuvent donc être redirigés tels quels.
-- `--json` produit un JSON indenté aux noms de propriétés stables, en *camelCase*. Une propriété sans valeur est
-  **absente** (jamais `null`). Les valeurs d'énumération sont du texte (`"mediaFolder"`). De nouvelles propriétés peuvent
-  apparaître d'une version à l'autre : ignorez celles que vous ne connaissez pas.
-- Sans terminal (redirection, tâche planifiée, chaîne d'intégration), la sortie n'a ni couleur ni animation, et les
-  tableaux s'élargissent au lieu de tronquer les chemins et les codes. La variable `NO_COLOR` supprime aussi les couleurs
-  dans une console.
-- NTLike écrit en UTF-8. Windows PowerShell 5.1 réencode ce qu'il redirige avec `>` : préférez l'option `-o`, et déclarez
-  l'encodage avant de lire du JSON :
+- Le résultat va sur la sortie standard ; les erreurs, avertissements et questions vont sur la sortie d'erreur.
+- JSON : propriétés en *camelCase*, absentes si elles n'ont pas de valeur. De nouvelles propriétés peuvent apparaître.
+- Sortie redirigée : ni couleur ni animation, tableaux jamais tronqués. `NO_COLOR` supprime les couleurs d'une console.
+- NTLike écrit en UTF-8. Windows PowerShell 5.1 réencode ce qu'il redirige avec `>` : utilisez `-o`, et pour lire du JSON :
 
 ```powershell
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -135,135 +149,105 @@ $editions = (ntlike info D:\ISO\Win11.iso --json | ConvertFrom-Json).editions
 
 ### Fichiers écrits
 
-- Les fichiers que vous modifiez ensuite, c'est-à-dire les presets, ne sont jamais remplacés sans `--force`.
-- Les fichiers produits par NTLike (plan, script, schéma, fichier de réponses, artefacts, ISO) **remplacent** un fichier
-  du même nom.
-- Hors Windows, un fichier qui contient des secrets n'est lisible que par son propriétaire. Sous Windows, il reçoit les
-  droits de son dossier : choisissez un dossier protégé.
+Un preset n'est jamais remplacé sans `--force`. Les fichiers produits (plan, script, artefacts, ISO…) remplacent ceux du
+même nom. Un fichier qui contient des secrets reçoit sous Windows les droits de son dossier.
 
 ### Traitement des secrets
 
-Les mots de passe et les jetons ne sont **jamais** affichés, ni acceptés en argument (une ligne de commande est visible
-des autres processus et conservée dans l'historique de la console). Selon le [stockage choisi dans le
-preset](presets.md#secrets), un secret est lu dans une variable d'environnement, déchiffré (Windows) ou demandé au clavier,
-en saisie masquée.
-
-- Un secret à demander (`"storage": "prompt"`) dans une session non interactive est une erreur (`NTL-SECRET-001`, code de
-  sortie 3) : utilisez plutôt une variable d'environnement dans une chaîne d'intégration.
-- `plan`, `validate` et `build --what-if` ne lisent aucun secret : des valeurs fictives les remplacent. L'option
-  `--resolve-secrets` de `plan` et de `validate` les lit réellement, pour vérifier qu'ils sont disponibles.
-- `secret check` indique où se trouve chaque secret et s'il est disponible.
+Mots de passe et jetons ne sont ni affichés, ni acceptés en argument. Selon leur [stockage](presets.md#secrets), ils sont lus
+dans une variable d'environnement, déchiffrés ou demandés. `plan`, `validate` et `build --what-if` ne les lisent pas, sauf
+avec `--resolve-secrets`. Un secret à demander dans une session non interactive est une erreur (`NTL-SECRET-001`).
 
 ### Interruption
 
-Un premier Ctrl+C (ou un signal d'arrêt) interrompt proprement : l'action en cours est arrêtée, puis les retours arrière du
-plan sont exécutés (démontage de l'image sans enregistrer, déchargement des ruches du registre). Le code de sortie est 130.
-Un **second** Ctrl+C arrête aussitôt le programme : une image peut alors rester montée. Voyez `ntlike image mounted`, puis
-`ntlike image unmount --dir <DOSSIER> --discard` et `ntlike image cleanup`.
+Un premier Ctrl+C arrête l'action en cours et exécute les retours arrière (code 130). Un second arrête aussitôt : une image
+peut rester montée ; voyez `ntlike image mounted`, `ntlike image unmount --dir <DOSSIER> --discard` et
+`ntlike image cleanup`.
 
 ### Utilisation hors Windows
 
-Un preset peut être préparé, contrôlé et simulé sous Linux ou macOS, puis construit sous Windows avec le script exporté.
-Ce qui change :
-
-- Les éditions de la source ne sont pas lues (DISM n'existe que sous Windows). L'architecture amd64 est supposée, la
-  version de Windows est inconnue et les contrôles liés à l'édition ne sont pas faits : NTLike le signale, et `--strict`
-  avec `--source` échoue sur les avertissements qui en découlent (`NTL-REG-012`, `NTL-ISO-003`).
-- Un chemin Windows (`D:\ISO\Win11.iso`) ne peut pas être vérifié : NTLike le signale et planifie sans ce contrôle.
-- `--preset-dir D:\Presets` indique où sera le preset sur l'ordinateur de construction ; ses fichiers (pilotes, logiciels)
-  restent vérifiés à côté du preset local.
-- Le script exporté utilise les outils du PATH de Windows, comme avec `--portable`.
+- Les éditions de la source ne sont pas lues : amd64 est supposé, et `--strict` échoue sur les avertissements qui en
+  découlent (`NTL-REG-012`, `NTL-ISO-003`).
+- Les chemins Windows ne sont pas vérifiés.
+- `--preset-dir D:\Presets` indique où sera le preset sur l'ordinateur de construction.
 
 ### Variables d'environnement
 
 | Variable | Effet |
 |---|---|
-| `NTLIKE_DEBUG=1` | Ajoute la pile d'appels aux messages d'erreur (pour un rapport d'anomalie). |
+| `NTLIKE_DEBUG=1` | Ajoute la pile d'appels aux erreurs. |
 | `NO_COLOR` | Supprime les couleurs. |
-
-Les autres variables sont celles que vous nommez : secrets d'un preset (`"storage": "environment"`) et jetons FOG
-(`--token-env`).
 
 ## Codes de sortie
 
 | Code | Signification |
 |---|---|
 | 0 | Succès. |
-| 1 | Erreur générale : accès refusé, écriture impossible, jeton FOG indisponible, erreur inattendue. |
-| 2 | Arguments non valides : option inconnue ou sans valeur, preset introuvable, confirmation impossible sans `--yes`. |
-| 3 | Le preset ou le plan contient des erreurs (ou des avertissements avec `--strict`), un secret est indisponible, ou le preset est illisible. Rien n'a été exécuté. |
-| 4 | Échec de l'exécution : une étape a échoué et le plan s'est arrêté après retour arrière, ou DISM a signalé une erreur. |
+| 1 | Erreur générale ; `pxe test` : problème trouvé ; `wds scripts` : image à exporter. |
+| 2 | Arguments non valides, fichier introuvable, `--yes` manquant. |
+| 3 | Preset, plan ou fichier CSV en erreur (avertissement avec `--strict`), secret indisponible. |
+| 4 | Échec de l'exécution, après retour arrière, ou erreur de DISM. |
 | 5 | Droits d'administrateur requis. |
-| 6 | Opération possible seulement sous Windows. |
-| 7 | Le plan est allé jusqu'au bout, mais au moins une étape a échoué (étape facultative, ou option `--continue-on-error`). |
-| 8 | Serveur FOG injoignable, requête refusée, ou tâche surveillée non aboutie (échec, annulation, délai écoulé). |
-| 130 | Opération annulée : Ctrl+C, ou confirmation refusée. |
+| 6 | Windows requis. |
+| 7 | Terminé, avec des étapes ou des éléments en échec. |
+| 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
+| 9 | Une autre construction est en cours sur cet ordinateur. |
+| 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
-Le **script exporté** par `export-script` est indépendant de `ntlike` et a ses propres codes :
+Le script exporté par `export-script` a ses propres codes :
 
 | Code du script | Signification | Code équivalent de `ntlike build` |
 |---|---|---|
 | 0 | Succès. | 0 |
 | 1 | Arrêt sur un échec ou annulation, après retour arrière. | 4 ou 130 |
-| 2 | Plan terminé avec des étapes en échec. | 7 |
-| 3 | Exécution refusée : plan en erreur, reprise impossible, contenu sensible manquant. | 3 (ou 2 pour la reprise) |
+| 2 | Terminé avec des étapes en échec. | 7 |
+| 3 | Refus : plan en erreur, reprise impossible, contenu sensible manquant. | 3 |
 
 ## Options communes
 
 ### Preset, source et espace de travail
 
-Ces options ont le même sens dans `plan`, `build`, `export-script` et `validate` et, sauf les quatre dernières, dans
-`unattend generate`, `fog artifacts`, `wds scripts` et `network-kit generate`.
-
 | Élément | Description |
 |---|---|
 | `<preset>` | Fichier preset (`*.ntlike.json`). |
-| `-s`, `--source <CHEMIN>` | Source à personnaliser : fichier `.iso`, dossier de support Windows extrait, ou fichier `.wim`, `.esd` ou `.swm`. Obligatoire pour `plan`, `build` et `export-script`. |
-| `-i`, `--index <INDEX>` | Édition à traiter ; option répétable. Par défaut : toutes les éditions connues de la source, sinon l'index 1. |
-| `-w`, `--workspace <DOSSIER>` | Espace de travail : support extrait (`Media`), montages (`Mount`), fichiers temporaires (`Scratch`, `Temp`), journaux (`Logs`) et fichiers produits (`Output`). Par défaut : `C:\NTLike`. Disque local NTFS avec plusieurs dizaines de Go libres. |
-| `--preset-dir <DOSSIER>` | Dossier du preset sur l'ordinateur de construction (jeton [`{preset}`](presets.md#chemins-et-jetons)), s'il diffère de celui du fichier. |
-| `--in-place` | Pour un dossier de support : le modifier sur place au lieu de le copier dans l'espace de travail. |
-| `--iso <CHEMIN>` | ISO à créer ; prioritaire sur le preset. Le jeton `{output}` désigne le dossier `Output` de l'espace de travail. |
+| `-s`, `--source <CHEMIN>` | ISO, dossier de support, ou fichier `.wim`, `.esd` ou `.swm`. Obligatoire pour `plan`, `build` et `export-script`. |
+| `-i`, `--index <INDEX>` | Édition à traiter ; répétable. Par défaut : toutes. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail, sur un disque local NTFS. Par défaut : `C:\NTLike`. |
+| `--preset-dir <DOSSIER>` | Dossier du preset sur l'ordinateur de construction (jeton [`{preset}`](presets.md#chemins-et-jetons)). |
+| `--in-place` | Modifie le dossier de support sur place, sans le copier. |
+| `--iso <CHEMIN>` | ISO à créer, au lieu de celui du preset ; `{output}` désigne le dossier `Output` de l'espace de travail. |
 | `--no-online-updates` | Ignore [`updates.online`](presets.md#updatesonline--mises-à-jour-en-ligne) : aucune mise à jour n'est cherchée ni téléchargée. |
-| `--mounted <DOSSIER>` | Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte. Une seule édition. |
-
-Pour les fichiers de réponses et les artefacts, la source est facultative : elle sert à connaître l'architecture et la
-version de Windows, et à nommer les éditions.
+| `--mounted <DOSSIER>` | Édition déjà montée dans ce dossier, laissée montée. |
 
 ### Connexion au serveur FOG
 
-Les commandes `fog test`, `fog images`, `fog hosts` et `fog task …` trouvent le serveur et son jeton dans le preset
-(`deployment.fog`), dans les options, ou dans les deux : une option l'emporte sur le preset.
+Le serveur et son jeton viennent du preset (`deployment.fog`) ou des options, qui l'emportent. Sans jeton connu, il est
+demandé.
 
 | Option | Description |
 |---|---|
-| `[preset]`, ou `-p`, `--preset <FICHIER>` pour `fog task …` | Preset dont les réglages FOG sont utilisés ; inutile avec `--server`. |
-| `--server <URL>` | Adresse du serveur, par exemple `https://fog.exemple.local/fog`. |
-| `--token-env <VARIABLE>` | Nom de la variable d'environnement qui contient le jeton d'API. Sans jeton connu, il est demandé en saisie masquée. |
-| `--user-token-env <VARIABLE>` | Variable du jeton de l'utilisateur, pour l'ancienne authentification à deux jetons (avec `--token-env`). |
-| `--ca-fingerprint <SHA256>` | Empreinte de l'autorité de certification de FOG, à épingler : évite de l'installer sur cet ordinateur. |
-| `--allow-http` | Accepte d'envoyer les jetons en clair à un serveur HTTP (déconseillé ; FOG 1.8 les refuse sauf réglage contraire). |
+| `[preset]`, ou `-p`, `--preset <FICHIER>` | Preset qui indique le serveur ; inutile avec `--server`. |
+| `--server <URL>` | Adresse du serveur (`https://fog.exemple.local/fog`). |
+| `--token-env <VARIABLE>` | Variable d'environnement du jeton d'API. |
+| `--user-token-env <VARIABLE>` | Variable d'environnement du jeton de l'utilisateur (ancien FOG). |
+| `--ca-fingerprint <SHA256>` | Empreinte de l'autorité de certification de FOG ; un certificat refusé affiche celle que le serveur publie. |
+| `--allow-http` | Accepte un serveur en HTTP : les jetons circulent en clair. |
 | `--json` | Sortie JSON. |
-
-L'authentification OAuth et le réglage `ignoreCertificateErrors` ne sont disponibles que par le preset.
-
-Codes de sortie : 8 (erreur du serveur, du réseau ou du certificat), 2 (adresse ou jeton manquant), 1 (jeton illisible :
-variable d'environnement non définie, par exemple), 3 (identifiants incomplets dans le preset).
 
 ## Presets
 
 ### `ntlike preset new`
 
-Crée un preset, vide (il ne change rien à l'image) ou à partir d'un [modèle](presets.md#modèles-fournis), puis indique les
-secrets qu'il faudra fournir.
+Crée un preset, vide ou à partir d'un [modèle](presets.md#modèles-fournis).
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <FICHIER>` | Fichier à créer ; `.ntlike.json` est ajouté si le nom n'a pas d'extension. Sans cette option, le preset est écrit sur la sortie standard. |
-| `-t`, `--template <MODELE>` | Modèle de départ (voir [`preset templates`](#ntlike-preset-templates)). |
-| `-n`, `--name <NOM>` | Nom du preset, qui sert aussi à nommer l'ISO. Par défaut : celui du modèle ou celui du fichier. |
-| `--description <TEXTE>`, `--author <AUTEUR>` | Description et auteur. |
+| `--author <AUTEUR>` | Auteur du preset. |
+| `--description <TEXTE>` | Description du preset. |
 | `--force` | Remplace le fichier s'il existe déjà. |
+| `-n`, `--name <NOM>` | Nom du preset. Par défaut : celui du modèle ou du fichier. |
+| `-o`, `--output <FICHIER>` | Fichier à créer. Par défaut : sortie standard. |
+| `-t`, `--template <MODELE>` | Modèle de départ (`ntlike preset templates`). |
 
 ```powershell
 ntlike preset new -o poste.ntlike.json --name "Poste de travail"
@@ -272,7 +256,7 @@ ntlike preset new --template windows11-pro-allege -o poste.ntlike.json
 
 ### `ntlike preset templates`
 
-Liste les modèles fournis. `--json` : liste d'objets `id` (valeur de `--template`), `fileName`, `name` et `description`.
+Liste les modèles. `--json` : objets `id`, `fileName`, `name` et `description`.
 
 ```powershell
 ntlike preset templates
@@ -281,37 +265,30 @@ ntlike preset templates --json
 
 ### `ntlike preset show`
 
-Résume, section par section, ce que change un preset : composants supprimés, réglages, comptes, logiciels, support
-produit, déploiement. Les secrets sont cités avec leur mode de stockage, jamais avec leur valeur.
+Résume ce que change un preset. `--json` : sortie JSON.
 
 ```powershell
 ntlike preset show poste.ntlike.json
 ntlike preset show poste.ntlike.json --json
 ```
 
-`--json` donne le même résumé :
-
-| Propriété | Contenu |
+| Propriété JSON | Contenu |
 |---|---|
 | `name`, `description`, `author`, `createdAt`, `modifiedAt` | Informations du preset. |
-| `presetFile`, `schemaVersion` | Fichier lu et version du format de ce fichier. |
-| `sections` | Sections qui changent quelque chose : `id`, `title` et `groups` (`title`, `items` : textes en français). |
-| `secrets` | Secrets : `path` (propriété), `purpose` (usage), `storage` (`plain`, `protected`, `environment`, `prompt`). |
-| `issues` | Problèmes de lecture du fichier, comme dans [`validate`](#ntlike-validate). |
+| `presetFile`, `schemaVersion` | Fichier et version de son format. |
+| `sections` | Sections actives : `id`, `title` et `groups` (`title`, `items`). |
+| `secrets` | Secrets : `path`, `purpose`, `storage` (`plain`, `protected`, `environment`, `prompt`). |
+| `issues` | Problèmes de lecture, comme dans [`validate`](#ntlike-validate). |
 
 ### `ntlike preset upgrade`
 
-Convertit un preset à la [version actuelle du format](presets.md#version-du-format).
-
-- Sans `-o`, le fichier est remplacé seulement s'il doit être converti ; l'original est conservé à côté avec l'extension
-  `.bak` (puis `.2.bak`…).
-- Avec `-o`, le preset est toujours réécrit dans le nouveau fichier.
-- Les commentaires, la propriété `$schema` et les propriétés inconnues ne sont pas conservés.
+Convertit un preset à la [version actuelle du format](presets.md#version-du-format). Les commentaires et les propriétés
+inconnues sont perdus ; l'original est gardé en `.bak`.
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <FICHIER>` | Fichier à écrire. |
-| `--force` | Remplace le fichier indiqué par `-o` s'il existe déjà. |
+| `--force` | Remplace le fichier indiqué par -o s'il existe déjà. |
+| `-o`, `--output <FICHIER>` | Fichier à écrire. Par défaut : le preset est remplacé, l'original gardé en .bak. |
 
 ```powershell
 ntlike preset upgrade ancien.ntlike.json
@@ -320,8 +297,11 @@ ntlike preset upgrade ancien.ntlike.json -o nouveau.ntlike.json
 
 ### `ntlike preset schema`
 
-Produit le [schéma JSON](presets.md#schéma-json) des presets, sur la sortie standard ou dans le fichier indiqué par `-o`
-(`--output <FICHIER>`).
+Écrit le [schéma JSON](presets.md#schéma-json) des presets.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Fichier à écrire. Par défaut : sortie standard. |
 
 ```powershell
 ntlike preset schema -o presets.schema.json
@@ -329,17 +309,17 @@ ntlike preset schema -o presets.schema.json
 
 ### `ntlike validate`
 
-Contrôle un preset : valeurs, cohérence, identifiants de catalogue, risques. Avec `--source`, construit aussi le plan, ce
-qui vérifie les fichiers d'entrée, l'édition et les outils. Rien n'est exécuté. Les [codes des
+Contrôle un preset et, avec `--source`, le plan qu'il produit. Les [codes des
 problèmes](presets.md#validation-et-codes-des-problèmes) sont stables.
 
 En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `--strict` | Les avertissements donnent aussi le code de sortie 3. |
-| `--resolve-secrets` | Avec `--source` : lit réellement les secrets, pour vérifier qu'ils sont disponibles. |
-| `--no-source-info` | Ne lit pas les éditions de la source avec DISM : plus rapide, mais sans les contrôles d'édition et d'architecture. |
+| `--no-source-info` | Ne lit pas les éditions de la source. |
+| `--resolve-secrets` | Avec `--source` : lit les secrets du preset, au lieu de valeurs fictives. |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
+| `--winre-per-edition` | Traite winre.wim dans chaque édition au lieu de copier celui de la première. |
 | `--json` | Sortie JSON. |
 
 ```powershell
@@ -360,7 +340,7 @@ ntlike validate poste.ntlike.json --json
     {
       "severity": "info",
       "code": "NTL-UNATT-135",
-      "message": "Les mots de passe des comptes sont encodés (base64) dans le fichier de réponses…",
+      "message": "Les mots de passe des comptes sont encodés (base64) dans le fichier de réponses.",
       "path": "unattend.hidePasswords"
     }
   ],
@@ -368,30 +348,27 @@ ntlike validate poste.ntlike.json --json
 }
 ```
 
-`severity` vaut `error`, `warning` ou `info` ; `path` est la propriété du preset concernée ; `source` rappelle la source
-utilisée et n'existe qu'avec `--source` ; `migrated` signale un preset d'un ancien format ; `notes` liste les contrôles qui
-n'ont pas pu être faits. `valid` tient compte de `--strict`.
-
-Codes de sortie : 0 (valide), 3 (non valide).
+`severity` : `error`, `warning` ou `info` ; `path` : propriété du preset ; `detail` : explication, s'il y en a une ;
+`source` : avec `--source` ; `migrated` : preset d'un ancien format ; `notes` : contrôles non faits.
 
 ## Construction
 
-Les trois commandes ci-dessous partent du même plan : ce que montre `plan` est ce qu'exécutent `build` et le script de
-`export-script`. Les [options communes](#preset-source-et-espace-de-travail) s'ajoutent à celles de chaque tableau.
+`plan`, `build` et `export-script` partent du même plan et acceptent les
+[options communes](#preset-source-et-espace-de-travail).
 
 ### `ntlike plan`
 
-Construit le plan et l'affiche : problèmes de planification, puis étapes avec leur identifiant, leurs actions et leurs
-retours arrière. Rien n'est exécuté et aucun secret n'est lu.
+Affiche les problèmes et les étapes, sans rien exécuter.
 
 | Option | Description |
 |---|---|
-| `-c`, `--commands` | Détaille chaque action : lignes de commande, scripts, opérations de registre (secrets masqués). |
-| `-o`, `--output <FICHIER>` | Écrit le plan dans ce fichier (UTF-8, avec BOM pour le texte) au lieu de l'afficher. |
-| `--json` | Sortie JSON. |
+| `-c`, `--commands` | Détaille chaque action. |
+| `--no-source-info` | Ne lit pas les éditions de la source. |
+| `-o`, `--output <FICHIER>` | Écrit le plan dans ce fichier (UTF-8) au lieu de l'afficher. |
+| `--resolve-secrets` | Lit les secrets du preset, au lieu de valeurs fictives. |
 | `--strict` | Les avertissements donnent aussi le code de sortie 3. |
-| `--resolve-secrets` | Lit réellement les secrets, pour vérifier qu'ils sont disponibles. |
-| `--no-source-info` | Ne lit pas les éditions de la source avec DISM. |
+| `--winre-per-edition` | Traite winre.wim dans chaque édition au lieu de copier celui de la première. |
+| `--json` | Sortie JSON (plan, problèmes, étapes et actions). |
 
 ```powershell
 ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --index 6
@@ -399,66 +376,41 @@ ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --commands -o plan.txt
 ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --json -o plan.json
 ```
 
-```text
-6. Montage de install.wim #6 [install#6:mount:006]
-   Phase : Montage — cible : install.wim #6 — opération longue
-   >> Ouvre la portée « install#6 »
-      Retour arrière si le plan s'arrête avant sa fermeture :
-      - Démontage sans enregistrer de install.wim #6
-      - Nettoyage des points de montage DISM
-   - Dossier de montage
-   - Vérification du fichier image et du dossier de montage (local, NTFS, vide)
-   - Montage de install.wim #6
-```
-
-Sous Windows sans droits d'administrateur, et sur les autres systèmes, les éditions de la source ne sont pas lues : le plan
-est établi sans elles, ce qui est signalé.
-
-Propriétés du JSON :
-
-| Propriété | Contenu |
+| Propriété JSON | Contenu |
 |---|---|
 | `title`, `preset`, `presetFile`, `source`, `workspace`, `createdAt` | Origine du plan. |
 | `hasErrors`, `issueCounts`, `issues`, `notes` | Problèmes, comme dans [`validate`](#ntlike-validate). |
-| `editions` | Éditions lues dans la source, comme dans [`info`](#ntlike-info) ; vide si elles n'ont pas été lues. |
+| `editions` | Éditions de la source, comme dans [`info`](#ntlike-info) ; vide si elles n'ont pas été lues. |
 | `stepCount`, `steps` | Étapes, dans l'ordre d'exécution. |
 | `steps[].number`, `id`, `title`, `target` | Numéro, identifiant (pour `--start-at`), titre et image concernée. |
 | `steps[].phase` | `prepare`, `mount`, `removeComponents`, `updates`, `enableFeatures`, `drivers`, `registry`, `settings`, `files`, `domain`, `postSetup`, `unattend`, `deployment`, `cleanup`, `unmount`, `export`, `bootImage`, `media`, `iso`, `artifacts`, `commands` ou `publish`. |
 | `steps[].longRunning`, `optional` | Opération longue ; étape dont l'échec n'arrête pas le plan. |
 | `steps[].opensScope`, `closesScope` | Portée (image montée) ouverte ou fermée par l'étape. |
-| `steps[].actions`, `finally`, `rollback` | Actions de l'étape, actions toujours exécutées, et actions exécutées si le plan s'arrête avant la fin de la portée. |
+| `steps[].actions`, `finally`, `rollback` | Actions, actions toujours exécutées, retours arrière. |
 
 Une action a une nature `kind` (`runProcess`, `powerShell`, `writeTextFile`, `copy`, `createDirectory`, `deletePath`,
 `applyRegistry`, `removeProvisionedAppx`, `removeCapabilities`, `disableFeatures`, `removePackages`, `removeDrivers`,
-`message`), un titre `title` et, selon le cas, un chemin `path`, une copie de `source` vers `destination`, et `sensitive`
-si le fichier contient des secrets. `details` (commandes, scripts) n'est présent qu'avec `--commands`.
-
-Codes de sortie : 0 (plan exécutable), 3 (plan avec des erreurs ; il est affiché quand même).
+`message`…), un titre `title` et, selon le cas, `path`, `source`, `destination`, et `sensitive` si le fichier contient des
+secrets. `details` n'est présent qu'avec `--commands`.
 
 ### `ntlike build`
 
-Construit l'image décrite par le preset. Le déroulement est toujours le même :
-
-1. contrôle du système et des droits (Windows, administrateur) ;
-2. lecture des éditions de la source et des secrets, puis téléchargement des [mises à jour en
-   ligne](presets.md#updatesonline--mises-à-jour-en-ligne) si le preset les demande ;
-3. affichage des problèmes et d'un résumé ; un plan qui contient une erreur est refusé ;
-4. demande de confirmation, sauf avec `--yes` ;
-5. exécution, étape par étape ; après un échec, les images montées sont démontées sans enregistrer ;
-6. tableau récapitulatif (résultat, durée, avertissements), journaux, dossier des fichiers produits et, après un échec,
-   commande de reprise.
+Construit l'image, après confirmation. Après un échec, les images sont démontées sans enregistrer et la commande de reprise
+est affichée. Une seule construction à la fois par ordinateur (code 9).
 
 | Option | Description |
 |---|---|
-| `--what-if` | Simule : chaque action est décrite, aucune n'est exécutée. Possible sur tout système, sans droits particuliers ni secrets. |
-| `-y`, `--yes` | Pas de demande de confirmation. Obligatoire quand la console n'est pas interactive. |
-| `--verbose` | Affiche les actions, la sortie des programmes et la progression. |
-| `--log <FICHIER>` | Journal de l'exécution (ajout en fin de fichier). Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail ; aucun pour une simulation. |
-| `--continue-on-error` | Poursuit après une étape en échec (code de sortie 7 si le plan va jusqu'au bout). |
-| `--strict` | Refuse de construire si la planification signale des avertissements. |
-| `--start-at <ETAPE>` | Reprend à cette étape ; les précédentes sont ignorées. |
-| `--resume-in-open-scopes` | Avec `--start-at` : certifie que l'image est toujours montée et autorise la reprise à l'intérieur du montage. |
-| `--keep-temp` | Conserve les scripts temporaires, même en cas de succès (diagnostic). |
+| `--allow-errors` | Construit malgré les erreurs de planification. |
+| `--continue-on-error` | Poursuit après une étape en échec (code de sortie 7). |
+| `--keep-temp` | Conserve les scripts temporaires. |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--resume-in-open-scopes` | Avec `--start-at` : l'image est toujours montée. |
+| `--start-at <ETAPE>` | Reprend à cette étape (identifiant affiché par `ntlike plan`). |
+| `--strict` | Refuse de construire avec des avertissements. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `--winre-per-edition` | Traite winre.wim dans chaque édition au lieu de copier celui de la première. |
+| `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso
@@ -466,30 +418,26 @@ ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --what-if
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --yes --log D:\Journaux\build.log
 ```
 
-**Reprise après un échec.** Une fois le problème corrigé, relancez la commande affichée : elle reprend les mêmes options
-avec `--start-at`, au début de la portée qui a échoué (l'image, démontée sans enregistrer, est remontée). Ne changez ni le
-preset ni la source entre-temps. `--resume-in-open-scopes` ne sert qu'après un arrêt brutal (second Ctrl+C, coupure), quand
-l'image est restée montée dans l'espace de travail.
-
-Codes de sortie : 0 (image construite), 2 (`--yes` manquant, étape de reprise inconnue), 3 (plan refusé), 4 (arrêt sur un
-échec), 5 et 6 (droits, système), 7 (terminé avec des étapes en échec), 130 (Ctrl+C ou confirmation refusée).
+Entre l'échec et la reprise, ne changez ni le preset ni la source. `--resume-in-open-scopes` sert après un arrêt brutal, si
+l'image est restée montée.
 
 ### `ntlike export-script`
 
-Exporte le plan en un script Windows PowerShell 5.1 autonome : l'ordinateur de construction n'a pas besoin de NTLike. Les
-étapes, les retours arrière et la reprise sont les mêmes qu'avec `build`.
+Exporte le plan en script Windows PowerShell 5.1. L'ordinateur de construction n'a pas besoin de NTLike, sauf pour publier,
+capturer ou envoyer des pilotes sur FOG.
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <FICHIER>` | Script à créer (`.ps1`, UTF-8 avec BOM). Obligatoire. |
-| `--portable` | Utilise les outils du PATH (`dism.exe`, `reg.exe`, `powershell.exe`) au lieu des chemins de cet ordinateur : à employer si le script est exécuté ailleurs. Toujours le cas hors Windows. |
-| `--sensitive-dir <DOSSIER>` | Écrit aussi les fichiers sensibles (mots de passe en clair) dans ce dossier, à fournir au script. À protéger, puis à supprimer. |
-| `--include-secrets` | Inclut les contenus sensibles dans le script, en Base64 : ce n'est **pas** un chiffrement. À éviter. Incompatible avec `--sensitive-dir`. |
-| `--no-comments` | Sans commentaires (titres des étapes et des actions, problèmes de planification). |
-| `--no-admin-check` | Sans « #Requires -RunAsAdministrator », pour lire ou analyser le script sans élévation. |
-| `--allow-errors` | Exporte malgré les erreurs de planification ; le script refuse alors de s'exécuter sans son paramètre `-AllowPlanErrors`. |
-| `--strict` | Les avertissements donnent aussi le code de sortie 3 (le script n'est pas écrit). |
-| `--no-source-info` | Ne lit pas les éditions de la source avec DISM. |
+| `--allow-errors` | Exporte malgré les erreurs du plan. |
+| `--include-secrets` | Inclut les secrets dans le script, en Base64 (non chiffrés). |
+| `--no-admin-check` | Sans « #Requires -RunAsAdministrator ». |
+| `--no-comments` | Sans commentaires. |
+| `--no-source-info` | Ne lit pas les éditions de la source. |
+| `-o`, `--output <FICHIER>` | Script à créer. Obligatoire. |
+| `--portable` | Utilise les outils du PATH au lieu des chemins de cet ordinateur. |
+| `--sensitive-dir <DOSSIER>` | Écrit les secrets, en clair, dans ce dossier (-SensitiveContentDirectory du script). |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
+| `--winre-per-edition` | Traite winre.wim dans chaque édition au lieu de copier celui de la première. |
 
 ```powershell
 ntlike export-script poste.ntlike.json --source D:\ISO\Win11.iso --index 6 -o construction.ps1
@@ -497,11 +445,7 @@ ntlike export-script poste.ntlike.json --source D:\ISO\Win11.iso -o construction
 ntlike export-script poste.ntlike.json --source D:\ISO\Win11.iso -o construction.ps1 --sensitive-dir E:\Secrets
 ```
 
-Par défaut, le script ne contient **aucun secret** : les fichiers sensibles (fichier de réponses avec des mots de passe,
-par exemple) y sont remplacés par un paramètre. La commande les énumère, puis affiche les étapes suivantes. Fournissez-les
-au choix par un dossier (`--sensitive-dir` à l'export, `-SensitiveContentDirectory` à l'exécution), par des paramètres
-`SecureString` (script appelé depuis une session PowerShell) ou par la saisie masquée que propose le script (contenu d'une
-seule ligne).
+Par défaut le script ne contient aucun secret : il les demande, ou les lit dans un dossier.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File construction.ps1 -SensitiveContentDirectory E:\Secrets
@@ -509,32 +453,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File construction.ps1 -Sensit
 
 | Paramètre du script | Effet |
 |---|---|
-| `-StartAtStep <identifiant>` | Reprend à cette étape (affichée par le script après un échec). |
-| `-ResumeInOpenScopes` | Certifie que l'image est toujours montée. |
+| `-StartAtStep <identifiant>` | Reprend à cette étape. |
+| `-ResumeInOpenScopes` | L'image est toujours montée. |
 | `-ContinueOnError` | Poursuit après une étape en échec. |
-| `-LogPath <fichier>` | Journal ; par défaut `Logs\ntlike-script.log` dans l'espace de travail. Chaîne vide : aucun. |
-| `-TempDirectory <dossier>` | Fichiers temporaires du script. |
-| `-Transcript` | Enregistre aussi une transcription PowerShell. |
+| `-LogPath <fichier>` | Journal ; chaîne vide : aucun. |
+| `-TempDirectory <dossier>` | Fichiers temporaires. |
+| `-Transcript` | Transcription PowerShell. |
 | `-SensitiveContentDirectory <dossier>` | Dossier des fichiers sensibles. |
 | `-Sensitive1`, `-Sensitive2`… | Contenu sensible, en `SecureString`. |
-| `-AllowPlanErrors` | Seulement après un export avec `--allow-errors`. |
-
-Hors Windows, NTLike prévient si le script désigne des emplacements de ce système (`/home/…`) : donnez alors les chemins
-de l'ordinateur de construction avec `--source`, `--workspace` et `--preset-dir`.
-
-Codes de sortie : 0 (script écrit), 1 (secret hors d'un fichier sensible : voir `--include-secrets`), 3 (plan refusé). Ceux
-du script sont décrits [plus haut](#codes-de-sortie).
+| `-NtlikePath <fichier>`, `-PresetPath <fichier>` | `ntlike.exe` et preset, pour les étapes FOG que NTLike exécute lui-même. |
+| `-AllowPlanErrors` | Exécute un plan en erreur (export avec `--allow-errors`). |
 
 ## Catalogues
-
-Les catalogues intégrés décrivent ce que NTLike sait régler ou retirer, avec le risque de chaque changement.
 
 | Catalogue | Autres noms acceptés | Contenu | Liste du preset |
 |---|---|---|---|
 | `tweaks` | `réglages` | Réglages du registre | `registry.tweaks` |
 | `services` | | Services de Windows | `services.changes` |
 | `appx` | `applications` | Applications provisionnées | `components.removeAppx` |
-| `capabilities` | `capacités` | Capacités (fonctionnalités à la demande) | `components.removeCapabilities` |
+| `capabilities` | `capacités` | Fonctionnalités à la demande | `components.removeCapabilities` |
 | `features` | `fonctionnalités` | Fonctionnalités facultatives | `components.disableFeatures` |
 | `packages` | `paquets` | Paquets de composants | `components.removePackages` |
 | `software` | `logiciels` | Logiciels à installer | `postSetup.software` |
@@ -543,11 +480,11 @@ Les catalogues intégrés décrivent ce que NTLike sait régler ou retirer, avec
 
 | Option | Description |
 |---|---|
-| `--search <TEXTE>` | Mots recherchés dans l'identifiant, le nom, la description, la catégorie, les remarques et les étiquettes (casse et accents ignorés). |
-| `--category <CATEGORIE>` | Catégorie, ou une partie de son nom. |
-| `--build <NUMERO>` | Entrées qui concernent cette build de Windows (ex. 26100). |
-| `--recommended` | Réglages recommandés seulement (catalogue `tweaks`). |
-| `--json` | Sortie JSON. |
+| `--build <NUMERO>` | Ne garde que les entrées qui concernent cette build de Windows (ex. 26100). |
+| `--category <CATEGORIE>` | Catégorie, ou une partie de son nom (casse et accents ignorés). |
+| `--recommended` | Réglages recommandés seulement (catalogue tweaks). |
+| `--search <TEXTE>` | Entrées qui contiennent ces mots. |
+| `--json` | Sortie JSON (liste des entrées, avec la valeur à écrire dans un preset). |
 
 ```powershell
 ntlike catalog list tweaks --category confidentialité --recommended
@@ -555,25 +492,19 @@ ntlike catalog list services --search télémétrie
 ntlike catalog list software --json
 ```
 
-Le JSON est une liste d'objets :
-
-| Propriété | Contenu |
+| Propriété JSON | Contenu |
 |---|---|
 | `kind`, `id`, `name`, `description`, `category` | Catalogue, identifiant, nom, description et catégorie. |
 | `risk` | `safe`, `caution`, `risky` ou `dangerous`. |
-| `reference` | Nom technique : service, application, capacité, fonctionnalité, paquet, identifiant winget. |
-| `recommended`, `protected` | Réglage recommandé ; composant que NTLike refuse de supprimer. |
+| `reference` | Nom technique : service, application, paquet, identifiant winget. |
+| `recommended`, `protected` | Réglage recommandé ; composant dont Windows dépend (avertissement). |
 | `notes`, `minBuild`, `maxBuild`, `tags` | Remarques, builds concernées et étiquettes. |
 | `presetPath`, `presetValues` | Liste du preset et valeurs à y ajouter. |
 
-Une recherche sans résultat n'est pas une erreur (code de sortie 0) ; les catégories existantes sont alors rappelées. Un
-catalogue inconnu donne le code 2.
-
 ### `ntlike catalog show`
 
-Détaille une entrée, désignée par son identifiant ou par son nom technique, et montre ce qu'il faut écrire dans un preset
-pour l'utiliser. `--json` ajoute aux propriétés de [`catalog list`](#ntlike-catalog-list) l'entrée complète du catalogue
-(`entry`).
+Détaille une entrée et ce qu'il faut écrire dans un preset. `--json` ajoute l'entrée complète (`entry`) aux propriétés de
+[`catalog list`](#ntlike-catalog-list).
 
 ```powershell
 ntlike catalog show tweaks privacy.disable-telemetry
@@ -659,25 +590,25 @@ placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
 
 ### `ntlike unattend generate`
 
-Génère le [fichier de réponses](presets.md#unattend--fichier-de-réponses) d'un preset, sans construire d'image.
+Génère le [fichier de réponses](presets.md#unattend--fichier-de-réponses) d'un preset.
 
 | `--scenario` | Fichier | Emplacement |
 |---|---|---|
-| `media` | `autounattend.xml` | Racine du support d'installation (clé USB, ISO). |
+| `media` | `autounattend.xml` | Racine du support d'installation. |
 | `image` | `unattend.xml` | `Windows\Panther` dans l'image. |
-| `sysprep` | `sysprep-unattend.xml` | Machine de référence : `sysprep /generalize /oobe /unattend:…`. |
-| `wds` | `wds-client-unattend.xml` | Fichier de réponses client WDS, écrit sans identifiants (CVE-2026-0386). |
+| `sysprep` | `sysprep-unattend.xml` | `sysprep /generalize /oobe /unattend:…` |
+| `wds` | `wds-client-unattend.xml` | Client WDS, sans identifiants (CVE-2026-0386). |
 
 En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <CHEMIN>` | Fichier à créer, ou dossier existant (nom du tableau ci-dessus). Sans cette option, le fichier est écrit sur la sortie standard. |
-| `--scenario <SCENARIO>` | Usage du fichier. Par défaut : `media`, ou `image` si le preset l'intègre seulement à l'image. |
-| `--architecture <ARCHITECTURE>` | `amd64`, `arm64` ou `x86`. Par défaut : celle du preset, de la source, sinon amd64. |
-| `--build <NUMERO>` | Build de Windows (ex. 26100), pour les réglages propres à une version. |
-| `--no-secrets` | Remplace les secrets par des valeurs fictives, sans rien lire ni demander : pour relire le fichier. |
-| `--strict` | Les avertissements donnent aussi le code de sortie 3 (le fichier n'est pas écrit). |
+| `--architecture <ARCHITECTURE>` | amd64, arm64 ou x86. Par défaut : celle du preset ou de la source. |
+| `--build <NUMERO>` | Build de Windows (ex. 26100). Par défaut : celle de la source. |
+| `--no-secrets` | Remplace les secrets par des valeurs fictives. |
+| `-o`, `--output <CHEMIN>` | Fichier ou dossier. Par défaut : sortie standard. |
+| `--scenario <SCENARIO>` | media (racine du support), image (Windows\Panther), sysprep ou wds. Par défaut : celui du preset. |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
 
 ```powershell
 ntlike unattend generate poste.ntlike.json -o autounattend.xml
@@ -685,24 +616,106 @@ ntlike unattend generate poste.ntlike.json --scenario sysprep --build 26100 -o s
 ntlike unattend generate poste.ntlike.json --no-secrets
 ```
 
-- Le fichier contient les mots de passe des comptes, au mieux encodés, **jamais chiffrés** : NTLike le rappelle.
-  Protégez-le.
-- Les actions de post-installation du preset (logiciels, scripts, jonction après l'installation) n'y sont pas : elles
-  exigent des fichiers placés dans l'image par `build`.
-- Si le preset fournit son propre fichier (`unattend.customAnswerFile`), celui-ci est contrôlé puis copié tel quel ; `-o`
-  est alors obligatoire.
+Le fichier contient les mots de passe en clair ou encodés. Les logiciels, scripts et jonctions d'après l'installation n'y
+sont pas : `build` les place dans l'image. Avec `unattend.customAnswerFile`, le fichier du preset est contrôlé puis copié tel
+quel ; `-o` est alors obligatoire.
 
-Codes de sortie : 0 (fichier écrit), 3 (erreurs ou secret indisponible : rien n'est écrit).
+## Téléchargement
+
+Images de Windows 10, 11 et Server, depuis les serveurs de Microsoft. Les catalogues sont gardés dans l'espace utilisateur ;
+`--refresh` les relit.
+
+### `ntlike download list`
+
+La famille facultative est `windows10`, `windows11` ou `server`.
+
+| Option | Description |
+|---|---|
+| `--arch <ARCHITECTURE>` | x64, arm64 ou x86. |
+| `--catalog <ADRESSE>` | Ajoute un catalogue de Microsoft (products.xml ou .cab ; adresse https ou fichier). |
+| `--edition <EDITION>` | Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition. |
+| `--language <LANGUE>` | Langue (fr-FR). |
+| `--refresh` | Relit les catalogues de Microsoft. |
+| `--release <VERSION>` | Version (25H2, 22H2, 2022…). |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike download list
+ntlike download list windows11 --language fr-FR --arch x64
+ntlike download list server --release 2025 --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `id`, `name`, `version`, `build`, `language`, `architecture` | Identifiant (pour `download get`) et image. |
+| `editionFamily` | `consumer`, `business`, `enterprise`, `ltsc`, `iotLtsc`, `china`, `server`, `hyperV` ou `other`. |
+| `edition`, `editions` | Édition principale et éditions du fichier. |
+| `evaluationDays` | Durée de la version d'évaluation. |
+| `format`, `size` | `esd` ou `iso` ; taille en octets. |
+| `sha256`, `sha1` | Empreintes publiées. |
+| `address`, `pageAddress` | Adresse du fichier ; page officielle, sinon. |
+| `encrypted` | Fichier chiffré par Microsoft : non téléchargeable. |
+
+### `ntlike download get`
+
+Télécharge une image, contrôle son empreinte et prépare le support d'installation (Windows, administrateur pour un `.esd`).
+Un téléchargement interrompu reprend. Le code 0 signifie : fichier complet et vérifié. Sortie redirigée : une ligne par 5 %.
+
+| Option | Description |
+|---|---|
+| `--force` | Télécharge à nouveau une image déjà présente. |
+| `--language <LANGUE>` | Langue (fr-FR). |
+| `--no-prepare` | Garde le fichier .esd, sans préparer le support d'installation. |
+| `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : Images de l'espace de travail (`C:\NTLike`). |
+| `-y`, `--yes` | Sans confirmation. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike download get windows11-25h2-enterprise --language fr-FR -o D:\ISO\Win11.iso
+ntlike download get windows11-25h2-enterprise --language fr-FR --yes --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `path` | Fichier ou dossier obtenu. |
+| `state` | `ready`, `toPrepare` (`.esd` à préparer sous Windows) ou `incomplete`. |
+| `size`, `sha256` | Taille et empreinte. |
+| `verified` | Une empreinte publiée a été contrôlée. |
+
+### `ntlike download url`
+
+Télécharge un ISO ou un ESD à partir d'une adresse, par exemple celle que donne la page officielle.
+
+| Option | Description |
+|---|---|
+| `--allow-http` | Accepte une adresse http sans empreinte. |
+| `--force` | Télécharge à nouveau une image déjà présente. |
+| `--no-prepare` | Garde le fichier .esd, sans préparer le support d'installation. |
+| `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : Images de l'espace de travail (`C:\NTLike`). |
+| `--sha256 <EMPREINTE>` | Empreinte SHA-256 attendue. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike download url https://serveur.exemple.local/Win11.iso -o D:\ISO\Win11.iso
+```
+
+### `ntlike download page`
+
+Affiche l'adresse de la page officielle d'une image, ou d'une famille.
+
+```powershell
+ntlike download page windows11
+```
 
 ## FOG
 
-Les commandes de consultation et de tâches parlent à l'API du serveur FOG ; elles partagent les [options de
-connexion](#connexion-au-serveur-fog).
+Les [options de connexion](#connexion-au-serveur-fog) sont communes. Un hôte se désigne par son nom, une adresse MAC ou son
+numéro ; une image, un groupe ou un snapin, par son nom ou son numéro.
 
 ### `ntlike fog test`
 
-Teste la connexion : adresse, version de FOG, chiffrement, certificat et validité du jeton. Sans jeton (saisie laissée vide,
-ou session non interactive), seule la route publique est vérifiée.
+Teste l'adresse, le certificat et le jeton.
 
 ```powershell
 ntlike fog test poste.ntlike.json
@@ -711,64 +724,239 @@ ntlike fog test --server https://fog.exemple.local/fog --token-env FOG_JETON
 
 | Propriété JSON | Contenu |
 |---|---|
-| `server`, `apiUrl`, `version` | Adresse du serveur, adresse de l'API et version de FOG. |
-| `encrypted`, `certificate` | Connexion HTTPS ; vérification du certificat : `none`, `system`, `pinned` (empreinte épinglée) ou `ignored`. |
-| `authentication`, `authenticated` | Mode (`none`, `bearer`, `oAuth`, `legacyTokens`) ; jeton accepté par le serveur. |
-| `identity` | Identité annoncée par le serveur (nom de champ et valeur). |
+| `server`, `apiUrl`, `version` | Serveur, API et version de FOG. |
+| `encrypted`, `certificate` | HTTPS ; vérification du certificat : `none`, `system`, `pinned` ou `ignored`. |
+| `authentication`, `authenticated` | Mode (`none`, `bearer`, `oAuth`, `legacyTokens`) ; jeton accepté. |
+| `identity` | Identité annoncée par le serveur. |
+
+### `ntlike fog status`
+
+Affiche la version, les services et le stockage. La place libre demande le compte web du preset (`deployment.fog.publish`).
+
+```powershell
+ntlike fog status poste.ntlike.json
+ntlike fog status poste.ntlike.json --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `server`, `version` | Serveur et version de FOG. |
+| `services` | `setting`, `label`, `enabled`. |
+| `nodes` | Nœuds de stockage : `id`, `name`, `path`, `online`, `freeBytes`, `totalBytes`. |
+| `caFingerprint`, `caExpiresAt` | Autorité de certification publiée. |
+
+### `ntlike fog publish`
+
+Publie le [preset](presets.md#fog) et le résultat de sa construction : image, snapins, groupes, domaine, WinPE, menu,
+inscription. Une ligne par élément ; code 7 si l'un d'eux échoue.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <DOSSIER>` | Dossier produit par une construction. Par défaut : Output de l'espace de travail. |
+| `--what-if` | Compare le preset et le serveur, sans rien écrire. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog publish poste.ntlike.json --what-if
+ntlike fog publish poste.ntlike.json --yes
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `preview`, `hasChanges`, `hasFailures` | Simulation ; changements ; échecs. |
+| `items` | Éléments, avec les propriétés ci-dessous. |
+| `items[].kind` | `image`, `snapin`, `group`, `activeDirectory`, `winPE`, `menuEntry`, `registration` ou `menuSettings`. |
+| `items[].name`, `id` | Nom et numéro FOG. |
+| `items[].outcome` | `unchanged`, `created`, `updated`, `skipped` ou `failed`. |
+| `items[].changes`, `notes`, `warnings`, `error` | Champs changés, remarques, avertissements, erreur. |
+
+### `ntlike fog capture`
+
+Capture par FOG l'image déjà construite : disque virtuel, machine Hyper-V, tâche de capture et attente. Windows,
+administrateur, Hyper-V. Relancée, la commande reprend avec la machine déjà prête. Avec les
+[options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--recreate` | Refait le disque et la machine virtuelle, même s'ils sont prêts. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog capture poste.ntlike.json --what-if
+ntlike fog capture poste.ntlike.json --yes
+```
+
+### `ntlike fog drivers`
+
+Envoie par SSH les [pilotes par modèle](presets.md#fog) au serveur. Au premier contact, l'empreinte du serveur est affichée
+et doit être acceptée. Avec les [options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog drivers poste.ntlike.json --what-if
+ntlike fog drivers poste.ntlike.json --host-key SHA256:AbCdEf0123456789AbCdEf0123456789AbCdEf01234 --yes
+```
+
+### `ntlike fog ssh-key`
+
+Affiche l'empreinte de la clé SSH d'un serveur, à comparer avec celle du serveur puis à donner à `--host-key`.
+
+```powershell
+ntlike fog ssh-key fog.exemple.local
+```
 
 ### `ntlike fog images`
 
-Liste les images du serveur. `--search <TEXTE>` ne garde que celles dont le nom, la description ou le dossier contient ce
-texte (casse et accents ignorés).
+| Option | Description |
+|---|---|
+| `--search <TEXTE>` | Nom, description ou dossier qui contient ce texte. |
 
 ```powershell
 ntlike fog images poste.ntlike.json
 ntlike fog images --server https://fog.exemple.local/fog --token-env FOG_JETON --json
 ```
 
-JSON : liste d'objets `id`, `name`, `description`, `path` (dossier de l'image), `osId`, `os`, `imageTypeId`,
-`partitionTypeId`, `format`, `enabled` et `protected`.
+JSON : `id`, `name`, `description`, `path`, `osId`, `os`, `imageTypeId`, `partitionTypeId`, `format`, `enabled` et
+`protected`.
 
-### `ntlike fog hosts`
+### `ntlike fog groups`
 
-Liste les hôtes, ou trouve celui qui porte une adresse MAC. Les deux filtres s'excluent.
+```powershell
+ntlike fog groups poste.ntlike.json
+```
+
+JSON : `id`, `name`, `description`, `hosts` (nombre d'hôtes) et `kernelArgs`.
+
+### `ntlike fog snapins`
+
+```powershell
+ntlike fog snapins poste.ntlike.json
+```
+
+JSON : `id`, `name`, `description`, `file`, `args`, `runWith` et `enabled`.
+
+### `ntlike fog hosts list`
+
+Liste les hôtes ; `list` peut être omis.
 
 | Option | Description |
 |---|---|
-| `--mac <ADRESSE>` | Hôte qui porte cette adresse (`AA-BB-CC-DD-EE-FF`, `aa:bb:cc:dd:ee:ff`…). |
-| `--search <TEXTE>` | Recherche du serveur : nom, numéro ou partie d'adresse MAC. |
+| `--mac <ADRESSE>` | Hôte qui porte cette adresse MAC. |
+| `--search <TEXTE>` | Nom, numéro ou partie d'adresse MAC. |
 
 ```powershell
-ntlike fog hosts poste.ntlike.json --search PC-
-ntlike fog hosts poste.ntlike.json --mac AA-BB-CC-DD-EE-FF --json
+ntlike fog hosts list poste.ntlike.json --search PC-
+ntlike fog hosts list poste.ntlike.json --mac AA-BB-CC-DD-EE-FF --json
 ```
 
-JSON : liste d'objets `id`, `name`, `description`, `primaryMac`, `macs`, `ip`, `imageId`, `image` et `pending` (hôte en
-attente d'approbation). Une adresse MAC inconnue donne une liste vide et le code de sortie 0.
+JSON : `id`, `name`, `description`, `primaryMac`, `macs`, `ip`, `imageId`, `image` et `pending` (en attente d'approbation).
+
+### `ntlike fog hosts import`
+
+Enregistre les hôtes d'un CSV (séparateur, encodage et colonnes reconnus). Code 3 si une ligne est invalide : les autres sont
+enregistrées.
+
+| Option | Description |
+|---|---|
+| `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable. |
+| `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
+| `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
+| `--update` | Met à jour les hôtes déjà enregistrés. |
+| `--what-if` | Contrôle les lignes, sans rien écrire. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog hosts import postes.csv --preset poste.ntlike.json --what-if
+ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12" --update --yes
+ntlike fog hosts import postes.csv --preset poste.ntlike.json --column "nom=Poste" --column mac=2 --yes
+```
+
+JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id` et `problem`.
+
+### `ntlike fog hosts create`
+
+| Option | Description |
+|---|---|
+| `--description <TEXTE>` | Description. |
+| `--domain <DOMAINE>` | Domaine que le client FOG fait rejoindre. |
+| `--domain-password-env <VARIABLE>` | Variable d'environnement du mot de passe de jonction. |
+| `--domain-user <COMPTE>` | Compte de jonction. |
+| `--enforce` | Impose le nom et la jonction même si une session est ouverte. |
+| `--group <GROUPE>` | Groupe à rejoindre, créé s'il manque ; répétable. |
+| `--image <IMAGE>` | Image (nom ou numéro). |
+| `--mac <ADRESSE>` | Adresse MAC ; répétable. |
+| `--ou <DN>` | Unité d'organisation. |
+| `--product-key-env <VARIABLE>` | Variable d'environnement de la clé de produit. |
+| `--snapin <SNAPIN>` | Snapin à associer (nom ou numéro) ; répétable. |
+
+```powershell
+ntlike fog hosts create PC-001 --mac AA-BB-CC-DD-EE-FF --image Win11 --group "Salle 12" --preset poste.ntlike.json
+ntlike fog hosts create PC-002 --mac AA-BB-CC-DD-EE-00 --domain exemple.local --domain-user jonction --domain-password-env JONCTION --preset poste.ntlike.json
+```
+
+JSON : comme [`fog hosts list`](#ntlike-fog-hosts-list).
+
+### `ntlike fog hosts edit`
+
+| Option | Description |
+|---|---|
+| `--description <TEXTE>` | Description. |
+| `--domain <DOMAINE>` | Domaine que le client FOG fait rejoindre. |
+| `--domain-password-env <VARIABLE>` | Variable d'environnement du mot de passe de jonction. |
+| `--domain-user <COMPTE>` | Compte de jonction. |
+| `--enforce` | Impose le nom et la jonction même si une session est ouverte. |
+| `--group <GROUPE>` | Groupe à rejoindre, créé s'il manque ; répétable. |
+| `--image <IMAGE>` | Image (nom ou numéro). |
+| `--mac <ADRESSE>` | Adresse MAC ; répétable. |
+| `-n`, `--name <NOM>` | Nouveau nom. |
+| `--no-domain` | Arrête la jonction au domaine par le client FOG. |
+| `--ou <DN>` | Unité d'organisation. |
+| `--product-key-env <VARIABLE>` | Variable d'environnement de la clé de produit. |
+| `--remove-group <GROUPE>` | Groupe à quitter ; répétable. |
+| `--remove-snapin <SNAPIN>` | Snapin à dissocier ; répétable. |
+| `--snapin <SNAPIN>` | Snapin à associer (nom ou numéro) ; répétable. |
+
+```powershell
+ntlike fog hosts edit PC-001 --image Win11 --group "Salle 12" --preset poste.ntlike.json
+ntlike fog hosts edit PC-001 --name PC-100 --no-domain --preset poste.ntlike.json
+```
+
+### `ntlike fog hosts delete`
+
+| Option | Description |
+|---|---|
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog hosts delete PC-001 --preset poste.ntlike.json --yes
+```
 
 ### `ntlike fog task list`
 
-Liste les tâches actives : en file d'attente, prises en charge ou en cours.
+Liste les tâches actives.
 
 ```powershell
 ntlike fog task list --preset poste.ntlike.json
 ```
 
-Toutes les commandes `fog task` décrivent une tâche avec les mêmes propriétés JSON :
-
-| Propriété | Contenu |
+| Propriété JSON | Contenu |
 |---|---|
 | `id`, `name` | Numéro et nom. |
-| `state`, `stateId` | État : `queued`, `checkedIn`, `inProgress`, `complete`, `cancelled`, `failed` ou `unknown` ; numéro FOG de l'état. |
-| `type`, `typeId` | Nature : `deploy`, `capture`, `multicast`, `snapins` ou `other` ; numéro FOG du type. |
+| `state`, `stateId` | `queued`, `checkedIn`, `inProgress`, `complete`, `cancelled`, `failed` ou `unknown` ; numéro FOG. |
+| `type`, `typeId` | `deploy`, `capture`, `multicast`, `snapins`, autre nom de [`fog task start`](#ntlike-fog-task-start) ou `other` ; numéro FOG. |
 | `hostId`, `host`, `imageId`, `image` | Hôte et image. |
-| `percent`, `timeElapsed`, `timeRemaining`, `dataCopied`, `dataTotal` | Avancement, tel que FOG le rapporte. |
-| `createdAt`, `createdBy` | Date de création et auteur. |
+| `percent`, `timeElapsed`, `timeRemaining`, `dataCopied`, `dataTotal` | Avancement. |
+| `createdAt`, `createdBy` | Création. |
 | `outcome` | Résultat d'une attente : `completed`, `cancelled`, `failed`, `timedOut` ou `notFound`. |
 
 ### `ntlike fog task show`
-
-Affiche l'état et l'avancement d'une tâche, désignée par son numéro.
 
 ```powershell
 ntlike fog task show 45 --preset poste.ntlike.json
@@ -776,105 +964,330 @@ ntlike fog task show 45 --preset poste.ntlike.json
 
 ### `ntlike fog task capture`
 
-Crée une tâche de capture. Au prochain démarrage réseau de l'hôte, le contenu de son disque **remplace l'image** qui lui est
-associée dans FOG. L'hôte est désigné par son nom, une adresse MAC ou son numéro. La commande vérifie qu'une image lui est
-associée, affiche ce qui va être remplacé, puis demande confirmation.
+Le disque de l'hôte **remplace** le contenu de son image au prochain démarrage réseau.
 
 | Option | Description |
 |---|---|
-| `-y`, `--yes` | Pas de demande de confirmation. Obligatoire quand la console n'est pas interactive. |
-| `-n`, `--name <NOM>` | Nom de la tâche dans FOG. |
-| `--shutdown` | Éteint le poste à la fin ; il redémarre sinon. |
-| `--no-wol` | N'envoie pas de réveil réseau (Wake-on-LAN). |
-| `--wait` | Attend la fin de la tâche. |
-| `--interval <SECONDES>` | Avec `--wait` : délai entre deux interrogations du serveur, de 1 à 3600 (10 par défaut). |
-| `--timeout <MINUTES>` | Avec `--wait` : durée maximale de l'attente (illimitée par défaut). |
+| `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
+| `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
+| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
+| `-n`, `--name <NOM>` | Nom de la tâche. |
+| `--no-wol` | N'allume pas le poste par le réseau. |
+| `--shutdown` | Éteint le poste à la fin. |
+| `--timeout <MINUTES>` | Durée maximale de l'attente ; la tâche continue ensuite. |
+| `--wait` | Attend la fin ; code de sortie 8 en cas d'échec ou d'annulation. |
+| `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike fog task capture PC-REFERENCE --preset poste.ntlike.json --wait
 ```
 
-Codes de sortie : 0 (tâche créée ou, avec `--wait`, terminée), 2 (`--yes` manquant), 8 (hôte inconnu, sans image ou déjà
-occupé, tâche en échec ou annulée, délai écoulé), 130 (confirmation refusée, ou attente interrompue : la tâche continue sur
-le serveur).
-
 ### `ntlike fog task deploy`
 
-Crée une tâche de déploiement : au prochain démarrage réseau de l'hôte, **son disque est effacé** et remplacé par l'image
-qui lui est associée. Les contrôles, la confirmation et les codes de sortie sont ceux de
-[`fog task capture`](#ntlike-fog-task-capture), dont toutes les options sont acceptées (`--yes`, `--name`, `--shutdown`,
-`--no-wol`, `--wait`, `--interval`, `--timeout`). En plus, `--no-snapins` déploie l'image sans les snapins associés à
-l'hôte.
+Le disque de l'hôte, ou de tous ceux du groupe, est **effacé** au prochain démarrage réseau.
+
+| Option | Description |
+|---|---|
+| `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
+| `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
+| `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
+| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
+| `-n`, `--name <NOM>` | Nom de la tâche. |
+| `--no-snapins` | Sans les snapins. |
+| `--no-wol` | N'allume pas le poste par le réseau. |
+| `--replace` | Avec `--group` : remplace les tâches en attente (sinon ces hôtes sont ignorés). |
+| `--shutdown` | Éteint le poste à la fin. |
+| `--timeout <MINUTES>` | Durée maximale de l'attente ; la tâche continue ensuite. |
+| `--wait` | Attend la fin ; code de sortie 8 en cas d'échec ou d'annulation. |
+| `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike fog task deploy PC-001 --preset poste.ntlike.json
-ntlike fog task deploy AA-BB-CC-DD-EE-FF --preset poste.ntlike.json --no-snapins --yes
+ntlike fog task deploy --group "Salle 12" --at "2026-12-24 22:00" --preset poste.ntlike.json --yes
 ```
 
-Il n'y a pas de commande pour un groupe d'hôtes ni pour le multicast : créez ces tâches dans l'interface de FOG, puis
-suivez-les avec `fog task list`.
+### `ntlike fog task start`
+
+Lance une tâche de FOG, tout de suite, à une date (`--at`) ou périodiquement (`--cron`).
+
+| Type | Tâche |
+|---|---|
+| `deploy` | Déploiement |
+| `deploy-no-snapins` | Déploiement sans snapins |
+| `deploy-debug` | Déploiement avec console |
+| `capture` | Capture |
+| `capture-debug` | Capture avec console |
+| `multicast` | Déploiement multicast |
+| `snapins` | Tous les snapins |
+| `snapin` | Un snapin |
+| `wake` | Réveil par le réseau |
+| `inventory` | Inventaire matériel |
+| `password-reset` | Réinitialisation d'un mot de passe |
+| `wipe-fast` | Effacement rapide du disque |
+| `wipe` | Effacement du disque |
+| `wipe-full` | Effacement complet du disque |
+| `debug` | Console de dépannage |
+| `memtest` | Test de la mémoire |
+| `testdisk` | Récupération de partitions (TestDisk) |
+| `disk-surface` | Test de la surface du disque |
+| `recover` | Récupération de fichiers |
+| `disk-diagnostics` | Diagnostic du disque |
+| `performance` | Test de performance |
+| `secureboot-enroll` | Inscription de la clé Secure Boot |
+| `secureboot-test` | Essai d'inscription de la clé Secure Boot |
+| `secureboot-dbx` | Mise à jour de la liste de révocation Secure Boot |
+| `firmware-inventory` | Inventaire des firmwares |
+| `firmware-update` | Mise à jour des firmwares |
+| `network-discovery` | Découverte du réseau |
+
+Un numéro de type FOG est aussi accepté.
+
+| Option | Description |
+|---|---|
+| `--account <COMPTE>` | Compte Windows dont le mot de passe est effacé (password-reset). |
+| `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
+| `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
+| `--debug` | Ouvre une console sur le poste avant l'exécution. |
+| `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
+| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
+| `-n`, `--name <NOM>` | Nom de la tâche. |
+| `--no-wol` | N'allume pas le poste par le réseau. |
+| `--replace` | Avec `--group` : remplace les tâches en attente (sinon ces hôtes sont ignorés). |
+| `--shutdown` | Éteint le poste à la fin. |
+| `--snapin <SNAPIN>` | Snapin à exécuter (nom ou numéro). |
+| `--split` | Multicast : une session par groupe de stockage. |
+| `--stop-on-failure` | Arrête au premier snapin en échec. |
+| `--timeout <MINUTES>` | Durée maximale de l'attente ; la tâche continue ensuite. |
+| `--wait` | Attend la fin ; code de sortie 8 en cas d'échec ou d'annulation. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog task start inventory PC-001 --preset poste.ntlike.json
+ntlike fog task start multicast --group "Salle 12" --preset poste.ntlike.json --yes
+ntlike fog task start snapin PC-001 --snapin 7-Zip --cron "0 22 * * 1-5" --preset poste.ntlike.json --yes
+ntlike fog task start password-reset PC-001 --account Administrateur --preset poste.ntlike.json
+```
+
+JSON : comme [`fog task list`](#ntlike-fog-task-list) (une liste pour un groupe), ou
+[`fog task scheduled`](#ntlike-fog-task-scheduled) pour une tâche planifiée.
 
 ### `ntlike fog task wait`
 
-Attend la fin d'une tâche en affichant son avancement. `--interval <SECONDES>` et `--timeout <MINUTES>` ont le même sens que
-pour une capture.
+| Option | Description |
+|---|---|
+| `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
+| `--timeout <MINUTES>` | Durée maximale de l'attente ; la tâche continue ensuite. |
 
 ```powershell
 ntlike fog task wait 45 --preset poste.ntlike.json --timeout 120
 ```
 
-Codes de sortie : 0 (terminée), 8 (échec, annulation, délai écoulé, tâche disparue), 130 (attente interrompue ; la tâche
-continue).
+Ctrl+C arrête l'attente, pas la tâche.
 
 ### `ntlike fog task cancel`
 
-Annule une tâche désignée par son numéro ou, avec `--host <HOTE>`, la tâche active d'un hôte (nom, adresse MAC ou numéro).
-S'il n'y a rien à annuler, le code de sortie est 0. `--json` donne `cancelled` : vrai si une tâche a été annulée.
+Confirmation demandée dans une console interactive. S'il n'y a rien à annuler, le code est 0. JSON : `cancelled`.
+
+| Option | Description |
+|---|---|
+| `--group <GROUPE>` | Tâches actives de ce groupe (nom ou numéro). |
+| `--host <HOTE>` | Tâche active de cet hôte (nom, adresse MAC ou numéro). |
+| `--multicast <NUMERO>` | Session multicast. |
+| `--scheduled <NUMERO>` | Tâche planifiée. |
+| `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
-ntlike fog task cancel 45 --preset poste.ntlike.json
+ntlike fog task cancel 45 --preset poste.ntlike.json --yes
 ntlike fog task cancel --host PC-001 --preset poste.ntlike.json
+ntlike fog task cancel --scheduled 7 --preset poste.ntlike.json
+```
+
+### `ntlike fog task scheduled`
+
+```powershell
+ntlike fog task scheduled --preset poste.ntlike.json
+```
+
+JSON : `id`, `name`, `type`, `typeId`, `schedule`, `recurring`, `hostId`, `groupId` et `imageId`.
+
+### `ntlike fog task multicast`
+
+```powershell
+ntlike fog task multicast --preset poste.ntlike.json
+```
+
+JSON : `id`, `name`, `clients`, `percent`, `state` et `startedAt`.
+
+### `ntlike fog task history`
+
+| Option | Description |
+|---|---|
+| `--count <N>` | Nombre de lignes. |
+
+```powershell
+ntlike fog task history --preset poste.ntlike.json --count 100
+```
+
+JSON : `taskId`, `at`, `host`, `type`, `image`, `state` et `by`.
+
+### `ntlike fog menu list`
+
+```powershell
+ntlike fog menu list poste.ntlike.json
+```
+
+JSON : `id`, `name`, `label`, `visibility` (numéro FOG), `default`, `order`, `args`, `winpeId` et `script`.
+
+### `ntlike fog menu set`
+
+Seules les options données changent une entrée existante. Un script rend la main au menu avec `goto MENU`.
+
+| Option | Description |
+|---|---|
+| `--default` | Entrée choisie par défaut. |
+| `--kernel-args <ARGUMENTS>` | Arguments du noyau de FOG (ex. mode=autoreg), au lieu d'un script. |
+| `--label <TEXTE>` | Libellé affiché. |
+| `--order <N>` | Rang dans le menu. |
+| `--script <FICHIER>` | Script iPXE. |
+| `--visible <POSTES>` | tous, inconnus, enregistres, attente, debogage, avance, avance-connexion ou cachee. |
+| `--winpe <NUMERO>` | WinPE déjà envoyé à FOG, au lieu d'un script. |
+
+```powershell
+ntlike fog menu set winpe --label "WinPE de secours" --script winpe.ipxe --visible tous --preset poste.ntlike.json
+ntlike fog menu set inscription --kernel-args mode=autoreg --visible inconnus --preset poste.ntlike.json
+```
+
+### `ntlike fog menu delete`
+
+| Option | Description |
+|---|---|
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog menu delete winpe --preset poste.ntlike.json --yes
+```
+
+### `ntlike fog registration list`
+
+Profils d'inscription des postes inconnus.
+
+```powershell
+ntlike fog registration list poste.ntlike.json
+```
+
+JSON : `id`, `slug`, `name`, `mask`, `nextNumber`, `imageId`, `deploy`, `enabled`, `menu` et `productKey`.
+
+### `ntlike fog registration set`
+
+| Option | Description |
+|---|---|
+| `--deploy <CHOIX>` | Déploie l'image dès l'inscription (oui ou non). |
+| `--enabled <CHOIX>` | Profil actif (oui ou non). |
+| `--firmware-key <CHOIX>` | Enregistre la clé de produit lue dans le firmware (oui ou non). |
+| `--image <IMAGE>` | Image des postes (nom ou numéro). |
+| `--mask <MODELE>` | Nom des postes : chaque * est un chiffre du numéro (PC-***). |
+| `--menu <CHOIX>` | Entrée du profil dans le menu PXE (oui ou non). |
+| `-n`, `--name <NOM>` | Nom affiché. |
+| `--next <N>` | Prochain numéro. |
+
+```powershell
+ntlike fog registration set salle12 --mask "S12-***" --image Win11 --deploy oui --preset poste.ntlike.json
+```
+
+### `ntlike fog registration delete`
+
+| Option | Description |
+|---|---|
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog registration delete salle12 --preset poste.ntlike.json --yes
+```
+
+### `ntlike fog api`
+
+Envoie une requête à l'API de FOG (`get`, `post`, `put`, `delete`) et affiche sa réponse. Une liste est rendue entière, toutes
+pages réunies. Aucune confirmation n'est demandée.
+
+| Option | Description |
+|---|---|
+| `--data <JSON>` | Corps JSON, ou @fichier. Par défaut : l'entrée standard redirigée. |
+| `--filter <CHAMP=VALEUR>` | Critère d'une liste ; répétable. |
+
+```powershell
+ntlike fog api get host --filter name=PC-001 --preset poste.ntlike.json
+ntlike fog api put setting 12 --data "@reglage.json" --preset poste.ntlike.json
+ntlike fog api delete host 12 --preset poste.ntlike.json
 ```
 
 ### `ntlike fog artifacts`
 
-Génère les fichiers d'intégration à [FOG](presets.md#fog) d'un preset, sans construire d'image :
-
-- `capture-kit` : préparation et capture d'une machine de référence (`prepare-capture.ps1`, fichier de réponses sysprep,
-  description de l'image) ;
-- `ipxe` : entrée de menu iPXE qui démarre le WinPE du kit réseau ;
-- `snapins` : paquets des logiciels du preset et leur manifeste.
-
-En plus des [options communes](#preset-source-et-espace-de-travail) :
+Écrit les fichiers d'intégration à FOG, sans rien envoyer : `capture-kit` (préparation d'une machine de référence), `ipxe`
+(entrée de menu du WinPE), `snapins`. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <DOSSIER>` | Dossier où écrire les fichiers. Obligatoire. |
-| `--only <ARTEFACT>` | Artefact à générer (`capture-kit`, `ipxe`, `snapins`) ; option répétable. Par défaut : ceux que le preset active. |
-| `--no-secrets` | Remplace les secrets par des valeurs fictives : pour relire les fichiers. |
-| `--strict` | Les avertissements donnent aussi le code de sortie 3 (rien n'est écrit). |
+| `--no-secrets` | Remplace les secrets par des valeurs fictives. |
+| `--only <ARTEFACT>` | capture-kit, ipxe ou snapins ; répétable. Par défaut : ceux du preset. |
+| `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
 
 ```powershell
 ntlike fog artifacts poste.ntlike.json -o fog
 ntlike fog artifacts poste.ntlike.json -o fog --only capture-kit
 ```
 
-La commande signale les fichiers qui contiennent des secrets et décrit les étapes suivantes. Elle n'envoie rien au serveur.
+## PXE
 
-Codes de sortie : 0 (fichiers écrits), 2 (aucun artefact demandé), 3 (erreurs ou secret indisponible : rien n'est écrit).
+### `ntlike pxe config`
+
+Écrit la configuration des serveurs DHCP : script PowerShell pour Windows Server, fichiers pour ISC dhcpd, Kea et dnsmasq.
+
+| Option | Description |
+|---|---|
+| `--dhcp <SERVEUR>` | windows, isc, kea ou dnsmasq (proxyDHCP) ; répétable. Par défaut : ceux du preset. |
+| `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
+| `--tftp <ADRESSE>` | Adresse ou nom du serveur TFTP, au lieu de celui du preset. |
+
+```powershell
+ntlike pxe config poste.ntlike.json -o pxe
+ntlike pxe config poste.ntlike.json -o pxe --dhcp dnsmasq --tftp 192.168.1.10
+```
+
+### `ntlike pxe test`
+
+Joue le démarrage réseau de chaque type de poste : réponses DHCP et proxyDHCP, fichiers TFTP ou HTTP, script iPXE. Ne demande
+aucune adresse et ne modifie rien. Le port UDP 68 demande un administrateur. Code 1 si un point est en erreur.
+
+| Option | Description |
+|---|---|
+| `--client <TYPE>` | Type de poste : bios, uefi-x64, uefi-x86, uefi-arm64, ipxe ou http ; répétable. |
+| `--dhcp-timeout <SECONDES>` | Attente des réponses DHCP. Par défaut : 6. |
+| `--tftp <ADRESSE>` | Serveur TFTP attendu. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike pxe test poste.ntlike.json
+ntlike pxe test --tftp 192.168.1.10 --client uefi-x64 --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `success` | Aucun point en erreur. |
+| `checks` | Points vérifiés : `status` (`ok`, `warning`, `error`), `subject`, `message`, `remedy`. |
+| `offers` | Réponses DHCP : `client`, `server`, `address`, `bootServer`, `bootFile`, `proxy`. |
 
 ## WDS
 
 ### `ntlike wds status`
 
-Affiche l'état d'un serveur WDS sans rien modifier : service, dossier RemoteInstall, mode mains libres (CVE-2026-0386),
-images d'installation et de démarrage. Windows uniquement ; la lecture des images peut exiger les droits d'administrateur
-du serveur.
-
 | Option | Description |
 |---|---|
-| `--server <NOM>` | Serveur à interroger en PowerShell à distance (WinRM), avec le compte Windows courant. Par défaut : cet ordinateur. |
-| `--json` | Sortie JSON. |
+| `--server <NOM>` | Serveur interrogé par WinRM. Par défaut : cet ordinateur. |
+| `--json` | Sortie JSON (service, dossier, mode mains libres, groupes et images). |
 
 ```powershell
 ntlike wds status
@@ -885,75 +1298,63 @@ ntlike wds status --server wds01.exemple.local --json
 |---|---|
 | `server`, `system`, `build` | Serveur, version de Windows et build. |
 | `installed`, `moduleAvailable` | Rôle WDS et module PowerShell présents. |
-| `service`, `startType` | État du service (`running`, `stopped`…) et démarrage (`automatic`, `manual`, `disabled`). |
-| `rootFolder` | Dossier RemoteInstall ; absent si le serveur n'est pas initialisé. |
-| `handsFree` | Remise des fichiers de réponses aux clients non authentifiés : `notSet`, `blocked`, `allowed` (non sûr) ou `unknown`. |
+| `service`, `startType` | État (`running`, `stopped`…) et démarrage (`automatic`, `manual`, `disabled`). |
+| `rootFolder` | Dossier RemoteInstall. |
+| `handsFree` | Fichiers de réponses remis aux clients non authentifiés : `notSet`, `blocked`, `allowed` (non sûr) ou `unknown`. |
 | `imageGroups` | Groupes d'images. |
-| `installImages` | Images d'installation : `group`, `name`, `fileName`, `version`, `enabled`. |
-| `bootImages` | Images de démarrage : `name`, `fileName`, `architecture`, `version`, `enabled`. |
+| `installImages` | `group`, `name`, `fileName`, `version`, `enabled`. |
+| `bootImages` | `name`, `fileName`, `architecture`, `version`, `enabled`. |
 | `error` | Raison pour laquelle les images n'ont pas pu être lues. |
-
-Un rôle WDS absent n'est pas une erreur (code de sortie 0, `installed` faux) ; un serveur injoignable donne le code 4.
 
 ### `ntlike wds scripts`
 
-Génère les scripts d'import et les fichiers de réponses [WDS](presets.md#wds) d'un preset, sans construire d'image ni
-modifier le serveur. En plus des [options communes](#preset-source-et-espace-de-travail) :
+Écrit les scripts d'import et les fichiers de réponses [WDS](presets.md#wds), à lancer sur le serveur. En plus des
+[options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <DOSSIER>` | Dossier où écrire les fichiers. Obligatoire. |
-| `--target-dir <DOSSIER>` | Dossier Windows où les fichiers seront utilisés, inscrit dans les scripts. Par défaut : celui de `--output` sous Windows, sinon `C:\NTLike\Output\WDS`. |
-| `--no-secrets` | Remplace les secrets par des valeurs fictives : pour relire les fichiers. |
-| `--strict` | Les avertissements donnent aussi le code de sortie 3 (rien n'est écrit). |
+| `--no-secrets` | Remplace les secrets par des valeurs fictives. |
+| `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
+| `--target-dir <DOSSIER>` | Dossier Windows inscrit dans les scripts. Par défaut : `--output` sous Windows, sinon `{output}`\WDS. |
 
 ```powershell
 ntlike wds scripts poste.ntlike.json -o wds
 ntlike wds scripts poste.ntlike.json -o wds --target-dir D:\NTLike\WDS
 ```
 
-Lancez ensuite les scripts dans Windows PowerShell 5.1, en administrateur, sur le serveur WDS : le fichier `README.md`
-généré les explique. L'import automatique du preset (`deployment.wds.runImport`) n'est exécuté que par `build`.
-
-Codes de sortie : 0 (fichiers écrits), 3 (erreurs ou secret indisponible : rien n'est écrit).
+WDS n'importe que des `.wim` : une image produite en `.esd` ou `.swm` est exportée à côté des scripts sous Windows,
+administrateur ; sinon la commande `dism.exe` à lancer est affichée (code 1).
 
 ## Kit de déploiement réseau
 
 ### `ntlike network-kit generate`
 
-Génère le contenu du partage (`Share`) et les scripts WinPE (`WinPE`) du [kit de déploiement
-réseau](presets.md#kit-de-déploiement-réseau), sans construire l'image WinPE elle-même : `build` s'en charge, et le fichier
-`README.md` généré décrit la construction manuelle. En plus des [options communes](#preset-source-et-espace-de-travail) :
+Écrit le contenu du partage (`Share`) et les scripts WinPE du [kit](presets.md#kit-de-déploiement-réseau) ; `build` construit
+le WinPE. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <DOSSIER>` | Dossier où écrire les fichiers. Obligatoire. |
-| `--no-secrets` | Remplace les secrets par des valeurs fictives : pour relire les fichiers. |
-| `--strict` | Les avertissements donnent aussi le code de sortie 3 (rien n'est écrit). |
+| `--no-secrets` | Remplace les secrets par des valeurs fictives. |
+| `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
 
 ```powershell
 ntlike network-kit generate poste.ntlike.json -o kit
 ```
 
-Rien n'est copié sur le partage : la commande indique où placer les fichiers et l'image. `Share\Scripts\deploy.cmd` efface
-le disque du poste : essayez-le d'abord sur une machine de test.
-
-Codes de sortie : 0 (fichiers écrits), 3 (erreurs ou secret indisponible : rien n'est écrit).
-
 ## Sources et images
 
-Ces commandes utilisent DISM : elles exigent Windows (code de sortie 6 sinon) et une console administrateur (code 5). Une
-erreur de DISM donne le code 4, un index inconnu le code 2.
+Windows et administrateur, sauf mention contraire.
 
 ### `ntlike info`
 
-Affiche les éditions d'une source : ISO, dossier de support, fichier `.wim`, `.esd` ou `.swm`. Un ISO est monté en lecture
-seule le temps de la lecture ; s'il l'était déjà, il le reste.
+Affiche les éditions d'un ISO, d'un dossier de support, d'un `.wim`, `.esd` ou `.swm`.
 
 | Option | Description |
 |---|---|
-| `-i`, `--index <INDEX>` | Ne détaille que cette édition ; option répétable. |
-| `--json` | Sortie JSON. |
+| `-i`, `--index <INDEX>` | Ne détaille que cette édition ; option répétable. Par défaut : toutes. |
+| `--json` | Sortie JSON (nature de la source, fichier image, éditions). |
 
 ```powershell
 ntlike info D:\ISO\Win11.iso
@@ -965,52 +1366,74 @@ ntlike info E:\ --index 6 --json
 | `source`, `kind` | Source et nature : `iso`, `mediaFolder`, `wim`, `esd` ou `swm`. |
 | `imageFile`, `isoLabel` | Fichier image lu et étiquette de l'ISO. |
 | `editions` | Éditions, avec les propriétés ci-dessous. |
-| `editions[].index`, `name`, `description` | Index, nom et description de l'édition. |
-| `editions[].editionId`, `installationType`, `architecture` | Édition (`Professional`…), type d'installation (`Client`, `Server`…), architecture (`x86`, `amd64`, `arm64`). |
-| `editions[].version`, `build`, `revision` | Version de Windows, build et révision. |
+| `editions[].index`, `name`, `description` | Index, nom et description. |
+| `editions[].editionId`, `installationType`, `architecture` | Édition (`Professional`…), type (`Client`, `Server`…), architecture (`x86`, `amd64`, `arm64`). |
+| `editions[].version`, `build`, `revision` | Version de Windows. |
 | `editions[].languages`, `defaultLanguage` | Langues. |
 | `editions[].sizeBytes`, `created`, `modified` | Taille et dates. |
 
 ### `ntlike image list`
 
-Affiche les images d'un fichier `.wim`, `.esd`, `.swm`, `.vhd` ou `.vhdx` : index, nom et taille.
-
 | Option | Description |
 |---|---|
-| `--details` | Lit aussi l'édition, l'architecture, la version et les langues : une commande DISM par index. |
+| `--details` | Édition, architecture, version et langues de chaque index. |
 | `-i`, `--index <INDEX>` | N'affiche que cet index, avec ses détails ; option répétable. |
-| `--json` | Sortie JSON : `source`, `imageFile` et `editions`, comme dans [`info`](#ntlike-info). |
+| `--json` | Sortie JSON (fichier image, éditions). |
 
 ```powershell
 ntlike image list D:\Support\sources\boot.wim --details
 ```
 
-### `ntlike image mount`
+JSON : `source`, `imageFile` et `editions`, comme dans [`info`](#ntlike-info).
 
-Monte une image dans un dossier vide, pour la consulter ou la modifier avec d'autres outils.
+### `ntlike image mount`
 
 | Option | Description |
 |---|---|
-| `-d`, `--dir <DOSSIER>` | Dossier de montage, vide (créé au besoin), sur un disque local NTFS. Obligatoire. |
-| `-i`, `--index <INDEX>` | Index à monter ; facultatif si le fichier ne contient qu'une image. |
-| `-r`, `--read-only` | Lecture seule : rien ne pourra être enregistré. |
+| `-d`, `--dir <DOSSIER>` | Dossier de montage, vide (créé au besoin). Obligatoire. |
+| `-i`, `--index <INDEX>` | Index à monter. Facultatif si le fichier ne contient qu'une image. |
+| `-r`, `--read-only` | Lecture seule. |
 
 ```powershell
 ntlike image mount D:\Images\install.wim --index 6 --dir C:\Montage
 ntlike image mount D:\Images\install.wim --index 6 --dir C:\Montage --read-only
 ```
 
-Un fichier `.esd` ou `.swm` ne peut pas être monté : la commande indique alors l'export DISM à faire au préalable (code de
-sortie 2). Pour appliquer un preset à une image déjà montée, utilisez `--mounted` avec `plan` ou `build`.
+DISM ne monte ni `.esd` ni `.swm` : la commande d'export est alors affichée. Un preset s'applique à une image déjà montée avec
+`--mounted`.
 
-### `ntlike image unmount`
+### `ntlike image inventory`
 
-Démonte une image. Une et une seule des options `--commit` et `--discard` est exigée.
+Liste ce que contient une image montée, sous les noms à écrire dans un preset. Hors Windows ou sans administrateur, les
+applications et les fonctionnalités, lues par DISM, manquent.
 
 | Option | Description |
 |---|---|
-| `-d`, `--dir <DOSSIER>` | Dossier de montage. Obligatoire. |
+| `--only <LISTE>` | apps, capabilities, features, packages, services, tasks, drivers ou system-apps ; répétable. Par défaut : tout. |
+| `--search <TEXTE>` | Nom, titre ou détail qui contient ce texte. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike image inventory C:\Montage --only apps,services
+ntlike image inventory C:\Montage --search xbox --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `kind` | `app`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `systemApp`. |
+| `name`, `title` | Nom à écrire dans un preset ; nom affiché. |
+| `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote. |
+| `version`, `sizeBytes` | Version et taille. |
+| `detail` | Programme, classe de pilote, nom complet du paquet ; `hidden` pour un paquet masqué. |
+
+### `ntlike image unmount`
+
+Une et une seule des options `--commit` et `--discard`.
+
+| Option | Description |
+|---|---|
 | `--commit` | Enregistre les modifications dans le fichier image. |
+| `-d`, `--dir <DOSSIER>` | Dossier de montage. Obligatoire. |
 | `--discard` | Abandonne les modifications. |
 
 ```powershell
@@ -1020,28 +1443,23 @@ ntlike image unmount --dir C:\Montage --discard
 
 ### `ntlike image mounted`
 
-Affiche les images montées sur l'ordinateur et leur état, avec la commande de réparation pour celles qui sont à remonter ou
-invalides.
-
 ```powershell
 ntlike image mounted --json
 ```
 
-`--json` donne une liste d'objets `directory`, `imageFile`, `index`, `readWrite` (montée en écriture), `status` (`ok`,
-`needsRemount`, `invalid`, `unknown`) et `advice` (réparation conseillée). La liste est vide si aucune image n'est montée.
+`--json` : `directory`, `imageFile`, `index`, `readWrite`, `status` (`ok`, `needsRemount`, `invalid`, `unknown`) et `advice`.
 
 ### `ntlike image remount`
 
-Remonte une image dont l'état est « à remonter », par exemple après un redémarrage de l'ordinateur pendant un montage.
-`-d`, `--dir <DOSSIER>` : dossier de montage, obligatoire.
+| Option | Description |
+|---|---|
+| `-d`, `--dir <DOSSIER>` | Dossier de montage. Obligatoire. |
 
 ```powershell
 ntlike image remount --dir C:\Montage
 ```
 
 ### `ntlike image cleanup`
-
-Supprime les points de montage orphelins ou endommagés. Les images montées et saines ne sont pas touchées.
 
 ```powershell
 ntlike image cleanup
@@ -1051,49 +1469,43 @@ ntlike image cleanup
 
 ### `ntlike iso create`
 
-Crée un ISO amorçable à partir d'un dossier de support Windows (contenu d'un ISO d'installation), sans preset. `oscdimg`
-(ADK) est utilisé s'il est présent, sinon IMAPI2, fourni avec Windows.
+Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Sauf avec `pca2011`, les
+fichiers de démarrage de 2023 sont copiés dans ce dossier.
 
 | Option | Description |
 |---|---|
-| `-o`, `--output <FICHIER>` | ISO à créer (`.iso`) ; un fichier existant est remplacé. Obligatoire. |
-| `--label <ETIQUETTE>` | Étiquette du volume, `NTLIKE_WIN` par défaut : 32 caractères au plus (15 sans l'ADK), lettres sans accent, chiffres, « _ » et « - ». |
-| `--boot <MODE>` | `bios-uefi` (par défaut) ou `uefi` (UEFI seul). |
-| `--certificate <CHOIX>` | Fichiers de démarrage UEFI : voir ci-dessous. |
-| `--no-prompt` | Démarre en UEFI sans attendre l'appui sur une touche. |
-| `-w`, `--workspace <DOSSIER>` | Espace de travail (montage de `boot.wim`, journaux). Par défaut : `C:\NTLike`. |
-| `--what-if` | Simule la création ; possible sur tout système. |
+| `--boot <MODE>` | Démarrage : bios-uefi (BIOS et UEFI) ou uefi (UEFI seul). |
+| `--certificate <CHOIX>` | Démarrage UEFI : auto (2023 si le support le permet), pca2011 ou uefica2023. |
+| `--label <ETIQUETTE>` | Étiquette du volume (32 caractères au plus, 15 sans l'ADK). |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--no-prompt` | Démarre sans attendre l'appui sur une touche (UEFI). |
+| `-o`, `--output <FICHIER>` | ISO à créer (remplacé s'il existe). Obligatoire. |
 | `--verbose` | Affiche les actions et la sortie des programmes. |
-| `--log <FICHIER>` | Journal ; par défaut dans le dossier `Logs` de l'espace de travail. |
+| `--what-if` | Affiche les actions, sans les exécuter. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail (montage de boot.wim, journaux). |
 
 | `--certificate` | Effet |
 |---|---|
-| `auto` (par défaut) | Fichiers signés « Windows UEFI CA 2023 » si le `boot.wim` du support les fournit, sinon fichiers d'origine. Si `boot.wim` est illisible, un avertissement est donné et les fichiers d'origine sont gardés. |
-| `pca2011` | Fichiers d'origine (certificat de 2011) ; un appareil dont le Secure Boot a révoqué ce certificat ne démarrera pas sur l'ISO. `boot.wim` n'est pas monté : les droits d'administrateur ne sont pas exigés. |
-| `uefica2023` | Fichiers de 2023 imposés ; échec s'ils sont absents. Un appareil dont le Secure Boot ne connaît pas encore ce certificat ne démarrera pas sur l'ISO. |
+| `auto` | Fichiers signés « Windows UEFI CA 2023 » si `boot.wim` les fournit, sinon fichiers d'origine. |
+| `pca2011` | Fichiers d'origine ; refusés si le Secure Boot a révoqué le certificat de 2011. |
+| `uefica2023` | Fichiers de 2023 imposés ; refusés si le Secure Boot ne connaît pas ce certificat. |
 
 ```powershell
 ntlike iso create D:\Support -o D:\ISO\Win11-perso.iso --label WIN11_PERSO
 ntlike iso create D:\Support -o D:\ISO\Win11-perso.iso --boot uefi --certificate uefica2023
 ```
 
-Le dossier de support est **modifié sur place** : attribut « lecture seule » retiré et, sauf avec `pca2011`, fichiers de
-démarrage de 2023 copiés. Gardez-en une copie si nécessaire.
-
-Codes de sortie : 0 (ISO créé), 3 (dossier de support incomplet), 4 (échec), 5 et 6 (droits, système), 130 (Ctrl+C).
-
 ## Secrets
 
 ### `ntlike secret protect`
 
-Chiffre un secret avec DPAPI (Windows) et écrit sur la sortie standard l'objet JSON à coller dans un preset, à la place du
-mot de passe ou du jeton. Seul le compte Windows qui l'a chiffré, sur le même ordinateur, pourra le lire : la construction
-devra être lancée par ce compte.
+Écrit l'objet JSON à coller dans un preset à la place du secret. Seul le compte Windows qui l'a chiffré, sur le même
+ordinateur, pourra le lire.
 
 | Option | Description |
 |---|---|
-| `--stdin` | Lit le secret sur l'entrée standard au lieu de le demander ; un saut de ligne final est ignoré. |
-| `--scope <PORTEE>` | Portée du chiffrement ; seule `CurrentUser` est prise en charge. |
+| `--scope <PORTEE>` | CurrentUser : ce compte Windows, sur cet ordinateur. |
+| `--stdin` | Lit le secret sur l'entrée standard. |
 
 ```powershell
 ntlike secret protect
@@ -1104,43 +1516,32 @@ cmd /c "ntlike secret protect --stdin < E:\secret.txt"
 { "storage": "protected", "protector": "dpapi-user", "data": "AQAAANCMnd8BFdERjHoAwE…" }
 ```
 
-- Sans `--stdin`, le secret est demandé deux fois, en saisie masquée. Il n'est jamais accepté en argument.
-- Dans Windows PowerShell 5.1, un texte transmis à un programme par `|` perd ses accents (`$OutputEncoding` vaut ASCII par
-  défaut) : le secret serait altéré sans avertissement. Passez par une redirection de `cmd`, comme ci-dessus.
-
-Codes de sortie : 0, 2 (secret vide, saisies différentes, session non interactive sans `--stdin`), 6 (autre système que
-Windows).
+Dans Windows PowerShell 5.1, un texte transmis par `|` perd ses accents : redirigez avec `cmd`, comme ci-dessus.
 
 ### `ntlike secret check`
 
-Liste les secrets d'un preset, leur mode de stockage et leur disponibilité sur cet ordinateur. Aucune valeur n'est affichée.
+Liste les secrets d'un preset et leur disponibilité, jamais leur valeur.
 
 | Option | Description |
 |---|---|
-| `--decrypt` | Vérifie aussi que les secrets chiffrés sont déchiffrables par ce compte, sur cet ordinateur. |
+| `--decrypt` | Vérifie que les secrets chiffrés sont déchiffrables ici. |
 | `--strict` | Un secret en clair donne aussi le code de sortie 3. |
-| `--json` | Sortie JSON. |
+| `--json` | Sortie JSON (propriété, usage, stockage et état de chaque secret). |
 
 ```powershell
 ntlike secret check poste.ntlike.json --decrypt
 ntlike secret check poste.ntlike.json --strict --json
 ```
 
-JSON : `preset`, `presetFile`, `valid`, et `secrets`, liste d'objets `path` (propriété), `purpose` (usage), `storage`
-(`plain`, `protected`, `environment`, `prompt`), `variable` (nom de la variable d'environnement), `protector` (chiffrement),
-`status` (`available`, `unavailable`, `notVerified`, `askedAtBuild`) et `detail` (explication).
-
-Un secret à demander (`askedAtBuild`) n'est pas une erreur ici, mais une construction non interactive le refusera.
-
-Codes de sortie : 0, 3 (secret indisponible, ou en clair avec `--strict`).
+JSON : `preset`, `presetFile`, `valid`, et `secrets`, liste d'objets `path`, `purpose`, `storage` (`plain`, `protected`,
+`environment`, `prompt`), `variable`, `protector`, `status` (`available`, `unavailable`, `notVerified`, `askedAtBuild`) et
+`detail`.
 
 ## Outils et version
 
 ### `ntlike tools`
 
-Affiche ce que NTLike a trouvé sur cet ordinateur : système, droits, DISM (celui de Windows ou de l'ADK, s'il est plus
-récent), `reg.exe`, Windows PowerShell, `oscdimg` et ADK. La sortie, en texte ou avec `--json`, est à joindre à un rapport
-d'anomalie.
+`--json` : sortie JSON.
 
 ```powershell
 ntlike tools
@@ -1150,15 +1551,13 @@ ntlike tools --json
 | Propriété JSON | Contenu |
 |---|---|
 | `system`, `isWindows`, `architecture` | Système. |
-| `elevated`, `canElevate` | Console administrateur ; compte capable d'obtenir ces droits. |
-| `canBuild` | Vrai si cet ordinateur peut construire une image maintenant. |
+| `elevated`, `canElevate` | Console administrateur ; compte capable de l'être. |
+| `canBuild` | Cet ordinateur peut construire une image maintenant. |
 | `dism`, `systemDism` | DISM retenu et DISM de Windows : `path`, `version`, `source` (`system`, `adk`, `searchPath`). |
-| `reg`, `powerShell`, `oscdimg`, `winPEAddon` | Chemins des autres outils ; absents s'ils n'ont pas été trouvés. |
-| `adk` | ADK : `installed`, `root`, `version`, `winPEAddonVersion`, `winPEArchitectures`, `missing` (composants absents). |
+| `reg`, `powerShell`, `oscdimg`, `winPEAddon` | Chemins des autres outils. |
+| `adk` | ADK : `installed`, `root`, `version`, `winPEAddonVersion`, `winPEArchitectures`, `missing`. |
 
 ### `ntlike version`
-
-Affiche la version de NTLike, celle de .NET et le système.
 
 ```powershell
 ntlike version
@@ -1166,17 +1565,11 @@ ntlike version
 
 ## Intégration continue
 
-Exemple PowerShell : contrôle du preset sur tout agent, puis construction sur un agent Windows lancé en administrateur. Les
-secrets du preset sont stockés en mode `environment` : la chaîne les fournit par des variables d'environnement.
-
 ```powershell
 $ErrorActionPreference = 'Stop'
 
 ntlike validate poste.ntlike.json --strict
 if ($LASTEXITCODE -ne 0) { throw "Preset refusé (code $LASTEXITCODE)." }
-
-ntlike secret check poste.ntlike.json --strict
-if ($LASTEXITCODE -ne 0) { throw "Secrets indisponibles (code $LASTEXITCODE)." }
 
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso --yes --log build.log
 switch ($LASTEXITCODE) {
@@ -1186,9 +1579,7 @@ switch ($LASTEXITCODE) {
 }
 ```
 
-- `$ErrorActionPreference` n'arrête pas un script après l'échec d'un programme : testez toujours `$LASTEXITCODE`.
-- Conservez comme artefacts le journal (`--log`) et le plan (`ntlike plan … --json -o plan.json`) : les secrets y sont
-  masqués.
-- Après un arrêt brutal de l'agent, une image peut rester montée et bloquer la construction suivante :
-  `ntlike image mounted --json` la signale, `ntlike image unmount --dir <DOSSIER> --discard` la démonte et
-  `ntlike image cleanup` supprime les points de montage orphelins.
+- `$ErrorActionPreference` n'arrête pas un script après l'échec d'un programme : testez `$LASTEXITCODE`.
+- Les secrets du preset viennent de variables d'environnement (`"storage": "environment"`).
+- Après un arrêt brutal de l'agent, `ntlike image mounted --json` signale une image restée montée ;
+  `ntlike image unmount --dir <DOSSIER> --discard` puis `ntlike image cleanup` libèrent la place.

@@ -42,7 +42,8 @@ internal static class CommandModel
 
     private static void Collect(XElement parent, string prefix, List<CommandInfo> commands)
     {
-        foreach (var element in parent.Elements("Command"))
+        // La commande par défaut d'un groupe est aussi déclarée sous son nom.
+        foreach (var element in parent.Elements("Command").Where(e => e.Attribute("Name")!.Value != "__default_command"))
         {
             var path = (prefix + " " + element.Attribute("Name")!.Value).Trim();
             var parameters = element.Element("Parameters");

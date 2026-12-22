@@ -16,7 +16,7 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
     /// <summary>Kit écrit dans le dossier de sortie, pour une installation à la main.</summary>
     public required string KitDirectory { get; init; }
 
-    public override string Summary => $"Pilotes de {Kit.Models.Count} modèles vers {Ssh.Host}";
+    public override string Summary => $"Pilotes de {(Kit.Models.Count == 1 ? Kit.Models[0].Model : $"{Kit.Models.Count} modèles")} vers {Ssh.Host}";
 
     public override IReadOnlyList<string> Details =>
         [$"{Ssh.UserName}@{Ssh.Host}:{Kit.ServerDirectory}", .. Kit.Models.Select(m => $"{m.Model} : {m.Source}")];

@@ -74,8 +74,7 @@ public sealed class ConsoleExecutionObserver : IExecutionObserver
             text += " : " + _masker.Apply(step.Title);
         }
 
-        _console.WriteFull(new Markup($"  [{OutcomeColor(result.Outcome)}]{Markup.Escape(text)}[/]"));
-        _console.WriteRawLine();
+        _console.WriteMarkupLine($"  [{OutcomeColor(result.Outcome)}]{text}[/]");
         if (!string.IsNullOrWhiteSpace(result.Error))
         {
             _console.WriteMarkupLine($"  [red]{_masker.Apply(result.Error)}[/]");

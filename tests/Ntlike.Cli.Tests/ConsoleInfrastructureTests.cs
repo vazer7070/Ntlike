@@ -1,9 +1,11 @@
+using Ntlike.Cli.Reports;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
 using Spectre.Console;
 using Spectre.Console.Testing;
 
@@ -211,6 +213,45 @@ public class ConsoleInfrastructureTests
         Assert.Contains("Étape en échec", console.Output);
         Assert.Contains("Étape non exécutée : Envoi vers FOG", console.Output);
         Assert.Contains("Étape ignorée : Envoi vers FOG", console.Output);
+    }
+
+    /// <summary>« :fog: » est un symbole pour Spectre.Console : un chemin, un nom d'étape ou un message n'en contiennent jamais.</summary>
+    [Fact]
+    public async Task ColonNames_AreNeverReplacedByASymbol()
+    {
+        const string text = "publish:fog:capture [x] :warning: C:\\a:b";
+        var console = new TestConsole { Profile = { Width = 200 } };
+
+        console.WriteMarkupLine($"[bold]{text}[/]");
+        console.WriteNote(text);
+        console.WriteWarning(text);
+        console.WriteError(text);
+        console.WriteFull(ConsoleOutput.CreateTable(text).AddTextRow(text));
+        console.WriteFull(ConsoleOutput.CreatePropertyTable().AddTextRow("Étape", text));
+        IssueReport.Write(console, [new ValidationIssue(IssueSeverity.Warning, "NTL-X-001", text) { Detail = text }], SecretMasker.Default);
+        ExecutionReport.Write(console, new ExecutionResult { Error = text, ErrorCode = "NTL-X-001", Steps = { new StepResult { StepId = ":fog:", Title = text, Outcome = StepOutcome.Failed, Error = text } } }, SecretMasker.Default);
+
+        console.Interactive();
+        console.Input.PushTextWithEnter("o");
+        Assert.True(await Confirmation.AskAsync(console, text, CancellationToken.None));
+        console.Input.PushTextWithEnter("secret");
+        Assert.Equal("secret", MaskedInput.Ask(console, text, CancellationToken.None));
+
+        Assert.True(console.Output.Split(text).Length - 1 >= 13, console.Output);
+        Assert.DoesNotContain(console.Output, c => char.IsSurrogate(c) || c == '\u26a0');
+    }
+
+    /// <summary>L'aide écrit elle-même les descriptions : aucune ne doit contenir un nom entre deux-points.</summary>
+    [Fact]
+    public void Help_ContainsNoSymbol()
+    {
+        using var host = new CliTestHost();
+
+        Assert.All(CommandModel.Leaves, command =>
+        {
+            var output = host.Run([.. command.Path.Split(' '), "--help"]).Output;
+            Assert.DoesNotContain(output, char.IsSurrogate);
+        });
     }
 
     [Theory]

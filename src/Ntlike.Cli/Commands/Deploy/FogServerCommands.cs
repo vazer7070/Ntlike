@@ -99,12 +99,12 @@ internal sealed class FogTestCommand(IAnsiConsole console, ErrorConsole errors, 
         {
             FogCertificateCheck.None => "HTTP, non chiffrée",
             FogCertificateCheck.Pinned => "HTTPS, autorité de FOG épinglée",
-            FogCertificateCheck.Ignored => "HTTPS, certificat non vérifié (déconseillé)",
+            FogCertificateCheck.Ignored => "HTTPS, certificat non vérifié",
             _ => "HTTPS, certificat vérifié par le système",
         });
         table.AddTextRow("Authentification", authentication switch
         {
-            FogAuthentication.None => "aucune : seule la réponse du serveur est vérifiée",
+            FogAuthentication.None => "aucune",
             FogAuthentication.OAuth => "client OAuth accepté",
             FogAuthentication.LegacyTokens => "jetons global et utilisateur acceptés",
             _ => "jeton porteur accepté",
@@ -115,11 +115,6 @@ internal sealed class FogTestCommand(IAnsiConsole console, ErrorConsole errors, 
         }
 
         Console.WriteFull(table);
-        if (authentication == FogAuthentication.None)
-        {
-            Console.WriteNote("Pour vérifier aussi un jeton : preset avec deployment.fog.apiToken, ou --token-env <VARIABLE>.");
-        }
-
         return ExitCodes.Success;
     }
 
@@ -201,7 +196,7 @@ internal sealed class FogImagesCommand(IAnsiConsole console, ErrorConsole errors
     internal sealed class Settings : FogQuerySettings
     {
         [CommandOption("--search <TEXTE>")]
-        [Description("N'affiche que les images dont le nom, la description ou le dossier contient ce texte (casse et accents ignorés).")]
+        [Description("Nom, description ou dossier qui contient ce texte.")]
         public string? Search { get; set; }
     }
 
@@ -299,11 +294,11 @@ internal sealed class FogHostsCommand(IAnsiConsole console, ErrorConsole errors,
     internal sealed class Settings : FogQuerySettings
     {
         [CommandOption("--mac <ADRESSE>")]
-        [Description("Cherche l'hôte qui porte cette adresse MAC (ex. AA-BB-CC-DD-EE-FF, aa:bb:cc:dd:ee:ff).")]
+        [Description("Hôte qui porte cette adresse MAC.")]
         public string? Mac { get; set; }
 
         [CommandOption("--search <TEXTE>")]
-        [Description("Recherche du serveur : nom, numéro ou partie d'adresse MAC.")]
+        [Description("Nom, numéro ou partie d'adresse MAC.")]
         public string? Search { get; set; }
 
         public override ValidationResult Validate()
@@ -424,20 +419,9 @@ internal static class FogLabels
         _ => $"n° {host.ImageId}",
     };
 
-    public static string TaskType(int? id) => id switch
-    {
-        null => "inconnu",
-        FogTaskTypes.Deploy => "déploiement",
-        FogTaskTypes.Capture => "capture",
-        FogTaskTypes.Multicast => "déploiement multicast",
-        FogTaskTypes.DeployNoSnapins => "déploiement sans snapins",
-        FogTaskTypes.DeployDebug => "déploiement (débogage)",
-        FogTaskTypes.CaptureDebug => "capture (débogage)",
-        FogTaskTypes.AllSnapins or FogTaskTypes.SingleSnapin => "snapins",
-        FogTaskTypes.HardwareInventory => "inventaire",
-        FogTaskTypes.WakeUp => "réveil réseau",
-        FogTaskTypes.PasswordReset => "réinitialisation de mot de passe",
-        FogTaskTypes.FastWipe or FogTaskTypes.NormalWipe or FogTaskTypes.FullWipe => "effacement du disque",
-        _ => $"type n° {id}",
-    };
+    /// <summary>Type de tâche, au milieu d'une phrase.</summary>
+    public static string TaskType(int? id) => id is { } type ? LowerFirst(FogTaskTypes.Describe(type)) : "inconnu";
+
+    private static string LowerFirst(string text) =>
+        text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1]) ? char.ToLower(text[0], CultureInfo.CurrentCulture) + text[1..] : text;
 }

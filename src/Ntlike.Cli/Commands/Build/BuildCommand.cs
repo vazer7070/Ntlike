@@ -23,40 +23,44 @@ internal sealed class BuildCommand(
     internal sealed class Settings : BuildSettings
     {
         [CommandOption("--what-if")]
-        [Description("Simule l'exécution : chaque action est décrite, aucune n'est exécutée. Possible sur tout système, sans droits d'administrateur.")]
+        [Description("Simule : aucune action n'est exécutée.")]
         public bool WhatIf { get; set; }
 
         [CommandOption("-y|--yes")]
-        [Description("N'affiche pas la demande de confirmation. Obligatoire quand la console n'est pas interactive.")]
+        [Description("Sans confirmation.")]
         public bool Yes { get; set; }
 
         [CommandOption("--verbose")]
-        [Description("Affiche les actions, la sortie des programmes et la progression.")]
+        [Description("Affiche les actions et la sortie des programmes.")]
         public bool Verbose { get; set; }
 
         [CommandOption("--log <FICHIER>")]
-        [Description("Journal de l'exécution (ajout en fin de fichier). Par défaut : Logs\\ntlike-<date>.log dans l'espace de travail ; aucun pour une simulation.")]
+        [Description("Journal. Par défaut : Logs\\ntlike-<date>.log dans l'espace de travail.")]
         public string? LogFile { get; set; }
 
         [CommandOption("--continue-on-error")]
-        [Description("Poursuit après une étape en échec (code de sortie 7 si le plan va jusqu'au bout).")]
+        [Description("Poursuit après une étape en échec (code de sortie 7).")]
         public bool ContinueOnError { get; set; }
 
         [CommandOption("--start-at <ETAPE>")]
-        [Description("Reprend à cette étape (identifiant affiché par « ntlike plan » et après un échec) ; les étapes précédentes sont ignorées.")]
+        [Description("Reprend à cette étape (identifiant affiché par « ntlike plan »).")]
         public string? StartAt { get; set; }
 
         [CommandOption("--resume-in-open-scopes")]
-        [Description("Avec --start-at : certifie que l'image est toujours montée (arrêt brutal sans retour arrière) et autorise la reprise à l'intérieur du montage.")]
+        [Description("Avec --start-at : l'image est toujours montée.")]
         public bool ResumeInOpenScopes { get; set; }
 
         [CommandOption("--keep-temp")]
-        [Description("Conserve les scripts temporaires, même en cas de succès (diagnostic).")]
+        [Description("Conserve les scripts temporaires.")]
         public bool KeepTemporaryFiles { get; set; }
 
         [CommandOption("--strict")]
-        [Description("Refuse de construire si la planification signale des avertissements.")]
+        [Description("Refuse de construire avec des avertissements.")]
         public bool Strict { get; set; }
+
+        [CommandOption("--allow-errors")]
+        [Description("Construit malgré les erreurs de planification.")]
+        public bool AllowErrors { get; set; }
 
         public override ValidationResult Validate() =>
             ResumeInOpenScopes && string.IsNullOrWhiteSpace(StartAt)
@@ -68,7 +72,7 @@ internal sealed class BuildCommand(
     {
         if (!settings.WhatIf)
         {
-            host.RequireElevatedWindows("La construction d'une image", "Sur un autre système : simulez avec --what-if, ou exportez un script avec « ntlike export-script » et exécutez-le sous Windows.");
+            host.RequireElevatedWindows("La construction d'une image", "Ailleurs : --what-if, ou « ntlike export-script ».");
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
         }
 
@@ -88,15 +92,15 @@ internal sealed class BuildCommand(
         var masker = prepared.Masker;
         IssueReport.Write(console, prepared.Issues, masker);
         WriteSummary(prepared, settings);
-        if (prepared.HasErrors)
+        if (prepared.HasErrors && !settings.AllowErrors)
         {
-            errors.Console.WriteError($"le plan contient des erreurs ({IssueCounts.Of(prepared.Issues).Describe()}) : rien n'a été exécuté.");
+            errors.Console.WriteError($"{IssueCounts.Of(prepared.Issues).Describe()} ; rien n'a été exécuté.");
             return ExitCodes.ValidationFailed;
         }
 
         if (settings.Strict && prepared.Issues.Any(i => i.Severity == IssueSeverity.Warning))
         {
-            errors.Console.WriteError($"mode strict : la planification signale des avertissements ({IssueCounts.Of(prepared.Issues).Describe()}). Rien n'a été exécuté.");
+            errors.Console.WriteError($"--strict : {IssueCounts.Of(prepared.Issues).Describe()} ; rien n'a été exécuté.");
             return ExitCodes.ValidationFailed;
         }
 
@@ -113,6 +117,7 @@ internal sealed class BuildCommand(
             {
                 WhatIf = settings.WhatIf,
                 ContinueOnError = settings.ContinueOnError,
+                AllowPlanWithErrors = settings.AllowErrors,
                 LogFile = logFile,
                 StartAtStepId = settings.StartAt,
                 ResumeInOpenScopes = settings.ResumeInOpenScopes,
@@ -122,6 +127,12 @@ internal sealed class BuildCommand(
             },
             new ConsoleExecutionObserver(console, settings.Verbose, masker, settings.WhatIf),
             cancellationToken).ConfigureAwait(false);
+
+        if (result.ErrorCode == ExecutionErrorCodes.AlreadyRunning)
+        {
+            errors.Console.WriteError(result.Error!);
+            return ExitCodes.Busy;
+        }
 
         console.WriteRawLine();
         ExecutionReport.Write(console, result, masker);
@@ -141,7 +152,7 @@ internal sealed class BuildCommand(
 
         if (!result.Success && !settings.WhatIf && !string.IsNullOrWhiteSpace(result.ResumeStepId))
         {
-            console.WriteMarkupLine($"Reprise possible, une fois le problème corrigé : {ResumeCommand(context.Arguments, result.ResumeStepId)}");
+            console.WriteMarkupLine($"Reprise : {ResumeCommand(context.Arguments, result.ResumeStepId)}");
         }
 
         return ExecutionReport.ExitCode(result);
@@ -191,5 +202,4 @@ internal sealed class BuildCommand(
         table.AddTextRow("Mode", settings.WhatIf ? "simulation (rien n'est exécuté)" : "exécution");
         console.WriteFull(table);
     }
-
 }

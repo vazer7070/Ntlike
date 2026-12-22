@@ -87,7 +87,7 @@ public sealed class HostedActionTests
         // Sans -NtlikePath : ntlike.exe du dossier du script.
         var found = Export(plan, directory);
         Assert.True(found.ExitCode == 0, found.ToString());
-        Assert.Equal(["fog", "publish", @"C:\Presets\poste d'essai.ntlike.json", "--yes"], File.ReadAllLines(received));
+        Assert.Equal(["fog", "publish", @"C:\Presets\poste d'essai.ntlike.json", "--yes", "--workspace", plan.Layout.Root], File.ReadAllLines(received));
 
         File.Move(tool, directory.Combine("autre.exe"));
         var missing = Export(plan, directory);
@@ -97,7 +97,7 @@ public sealed class HostedActionTests
         File.Delete(received);
         var given = Export(plan, directory, arguments: ["-NtlikePath", directory.Combine("autre.exe"), "-PresetPath", "autre.json"]);
         Assert.True(given.ExitCode == 0, given.ToString());
-        Assert.Equal(["fog", "publish", "autre.json", "--yes"], File.ReadAllLines(received));
+        Assert.Equal(["fog", "publish", "autre.json", "--yes", "--workspace", plan.Layout.Root], File.ReadAllLines(received));
     }
 
     private static PlanExecutor Executor(Service? service = null) =>

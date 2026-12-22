@@ -607,6 +607,7 @@ public sealed class PowerShellScriptExporter
             {
                 script.Line("$script:NtlNtlike = $NtlikePath");
                 script.Line("$script:NtlPreset = $PresetPath");
+                script.Line("$script:NtlWorkspace = " + Literal(_plan.Layout.Root));
             }
 
             if (StepCount == 0)

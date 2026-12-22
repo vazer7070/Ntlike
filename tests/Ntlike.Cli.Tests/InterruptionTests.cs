@@ -80,7 +80,7 @@ public sealed class InterruptionTests : IDisposable
             .On("GET host/12", """{"id":12,"name":"PC-001","imageID":3,"primac":"aa:bb:cc:dd:ee:ff"}""")
             .On("GET image/3", """{"id":3,"name":"win11","osID":9}""");
 
-        await AssertInterruptedAsync(host, "Créer la tâche ?", "fog", "task", "deploy", "PC-001", "--server", FakeFogServer.Url, "--token-env", "FOG_JETON");
+        await AssertInterruptedAsync(host, "Lancer la tâche", "fog", "task", "deploy", "PC-001", "--server", FakeFogServer.Url, "--token-env", "FOG_JETON");
 
         Assert.All(server.Requests, r => Assert.Equal("GET", r.Method));
     }

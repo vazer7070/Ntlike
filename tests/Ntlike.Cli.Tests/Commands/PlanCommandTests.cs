@@ -226,9 +226,9 @@ public sealed class PlanCommandTests : IDisposable
         using var admin = CliTestHost.Windows();
         var preset = _directory.Save(TestPresets.Simple());
 
-        Assert.Contains("droits d'administrateur", user.Run("plan", preset, "--source", Source).Errors);
+        Assert.Contains("administrateur nécessaire", user.Run("plan", preset, "--source", Source).Errors);
         Assert.Contains("ISO introuvable", admin.Run("plan", preset, "--source", Source).Errors);
-        Assert.Contains("--no-source-info", admin.Run("plan", preset, "--source", Source, "--no-source-info").Errors);
+        Assert.Contains("amd64 supposé", admin.Run("plan", preset, "--source", Source, "--no-source-info").Errors);
         Assert.Empty(user.Dism.Calls);
         Assert.Empty(admin.Dism.Calls);
     }
@@ -243,7 +243,7 @@ public sealed class PlanCommandTests : IDisposable
         var result = _host.Run("plan", path, "--source", Source);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains(@"Chemins Windows inaccessibles depuis ce système, non vérifiés : D:\Pilotes\Dell", result.Errors);
+        Assert.Contains(@"Chemins inaccessibles ici, non vérifiés : D:\Pilotes\Dell", result.Errors);
         Assert.DoesNotContain("introuvable : D:", result.Output);
     }
 

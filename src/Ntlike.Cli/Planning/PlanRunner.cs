@@ -27,7 +27,7 @@ internal sealed class PlanRunner(
     }
 
     /// <summary>Verrou des exécutions sur cet ordinateur (<see cref="ExecutionOptions.LockFile"/>).</summary>
-    public string? LockFile => ExecutionOptions.MachineLockFile is { } path ? host.ToLocalPath(path) : null;
+    public string? LockFile { get; init; } = ExecutionOptions.MachineLockFile is { } path ? host.ToLocalPath(path) : null;
 
     /// <summary>Journal demandé par <c>--log</c>, sinon <c>Logs\ntlike-&lt;date&gt;.log</c> dans l'espace de travail ; aucun pour une simulation.</summary>
     public string? ResolveLogFile(string? requested, BuildPlan plan, bool whatIf)

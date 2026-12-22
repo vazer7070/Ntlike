@@ -5,7 +5,7 @@ using Spectre.Console;
 namespace Ntlike.Cli.Reports;
 
 /// <summary>Problème de validation ou de planification en JSON.</summary>
-internal sealed record IssueJson(IssueSeverity Severity, string Code, string Message, string? Path);
+internal sealed record IssueJson(IssueSeverity Severity, string Code, string Message, string? Detail, string? Path);
 
 /// <summary>Nombre de problèmes par gravité.</summary>
 internal sealed record IssueCounts(int Errors, int Warnings, int Infos)
@@ -54,13 +54,15 @@ internal static class IssueReport
                 IssueSeverity.Warning => ("yellow", "Avertissements"),
                 _ => ("blue", "Informations"),
             };
-            console.WriteFull(new Markup($"[bold {color}]{title} ({group.Count()})[/]"));
-            console.WriteRawLine();
+            console.WriteMarkupLine($"[bold {color}]{title} ({group.Count()})[/]");
             foreach (var issue in group)
             {
                 var path = string.IsNullOrWhiteSpace(issue.Path) ? string.Empty : $" ({issue.Path})";
-                console.WriteFull(new Markup($"  [{color}]{Markup.Escape(issue.Code)}[/] : {Markup.Escape(masker.Apply(issue.Message + path))}"));
-                console.WriteRawLine();
+                console.WriteMarkupLine($"  [{color}]{issue.Code}[/] : {masker.Apply(issue.Message + path)}");
+                if (!string.IsNullOrWhiteSpace(issue.Detail))
+                {
+                    console.WriteMarkupLine($"      [grey]{masker.Apply(issue.Detail)}[/]");
+                }
             }
 
             console.WriteRawLine();
@@ -72,7 +74,7 @@ internal static class IssueReport
         ArgumentNullException.ThrowIfNull(issues);
         ArgumentNullException.ThrowIfNull(masker);
         return issues.OrderByDescending(i => i.Severity)
-            .Select(i => new IssueJson(i.Severity, i.Code, masker.Apply(i.Message), i.Path))
+            .Select(i => new IssueJson(i.Severity, i.Code, masker.Apply(i.Message), i.Detail is null ? null : masker.Apply(i.Detail), i.Path))
             .ToList();
     }
 

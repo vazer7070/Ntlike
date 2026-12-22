@@ -29,7 +29,7 @@ internal sealed class ImageMountCommand(IAnsiConsole console, ErrorConsole error
         public string? Directory { get; set; }
 
         [CommandOption("-r|--read-only")]
-        [Description("Monte l'image en lecture seule (consultation : rien ne pourra être enregistré).")]
+        [Description("Lecture seule.")]
         public bool ReadOnly { get; set; }
 
         public override ValidationResult Validate()
@@ -66,14 +66,11 @@ internal sealed class ImageMountCommand(IAnsiConsole console, ErrorConsole error
         }
         catch (OperationCanceledException)
         {
-            errors.Console.WriteWarning($"montage interrompu : {directory} peut rester à moitié monté. Exécutez « ntlike image unmount --dir {CommandLine.Quote(directory)} --discard », puis « ntlike image cleanup ».");
+            errors.Console.WriteWarning($"montage interrompu : ntlike image unmount --dir {CommandLine.Quote(directory)} --discard, puis ntlike image cleanup.");
             throw;
         }
 
         console.WriteMarkupLine($"[green]Image montée[/]{(settings.ReadOnly ? " en lecture seule" : string.Empty)} : {directory}");
-        console.WriteNote(settings.ReadOnly
-            ? $"Pour la démonter : ntlike image unmount --dir {CommandLine.Quote(directory)} --discard"
-            : $"Pour la démonter : ntlike image unmount --dir {CommandLine.Quote(directory)} --commit (enregistrer) ou --discard (abandonner).");
         return ExitCodes.Success;
     }
 
@@ -151,7 +148,7 @@ internal sealed class ImageUnmountCommand(IAnsiConsole console, ErrorConsole err
         }
         catch (OperationCanceledException)
         {
-            errors.Console.WriteWarning($"démontage interrompu : vérifiez l'état de {directory} avec « ntlike image mounted ».");
+            errors.Console.WriteWarning($"démontage interrompu : {directory}.");
             throw;
         }
 
@@ -244,9 +241,7 @@ internal sealed class ImageCleanupCommand(IAnsiConsole console, IHostEnvironment
     {
         host.RequireElevatedWindows("Le nettoyage des points de montage", ImageArguments.OtherSystemAdvice);
         await dism.CleanupMountpointsAsync(cancellationToken).ConfigureAwait(false);
-        console.WriteMarkupLine($"[green]Points de montage orphelins nettoyés.[/] Les images montées et saines ne sont pas touchées.");
-        var remaining = (await dism.GetMountedImagesAsync(cancellationToken).ConfigureAwait(false)).Count;
-        console.WriteNote(remaining == 0 ? "Aucune image montée." : $"Images encore montées : {remaining} (« ntlike image mounted »).");
+        console.WriteMarkupLine($"[green]Points de montage orphelins nettoyés.[/]");
         return ExitCodes.Success;
     }
 }
