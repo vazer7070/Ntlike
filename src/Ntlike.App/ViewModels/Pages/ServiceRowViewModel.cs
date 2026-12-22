@@ -155,7 +155,7 @@ public sealed partial class ServiceRowViewModel : ObservableObject
 
             var operations = RegistryPlanner.BuildServiceOperations(ServiceName.Trim(), mode).Select(o => RegistryOperationPreview.Create(o)).ToList();
             return $"{operations[0].Key} : " + string.Join(", ", operations.Select(o =>
-                o.Operation.Kind == RegistryOperationKind.SetValue ? $"{o.ValueName} = {o.Data}" : $"{o.ValueName} supprimée"));
+                o.Operation.Kind == RegistryOperationKind.SetValue ? $"{o.ValueName} = {o.Data}" : $"valeur {o.ValueName} supprimée"));
         }
     }
 
