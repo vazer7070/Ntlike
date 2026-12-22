@@ -541,7 +541,7 @@ public sealed partial class RegistryViewModel : PageViewModel
             operation.Key = RegistryTarget.Portable(operation.Key);
 
             // Une création (« Nouvelle clé », « Nouvelle valeur ») n'a pas encore de nom : elle ne remplace rien.
-            var isDraft = operation.Key.EndsWith('\') || operation is { Kind: RegistryOperationKind.SetValue, Name: null, Data: null, Sensitive: false };
+            var isDraft = operation.Key.EndsWith('\\') || operation is { Kind: RegistryOperationKind.SetValue, Name: null, Data: null, Sensitive: false };
             var replaced = isDraft ? null : Operations.LastOrDefault(o => RegistryTarget.IsSame(o.Operation, operation));
             var index = replaced is null ? Operations.Count : Operations.IndexOf(replaced);
             if (replaced is not null)

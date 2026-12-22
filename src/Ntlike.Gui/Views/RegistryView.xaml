@@ -398,7 +398,7 @@
             <Button Content="Ajouter" Command="{Binding RegFiles.AddCommand}" />
             <Button Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRegFilesCommand}" />
           </StackPanel>
-          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{preset}\regles.reg"
+          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\regles.reg"
                    AutomationProperties.Name="Chemin d'un fichier .reg">
             <TextBox.InputBindings>
               <KeyBinding Key="Enter" Command="{Binding RegFiles.AddCommand}" />

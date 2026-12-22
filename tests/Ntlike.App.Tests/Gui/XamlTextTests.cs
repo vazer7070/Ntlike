@@ -24,11 +24,7 @@ public class XamlTextTests
         "PathFieldView.xaml",
         "PresetPropertiesDialog.xaml",
         "PresetTemplateDialog.xaml",
-        "RegistryView.xaml",
-        "ServicesView.xaml",
-        "SettingsView.xaml",
         "SourceView.xaml",
-        "TweaksView.xaml",
         "UpdatesView.xaml",
         "WorkspaceView.xaml",
     };
