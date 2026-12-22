@@ -1,0 +1,238 @@
+using System.ComponentModel;
+using System.Globalization;
+using Ntlike.Cli.Reports;
+using Ntlike.Core.Dism.Parsing;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Utilities;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace Ntlike.Cli.Commands.Image;
+
+/// <summary>Monte une image d'un fichier WIM.</summary>
+internal sealed class ImageMountCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, IDismService dism, IFileSystem files) : AsyncCommand<ImageMountCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "<image>")]
+        [Description("Fichier image (.wim, .swm, .vhd, .vhdx).")]
+        public string ImageFile { get; set; } = string.Empty;
+
+        [CommandOption("-i|--index <INDEX>")]
+        [Description("Index à monter. Facultatif si le fichier ne contient qu'une image.")]
+        public int? Index { get; set; }
+
+        [CommandOption("-d|--dir <DOSSIER>")]
+        [Description("Dossier de montage, vide (créé au besoin). Obligatoire.")]
+        public string? Directory { get; set; }
+
+        [CommandOption("-r|--read-only")]
+        [Description("Monte l'image en lecture seule (consultation : rien ne pourra être enregistré).")]
+        public bool ReadOnly { get; set; }
+
+        public override ValidationResult Validate()
+        {
+            if (string.IsNullOrWhiteSpace(Directory))
+            {
+                return ValidationResult.Error("L'option --dir est obligatoire (dossier de montage).");
+            }
+
+            return Index is < 1 ? ValidationResult.Error("Les index commencent à 1.") : ValidationResult.Success();
+        }
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        host.RequireElevatedWindows("Le montage d'une image", ImageArguments.OtherSystemAdvice);
+        var file = HostPaths.ToAbsolute(settings.ImageFile);
+        var directory = HostPaths.ToAbsolute(settings.Directory!);
+        if (WinPath.GetFileName(file).EndsWith(".esd", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new CliException(
+                ExitCodes.InvalidArguments,
+                "Un fichier .esd (compression LZMS) ne peut pas être monté.",
+                $"Exportez d'abord l'index voulu dans un fichier .wim : dism /Export-Image /SourceImageFile:{CommandLine.Quote(file)} /SourceIndex:{settings.Index ?? 1} /DestinationImageFile:install.wim /Compress:max");
+        }
+
+        if (files.DirectoryExists(directory) && files.EnumerateFiles(directory, "*", recurse: true).Any())
+        {
+            throw new CliException(ExitCodes.InvalidArguments, $"Le dossier de montage n'est pas vide : {directory}", "Indiquez un dossier vide, ou démontez l'image qui s'y trouve (« ntlike image mounted »).");
+        }
+
+        var index = settings.Index ?? await SingleIndexAsync(file, cancellationToken).ConfigureAwait(false);
+        files.CreateDirectory(directory);
+        try
+        {
+            await DismProgress.RunAsync(
+                console,
+                $"Montage de {WinPath.GetFileName(file)}, index {index}",
+                progress => dism.MountAsync(file, index, directory, settings.ReadOnly, progress, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            errors.Console.WriteWarning($"montage interrompu : {directory} peut rester à moitié monté. Exécutez « ntlike image unmount --dir {CommandLine.Quote(directory)} --discard », puis « ntlike image cleanup ».");
+            throw;
+        }
+
+        console.WriteMarkupLine($"[green]Image montée[/]{(settings.ReadOnly ? " en lecture seule" : string.Empty)} : {directory}");
+        console.WriteNote(settings.ReadOnly
+            ? $"Pour la démonter : ntlike image unmount --dir {CommandLine.Quote(directory)} --discard"
+            : $"Pour la démonter : ntlike image unmount --dir {CommandLine.Quote(directory)} --commit (enregistrer) ou --discard (abandonner).");
+        return ExitCodes.Success;
+    }
+
+    private async Task<int> SingleIndexAsync(string file, CancellationToken cancellationToken)
+    {
+        var images = await dism.GetImageInfoAsync(file, cancellationToken).ConfigureAwait(false);
+        return images.Count == 1
+            ? images[0].Index
+            : throw new CliException(
+                ExitCodes.InvalidArguments,
+                $"{file} contient {images.Count} images : indiquez l'index à monter avec --index.",
+                $"Index disponibles : {string.Join(", ", images.Select(i => i.DisplayName))}.");
+    }
+}
+
+/// <summary>Démonte une image, en enregistrant ou en abandonnant les modifications.</summary>
+internal sealed class ImageUnmountCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, IDismService dism) : AsyncCommand<ImageUnmountCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandOption("-d|--dir <DOSSIER>")]
+        [Description("Dossier de montage. Obligatoire.")]
+        public string? Directory { get; set; }
+
+        [CommandOption("--commit")]
+        [Description("Enregistre les modifications dans le fichier image.")]
+        public bool Commit { get; set; }
+
+        [CommandOption("--discard")]
+        [Description("Abandonne les modifications.")]
+        public bool Discard { get; set; }
+
+        public override ValidationResult Validate()
+        {
+            if (string.IsNullOrWhiteSpace(Directory))
+            {
+                return ValidationResult.Error("L'option --dir est obligatoire (dossier de montage).");
+            }
+
+            return Commit == Discard
+                ? ValidationResult.Error("Indiquez --commit (enregistrer) ou --discard (abandonner), et une seule des deux options.")
+                : ValidationResult.Success();
+        }
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        host.RequireElevatedWindows("Le démontage d'une image", ImageArguments.OtherSystemAdvice);
+        var directory = HostPaths.ToAbsolute(settings.Directory!);
+        try
+        {
+            await DismProgress.RunAsync(
+                console,
+                settings.Commit ? "Enregistrement et démontage" : "Démontage sans enregistrer",
+                progress => dism.UnmountAsync(directory, settings.Commit, progress, cancellationToken)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            errors.Console.WriteWarning($"démontage interrompu : vérifiez l'état de {directory} avec « ntlike image mounted ».");
+            throw;
+        }
+
+        console.WriteMarkupLine($"[green]Image démontée[/] ({(settings.Commit ? "modifications enregistrées" : "modifications abandonnées")}) : {directory}");
+        return ExitCodes.Success;
+    }
+}
+
+/// <summary>Image montée en JSON.</summary>
+internal sealed record MountedImageJson(string Directory, string ImageFile, int Index, bool ReadWrite, MountStatus Status, string? Advice);
+
+/// <summary>Affiche les images montées.</summary>
+internal sealed class ImageMountedCommand(IAnsiConsole console, IHostEnvironment host, IDismService dism) : AsyncCommand<ImageMountedCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandOption("--json")]
+        [Description("Sortie JSON (liste des images montées ; liste vide si aucune).")]
+        public bool Json { get; set; }
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        host.RequireElevatedWindows("La liste des images montées", ImageArguments.OtherSystemAdvice);
+        var mounted = await dism.GetMountedImagesAsync(cancellationToken).ConfigureAwait(false);
+        if (settings.Json)
+        {
+            console.WriteJson(mounted.Select(m => new MountedImageJson(m.MountDir, m.ImageFile, m.Index, m.ReadWrite, m.GetStatus(), m.GetRecoveryAdvice())).ToList());
+            return ExitCodes.Success;
+        }
+
+        if (mounted.Count == 0)
+        {
+            console.WriteRawLine("Aucune image montée.");
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("Dossier", "Fichier image", "Index", "Accès", "État");
+        foreach (var image in mounted)
+        {
+            table.AddTextRow(image.MountDir, image.ImageFile, image.Index.ToString(CultureInfo.InvariantCulture), image.ReadWrite ? "lecture et écriture" : "lecture seule", StatusLabel(image));
+        }
+
+        console.WriteFull(table);
+        foreach (var advice in mounted.Select(m => m.GetRecoveryAdvice()).OfType<string>())
+        {
+            console.WriteWarning(advice);
+        }
+
+        return ExitCodes.Success;
+    }
+
+    private static string StatusLabel(MountedImageInfo image) => image.GetStatus() switch
+    {
+        MountStatus.Ok => "sain",
+        MountStatus.NeedsRemount => "à remonter",
+        MountStatus.Invalid => "invalide",
+        _ => image.Status.Length == 0 ? "inconnu" : image.Status,
+    };
+}
+
+/// <summary>Remonte une image après un redémarrage de l'ordinateur.</summary>
+internal sealed class ImageRemountCommand(IAnsiConsole console, IHostEnvironment host, IDismService dism) : AsyncCommand<ImageRemountCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandOption("-d|--dir <DOSSIER>")]
+        [Description("Dossier de montage. Obligatoire.")]
+        public string? Directory { get; set; }
+
+        public override ValidationResult Validate() => string.IsNullOrWhiteSpace(Directory)
+            ? ValidationResult.Error("L'option --dir est obligatoire (dossier de montage).")
+            : ValidationResult.Success();
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        host.RequireElevatedWindows("Le remontage d'une image", ImageArguments.OtherSystemAdvice);
+        var directory = HostPaths.ToAbsolute(settings.Directory!);
+        await dism.RemountAsync(directory, cancellationToken).ConfigureAwait(false);
+        console.WriteMarkupLine($"[green]Image remontée :[/] {directory}");
+        return ExitCodes.Success;
+    }
+}
+
+/// <summary>Supprime les points de montage orphelins ou endommagés.</summary>
+internal sealed class ImageCleanupCommand(IAnsiConsole console, IHostEnvironment host, IDismService dism) : AsyncCommand
+{
+    public override async Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
+    {
+        host.RequireElevatedWindows("Le nettoyage des points de montage", ImageArguments.OtherSystemAdvice);
+        await dism.CleanupMountpointsAsync(cancellationToken).ConfigureAwait(false);
+        console.WriteMarkupLine($"[green]Points de montage orphelins nettoyés.[/] Les images montées et saines ne sont pas touchées.");
+        var remaining = (await dism.GetMountedImagesAsync(cancellationToken).ConfigureAwait(false)).Count;
+        console.WriteNote(remaining == 0 ? "Aucune image montée." : $"Images encore montées : {remaining} (« ntlike image mounted »).");
+        return ExitCodes.Success;
+    }
+}

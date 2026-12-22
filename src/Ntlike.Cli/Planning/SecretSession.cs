@@ -35,8 +35,17 @@ internal sealed class SecretSession
     /// <summary>Masqueur des valeurs résolues jusqu'ici.</summary>
     public SecretMasker CreateMasker() => new(Values);
 
-    public static SecretSession Create(SecretMode mode, IAnsiConsole console, IEnumerable<ISecretProtector> protectors) =>
-        new(mode, mode == SecretMode.Resolve ? ConsoleSecretResolver.Create(console, protectors) : new PlaceholderSecretResolver());
+    /// <param name="mode">Traitement des secrets.</param>
+    /// <param name="console">Console des saisies.</param>
+    /// <param name="protectors">Protecteurs connus.</param>
+    /// <param name="host">Hôte (variables d'environnement).</param>
+    public static SecretSession Create(SecretMode mode, IAnsiConsole console, IEnumerable<ISecretProtector> protectors, IHostEnvironment host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return new SecretSession(mode, mode == SecretMode.Resolve
+            ? ConsoleSecretResolver.Create(console, protectors, environment: host.GetEnvironmentVariable)
+            : new PlaceholderSecretResolver());
+    }
 }
 
 /// <summary>

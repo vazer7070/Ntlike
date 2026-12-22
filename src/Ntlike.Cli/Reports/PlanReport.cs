@@ -1,6 +1,5 @@
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Execution;
-using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.Cli.Reports;
@@ -79,36 +78,6 @@ internal sealed record PlanStepJson
     public IReadOnlyList<PlanActionJson>? Finally { get; init; }
 
     public IReadOnlyList<PlanActionJson>? Rollback { get; init; }
-}
-
-/// <summary>Édition connue de la source en JSON.</summary>
-internal sealed record EditionJson(
-    int Index,
-    string Name,
-    string? Description,
-    ImageArchitecture? Architecture,
-    string? Version,
-    int? Build,
-    int? ServicePackBuild,
-    string? EditionId,
-    string? InstallationType,
-    IReadOnlyList<string>? Languages,
-    string? DefaultLanguage,
-    long? SizeBytes)
-{
-    public static EditionJson Of(WimImageInfo image) => new(
-        image.Index,
-        image.Name,
-        string.IsNullOrWhiteSpace(image.Description) ? null : image.Description,
-        image.Architecture == ImageArchitecture.Unknown ? null : image.Architecture,
-        image.Version,
-        image.Build,
-        image.ServicePackBuild,
-        image.EditionId,
-        image.InstallationType,
-        image.Languages.Count == 0 ? null : image.Languages,
-        image.DefaultLanguage,
-        image.SizeBytes > 0 ? image.SizeBytes : null);
 }
 
 /// <summary>Plan complet en JSON (sortie de <c>ntlike plan --json</c>).</summary>

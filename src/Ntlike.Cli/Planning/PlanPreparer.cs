@@ -72,7 +72,7 @@ internal sealed class PlanPreparer(
         request.Timestamp = host.Now;
         request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
 
-        var secrets = SecretSession.Create(options.Secrets, prompts, protectors);
+        var secrets = SecretSession.Create(options.Secrets, prompts, protectors, host);
         var context = PresetValidationContexts.FromCatalogs(request);
         var plan = Build(loaded.Preset, request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
         plan.Issues.InsertRange(0, loaded.Issues);

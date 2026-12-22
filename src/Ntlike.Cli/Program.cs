@@ -3,6 +3,9 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands;
 using Ntlike.Cli.Commands.Build;
+using Ntlike.Cli.Commands.Host;
+using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Secret;
 using Spectre.Console.Cli;
 
 namespace Ntlike.Cli;
@@ -76,6 +79,51 @@ public static class Program
             .WithExample("validate", "poste.ntlike.json")
             .WithExample("validate", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--strict")
             .WithExample("validate", "poste.ntlike.json", "--json");
+
+        config.AddCommand<InfoCommand>("info")
+            .WithDescription("Affiche les éditions d'une source : ISO, dossier de support, WIM, ESD ou SWM (Windows, administrateur).")
+            .WithExample("info", @"D:\ISO\Win11.iso")
+            .WithExample("info", @"E:\", "--index", "6", "--json");
+
+        config.AddBranch("image", image =>
+        {
+            image.SetDescription("Lit, monte et démonte les images d'un fichier WIM (Windows, administrateur).");
+            image.AddCommand<ImageListCommand>("list")
+                .WithDescription("Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX.")
+                .WithExample("image", "list", @"D:\Support\sources\boot.wim", "--details");
+            image.AddCommand<ImageMountCommand>("mount")
+                .WithDescription("Monte une image dans un dossier vide.")
+                .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage")
+                .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage", "--read-only");
+            image.AddCommand<ImageUnmountCommand>("unmount")
+                .WithDescription("Démonte une image, en enregistrant (--commit) ou en abandonnant (--discard) les modifications.")
+                .WithExample("image", "unmount", "--dir", @"C:\Montage", "--commit");
+            image.AddCommand<ImageMountedCommand>("mounted")
+                .WithDescription("Affiche les images montées et leur état.")
+                .WithExample("image", "mounted", "--json");
+            image.AddCommand<ImageRemountCommand>("remount")
+                .WithDescription("Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage).")
+                .WithExample("image", "remount", "--dir", @"C:\Montage");
+            image.AddCommand<ImageCleanupCommand>("cleanup")
+                .WithDescription("Supprime les points de montage orphelins ou endommagés.");
+        });
+
+        config.AddBranch("secret", secret =>
+        {
+            secret.SetDescription("Chiffre les secrets des presets et vérifie leur disponibilité, sans jamais les afficher.");
+            secret.AddCommand<SecretProtectCommand>("protect")
+                .WithDescription("Chiffre un secret (DPAPI, Windows) et affiche l'objet JSON à coller dans un preset.")
+                .WithExample("secret", "protect")
+                .WithExample("secret", "protect", "--stdin");
+            secret.AddCommand<SecretCheckCommand>("check")
+                .WithDescription("Liste les secrets d'un preset, leur mode de stockage et leur disponibilité.")
+                .WithExample("secret", "check", "poste.ntlike.json", "--decrypt")
+                .WithExample("secret", "check", "poste.ntlike.json", "--strict", "--json");
+        });
+
+        config.AddCommand<ToolsCommand>("tools")
+            .WithDescription("Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell), les droits et le système.")
+            .WithExample("tools", "--json");
 
         config.AddCommand<VersionCommand>("version")
             .WithDescription("Affiche la version de NTLike et l'environnement d'exécution.");

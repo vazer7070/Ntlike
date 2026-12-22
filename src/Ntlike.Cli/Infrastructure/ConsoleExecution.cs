@@ -124,7 +124,15 @@ public static class ConsoleSecretResolver
     public static RecordingSecretResolver CreateRecording(IAnsiConsole console, IEnumerable<ISecretProtector> protectors, bool allowPrompt = true) =>
         new(Create(console, protectors, allowPrompt));
 
-    public static ISecretResolver Create(IAnsiConsole console, IEnumerable<ISecretProtector> protectors, bool allowPrompt = true)
+    /// <param name="console">Console des saisies.</param>
+    /// <param name="protectors">Protecteurs connus ; ceux qui ne sont pas utilisables ici sont ignorés.</param>
+    /// <param name="allowPrompt">Faux : aucune saisie, même si la console est interactive.</param>
+    /// <param name="environment">Lecture des variables d'environnement ; celles du processus par défaut.</param>
+    public static ISecretResolver Create(
+        IAnsiConsole console,
+        IEnumerable<ISecretProtector> protectors,
+        bool allowPrompt = true,
+        Func<string, string?>? environment = null)
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(protectors);
@@ -139,6 +147,7 @@ public static class ConsoleSecretResolver
                 }
 
                 return console.Prompt(new TextPrompt<string>($"{Markup.Escape(label)} :").Secret());
-            });
+            },
+            environment);
     }
 }

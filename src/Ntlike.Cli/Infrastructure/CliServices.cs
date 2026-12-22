@@ -18,12 +18,14 @@ public static class CliServices
     {
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment, SystemHostEnvironment>();
-        services.AddSingleton<IToolLocator>(sp => sp.GetRequiredService<IHostEnvironment>().IsWindows ? new WindowsToolLocator() : DefaultToolLocator.Instance);
+        services.AddSingleton<WindowsToolLocator>(_ => new WindowsToolLocator());
+        services.AddSingleton<IToolLocator>(sp => sp.GetRequiredService<WindowsToolLocator>());
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
+        services.AddSingleton<IStandardInput, StandardInput>();
         services.AddSingleton(_ => new ErrorConsole(ConsoleFactory.CreateError()));
         services.AddSingleton<IDismServiceFactory, DismServiceFactory>();
         services.AddSingleton<SourceInspector>();

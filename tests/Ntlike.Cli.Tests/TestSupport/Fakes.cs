@@ -167,6 +167,14 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
     }
 }
 
+/// <summary>Entrée standard simulée.</summary>
+internal sealed class FakeStandardInput : IStandardInput
+{
+    public string Text { get; set; } = string.Empty;
+
+    public string ReadToEnd() => Text;
+}
+
 /// <summary>Protecteur simulé (transformation réversible triviale), à la place de DPAPI.</summary>
 internal sealed class FakeSecretProtector : ISecretProtector
 {

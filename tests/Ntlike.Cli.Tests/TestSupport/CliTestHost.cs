@@ -1,9 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Platform.Windows;
 using Spectre.Console;
 using Spectre.Console.Cli.Testing;
 using Spectre.Console.Testing;
@@ -35,6 +37,11 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton<IFileSystem>(Files);
         Services.AddSingleton<IRegistryEditor>(new InMemoryRegistryEditor());
         Services.AddSingleton<IToolLocator>(DefaultToolLocator.Instance);
+        Services.AddSingleton(new WindowsToolLocator(ToolProbe.None));
+        Services.AddSingleton<IStandardInput>(StandardInput);
+
+        // Tous les protecteurs enregistrés sont injectés : le vrai (DPAPI) doit être retiré, pas seulement masqué.
+        Services.RemoveAll<ISecretProtector>();
         Services.AddSingleton<ISecretProtector>(Protector);
         Services.AddSingleton(new ErrorConsole(_errors));
     }
@@ -51,6 +58,8 @@ internal sealed class CliTestHost : IDisposable
     public MemoryFileSystem Files { get; } = new();
 
     public FakeSecretProtector Protector { get; } = new();
+
+    public FakeStandardInput StandardInput { get; } = new();
 
     /// <summary>Console interactive (saisies à préparer dans <see cref="Input"/>).</summary>
     public bool Interactive { get; set; }
