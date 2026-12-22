@@ -237,6 +237,7 @@ public class ServicesViewModelTests
         page.RemoveServiceCommand.Execute(page.SelectedRow);
         Assert.Empty(Changes(host));
         Assert.DoesNotContain(page.AllRows, r => r.IsCustom);
+        Assert.Same(page.Rows[^1], page.SelectedRow);
 
         // Un service du catalogue ne se retire pas de la liste.
         page.RemoveServiceCommand.Execute(Row(page, "DiagTrack"));

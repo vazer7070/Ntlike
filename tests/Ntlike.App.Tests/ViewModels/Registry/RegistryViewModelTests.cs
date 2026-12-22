@@ -183,6 +183,27 @@ public class RegistryViewModelTests
         Assert.Equal(RegistryViewModel.OperationsTab, page.SelectedTab);
         Assert.Same(page.Operations[0], page.SelectedOperation);
         Assert.DoesNotContain(host.Dialogs.Messages, m => m.Kind == "error");
+        Assert.DoesNotContain(host.Dialogs.Messages, m => m.Message.Contains("qui le suivent", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ConvertingAFileFollowedByOthersWarnsAboutTheOrder()
+    {
+        var content = Header + """
+            [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
+            "A"="1"
+            """;
+        using var host = CreateHost(new InMemoryPlanInputs().AddText(@"C:\a.reg", content).AddText(@"C:\b.reg", content));
+        Files(host).AddRange([@"C:\a.reg", @"C:\b.reg"]);
+        var page = host.Get<RegistryViewModel>();
+        await page.OnActivatedAsync();
+        Assert.Equal("a.reg", page.SelectedFile?.FileName);
+
+        await page.ConvertFileCommand.ExecuteAsync(null);
+
+        Assert.Contains("après les fichiers .reg qui le suivent", Assert.Single(host.Dialogs.Messages).Message);
+        Assert.Equal([@"C:\b.reg"], Files(host));
+        Assert.Single(Operations(host));
     }
 
     // ----- Opérations personnalisées -----

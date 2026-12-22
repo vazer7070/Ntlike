@@ -230,15 +230,18 @@ public sealed partial class RegistryViewModel : PageViewModel
             return;
         }
 
+        // Tous les fichiers sont appliqués avant les opérations : celles d'un fichier suivi par d'autres changent donc de rang.
+        var isLast = Files.IndexOf(file) == Files.Count - 1;
         var message = $"Remplacer « {file.FileName} » par ses {import.Operations.Count} opération(s) ?\n\n"
             + "Elles seront enregistrées dans le preset et modifiables une par une. Le fichier est retiré de la liste, pas du disque."
+            + (isLast ? string.Empty : "\n\nElles seront appliquées après les fichiers .reg qui le suivent dans la liste.")
             + DescribeSkipped(import);
         if (!_dialogs.Confirm("Convertir en opérations", message))
         {
             return;
         }
 
-        // Les fichiers sont appliqués avant les opérations : placées en tête, celles-ci gardent leur rang.
+        // En tête de la liste : avant les opérations personnalisées, comme le fichier.
         InsertOperations(0, import.Operations);
         RemoveFile(file);
         SelectedTab = OperationsTab;

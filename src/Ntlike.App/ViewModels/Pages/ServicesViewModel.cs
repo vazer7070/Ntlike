@@ -257,11 +257,15 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
 
         WriteMode(row.ServiceName, null);
+        var index = Rows.IndexOf(row);
         _all.Remove(row);
         Rows.Remove(row);
         RefreshCategories();
         AfterChange();
-        SelectedRow ??= Rows.FirstOrDefault();
+        if (SelectedRow is null || SelectedRow == row)
+        {
+            SelectedRow = Rows.Count == 0 ? null : Rows[Math.Clamp(index, 0, Rows.Count - 1)];
+        }
     }
 
     [RelayCommand]
