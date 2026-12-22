@@ -167,10 +167,10 @@ public static class RemovalPatterns
     {
         var before = Snapshot(list);
         var states = States(list, targets, bundles);
-        var kept = new Batch(targets.Where(t => states[t] == RemovalState.Kept).ToList(), universe);
+        var all = new Batch(targets, universe);
         var others = targets.Where(t => states[t] != RemovalState.Kept).ToList();
         var removed = new Batch(others, universe);
-        list.RemoveAll(p => IsKeep(p) ? kept.IsExclusive(p) : removed.IsExclusive(p));
+        list.RemoveAll(p => IsKeep(p) ? all.IsExclusive(p) : removed.IsExclusive(p));
         states = States(list, others, bundles);
         AddMissing(list, others.Where(t => states[t] is RemovalState.Removed or RemovalState.Partial).SelectMany(t => t.Patterns).Select(Keep));
         return !before.SequenceEqual(list, StringComparer.Ordinal);

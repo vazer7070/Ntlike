@@ -69,6 +69,15 @@ public class RemovalPatternsTests
     }
 
     [Fact]
+    public void Retablir_un_lot_partiel_efface_les_exceptions()
+    {
+        var bing = new RemovalTarget(["Microsoft.Bing*"], [Universe[0], Universe[1]]);
+        var list = new List<string> { "Microsoft.Bing*", "!Microsoft.BingNews", "Contoso.App" };
+        RemovalPatterns.Restore(list, [bing], Universe, []);
+        Assert.Equal(["Contoso.App"], list);
+    }
+
+    [Fact]
     public void Conserver_remplace_le_retrait_de_la_ligne()
     {
         var list = new List<string> { "Microsoft.Paint" };

@@ -177,6 +177,12 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         set => SetOption(Options.TrimComponentStore, value, v => Options.TrimComponentStore = v, nameof(TrimComponentStore));
     }
 
+    public RiskLevel PayloadRisk => RiskLevel.Caution;
+
+    public RiskLevel UnhideRisk => RiskLevel.Risky;
+
+    public RiskLevel TrimRisk => RiskLevel.Dangerous;
+
     /// <summary>Fin de la lecture et des mesures en cours.</summary>
     internal Task Loading => _loading.Completion;
 
@@ -233,9 +239,15 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     IReadOnlyList<BundlePart> IComponentOwner.DescribeBundle(RemovalBundle bundle) =>
         LinesOf(bundle).Select(l => new BundlePart(this, l)).ToList();
 
-    partial void OnSelectedTabChanged(ComponentTab value)
+    partial void OnSelectedTabChanged(ComponentTab? oldValue, ComponentTab newValue)
     {
-        Patterns.IsVisible = value is { IsPatterns: true };
+        // La saisie libre commence dans la liste qui était affichée.
+        if (newValue is { IsPatterns: true })
+        {
+            Patterns.Source = Patterns.Sources[(int)(oldValue?.Group ?? ComponentGroup.Appx)];
+        }
+
+        Patterns.IsVisible = newValue is { IsPatterns: true };
         ApplyFilter();
     }
 
@@ -390,10 +402,19 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     {
         _loadedBundles = _catalogs.Bundles;
         _bundleFileSizes.Clear();
+        var expanded = _allRows.Where(r => r.IsExpanded).Select(r => (r.Group, r.Name)).ToHashSet();
         _allRows = _factory.Create(_catalogs.Bundles, contents, Build)
             .OrderBy(r => r.Group)
             .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+        if (expanded.Count > 0)
+        {
+            foreach (var row in _allRows)
+            {
+                row.IsExpanded = expanded.Contains((row.Group, row.Name));
+            }
+        }
+
         RefreshChoices();
         ApplyFilter();
     }
@@ -541,7 +562,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     {
         if (group == ComponentGroup.Bundle)
         {
-            return null;
+            return _catalogs.Bundles.Find(pattern) is null ? 0 : 1;
         }
 
         return Session.IsMounted && !_isStale

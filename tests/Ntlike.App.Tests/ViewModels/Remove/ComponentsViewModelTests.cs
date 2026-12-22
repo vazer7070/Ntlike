@@ -375,6 +375,5 @@ public class ComponentsViewModelTests
         page.RestoreCommand.Execute(null);
         Assert.Empty(image.Session.Preset.Components.RemovePackages);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
-        Console.WriteLine("T " + watch.Elapsed);
     }
 }

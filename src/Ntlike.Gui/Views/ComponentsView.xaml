@@ -1,0 +1,213 @@
+<UserControl x:Class="Ntlike.Gui.Views.ComponentsView"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Remove/RemoveStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <infra:BindingProxy x:Key="Page" Data="{Binding}" />
+      <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
+      <DataTemplate x:Key="NoContent" />
+
+      <!-- Détail d'une ligne (ComponentRow). -->
+      <DataTemplate x:Key="DetailsTemplate">
+        <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="68,8,12,8">
+          <StackPanel>
+            <TextBlock Text="{Binding Description, Converter={StaticResource FrenchSpacing}}" TextWrapping="Wrap" Margin="0,0,0,4"
+                       Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Text="{Binding Notes, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                       Visibility="{Binding Notes, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Text="{Binding Status}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                       Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}" />
+            <ItemsControl ItemsSource="{Binding Identities}" Focusable="False" IsTabStop="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" Style="{StaticResource MonoCell}" ToolTip="{Binding}" Margin="0,0,0,2" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- Contenu d'un ensemble : décocher conserve l'élément. -->
+            <ItemsControl ItemsSource="{Binding Parts}" Focusable="False" IsTabStop="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,0,0,2">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="26" />
+                      <ColumnDefinition Width="130" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding IsIncluded}" IsEnabled="{Binding CanKeep}" Style="{StaticResource RowCheckBox}" HorizontalAlignment="Left"
+                              AutomationProperties.Name="{Binding Text}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Type}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Text}" Style="{StaticResource MonoCell}" ToolTip="{Binding Text}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TabControl ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" DisplayMemberPath="Label" ContentTemplate="{StaticResource NoContent}"
+                Padding="0" Margin="0,0,0,10" AutomationProperties.Name="Type de composant">
+      <TabControl.ItemContainerStyle>
+        <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+          <Setter Property="Padding" Value="10,8" />
+        </Style>
+      </TabControl.ItemContainerStyle>
+    </TabControl>
+
+    <StackPanel Grid.Row="1">
+      <ContentControl Content="{Binding ImageStatus}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8"
+                      Visibility="{Binding ImageStatus.IsMounted, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+      <ItemsControl ItemsSource="{Binding Errors}" Focusable="False" IsTabStop="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,0,0,6" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- Motifs -->
+    <ContentControl Grid.Row="2" Content="{Binding Patterns}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                    Visibility="{Binding SelectedTab.IsPatterns, Converter={StaticResource BoolToVisibility}}" />
+
+    <!-- Éléments -->
+    <DockPanel Grid.Row="2" Visibility="{Binding SelectedTab.IsPatterns, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
+                Command="{Binding ReloadCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
+        <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                  SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
+        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
+                 AutomationProperties.Name="Rechercher" />
+      </DockPanel>
+      <ProgressBar DockPanel.Dock="Top" Style="{StaticResource BusyLine}" />
+
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Content="Tout sélectionner" Click="OnSelectAll" />
+          <Button Content="Rétablir" Margin="8,0,0,0" Command="{Binding RestoreCommand}" />
+          <Button Content="Conserver" Margin="8,0,0,0" Command="{Binding KeepCommand}" />
+          <Button Content="Retirer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+        <TextBlock Text="{Binding RemovedSize, StringFormat=' — {0}', Converter={StaticResource BytesToSize}}" Style="{StaticResource CaptionText}"
+                   VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                   Visibility="{Binding RemovedSize, Converter={StaticResource NullToVisibility}}" />
+      </DockPanel>
+
+      <Grid>
+        <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
+                  infra:GridCheckBoxes.KeepSelection="True" SelectionChanged="OnSelectionChanged"
+                  AutomationProperties.Name="Composants">
+          <DataGrid.InputBindings>
+            <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
+            <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.RowStyle>
+            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+              <!-- Ne pas fixer RowDetailsVisibilityMode sur la grille : il l'emporterait sur ce style. -->
+              <Setter Property="DetailsVisibility" Value="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsInImage}" Value="False">
+                  <Setter Property="Opacity" Value="0.55" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </DataGrid.RowStyle>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" CanUserSort="False">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Nom" Width="3*" MinWidth="150" SortMemberPath="Name">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <DockPanel ToolTip="{Binding ToolTip}">
+                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding IsExpanded}" Style="{StaticResource ChevronToggle}" Margin="-4,0,4,0"
+                                  AutomationProperties.Name="Détail" />
+                    <TextBlock DockPanel.Dock="Right" Text="&#xED1A;" Style="{StaticResource IconText}" FontSize="12" Margin="6,0,0,0"
+                               Foreground="{StaticResource TextSecondaryBrush}" ToolTip="Paquet masqué"
+                               Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+                  </DockPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Identité" Width="3*" Binding="{Binding Identity, Mode=OneWay}" ElementStyle="{StaticResource MonoCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
+            <DataGridTextColumn Header="Type" Width="130" Binding="{Binding Type, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" SortMemberPath="Group">
+              <DataGridTextColumn.Visibility>
+                <MultiBinding Converter="{StaticResource WideColumn}" ConverterParameter="900">
+                  <Binding Path="Data" Source="{StaticResource PageWidth}" />
+                  <Binding Path="Data.ShowsType" Source="{StaticResource Page}" />
+                </MultiBinding>
+              </DataGridTextColumn.Visibility>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Taille" Width="78" Binding="{Binding Size, Mode=OneWay, Converter={StaticResource BytesToSize}}"
+                                SortMemberPath="Size" ElementStyle="{StaticResource RightCell}" />
+            <DataGridTemplateColumn Header="Risque" Width="92" SortMemberPath="Risk">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" Focusable="False"
+                                  Visibility="{Binding Risk, Converter={StaticResource NullToVisibility}}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Choix" Width="1.5*" MinWidth="110" Binding="{Binding Choice, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Choice}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsKept}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="Aucun élément" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
+    </DockPanel>
+
+    <Expander Grid.Row="3" Header="Avancé" Margin="0,8,0,0">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <CheckBox Content="Supprimer les fichiers des fonctionnalités désactivées" IsChecked="{Binding RemoveFeaturePayload}" />
+          <ContentPresenter Content="{Binding PayloadRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <CheckBox Content="Rendre supprimables les paquets masqués" IsChecked="{Binding UnhidePackages}" />
+          <ContentPresenter Content="{Binding UnhideRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <CheckBox Content="Réduire le magasin de composants (plus de mises à jour)" IsChecked="{Binding TrimComponentStore}" />
+          <ContentPresenter Content="{Binding TrimRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </StackPanel>
+      </StackPanel>
+    </Expander>
+  </Grid>
+</UserControl>
