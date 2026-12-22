@@ -1,0 +1,170 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Security;
+using Ntlike.Platform.Windows;
+
+namespace Ntlike.Cli.Tests.TestSupport;
+
+/// <summary>Hôte simulé : système, élévation, variables d'environnement et horloge choisis par le test.</summary>
+internal sealed class FakeHostEnvironment : IHostEnvironment
+{
+    public static readonly DateTimeOffset DefaultNow = new(2026, 12, 22, 9, 30, 0, TimeSpan.Zero);
+
+    public bool IsWindows { get; set; }
+
+    public bool IsElevated { get; set; }
+
+    public bool CanElevate { get; set; } = true;
+
+    public ElevationStatus Elevation => new(IsWindows, IsWindows && IsElevated, IsWindows && !IsElevated && CanElevate);
+
+    public DateTimeOffset Now { get; set; } = DefaultNow;
+
+    public Dictionary<string, string> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? GetEnvironmentVariable(string name) => Variables.GetValueOrDefault(name);
+}
+
+/// <summary>Exécution de processus simulée : chaque appel est mémorisé ; sans réponse prévue, le test échoue.</summary>
+internal sealed class FakeProcessRunner : IProcessRunner
+{
+    public List<ProcessRequest> Requests { get; } = [];
+
+    /// <summary>Réponse aux appels ; null = appel inattendu.</summary>
+    public Func<ProcessRequest, ProcessResult?>? Handler { get; set; }
+
+    public static ProcessResult Ok(string output = "", int exitCode = 0) => new(exitCode, output, string.Empty, TimeSpan.FromMilliseconds(5));
+
+    public Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Requests.Add(request);
+        var result = Handler?.Invoke(request)
+                     ?? throw new InvalidOperationException($"Processus inattendu dans un test : {request.FileName} {request.Arguments}");
+        foreach (var line in result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            outputLine?.Invoke(line.TrimEnd('\r'));
+        }
+
+        return Task.FromResult(result);
+    }
+}
+
+/// <summary>Service DISM simulé : éditions et images montées fournies par le test, appels mémorisés.</summary>
+internal sealed class FakeDismService : IDismService
+{
+    public List<string> Calls { get; } = [];
+
+    /// <summary>Éditions détaillées renvoyées pour tout fichier image.</summary>
+    public List<WimImageInfo> Images { get; set; } = [];
+
+    public List<MountedImageInfo> Mounted { get; set; } = [];
+
+    /// <summary>Exception levée par les opérations (DISM en échec).</summary>
+    public Exception? Failure { get; set; }
+
+    public Task<IReadOnlyList<WimImageInfo>> GetImageInfoAsync(string imageFile, CancellationToken cancellationToken = default)
+    {
+        Record($"GetImageInfo {imageFile}");
+
+        // Comme DISM : le résumé ne contient ni l'architecture ni la version.
+        return Task.FromResult<IReadOnlyList<WimImageInfo>>(Images
+            .Select(i => new WimImageInfo { Index = i.Index, Name = i.Name, Description = i.Description, SizeBytes = i.SizeBytes })
+            .ToList());
+    }
+
+    public Task<WimImageInfo> GetImageInfoAsync(string imageFile, int index, CancellationToken cancellationToken = default)
+    {
+        Record($"GetImageInfo {imageFile} #{index}");
+        var image = Images.FirstOrDefault(i => i.Index == index)
+                    ?? throw new DismException($"L'index {index} n'existe pas.", 87, "0x80070057", string.Empty);
+        image.HasDetails = true;
+        return Task.FromResult(image);
+    }
+
+    public Task<IReadOnlyList<MountedImageInfo>> GetMountedImagesAsync(CancellationToken cancellationToken = default)
+    {
+        Record("GetMountedImages");
+        return Task.FromResult<IReadOnlyList<MountedImageInfo>>(Mounted);
+    }
+
+    public Task MountAsync(string imageFile, int index, string mountDirectory, bool readOnly, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        Record($"Mount {imageFile} #{index} -> {mountDirectory}" + (readOnly ? " (lecture seule)" : string.Empty));
+        progress?.Report(100);
+        return Task.CompletedTask;
+    }
+
+    public Task UnmountAsync(string mountDirectory, bool commit, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        Record($"Unmount {mountDirectory} " + (commit ? "commit" : "discard"));
+        progress?.Report(100);
+        return Task.CompletedTask;
+    }
+
+    public Task CommitAsync(string mountDirectory, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        Record($"Commit {mountDirectory}");
+        return Task.CompletedTask;
+    }
+
+    public Task RemountAsync(string mountDirectory, CancellationToken cancellationToken = default)
+    {
+        Record($"Remount {mountDirectory}");
+        return Task.CompletedTask;
+    }
+
+    public Task CleanupMountpointsAsync(CancellationToken cancellationToken = default)
+    {
+        Record("Cleanup");
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<AppxPackageInfo>> GetProvisionedAppxAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
+        Empty<AppxPackageInfo>($"Appx {image}");
+
+    public Task<IReadOnlyList<CapabilityInfo>> GetCapabilitiesAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
+        Empty<CapabilityInfo>($"Capabilities {image}");
+
+    public Task<IReadOnlyList<FeatureInfo>> GetFeaturesAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
+        Empty<FeatureInfo>($"Features {image}");
+
+    public Task<IReadOnlyList<PackageInfo>> GetPackagesAsync(DismImageRef image, CancellationToken cancellationToken = default) =>
+        Empty<PackageInfo>($"Packages {image}");
+
+    public Task<IReadOnlyList<DriverInfo>> GetDriversAsync(DismImageRef image, bool includeInbox = false, CancellationToken cancellationToken = default) =>
+        Empty<DriverInfo>($"Drivers {image}");
+
+    public Task<DismRunResult> RunAsync(string arguments, IProgress<double>? progress = null, IProgress<string>? output = null, CancellationToken cancellationToken = default)
+    {
+        Record($"Run {arguments}");
+        return Task.FromResult(new DismRunResult(0, string.Empty));
+    }
+
+    private Task<IReadOnlyList<T>> Empty<T>(string call)
+    {
+        Record(call);
+        return Task.FromResult<IReadOnlyList<T>>([]);
+    }
+
+    private void Record(string call)
+    {
+        Calls.Add(call);
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+    }
+}
+
+/// <summary>Protecteur simulé (transformation réversible triviale), à la place de DPAPI.</summary>
+internal sealed class FakeSecretProtector : ISecretProtector
+{
+    public string Id { get; init; } = "dpapi-user";
+
+    public bool IsAvailable { get; set; } = true;
+
+    public string Protect(string plainText) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(new string(plainText.Reverse().ToArray())));
+
+    public string Unprotect(string payload) => new(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(payload)).Reverse().ToArray());
+}

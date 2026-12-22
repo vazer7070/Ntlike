@@ -1,0 +1,120 @@
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Security;
+using Spectre.Console;
+using Spectre.Console.Cli.Testing;
+using Spectre.Console.Testing;
+
+namespace Ntlike.Cli.Tests.TestSupport;
+
+/// <summary>Résultat d'une commande : code de sortie, sortie standard et sortie d'erreur.</summary>
+internal sealed record CliResult(int ExitCode, string Output, string Errors)
+{
+    /// <summary>Sortie standard et sortie d'erreur réunies (recherche de fuites de secrets).</summary>
+    public string All => Output + "\n" + Errors;
+}
+
+/// <summary>
+/// Exécute l'application complète avec des services simulés : jamais de DISM, de processus ni de réseau réels. La sortie
+/// standard et la sortie d'erreur sont capturées séparément.
+/// </summary>
+internal sealed class CliTestHost : IDisposable
+{
+    private readonly TestConsole _errors = new();
+
+    public CliTestHost()
+    {
+        Services = CliServices.Create();
+        Services.AddSingleton<IHostEnvironment>(Host);
+        Services.AddSingleton<IProcessRunner>(Runner);
+        Services.AddSingleton<IDismService>(Dism);
+        Services.AddSingleton<IToolLocator>(DefaultToolLocator.Instance);
+        Services.AddSingleton<ISecretProtector>(Protector);
+        Services.AddSingleton(new ErrorConsole(_errors));
+    }
+
+    public IServiceCollection Services { get; }
+
+    public FakeHostEnvironment Host { get; } = new();
+
+    public FakeProcessRunner Runner { get; } = new();
+
+    public FakeDismService Dism { get; } = new();
+
+    public FakeSecretProtector Protector { get; } = new();
+
+    /// <summary>Console interactive (saisies à préparer dans <see cref="Input"/>).</summary>
+    public bool Interactive { get; set; }
+
+    /// <summary>Saisies de l'utilisateur, dans l'ordre (texte suivi d'Entrée).</summary>
+    public List<string> Input { get; } = [];
+
+    /// <summary>Hôte Windows élevé (DISM simulé).</summary>
+    public static CliTestHost Windows(bool elevated = true)
+    {
+        var host = new CliTestHost();
+        host.Host.IsWindows = true;
+        host.Host.IsElevated = elevated;
+        return host;
+    }
+
+    public CliResult Run(params string[] args) => RunAsync(CancellationToken.None, args).GetAwaiter().GetResult();
+
+    public async Task<CliResult> RunAsync(CancellationToken cancellationToken, params string[] args)
+    {
+        var console = new TestConsole();
+        if (Interactive)
+        {
+            console.Interactive();
+        }
+
+        foreach (var text in Input)
+        {
+            console.Input.PushTextWithEnter(text);
+        }
+
+        var errorsStart = _errors.Output.Length;
+        var app = new CommandAppTester(new TypeRegistrar(Services), new CommandAppTesterSettings { TrimConsoleOutput = false }, console);
+        app.Configure(config => Program.Configure(config, new ErrorConsole(_errors)));
+        var result = await app.RunAsync(args, cancellationToken).ConfigureAwait(false);
+        return new CliResult(result.ExitCode, result.Output, _errors.Output[errorsStart..]);
+    }
+
+    public void Dispose() => _errors.Dispose();
+}
+
+/// <summary>Dossier temporaire supprimé en fin de test.</summary>
+internal sealed class TemporaryDirectory : IDisposable
+{
+    public TemporaryDirectory()
+    {
+        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ntlike-cli-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path);
+    }
+
+    public string Path { get; }
+
+    public string File(string name) => System.IO.Path.Combine(Path, name);
+
+    public string Write(string name, string content)
+    {
+        var path = File(name);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        System.IO.File.WriteAllText(path, content);
+        return path;
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Path, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Fichier encore verrouillé (antivirus) : le dossier temporaire du système sera nettoyé plus tard.
+        }
+    }
+}

@@ -16,12 +16,14 @@ public static class CliServices
     public static IServiceCollection Create()
     {
         var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment, SystemHostEnvironment>();
         services.AddSingleton<IToolLocator, WindowsToolLocator>();
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
+        services.AddSingleton(_ => new ErrorConsole(ConsoleFactory.CreateError()));
         return services;
     }
 }
