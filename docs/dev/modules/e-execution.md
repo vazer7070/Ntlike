@@ -28,7 +28,7 @@ des utilitaires publics partagés avec l'interface en ligne de commande et l'int
 | `Execution/DismPatternMatcher.cs`, `DismOutput.cs` | Résolution des motifs des actions DISM dynamiques ; progression et codes d'erreur de dism.exe. |
 | `Execution/RegistryOperationCheck.cs` | Validation des opérations de registre avant toute écriture (exécuteur, export, aperçu). |
 | `Execution/SecretMasker.cs`, `RecordingSecretResolver.cs` | Masquage des secrets ; mémorisation des secrets résolus pendant la planification. |
-| `Execution/ExecutionLog.cs` | Journal texte horodaté (interne). |
+| `Execution/ExecutionLog.cs`, `SafeFileName.cs` | Journal texte horodaté ; nom de fichier sûr dérivé d'un identifiant ou d'un nom de valeur (internes). |
 
 Tests : `tests/Ntlike.Core.Tests/Execution/**` (voir « Tests » plus bas).
 
@@ -158,7 +158,7 @@ reprise impossible) s'appliquent aussi en simulation.
 | `DeletePathAction` | `IgnoreMissing` ; `TakeOwnership` : `takeown /F … /A [/R /D <oui localisé>]` puis `icacls … /grant *S-1-5-32-544:F [/T] /C /Q` (groupe Administrateurs par SID), échecs tolérés. La réponse « oui » de `takeown /D` dépend de la langue : elle est lue une fois dans l'invite de `choice` (`[O,N]?` → `O`), `Y` à défaut. |
 | `MessageAction` | `Info` → `Output` ; `Warning` → avertissement de l'étape. |
 | `ApplyRegistryAction` | Toutes les opérations sont **validées d'abord** (clé vide, racine inconnue, données DWORD/QWORD/binaires invalides) : une seule invalide fait échouer l'action sans rien écrire (message : numéro de l'opération, description masquée, cause). Puis `IRegistryEditor` (absent ou indisponible → échec explicite), jeton `{ControlSet}` résolu par la valeur `Select\Current` de chaque ruche SYSTEM (`ControlSetResolver`, journalisé), `Apply(operations, Verify)` ; ses avertissements deviennent ceux de l'étape. |
-| `UnhidePackagesAction` | `IRegistryEditor.UnhidePackages(SoftwareMountKey, token)` (absent ou indisponible → échec explicite) : chaque paquet CBS de la ruche SOFTWARE montée reçoit `Visibility = 1` et perd sa sous-clé `Owners`. Une ligne de bilan (nombre de paquets, valeurs modifiées, sous-clés supprimées) ; les clés en échec font échouer l'action. Voir `b-registry-files.md`. |
+| `UnhidePackagesAction` | `IRegistryEditor.UnhidePackages(SoftwareMountKey, token)` (absent ou indisponible → échec explicite) : chaque paquet CBS de la ruche SOFTWARE montée reçoit `Visibility = 1` et perd sa sous-clé `Owners`. Une ligne de bilan (nombre de paquets, valeurs modifiées, sous-clés supprimées). Les paquets non modifiés sont détaillés dans le journal et résumés en un avertissement ; l'action n'échoue que si aucun paquet n'est trouvé ou modifiable. Voir `b-registry-files.md`. |
 | `DismPatternAction` (5 types) | Motifs normalisés (vides ignorés, doublons retirés) ; aucun motif → avertissement. Liste via `IDismService` (image hors ligne), correspondance via `DismPatternMatcher` ; aucun élément → avertissement ; motifs sans correspondance → information. Une commande dism.exe par élément (`DismPatternMatcher.RemoveArguments` : `/English`, `/LogPath`, `/ScratchDir`, codes 0 et 3010, sortie DISM). `ContinueOnItemError` : l'échec d'un élément devient un avertissement. |
 
 ### 1.8 Journal
