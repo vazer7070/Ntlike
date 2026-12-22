@@ -21,6 +21,11 @@ public sealed class FogHostImportTests : IDisposable
     [InlineData("Nom;Adresse MAC;Salle\nPC-1;02:00:00:00:00:01;A\n", ';', true, 0, 1)]
     [InlineData("\uFEFF\"primac\",\"name\"\r\n\"02:00:00:00:00:01\",\"PC-1\"\r\n", ',', true, 1, 0)]
     [InlineData("PC-1\t02-00-00-00-00-01\n", '\t', false, 0, 1)]
+    [InlineData("PC-1;02:00:00:00:00:01|02:00:00:00:00:02|02:00:00:00:00:03\n", ';', false, 0, 1)]
+    [InlineData("PC-1;02:00:00:00:00:01,02:00:00:00:00:02,02:00:00:00:00:03;Salle 1\n", ';', false, 0, 1)]
+    [InlineData("02:00:00:00:00:01 020000000002,PC-1,Accueil; rez-de-chaussée\n", ',', false, 1, 0)]
+    [InlineData("\"PC-1\",\"02:00:00:00:00:01,02:00:00:00:00:02\"\n", ',', false, 0, 1)]
+    [InlineData("nom;mac\nPC-1;02:00:00:00:00:01|02:00:00:00:00:02|02:00:00:00:00:03\n", ';', true, 0, 1)]
     public void Csv_IsUnderstoodFromItsContent(string text, char separator, bool header, int name, int mac)
     {
         var csv = FogHostCsv.Parse(text);
@@ -28,6 +33,61 @@ public sealed class FogHostImportTests : IDisposable
 
         Assert.Equal((separator, header, 1), (csv.Separator, csv.HasHeader, csv.Rows.Count));
         Assert.Equal((name, mac), (mapping[FogHostField.Name], mapping[FogHostField.Macs]));
+    }
+
+    [Theory]
+    [InlineData("PC-1,02:00:00:00:00:01,Salle 1,Accueil\nPC-2,02:00:00:00:00:02\nPC-3,02:00:00:00:00:03,Salle 1,Bureau\n", ',')]
+    [InlineData("Postes\nPC-1,02:00:00:00:00:01\nPC-2,02:00:00:00:00:02\nPC-3,02:00:00:00:00:03\n", ',')]
+    public void Csv_AShortLineDoesNotChangeTheSeparator(string text, char separator)
+    {
+        var csv = FogHostCsv.Parse(text);
+
+        Assert.Equal((separator, 3), (csv.Separator, csv.Rows.Count));
+        Assert.Equal(1, csv.SuggestMapping()[FogHostField.Macs]);
+    }
+
+    [Fact]
+    public async Task Csv_WithAddressesOnly_NamesTheHostsAfterThem()
+    {
+        var rows = await CheckAsync("02:00:00:00:00:01;02:00:00:00:00:02\n02:00:00:00:00:03\n");
+
+        Assert.Equal(["020000000001", "020000000003"], rows.Select(r => r.Name));
+        Assert.Equal(["02:00:00:00:00:01", "02:00:00:00:00:02"], rows[0].Macs);
+    }
+
+    [Theory]
+    [InlineData("PC-1;02:00:00:00:00:01|02:00:00:00:00:02;Salle 1\nPC-2;02:00:00:00:00:03;Salle 1\n")]
+    [InlineData("PC-1;02:00:00:00:00;Salle 1\nPC-2;02:00:00:00:00:03;Salle 1\n")]
+    public async Task FirstHost_IsNeverTakenForTitles(string text)
+    {
+        var rows = await CheckAsync(text);
+
+        Assert.Equal(["PC-1", "PC-2"], rows.Select(r => r.Name));
+        Assert.Equal(text.Contains('|', StringComparison.Ordinal) ? FogHostImportAction.Create : FogHostImportAction.Invalid, rows[0].Action);
+        Assert.Equal(FogHostImportAction.Create, rows[1].Action);
+    }
+
+    [Fact]
+    public async Task ExportOfFog_IsReadAsItIs()
+    {
+        _server.Add("image", new JsonObject { ["name"] = "W11" }, id: 3);
+        _server.Add("snapin", new JsonObject { ["name"] = "7-Zip" }, id: 5);
+        _server.Add("snapin", new JsonObject { ["name"] = "a|b;c:d" }, id: 6);
+        var rows = await CheckAsync(
+            "\uFEFFprimac,name,description,ip,imageID,building,useAD,ADDomain,ADOU,productKey,associations\n"
+            + "02:00:00:00:00:01,PC-1,\"Accueil, rez\",,W11,0,1,corp.example,\"OU=Postes,DC=corp,DC=example\",,\"groups:Salle 1|Salle 2;snapins:7-Zip|a\\|b\\;c\\:d;printers:HP\"\n"
+            + "02:00:00:00:00:02,PC-2,,,,0,0,corp.example,,,modules:1|2\n"
+            + "02:00:00:00:00:03,PC-3,,,3,0,,,,,snapins:5\n");
+
+        Assert.All(rows, r => Assert.Null(r.Problem));
+        Assert.Equal(["Salle 1", "Salle 2"], rows[0].Groups);
+        Assert.Equal([5, 6], rows[0].SnapinIds);
+        Assert.Equal((3, "corp.example", true, "OU=Postes,DC=corp,DC=example"), (rows[0].ImageId, rows[0].Domain, rows[0].JoinsDomain, rows[0].OrganizationalUnit));
+        Assert.Equal((null, "corp.example", false), (rows[1].ImageId, rows[1].Domain, rows[1].JoinsDomain));
+        Assert.Empty(rows[1].Groups);
+        Assert.Equal(3, rows[2].ImageId);
+        Assert.Null(rows[2].JoinsDomain);
+        Assert.Equal([5], rows[2].SnapinIds);
     }
 
     [Fact]

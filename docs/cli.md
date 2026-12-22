@@ -897,8 +897,8 @@ JSON : `id`, `name`, `description`, `primaryMac`, `macs`, `ip`, `imageId`, `imag
 
 ### `ntlike fog hosts import`
 
-Enregistre les hôtes d'un CSV (séparateur, encodage et colonnes reconnus). Code 3 si une ligne est invalide : les autres sont
-enregistrées.
+Enregistre les hôtes d'un CSV (séparateur, encodage et colonnes reconnus), y compris celui qu'exporte FOG. Code 3 si une ligne
+est invalide : les autres sont enregistrées.
 
 | Option | Description |
 |---|---|

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Ntlike.Core.Deployment.Fog;
@@ -7,27 +8,36 @@ public enum FogHostField
 {
     Name,
 
-    /// <summary>Une ou plusieurs adresses, séparées par une espace, <c>|</c> ou une virgule.</summary>
+    /// <summary>Une ou plusieurs adresses, séparées par une espace, <c>|</c>, une virgule ou un point-virgule.</summary>
     Macs,
 
     Description,
 
-    /// <summary>Nom de l'image.</summary>
+    /// <summary>Nom ou numéro de l'image.</summary>
     Image,
 
     /// <summary>Noms des groupes, séparés par <c>|</c> ou <c>,</c>.</summary>
     Groups,
 
-    /// <summary>Noms des snapins, séparés par <c>|</c> ou <c>,</c>.</summary>
+    /// <summary>Noms ou numéros des snapins, séparés par <c>|</c> ou <c>,</c>.</summary>
     Snapins,
 
     Domain,
     OrganizationalUnit,
 }
 
-/// <summary>Fichier CSV lu : séparateur et présence d'une ligne de titres sont déduits du contenu.</summary>
+/// <summary>
+/// Fichier CSV lu : séparateur et présence d'une ligne de titres sont déduits du contenu. L'export d'hôtes de FOG est accepté
+/// tel quel.
+/// </summary>
 public sealed class FogHostCsv
 {
+    /// <summary>Séparateurs de colonnes, du plus probable au moins probable.</summary>
+    private static readonly char[] Separators = [';', ',', '\t', '|'];
+
+    /// <summary>Séparateurs des adresses d'une même cellule ; FOG emploie <c>|</c>.</summary>
+    private static readonly char[] AddressSeparators = [' ', '|', ',', ';', '\t', '\r', '\n'];
+
     private static readonly Dictionary<FogHostField, string[]> Aliases = new()
     {
         [FogHostField.Name] = ["name", "nom", "hostname", "host", "hote", "poste", "ordinateur", "computer", "computername", "nomduposte"],
@@ -58,21 +68,26 @@ public sealed class FogHostCsv
 
     public bool HasHeader { get; }
 
+    /// <summary>Colonne <c>associations</c> d'un export de FOG (<c>groups:Salle 1|Salle 2;snapins:7-Zip</c>) ; −1 si elle manque.</summary>
+    internal int AssociationsColumn => FindTitle("associations");
+
+    /// <summary>Colonne <c>useAD</c> d'un export de FOG ; −1 si elle manque.</summary>
+    internal int JoinsDomainColumn => FindTitle("useAD");
+
     /// <summary>Lit un texte CSV (guillemets acceptés, séparateur <c>;</c>, <c>,</c>, tabulation ou <c>|</c>).</summary>
     public static FogHostCsv Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         text = text.TrimStart('\uFEFF');
-        var separator = new[] { ';', ',', '\t', '|' }
-            .Select(c => (Separator: c, Columns: Split(text, c).Take(20).Select(r => r.Cells.Count).DefaultIfEmpty(0).Min()))
-            .MaxBy(c => c.Columns).Separator;
+        var separator = FindSeparator(text);
         var rows = Split(text, separator);
         if (rows.Count == 0)
         {
             return new FogHostCsv([], [], separator, false);
         }
 
-        var hasHeader = !rows[0].Cells.Any(c => FogMacAddress.TryNormalize(c, out _));
+        // Une adresse mal saisie n'est pas un titre : le poste serait perdu sans un mot.
+        var hasHeader = !rows[0].Cells.SelectMany(SplitAddresses).Any(LooksLikeAddress);
         var columns = rows.Max(r => r.Cells.Count);
         var headers = Enumerable.Range(0, columns)
             .Select(i => hasHeader && i < rows[0].Cells.Count && rows[0].Cells[i].Length > 0 ? rows[0].Cells[i] : $"Colonne {i + 1}")
@@ -98,24 +113,128 @@ public sealed class FogHostCsv
 
         if (!mapping.ContainsKey(FogHostField.Macs))
         {
-            var column = Enumerable.Range(0, Headers.Count).FirstOrDefault(i => Rows.Take(20).Any(r => i < r.Cells.Count && FogMacAddress.TryNormalize(r.Cells[i], out _)), -1);
-            if (column >= 0)
-            {
-                mapping[FogHostField.Macs] = column;
-            }
+            Suggest(FogHostField.Macs, cells => cells.Count(IsAddressList));
         }
 
         if (!mapping.ContainsKey(FogHostField.Name) && !HasHeader)
         {
-            var column = Enumerable.Range(0, Headers.Count)
-                .FirstOrDefault(i => !mapping.ContainsValue(i) && Rows.Count > 0 && Rows.All(r => i < r.Cells.Count && FogHostNames.IsValid(r.Cells[i])), -1);
-            if (column >= 0)
-            {
-                mapping[FogHostField.Name] = column;
-            }
+            Suggest(FogHostField.Name, cells => cells.Where(FogHostNames.IsValid).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         }
 
         return mapping;
+
+        // Colonne encore libre qui convient au plus grand nombre de lignes.
+        void Suggest(FogHostField field, Func<IEnumerable<string>, int> score)
+        {
+            var best = Enumerable.Range(0, Headers.Count)
+                .Where(i => !mapping.ContainsValue(i))
+                .Select(i => (Column: i, Score: score(Rows.Take(100).Where(r => i < r.Cells.Count).Select(r => r.Cells[i]))))
+                .DefaultIfEmpty((Column: -1, Score: 0))
+                .MaxBy(c => c.Score);
+            if (best.Score > 0)
+            {
+                mapping[field] = best.Column;
+            }
+        }
+    }
+
+    /// <summary>Adresses d'une cellule, telles qu'elles sont écrites.</summary>
+    internal static string[] SplitAddresses(string? cell) => (cell ?? string.Empty).Split(AddressSeparators, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Lit une cellule <c>associations</c> de FOG ; une barre oblique inverse protège le caractère qui la suit.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> ReadAssociations(string? cell)
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in SplitEscaped(cell ?? string.Empty, ';'))
+        {
+            var colon = part.IndexOf(':', StringComparison.Ordinal);
+            if (colon > 0)
+            {
+                result[part[..colon].Trim()] = SplitEscaped(part[(colon + 1)..], '|')
+                    .Select(v => Unescape(v).Trim())
+                    .Where(v => v.Length > 0)
+                    .ToList();
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Séparateur de colonnes : il coupe la première ligne, ne sépare pas une adresse MAC de la cellule qui la contient et donne le
+    /// même nombre de colonnes partout.
+    /// </summary>
+    private static char FindSeparator(string text)
+    {
+        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Take(20).ToList();
+        if (lines.Count > 0 && IsAddressList(lines[0].Trim('"')))
+        {
+            // Une liste d'adresses sans autre colonne : ce qui les sépare n'est pas un séparateur de colonnes.
+            return Separators.FirstOrDefault(s => !lines.Any(l => l.Contains(s, StringComparison.Ordinal)), '\t');
+        }
+
+        var candidates = Separators.Select(s => (Separator: s, Rows: Split(text, s).Take(20).Select(r => r.Cells).ToList())).ToList();
+        var useful = candidates.Where(c => c.Rows.Count > 0 && c.Rows[0].Count > 1).ToList();
+        return (useful.Count > 0 ? useful : candidates)
+            .OrderBy(c => c.Rows.Sum(r => r.Count(IsMixed)))
+            .ThenByDescending(c => c.Rows.Count(r => r.Count == c.Rows[0].Count))
+            .ThenByDescending(c => c.Rows.Sum(r => r.Count))
+            .First().Separator;
+    }
+
+    private static bool IsAddressList(string cell) =>
+        SplitAddresses(cell) is { Length: > 0 } parts && parts.All(p => FogMacAddress.TryNormalize(p, out _));
+
+    /// <summary>Une adresse MAC et autre chose : la cellule n'a pas été coupée au bon endroit.</summary>
+    private static bool IsMixed(string cell) =>
+        SplitAddresses(cell) is { Length: > 1 } parts && parts.Any(p => FogMacAddress.TryNormalize(p, out _)) && !parts.All(p => FogMacAddress.TryNormalize(p, out _));
+
+    /// <summary>Adresse MAC, même incomplète, ou autre valeur en chiffres (adresse IP, date) : jamais un titre de colonne.</summary>
+    private static bool LooksLikeAddress(string text) =>
+        FogMacAddress.TryNormalize(text, out _)
+        || (text.Length >= 8 && text.Any(char.IsAsciiDigit) && text.Count(c => c is ':' or '-' or '.') >= 2 && text.All(c => char.IsAsciiHexDigit(c) || c is ':' or '-' or '.'));
+
+    private static IEnumerable<string> SplitEscaped(string text, char separator)
+    {
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                i++;
+            }
+            else if (text[i] == separator)
+            {
+                yield return text[start..i];
+                start = i + 1;
+            }
+        }
+
+        yield return text[start..];
+    }
+
+    private static string Unescape(string text)
+    {
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            builder.Append(text[i] == '\\' && i + 1 < text.Length ? text[++i] : text[i]);
+        }
+
+        return builder.ToString();
+    }
+
+    private int FindTitle(string title)
+    {
+        for (var i = 0; HasHeader && i < Headers.Count; i++)
+        {
+            if (string.Equals(Headers[i], title, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static string Simplify(string header)
@@ -259,6 +378,9 @@ public sealed class FogHostImportRow
 
     public string? Domain { get; init; }
 
+    /// <summary>Le client FOG joint le poste au domaine ; null si la ligne ne donne pas de domaine.</summary>
+    public bool? JoinsDomain { get; init; }
+
     public string? OrganizationalUnit { get; init; }
 
     /// <summary>Hôte déjà enregistré.</summary>
@@ -288,7 +410,7 @@ public static class FogHostImporter
         var hosts = await client.ListAllAsync<FogHost>(FogClasses.Host, page, cancellationToken).ConfigureAwait(false);
         var macs = await client.ListAllAsync<FogMacAddressAssociation>("macaddressassociation", page, cancellationToken).ConfigureAwait(false);
         var images = await client.ListAllAsync<FogImage>(FogClasses.Image, page, cancellationToken).ConfigureAwait(false);
-        var snapins = options.Mapping.ContainsKey(FogHostField.Snapins)
+        var snapins = options.Mapping.ContainsKey(FogHostField.Snapins) || csv.AssociationsColumn >= 0
             ? await client.ListAllAsync<FogSnapin>(FogClasses.Snapin, page, cancellationToken).ConfigureAwait(false)
             : [];
 
@@ -309,21 +431,29 @@ public static class FogHostImporter
 
         FogHostImportRow Check(int line, IReadOnlyList<string> cells)
         {
-            string? Cell(FogHostField field) =>
-                options.Mapping.TryGetValue(field, out var column) && column >= 0 && column < cells.Count && cells[column].Length > 0 ? cells[column] : null;
+            string? At(int column) => column >= 0 && column < cells.Count && cells[column].Length > 0 ? cells[column] : null;
+            string? Cell(FogHostField field) => options.Mapping.TryGetValue(field, out var column) ? At(column) : null;
+
+            // Une colonne choisie pour le champ l'emporte sur les associations d'un export de FOG.
+            var associations = FogHostCsv.ReadAssociations(At(csv.AssociationsColumn));
+            IEnumerable<string> Names(FogHostField field, string association) =>
+                options.Mapping.ContainsKey(field) ? List(Cell(field)) : associations.GetValueOrDefault(association) ?? [];
 
             var name = Cell(FogHostField.Name);
             var addresses = new List<string>();
             FogHostImportRow Invalid(string problem) => new() { Line = line, Action = FogHostImportAction.Invalid, Name = name ?? string.Empty, Macs = addresses, Problem = problem };
 
-            foreach (var part in (Cell(FogHostField.Macs) ?? string.Empty).Split([' ', '|', ','], StringSplitOptions.RemoveEmptyEntries))
+            foreach (var part in FogHostCsv.SplitAddresses(Cell(FogHostField.Macs)))
             {
                 if (!FogMacAddress.TryNormalize(part, out var mac))
                 {
                     return Invalid($"adresse MAC invalide : « {part} »");
                 }
 
-                addresses.Add(mac);
+                if (!addresses.Contains(mac))
+                {
+                    addresses.Add(mac);
+                }
             }
 
             if (addresses.Count == 0)
@@ -355,7 +485,7 @@ public static class FogHostImporter
             var imageId = options.DefaultImageId;
             if (imageName is not null)
             {
-                if (!imageByName.TryGetValue(imageName, out var image))
+                if (Find(images, imageByName, imageName) is not { } image)
                 {
                     return Invalid($"l'image « {imageName} » n'existe pas dans FOG");
                 }
@@ -364,9 +494,9 @@ public static class FogHostImporter
             }
 
             var snapinIds = new List<int>();
-            foreach (var snapin in List(Cell(FogHostField.Snapins)))
+            foreach (var snapin in Names(FogHostField.Snapins, "snapins"))
             {
-                if (!snapinByName.TryGetValue(snapin, out var id))
+                if (Find(snapins, snapinByName, snapin) is not { } id)
                 {
                     return Invalid($"le snapin « {snapin} » n'existe pas dans FOG");
                 }
@@ -387,6 +517,7 @@ public static class FogHostImporter
             }
 
             var existing = owners.Count == 1 ? owners[0] : sameName;
+            var domain = Cell(FogHostField.Domain);
             return new FogHostImportRow
             {
                 Line = line,
@@ -395,9 +526,10 @@ public static class FogHostImporter
                 Description = Cell(FogHostField.Description),
                 ImageName = imageName,
                 ImageId = imageId,
-                Groups = List(Cell(FogHostField.Groups)).Concat(options.Groups).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                Groups = Names(FogHostField.Groups, "groups").Concat(options.Groups).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 SnapinIds = snapinIds,
-                Domain = Cell(FogHostField.Domain),
+                Domain = domain,
+                JoinsDomain = domain is null ? null : At(csv.JoinsDomainColumn) != "0",
                 OrganizationalUnit = Cell(FogHostField.OrganizationalUnit),
                 ExistingId = existing,
                 Action = existing is null ? FogHostImportAction.Create : options.UpdateExisting ? FogHostImportAction.Update : FogHostImportAction.Skip,
@@ -464,7 +596,7 @@ public static class FogHostImporter
                     ImageId = row.ImageId,
                     AdDomain = row.Domain,
                     AdOu = row.OrganizationalUnit,
-                    UseAd = row.Domain is null ? null : true,
+                    UseAd = row.JoinsDomain,
                     Groups = groupIds.Count == 0 ? null : groupIds,
                     Snapins = row.SnapinIds.Count == 0 ? null : row.SnapinIds,
                 },
@@ -481,7 +613,7 @@ public static class FogHostImporter
                 ImageId = row.ImageId,
                 AdDomain = row.Domain,
                 AdOu = row.OrganizationalUnit,
-                UseAd = row.Domain is null ? null : true,
+                UseAd = row.JoinsDomain,
             },
             cancellationToken).ConfigureAwait(false);
         var known = (host.Macs ?? []).Select(m => FogMacAddress.TryNormalize(m, out var mac) ? mac : m).ToList();
@@ -502,6 +634,11 @@ public static class FogHostImporter
 
         return id;
     }
+
+    /// <summary>Objet désigné par son nom, sinon par son numéro ; null s'il n'existe pas.</summary>
+    private static int? Find<T>(IReadOnlyList<T> items, Dictionary<string, int> byName, string text)
+        where T : FogEntity =>
+        byName.TryGetValue(text, out var id) || (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id) && items.Any(i => i.Id == id)) ? id : null;
 
     private static IEnumerable<string> List(string? cell) =>
         (cell ?? string.Empty).Split(['|', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
