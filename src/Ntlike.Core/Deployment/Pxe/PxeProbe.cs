@@ -170,7 +170,9 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
         }
         catch (System.Net.Sockets.SocketException ex)
         {
-            Add([PxeDiagnostic.PortUnavailable(ex.Message)]);
+            Add([ex.SocketErrorCode is System.Net.Sockets.SocketError.AccessDenied or System.Net.Sockets.SocketError.AddressAlreadyInUse
+                ? PxeDiagnostic.PortUnavailable(ex.Message)
+                : PxeDiagnostic.NetworkUnavailable(ex.Message)]);
             return new PxeReport(checks, []);
         }
 

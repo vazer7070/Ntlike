@@ -60,6 +60,7 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
             var transactions = clients.Select((client, i) => (Id: unchecked(first + (uint)i), Client: client)).ToDictionary(t => t.Id, t => t.Client);
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             stop.CancelAfter(timeout);
+            var sent = false;
             var receivers = sockets.Select(s => ReceiveAsync(s, transactions, offers, stop.Token)).ToList();
 
             // Un serveur DHCP peut ignorer la première demande (contrôle de conflit, port de commutateur qui s'ouvre) : deux envois.
@@ -73,10 +74,12 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
                         try
                         {
                             await socket.SendAsync(data, new IPEndPoint(Broadcast, ServerPort), cancellationToken).ConfigureAwait(false);
+                            sent = true;
                         }
-                        catch (SocketException)
+                        catch (SocketException ex)
                         {
                             // Carte sans route de diffusion : les autres suffisent.
+                            failure = ex;
                         }
                     }
                 }
@@ -86,7 +89,7 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
 
             await Task.WhenAll(receivers).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            return offers;
+            return sent || failure is null ? offers : throw failure;
         }
         finally
         {
@@ -238,9 +241,12 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
         var result = new PxeFileResult(address.AbsoluteUri);
         DateTimeOffset? expires = null;
         var privateCertificate = false;
-        var pinned = pinnedCaFingerprint is not null && FogCertificatePinning.TryNormalizeFingerprint(pinnedCaFingerprint, out _)
-            ? FogCertificatePinning.CreateCallback(pinnedCaFingerprint)
-            : null;
+        RemoteCertificateValidationCallback? pinned = null;
+        if (address.Scheme == Uri.UriSchemeHttps && FogCertificatePinning.TryNormalizeFingerprint(pinnedCaFingerprint, out var fingerprint))
+        {
+            // Un serveur ne présente pas sa racine : elle est lue sur FOG, puis comparée à l'empreinte.
+            pinned = FogCertificatePinning.CreateCallback(fingerprint, await ReadRootAsync(address, fingerprint, timeout, cancellationToken).ConfigureAwait(false));
+        }
 
         // Le certificat est noté, jamais accepté d'office : hors des autorités du système, seule l'empreinte de FOG l'autorise.
         using var handler = new SocketsHttpHandler
@@ -307,6 +313,35 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
                 CertificateExpires = expires,
                 PrivateCertificate = privateCertificate,
             };
+        }
+    }
+
+    /// <summary>Racine publiée par le FOG qui sert <paramref name="address"/>, ou null si elle est absente ou d'une autre empreinte.</summary>
+    private static async Task<X509Certificate2?> ReadRootAsync(Uri address, string fingerprint, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var path = address.AbsolutePath;
+        var service = path.IndexOf("/service/", StringComparison.OrdinalIgnoreCase);
+        if (!FogServerAddress.TryParse(address.GetLeftPart(UriPartial.Authority) + (service > 0 ? path[..service] : string.Empty), out var server))
+        {
+            return null;
+        }
+
+        using var handler = new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = static (_, _, _, _) => true },
+        };
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        try
+        {
+            return await FogApiClient.DownloadPinnedCaAsync(server, fingerprint, handler, limit.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is FogCertificateException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
         }
     }
 

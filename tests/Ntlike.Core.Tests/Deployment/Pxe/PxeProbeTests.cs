@@ -1,6 +1,10 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Presets;
 
@@ -229,6 +233,51 @@ public sealed class PxeProbeTests
         await serving;
     }
 
+    /// <summary>FOG ne présente que son certificat : la racine épinglée est lue dans <c>management/other/ca.cert.der</c>.</summary>
+    [Fact]
+    public async Task Fog_page_is_read_when_the_server_does_not_present_its_root()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var rootKey = RSA.Create(2048);
+        var rootRequest = new CertificateRequest("CN=FOG Server CA", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var root = rootRequest.CreateSelfSigned(now.AddDays(-2), now.AddYears(2));
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        using var signed = request.Create(root, now.AddDays(-1), now.AddYears(1), [1, 2, 3]);
+        using var withKey = signed.CopyWithPrivateKey(key);
+        using var certificate = X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pfx), null);
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var serving = ServeHttpsAsync(listener, certificate, new() { ["/fog/management/other/ca.cert.der"] = root.RawData, ["/fog/service/ipxe/boot.php"] = "#!ipxe"u8.ToArray() }, stop.Token);
+        var page = new Uri($"https://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/fog/service/ipxe/boot.php");
+
+        var pinned = await new PxeProbeNetwork().ReadHttpAsync(page, FogCertificatePinning.ComputeFingerprint(root), TimeSpan.FromSeconds(20), stop.Token);
+        var other = await new PxeProbeNetwork().ReadHttpAsync(page, FogCertificatePinning.ComputeFingerprint(certificate), TimeSpan.FromSeconds(20), stop.Token);
+
+        Assert.True(pinned.Succeeded, pinned.Error);
+        Assert.True(pinned.PrivateCertificate);
+        Assert.Equal("#!ipxe"u8.ToArray(), pinned.Head);
+        Assert.Equal("certificat d'une autorité inconnue de ce poste.", other.Error);
+        await stop.CancelAsync();
+        await serving;
+    }
+
+    [Theory]
+    [InlineData(SocketError.AccessDenied, "Port UDP 68")]
+    [InlineData(SocketError.NetworkUnreachable, "Demande non envoyée")]
+    public async Task Unsent_request_is_not_reported_as_silence(SocketError error, string expected)
+    {
+        var report = await new PxeProbe(new PxeProbeOptions(), new FakeNetwork { Failure = new SocketException((int)error) }).RunAsync();
+
+        Assert.StartsWith(expected, Assert.Single(report.Checks).Message, StringComparison.Ordinal);
+    }
+
     private static PxeOffer Bios() => PxeTests.Offer(PxeProbeClient.Bios, "10.0.0.1", "undionly.kkpxe", next: "10.0.0.5");
 
     private static PxeOffer X64() => PxeTests.Offer(PxeProbeClient.UefiX64, "10.0.0.1", "secureboot/snponly-shimx64.efi", next: "10.0.0.5");
@@ -275,17 +324,46 @@ public sealed class PxeProbeTests
         }
     }
 
+    /// <summary>Serveur HTTPS minimal, une connexion à la fois, qui ne présente que son propre certificat.</summary>
+    private static async Task ServeHttpsAsync(TcpListener listener, X509Certificate2 certificate, Dictionary<string, byte[]> pages, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var client = await listener.AcceptTcpClientAsync(cancellationToken);
+                await using var stream = new SslStream(client.GetStream());
+                await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, cancellationToken);
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var path = (await reader.ReadLineAsync(cancellationToken))?.Split(' ')[1] ?? string.Empty;
+                while (!string.IsNullOrEmpty(await reader.ReadLineAsync(cancellationToken)))
+                {
+                }
+
+                var content = pages.GetValueOrDefault(path);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(content is null ? "404 Not Found" : "200 OK")}\r\nContent-Length: {content?.Length ?? 0}\r\nConnection: close\r\n\r\n"), cancellationToken);
+                await stream.WriteAsync(content ?? [], cancellationToken);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Security.Authentication.AuthenticationException)
+            {
+                // Arrêt demandé, ou certificat refusé par le diagnostic.
+            }
+        }
+    }
+
     private sealed class FakeNetwork : IPxeProbeNetwork
     {
         public IReadOnlyList<PxeOffer> Offers { get; init; } = [];
 
         public PxeOffer? BootServer { get; init; }
 
+        public SocketException? Failure { get; init; }
+
         public Dictionary<string, byte[]> Files { get; } = [];
 
         public Dictionary<string, byte[]> Pages { get; } = [];
 
-        public Task<IReadOnlyList<PxeOffer>> DiscoverAsync(IReadOnlyList<PxeProbeClient> clients, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult(Offers);
+        public Task<IReadOnlyList<PxeOffer>> DiscoverAsync(IReadOnlyList<PxeProbeClient> clients, TimeSpan timeout, CancellationToken cancellationToken) => Failure is null ? Task.FromResult(Offers) : Task.FromException<IReadOnlyList<PxeOffer>>(Failure);
 
         public Task<PxeOffer?> RequestBootServerAsync(PxeOffer offer, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult(BootServer);
 

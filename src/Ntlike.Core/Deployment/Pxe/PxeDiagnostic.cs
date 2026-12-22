@@ -55,6 +55,10 @@ public static partial class PxeDiagnostic
     public static PxeCheck PortUnavailable(string reason) =>
         new(PxeCheckStatus.Error, "DHCP", "Port UDP 68 indisponible : " + reason, "Lancez NTLike en administrateur.");
 
+    /// <summary>Aucune carte n'a pu envoyer la demande.</summary>
+    public static PxeCheck NetworkUnavailable(string reason) =>
+        new(PxeCheckStatus.Error, "DHCP", "Demande non envoyée : " + reason, "Vérifiez la carte réseau et la route par défaut de ce poste.");
+
     /// <summary>Serveurs qui ont répondu, tous postes confondus.</summary>
     public static IEnumerable<PxeCheck> Servers(IReadOnlyList<PxeOffer> offers, IReadOnlyList<PxeProbeClient> clients)
     {
