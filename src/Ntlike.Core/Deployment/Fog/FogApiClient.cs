@@ -131,7 +131,7 @@ public sealed partial class FogApiClient : IDisposable
         handler.SslOptions.RemoteCertificateValidationCallback = (sender, certificate, chain, errors) =>
         {
             var accepted = validate?.Invoke(sender, certificate, chain, errors) ?? errors == SslPolicyErrors.None;
-            _refusedCertificate = accepted ? null : new RefusedCertificate(errors);
+            _refusedCertificate = accepted ? null : new RefusedCertificate(FogCertificatePinning.CompleteNameCheck(sender, certificate, errors));
             return accepted;
         };
         return handler;

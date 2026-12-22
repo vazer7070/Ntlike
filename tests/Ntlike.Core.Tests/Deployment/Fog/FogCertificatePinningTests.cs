@@ -129,6 +129,22 @@ public sealed class FogCertificatePinningTests : IDisposable
         Assert.Throws<FormatException>(() => FogCertificatePinning.CreateCallback("pas une empreinte"));
     }
 
+    /// <summary>Windows ne contrôle pas le nom quand la chaîne est incomplète : NTLike le fait à sa place.</summary>
+    [Theory]
+    [InlineData("fog.example.test", SslPolicyErrors.RemoteCertificateChainErrors, false)]
+    [InlineData("FOG.example.test", SslPolicyErrors.RemoteCertificateChainErrors, false)]
+    [InlineData("localhost", SslPolicyErrors.RemoteCertificateChainErrors, true)]
+    [InlineData("192.0.2.10", SslPolicyErrors.RemoteCertificateChainErrors, true)]
+    [InlineData("nom interdit", SslPolicyErrors.RemoteCertificateChainErrors, true)]
+    [InlineData("localhost", SslPolicyErrors.None, false)]
+    public void MissingNameCheck_IsDone(string host, SslPolicyErrors errors, bool mismatch)
+    {
+        var completed = FogCertificatePinning.CompleteNameCheck(_leaf, host, errors);
+
+        Assert.Equal(mismatch ? errors | SslPolicyErrors.RemoteCertificateNameMismatch : errors, completed);
+        Assert.Equal(!mismatch, FogCertificatePinning.Validate(_leaf, [], completed, FogCertificatePinning.ComputeFingerprint(_ca), _ca));
+    }
+
     [Fact]
     public void LoadCertificate_ReadsDerAndPem()
     {
