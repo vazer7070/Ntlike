@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Deployment.Fog.Publishing;
 
 namespace Ntlike.Core.Deployment.Fog.ModelDrivers;
 
@@ -21,6 +22,39 @@ public sealed class FogDriverPublisher(FogDriverKit kit, IFogServerShell shell, 
 
     /// <summary>Précision des dates de SFTP.</summary>
     private static readonly TimeSpan DatePrecision = TimeSpan.FromSeconds(2);
+
+    /// <summary>Contrôle le dossier du serveur et sa place, sans rien y écrire.</summary>
+    /// <param name="fail">Reçoit chaque problème.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task CheckAsync(Action<string> fail, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fail);
+        var target = "/" + kit.ServerDirectory.Trim('/');
+        var quoted = FogDriverKit.ShellQuote(target);
+
+        // Le dossier n'existe pas forcément : c'est alors son premier parent existant qui compte.
+        var state = await shell.RunAsync(
+            $"d={quoted}; while [ ! -e \"$d\" ]; do d=$(dirname \"$d\"); done; "
+            + "if [ -w \"$d\" ]; then echo writable; elif sudo -n true 2>/dev/null; then echo sudo; else echo denied; fi; "
+            + $"df -Pk \"$d\" | awk 'NR==2 {{print $4}}'; du -sk {quoted} 2>/dev/null | cut -f1",
+            null,
+            cancellationToken).ConfigureAwait(false);
+        var lines = state.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.FirstOrDefault() == "denied"
+            && (string.IsNullOrEmpty(sudoPassword)
+                || (await shell.RunAsync("sudo -S -p '' true", sudoPassword, cancellationToken).ConfigureAwait(false)).ExitCode != 0))
+        {
+            fail($"{target} n'est pas inscriptible sur le serveur et sudo est refusé.");
+        }
+
+        // Ce qui est déjà sur le serveur est déduit en entier : l'estimation reste au plus bas.
+        var stored = lines.Length > 2 && long.TryParse(lines[2], out var used) ? used * 1024 : 0;
+        var needed = kit.Models.Where(m => Directory.Exists(m.Source)).Sum(m => LocalFiles(m).Values.Sum(f => f.Length)) - stored;
+        if (lines.Length > 1 && long.TryParse(lines[1], out var free) && free * 1024 < needed)
+        {
+            fail($"Espace libre dans {target} : {FogPublisher.Megabytes(free * 1024)}, {FogPublisher.Megabytes(needed)} de pilotes à envoyer.");
+        }
+    }
 
     public async Task<FogDriverPublishResult> PublishAsync(Action<string>? report = null, Action<double>? progress = null, CancellationToken cancellationToken = default)
     {

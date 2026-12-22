@@ -7,7 +7,8 @@ public sealed partial class PlanExecutor
     private sealed partial class Run
     {
         /// <summary>Moyens donnés à une <see cref="HostedAction"/> : journal, progression et avertissements de l'étape en cours.</summary>
-        private sealed class HostedActionContext(Run run, StepContext context) : IHostedActionContext
+        /// <param name="fail">Retient un problème pendant les vérifications ; null pendant l'opération, qu'il arrête.</param>
+        private sealed class HostedActionContext(Run run, StepContext context, Action<string>? fail = null) : IHostedActionContext
         {
             public IProcessRunner Processes => run._owner._runner;
 
@@ -23,6 +24,16 @@ public sealed partial class PlanExecutor
             public void ReportProgress(double percent) => run._observer.Progress(Math.Clamp(percent, 0, 100));
 
             public void Warn(string message) => run.AddWarning(context, message);
+
+            public void Fail(string message)
+            {
+                if (fail is null)
+                {
+                    throw new InvalidOperationException(message);
+                }
+
+                fail(message);
+            }
         }
     }
 }

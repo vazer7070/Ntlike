@@ -53,6 +53,26 @@ public sealed record ScopeOpen(string ScopeId, IReadOnlyList<PlanAction> Rollbac
 /// <summary>Fermeture normale d'une portée.</summary>
 public sealed record ScopeClose(string ScopeId);
 
+/// <summary>Place occupée sur le volume d'un chemin.</summary>
+public sealed record DiskSpaceNeed(string Path, long Bytes)
+{
+    private const long Gigabyte = 1L << 30;
+
+    /// <summary>Support Windows complet : dossier extrait ou ISO.</summary>
+    internal const long Media = 5 * Gigabyte;
+
+    /// <summary>Image montée : fichiers modifiés, mises à jour et dossiers temporaires de DISM.</summary>
+    internal const long Mount = 5 * Gigabyte;
+
+    /// <summary>install.wim reconstruit à côté de l'original.</summary>
+    internal const long Export = 4 * Gigabyte;
+
+    /// <summary>Windows installé sur un disque virtuel, quand la taille de l'édition est inconnue.</summary>
+    internal const long Windows = 12 * Gigabyte;
+
+    internal static long Gigabytes(int value) => value * Gigabyte;
+}
+
 /// <summary>Étape d'un plan : une suite d'actions avec un bloc « finally ».</summary>
 public sealed class PlanStep
 {
@@ -80,6 +100,9 @@ public sealed class PlanStep
 
     /// <summary>Opération longue (montage, export, intégration de mises à jour) : utile pour l'affichage.</summary>
     public bool IsLongRunning { get; init; }
+
+    /// <summary>Place que l'étape occupera, estimée au plus bas : une exécution réelle avertit si elle manque.</summary>
+    public IReadOnlyList<DiskSpaceNeed> DiskSpace { get; init; } = [];
 
     public override string ToString() => $"{Id} — {Title}";
 }

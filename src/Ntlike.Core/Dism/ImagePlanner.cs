@@ -250,6 +250,7 @@ public static partial class ImagePlanner
             Title = $"Conversion de {WinPath.GetFileName(source)} en {WinPath.GetFileName(destination)}",
             Phase = PlanPhase.Prepare,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(work, DiskSpaceNeed.Export)],
             Actions =
             [
                 new CreateDirectoryAction(WinPath.GetDirectoryName(destination) ?? context.Layout.OutputDirectory) { Description = "Dossier de l'image convertie" },
@@ -369,6 +370,7 @@ public static partial class ImagePlanner
         Phase = PlanPhase.Mount,
         TargetLabel = target.Label,
         IsLongRunning = true,
+        DiskSpace = target.Kind == ImageTargetKind.Install && context.IsFirstEdition ? [new DiskSpaceNeed(target.MountDirectory, DiskSpaceNeed.Mount)] : [],
         Actions = [DismCommand.Create(context, DismArgs.MountImage(target.ImageFile, target.Index, target.MountDirectory), $"Montage de {target.Label}")],
         OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, null)),
     };
@@ -1116,6 +1118,7 @@ public static partial class ImagePlanner
             Title = title,
             Phase = PlanPhase.Export,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(work, DiskSpaceNeed.Export)],
             Actions = actions,
             Finally = [new DeletePathAction(work) { Description = "Suppression de l'export temporaire", Recurse = false }],
         };

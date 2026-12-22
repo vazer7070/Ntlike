@@ -80,7 +80,11 @@ public static class FogCapturePlanner
         ArgumentNullException.ThrowIfNull(context);
         var fog = context.Preset.Deployment.Fog;
         var definition = FogImageDefinition.FromOptions(fog, context.Preset.Name, DeploymentSupport.Build(context), DeploymentSupport.IsServer(context));
-        return new FogCaptureAction(fog, definition, context.Secrets) { ScriptPath = WinPath.Combine(Folder(context), "machine.ps1") };
+        return new FogCaptureAction(fog, definition, context.Secrets)
+        {
+            ScriptPath = WinPath.Combine(Folder(context), "machine.ps1"),
+            Script = MachineScript(context),
+        };
     }
 
     /// <summary>Partie d'un plan de construction qui refait seulement la capture, l'image étant déjà produite.</summary>

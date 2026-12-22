@@ -124,6 +124,7 @@ public static class VirtualDiskPlanner
             Actions = actions,
             Finally = cleanup,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(request.Path, DiskSize(context, request, final))],
         };
     }
 
@@ -165,6 +166,15 @@ public static class VirtualDiskPlanner
 
     private static PlanAction RemoveAction(string work) =>
         MediaScripts.Create("Disque virtuel incomplet", "nettoyage d'un disque virtuel incomplet", "RemoveVirtualDisk.ps1", ("NtlWorkPath", work));
+
+    /// <summary>Place du fichier : toute sa taille, ou celle de Windows s'il grandit à l'usage.</summary>
+    private static long DiskSize(PlanContext context, VirtualDiskRequest request, FinalInstallImage final)
+    {
+        var size = DiskSpaceNeed.Gigabytes(request.SizeGb);
+        var source = final.Editions.FirstOrDefault(e => e.FinalIndex == request.Index)?.SourceIndex;
+        var windows = context.Request.KnownImages.FirstOrDefault(i => i.Index == source)?.SizeBytes is > 0 and var bytes ? bytes : DiskSpaceNeed.Windows;
+        return request.FixedSize ? size : Math.Min(size, windows);
+    }
 
     /// <summary>Fichier de réponses à placer dans <c>Windows\Panther</c>, sauf s'il est déjà dans l'image.</summary>
     private static AnswerFile? CreateAnswerFile(PlanContext context, VirtualDiskRequest request)

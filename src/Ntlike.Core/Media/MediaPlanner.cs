@@ -260,6 +260,7 @@ public static class MediaPlanner
             Title = $"Extraction de l'ISO {WinPath.GetFileName(iso)} dans l'espace de travail",
             Phase = PlanPhase.Prepare,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(context.Layout.MediaDirectory, DiskSpaceNeed.Media)],
             Actions =
             [
                 MediaScripts.Create(
@@ -315,6 +316,7 @@ public static class MediaPlanner
             Title = $"Copie du support {source} dans l'espace de travail",
             Phase = PlanPhase.Prepare,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(media, DiskSpaceNeed.Media)],
             Actions =
             [
                 MediaScripts.Create(
@@ -531,6 +533,7 @@ public static class MediaPlanner
             Title = $"Création de l'ISO {WinPath.GetFileName(isoPath)}",
             Phase = PlanPhase.Iso,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(isoPath, DiskSpaceNeed.Media)],
             Actions =
             [
                 new CreateDirectoryAction(WinPath.GetDirectoryName(isoPath) ?? context.Layout.OutputDirectory)

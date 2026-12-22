@@ -8,6 +8,16 @@ using System.Text.Json.Nodes;
 
 namespace Ntlike.Core.Deployment.Fog;
 
+/// <summary>Droit sur une classe d'objets de FOG.</summary>
+public enum FogRight
+{
+    Create,
+    Edit,
+
+    /// <summary>Démarrer une tâche (hôtes et groupes).</summary>
+    Task,
+}
+
 /// <content>Accès génériques, groupes, snapins, réglages, profils d'inscription, tâches planifiées, historique.</content>
 public sealed partial class FogApiClient
 {
@@ -122,6 +132,29 @@ public sealed partial class FogApiClient
         var body = (JsonObject)changes.DeepClone();
         body["ids"] = new JsonArray(ids.Distinct().Select(i => (JsonNode?)JsonValue.Create(i)).ToArray());
         await SendAsync(HttpMethod.Put, fogClass + "/join", body: body, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Le compte de l'API a-t-il ce droit sur cette classe ? FOG contrôle le droit avant de lire le corps de la requête : celui
+    /// qui est envoyé n'est pas un objet, il est donc toujours refusé et rien n'est écrit.
+    /// </summary>
+    public async Task<bool> HasRightAsync(string fogClass, FogRight right, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fogClass);
+        try
+        {
+            await (right switch
+            {
+                FogRight.Create => SendAsync(HttpMethod.Post, fogClass, body: new JsonArray(), cancellationToken: cancellationToken),
+                FogRight.Edit => SendAsync(HttpMethod.Put, fogClass + "/join", body: new JsonArray(), cancellationToken: cancellationToken),
+                _ => SendAsync(HttpMethod.Post, fogClass, int.MaxValue, new JsonArray(), "task", cancellationToken),
+            }).ConfigureAwait(false);
+            return true;
+        }
+        catch (FogApiException ex) when (!ex.IsUnauthorized && !ex.IsRetryable)
+        {
+            return !ex.IsForbidden;
+        }
     }
 
     // ----- Groupes -----

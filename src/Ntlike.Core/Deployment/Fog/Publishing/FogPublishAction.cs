@@ -21,7 +21,14 @@ public sealed record FogPublishAction : HostedAction
 
     public override string Command => "fog publish";
 
-    public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    /// <summary>Connexion, compte, droits d'écriture, session web si elle sert, groupe de stockage et place.</summary>
+    public override Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
+        ConnectAsync(context, publisher => publisher.CheckAsync(context.Fail, context.Warn, cancellationToken), cancellationToken);
+
+    public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
+        ConnectAsync(context, publisher => PublishAsync(publisher, context, cancellationToken), cancellationToken);
+
+    private async Task ConnectAsync(IHostedActionContext context, Func<FogPublisher, Task> use, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         var connector = context.GetService<FogConnector>() ?? new FogConnector();
@@ -34,6 +41,11 @@ public sealed record FogPublishAction : HostedAction
             _job.Inputs,
             _job.Secrets,
             token => connector.SignInAsync(fog.Publish, options, token));
+        await use(publisher).ConfigureAwait(false);
+    }
+
+    private static async Task PublishAsync(FogPublisher publisher, IHostedActionContext context, CancellationToken cancellationToken)
+    {
         var report = await publisher.PublishAsync(new Relay(context), cancellationToken).ConfigureAwait(false);
         foreach (var item in report.Items.Where(i => i.Outcome != FogPublishOutcome.Failed))
         {
