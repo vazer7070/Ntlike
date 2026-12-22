@@ -108,6 +108,7 @@ internal sealed class PlanPreparer(
         var context = PresetValidationContexts.FromCatalogs(request);
         var plan = Build(loaded.Preset, request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
         plan.Issues.InsertRange(0, loaded.Issues);
+        secrets.ReportFailures(plan.Issues);
         cancellationToken.ThrowIfCancellationRequested();
         return new PreparedPlan
         {

@@ -5,6 +5,7 @@ using Ntlike.Cli.Commands;
 using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
+using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Presets;
@@ -128,6 +129,32 @@ public static class Program
                 .WithExample("unattend", "generate", "poste.ntlike.json", "-o", "autounattend.xml")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--scenario", "sysprep", "--build", "26100", "-o", "sysprep.xml")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--no-secrets");
+        });
+
+        config.AddBranch("fog", fog =>
+        {
+            fog.SetDescription("FOG Project : artefacts de déploiement d'un preset, consultation et tâches du serveur.");
+            fog.AddCommand<FogArtifactsCommand>("artifacts")
+                .WithDescription("Génère le kit de capture, l'entrée de menu iPXE et les snapins FOG d'un preset, sans construire d'image.")
+                .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog")
+                .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog", "--only", "capture-kit");
+        });
+
+        config.AddBranch("wds", wds =>
+        {
+            wds.SetDescription("Windows Deployment Services : scripts d'un preset et état du serveur.");
+            wds.AddCommand<WdsScriptsCommand>("scripts")
+                .WithDescription("Génère les scripts et fichiers de réponses WDS d'un preset, sans construire d'image.")
+                .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds")
+                .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds", "--target-dir", @"D:\NTLike\WDS");
+        });
+
+        config.AddBranch("network-kit", kit =>
+        {
+            kit.SetDescription("Kit de déploiement réseau : WinPE qui applique l'image depuis un partage.");
+            kit.AddCommand<NetworkKitCommand>("generate")
+                .WithDescription("Génère le partage et les scripts du kit de déploiement réseau d'un preset, sans construire d'image.")
+                .WithExample("network-kit", "generate", "poste.ntlike.json", "-o", "kit");
         });
 
         config.AddCommand<InfoCommand>("info")

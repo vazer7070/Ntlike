@@ -70,6 +70,9 @@ internal sealed class HostPlanInputs : IPlanInputs
             .ToList();
     }
 
+    /// <summary>Fichier ou dossier local existant qui correspond à un chemin du plan ; null s'il est absent ou inaccessible ici.</summary>
+    public string? FindLocal(string path) => Resolve(path, out _) is { } local ? HostPaths.FindExisting(local) : null;
+
     /// <summary>Chemin local existant ou non ; null si le chemin n'a pas d'équivalent ici (<paramref name="unverifiable"/>).</summary>
     private string? Resolve(string path, out bool unverifiable)
     {

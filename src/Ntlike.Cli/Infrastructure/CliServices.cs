@@ -30,6 +30,7 @@ public static class CliServices
         services.AddSingleton<IDismServiceFactory, DismServiceFactory>();
         services.AddSingleton<SourceInspector>();
         services.AddSingleton<PlanPreparer>();
+        services.AddSingleton<DeploymentArtifacts>();
         return services;
     }
 }
