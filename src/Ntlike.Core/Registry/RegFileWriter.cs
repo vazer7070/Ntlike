@@ -27,7 +27,17 @@ public static class RegFileWriter
         ("HKCC", "HKEY_CURRENT_CONFIG"),
     ];
 
-    public static string Write(IEnumerable<RegistryOperation> operations)
+    /// <summary>
+    /// Contenu du fichier .reg. Les données y figurent en clair, y compris celles des opérations
+    /// <see cref="RegistryOperation.Sensitive"/>.
+    /// </summary>
+    public static string Write(IEnumerable<RegistryOperation> operations) => Write(operations, dataPlaceholder: null);
+
+    /// <summary>
+    /// Variante d'export : une opération pour laquelle <paramref name="dataPlaceholder"/> retourne un repère non null est
+    /// écrite avec ce repère à la place de sa donnée (<c>"Nom"={Sensitive1}</c>), que le script exporté remplace à l'exécution.
+    /// </summary>
+    internal static string Write(IEnumerable<RegistryOperation> operations, Func<RegistryOperation, string?>? dataPlaceholder)
     {
         ArgumentNullException.ThrowIfNull(operations);
         var sb = new StringBuilder();
@@ -61,7 +71,7 @@ public static class RegFileWriter
                     break;
                 case RegistryOperationKind.SetValue:
                     var name = ValueName(operation.Name);
-                    sb.Append(name).Append('=').Append(FormatData(name.Length + 1, operation)).Append(NewLine);
+                    sb.Append(name).Append('=').Append(dataPlaceholder?.Invoke(operation) ?? FormatData(name.Length + 1, operation)).Append(NewLine);
                     break;
             }
         }

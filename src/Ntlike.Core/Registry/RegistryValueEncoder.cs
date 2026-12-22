@@ -169,7 +169,9 @@ public static class RegistryValueEncoder
         }
         catch (Exception ex) when (ex is FormatException or OverflowException)
         {
-            return $"donnée « {operation.Data} » invalide pour le type {TypeLabel(operation.Type)}.";
+            return operation.HidesData
+                ? $"donnée invalide pour le type {TypeLabel(operation.Type)} (donnée sensible, non affichée)."
+                : $"donnée « {operation.Data} » invalide pour le type {TypeLabel(operation.Type)}.";
         }
     }
 

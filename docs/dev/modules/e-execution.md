@@ -175,8 +175,9 @@ reprise impossible) s'appliquent aussi en simulation.
 `SecretMasker` remplace par `********` les valeurs connues (`ExecutionOptions.SensitiveValues`) et les formes usuelles
 (`/password:…`, `-Token …`, `--api-key=…`, `password=…`, `"token": "…"`, `ConvertTo-SecureString '…'`). Il s'applique au
 journal, à `Output`, à `Warning`, à `StepResult.Error`, à `ExecutionResult.Error` et aux erreurs de retour arrière. Le
-contenu d'un fichier `Sensitive` n'est jamais journalisé. Les valeurs de registre dont le nom évoque un secret
-(`SecretMasker.IsSensitiveName` : password, pwd, token, secret, credential…) sont masquées dans le journal.
+contenu d'un fichier `Sensitive` n'est jamais journalisé. La donnée d'une valeur de registre est masquée si l'opération est
+marquée `Sensitive`, ou si le nom de la valeur évoque un secret (`SecretMasker.IsSensitiveName` : password, pwd, token, secret,
+credential…).
 
 Pour masquer aussi les secrets résolus pendant la planification (indispensable si un programme les réaffiche), envelopper le
 résolveur dans `RecordingSecretResolver` :
@@ -280,7 +281,7 @@ lit le fichier en ANSI et altère les accents.
 | `-TempDirectory` | Scripts PowerShell et fichiers .reg temporaires (défaut `<Temp>\Scripts`). |
 | `-Transcript` | Transcription PowerShell à côté du journal. |
 | `-SensitiveContentDirectory` | Dossier contenant les contenus sensibles (un fichier par paramètre `-SensitiveN`). |
-| `-Sensitive1`, `-Sensitive2`… | `SecureString` : contenu d'un fichier sensible (seulement s'il n'est pas inclus dans le script). |
+| `-Sensitive1`, `-Sensitive2`… | `SecureString` : contenu d'un fichier ou donnée d'une valeur de registre sensible (seulement s'il n'est pas inclus dans le script). |
 | `-AllowPlanErrors` | Présent seulement si le plan contient des erreurs : force l'exécution. |
 
 Codes de sortie : **0** succès (avertissements compris) ; **1** arrêt sur échec ou annulation, après retour arrière ; **2**
@@ -344,6 +345,11 @@ le « finally » de l'étape et les retours arrière s'exécutent (code 1).
   `FileName` du dossier `-SensitiveContentDirectory`, saisie masquée (`Read-Host -AsSecureString`, **une seule ligne**).
   Les contenus des étapes antérieures au point de reprise ne sont pas demandés, sauf ceux des retours arrière. Contenu
   manquant ou introuvable : exécution refusée (code 3) avant toute étape.
+- La donnée d'une opération de registre `RegistryOperation { Sensitive = true }` suit le même chemin, sous la forme du texte
+  `Data`. Le fichier .reg du script contient un repère (`"Nom"={Sensitive1}`) que `Import-NtlRegistry` remplace, avec les
+  mêmes conversions que `RegFileWriter` : l'ordre des opérations et l'import unique sont conservés. La dernière fin de ligne
+  du fichier fourni est ignorée ; une donnée invalide arrête l'étape sans être citée. Une même valeur écrite par plusieurs
+  éditions n'est demandée qu'une fois.
 - `GetSensitiveParameters(plan)` liste ces paramètres (nom, étape, chemin cible, nom de fichier attendu, retour arrière) ;
   `WriteSensitiveContentFiles(plan, dossier)` écrit chaque contenu exact (UTF‑8 avec BOM, réencodé par le script dans
   l'encodage du fichier cible) : c'est la seule façon de fournir un contenu multiligne (fichier de réponses) sans l'inclure
@@ -352,8 +358,9 @@ le « finally » de l'étape et les retours arrière s'exécutent (code 1).
 - `SensitiveValues` : valeurs connues masquées dans les commentaires, l'aide, les titres, les messages et les lignes de
   commande affichées ; les arguments réellement transmis restent intacts.
 - L'aide du script liste les données sensibles qu'il contient **sans chiffrement** : contenus inclus à la demande, valeurs
-  de registre au nom sensible (ex. `DefaultPassword`), lignes de commande, scripts PowerShell et fichiers non marqués
-  sensibles où un secret est détecté. Un commentaire signale aussi l'import de registre concerné.
+  de registre non marquées sensibles dont le nom évoque un secret (ex. `DefaultPassword`) ou dont la donnée en contient un,
+  lignes de commande, scripts PowerShell et fichiers non marqués sensibles où un secret est détecté. Un commentaire signale
+  aussi l'import de registre concerné.
 - Les commentaires ne contiennent jamais de secret détecté ; la sortie des programmes, elle, n'est pas masquée à
   l'exécution du script.
 
@@ -420,6 +427,8 @@ Recommandations d'intégration :
   noms de scripts temporaires, validation du registre, échec d'écriture du journal.
 - `PlanExecutorScopeTests` : portées dont l'ouverture ou la fermeture échoue (échec au milieu, annulation, retour arrière en
   échec, poursuite du plan) ; `StaleHiveTests` : ruches résiduelles, avec un reg.exe factice qui refuse un nom déjà pris.
+- `SensitiveRegistryValueTests` : valeurs de registre sensibles (journal, aperçu, export, import réel comparé octet par octet à
+  l'écriture native pour chaque type).
 - `PlanActionCoverageTests` : réflexion sur `PlanAction` — tout type d'action doit être pris en charge par l'exécuteur, la
   simulation, l'aperçu et l'export ; un nouveau type sans exemple fait échouer le test.
 - `ProcessRunnerTests` : processus réels via `/bin/sh` (ignorés sous Windows) : flux, progression reçue au fil de l'eau (le
@@ -451,9 +460,10 @@ Aucun test n'exige Windows, DISM ni les droits d'administrateur.
   sortie des programmes non masquée ; saisie interactive d'un contenu sensible limitée à une ligne ; noms des fichiers
   temporaires différents de l'exécuteur natif (`<préfixe>-<n>.ps1`, compteur global) ; Ctrl+C seulement dans une console
   (pas d'annulation si l'entrée est redirigée).
-- Les valeurs de registre n'ont pas d'indicateur « sensible » : une valeur au nom évocateur est masquée dans les journaux et
-  l'aperçu mais figure en clair dans le script exporté (signalée dans son aide). Pour un secret, préférer un fichier
-  `Sensitive` ou une commande unattend.
+- Une valeur de registre au nom évocateur mais **non marquée** `Sensitive` est masquée dans les journaux et l'aperçu, mais
+  figure en clair dans le script exporté (signalée dans son aide) : le nom seul ne suffit pas à la demander au lancement
+  (`DisablePasswordReveal`, `PasswordExpiryWarning`… ne sont pas des secrets). Un nom de clé ou de valeur contenant un saut
+  de ligne ne peut pas être exporté (l'étape du script échoue avec un message explicite).
 - La détection automatique des secrets ne reconnaît pas un mot de passe positionnel (`net use \\srv motdepasse`) : seules
   les valeurs connues (`SensitiveValues`) le masquent. Une valeur secrète très courte masque aussi ses autres occurrences.
 - `ResumeInOpenScopes` repose sur la parole de l'appelant : l'exécuteur ne vérifie pas que l'image est montée.
@@ -466,7 +476,9 @@ Aucun test n'exige Windows, DISM ni les droits d'administrateur.
 ## 9. Notes de sécurité
 
 - Les secrets ne sont jamais journalisés ni placés dans les commentaires ; le contenu des fichiers sensibles n'apparaît ni
-  dans le journal, ni dans l'aperçu, ni (par défaut) dans le script exporté.
+  dans le journal, ni dans l'aperçu, ni (par défaut) dans le script exporté ; de même pour la donnée des valeurs de registre
+  marquées `Sensitive`. Pendant l'import, le script l'écrit dans un fichier .reg temporaire, supprimé aussitôt (avertissement
+  si la suppression échoue).
 - Aucun interpréteur de commandes n'est utilisé : pas d'injection par métacaractères `cmd.exe` ; les arguments viennent
   du plan, déjà quotés par `CommandLine`.
 - Les scripts PowerShell temporaires sont supprimés après succès ; après échec ils sont conservés pour le diagnostic

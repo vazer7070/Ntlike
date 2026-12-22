@@ -14,17 +14,6 @@ public sealed partial class PlanExecutor
         /// <summary>Nombre de dernières lignes de sortie citées dans un message d'échec.</summary>
         private const int FailureContextLines = 3;
 
-        /// <summary>Longueur maximale du nom (sans extension) d'un script temporaire.</summary>
-        private const int MaxScriptStemLength = 80;
-
-        /// <summary>Noms de périphériques réservés par Windows, interdits comme nom de fichier (même avec une extension).</summary>
-        private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
-            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-        };
-
         private IFileSystem Files => _owner._fileSystem;
 
         private async Task ExecuteActionAsync(StepContext context, PlanAction action, CancellationToken token)
@@ -261,7 +250,7 @@ public sealed partial class PlanExecutor
         /// </summary>
         private string NextScriptPath(PlanStep step)
         {
-            var stem = SanitizeFileName(step.Id);
+            var stem = SafeFileName.From(step.Id, "script");
             var name = stem + ".ps1";
             for (var n = 2; !_scriptNames.Add(name); n++)
             {
@@ -664,29 +653,6 @@ public sealed partial class PlanExecutor
             Log(
                 failures == 0 ? ExecutionLogLevel.Info : ExecutionLogLevel.Warning,
                 $"{ActionText.Title(action)} : {matches.Count - failures}/{matches.Count} réussi{(matches.Count - failures > 1 ? "s" : string.Empty)}.");
-        }
-
-        /// <summary>
-        /// Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>) :
-        /// caractères ASCII sûrs uniquement, 80 caractères au plus, noms de périphériques Windows (<c>CON</c>, <c>NUL</c>…) évités.
-        /// </summary>
-        internal static string SanitizeFileName(string value)
-        {
-            var chars = value.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_').ToArray();
-            var name = new string(chars).Trim('.');
-            if (name.Length > MaxScriptStemLength)
-            {
-                name = name[..MaxScriptStemLength].TrimEnd('.');
-            }
-
-            if (name.Length == 0)
-            {
-                return "script";
-            }
-
-            var dot = name.IndexOf('.');
-            var device = dot < 0 ? name : name[..dot];
-            return ReservedDeviceNames.Contains(device) ? "_" + name : name;
         }
 
         /// <summary>Dossier parent d'un chemin de l'hôte, sans tenir compte du séparateur (<c>\</c> ou <c>/</c>).</summary>

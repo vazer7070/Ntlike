@@ -136,6 +136,18 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
   si les entrées sont indisponibles, `NTL-REG-021` si le fichier est introuvable).
 - Aller-retour vérifié par les tests : `RegFileWriter.Write` puis `RegFileParser.Parse` restituent les mêmes opérations.
 
+### Opérations personnalisées (`registry.operations`)
+
+- `RegistryOperation` : clé « en ligne », nom, type, donnée texte (`Data`), commentaire et deux indicateurs.
+- `OnlyIfKeyExists` : opération ignorée si la clé est absente de la ruche.
+- `Sensitive` : la donnée est un secret (mot de passe, clé de produit, jeton). Elle est masquée dans `ToString()`, les
+  problèmes de planification (`NTL-REG-005`), les journaux et l'aperçu ; le script exporté la demande au lancement
+  (`e-execution.md`, 4.6). L'indicateur suit l'opération à travers la traduction (`OfflineRegistryTranslator.WithKey`) et la
+  résolution du jeu de contrôle. Sous `HKCU\Software\Classes`, l'extrait de première ouverture de session est marqué
+  `ContainsSecret` ; le module Post-installation avertit qu'il reste lisible sur le poste.
+- Le preset contient la donnée **en clair**, et un utilisateur du poste installé peut en général la lire dans le registre :
+  `Sensitive` évite les fuites par les journaux et les scripts, ce n'est pas un chiffrement.
+
 ### Services (`services.json`, `ServiceCatalog`)
 
 - `Services.Changes` : nom de la clé du service et mode (`Boot`, `System`, `Automatic`, `Manual`, `Disabled`,
@@ -346,7 +358,8 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
   pris en charge…) : classés `risky`/`dangerous` et signalés à chaque plan.
 - **Scripts générés** : PowerShell 5.1 validé par les tests (AST de `pwsh`) ; toutes les valeurs sont insérées entre
   guillemets simples échappés (`PowerShellSyntax.Quote`) ; l'extrait `HKCU\Software\Classes` s'exécute sans élévation dans
-  le contexte de l'utilisateur. Ce module ne manipule aucun secret.
+  le contexte de l'utilisateur. Les seuls secrets manipulés sont les données des opérations `Sensitive` (voir « Opérations
+  personnalisées »).
 
 ## Demandes d'évolution de la colonne vertébrale
 
@@ -365,6 +378,7 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 | `Registry/RegistryValueEncoderTests.cs`, `WindowsEditionsTests.cs`, `UserClassesHookBuilderTests.cs` | Encodage, familles d'éditions, extrait de première ouverture de session (PowerShell 5.1). |
 | `Registry/TweakCatalogTests.cs`, `ServiceCatalogTests.cs` | Intégrité des catalogues (identifiants canoniques, textes, références, opérations traduisibles). |
 | `Registry/CbsPackagesTests.cs`, `RegCommandsTests.cs`, `RegFileWriterTests.cs` | Démasquage CBS (registre en mémoire), commandes de ruches, écriture des .reg (noms de clés contenant `/`). |
+| `Registry/SensitiveRegistryOperationTests.cs` | Donnée sensible : masquée dans tous les messages, indicateur conservé par toutes les copies, preset. |
 | `Registry/RegistryPlannerTests.cs` | Sorties de référence des étapes, ordre, codes, services, OEM, LabConfig, démasquage CBS. |
 | `Files/FilesPlannerTests.cs`, `ImageDestinationsTests.cs` | Règles de copie, `$OEM$` (planification et script), menu Démarrer, logo. |
 | `Platform/Registry/NativeRegistryEditorTests.cs` | Préparation native, refus, décodage ; comportement hors Windows, sans écriture dans le registre. |

@@ -834,7 +834,7 @@ function Resolve-NtlSensitiveContent {
         if ($null -ne $script:NtlSensitiveDirectory) {
             $file = [System.IO.Path]::Combine($script:NtlSensitiveDirectory, $item['FileName'])
             if (-not [System.IO.File]::Exists($file)) {
-                throw ('Contenu sensible introuvable : ' + $file + ' (fichier cible ' + $item['Path'] + ', paramètre -' + $name + ').')
+                throw ('Contenu sensible introuvable : ' + $file + ' (destiné à ' + $item['Path'] + ', paramètre -' + $name + ').')
             }
             $script:NtlSensitiveValues[$name] = [System.IO.File]::ReadAllText($file)
             continue
@@ -1125,18 +1125,136 @@ function Get-NtlControlSet {
     return $name
 }
 
+# Donnée sensible fournie au lancement, au format d'un fichier .reg. Le texte suit
+# les conventions de NTLike : nombre décimal ou hexadécimal (0x...), octets « 01,ff »
+# ou « 01ff », une ligne par élément d'une liste ; la dernière fin de ligne est
+# ignorée. Une erreur ne cite jamais la donnée.
+function ConvertTo-NtlRegistryData {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][ValidateSet('String', 'ExpandString', 'MultiString', 'DWord', 'QWord', 'Binary', 'None')][string]$Type
+    )
+    if (-not $script:NtlSensitiveValues.ContainsKey($Name)) {
+        throw ('Donnée sensible non fournie (-' + $Name + ').')
+    }
+    $text = [string]$script:NtlSensitiveValues[$Name] -replace '\r?\n\z', ''
+    $number = $text.Trim()
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $decimal = [System.Globalization.NumberStyles]::Integer
+    $hexadecimal = [System.Globalization.NumberStyles]::HexNumber
+    try {
+        if ($Type -eq 'DWord') {
+            if ($number -match '^0x') {
+                $value = [long][uint32]::Parse($number.Substring(2), $hexadecimal, $invariant)
+            }
+            else {
+                $value = [long]::Parse($number, $decimal, $invariant)
+            }
+            if ($value -lt -2147483648 -or $value -gt 4294967295) {
+                throw 'hors limites'
+            }
+            if ($value -lt 0) {
+                $value += 4294967296
+            }
+            return 'dword:' + $value.ToString('x8', $invariant)
+        }
+        if ($Type -eq 'QWord') {
+            $prefix = 'hex(b):'
+            if ($number -match '^0x') {
+                $bytes = [System.BitConverter]::GetBytes([uint64]::Parse($number.Substring(2), $hexadecimal, $invariant))
+            }
+            elseif ($number -match '^-') {
+                $bytes = [System.BitConverter]::GetBytes([long]::Parse($number, $decimal, $invariant))
+            }
+            else {
+                $bytes = [System.BitConverter]::GetBytes([uint64]::Parse($number, $decimal, $invariant))
+            }
+        }
+        elseif ($Type -eq 'Binary' -or $Type -eq 'None') {
+            $prefix = 'hex:'
+            if ($Type -eq 'None') {
+                $prefix = 'hex(0):'
+            }
+            $digits = $text -replace '[\s,]', ''
+            if (($digits.Length % 2) -ne 0 -or $digits -match '[^0-9A-Fa-f]') {
+                throw 'octets hexadécimaux attendus'
+            }
+            $bytes = [byte[]]@(for ($i = 0; $i -lt $digits.Length; $i += 2) { [System.Convert]::ToByte($digits.Substring($i, 2), 16) })
+        }
+        else {
+            $end = [string][char]0
+            $prefix = 'hex(1):'
+            $characters = $text + $end
+            if ($Type -eq 'ExpandString') {
+                $prefix = 'hex(2):'
+            }
+            elseif ($Type -eq 'MultiString') {
+                $prefix = 'hex(7):'
+                $characters = $end
+                if ($text.Length -gt 0) {
+                    $characters = (($text -replace '\r\n', "`n").Split([char]10) -join $end) + $end + $end
+                }
+            }
+            $bytes = [System.Text.Encoding]::Unicode.GetBytes($characters)
+        }
+    }
+    catch {
+        $expected = 'octets hexadécimaux attendus (01,ff ou 01ff).'
+        if ($Type -eq 'DWord') {
+            $expected = 'nombre entier de 32 bits attendu, décimal ou hexadécimal (0x...).'
+        }
+        elseif ($Type -eq 'QWord') {
+            $expected = 'nombre entier de 64 bits attendu, décimal ou hexadécimal (0x...).'
+        }
+        throw ('Donnée sensible invalide (-' + $Name + ') : ' + $expected)
+    }
+    # Suites d'octets coupées toutes les 25 valeurs (« ,\ » en fin de ligne), comme regedit.
+    $hex = [System.BitConverter]::ToString($bytes).Replace('-', ',').ToLowerInvariant()
+    return $prefix + ($hex -replace '(.{75})(?=.)', "`$1\`r`n  ")
+}
+
+# Données sensibles d'un fichier .reg : la ligne « "Nom"={Sensitive1} » reçoit la
+# donnée fournie au lancement. -Parameters : nom du paramètre -> type de la valeur.
+function Resolve-NtlSensitiveData {
+    param([string]$Text, [hashtable]$Parameters)
+    $pattern = New-Object System.Text.RegularExpressions.Regex('^(?:@|"(?:[^"\\\r\n]|\\.)*")=(\{(Sensitive[0-9]+)\})(?=\r?$)', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+    $found = $pattern.Matches($Text)
+    $missing = New-Object System.Collections.Generic.List[string]
+    foreach ($name in $Parameters.Keys) {
+        $missing.Add([string]$name)
+    }
+    for ($i = $found.Count - 1; $i -ge 0; $i--) {
+        $token = $found[$i].Groups[1]
+        $name = $found[$i].Groups[2].Value
+        if (-not $Parameters.ContainsKey($name)) {
+            continue
+        }
+        [void]$missing.Remove($name)
+        $data = ConvertTo-NtlRegistryData -Name $name -Type $Parameters[$name]
+        $Text = $Text.Substring(0, $token.Index) + $data + $Text.Substring($token.Index + $token.Length)
+    }
+    if ($missing.Count -gt 0) {
+        throw ('Emplacement introuvable pour la donnée sensible : -' + ($missing -join ', -') + '.')
+    }
+    return $Text
+}
+
 # Fichier .reg écrit en UTF-16 LE avec BOM puis importé par reg.exe.
 function Import-NtlRegistry {
     param(
         [AllowEmptyString()][string]$Content = '',
         [string]$Base64,
         [hashtable]$ControlSets,
+        [hashtable]$Sensitive,
         [string]$Description = 'Importer des réglages de registre'
     )
     if ($Base64) {
         $Content = $script:NtlUtf8.GetString([System.Convert]::FromBase64String(($Base64 -replace '\s', '')))
     }
     $text = Resolve-NtlControlSetToken -Text ($Content -replace "`r?`n", "`r`n") -ControlSets $ControlSets
+    if ($null -ne $Sensitive) {
+        $text = Resolve-NtlSensitiveData -Text $text -Parameters $Sensitive
+    }
     $path = New-NtlTemporaryPath -Prefix 'registre' -Extension '.reg'
     [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UnicodeEncoding($false, $true)))
     try {
@@ -1147,6 +1265,9 @@ function Import-NtlRegistry {
             [System.IO.File]::Delete($path)
         }
         catch {
+            if ($null -ne $Sensitive) {
+                Add-NtlWarning -Message ('Fichier temporaire non supprimé alors qu''il contient une donnée sensible : ' + $path)
+            }
         }
     }
 }

@@ -136,7 +136,7 @@ internal static class ActionText
             string.IsNullOrEmpty(process.WorkingDirectory) ? null : $"dossier : {process.WorkingDirectory}");
     }
 
-    /// <summary>Opération de registre lisible (donnée masquée si le nom évoque un secret).</summary>
+    /// <summary>Opération de registre lisible (donnée masquée si elle est sensible ou si le nom de la valeur évoque un secret).</summary>
     public static string Describe(RegistryOperation operation, SecretMasker masker)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -221,7 +221,7 @@ internal static class ActionText
 
     private static string FormatData(RegistryOperation operation)
     {
-        if (SecretMasker.IsSensitiveName(operation.Name))
+        if (operation.HidesData)
         {
             return SecretMasker.Mask;
         }

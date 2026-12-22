@@ -72,16 +72,7 @@ public static class ControlSetResolver
                 cache[selectKey] = current;
             }
 
-            result.Add(new RegistryOperation
-            {
-                Kind = operation.Kind,
-                Key = OfflineHives.ResolveControlSet(operation.Key, current),
-                Name = operation.Name,
-                Type = operation.Type,
-                Data = operation.Data,
-                Comment = operation.Comment,
-                OnlyIfKeyExists = operation.OnlyIfKeyExists,
-            });
+            result.Add(operation.CopyWithKey(OfflineHives.ResolveControlSet(operation.Key, current)));
         }
 
         return result;

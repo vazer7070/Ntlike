@@ -19,9 +19,10 @@ public sealed class ScriptExportOptions
     public bool RequireAdministrator { get; init; } = true;
 
     /// <summary>
-    /// Inclut le contenu des fichiers sensibles (mots de passe) dans le script, encodé en Base64 (ce n'est pas un
-    /// chiffrement : le script doit alors être protégé). Par défaut, chaque contenu sensible est demandé au lancement
-    /// (paramètre <c>-SensitiveN</c> de type SecureString, dossier <c>-SensitiveContentDirectory</c> ou saisie masquée).
+    /// Inclut dans le script le contenu des fichiers sensibles (mots de passe) et la donnée des valeurs de registre sensibles
+    /// (<see cref="RegistryOperation.Sensitive"/>), encodés en Base64 (ce n'est pas un chiffrement : le script doit alors être
+    /// protégé). Par défaut, chaque contenu sensible est demandé au lancement (paramètre <c>-SensitiveN</c> de type
+    /// SecureString, dossier <c>-SensitiveContentDirectory</c> ou saisie masquée).
     /// </summary>
     public bool IncludeSensitiveContent { get; init; }
 
@@ -37,11 +38,14 @@ public sealed class ScriptExportOptions
     public IReadOnlyList<string> SensitiveValues { get; init; } = [];
 }
 
-/// <summary>Paramètre du script exporté qui fournit le contenu d'un fichier sensible.</summary>
+/// <summary>
+/// Paramètre du script exporté qui fournit un contenu sensible : celui d'un fichier, ou la donnée d'une valeur de registre
+/// (même texte que <see cref="RegistryOperation.Data"/>).
+/// </summary>
 /// <param name="Name">Nom du paramètre SecureString (<c>Sensitive1</c>, <c>Sensitive2</c>…).</param>
-/// <param name="StepId">Étape qui écrit le fichier.</param>
+/// <param name="StepId">Première étape qui écrit ce contenu.</param>
 /// <param name="StepNumber">Numéro (1…n) de cette étape.</param>
-/// <param name="Path">Fichier cible.</param>
+/// <param name="Path">Fichier cible, ou valeur de registre (<c>clé\nom</c>).</param>
 /// <param name="FileName">Nom du fichier attendu dans le dossier <c>-SensitiveContentDirectory</c>.</param>
 /// <param name="InRollback">Écrit par un retour arrière : demandé quelle que soit l'étape de reprise.</param>
 public sealed record SensitiveContentParameter(string Name, string StepId, int StepNumber, string Path, string FileName, bool InRollback);
@@ -104,20 +108,20 @@ public sealed class PowerShellScriptExporter
 
     /// <summary>
     /// Paramètres que le script exporté (sans <see cref="ScriptExportOptions.IncludeSensitiveContent"/>) attend pour les
-    /// fichiers sensibles, dans l'ordre du plan.
+    /// fichiers et les valeurs de registre sensibles, dans l'ordre du plan.
     /// </summary>
     public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return CollectSensitive(plan).Select(s => s.Parameter).ToList();
+        return new SensitiveContents(plan).Items.Select(s => s.Parameter).ToList();
     }
 
     /// <summary>
-    /// Écrit le contenu exact de chaque fichier sensible du plan dans <paramref name="directory"/> (dossier de l'ordinateur
-    /// local, créé si nécessaire), sous le nom attendu par le paramètre <c>-SensitiveContentDirectory</c> du script exporté
-    /// (<see cref="SensitiveContentParameter.FileName"/>), en UTF-8 avec BOM. Le script réencode ensuite le contenu dans
-    /// l'encodage du fichier cible. C'est la seule façon de fournir un contenu multiligne (fichier de réponses) sans
-    /// l'inclure dans le script : la saisie interactive ne lit qu'une ligne.
+    /// Écrit le contenu exact de chaque fichier ou valeur de registre sensible du plan dans <paramref name="directory"/>
+    /// (dossier de l'ordinateur local, créé si nécessaire), sous le nom attendu par le paramètre
+    /// <c>-SensitiveContentDirectory</c> du script exporté (<see cref="SensitiveContentParameter.FileName"/>), en UTF-8 avec
+    /// BOM. Le script réencode ensuite le contenu dans l'encodage du fichier cible. C'est la seule façon de fournir un contenu
+    /// multiligne (fichier de réponses) sans l'inclure dans le script : la saisie interactive ne lit qu'une ligne.
     /// </summary>
     /// <remarks>Les secrets sont écrits <b>en clair</b> : protéger le dossier (droits d'accès, support amovible) et le
     /// supprimer après usage. Les fichiers existants sont remplacés.</remarks>
@@ -126,7 +130,7 @@ public sealed class PowerShellScriptExporter
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        var items = CollectSensitive(plan);
+        var items = new SensitiveContents(plan).Items;
         var written = new List<string>(items.Count);
         if (items.Count == 0)
         {
@@ -135,52 +139,134 @@ public sealed class PowerShellScriptExporter
 
         var root = Path.GetFullPath(directory);
         Directory.CreateDirectory(root);
-        foreach (var (action, parameter) in items)
+        foreach (var item in items)
         {
-            var path = Path.Combine(root, parameter.FileName);
-            File.WriteAllText(path, action.Content ?? string.Empty, FileEncoding);
+            var path = Path.Combine(root, item.Parameter.FileName);
+            File.WriteAllText(path, item.FileContent, FileEncoding);
             written.Add(path);
         }
 
         return written;
     }
 
-    private static List<(WriteTextFileAction Action, SensitiveContentParameter Parameter)> CollectSensitive(BuildPlan plan)
+    /// <summary>L'opération écrit une valeur de registre dont la donnée est sensible.</summary>
+    private static bool IsSensitiveValue(RegistryOperation operation) =>
+        operation is { Sensitive: true, Kind: RegistryOperationKind.SetValue };
+
+    private static string RegistryValuePath(RegistryOperation operation) =>
+        operation.Key + "\\" + (string.IsNullOrEmpty(operation.Name) ? "(par défaut)" : operation.Name);
+
+    /// <summary>Contenu sensible demandé au lancement du script exporté.</summary>
+    /// <param name="parameter">Paramètre du script.</param>
+    /// <param name="content">Texte attendu (contenu du fichier, donnée de la valeur de registre).</param>
+    /// <param name="registryValue">Première opération qui écrit cette valeur de registre ; <c>null</c> pour un fichier.</param>
+    private sealed class SensitiveItem(SensitiveContentParameter parameter, string content, RegistryOperation? registryValue)
     {
-        var result = new List<(WriteTextFileAction, SensitiveContentParameter)>();
-        var fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < plan.Steps.Count; i++)
+        public SensitiveContentParameter Parameter { get; private set; } = parameter;
+
+        /// <summary>Dernière étape qui écrit ce contenu : il n'est plus demandé en reprenant après elle.</summary>
+        public int LastStepNumber { get; private set; } = parameter.StepNumber;
+
+        public RegistryOperation? RegistryValue { get; } = registryValue;
+
+        /// <summary>
+        /// Contenu du fichier à fournir. Le script ignore la dernière fin de ligne d'une valeur de registre (fichier saisi
+        /// dans un éditeur de texte) : celle qui fait partie de la donnée est donc doublée.
+        /// </summary>
+        public string FileContent => RegistryValue is not null && content.EndsWith('\n') ? content + NewLine : content;
+
+        /// <summary>Même valeur de registre et même donnée (plusieurs éditions) : un seul paramètre suffit.</summary>
+        public bool IsSameValue(RegistryOperation operation) =>
+            RegistryValue is { } value
+            && value.Type == operation.Type
+            && string.Equals(value.Key, operation.Key, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(value.Name ?? string.Empty, operation.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(content, operation.Data ?? string.Empty, StringComparison.Ordinal);
+
+        /// <summary>Contenu également écrit par l'étape <paramref name="stepNumber"/>.</summary>
+        public void AlsoWrittenBy(int stepNumber, bool inRollback)
         {
-            var step = plan.Steps[i];
-            var actions = step.Actions.Concat(step.Finally).Select(a => (Action: a, InRollback: false))
-                .Concat((step.OpensScope?.Rollback ?? []).Select(a => (Action: a, InRollback: true)));
-            foreach (var (action, inRollback) in actions)
+            LastStepNumber = Math.Max(LastStepNumber, stepNumber);
+            Parameter = Parameter with { InRollback = Parameter.InRollback || inRollback };
+        }
+    }
+
+    /// <summary>Contenus sensibles d'un plan, retrouvés par leur action ou leur opération de registre (par référence).</summary>
+    private sealed class SensitiveContents
+    {
+        private readonly List<SensitiveItem> _items = new();
+        private readonly Dictionary<object, SensitiveItem> _bySource = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<string> _fileNames = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <param name="plan">Plan exporté, ou <c>null</c> si aucun contenu n'est à demander.</param>
+        public SensitiveContents(BuildPlan? plan)
+        {
+            for (var i = 0; i < (plan?.Steps.Count ?? 0); i++)
             {
-                if (action is not WriteTextFileAction { Sensitive: true } file || result.Any(r => ReferenceEquals(r.Item1, file)))
+                var step = plan!.Steps[i];
+                foreach (var action in step.Actions.Concat(step.Finally))
                 {
-                    continue;
+                    Collect(step.Id, i + 1, action, inRollback: false);
                 }
 
-                var name = "Sensitive" + (result.Count + 1).ToString(CultureInfo.InvariantCulture);
-                var fileName = WinPath.GetFileName(file.Path);
-                if (string.IsNullOrEmpty(fileName))
+                foreach (var action in step.OpensScope?.Rollback ?? [])
                 {
-                    fileName = name + ".txt";
+                    Collect(step.Id, i + 1, action, inRollback: true);
                 }
-
-                var candidate = fileName;
-                for (var n = 1; !fileNames.Add(candidate); n++)
-                {
-                    candidate = name + (n > 1 ? "-" + n.ToString(CultureInfo.InvariantCulture) : string.Empty) + "-" + fileName;
-                }
-
-                fileName = candidate;
-
-                result.Add((file, new SensitiveContentParameter(name, step.Id, i + 1, file.Path, fileName, inRollback)));
             }
         }
 
-        return result;
+        public IReadOnlyList<SensitiveItem> Items => _items;
+
+        /// <summary>Contenu d'une action <see cref="WriteTextFileAction"/> ou d'une opération de registre, ou <c>null</c>.</summary>
+        public SensitiveItem? Find(object source) => _bySource.GetValueOrDefault(source);
+
+        private void Collect(string stepId, int stepNumber, PlanAction action, bool inRollback)
+        {
+            switch (action)
+            {
+                case WriteTextFileAction { Sensitive: true } file:
+                    Add(file, Find(file), stepId, stepNumber, inRollback, file.Path, WinPath.GetFileName(file.Path), file.Content, registryValue: null);
+                    break;
+                case ApplyRegistryAction registry:
+                    foreach (var operation in registry.Operations.Where(IsSensitiveValue))
+                    {
+                        var fileName = string.IsNullOrEmpty(operation.Name) ? string.Empty : SafeFileName.From(operation.Name, "valeur") + ".txt";
+                        var known = Find(operation) ?? _items.Find(item => item.IsSameValue(operation));
+                        Add(operation, known, stepId, stepNumber, inRollback, RegistryValuePath(operation), fileName, operation.Data, operation);
+                    }
+
+                    break;
+            }
+        }
+
+        private void Add(
+            object source, SensitiveItem? known, string stepId, int stepNumber, bool inRollback, string path, string fileName, string? content, RegistryOperation? registryValue)
+        {
+            if (known is not null)
+            {
+                known.AlsoWrittenBy(stepNumber, inRollback);
+                _bySource[source] = known;
+                return;
+            }
+
+            var name = "Sensitive" + (_items.Count + 1).ToString(CultureInfo.InvariantCulture);
+            if (string.IsNullOrEmpty(fileName))
+            {
+                fileName = name + ".txt";
+            }
+
+            var candidate = fileName;
+            for (var n = 1; !_fileNames.Add(candidate); n++)
+            {
+                candidate = name + (n > 1 ? "-" + n.ToString(CultureInfo.InvariantCulture) : string.Empty) + "-" + fileName;
+            }
+
+            var item = new SensitiveItem(
+                new SensitiveContentParameter(name, stepId, stepNumber, path, candidate, inRollback), content ?? string.Empty, registryValue);
+            _items.Add(item);
+            _bySource[source] = item;
+        }
     }
 
     /// <summary>Lignes de code relatives ; les lignes « brutes » (contenu d'ici-chaîne) ne sont jamais indentées.</summary>
@@ -235,7 +321,7 @@ public sealed class PowerShellScriptExporter
         private readonly ScriptExportOptions _options;
         private readonly IToolLocator _tools;
         private readonly SecretMasker _masker;
-        private readonly List<(WriteTextFileAction Action, SensitiveContentParameter Parameter)> _sensitive;
+        private readonly SensitiveContents _sensitive;
 
         public Generator(BuildPlan plan, ScriptExportOptions options)
         {
@@ -243,7 +329,7 @@ public sealed class PowerShellScriptExporter
             _options = options;
             _tools = options.Tools ?? DefaultToolLocator.Instance;
             _masker = options.SensitiveValues.Count == 0 ? SecretMasker.Default : new SecretMasker(options.SensitiveValues);
-            _sensitive = options.IncludeSensitiveContent ? [] : CollectSensitive(plan);
+            _sensitive = new SensitiveContents(options.IncludeSensitiveContent ? null : plan);
         }
 
         private bool Comments => _options.IncludeComments;
@@ -370,13 +456,16 @@ public sealed class PowerShellScriptExporter
             script.Line("    Enregistre aussi une transcription PowerShell à côté du journal.");
             script.Line(string.Empty);
             script.Line(".PARAMETER SensitiveContentDirectory");
-            script.Line("    Dossier contenant le contenu des fichiers sensibles absents du script (un fichier par paramètre");
-            script.Line("    -SensitiveN, nommé comme indiqué ci-dessous).");
-            foreach (var (_, parameter) in _sensitive)
+            script.Line("    Dossier contenant le contenu des fichiers et des valeurs de registre sensibles absents du script (un");
+            script.Line("    fichier texte par paramètre -SensitiveN, nommé comme indiqué ci-dessous).");
+            foreach (var item in _sensitive.Items)
             {
+                var parameter = item.Parameter;
                 script.Line(string.Empty);
                 script.Line(".PARAMETER " + parameter.Name);
-                script.Line("    " + HelpText($"Contenu sensible de {parameter.Path} (étape {parameter.StepNumber}, {parameter.StepId}), en SecureString."));
+                script.Line("    " + HelpText((item.RegistryValue is { } value
+                    ? $"Donnée sensible ({RegistryValueEncoder.TypeLabel(value.Type)}) de la valeur de registre {parameter.Path}"
+                    : $"Contenu sensible de {parameter.Path}") + $" (étape {parameter.StepNumber}, {parameter.StepId}), en SecureString."));
                 script.Line("    " + HelpText($"À défaut : fichier « {parameter.FileName} » de -SensitiveContentDirectory, sinon saisie masquée au démarrage."));
             }
 
@@ -402,9 +491,9 @@ public sealed class PowerShellScriptExporter
 
         /// <summary>
         /// Données sensibles écrites sans chiffrement dans le script : contenus sensibles inclus à la demande, valeurs de
-        /// registre au nom sensible (<see cref="SecretMasker.IsSensitiveName"/>), fichiers non marqués sensibles, lignes de
-        /// commande et scripts PowerShell dont le texte contient un secret (valeur connue ou forme détectée par
-        /// <see cref="SecretMasker"/>).
+        /// registre non marquées sensibles dont le nom évoque un secret (<see cref="SecretMasker.IsSensitiveName"/>) ou dont la
+        /// donnée en contient un, fichiers non marqués sensibles, lignes de commande et scripts PowerShell dont le texte
+        /// contient un secret (valeur connue ou forme détectée par <see cref="SecretMasker"/>).
         /// </summary>
         private List<string> ClearTextSecrets()
         {
@@ -423,7 +512,7 @@ public sealed class PowerShellScriptExporter
                             items.Add("contenu du fichier " + file.Path + " (non marqué sensible)");
                             break;
                         case ApplyRegistryAction registry when RegistryOperationCheck.FirstProblem(registry.Operations, _masker) is null:
-                            items.AddRange(SensitiveRegistryValues(registry).Select(v => "valeur de registre " + v));
+                            items.AddRange(ClearTextRegistryValues(registry, _options.IncludeSensitiveContent).Select(v => "valeur de registre " + v));
                             break;
                         case RunProcessAction process when !string.Equals(Mask(ActionText.CommandLineText(process)), ActionText.CommandLineText(process), StringComparison.Ordinal):
                             items.Add($"ligne de commande de {ActionText.ProgramName(process.FileName)} (étape {step.Id})");
@@ -438,11 +527,17 @@ public sealed class PowerShellScriptExporter
             return items.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// <summary>Valeurs écrites dont le nom évoque un secret (<c>DefaultPassword</c>…), au format <c>clé\nom</c>.</summary>
-        private static List<string> SensitiveRegistryValues(ApplyRegistryAction action) =>
+        /// <summary>
+        /// Valeurs (<c>clé\nom</c>) écrites avec leur donnée dans le script alors qu'elle paraît secrète : nom évocateur
+        /// (<c>DefaultPassword</c>…) ou secret connu dans la donnée ; valeurs marquées sensibles si <paramref name="flagged"/>.
+        /// </summary>
+        private List<string> ClearTextRegistryValues(ApplyRegistryAction action, bool flagged) =>
             action.Operations
-                .Where(op => op.Kind == RegistryOperationKind.SetValue && SecretMasker.IsSensitiveName(op.Name))
-                .Select(op => op.Key + "\\" + op.Name)
+                .Where(op => op.Kind == RegistryOperationKind.SetValue
+                             && (op.Sensitive
+                                 ? flagged
+                                 : op.HidesData || !string.Equals(Mask(op.Data ?? string.Empty), op.Data ?? string.Empty, StringComparison.Ordinal)))
+                .Select(op => Mask(RegistryValuePath(op)))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -458,7 +553,7 @@ public sealed class PowerShellScriptExporter
                 "[switch]$Transcript",
                 "[string]$SensitiveContentDirectory",
             };
-            parameters.AddRange(_sensitive.Select(s => "[System.Security.SecureString]$" + s.Parameter.Name));
+            parameters.AddRange(_sensitive.Items.Select(s => "[System.Security.SecureString]$" + s.Parameter.Name));
             if (_plan.HasErrors)
             {
                 parameters.Add("[switch]$AllowPlanErrors");
@@ -502,16 +597,17 @@ public sealed class PowerShellScriptExporter
                 script.Line(")");
             }
 
-            if (_sensitive.Count == 0)
+            if (_sensitive.Items.Count == 0)
             {
                 script.Line("$script:NtlSensitiveItems = @()");
             }
             else
             {
                 script.Line("$script:NtlSensitiveItems = @(");
-                foreach (var (_, p) in _sensitive)
+                foreach (var item in _sensitive.Items)
                 {
-                    script.Line($"    @{{ Name = {Literal(p.Name)}; Step = {p.StepNumber.ToString(CultureInfo.InvariantCulture)}; Always = {Bool(p.InRollback)}; "
+                    var p = item.Parameter;
+                    script.Line($"    @{{ Name = {Literal(p.Name)}; Step = {item.LastStepNumber.ToString(CultureInfo.InvariantCulture)}; Always = {Bool(p.InRollback)}; "
                                 + $"Path = {Literal(p.Path)}; FileName = {Literal(p.FileName)}; Value = ${p.Name} }}");
                 }
 
@@ -840,7 +936,7 @@ public sealed class PowerShellScriptExporter
         private void WriteFile(CodeBlock code, WriteTextFileAction action)
         {
             var noOverwrite = action.Overwrite ? string.Empty : " -NoOverwrite";
-            var sensitive = _sensitive.FirstOrDefault(s => ReferenceEquals(s.Action, action)).Parameter;
+            var sensitive = _sensitive.Find(action)?.Parameter;
             if (sensitive is not null)
             {
                 if (Comments)
@@ -917,14 +1013,26 @@ public sealed class PowerShellScriptExporter
                 return;
             }
 
+            if (action.Operations.Any(op => IsMultiline(op.Key) || IsMultiline(op.Name)))
+            {
+                code.Line("throw " + Literal($"{title} : un nom de clé ou de valeur contient un saut de ligne ou un caractère nul, qu'un fichier .reg ne peut pas représenter."));
+                return;
+            }
+
             if (Comments)
             {
                 code.Comment("Import par reg.exe : refus possible pour les clés réservées à TrustedInstaller (l'exécuteur natif utilise les");
                 code.Comment("privilèges de restauration) et pour les valeurs protégées par UCPD (Windows 11 24H2 et suivants).");
-                var sensitive = SensitiveRegistryValues(action);
-                if (sensitive.Count > 0)
+                var clearText = ClearTextRegistryValues(action, flagged: false);
+                if (clearText.Count > 0)
                 {
-                    code.Comment("Attention : donnée sensible en clair dans ce script (" + string.Join(", ", sensitive) + ").");
+                    code.Comment("Attention : donnée sensible en clair dans ce script (" + string.Join(", ", clearText) + ").");
+                }
+
+                foreach (var item in action.Operations.Select(_sensitive.Find).OfType<SensitiveItem>().Distinct())
+                {
+                    var p = item.Parameter;
+                    code.Comment($"Donnée sensible absente du script ({p.Path}) : paramètre -{p.Name}, fichier « {p.FileName} » de -SensitiveContentDirectory ou saisie au démarrage.");
                 }
             }
 
@@ -955,10 +1063,17 @@ public sealed class PowerShellScriptExporter
                 controlSets = " -ControlSets $controlSets";
             }
 
+            var parameters = new Dictionary<RegistryOperation, string>(ReferenceEqualityComparer.Instance);
             var operations = action.Operations.Select(op =>
             {
                 var selectKey = OfflineHives.SelectKeyFor(op.Key);
-                return selectKey is null ? op : WithKey(op, op.Key.Replace(OfflineHives.ControlSetToken, tokens[selectKey], StringComparison.OrdinalIgnoreCase));
+                var exported = selectKey is null ? op : op.CopyWithKey(op.Key.Replace(OfflineHives.ControlSetToken, tokens[selectKey], StringComparison.OrdinalIgnoreCase));
+                if (_sensitive.Find(op) is { } item)
+                {
+                    parameters[exported] = item.Parameter.Name;
+                }
+
+                return exported;
             }).ToList();
 
             var index = 0;
@@ -973,24 +1088,47 @@ public sealed class PowerShellScriptExporter
                 index += segment.Count;
                 if (!conditional)
                 {
-                    WriteImport(code, segment, title, controlSets);
+                    WriteImport(code, segment, title, controlSets, parameters);
                     continue;
                 }
 
                 code.Line($"if (Test-NtlRegistryKey -Key {Literal(key)}{controlSets}) {{");
                 var guarded = new CodeBlock();
-                WriteImport(guarded, segment, title + " (si la clé existe)", controlSets);
+                WriteImport(guarded, segment, title + " (si la clé existe)", controlSets, parameters);
                 code.Append(guarded, 1);
                 code.Line("}");
             }
         }
 
-        private static void WriteImport(CodeBlock code, IReadOnlyList<RegistryOperation> operations, string description, string controlSets)
+        private static bool IsMultiline(string? name) => name is not null && name.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0;
+
+        /// <summary>
+        /// Import d'un fichier .reg. Une donnée sensible y est remplacée par le nom de son paramètre (<c>"Nom"={Sensitive1}</c>),
+        /// que <c>Import-NtlRegistry</c> convertit à l'exécution : l'ordre des opérations est conservé.
+        /// </summary>
+        /// <param name="code">Code de l'étape.</param>
+        /// <param name="operations">Opérations déjà validées par <see cref="WriteRegistry"/>.</param>
+        /// <param name="description">Titre de l'action.</param>
+        /// <param name="controlSets">Argument <c>-ControlSets</c>, ou chaîne vide.</param>
+        /// <param name="parameters">Paramètre du script qui fournit la donnée de chaque opération sensible.</param>
+        private void WriteImport(
+            CodeBlock code, IReadOnlyList<RegistryOperation> operations, string description, string controlSets, IReadOnlyDictionary<RegistryOperation, string> parameters)
         {
-            // Les opérations ont déjà été validées par WriteRegistry.
-            var content = RegFileWriter.Write(operations);
+            var content = RegFileWriter.Write(operations, op => parameters.TryGetValue(op, out var name) ? "{" + name + "}" : null);
             var head = $"Import-NtlRegistry -Description {Literal(description)}{controlSets}";
-            var lines = HereStringLines(content, DetectNewLines(content));
+            var types = operations.Where(parameters.ContainsKey).Select(op => $"{parameters[op]} = '{op.Type}'").Distinct(StringComparer.Ordinal).ToList();
+            if (types.Count > 0)
+            {
+                head += " -Sensitive @{ " + string.Join("; ", types) + " }";
+            }
+
+            var included = operations.Any(op => IsSensitiveValue(op) && !parameters.ContainsKey(op));
+            if (included && Comments)
+            {
+                code.Comment("Donnée sensible incluse à la demande (Base64, non chiffrée) : protéger ce script.");
+            }
+
+            var lines = included ? null : HereStringLines(content, DetectNewLines(content));
             if (lines is not null)
             {
                 code.HereString(head + " -Content", lines);
@@ -1000,17 +1138,6 @@ public sealed class PowerShellScriptExporter
                 code.HereString(head + " -Base64", Base64Lines(Encoding.UTF8.GetBytes(content)));
             }
         }
-
-        private static RegistryOperation WithKey(RegistryOperation operation, string key) => new()
-        {
-            Kind = operation.Kind,
-            Key = key,
-            Name = operation.Name,
-            Type = operation.Type,
-            Data = operation.Data,
-            Comment = operation.Comment,
-            OnlyIfKeyExists = operation.OnlyIfKeyExists,
-        };
 
         private void WriteDismPattern(CodeBlock code, DismPatternAction action)
         {
