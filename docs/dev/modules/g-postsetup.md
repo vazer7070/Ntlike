@@ -390,6 +390,10 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   journaux, transcription et console, échec bloquant, nettoyage ; redémarrage remplacé par une simulation).
 - `PostSetupLibraryTests` : fonctions de la bibliothèque avec doublures (classement des codes winget, version imposée,
   paramètres du module, suppression différée des fichiers de réponses).
+- `PostSetupIntegrationTests` : plan complet (`PlanBuilder`) avec jonction après l'installation, agent FOG, logiciels,
+  réglages à partie en ligne et commandes du preset : ordre des étapes dans chaque édition, secrets présents dans les seuls
+  fichiers sensibles de `Scripts\Secrets`, commande NTLike en dernier dans les deux fichiers de réponses ; contrat des
+  extraits (secret déclaré, réseau après son attente) pour tous les réglages du catalogue et tous les modes de jonction.
 
 Les tests pwsh s'arrêtent sans échec si `pwsh` est absent ; ils ne lancent aucun programme Windows et ne touchent qu'à des
 dossiers temporaires.
@@ -414,5 +418,6 @@ dossiers temporaires.
   SetupComplete.cmd).
 - Entrée `icacls.exe` dans le localisateur d'outils (`IToolLocator`), comme `reg.exe`.
 - THIRD-PARTY-NOTICES : manifestes winget-pkgs (MIT) et liste d'applications de winutil (MIT) utilisés pour le catalogue.
-- Module Unattend : consommer `Contributions.FirstLogonCommands` en ASCII et conserver l'ordre 1000 de la commande
-  NTLike (dernière commande).
+
+Réglée depuis : le module Unattend place `Contributions.FirstLogonCommands` après les commandes du preset, quel que soit
+leur ordre ; la commande NTLike (ordre 1000) est donc la dernière (`PostSetupIntegrationTests`).
