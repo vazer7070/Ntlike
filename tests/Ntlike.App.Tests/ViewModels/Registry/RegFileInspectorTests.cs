@@ -48,7 +48,7 @@ public class RegFileInspectorTests
         Assert.True(result.Operations[2].IsDeferred);
         Assert.Equal(IssueSeverity.Error, result.Severity);
         Assert.Contains("S-1-5-21-1-2-3-1001", result.Messages[0].Text);
-        Assert.Contains(result.Messages, m => m.Text.Contains("convertissez-le en opérations"));
+        Assert.Contains(result.Messages, m => m.Text.Contains("« Convertir »"));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class RegFileInspectorTests
     {
         var missing = await Inspect(new InMemoryPlanInputs());
         Assert.False(missing.WasRead);
-        Assert.Contains(@"C:\Presets\x.reg", Assert.Single(missing.Messages).Text);
+        Assert.Contains("introuvable", Assert.Single(missing.Messages).Text);
 
         var empty = await Inspect(new InMemoryPlanInputs().AddText(@"C:\Presets\x.reg", Header));
         Assert.True(empty.WasRead);
@@ -136,11 +136,12 @@ public class RegFileInspectorTests
         Assert.Equal(expected, RegistryOperationPreview.FormatData(type, data));
 
     [Fact]
-    public void DeletingAnEssentialKeyIsRefused()
+    public void DeletingAnEssentialKeyIsReported()
     {
-        var refused = RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE\Microsoft"));
-        Assert.True(refused.IsRefused);
-        Assert.Contains("essentielle", refused.Message);
-        Assert.False(RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE\Contoso")).IsRefused);
+        var essential = RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE\Microsoft"));
+        Assert.True(essential.Severity >= IssueSeverity.Warning);
+        Assert.Contains("essentielle", essential.Message);
+        Assert.True(RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE")).IsRefused);
+        Assert.Null(RegistryOperationPreview.Create(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE\Contoso")).Message);
     }
 }

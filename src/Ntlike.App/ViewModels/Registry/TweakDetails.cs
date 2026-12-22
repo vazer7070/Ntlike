@@ -74,6 +74,18 @@ public sealed partial class TweakValueLine : ObservableObject
     [ObservableProperty]
     private string? _imageData;
 
+    /// <summary>Opération avec la donnée choisie.</summary>
+    internal RegistryOperation ToOperation()
+    {
+        var copy = OfflineRegistryTranslator.WithKey(Operation, Operation.Key);
+        if (IsEditable && Error is null)
+        {
+            copy.Data = Data.ReplaceLineEndings("\n");
+        }
+
+        return copy;
+    }
+
     internal void SetImage(OfflineRegistryKey? key) =>
         ImageData = RegistryComparison.CanCompare(Operation) ? "Image : " + RegistryComparison.Describe(Operation, key) : null;
 

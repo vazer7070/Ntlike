@@ -214,8 +214,10 @@ public sealed partial class TweaksViewModel : PageViewModel
             return;
         }
 
-        var operations = TweakChoices.ToOperations(entry, Details!.Lines.Select(l => l.Operation));
+        // Le script du réglage n'a pas d'équivalent dans la page « Registre » : un réglage qui en a un reste appliqué.
+        var operations = TweakChoices.ToOperations(entry, Details!.Lines.Select(l => l.ToOperation()));
         TweakChoices.Set(Session.Preset, row.Id, entry, TweakChoice.None);
+        TweakChoices.Set(Session.Preset, row.Id, entry, entry.HasOnlinePart ? TweakChoice.Apply : TweakChoice.None);
         Session.Preset.Registry.Operations.AddRange(operations);
         AfterChange();
         _messenger.Send(new NavigateToPageNamedRequest(nameof(RegistryViewModel)));

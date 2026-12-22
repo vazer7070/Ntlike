@@ -187,7 +187,7 @@ public class RegistryViewModelTests
     }
 
     [Fact]
-    public async Task ConvertingAFileFollowedByOthersWarnsAboutTheOrder()
+    public async Task AFileWhoseOperationsAreAllKeptIsConvertedWithoutAsking()
     {
         var content = Header + """
             [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
@@ -201,7 +201,7 @@ public class RegistryViewModelTests
 
         await page.ConvertFileCommand.ExecuteAsync(null);
 
-        Assert.Contains("après les fichiers .reg qui le suivent", Assert.Single(host.Dialogs.Messages).Message);
+        Assert.Empty(host.Dialogs.Messages);
         Assert.Equal([@"C:\b.reg"], Files(host));
         Assert.Single(Operations(host));
     }
@@ -216,8 +216,8 @@ public class RegistryViewModelTests
         page.AddOperationCommand.Execute(null);
         var operation = page.SelectedOperation!;
         Assert.False(operation.IsValid);
-        Assert.Contains("Indiquez la clé", operation.KeyError);
-        Assert.Contains("1 à corriger", page.OperationsSummary);
+        Assert.NotNull(operation.KeyError);
+        Assert.Contains("dont 1 à corriger", page.OperationsSummary);
 
         operation.Key = @"Ordinateur\HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Contoso\";
         operation.ValueName = "Actif";
@@ -256,6 +256,7 @@ public class RegistryViewModelTests
 
         var secret = page.Operations[0];
         Assert.DoesNotContain("Azerty123", secret.Preview.Effect);
+        Assert.True(secret is { HidesInput: true, ShowsInput: false });
         Assert.Contains("en clair", secret.Remark);
         Assert.Equal(IssueSeverity.Warning, secret.Severity);
         Assert.True(secret.IsValid);
@@ -263,11 +264,38 @@ public class RegistryViewModelTests
 
         // Une option numérique n'est pas un secret, même si son nom y ressemble.
         Assert.Equal("REG_DWORD = 1", page.Operations[1].Preview.Effect);
+        Assert.True(page.Operations[1].ShowsInput);
         Assert.Null(page.Operations[1].Remark);
 
+        // Marquée sensible, l'opération n'appelle plus de remarque ; le champ reste masqué quand il est vidé.
+        secret.Sensitive = true;
+        Assert.True(Operations(host)[0].Sensitive);
+        Assert.NotEqual(IssueSeverity.Warning, secret.Severity);
+        secret.Sensitive = false;
         secret.Data = string.Empty;
         Assert.Null(secret.Remark);
+        Assert.True(secret.HidesInput);
         Assert.Equal(IssueSeverity.Info, secret.Severity);
+    }
+
+    [Fact]
+    public void AnyValueCanBeMarkedSensitive()
+    {
+        using var host = CreateHost();
+        Operations(host).Add(RegistryOperation.SetString(@"HKLM\SOFTWARE\Contoso", "Licence", "AB-12"));
+        var operation = Assert.Single(host.Get<RegistryViewModel>().Operations);
+        Assert.Contains("AB-12", operation.Preview.Effect);
+        Assert.True(operation.ShowsInput);
+
+        operation.Sensitive = true;
+
+        Assert.DoesNotContain("AB-12", operation.Preview.Effect);
+        Assert.True(operation is { HidesInput: true, ShowsInput: false, IsValid: true });
+        Assert.True(Operations(host)[0].Sensitive);
+        Assert.True(host.Session.IsDirty);
+
+        SetKind(operation, RegistryOperationKind.DeleteValue);
+        Assert.False(operation.HidesInput);
     }
 
     [Theory]
@@ -305,10 +333,9 @@ public class RegistryViewModelTests
     }
 
     [Theory]
-    [InlineData(@"HKLM\SAM\Domains", "ne peut pas être modifiée hors ligne")]
     [InlineData(@"HKEY_USERS\S-1-5-21-1-2-3-1001\Software", "n'existe pas hors ligne")]
     [InlineData(@"HKXX\Software", "inconnue")]
-    [InlineData("", "Indiquez la clé")]
+    [InlineData("", "Clé à indiquer")]
     public void RefusedKeysAreExplainedNextToTheField(string key, string message)
     {
         using var host = CreateHost();
@@ -350,7 +377,7 @@ public class RegistryViewModelTests
         SetKind(operation, RegistryOperationKind.CreateKey);
         Assert.True(operation is { HasValueName: false, HasData: false, IsValid: true });
         SetKind(operation, RegistryOperationKind.DeleteKey);
-        Assert.Contains("essentielle", operation.KeyError);
+        Assert.Contains("essentielle", operation.Problem);
         operation.Key = @"HKLM\SOFTWARE\Contoso";
         Assert.True(operation.IsValid);
 
@@ -383,7 +410,7 @@ public class RegistryViewModelTests
         Assert.Equal(["A", "A", "B"], Operations(host).Select(o => o.Name));
         page.SelectedOperation!.ValueName = "C";
         Assert.Equal(["A", "C", "B"], Operations(host).Select(o => o.Name));
-        Assert.Equal("Opérations personnalisées (3)", page.OperationsHeader);
+        Assert.Equal("Opérations (3)", page.OperationsHeader);
 
         page.MoveOperationDownCommand.Execute(null);
         Assert.Equal(["A", "B", "C"], Operations(host).Select(o => o.Name));
@@ -505,7 +532,7 @@ public class RegistryViewModelTests
 
     [Theory]
     [InlineData("n'importe quoi", "Ligne 1")]
-    [InlineData(Header + "[HKEY_LOCAL_MACHINE\\SAM\\X]\r\n\"A\"=\"b\"\r\n", "aucune opération applicable")]
+    [InlineData(Header + "[HKEY_LOCAL_MACHINE\\SAM\\X]\r\n\"A\"=\"b\"\r\n", "aucune opération à reprendre")]
     [InlineData(null, "introuvable")]
     public async Task AnImpossibleImportIsExplained(string? content, string message)
     {
@@ -560,8 +587,24 @@ public class RegistryViewModelTests
         Assert.Contains("\"Actif\"=dword:00000001", files.Files[@"C:\export.reg"]);
         Assert.DoesNotContain("Faux", files.Files[@"C:\export.reg"]);
         var warning = Assert.Single(host.Dialogs.Messages, m => m.Kind == "warning");
-        Assert.Contains("1 opération(s) en erreur", warning.Message);
-        Assert.Contains("sans cette condition", warning.Message);
+        Assert.Contains("en erreur : 1", warning.Message);
+        Assert.Contains("si la clé existe", warning.Message);
+    }
+
+    [Fact]
+    public async Task ExportSaysWhenASensitiveValueIsWrittenInClear()
+    {
+        var files = new FakeFileSystem();
+        using var host = CreateHost(files: files);
+        Operations(host).Add(new RegistryOperation { Key = @"HKLM\SOFTWARE\Contoso", Name = "Licence", Type = RegistryValueType.String, Data = "AB-12", Sensitive = true });
+        var page = host.Get<RegistryViewModel>();
+        host.Dialogs.FilesToSave.Enqueue(@"C:\export.reg");
+        await page.ExportOperationsCommand.ExecuteAsync(null);
+
+        var warning = Assert.Single(host.Dialogs.Messages);
+        Assert.Contains("en clair : 1", warning.Message);
+        Assert.DoesNotContain("AB-12", warning.Message);
+        Assert.DoesNotContain(host.Get<ActivityLog>().Entries, e => e.Message.Contains("AB-12", StringComparison.Ordinal));
     }
 
     [Fact]

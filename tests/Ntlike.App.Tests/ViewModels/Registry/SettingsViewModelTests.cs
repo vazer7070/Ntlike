@@ -5,6 +5,8 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.App.ViewModels.Registry;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
@@ -15,8 +17,11 @@ public class SettingsViewModelTests
 {
     private const string PresetFolder = @"C:\Presets\Atelier";
 
-    private static TestHost CreateHost(IPlanInputs? inputs = null) =>
-        new(s => s.AddSingleton<IPlanInputs>(inputs ?? new InMemoryPlanInputs()));
+    private static TestHost CreateHost(IPlanInputs? inputs = null, IDismService? dism = null) => new(s =>
+    {
+        s.AddSingleton<IPlanInputs>(inputs ?? new InMemoryPlanInputs());
+        s.AddSingleton<IDismService>(dism ?? new FakeDismService());
+    });
 
     /// <summary>Page affichée, avec un preset enregistré dans <see cref="PresetFolder"/> ; les contrôles partent sans délai.</summary>
     private static async Task<SettingsViewModel> ShowAsync(TestHost host, SystemSettingsOptions? settings = null)
@@ -57,7 +62,8 @@ public class SettingsViewModelTests
             TimeZone = "Romance Standard Time",
             DefaultAppAssociations = "associations.xml",
             StartLayout = "LayoutModification.json",
-            OemFolder = "$OEM$",
+            Edition = "Enterprise",
+            ProductKey = "NPPR9-FWDCX-D2C8J-H872K-2YT43",
             Oem = new OemInformation
             {
                 Manufacturer = "Contoso",
@@ -67,19 +73,17 @@ public class SettingsViewModelTests
                 SupportUrl = "https://support.contoso.example",
                 LogoPath = "logo.bmp",
             },
-            Files = { new FileCopy { Source = "a.txt", Destination = @"ProgramData\" }, new FileCopy { Source = "b", Destination = "Outils", Enabled = false } },
         });
 
         Assert.Equal(
-            ["fr-FR", "en-US", "fr-BE", "fr-CA", "040c:0000040c", "Romance Standard Time"],
-            new[] { page.AllIntl, page.UILanguage, page.UserLocale, page.SystemLocale, page.InputLocale, page.TimeZone }.Select(f => f.Value));
+            ["fr-FR", "en-US", "fr-BE", "fr-CA", "040c:0000040c", "Romance Standard Time", "Enterprise", "NPPR9-FWDCX-D2C8J-H872K-2YT43"],
+            new[] { page.AllIntl, page.UILanguage, page.UserLocale, page.SystemLocale, page.InputLocale, page.TimeZone, page.Edition, page.ProductKey }.Select(f => f.Value));
         Assert.Equal(
-            ["associations.xml", "LayoutModification.json", "$OEM$", "logo.bmp"],
-            new[] { page.DefaultAppAssociations, page.StartLayout, page.OemFolder, page.OemLogo }.Select(p => p.Path));
+            ["associations.xml", "LayoutModification.json", "logo.bmp"],
+            new[] { page.DefaultAppAssociations, page.StartLayout, page.OemLogo }.Select(p => p.Path));
         Assert.Equal(
             ["Contoso", "Poste", "01", "8 h", "https://support.contoso.example"],
             [page.Manufacturer, page.Model, page.SupportPhone, page.SupportHours, page.SupportUrl]);
-        Assert.Equal([("a.txt", @"ProgramData\", true), ("b", "Outils", false)], page.Files.Select(f => (f.Source, f.Destination, f.IsEnabled)));
         Assert.False(host.Session.IsDirty);
         Assert.False(page.IsBusy);
     }
@@ -92,17 +96,17 @@ public class SettingsViewModelTests
         {
             AllIntl = "français",
             Oem = new OemInformation { Manufacturer = "Contoso" },
-            Files = { new FileCopy { Source = "a.txt" } },
         });
+        page.PowerPlan = PowerPlanKind.HighPerformance;
+        page.Owner = "Contoso";
         Assert.NotNull(page.ProblemsText);
 
         host.Session.LoadPreset(new Preset(), null);
 
         Assert.Equal(string.Empty, page.AllIntl.Value);
         Assert.Equal(string.Empty, page.Manufacturer);
-        Assert.Empty(page.Files);
-        Assert.False(page.HasFiles);
-        Assert.False(page.HasOemInformation);
+        Assert.Equal(PowerPlanKind.Keep, page.PowerPlan);
+        Assert.Equal(string.Empty, page.Owner);
         Assert.Null(page.ProblemsText);
         Assert.False(host.Session.IsDirty);
         Assert.Null(host.Session.Preset.Settings.Oem);
@@ -143,17 +147,17 @@ public class SettingsViewModelTests
     }
 
     [Theory]
-    [InlineData("AllIntl", "français", "tout en une fois")]
-    [InlineData("UILanguage", "fr FR", "langue d'interface")]
-    [InlineData("UserLocale", "fr_FR", "formats régionaux")]
-    [InlineData("SystemLocale", "40c", "programmes non Unicode")]
-    [InlineData("InputLocale", "azerty", "clavier")]
-    [InlineData("TimeZone", "Europe/Paris", "fuseau horaire")]
+    [InlineData("AllIntl", "français", "Tout en une fois")]
+    [InlineData("UILanguage", "fr FR", "Langue d'interface")]
+    [InlineData("UserLocale", "fr_FR", "Formats régionaux")]
+    [InlineData("SystemLocale", "40c", "Programmes non Unicode")]
+    [InlineData("InputLocale", "azerty", "Clavier")]
+    [InlineData("TimeZone", "Europe/Paris", "Fuseau horaire")]
     public async Task InvalidInternationalValuesAreExplained(string field, string value, string label)
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
-        var target = (InternationalFieldViewModel)typeof(SettingsViewModel).GetProperty(field)!.GetValue(page)!;
+        var target = (ChoiceFieldViewModel)typeof(SettingsViewModel).GetProperty(field)!.GetValue(page)!;
 
         target.Value = value;
 
@@ -161,7 +165,7 @@ public class SettingsViewModelTests
         Assert.Equal(IssueSeverity.Error, message.Severity);
         Assert.Contains(value, message.Message);
         Assert.True(target.HasError);
-        Assert.Equal($"À corriger avant de construire l'image : {label}.", page.ProblemsText);
+        Assert.Equal($"À corriger : {label}", page.ProblemsText);
     }
 
     [Fact]
@@ -186,14 +190,14 @@ public class SettingsViewModelTests
         using var host = CreateHost();
         var page = await ShowAsync(host, new SystemSettingsOptions { AllIntl = "fr-BE", UILanguage = "de-DE", UserLocale = "de-DE" });
         Assert.Empty(page.UILanguage.Messages);
-        Assert.Contains("Aucune édition choisie", page.LanguagesText);
+        Assert.Null(page.LanguagesText);
 
         host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
 
         Assert.Contains("n'est pas installée", Assert.Single(page.UILanguage.Messages).Message);
         Assert.Contains("fr-BE", Assert.Single(page.AllIntl.Messages).Message);
         Assert.Empty(page.UserLocale.Messages);
-        Assert.Equal("Langues présentes dans Windows 11 Professionnel, build 26100 : Français (France) [fr-FR].", page.LanguagesText);
+        Assert.Contains("fr-FR", page.LanguagesText);
 
         page.UILanguage.Value = "fr-FR";
         page.AllIntl.Value = "fr-FR";
@@ -203,11 +207,11 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task AFieldExplainsItsRoleThenTranslatesItsValue()
+    public async Task AFieldTranslatesItsValue()
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
-        Assert.Equal(page.InputLocale.Hint, page.InputLocale.Description);
+        Assert.Null(page.InputLocale.Description);
 
         page.InputLocale.Value = "0409:0000040c";
         page.TimeZone.Value = "Romance Standard Time";
@@ -238,21 +242,171 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task TheAnswerFileIsMentionedWhenThePresetProducesOne()
+    public async Task ValuesReplacedByTheAnswerFileAreReported()
     {
         using var host = CreateHost();
-        var page = await ShowAsync(host);
-        Assert.False(page.HasAnswerFile);
+        var page = await ShowAsync(host, new SystemSettingsOptions { TimeZone = "Romance Standard Time" });
+        Assert.False(page.IsOverridden);
 
         // Activé depuis la page « Fichier de réponses », puis retour sur cette page.
         host.Session.Preset.Unattend.Enabled = true;
         await page.OnActivatedAsync();
-        Assert.True(page.HasAnswerFile);
+        Assert.True(page.IsOverridden);
 
         string? destination = null;
         host.Messenger.Register<NavigateToPageNamedRequest>(this, (_, m) => destination = m.PageTypeName);
         page.GoToAnswerFileCommand.Execute(null);
         Assert.Equal("UnattendViewModel", destination);
+
+        page.TimeZone.Value = string.Empty;
+        Assert.False(page.IsOverridden);
+    }
+
+    // ----- Ordinateur -----
+
+    [Fact]
+    public async Task TheComputerNameAndOwnerAreWrittenInTheAnswerFileSection()
+    {
+        using var host = CreateHost();
+        var page = await ShowAsync(host);
+        Assert.False(page.NeedsAnswerFile);
+        Assert.False(page.HasComputerName);
+
+        page.NameMode = ComputerNameMode.Pattern;
+        page.ComputerName = " PC-{SERIAL:8} ";
+        page.Owner = "Contoso ";
+        page.Organization = "Atelier";
+
+        var unattend = host.Session.Preset.Unattend;
+        Assert.Equal((ComputerNameMode.Pattern, "PC-{SERIAL:8}", "Contoso", "Atelier"), (unattend.ComputerNameMode, unattend.ComputerName, unattend.RegisteredOwner, unattend.RegisteredOrganization));
+        Assert.True(page.HasComputerName);
+        Assert.True(host.Session.IsDirty);
+
+        // Sans fichier de réponses, ces valeurs ne sont pas appliquées : un bouton l'active.
+        Assert.True(page.NeedsAnswerFile);
+        page.EnableAnswerFileCommand.Execute(null);
+        Assert.True(unattend.Enabled);
+        Assert.False(page.NeedsAnswerFile);
+        Assert.Null(page.ProblemsText);
+
+        page.NameMode = ComputerNameMode.Fixed;
+        page.ComputerName = "nom beaucoup trop long";
+        Assert.Equal(IssueSeverity.Error, page.ComputerNameIssue?.Severity);
+        Assert.Contains("Nom de l'ordinateur", page.ProblemsText);
+
+        page.Owner = "  ";
+        Assert.Null(unattend.RegisteredOwner);
+    }
+
+    // ----- Édition -----
+
+    [Fact]
+    public async Task TheEditionAndItsGenericKeyAreProposed()
+    {
+        using var host = CreateHost();
+        var page = await ShowAsync(host);
+        Assert.Null(page.CurrentEdition);
+        Assert.Contains(page.Edition.Choices, c => c.Value == "Enterprise");
+        Assert.Contains(page.Edition.Choices, c => c.Value == "ServerDatacenter");
+
+        host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
+        Assert.Contains("Professional", page.CurrentEdition);
+        Assert.DoesNotContain(page.Edition.Choices, c => c.Value == "ServerDatacenter");
+
+        page.Edition.Value = "Enterprise";
+        Assert.Equal("Enterprise", Settings(host).Edition);
+        Assert.Contains("Entreprise", page.Edition.Description);
+
+        // La première clé proposée est celle de l'édition demandée.
+        page.ProductKey.Value = page.ProductKey.Choices[0].Value;
+        Assert.Equal("NPPR9-FWDCX-D2C8J-H872K-2YT43", Settings(host).ProductKey);
+        Assert.NotNull(page.ProductKey.Description);
+        Assert.Null(page.ProblemsText);
+
+        page.ProductKey.Value = "NPPR9";
+        Assert.True(page.ProductKey.HasError);
+        page.Edition.Value = "Windows Entreprise";
+        Assert.True(page.Edition.HasError);
+        page.ProductKey.Value = string.Empty;
+        page.Edition.Value = string.Empty;
+        Assert.Null(Settings(host).ProductKey);
+        Assert.Null(Settings(host).Edition);
+        Assert.Null(page.ProblemsText);
+    }
+
+    [Fact]
+    public async Task TheEditionsThatDismAcceptsAreProposedForTheMountedImage()
+    {
+        var dism = new FakeDismService { RunOutput = "Target Edition : Enterprise\r\nTarget Edition : Education\r\n" };
+        using var host = CreateHost(dism: dism);
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        var page = await ShowAsync(host, new SystemSettingsOptions { Edition = "Core" });
+
+        Assert.Equal(["Enterprise", "Education"], page.Edition.Choices.Select(c => c.Value));
+        Assert.Equal("Core", page.Edition.Value);
+        Assert.Equal(IssueSeverity.Warning, Assert.Single(page.Edition.Messages).Severity);
+        Assert.False(host.Session.IsDirty);
+
+        page.Edition.Value = "Education";
+        Assert.Empty(page.Edition.Messages);
+
+        // DISM n'est interrogé qu'une fois par image.
+        await page.OnActivatedAsync();
+        Assert.Single(dism.Calls, c => c.Contains("Get-TargetEditions", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WithoutAnAnswerFromDismTheCatalogIsProposed()
+    {
+        using var host = CreateHost(dism: new FakeDismService { FailNext = new DismException("Échec.", 50, "50", string.Empty) });
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        var page = await ShowAsync(host, new SystemSettingsOptions { Edition = "Enterprise" });
+
+        Assert.True(page.Edition.Choices.Count > 5);
+        Assert.Empty(page.Edition.Messages);
+        Assert.Empty(host.Dialogs.Messages);
+    }
+
+    // ----- Alimentation -----
+
+    [Fact]
+    public async Task ThePowerOptionsAreWritten()
+    {
+        using var host = CreateHost(new InMemoryPlanInputs().AddText(PresetFolder + @"\mode.pow", "x"));
+        var page = await ShowAsync(host);
+        var power = host.Session.Preset.Additions.Power;
+
+        page.PowerPlan = PowerPlanKind.HighPerformance;
+        page.DisplayTimeoutAc.Value = "15";
+        page.DisplayTimeoutDc.Value = " 5 ";
+        page.SleepTimeoutAc.Value = "0";
+        page.SleepTimeoutDc.Value = "90";
+        page.Hibernate = page.HibernateModes.Single(h => h.Value == false);
+        page.PowerPlanFile.Path = @"{preset}\mode.pow";
+        await page.Checks;
+
+        Assert.Equal(PowerPlanKind.HighPerformance, power.Plan);
+        Assert.Equal((15, 5, 0, 90), (power.DisplayTimeoutAc, power.DisplayTimeoutDc, power.SleepTimeoutAc, power.SleepTimeoutDc));
+        Assert.False(power.Hibernate);
+        Assert.Equal(@"{preset}\mode.pow", power.PlanFile);
+        Assert.Equal(["15 min", "5 min", "Jamais", "1 h 30 min"], new[] { page.DisplayTimeoutAc, page.DisplayTimeoutDc, page.SleepTimeoutAc, page.SleepTimeoutDc }.Select(f => f.Description));
+        Assert.Null(page.ProblemsText);
+
+        host.Session.LoadPreset(host.Session.Preset, null);
+        Assert.Equal("90", page.SleepTimeoutDc.Value);
+        Assert.Equal(false, page.Hibernate?.Value);
+        Assert.False(host.Session.IsDirty);
+
+        page.SleepTimeoutDc.Value = "jamais";
+        Assert.True(page.SleepTimeoutDc.HasError);
+        Assert.Contains("Veille", page.ProblemsText);
+        page.SleepTimeoutDc.Value = string.Empty;
+        Assert.Null(power.SleepTimeoutDc);
+        Assert.Null(page.ProblemsText);
+
+        page.PowerPlanFile.Path = @"C:\absent.pow";
+        await page.Checks;
+        Assert.Contains("introuvable", Assert.Single(page.PowerPlanFile.Messages).Message);
     }
 
     // ----- Applications par défaut et menu Démarrer -----
@@ -285,7 +439,7 @@ public class SettingsViewModelTests
         await page.Checks;
         Assert.Equal(@"C:\Partage\absent.xml", Settings(host).DefaultAppAssociations);
         Assert.Contains("introuvable", Assert.Single(page.DefaultAppAssociations.Messages).Message);
-        Assert.Contains("associations d'applications par défaut", page.ProblemsText);
+        Assert.Contains("Associations de fichiers", page.ProblemsText);
 
         page.DefaultAppAssociations.Path = string.Empty;
         await page.Checks;
@@ -324,23 +478,6 @@ public class SettingsViewModelTests
         Assert.Empty(page.StartLayout.Messages);
     }
 
-    [Fact]
-    public async Task TheExportCommandCanBeCopied()
-    {
-        using var host = CreateHost();
-        var page = await ShowAsync(host);
-
-        page.CopyExportCommandCommand.Execute(null);
-
-        Assert.Equal(page.ExportCommandText, host.Clipboard.Text);
-        Assert.StartsWith("dism /Online /Export-DefaultAppAssociations:", host.Clipboard.Text);
-        Assert.Equal("Commande copiée.", page.StatusMessage);
-        Assert.False(host.Session.IsDirty);
-
-        page.Model = "Poste";
-        Assert.Null(page.StatusMessage);
-    }
-
     // ----- Informations du fabricant -----
 
     [Fact]
@@ -348,7 +485,6 @@ public class SettingsViewModelTests
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
-        Assert.False(page.ClearOemCommand.CanExecute(null));
 
         page.Manufacturer = "Contoso ";
         Assert.Equal("Contoso", Settings(host).Oem?.Manufacturer);
@@ -375,28 +511,6 @@ public class SettingsViewModelTests
         Assert.NotNull(Settings(host).Oem);
         page.SupportUrl = string.Empty;
         Assert.Null(Settings(host).Oem);
-        Assert.False(page.HasOemInformation);
-    }
-
-    [Fact]
-    public async Task OemInformationCanBeCleared()
-    {
-        using var host = CreateHost(new InMemoryPlanInputs().AddBytes(PresetFolder + @"\logo.bmp", Bitmap(120, 120)));
-        var page = await ShowAsync(host, new SystemSettingsOptions
-        {
-            Oem = new OemInformation { Manufacturer = "Contoso", LogoPath = "logo.bmp" },
-        });
-        Assert.Equal(@"Copié vers Windows\System32\oemlogo.bmp.", page.OemLogo.Effect);
-
-        page.ClearOemCommand.Execute(null);
-        await page.Checks;
-
-        Assert.Null(Settings(host).Oem);
-        Assert.Equal(string.Empty, page.Manufacturer);
-        Assert.Equal(string.Empty, page.OemLogo.Path);
-        Assert.Null(page.OemLogo.Effect);
-        Assert.True(host.Session.IsDirty);
-        Assert.False(page.ClearOemCommand.CanExecute(null));
     }
 
     [Theory]
@@ -429,175 +543,6 @@ public class SettingsViewModelTests
             Assert.Equal(severity, message.Severity);
             Assert.Contains(text!, message.Message);
         }
-    }
-
-    // ----- Fichiers à copier -----
-
-    [Fact]
-    public async Task AddedFilesReuseTheLastDestinationFolder()
-    {
-        using var host = CreateHost(new InMemoryPlanInputs()
-            .AddText(PresetFolder + @"\a.txt", "a")
-            .AddText(@"D:\Outils\b.txt", "b")
-            .AddText(@"D:\Outils\c.txt", "c"));
-        var page = await ShowAsync(host);
-
-        host.Dialogs.FilesToOpen.Enqueue(PresetFolder + @"\a.txt");
-        page.AddFilesCommand.Execute(null);
-
-        var first = Assert.Single(page.Files);
-        Assert.Equal(@"{preset}\a.txt", first.Source);
-        Assert.Contains("Destination vide", Assert.Single(first.Messages).Message);
-        Assert.Equal("À corriger avant de construire l'image : copie de a.txt.", page.ProblemsText);
-
-        first.Destination = @"ProgramData\Contoso\";
-        host.Dialogs.FilesToOpen.Enqueue(@"D:\Outils\b.txt");
-        page.AddFilesCommand.Execute(null);
-        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Outils");
-        page.AddFolderCommand.Execute(null);
-        await page.Checks;
-
-        Assert.Equal(
-            [(@"{preset}\a.txt", @"ProgramData\Contoso\"), (@"D:\Outils\b.txt", @"ProgramData\Contoso\"), (@"D:\Outils", @"ProgramData\Contoso\")],
-            Settings(host).Files.Select(f => (f.Source, f.Destination)));
-        Assert.Equal(
-            [@"Copié vers ProgramData\Contoso\a.txt.", @"Copié vers ProgramData\Contoso\b.txt.", @"Contenu copié dans le dossier ProgramData\Contoso\Outils."],
-            page.Files.Select(f => f.Effect));
-        Assert.Null(page.ProblemsText);
-        Assert.True(host.Session.IsDirty);
-
-        // Boîte de dialogue annulée : rien ne change.
-        page.AddFilesCommand.Execute(null);
-        page.AddFolderCommand.Execute(null);
-        Assert.Equal(3, page.Files.Count);
-    }
-
-    [Theory]
-    [InlineData(@"Windows\Web\Wallpaper\", null, @"Copié vers Windows\Web\Wallpaper\fond.jpg.")]
-    [InlineData(@"Windows\Web\Wallpaper\accueil.jpg", null, @"Copié vers Windows\Web\Wallpaper\accueil.jpg.")]
-    [InlineData(@"C:\NTLike\Mount\Browse\Contoso\", null, @"Copié vers Contoso\fond.jpg.")]
-    [InlineData(@"Windows\System32\config\", IssueSeverity.Error, null)]
-    [InlineData(@"D:\Images", IssueSeverity.Error, null)]
-    [InlineData(@"..\Images", IssueSeverity.Error, null)]
-    [InlineData("", IssueSeverity.Error, null)]
-    [InlineData(@"Windows\Setup\NTLike\fond.jpg", IssueSeverity.Warning, @"Copié vers Windows\Setup\NTLike\fond.jpg.")]
-    public async Task TheRealDestinationIsShown(string destination, IssueSeverity? severity, string? effect)
-    {
-        using var host = CreateHost(new InMemoryPlanInputs().AddText(@"D:\fond.jpg", "image"));
-        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
-        var page = await ShowAsync(host, new SystemSettingsOptions { Files = { new FileCopy { Source = @"D:\fond.jpg", Destination = "x" } } });
-        var file = Assert.Single(page.Files);
-
-        file.Destination = destination;
-        await page.Checks;
-
-        Assert.Equal(destination, Assert.Single(Settings(host).Files).Destination);
-        Assert.Equal(effect, file.Effect);
-
-        // Un chemin absolu sous le dossier de montage est accepté par la planification, mais pas par la validation du preset.
-        if (destination.StartsWith(@"C:\", StringComparison.Ordinal))
-        {
-            Assert.Equal("NTL-FILE-102", Assert.Single(file.Messages).Code);
-        }
-        else
-        {
-            Assert.Equal(severity, file.Messages.Count == 0 ? null : Assert.Single(file.Messages).Severity);
-        }
-    }
-
-    [Fact]
-    public async Task ADisabledCopyStaysInThePresetWithoutBeingChecked()
-    {
-        using var host = CreateHost();
-        var page = await ShowAsync(host, new SystemSettingsOptions { Files = { new FileCopy { Source = @"D:\absent.txt", Destination = @"Outils\" } } });
-        var file = Assert.Single(page.Files);
-        Assert.Contains("introuvable", Assert.Single(file.Messages).Message);
-
-        file.IsEnabled = false;
-        await page.Checks;
-
-        Assert.False(Assert.Single(Settings(host).Files).Enabled);
-        Assert.Empty(file.Messages);
-        Assert.Contains("ne sera pas faite", file.Effect);
-        Assert.Equal(LogLevel.Info, file.EffectStatus);
-        Assert.Null(page.ProblemsText);
-        Assert.True(host.Session.IsDirty);
-    }
-
-    [Fact]
-    public async Task ACopyCanBeRemovedAndItsSourceReplaced()
-    {
-        using var host = CreateHost(new InMemoryPlanInputs().AddText(PresetFolder + @"\outils\a.txt", "a"));
-        var page = await ShowAsync(host, new SystemSettingsOptions
-        {
-            Files = { new FileCopy { Source = "un.txt", Destination = @"Outils\" }, new FileCopy { Source = "deux.txt", Destination = @"Outils\" } },
-        });
-
-        page.RemoveFileCommand.Execute(page.Files[0]);
-        Assert.Equal("deux.txt", Assert.Single(Settings(host).Files).Source);
-
-        var file = Assert.Single(page.Files);
-        host.Dialogs.FoldersToOpen.Enqueue(PresetFolder + @"\outils");
-        file.BrowseFolderCommand.Execute(null);
-        Assert.Equal(@"{preset}\outils", Settings(host).Files[0].Source);
-        host.Dialogs.FilesToOpen.Enqueue(PresetFolder + @"\outils\a.txt");
-        file.BrowseFileCommand.Execute(null);
-        await page.Checks;
-
-        Assert.Equal(@"{preset}\outils\a.txt", Settings(host).Files[0].Source);
-        Assert.Equal(@"Copié vers Outils\a.txt.", file.Effect);
-        Assert.Equal("copie de a.txt", file.Label);
-    }
-
-    [Fact]
-    public async Task TheDestinationCanBeChosenInTheMountedImage()
-    {
-        using var host = CreateHost(new InMemoryPlanInputs().AddText(@"D:\fond.jpg", "image"));
-        var page = await ShowAsync(host, new SystemSettingsOptions { Files = { new FileCopy { Source = @"D:\fond.jpg" } } });
-        var file = Assert.Single(page.Files);
-        Assert.False(file.BrowseDestinationCommand.CanExecute(null));
-
-        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
-        Assert.True(file.BrowseDestinationCommand.CanExecute(null));
-
-        host.Dialogs.FoldersToOpen.Enqueue(@"C:\NTLike\Mount\Browse\Windows\Web\Wallpaper");
-        file.BrowseDestinationCommand.Execute(null);
-        await page.Checks;
-        Assert.Equal(@"Windows\Web\Wallpaper\", Settings(host).Files[0].Destination);
-        Assert.Empty(host.Dialogs.Messages);
-
-        host.Dialogs.FoldersToOpen.Enqueue(@"C:\Windows\Web");
-        file.BrowseDestinationCommand.Execute(null);
-        Assert.Equal(@"Windows\Web\Wallpaper\", Settings(host).Files[0].Destination);
-        Assert.Equal("warning", Assert.Single(host.Dialogs.Messages).Kind);
-    }
-
-    [Fact]
-    public async Task TheOemFolderIsChecked()
-    {
-        using var host = CreateHost(new InMemoryPlanInputs()
-            .AddText(PresetFolder + @"\complet\$OEM$\$$\Web\a.jpg", "a")
-            .AddText(PresetFolder + @"\complet\$OEM$\$1\Contoso\b.txt", "b")
-            .AddText(PresetFolder + @"\partiel\$1\b.txt", "b")
-            .AddText(PresetFolder + @"\partiel\$Progs\c.txt", "c"));
-        var page = await ShowAsync(host);
-
-        host.Dialogs.FoldersToOpen.Enqueue(PresetFolder + @"\complet");
-        page.OemFolder.BrowseCommand.Execute(null);
-        await page.Checks;
-        Assert.Equal(@"{preset}\complet", Settings(host).OemFolder);
-        Assert.Equal("Fusionné dans l'image : $$ dans le dossier Windows, $1 à la racine du lecteur système.", page.OemFolder.Effect);
-        Assert.Empty(page.OemFolder.Messages);
-
-        page.OemFolder.Path = @"{preset}\partiel";
-        await page.Checks;
-        Assert.Contains("$Progs", Assert.Single(page.OemFolder.Messages).Message);
-        Assert.Equal("Fusionné dans l'image : $1 à la racine du lecteur système.", page.OemFolder.Effect);
-
-        page.OemFolder.Path = @"{preset}\absent";
-        await page.Checks;
-        Assert.Contains("introuvable", Assert.Single(page.OemFolder.Messages).Message);
-        Assert.Contains("dossier $OEM$", page.ProblemsText);
     }
 
     // ----- Contrôles en arrière-plan -----
@@ -672,11 +617,11 @@ public class SettingsViewModelTests
         var page = await ShowAsync(host, new SystemSettingsOptions
         {
             DefaultAppAssociations = @"\\srv\partage\associations.xml",
-            Files = { new FileCopy { Source = @"\\srv\partage\a.txt", Destination = @"Outils\" } },
+            StartLayout = @"\\srv\partage\menu.json",
         });
 
         Assert.Contains("Accès refusé", Assert.Single(page.DefaultAppAssociations.Messages).Message);
-        Assert.Contains("Accès refusé", Assert.Single(page.Files[0].Messages).Message);
+        Assert.Contains("Accès refusé", Assert.Single(page.StartLayout.Messages).Message);
         Assert.False(page.IsBusy);
         Assert.Empty(host.Dialogs.Messages);
     }
