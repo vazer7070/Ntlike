@@ -1,0 +1,354 @@
+using System.Collections;
+using System.Reflection;
+using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Deploy;
+using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.App.Tests.ViewModels.Deploy;
+
+/// <summary>Chaque propriété de <c>deployment.fog</c> se modifie dans la page « FOG », sans connexion, et le preset est écrit tout de suite.</summary>
+public class FogPresetEditingTests
+{
+    private static readonly Dictionary<string, Action<FogViewModel>> Edits = new(StringComparer.Ordinal)
+    {
+        ["ServerUrl"] = p => p.Server.ServerUrl = "https://fog.exemple.fr/fog",
+        ["ApiToken"] = p => p.Server.ApiToken.Input = "jeton-api",
+        ["UserToken"] = p => p.Server.UserToken.Input = "jeton-utilisateur",
+        ["AuthMode"] = p => p.Server.AuthMode = FogAuthMode.LegacyTokens,
+        ["OAuthClientId"] = p => p.Server.OAuthClientId = "ntlike",
+        ["OAuthClientSecret"] = p => p.Server.OAuthClientSecret.Input = "secret-client",
+        ["OAuthScope"] = p => p.Server.OAuthScope = "host:read task:write",
+        ["IgnoreCertificateErrors"] = p => p.Server.IgnoreCertificateErrors = true,
+        ["AllowInsecureHttp"] = p => p.Server.AllowInsecureHttp = true,
+        ["CaFingerprint"] = p => p.Server.CaFingerprint = FakeFogAccess.Fingerprint,
+        ["CaCertificatePath"] = p => p.Server.CaCertificatePath = @"D:\Certificats\fog.cer",
+        ["Publish.UserName"] = p => p.Server.UserName = "fog",
+        ["Publish.Password"] = p => p.Server.Password.Input = "mot-de-passe",
+        ["Enabled"] = p => p.Image.Enabled = true,
+        ["ImageName"] = p => p.Image.ImageName = "Windows 11 Accueil",
+        ["ImagePath"] = p => p.Image.ImagePath = "windows-11-accueil",
+        ["OsId"] = p => p.Image.System.Text = "Windows Server",
+        ["ImageTypeId"] = p => p.Image.Type.Text = "77",
+        ["PartitionTypeId"] = p => p.Image.Partitions.Text = "Partition 3 seulement",
+        ["StorageGroupId"] = p => p.Image.StorageGroup.Text = "2",
+        ["ImageCompression"] = p => p.Image.Compression = 19,
+        ["Publish.Enabled"] = p => p.Image.PublishNow.Enabled = true,
+        ["Publish.CreateImage"] = p => p.Image.PublishNow.CreateImage = false,
+        ["Publish.UploadSnapins"] = p => p.Image.PublishNow.UploadSnapins = true,
+        ["Publish.UploadWinPE"] = p => p.Image.PublishNow.UploadWinPE = true,
+        ["Publish.ActiveDirectoryDefaults"] = p => p.Image.PublishNow.ActiveDirectoryDefaults = true,
+        ["Publish.Groups"] = p => p.Image.PublishNow.Groups.Text = "Accueil; Salles",
+        ["Publish.GroupKernelArguments"] = p => p.Image.PublishNow.GroupKernelArguments = "acpi=off",
+        ["Publish.GroupActiveDirectory"] = p => p.Image.PublishNow.GroupActiveDirectory = true,
+        ["Registration.Enabled"] = p => p.Registration.Enabled = true,
+        ["Registration.Slug"] = p => p.Registration.Slug = "accueil",
+        ["Registration.Name"] = p => p.Registration.ProfileName = "Postes de l'accueil",
+        ["Registration.NameMask"] = p => p.Registration.NameMask.Text = "ACC-***",
+        ["Registration.NextNumber"] = p => p.Registration.NextNumber = 40,
+        ["Registration.DeployImmediately"] = p => p.Registration.DeployImmediately = false,
+        ["Registration.AddMenuEntry"] = p => p.Registration.AddMenuEntry = false,
+        ["Registration.DefaultForUnknownHosts"] = p => p.Registration.DefaultForUnknownHosts = true,
+        ["Registration.Groups"] = p => p.Registration.Groups.Text = "Accueil",
+        ["Registration.UseFirmwareProductKey"] = p => p.Registration.UseFirmwareProductKey = true,
+        ["Registration.ProductKey"] = p => p.Registration.ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
+        ["Menu.Enabled"] = p => p.Menu.Enabled = true,
+        ["Menu.TimeoutSeconds"] = p => p.Menu.TimeoutSeconds = 10,
+        ["Menu.Hidden"] = p => p.Menu.Hidden = FogServerSwitch.No,
+        ["Menu.HiddenTimeoutSeconds"] = p => p.Menu.HiddenTimeoutSeconds = 4,
+        ["Menu.NoMenu"] = p => p.Menu.NoMenu = FogServerSwitch.Yes,
+        ["Menu.BiosExitType"] = p => p.Menu.BiosExitType.Text = "grub",
+        ["Menu.EfiExitType"] = p => p.Menu.EfiExitType.Text = "sortie-maison",
+        ["Menu.DefaultEntry"] = p => p.Menu.DefaultEntry.Text = "fog.deployimage",
+        ["Capture.Enabled"] = p => p.Capture.Enabled = true,
+        ["Capture.VirtualSwitch"] = p => p.Capture.VirtualSwitch.Text = "Réseau de l'atelier",
+        ["Capture.HostName"] = p => p.Capture.HostName = "CAPTURE-01",
+        ["Capture.MemoryMb"] = p => p.Capture.MemoryMb = 8192,
+        ["Capture.DiskSizeGb"] = p => p.Capture.DiskSizeGb = 64,
+        ["Capture.EditionIndex"] = p => p.Capture.Edition.Text = "3",
+        ["Capture.TimeoutMinutes"] = p => p.Capture.TimeoutMinutes = 240,
+        ["Capture.RemoveWhenDone"] = p => p.Capture.RemoveWhenDone = false,
+        ["ModelDrivers.Enabled"] = p => p.Drivers.Enabled = true,
+        ["ModelDrivers.ServerDirectory"] = p => p.Drivers.ServerDirectory = "/srv/pilotes",
+        ["ModelDrivers.Models"] = p =>
+        {
+            p.Drivers.AddCommand.Execute(null);
+            var row = p.Drivers.Models[0];
+            (row.Model, row.Match, row.Path, row.Enabled) = ("Latitude 5450", FogModelMatch.Prefix, @"D:\Pilotes\Latitude 5450", false);
+        },
+        ["Ssh.Enabled"] = p => p.Drivers.SshEnabled = true,
+        ["Ssh.Host"] = p => p.Drivers.SshHost = "fog.exemple.fr",
+        ["Ssh.Port"] = p => p.Drivers.SshPort = 2222,
+        ["Ssh.UserName"] = p => p.Drivers.SshUserName = "deploiement",
+        ["Ssh.Password"] = p => p.Drivers.SshPassword.Input = "mot-de-passe-ssh",
+        ["Ssh.KeyFile"] = p => p.Drivers.SshKeyFile = @"D:\Clés\fog",
+        ["Ssh.HostKeyFingerprint"] = p => p.Drivers.SshFingerprint = FakeFogAccess.SshKey,
+        ["InstallClient"] = p => p.Client.InstallClient = false,
+        ["ClientKind"] = p => p.Client.Kind = FogClientKind.Legacy,
+        ["ClientMsiPath"] = p => p.Client.MsiPath = @"D:\Logiciels\fog agent.msi",
+        ["ClientDownloadUrl"] = p => p.Client.DownloadUrl = "https://fog.exemple.fr/agent.msi",
+        ["ClientMsiSha256"] = p => p.Client.Sha256 = new string('a', 64),
+        ["AgentEnrollmentToken"] = p => p.Client.EnrollmentToken.Input = "jeton-agent",
+        ["ClientServerAddress"] = p => p.Client.ServerAddress = "192.168.1.20",
+        ["ClientHttps"] = p => p.Client.Https = true,
+        ["ClientTray"] = p => p.Client.Tray = true,
+        ["DelayClientUntilSetupComplete"] = p => p.Client.DelayUntilSetupComplete = false,
+        ["GenerateCaptureKit"] = p => p.Files.GenerateCaptureKit = false,
+        ["GenerateSnapins"] = p => p.Files.GenerateSnapins = true,
+        ["GenerateIpxeMenu"] = p => p.Files.GenerateIpxeMenu = true,
+        ["IpxeMenuEntryName"] = p => p.Files.EntryName = "ntlike.accueil",
+        ["IpxeMenuDescription"] = p => p.Files.EntryDescription = "Accueil",
+        ["IpxeFilesBaseUrl"] = p => p.Files.FilesBaseUrl = "http://192.168.1.20/ntlike",
+    };
+
+    public static TheoryData<string> Paths => [.. PresetPaths.Of(typeof(FogOptions))];
+
+    [Theory]
+    [MemberData(nameof(Paths))]
+    public void EveryFogProperty_IsWrittenAtOnce_AndAlone(string path)
+    {
+        Assert.True(Edits.ContainsKey(path), $"deployment.fog.{path} ne se modifie nulle part.");
+        using var host = new FogHost();
+        var page = host.Page;
+        var before = PresetPaths.Read(host.Fog);
+        Assert.False(host.Host.Session.IsDirty);
+
+        Edits[path](page);
+
+        var changed = PresetPaths.Read(host.Fog).Where(p => before[p.Key] != p.Value).Select(p => p.Key);
+        Assert.Equal([path], changed);
+        Assert.True(host.Host.Session.IsDirty);
+    }
+
+    /// <summary>Un autre preset ouvert : toutes les sections montrent ses valeurs, y compris les champs composés.</summary>
+    [Fact]
+    public void ReplacedPreset_IsShownEverywhere_AndStaysUntouched()
+    {
+        using var edited = new FogHost();
+        foreach (var edit in Edits.Values)
+        {
+            edit(edited.Page);
+        }
+
+        var preset = PresetSerializer.Load(PresetSerializer.Save(edited.Host.Session.Preset)).Preset;
+        using var other = new FogHost();
+        var page = other.Page;
+        var changes = new HashSet<string>();
+        foreach (var section in page.Sections)
+        {
+            section.PropertyChanged += (sender, e) => changes.Add(sender!.GetType().Name + "." + e.PropertyName);
+        }
+
+        other.Host.Session.LoadPreset(preset, @"C:\Presets\autre.ntlike.json");
+
+        Assert.Equal(PresetPaths.Read(edited.Fog), PresetPaths.Read(other.Fog));
+        Assert.False(other.Host.Session.IsDirty);
+        Assert.All(page.Sections, s => Assert.Contains(s.GetType().Name + ".", changes));
+        foreach (var (shown, expected) in page.Sections.Zip(edited.Page.Sections))
+        {
+            Assert.Equal(Shown(expected), Shown(shown));
+        }
+
+        Assert.Equal(["Latitude 5450"], page.Drivers.Models.Select(m => m.Model));
+        Assert.True(page.Server.ApiToken.IsStored);
+        Assert.Empty(page.Server.ApiToken.Input);
+    }
+
+    [Fact]
+    public void Names_KeepTheSpaceBeingTyped_AndEmptyTextMeansNoValue()
+    {
+        using var host = new FogHost();
+        host.Page.Image.ImageName = "Windows ";
+        Assert.Equal("Windows ", host.Fog.ImageName);
+
+        host.Page.Image.ImageName = "  ";
+        Assert.Null(host.Fog.ImageName);
+
+        host.Page.Client.DownloadUrl = " https://fog.exemple.fr/agent.msi ";
+        Assert.Equal("https://fog.exemple.fr/agent.msi", host.Fog.ClientDownloadUrl);
+    }
+
+    [Fact]
+    public void NumberFields_AcceptAListNameOrAnyNumber_AndKeepTheValueOnATypo()
+    {
+        using var host = new FogHost();
+        var system = host.Page.Image.System;
+
+        system.Text = "windows 11";
+        Assert.Equal(10, host.Fog.OsId);
+        system.Text = "1234";
+        Assert.Equal((1234, "1234"), (host.Fog.OsId, system.Text));
+        Assert.Null(system.Selected);
+
+        system.Text = "Windows Onze";
+        Assert.NotNull(system.Error);
+        Assert.Equal(1234, host.Fog.OsId);
+
+        system.Text = string.Empty;
+        Assert.Null(system.Error);
+        Assert.Null(host.Fog.OsId);
+    }
+
+    // ----- Secrets -----
+
+    [Fact]
+    public void TypedSecret_IsEncrypted_AndNeverReadBack()
+    {
+        using var host = new FogHost();
+        var token = host.Page.Server.ApiToken;
+
+        token.Input = "fog_secret";
+
+        Assert.Equal((SecretStorage.Protected, "test"), (host.Fog.ApiToken!.Storage, host.Fog.ApiToken.Protector));
+        Assert.DoesNotContain("fog_secret", PresetSerializer.Save(host.Host.Session.Preset), StringComparison.Ordinal);
+        Assert.Equal(FogSecretKind.Protected, token.Kind);
+
+        token.Reload();
+        Assert.Equal((string.Empty, true), (token.Input, token.IsStored));
+        Assert.DoesNotContain("fog_secret", host.Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutEncryption_TheSecretIsAskedLater_ClearTextOnlyByChoice()
+    {
+        using var host = new FogHost(canProtect: false);
+        var token = host.Page.Server.ApiToken;
+        Assert.False(token.IsTyped);
+
+        token.Input = "fog_secret";
+        Assert.Equal(SecretStorage.Prompt, host.Fog.ApiToken!.Storage);
+        Assert.Null(host.Fog.ApiToken.Data);
+
+        token.Kind = FogSecretKind.Plain;
+        Assert.True(token.IsTyped);
+        token.Input = "fog_secret";
+        Assert.Equal((SecretStorage.Plain, "fog_secret"), (host.Fog.ApiToken.Storage, host.Fog.ApiToken.Data));
+
+        token.Kind = FogSecretKind.Environment;
+        Assert.Equal(SecretStorage.Plain, host.Fog.ApiToken.Storage);
+        token.Variable = "FOG_TOKEN";
+        Assert.Equal((SecretStorage.Environment, "FOG_TOKEN"), (host.Fog.ApiToken.Storage, host.Fog.ApiToken.Data));
+
+        token.Kind = FogSecretKind.None;
+        Assert.Null(host.Fog.ApiToken);
+    }
+
+    // ----- Problèmes -----
+
+    [Fact]
+    public void Issues_GoToTheSectionOfTheirProperty()
+    {
+        using var host = new FogHost();
+        var page = host.Page;
+        page.Image.Enabled = true;
+        page.Image.Compression = 40;
+        page.Registration.Enabled = true;
+        page.Registration.Slug = "Mauvais Nom";
+        page.Drivers.Enabled = true;
+        page.Drivers.AddModel("Latitude 5450");
+
+        Assert.Contains(page.Image.Issues, i => i.Message.Contains("40", StringComparison.Ordinal));
+        Assert.Contains(page.Registration.Issues, i => i.Path!.Contains("registration", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(page.Drivers.Issues, i => i.Path!.Contains("modelDrivers", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(page.Server.Issues, i => i.Path!.Contains("registration", StringComparison.OrdinalIgnoreCase) || i.Path.Contains("modelDrivers", StringComparison.OrdinalIgnoreCase));
+
+        page.Image.Compression = 9;
+        Assert.DoesNotContain(page.Image.Issues, i => i.Message.Contains("40", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("PC-{SYSSERIAL}", 1, "PC-5CG1234XYZ")]
+    [InlineData("PC-***", 7, "PC-007")]
+    [InlineData("A**B", 120, "A120B")]
+    [InlineData("MAC", 1, "0A1B2C3D4E5F")]
+    [InlineData("NOM-BEAUCOUP-TROP-LONG-*", 1, "0A1B2C3D4E5F")]
+    [InlineData("", 1, "0A1B2C3D4E5F")]
+    public void NameMask_ShowsAnExample(string mask, int next, string expected)
+    {
+        using var host = new FogHost();
+        host.Page.Registration.NameMask.Text = mask;
+        host.Page.Registration.NextNumber = next;
+
+        Assert.Equal(expected, host.Page.Registration.ExampleName);
+    }
+
+    [Fact]
+    public async Task ClientHash_IsComputedFromTheChosenFile()
+    {
+        using var host = new FogHost();
+        var client = host.Page.Client;
+        await client.ComputeHashCommand.ExecuteAsync(null);
+        Assert.Equal("Choisissez d'abord le fichier MSI.", client.Operation.Error);
+
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(file, "abc");
+            host.Dialogs.FilesToOpen.Enqueue(file);
+            client.BrowseMsiCommand.Execute(null);
+            await client.ComputeHashCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        Assert.Equal(file, host.Fog.ClientMsiPath);
+        Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", host.Fog.ClientMsiSha256);
+    }
+
+    [Fact]
+    public async Task CaptureSwitches_AreProposed_AndTheNameStaysFree()
+    {
+        using var host = new FogHost();
+        var capture = host.Page.Capture;
+        await capture.ReadSwitchesCommand.ExecuteAsync(null);
+        Assert.Equal(host.Access.Switches, capture.VirtualSwitch.Suggestions);
+        Assert.Null(host.Fog.Capture.VirtualSwitch);
+
+        capture.VirtualSwitch.Text = "Autre réseau";
+        Assert.Equal("Autre réseau", host.Fog.Capture.VirtualSwitch);
+    }
+
+    [Fact]
+    public async Task OutputFolder_OpensOnlyOnceBuilt()
+    {
+        using var host = new FogHost();
+        await host.Page.Files.OpenFolderCommand.ExecuteAsync(null);
+        Assert.Equal("Dossier absent : il est créé par la construction.", host.Page.Files.Operation.Error);
+    }
+
+    /// <summary>Valeurs affichées par une section : propriétés simples et champs composés.</summary>
+    private static Dictionary<string, string> Shown(object model, string prefix = "")
+    {
+        var values = new Dictionary<string, string>();
+        foreach (var property in model.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetIndexParameters().Length == 0))
+        {
+            // La saisie d'un secret n'existe que dans la page où elle a été faite.
+            if (property.Name is "Input" or "IsStored" or "Issues" or "Operation" or "Connection" || property.PropertyType.IsAssignableTo(typeof(System.Windows.Input.ICommand)))
+            {
+                continue;
+            }
+
+            var value = property.GetValue(model);
+            if (value is FogIdFieldViewModel or FogTextFieldViewModel or FogNamesFieldViewModel or FogSecretFieldViewModel or FogPublishViewModel)
+            {
+                foreach (var (name, text) in Shown(value, prefix + property.Name + "."))
+                {
+                    values[name] = text;
+                }
+            }
+            else if (value is null or string or ValueType)
+            {
+                values[prefix + property.Name] = value?.ToString() ?? "null";
+            }
+            else if (value is IEnumerable items and not ICollection { Count: 0 })
+            {
+                values[prefix + property.Name] = string.Join('|', items.Cast<object>().Where(i => i is string or ValueType));
+            }
+        }
+
+        return values;
+    }
+}

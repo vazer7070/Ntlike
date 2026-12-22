@@ -270,6 +270,11 @@ public sealed class FakeFogSite : HttpMessageHandler
         {
             var hosts = fogClass == "host" ? [Id(item)] : Members(Id(item)).Select(Id).ToList();
             var type = Number(JsonNode.Parse(body)!["taskTypeID"]) ?? 0;
+            if (type == FogTaskTypes.WakeUp)
+            {
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
             var tasks = hosts.Select(h => (JsonNode)new JsonObject { ["id"] = AddTask(h, type, 1) }).ToArray();
             return Json(new JsonObject { ["tasks"] = new JsonArray(tasks) }, HttpStatusCode.Created);
         }
