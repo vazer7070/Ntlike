@@ -1,7 +1,4 @@
-using System.Text;
-using System.Text.Json;
 using Ntlike.Core.Planning;
-using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
@@ -42,7 +39,7 @@ public class PostSetupRuntimeTests
         hooks.Add(Hook("Échec toléré", "throw 'echec-volontaire'", PostSetupHookStage.Final, order: 1));
         hooks.Add(Hook("Syntaxe", "if ($a {", PostSetupHookStage.Final, order: 2));
 
-        using var sandbox = new Sandbox(context);
+        using var sandbox = new PostSetupSandbox(context);
         Assert.True(File.Exists(sandbox.Payload("Scripts", "Secrets", "Hook-03-jonction.ps1")));
         var run = sandbox.Run();
 
@@ -66,7 +63,7 @@ public class PostSetupRuntimeTests
                 ("Suppression de la charge utile", "Succeeded"),
                 ("Redémarrage", "Succeeded"),
             ],
-            Steps(result));
+            sandbox.Steps());
         var messages = result.GetProperty("steps").EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!, s => s.GetProperty("message").GetString() ?? string.Empty);
         Assert.StartsWith("détails masqués (étape sensible)", messages["Extrait (après les logiciels) : Refus"], StringComparison.Ordinal);
         Assert.Contains("echec-volontaire", messages["Extrait (fin) : Échec toléré"]);
@@ -103,7 +100,7 @@ public class PostSetupRuntimeTests
         hooks.Add(Hook("Ignoré", "Write-NtlikeLog -Message 'jamais-execute'", PostSetupHookStage.BeforeSoftware));
         hooks.Add(Hook("Ignoré aussi", "Write-NtlikeLog -Message 'jamais-execute'", PostSetupHookStage.Final));
 
-        using var sandbox = new Sandbox(context);
+        using var sandbox = new PostSetupSandbox(context);
         var run = sandbox.Run();
 
         Assert.True(run.ExitCode == 2, run.StandardOutput + run.StandardError);
@@ -118,7 +115,7 @@ public class PostSetupRuntimeTests
                 ("Suppression de la charge utile", "Succeeded"),
                 ("Redémarrage", "Succeeded"),
             ],
-            Steps(result));
+            sandbox.Steps());
         var log = sandbox.Log();
         Assert.DoesNotContain("jamais-execute", log);
         Assert.Contains("arret-volontaire", log);
@@ -134,108 +131,5 @@ public class PostSetupRuntimeTests
         options.CleanupAnswerFiles = false;
         options.RebootWhenDone = false;
         options.DeletePayloadWhenDone = true;
-    }
-
-    private static List<(string Name, string Status)> Steps(JsonElement result) =>
-        result.GetProperty("steps").EnumerateArray()
-            .Select(s => (s.GetProperty("name").GetString()!, s.GetProperty("status").GetString()!))
-            .ToList();
-
-    /// <summary>Charge utile, journaux et variables d'environnement d'un poste simulé dans un dossier temporaire.</summary>
-    private sealed class Sandbox : IDisposable
-    {
-        private const string PayloadPrefix = PayloadConventions.RootInImage + @"\";
-
-        private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("ntlike-postsetup-");
-
-        public Sandbox(PlanContext context)
-        {
-            PayloadRoot = Create("payload");
-            Logs = Create("logs");
-            var preview = PostSetupPlanner.Preview(context, includeSensitiveContent: true);
-            foreach (var file in preview.Files.Where(f => f.PathInImage.StartsWith(PayloadPrefix, StringComparison.OrdinalIgnoreCase)))
-            {
-                var parts = file.PathInImage[PayloadPrefix.Length..].Split('\\');
-                var path = Payload(parts);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var content = file.FileName == PostSetupPaths.PostSetupScriptName ? Patch(file.Content) : file.Content;
-                File.WriteAllText(path, content, EncodingFor(file.Encoding));
-            }
-        }
-
-        public string PayloadRoot { get; }
-
-        public string Logs { get; }
-
-        public string Payload(params string[] parts) => Path.Combine([PayloadRoot, .. parts]);
-
-        public PowerShellRun Run()
-        {
-            var temp = Create("temp");
-            var environment = new Dictionary<string, string>
-            {
-                ["TEMP"] = temp,
-                ["TMP"] = temp,
-                ["ProgramData"] = Create("programdata"),
-                ["LOCALAPPDATA"] = Create("localappdata"),
-            };
-            if (!OperatingSystem.IsWindows())
-            {
-                environment["SystemRoot"] = Create("windows");
-            }
-
-            return PowerShellRunner.RunFile(Payload("Scripts", PostSetupPaths.PostSetupScriptName), environment);
-        }
-
-        public string Log() => File.ReadAllText(Path.Combine(Logs, "PostSetup.log"));
-
-        public JsonElement Result()
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Logs, "PostSetup.result.json")));
-            return document.RootElement.Clone();
-        }
-
-        public IEnumerable<string> AllLogs() =>
-            Directory.EnumerateFiles(Logs, "*", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
-
-        public void Dispose()
-        {
-            try
-            {
-                _root.Delete(recursive: true);
-            }
-            catch (IOException)
-            {
-                // Dossier temporaire : un fichier encore ouvert n'empêche pas le test d'aboutir.
-            }
-        }
-
-        private static Encoding EncodingFor(TextFileEncoding encoding) => encoding switch
-        {
-            TextFileEncoding.Utf8Bom => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
-            TextFileEncoding.Ascii => Encoding.ASCII,
-            TextFileEncoding.Utf16LeBom => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
-            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-        };
-
-        private string Create(string name) => Directory.CreateDirectory(Path.Combine(_root.FullName, name)).FullName;
-
-        /// <summary>Redirige la racine et les journaux vers le bac à sable et simule le redémarrage.</summary>
-        private string Patch(string script)
-        {
-            var lines = script.Split("\r\n").ToList();
-            Replace(lines, "$NtlikeRoot = ", "$NtlikeRoot = " + PowerShellLiteral.Quote(PayloadRoot));
-            Replace(lines, "$NtlikeLogDir = ", "$NtlikeLogDir = " + PowerShellLiteral.Quote(Logs));
-            var execution = lines.IndexOf("# ----- Exécution -----");
-            Assert.True(execution > 0);
-            lines.Insert(execution, "function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }");
-            return string.Join("\r\n", lines);
-        }
-
-        private static void Replace(List<string> lines, string prefix, string replacement)
-        {
-            var index = Assert.Single(Enumerable.Range(0, lines.Count), i => lines[i].StartsWith(prefix, StringComparison.Ordinal));
-            lines[index] = replacement;
-        }
     }
 }

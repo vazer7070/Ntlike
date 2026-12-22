@@ -240,7 +240,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.retryCount`, `domain.retryDelaySeconds`, `domain.rebootAfterJoin` | `10`, `30`, `true` | Jonction après installation : tentatives, délai entre deux tentatives (secondes), redémarrage. |
 | `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux (`CORP\Support-Postes`). |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
-| `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`. |
+| `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution). |
 | `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction). |
 | `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
@@ -255,7 +255,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `kind` | `exe` | `msi`, `exe`, `msix`, `winget`, `chocolatey`, `powerShell` ou `command`. |
 | `source` | — | Fichier local (copié dans l'image) ou adresse https (téléchargée sur le poste). |
 | `copyWholeFolder` | `false` | Copie tout le dossier du fichier source (installateurs en plusieurs fichiers). |
-| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). |
+| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). Ils sont écrits **en clair** dans le journal : pour un mot de passe ou une clé, utilisez un script `containsSecret`. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
 | `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session, par le fichier de réponses) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
 | `successExitCodes` | `[0, 3010, 1641]` | Codes de sortie considérés comme une réussite. |
@@ -390,7 +390,9 @@ Propriétés qui contiennent un secret :
 | `unattend.localAccounts[].password` | Mot de passe d'un compte local. |
 | `unattend.autoLogon.password` | Mot de passe de l'ouverture de session automatique. |
 | `domain.password` | Mot de passe du compte de jonction au domaine. |
-| `deployment.fog.apiToken`, `deployment.fog.userToken` | Jetons de l'API FOG. |
+| `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
+| `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
+| `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
 | `deployment.wds.clientPassword` | Mot de passe du fichier de réponses client WDS. |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
@@ -400,7 +402,8 @@ Où se retrouvent les secrets une fois la construction faite :
   ce qui les **masque sans les chiffrer** ; le mot de passe de jonction au domaine (mode `unattend`) y est toujours en
   clair. Laissez `postSetup.cleanupAnswerFiles` activé pour supprimer les copies laissées sur le poste.
 - **Image** : avec la jonction après installation (`postSetup`), le mot de passe de jonction est stocké dans l'image
-  jusqu'à la fin de la post-installation.
+  jusqu'à la fin de la post-installation. Le jeton d'inscription de l'agent FOG l'est aussi : préférez un jeton à durée et à
+  nombre d'usages limités.
 - **WDS** : le partage REMINST, qui contient les images et leur fichier de réponses (`ImageUnattend.xml`), est lisible par
   tout utilisateur authentifié du domaine.
 - **Kit réseau** : le mot de passe du partage est stocké dans le kit WinPE.

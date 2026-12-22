@@ -159,8 +159,11 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
   `FOGService` sans le démarrer : l'extrait remet son démarrage automatique différé
   (`sc.exe config FOGService start= delayed-auto` ; `Set-Service` de Windows PowerShell 5.1 ne connaît pas ce type) puis le
   démarre. L'agent `fog-agent` garde le démarrage automatique (`auto`) de son propre MSI.
-- **Jeton** : `ContainsSecret = true` quand un jeton est intégré ; il est masqué dans le journal MSI détaillé et les
-  variables sont supprimées après usage (voir la section 7 pour la limite liée à `Invoke-NtlikeProcess`).
+- **Jeton** : `ContainsSecret = true` quand un jeton est intégré, et `Invoke-NtlikeProcess -SensitiveArguments` : ni la
+  ligne de commande de `msiexec` ni sa sortie ne sont journalisées. Le journal MSI détaillé, qui reprend cette ligne de
+  commande, est d'abord écrit dans `Scripts\Secrets` (réservé à SYSTEM et aux Administrateurs) ; seule sa copie sans le
+  jeton arrive dans le dossier des journaux (`fog-client-install.log`), même après un échec. Une étape sensible masque aussi
+  le message de l'exception : l'extrait en écrit lui-même la cause, sans le jeton.
 - **Jonction au domaine déléguée** (`Domain.Mode = FogClient`) : `NTL-FOG-027` (informations à renseigner dans FOG) ou
   `NTL-FOG-026` si le client n'est pas installé.
 
@@ -337,9 +340,11 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 - **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits avec
   `WriteTextFileAction.Sensitive = true` (jamais journalisés) : `startnet.cmd` avec mot de passe intégré, fichiers de
   réponses avec mots de passe. Aucun secret n'apparaît dans un commentaire, un titre d'étape ou un message de problème.
-- **Jeton de l'agent FOG** : intégré au script de post-installation (`ContainsSecret`), masqué dans le journal MSI,
-  supprimé avec la charge utile en fin d'installation. Préférez un jeton à durée et nombre d'usages limités
-  (`NTL-FOG-015`).
+- **Jeton de l'agent FOG** : écrit seulement dans l'extrait sensible `Scripts\Secrets\Hook-NN-….ps1`, supprimé juste après
+  son exécution. Il n'apparaît dans aucun journal (PostSetup.log, transcription, journal MSI) ni dans une action non
+  sensible du plan. `msiexec` le reçoit sur sa ligne de commande : le temps de l'installation, un autre processus peut la
+  lire, et un poste qui audite la création des processus avec leur ligne de commande (événement 4688) la garde dans son
+  journal de sécurité. Préférez un jeton à durée et nombre d'usages limités (`NTL-FOG-015`).
 - **Mot de passe du partage intégré** : lisible par quiconque obtient le WinPE (PXE, HTTP, clé USB) ; à réserver à un
   compte dédié en lecture seule sur ce seul partage. Le boot.wim du support n'est jamais modifié par le kit, l'ISO
   produite ne contient donc pas ce mot de passe.
@@ -372,8 +377,9 @@ kit réseau (étapes, ordre, portées, encodages, fichiers sensibles, validation
 sans dérogation, jamais `-Force` depuis NTLike). Chaque script PowerShell généré est validé pour Windows PowerShell
 5.1 par `ScriptChecks.AssertPowerShell51` (analyse syntaxique par pwsh si présent, obligatoire avec
 `NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec pwsh et des commandes Windows
-simulées (compte SYSTEM refusé, ordre des étapes, lignes insérées dans SetupComplete.cmd). Aucun test n'exige Windows,
-DISM, l'ADK, un serveur FOG ou WDS.
+simulées (compte SYSTEM refusé, ordre des étapes, lignes insérées dans SetupComplete.cmd). `FogClientTokenTests` exécute
+PostSetup.ps1 avec un `msiexec` simulé qui recopie sa ligne de commande dans son journal et sur ses sorties, puis cherche le
+jeton dans tous les fichiers du poste. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
 
 ## 10. Limites
 
@@ -389,13 +395,12 @@ DISM, l'ADK, un serveur FOG ou WDS.
 - `-SetAsDefault` (image de démarrage WDS par défaut) ne concerne que x64.
 - Les codes de succès des snapins sont indicatifs (`snapins.json`) : FOG les applique selon sa propre configuration.
 - `CAFINGERPRINT` est transmis tel que fourni (format attendu par l'agent FOG).
-- `Invoke-NtlikeProcess` (module de post-installation) peut journaliser ses arguments : la ligne de commande msiexec
-  contient le jeton d'inscription de l'agent FOG (demande d'évolution ci-dessous).
 
 ## 11. Demandes d'évolution de l'ossature
 
-1. `Invoke-NtlikeProcess` : ne pas journaliser `-ArgumentList` pour un extrait `ContainsSecret`, ou offrir un commutateur
-   `-SensitiveArguments`.
-2. `ImagePlanner` : exposer le chemin et le format réels de l'image d'installation produite (aujourd'hui déduits des
+Réglée depuis : `Invoke-NtlikeProcess -SensitiveArguments` et le masquage des arguments dans un extrait `ContainsSecret`
+(module Post-installation).
+
+1. `ImagePlanner` : exposer le chemin et le format réels de l'image d'installation produite (aujourd'hui déduits des
    options `Output`).
-3. `TestSupport` : un `IToolLocator` simulé commun (ADK, oscdimg) pour les modules qui en dépendent.
+2. `TestSupport` : un `IToolLocator` simulé commun (ADK, oscdimg) pour les modules qui en dépendent.

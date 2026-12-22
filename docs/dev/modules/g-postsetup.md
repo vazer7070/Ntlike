@@ -133,11 +133,13 @@ une erreur de syntaxe n'échoue que cet extrait.
 
 Un extrait dispose de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog -Message … [-Level Info|Warning|Error]`,
 `Wait-NtlikeNetwork [-TimeoutSeconds n] [-HostName …]` (renvoie `$true`/`$false`), `Invoke-NtlikeProcess -FilePath …
-[-ArgumentList …] [-SuccessExitCodes …] [-TimeoutMinutes n] [-WorkingDirectory …] [-NoThrow]` (renvoie le code de sortie ;
-par défaut codes 0, 3010, 1641 et délai de 30 min) et `Request-NtlikeReboot -Reason …` (noms dans `PayloadConventions`). Il
-s'exécute dans la portée de script de la bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le
-fichier est lu puis compilé : `& fichier.ps1` créerait une nouvelle portée et perdrait par exemple la demande de
-redémarrage). Il doit rester compatible Windows PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
+[-ArgumentList …] [-SuccessExitCodes …] [-TimeoutMinutes n] [-WorkingDirectory …] [-NoThrow] [-SensitiveArguments]`
+(renvoie le code de sortie ; par défaut codes 0, 3010, 1641 et délai de 30 min ; `-SensitiveArguments` ne journalise ni les
+arguments ni la sortie du processus, ce qui est d'office le cas dans un extrait `ContainsSecret`) et
+`Request-NtlikeReboot -Reason …` (noms dans `PayloadConventions`). Il s'exécute dans la portée de script de la
+bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le fichier est lu puis compilé : `& fichier.ps1`
+créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible Windows
+PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
 
 ## 4. Logiciels
 
@@ -329,8 +331,13 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   son message d'erreur ne sont pas journalisés (« détails masqués (étape sensible) ») et les arguments des processus qu'il
   lance sont masqués. Le fichier est supprimé juste après son exécution, sauf dans la phase de chaque utilisateur
   (`NTL-POST-021` : le fichier reste sur le poste, dossier `UserHooks` ou `Custom` lisible par tous).
-- Le masquage couvre les flux PowerShell et la sortie des processus lancés par `Invoke-NtlikeProcess` ; un extrait qui
-  écrit directement sur la console (`[Console]::WriteLine`) ou dans un fichier contourne ce masquage.
+- Le masquage couvre les flux PowerShell, ainsi que les arguments et la sortie des processus lancés par
+  `Invoke-NtlikeProcess` ; un extrait qui écrit directement sur la console (`[Console]::WriteLine`) ou dans un fichier
+  contourne ce masquage. Le journal d'un programme qui recopie sa ligne de commande (`msiexec /l*v`) doit être écrit dans
+  `Scripts\Secrets`, puis recopié sans le secret (voir l'extrait de l'agent FOG, module Déploiement).
+- Les **arguments d'un logiciel** (`postSetup.software[].arguments`) ne sont pas des secrets pour NTLike : ils sont
+  journalisés en clair dans PostSetup.log. Pour passer un mot de passe ou une clé à un installateur, utilisez un script
+  `ContainsSecret`.
 - Les URL : https obligatoire, identifiants `utilisateur:motdepasse@` refusés (`NTL-POST-038`) ; les journaux n'affichent
   l'URL que sans sa chaîne de requête, mais une URL signée (jeton dans la requête) reste en clair dans PostSetup.ps1 dans
   l'image jusqu'à sa suppression en fin d'exécution : préférez un fichier local.

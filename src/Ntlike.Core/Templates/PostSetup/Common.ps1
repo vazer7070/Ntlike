@@ -399,6 +399,8 @@ function Invoke-NtlikeProcess {
         1641, lorsqu'ils sont des succès, demandent un redémarrage. Les codes de -RetryExitCodes (1618 :
         une autre installation Windows Installer est en cours) sont retentés. Au-delà de -TimeoutMinutes
         (0 = illimité), l'arborescence du processus est arrêtée et une exception est levée.
+        Dans une étape sensible (extrait ContainsSecret) ou avec -SensitiveArguments, ni les arguments ni la
+        sortie du processus ne sont journalisés ; son code de sortie l'est toujours.
     #>
     [CmdletBinding()]
     param(
@@ -419,10 +421,12 @@ function Invoke-NtlikeProcess {
 
         [int]$RetryDelaySeconds = 30,
 
-        [switch]$NoThrow
+        [switch]$NoThrow,
+
+        [switch]$SensitiveArguments
     )
 
-    $masked = ($script:NtlikeSensitiveDepth -gt 0)
+    $masked = ([bool]$SensitiveArguments -or ($script:NtlikeSensitiveDepth -gt 0))
     $shown = $ArgumentList
     if ($masked -and $ArgumentList) { $shown = '(arguments masqués)' }
     $leaf = Split-Path -Leaf $FilePath
