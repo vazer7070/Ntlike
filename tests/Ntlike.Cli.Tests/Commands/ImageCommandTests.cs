@@ -198,7 +198,7 @@ public sealed class ImageCommandTests : IDisposable
         Assert.True(images[0].GetProperty("readWrite").GetBoolean());
         Assert.False(images[0].TryGetProperty("advice", out _));
         Assert.Equal("needsRemount", images[1].GetProperty("status").GetString());
-        Assert.Contains("remontée", images[1].GetProperty("advice").GetString());
+        Assert.Contains("/Remount-Image", images[1].GetProperty("advice").GetString());
     }
 
     [Fact]

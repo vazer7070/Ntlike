@@ -321,13 +321,7 @@ public static class UnattendPlanner
         var read = DomainBlobInput.Read(context);
         if (read.State == DomainBlobState.Unchecked)
         {
-            PlanIssues.AddOnce(
-                context,
-                IssueSeverity.Error,
-                DomainIssueCodes.BlobInputsUnavailable,
-                $"Le blob de jonction ({read.Path}) ne peut pas être lu pendant la planification : il ne peut pas être inséré dans le fichier de réponses. "
-                + "Planifiez avec accès aux fichiers d'entrée ou choisissez la méthode RequestOdj (djoin sur l'image montée).",
-                "domain.offlineBlobFile");
+            PlanIssues.AddOnce(context, DomainBlobInput.Unavailable(read));
         }
 
         // Toute autre raison d'absence est déjà signalée (fichier non indiqué, introuvable ou invalide).

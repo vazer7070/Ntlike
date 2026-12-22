@@ -34,6 +34,9 @@ public sealed class ServiceEntry : CatalogEntry
     /// <summary>Modèle de service par utilisateur (instances <c>Nom_xxxxx</c> créées à l'ouverture de session) : désactiver le modèle.</summary>
     public bool IsUserServiceTemplate { get; set; }
 
+    /// <summary>Origine de l'information (documentation, modèle d'administration, projet) ; non affichée.</summary>
+    public string? Source { get; set; }
+
     /// <summary>Mode par défaut selon la famille de système (null = inconnu).</summary>
     public ServiceStartMode? DefaultStartMode(bool isServer) => isServer ? ServerDefault : ClientDefault;
 }

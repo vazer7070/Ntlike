@@ -63,7 +63,7 @@ courants (2, 3, 5, 87, 112, 1392, 1726…). Chaque entrée donne une explication
   740 pour l'absence d'élévation, 3017 (`0x80070BC9`) pour le redémarrage nécessaire à l'annulation. `Error: 126` et
   `Error: 0x8007007e` désignent la même entrée.
 - **Prudence sur les points non confirmés** (relecture `dism-review.md`) : le nom de `0x800F0806` n'est pas donné ; les
-  codes de montage `0xC1420115`, `0xC1420127`, `0xC142011C` et `0xC1510111` sont signalés « signification non vérifiée »
+  codes de montage `0xC1420115`, `0xC1420127`, `0xC142011C` et `0xC1510111` n'ont ni nom ni sens confirmé
   et renvoient d'abord au journal DISM ; pour la maintenance hors ligne, le journal DISM est conseillé avant `CBS.log`.
 - **Erreur 5 avec `/Apply-Image`** (KB3179598) : image Windows 10 1607 capturée après l'installation du paquet Ubuntu
   (WSL) ; la seule solution documentée est d'installer ce paquet après l'application de l'image. `/EA` n'est pas un

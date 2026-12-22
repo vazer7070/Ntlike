@@ -24,4 +24,13 @@ public interface IImageInventory
 
     /// <summary>Clé de registre « en ligne » lue dans les ruches de l'image ; null si elle n'existe pas.</summary>
     Task<OfflineRegistryKey?> ReadRegistryKeyAsync(string imageRoot, string key, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Texte désigné par une ressource de l'image (<c>@%SystemRoot%\System32\x.dll,-100</c>), dans sa langue ; null s'il est
+    /// introuvable. Un texte ordinaire est rendu tel quel.
+    /// </summary>
+    Task<string?> ResolveTextAsync(string imageRoot, string text, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+
+    /// <summary>Ruches présentes dans l'image et leur état.</summary>
+    Task<IReadOnlyList<ImageHiveInfo>> GetHivesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageHiveInfo>>([]);
 }

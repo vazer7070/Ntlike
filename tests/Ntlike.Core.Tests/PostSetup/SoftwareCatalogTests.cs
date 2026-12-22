@@ -25,7 +25,7 @@ public class SoftwareCatalogTests
     public void Catalog_IsEmbeddedAndLoads()
     {
         Assert.Contains(SoftwareCatalog.FileName, EmbeddedCatalog.ListFiles());
-        Assert.True(SoftwareCatalog.Entries.Count >= 16);
+        Assert.True(SoftwareCatalog.Entries.Count >= 160);
         Assert.Same(SoftwareCatalog.Entries, SoftwareCatalog.Entries);
     }
 
@@ -153,6 +153,23 @@ public class SoftwareCatalogTests
     }
 
     [Fact]
+    public void CreateItem_PerUserPackage_IsInstalledAtEachUsersFirstLogon()
+    {
+        var spotify = SoftwareCatalog.CreateItem("spotify", SoftwareInstallMethod.Winget);
+
+        Assert.Equal(PostSetupPhase.EveryUserFirstLogon, spotify.Phase);
+        Assert.All(SoftwareCatalog.Entries.Where(e => e.PerUser), e => Assert.Null(e.ChocolateyId));
+    }
+
+    [Fact]
+    public void PackageIds_AreUnique()
+    {
+        var winget = SoftwareCatalog.Entries.Where(e => e.WingetId is not null).Select(e => e.WingetId!).ToList();
+
+        Assert.Equal(winget.Count, winget.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
     public void CreateItem_ReturnsIndependentItems()
     {
         var first = SoftwareCatalog.CreateItem("adobe-acrobat-reader", SoftwareInstallMethod.Installer, @"D:\a.exe");
@@ -168,7 +185,7 @@ public class SoftwareCatalogTests
     public void CreateItem_RejectsUnknownIdsUnsupportedMethodsAndMissingSources()
     {
         Assert.Throws<KeyNotFoundException>(() => SoftwareCatalog.CreateItem("inconnu", SoftwareInstallMethod.Winget));
-        Assert.Throws<ArgumentException>("method", () => SoftwareCatalog.CreateItem("google-chrome", SoftwareInstallMethod.Installer, @"D:\chrome.exe"));
+        Assert.Throws<ArgumentException>("method", () => SoftwareCatalog.CreateItem("spotify", SoftwareInstallMethod.Installer, @"D:\spotify.exe"));
         Assert.Throws<ArgumentException>("method", () => SoftwareCatalog.CreateItem("dotnet-desktop-runtime-8", SoftwareInstallMethod.Chocolatey));
         Assert.Throws<ArgumentException>("source", () => SoftwareCatalog.CreateItem("7-zip", SoftwareInstallMethod.Installer, " "));
         Assert.Throws<ArgumentNullException>(() => SoftwareCatalog.CreateItem((SoftwareCatalogEntry)null!, SoftwareInstallMethod.Winget));

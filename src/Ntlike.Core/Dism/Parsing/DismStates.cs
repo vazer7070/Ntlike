@@ -102,11 +102,11 @@ public static class DismStates
         {
             MountStatus.Ok => null,
             MountStatus.NeedsRemount =>
-                $"L'image montée dans « {image.MountDir} » doit être remontée (dism /Remount-Image) avant toute opération.",
+                $"Image à remonter dans « {image.MountDir} » (dism /Remount-Image).",
             MountStatus.Invalid =>
-                $"Le montage « {image.MountDir} » est invalide : démontez-le sans enregistrer (dism /Unmount-Image /Discard) puis exécutez dism /Cleanup-Mountpoints.",
+                $"Montage « {image.MountDir} » invalide : dism /Unmount-Image /Discard, puis /Cleanup-Mountpoints.",
             _ =>
-                $"Statut de montage inconnu (« {image.Status} ») pour « {image.MountDir} » : consultez dism /Get-MountedImageInfo.",
+                $"Statut inconnu (« {image.Status} ») pour le montage « {image.MountDir} ».",
         };
     }
 

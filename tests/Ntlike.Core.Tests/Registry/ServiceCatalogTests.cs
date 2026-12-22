@@ -32,7 +32,7 @@ public class ServiceCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(e.Name), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Category), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Description), e.Id);
-            Assert.Contains("Réf.", e.Notes ?? string.Empty);
+            Assert.True(!string.IsNullOrWhiteSpace(e.Source) || e.Notes?.Contains("Réf.", StringComparison.Ordinal) == true, e.Id);
             foreach (var operation in RegistryPlanner.BuildServiceOperations(e.ServiceName, e.SuggestedStartMode ?? ServiceStartMode.Disabled))
             {
                 var translation = OfflineRegistryTranslator.TranslateKey(operation.Key);
@@ -113,6 +113,21 @@ public class ServiceCatalogTests
         Assert.Contains("catégorie manquante", error.Message);
         Assert.Throws<InvalidDataException>(() => ServiceCatalog.FromJson("{}"));
         Assert.Throws<InvalidDataException>(() => ServiceCatalog.FromJson("{ \"services\": 3 }"));
+    }
+
+    [Fact]
+    public void Catalog_covers_the_services_of_a_windows_11_image()
+    {
+        Assert.True(Catalog.Entries.Count >= 280, $"{Catalog.Entries.Count} services");
+        string[] names = ["Dhcp", "Dnscache", "WlanSvc", "dot3svc", "LanmanServer", "Netlogon", "BFE", "mpssvc", "TrustedInstaller", "msiserver", "Schedule", "W32Time", "InventorySvc", "whesvc", "vmicheartbeat", "USBSTOR", "UCPD"];
+        Assert.All(names, name => Assert.NotNull(Catalog.FindByServiceName(name)));
+    }
+
+    [Fact]
+    public void Suggestions_change_something_and_never_target_essential_services()
+    {
+        Assert.All(Catalog.Entries.Where(e => e.SuggestedStartMode is not null), e => Assert.NotEqual(e.ClientDefault, e.SuggestedStartMode));
+        Assert.All(Catalog.Entries.Where(e => e.Risk == RiskLevel.Dangerous && !e.Tags.Contains("opt-in")), e => Assert.Null(e.SuggestedStartMode));
     }
 
     [Fact]

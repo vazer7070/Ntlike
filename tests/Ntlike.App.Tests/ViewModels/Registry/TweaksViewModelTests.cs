@@ -308,7 +308,7 @@ public class TweaksViewModelTests
 
         // La mise en garde du catalogue et celle du validateur disent la même chose pour l'UAC : une seule est affichée.
         page.Checklist.SelectedItem = Item(page, "security.disable-uac");
-        Assert.Single(page.Details!.Warnings);
+        Assert.Single(page.Details!.Warnings, w => !w.StartsWith("Incompatible avec", StringComparison.Ordinal));
     }
 
     [Fact]

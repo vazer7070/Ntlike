@@ -187,13 +187,15 @@ stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSof
 
 ### Catalogue (`software.json`, `SoftwareCatalog`)
 
-16 entrées : `7-zip`, `git`, `keepassxc`, `powershell-7`, `putty`, `vlc`, `firefox`, `firefox-esr`, `google-chrome`,
-`notepad-plus-plus`, `libreoffice`, `adobe-acrobat-reader`, `vcredist-2015-x64`, `vcredist-2015-x86`,
-`dotnet-desktop-runtime-8`, `dotnet-desktop-runtime-10`. Chaque entrée donne les identifiants winget et Chocolatey, la page
-d'accueil (https) et, seulement quand elle est vérifiée, la recette d'installateur (`InstallerKind`, `SilentArguments`,
-`SuccessExitCodes`). `Requires` liste les dépendances du catalogue (ex. KeePassXC → redistribuable Visual C++),
-`MinBuild` (hérité de `CatalogEntry`, comme `Notes`) la build minimale. Les identifiants et recettes proviennent des
-manifestes winget-pkgs et de la liste d'applications de winutil (licences MIT).
+168 entrées en 13 catégories. Chaque entrée donne les identifiants winget et Chocolatey, la page d'accueil (https) et,
+seulement quand elle est vérifiée, la recette d'installateur (`InstallerKind`, `SilentArguments`, `SuccessExitCodes`).
+`Requires` liste les dépendances du catalogue (ex. KeePassXC → redistribuable Visual C++), `MinBuild` la build minimale.
+`PerUser` : paquet installable par utilisateur seulement (Spotify, Discord…) ; `CreateItem` choisit alors la phase
+`EveryUserFirstLogon`.
+
+Sources : identifiants winget et recettes, manifestes de `microsoft/winget-pkgs` (22/12/2026) ; identifiants Chocolatey,
+dépôts des mainteneurs (`chocolatey-community` et autres), winutil ou pages du dépôt communautaire. Un identifiant
+non retrouvé n'est pas écrit.
 
 ## 5. Fichiers de réponses : suppression
 

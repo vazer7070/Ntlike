@@ -47,6 +47,57 @@ public sealed class DomainPlannerTests
         Assert.Empty(context.Issues);
     }
 
+    [Fact]
+    public void Messages_are_one_short_sentence()
+    {
+        var issues = new List<ValidationIssue>();
+        foreach (var mode in Enum.GetValues<DomainJoinMode>())
+        {
+            foreach (var method in Enum.GetValues<OfflineBlobMethod>())
+            {
+                foreach (var name in Enum.GetValues<ComputerNameMode>())
+                {
+                    foreach (var blob in new[] { null, BlobFile })
+                    {
+                        foreach (var valid in new[] { true, false })
+                        {
+                            var domain = new DomainJoinOptions
+                            {
+                                Mode = mode,
+                                BlobMethod = method,
+                                OfflineBlobFile = blob,
+                                Domain = valid ? "corp.contoso.local" : "corp..local",
+                                Username = valid ? "svc-join" : @"CORP\svc-join",
+                                Password = valid ? SecretValue.FromPlain("x") : null,
+                                OrganizationalUnit = "OU=Postes,DC=autre,DC=local",
+                                LocalAdministrators = { @"a\b\c" },
+                                RetryCount = valid ? 5 : 0,
+                                RetryDelaySeconds = valid ? 20 : -1,
+                                RebootAfterJoin = false,
+                            };
+                            var context = TestContexts.Create(PresetWith(domain, u =>
+                            {
+                                u.ComputerNameMode = name;
+                                u.Enabled = valid;
+                                u.CustomAnswerFile = name == ComputerNameMode.Fixed ? @"D:\a.xml" : null;
+                            }));
+                            _ = DomainPlanner.ApplyOffline(context).ToList();
+                            issues.AddRange(context.Issues);
+                            issues.AddRange(DomainJoinValidator.Validate(domain, context.Preset.Unattend));
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.InRange(issues.Select(i => i.Code).Distinct().Count(), 15, 40);
+        Assert.All(issues, i =>
+        {
+            Assert.InRange(i.Message.Length, 1, 120);
+            Assert.DoesNotContain('\n', i.Message);
+        });
+    }
+
     // ----- Jonction après l'installation -----
 
     [Fact]
