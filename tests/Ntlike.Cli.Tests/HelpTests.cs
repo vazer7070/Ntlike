@@ -76,6 +76,8 @@ public class HelpTests
         "updates get",
         "updates list",
         "updates search",
+        "usb create",
+        "usb list",
         "validate",
         "version",
         "wds scripts",

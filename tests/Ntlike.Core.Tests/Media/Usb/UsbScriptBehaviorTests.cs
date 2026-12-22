@@ -1,0 +1,372 @@
+using System.Text.Json;
+using Ntlike.Core.Media.Usb;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
+
+namespace Ntlike.Core.Tests.Media.Usb;
+
+/// <summary>
+/// Scripts de la clé exécutés avec <c>pwsh</c> : volumes remplacés par des dossiers, cmdlets de stockage et outils simulés.
+/// </summary>
+public sealed class UsbScriptBehaviorTests : IDisposable
+{
+    private const string DevicePath = @"\\?\usbstor#essai";
+
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("ntlike-usb-");
+
+    public UsbScriptBehaviorTests()
+    {
+        Directory.CreateDirectory(PathOf("temp"));
+        Tool("diskpart.exe", """
+            cat "$2" >> "$NTL_ROOT/diskpart.txt"
+            echo ---- >> "$NTL_ROOT/diskpart.txt"
+            if [ -f "$NTL_ROOT/echec" ]; then rm "$NTL_ROOT/echec"; exit 5; fi
+            for l in $(sed -n 's/^assign letter=//p' "$2"); do mkdir -p "$NTL_ROOT/$l"; done
+            """);
+        Tool("mountvol.exe", """printf 'mountvol %s\n' "$*" >> "$NTL_ROOT/appels.txt" """);
+        Tool("fsutil.exe", "exit 0");
+        File.WriteAllText(PathOf("appels.txt"), string.Empty);
+    }
+
+    public void Dispose() => _root.Delete(recursive: true);
+
+    private string PathOf(params string[] parts) => Path.Combine([_root.FullName, .. parts]);
+
+    private string Calls => File.ReadAllText(PathOf("appels.txt"));
+
+    private string State => PathOf("temp", "etat.json");
+
+    private void Tool(string name, string body)
+    {
+        var path = PathOf("sys", "System32", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "#!/bin/sh\n" + body.ReplaceLineEndings("\n") + "\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    private void Source(string relative, string? content = null, long? size = null)
+    {
+        var path = PathOf(["source", .. relative.Split('/')]);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var file = File.Create(path);
+        file.Write(System.Text.Encoding.UTF8.GetBytes(content ?? relative));
+        if (size is { } length)
+        {
+            file.SetLength(length);
+        }
+    }
+
+    private void Media()
+    {
+        foreach (var name in new[] { "bootmgr", "setup.exe", "autounattend.xml", "boot/boot.sdi", "efi/boot/bootx64.efi", "sources/boot.wim", "sources/install.wim", "System Volume Information/x" })
+        {
+            Source(name);
+        }
+    }
+
+    /// <summary>Exécute l'étape du plan, chemins du plan remplacés par ceux de l'essai.</summary>
+    private PwshResult Run(string step, UsbKeyLayout layout = UsbKeyLayout.MbrFat32, string extra = "", bool iso = false, bool rollback = false, UsbDisk? disk = null)
+    {
+        disk ??= UsbTestData.Key(size: 16 * UsbTestData.Gigabyte) with { DevicePath = DevicePath };
+        var plan = UsbKeyPlanner.BuildPlan(UsbTestData.Request(iso ? @"D:\Win11.iso" : @"D:\Media", layout, disk, "Été"), TestTools.System32());
+        var found = plan.Steps.Single(s => s.Id == "usb:" + step);
+        var script = Assert.IsType<PowerShellAction>(rollback ? found.OpensScope!.Rollback[0] : found.Actions[0]).Script.ReplaceLineEndings("\n");
+        var marker = script.LastIndexOf("# --- Clé USB : ", StringComparison.Ordinal);
+        return PwshRunner.Run(
+            script[..marker] + $$"""
+                $NtlState = '{{State}}'
+                $NtlStaging = '{{PathOf("temp", "source.iso")}}'
+                $NtlSource = '{{(iso ? PathOf("Win11.iso") : PathOf("source"))}}'
+                $NtlDism = '{{PathOf("sys", "System32", "dism.exe")}}'
+                $NtlLog = 'dism.log'
+                function Get-NtlikeUsbRoot([string]$Letter) { return Join-Path '{{_root.FullName}}' $Letter }
+                function Start-Sleep { }
+                function Get-Disk { param($Number, $ErrorAction)
+                    [pscustomobject]@{ Number = 2; Path = '{{DevicePath}}'; Size = {{disk.SizeBytes}}; SerialNumber = ' 4C530001 '; PartitionStyle = 'MBR'; Signature = 305419896; IsSystem = $false; IsBoot = $false }
+                }
+                function Get-Partition { param([Parameter(ValueFromPipeline)]$Volume, $DriveLetter) process { [pscustomobject]@{ DiskNumber = 2 } } }
+                function Get-Volume { param($FilePath, $ErrorAction) throw 'inconnu' }
+                function Set-Volume { param($DriveLetter, $NewFileSystemLabel, $ErrorAction) Add-Content '{{PathOf("appels.txt")}}' "label $DriveLetter $NewFileSystemLabel" }
+                function Write-VolumeCache { param($DriveLetter, $ErrorAction) }
+
+                """ + extra + "\n" + script[marker..],
+            new Dictionary<string, string> { ["SystemRoot"] = PathOf("sys"), ["NTL_ROOT"] = _root.FullName });
+    }
+
+    private void Succeeds(PwshResult result) => Assert.True(result.Succeeded, result.Output);
+
+    private IEnumerable<string> Files(string letter) => Directory.Exists(PathOf(letter))
+        ? Directory.EnumerateFiles(PathOf(letter), "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(PathOf(letter), f).Replace('\\', '/')).Order(StringComparer.Ordinal)
+        : [];
+
+    private string[] Letters()
+    {
+        var state = JsonDocument.Parse(File.ReadAllText(State)).RootElement;
+        return new[] { state.GetProperty("boot").GetString()!, state.GetProperty("data").GetString()! }.Where(l => l.Length > 0).ToArray();
+    }
+
+    [UnixPowerShellFact]
+    public void Mbr_key_from_a_folder()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+        var letter = Assert.Single(Letters());
+        Assert.Equal(
+            ["select disk 2", "attributes disk clear readonly noerr", "online disk noerr", "clean", "convert mbr noerr", "create partition primary",
+             "format quick fs=fat32 label=\"INACHEVEE\"", "active", $"assign letter={letter}", "----"],
+            File.ReadAllLines(PathOf("diskpart.txt")));
+
+        var copy = Run("copy");
+        Succeeds(copy);
+        Assert.Contains("[100.0%]", copy.Output);
+        Assert.Equal(["autounattend.xml", "boot/boot.sdi", "bootmgr", "efi/boot/bootx64.efi", "setup.exe", "sources/boot.wim", "sources/install.wim"], Files(letter));
+        Assert.Equal(File.GetLastWriteTimeUtc(PathOf("source", "setup.exe")), File.GetLastWriteTimeUtc(PathOf(letter, "setup.exe")));
+
+        Tool("bootsect.exe", """echo "bootsect $*" >> "$NTL_ROOT/appels.txt" """);
+        var boot = Run("boot");
+        Succeeds(boot);
+        Assert.DoesNotContain("AVERTISSEMENT", boot.Output);
+        Assert.DoesNotContain("label", Calls);
+
+        Succeeds(Run("finish"));
+        Assert.Equal([$"bootsect /nt60 {letter}: /force /mbr", $"label {letter} Été"], File.ReadAllLines(PathOf("appels.txt")));
+        Assert.False(File.Exists(State));
+    }
+
+    [UnixPowerShellFact]
+    public void Gpt_key_is_limited_to_32_GB()
+    {
+        Media();
+        var disk = UsbTestData.Key(size: 64 * UsbTestData.Gigabyte) with { DevicePath = DevicePath };
+        Succeeds(Run("source", UsbKeyLayout.GptFat32, disk: disk));
+        Succeeds(Run("disk", UsbKeyLayout.GptFat32, disk: disk));
+
+        var lines = File.ReadAllLines(PathOf("diskpart.txt"));
+        Assert.Contains("convert gpt", lines);
+        Assert.Contains("create partition primary size=32000", lines);
+        Assert.DoesNotContain("active", lines);
+    }
+
+    [UnixPowerShellFact]
+    public void Two_partitions_keep_big_files_whole()
+    {
+        Media();
+        Source("sources/install.esd", size: 5 * UsbTestData.Gigabyte);
+        Succeeds(Run("source", UsbKeyLayout.Fat32Ntfs));
+        Assert.Contains("\"bootMb\":2048", File.ReadAllText(State));
+
+        // Le fichier de 5 Go n'est là que pour le contrôle des tailles.
+        File.Delete(PathOf("source", "sources", "install.esd"));
+        Succeeds(Run("disk", UsbKeyLayout.Fat32Ntfs));
+        Succeeds(Run("copy", UsbKeyLayout.Fat32Ntfs));
+
+        var letters = Letters();
+        Assert.Contains("create partition primary size=2048", File.ReadAllLines(PathOf("diskpart.txt")));
+        Assert.Contains("format quick fs=ntfs label=\"INACHEVEE\"", File.ReadAllLines(PathOf("diskpart.txt")));
+        Assert.Equal(["autounattend.xml", "boot/boot.sdi", "bootmgr", "efi/boot/bootx64.efi", "setup.exe", "sources/boot.wim"], Files(letters[0]));
+        Assert.Contains("sources/install.wim", Files(letters[1]));
+
+        Succeeds(Run("finish", UsbKeyLayout.Fat32Ntfs));
+        Assert.Equal([$"label {letters[1]} Été", $"label {letters[0]} Été"], File.ReadAllLines(PathOf("appels.txt")));
+    }
+
+    [UnixPowerShellFact]
+    public void Install_wim_above_4_GB_is_split_on_the_key()
+    {
+        Media();
+        Source("sources/install.wim", size: 5 * UsbTestData.Gigabyte);
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+        Succeeds(Run("copy"));
+        var letter = Letters()[0];
+        Assert.DoesNotContain("sources/install.wim", Files(letter));
+
+        Tool("dism.exe", """echo "$*" >> "$NTL_ROOT/appels.txt"; echo "[====== 42.0% ]" """);
+        var split = Run("split");
+
+        Succeeds(split);
+        Assert.Contains("[====== 42.0% ]", split.Output);
+        Assert.Equal(
+            $"/English /Split-Image /ImageFile:{PathOf("source", "sources", "install.wim")} /SWMFile:{PathOf(letter, "sources", "install.swm")} /FileSize:3800 /LogPath:dism.log\n", Calls);
+        Assert.Equal(5 * UsbTestData.Gigabyte, new FileInfo(PathOf("source", "sources", "install.wim")).Length);
+    }
+
+    [UnixPowerShellFact]
+    public void Nothing_is_split_below_4_GB()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Assert.Contains("Aucun découpage nécessaire.", Run("split").Output);
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData("sources/install.esd", 5, 16, "install.esd dépasse 4 Go")]
+    [InlineData("sources/install.wim", 9, 8, "Pas assez de place")]
+    public void Problems_are_found_before_erasing(string file, int size, int disk, string expected)
+    {
+        Media();
+        Source(file, size: size * UsbTestData.Gigabyte);
+
+        var result = Run("source", disk: UsbTestData.Key(size: disk * UsbTestData.Gigabyte) with { DevicePath = DevicePath });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(expected, result.Output);
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData("function Get-Disk { }")]
+    [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\autre'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 305419896 } }")]
+    [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869185; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 305419896 } }")]
+    [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530002'; PartitionStyle = 'MBR'; Signature = 305419896 } }")]
+    [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 1 } }")]
+    [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 305419896; IsBoot = $true } }")]
+    [InlineData("function Get-Volume { param($FilePath, $ErrorAction) [pscustomobject]@{ DriveType = 'Removable' } }")]
+    public void Another_disk_is_never_erased(string change)
+    {
+        Media();
+        Succeeds(Run("source"));
+
+        var result = Run("disk", extra: change);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("disque", result.Output);
+        Assert.False(File.Exists(PathOf("diskpart.txt")));
+    }
+
+    [UnixPowerShellFact]
+    public void Formatting_is_tried_twice()
+    {
+        Media();
+        Succeeds(Run("source"));
+        File.WriteAllText(PathOf("echec"), string.Empty);
+
+        Succeeds(Run("disk"));
+        Assert.Equal(2, File.ReadAllLines(PathOf("diskpart.txt")).Count(l => l == "clean"));
+    }
+
+    /// <summary>« Reprendre » après une copie interrompue : la clé que NTLike vient de formater n'a plus sa signature d'origine.</summary>
+    [UnixPowerShellFact]
+    public void Key_formatted_by_ntlike_is_accepted_again()
+    {
+        const string formatted = @"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = $script:signature } }";
+        Media();
+        Succeeds(Run("source"));
+        Assert.False(Run("disk", extra: formatted + "; $script:signature = 7").Succeeded);
+        Succeeds(Run("disk", extra: formatted + "; $script:signature = 305419896"));
+        Assert.Equal(DevicePath + "|305419896", File.ReadAllText(PathOf("temp", "cle.txt")));
+        File.WriteAllText(PathOf("temp", "cle.txt"), DevicePath + "|7");
+        Succeeds(Run("disk", extra: formatted + "; $script:signature = 7"));
+        Assert.False(Run("disk", extra: formatted + "; $script:signature = 8").Succeeded);
+    }
+
+    [UnixPowerShellFact]
+    public void Unplugged_key_stops_the_copy()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+
+        var result = Run("copy", extra: "function Get-Partition { param($DriveLetter, $ErrorAction) [pscustomobject]@{ DiskNumber = 7 } }");
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("a disparu", result.Output);
+        Assert.Empty(Files(Letters()[0]));
+    }
+
+    [UnixPowerShellFact]
+    public void Missing_boot_files_are_warnings()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+
+        var result = Run("boot");
+        Succeeds(result);
+        Assert.Contains("AVERTISSEMENT : Pas de démarrage UEFI", result.Output);
+        Assert.Contains("AVERTISSEMENT : Pas de démarrage BIOS : bootmgr", result.Output);
+        Assert.DoesNotContain("BIOS", Run("boot", UsbKeyLayout.GptFat32).Output);
+
+        Succeeds(Run("copy"));
+        Tool("bootsect.exe", "exit 3");
+        Assert.Contains("AVERTISSEMENT : Pas de démarrage BIOS : bootsect, code 3.", Run("boot").Output);
+    }
+
+    [UnixPowerShellFact]
+    public void Label_without_accents_when_fat32_refuses_them()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+
+        var result = Run("finish", extra: $"function Set-Volume {{ param($DriveLetter, $NewFileSystemLabel, $ErrorAction) if ($NewFileSystemLabel -ne 'Ete') {{ throw 'refus' }} Add-Content '{PathOf("appels.txt")}' $NewFileSystemLabel }}");
+
+        Succeeds(result);
+        Assert.Contains("AVERTISSEMENT : Étiquette adaptée : Ete", result.Output);
+        Assert.Equal("Ete", Calls.Trim());
+    }
+
+    private string Iso(bool letter = true, bool attached = false, bool mounts = true) => $$"""
+        $script:attached = ${{(attached ? "true" : "false")}}
+        function Get-DiskImage { param($ImagePath, $ErrorAction) [pscustomobject]@{ ImagePath = $ImagePath; Attached = ($script:attached -or (Test-Path '{{PathOf("monte")}}')) } }
+        function Mount-DiskImage { param($ImagePath, $Access, $ErrorAction)
+            if ('{{mounts}}' -eq 'False' -and $ImagePath -notlike '*source.iso') { throw 'fichier fragmenté' }
+            Set-Content '{{PathOf("monte")}}' x; Add-Content '{{PathOf("appels.txt")}}' "monte $(Split-Path -Leaf $ImagePath)" }
+        function Dismount-DiskImage { param($ImagePath, $ErrorAction) Remove-Item '{{PathOf("monte")}}'; Add-Content '{{PathOf("appels.txt")}}' "démonte $(Split-Path -Leaf $ImagePath)" }
+        function Get-Volume { param([Parameter(ValueFromPipeline)]$Image, $FilePath) process { [pscustomobject]@{ DriveLetter = '{{(letter ? "S" : "")}}'; Path = '\\?\Volume{1}\' } } }
+        function Get-NtlikeFreeDriveLetter { 'S' }
+        """;
+
+    private void IsoFiles()
+    {
+        Media();
+        Directory.Move(PathOf("source"), PathOf("S"));
+        File.WriteAllText(PathOf("Win11.iso"), "iso");
+    }
+
+    /// <summary>Annulation ou échec : l'ISO est démonté, l'étiquette reste celle d'une clé inachevée.</summary>
+    [UnixPowerShellFact]
+    public void Cancelled_key_leaves_no_mounted_iso()
+    {
+        IsoFiles();
+        Succeeds(Run("source", extra: Iso(), iso: true));
+        Succeeds(Run("source", extra: Iso(), iso: true, rollback: true));
+
+        Assert.Equal(["monte Win11.iso", "démonte Win11.iso"], File.ReadAllLines(PathOf("appels.txt")));
+        Assert.False(File.Exists(State));
+        Succeeds(Run("source", extra: Iso(), iso: true, rollback: true));
+    }
+
+    [UnixPowerShellFact]
+    public void Iso_already_open_stays_mounted()
+    {
+        IsoFiles();
+        Succeeds(Run("source", extra: Iso(attached: true), iso: true));
+        Succeeds(Run("source", extra: Iso(attached: true), iso: true, rollback: true));
+
+        Assert.Empty(Calls);
+    }
+
+    [UnixPowerShellFact]
+    public void Iso_that_cannot_be_mounted_is_copied_first()
+    {
+        IsoFiles();
+        Succeeds(Run("source", extra: Iso(letter: false, mounts: false), iso: true));
+        Assert.True(File.Exists(PathOf("temp", "source.iso")));
+        Succeeds(Run("source", extra: Iso(letter: false, mounts: false), iso: true, rollback: true));
+
+        Assert.Equal(["monte source.iso", @"mountvol S: \\?\Volume{1}\", "mountvol S: /D", "démonte source.iso"], File.ReadAllLines(PathOf("appels.txt")));
+        Assert.False(File.Exists(PathOf("temp", "source.iso")));
+        Assert.True(File.Exists(PathOf("Win11.iso")));
+    }
+}
+
+/// <summary>Voir <see cref="UnixPowerShellFactAttribute"/>.</summary>
+public sealed class UnixPowerShellTheoryAttribute : TheoryAttribute
+{
+    public UnixPowerShellTheoryAttribute() => Skip = new UnixPowerShellFactAttribute().Skip;
+}

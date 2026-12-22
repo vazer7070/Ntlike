@@ -92,6 +92,8 @@
                     Command="{Binding DataContext.PrepareCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
             <Button Content="Créer un ISO…" Margin="8,0,0,0" Visibility="{Binding CanCreateIso, Converter={StaticResource BoolToVisibility}}"
                     Command="{Binding DataContext.CreateIsoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+            <Button Content="Clé USB…" Margin="8,0,0,0" Visibility="{Binding CanCreateUsbKey, Converter={StaticResource BoolToVisibility}}"
+                    Command="{Binding DataContext.CreateUsbKeyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
             <Button Content="Afficher" Margin="8,0,0,0" ToolTip="{Binding Path}"
                     Command="{Binding DataContext.ShowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
             <Button Content="Supprimer" Margin="8,0,0,0"

@@ -85,6 +85,9 @@ public sealed record PlanRunOptions
 
     /// <summary>Fichiers que l'exécution doit produire, proposés à la fin.</summary>
     public IReadOnlyList<RunArtifact> Artifacts { get; init; } = [];
+
+    /// <summary>Support d'installation modifié par l'exécution, ou null : il peut être mis sur une clé USB.</summary>
+    public string? MediaFolder { get; init; }
 }
 
 /// <summary>Étape d'un plan et son avancement.</summary>

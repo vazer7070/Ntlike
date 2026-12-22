@@ -19,6 +19,7 @@ fonctionne sur tout système.
 - [Kit de déploiement réseau](#kit-de-déploiement-réseau)
 - [Sources et images](#sources-et-images)
 - [ISO](#iso)
+- [Clé USB](#clé-usb)
 - [Secrets](#secrets)
 - [Outils et version](#outils-et-version)
 - [Intégration continue](#intégration-continue)
@@ -114,6 +115,8 @@ ntlike fog publish poste.ntlike.json --yes
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
 | [`image cleanup`](#ntlike-image-cleanup) | Supprime les points de montage orphelins ou endommagés. | Windows, administrateur |
 | [`iso create`](#ntlike-iso-create) | Crée un ISO amorçable. | Windows, administrateur ; tous avec `--what-if` |
+| [`usb list`](#ntlike-usb-list) | Liste les clés USB et les cartes SD. | Windows |
+| [`usb create`](#ntlike-usb-create) | Crée une clé USB amorçable. | Windows, administrateur |
 | [`secret protect`](#ntlike-secret-protect) | Chiffre un secret (DPAPI, Windows) et affiche l'objet JSON à coller dans un preset. | Windows |
 | [`secret check`](#ntlike-secret-check) | Liste les secrets d'un preset, leur mode de stockage et leur disponibilité. | tous |
 | [`tools`](#ntlike-tools) | Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell), les droits et le système. | tous |
@@ -1516,6 +1519,66 @@ fichiers de démarrage de 2023 sont copiés dans ce dossier.
 ntlike iso create D:\Support -o D:\ISO\Win11-perso.iso --label WIN11_PERSO
 ntlike iso create D:\Support -o D:\ISO\Win11-perso.iso --boot uefi --certificate uefica2023
 ```
+
+## Clé USB
+
+### `ntlike usb list`
+
+Liste les clés USB et les cartes SD : numéro du disque, modèle, taille, numéro de série et contenu.
+
+| Option | Description |
+|---|---|
+| `-a`, `--all` | Tous les disques, internes compris. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike usb list
+ntlike usb list --all --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `disks[].number` | Numéro à donner à `usb create --disk`. |
+| `disks[].model`, `serialNumber`, `bus`, `sizeBytes` | Modèle, numéro de série, raccordement (`USB`, `SD`, `NVMe`…), taille. |
+| `disks[].removable` | Clé USB ou carte SD. |
+| `disks[].usable` | Faux pour le disque de Windows et pour un disque dynamique : `usb create` les refuse. |
+| `disks[].offline`, `readOnly` | Hors connexion, en lecture seule : `usb create` lève ces deux états. |
+| `disks[].partitions` | `letter`, `label`, `fileSystem`, `sizeBytes`, `freeBytes` de chaque partition. |
+
+
+### `ntlike usb create`
+
+Efface un disque et y copie un ISO ou un dossier de support : dossier `Media` de l'espace de travail, contenu d'un ISO
+d'installation, ou `NetworkKit\Media` pour le WinPE du kit réseau. La source n'est jamais modifiée.
+
+| Option | Description |
+|---|---|
+| `--disk <NUMERO>` | Disque à effacer (`ntlike usb list`). Obligatoire. |
+| `--label <ETIQUETTE>` | Étiquette du volume, `WINDOWS` par défaut : 11 caractères au plus. |
+| `--layout <PARTITIONS>` | Partitions : voir ci-dessous. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
+| `-y`, `--yes` | Efface le disque sans confirmation. |
+| `--what-if` | Simule la création ; Windows seulement, car le disque est lu. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--log <FICHIER>` | Journal ; par défaut dans le dossier `Logs` de l'espace de travail. |
+
+| `--layout` | Partitions | Démarrage |
+|---|---|---|
+| `mbr` (par défaut) | MBR, une partition FAT32 | UEFI et BIOS |
+| `gpt` | GPT, une partition FAT32 | UEFI |
+| `ntfs` | MBR, une partition FAT32 de démarrage et une partition NTFS avec tout le contenu | UEFI et BIOS |
+
+Une partition FAT32 a 32 Go au plus, et ses fichiers 4 Go au plus : un `install.wim` plus grand est découpé en `.swm` sur
+la clé (`dism /Split-Image`). Un `install.esd` ne se découpe pas : prenez `--layout ntfs`.
+
+```powershell
+ntlike usb create D:\ISO\Win11.iso --disk 2
+ntlike usb create C:\NTLike\Media --disk 2 --layout ntfs --label WIN11 --yes
+```
+
+La place, la taille des fichiers et l'identité du disque (modèle, taille, numéro de série) sont contrôlées avant
+l'effacement. Les disques de Windows, de l'image et de l'espace de travail sont refusés. Après un échec ou Ctrl+C, la clé
+garde l'étiquette `INACHEVEE` et l'ISO est démonté.
 
 ## Secrets
 

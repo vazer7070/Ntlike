@@ -8,6 +8,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels.Downloads;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Planning;
@@ -32,6 +33,7 @@ public sealed partial class DownloadViewModel : PageViewModel
     private readonly IShellService _shell;
     private readonly IMessenger _messenger;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly IUsbKeyDialog _usbKey;
     private int _reading;
     private int _activations;
 
@@ -56,7 +58,8 @@ public sealed partial class DownloadViewModel : PageViewModel
         IHostEnvironment host,
         IShellService shell,
         IMessenger messenger,
-        IAppSettingsStore settingsStore)
+        IAppSettingsStore settingsStore,
+        IUsbKeyDialog? usbKey = null)
         : base(session)
     {
         _queue = queue;
@@ -70,6 +73,7 @@ public sealed partial class DownloadViewModel : PageViewModel
         _shell = shell;
         _messenger = messenger;
         _settingsStore = settingsStore;
+        _usbKey = usbKey ?? new NoUsbKeyDialog();
         Choice = new DownloadChoiceViewModel(catalogs, queue);
         Choice.PropertyChanged += OnChoiceChanged;
         queue.LibraryChanged += (_, _) => _ = RefreshLibraryAsync();
@@ -281,6 +285,16 @@ public sealed partial class DownloadViewModel : PageViewModel
             }
         }).ConfigureAwait(true);
         await RefreshLibraryAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Copie l'image sur une clé USB amorçable.</summary>
+    [RelayCommand]
+    private void CreateUsbKey(LibraryRowViewModel? row)
+    {
+        if (row is { CanCreateUsbKey: true })
+        {
+            _usbKey.Show(row.Path, row.Title);
+        }
     }
 
     /// <summary>Crée une ISO amorçable à partir du dossier de support.</summary>

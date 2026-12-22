@@ -1,0 +1,67 @@
+# Module O : clé USB
+
+Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, image téléchargée, WinPE du kit réseau). Le code est dans
+`src/Ntlike.Core/Media/Usb/`, les scripts dans `src/Ntlike.Core/Templates/Media/Usb/`, les tests dans `tests/Ntlike.Core.Tests/Media/Usb/`,
+`tests/Ntlike.App.Tests/ViewModels/Usb/`, `tests/Ntlike.Cli.Tests/Commands/UsbCommandTests.cs` et `tests/Ntlike.Gui.Tests/UsbKeyDialogTests.cs`.
+
+## Disques (`IUsbDiskReader`)
+
+- `ListDisks.ps1` lit `Get-Disk`, `Get-Partition` et `Get-Volume`, et rend du JSON en base 64 derrière `NTLIKE-DISKS:` (la console peut changer les accents).
+- `UsbDisk.IsRemovable` : USB ou SD. `UsbDisk.FindBlocker` : raison du refus (Windows, disque dynamique, espace de travail, image), ou null. Un disque
+  interne est accepté avec l'avertissement `NTL-USB-007`.
+- Identité d'un disque : chemin du périphérique, taille, numéro de série, signature MBR ou identifiant GPT. Le numéro seul ne suffit pas.
+
+## Plan (`UsbKeyPlanner.BuildPlan`)
+
+| Étape | Script | Rôle |
+|---|---|---|
+| `usb:workspace` | — | Dossiers `Temp\usb` et `Logs` |
+| `usb:source` | `OpenSource.ps1` | Monte l'ISO, contrôle la place et la taille des fichiers ; ouvre la portée `usb` |
+| `usb:disk` | `PrepareDisk.ps1` | Vérifie l'identité, efface, partitionne, formate (diskpart), étiquette `INACHEVEE` |
+| `usb:copy` | `CopyFiles.ps1` | Copie avec avancement, sans les fichiers à découper |
+| `usb:split` | `SplitImage.ps1` | `dism /Split-Image` de `install.wim` directement vers la clé ; absente si elle est inutile |
+| `usb:boot` | `WriteBoot.ps1` | `bootsect /nt60 X: /force /mbr`, contrôle des fichiers de démarrage |
+| `usb:finish` | `Finish.ps1` | Vide les caches, pose l'étiquette, démonte l'ISO |
+
+- **Rien n'est effacé avant `usb:disk`** : une image illisible ou trop grande s'arrête à `usb:source`.
+- **Annulation ou échec** : la portée lance `CloseSource.ps1`, qui démonte l'ISO et supprime sa copie locale. La clé garde `INACHEVEE`.
+- **Reprise** : depuis `usb:source`. `PrepareDisk.ps1` accepte le disque choisi, un disque vide, ou la clé qu'il a formatée (`cle.txt`), et rien d'autre.
+- **État** entre les scripts : `Temp\usb\etat.json`. Les scripts relisent le disque avant chaque écriture (`Assert-NtlikeUsbLetters`).
+- **ISO** : un montage refusé (partage réseau, fichier fragmenté) passe par une copie locale.
+- **bootsect** : celui du support, sinon l'ADK, sinon `System32`. Sans lui, un avertissement : la clé démarre en UEFI.
+- Contrôles faits à la planification et refaits par les scripts, pour le script exporté.
+
+## Partitions (`UsbKeyLayout`)
+
+| Valeur | CLI | Partitions |
+|---|---|---|
+| `MbrFat32` | `mbr` | MBR, FAT32 active, 32 000 Mo au plus |
+| `GptFat32` | `gpt` | GPT, FAT32, 32 000 Mo au plus |
+| `Fat32Ntfs` | `ntfs` | MBR ; FAT32 active avec le démarrage et `sources\boot.wim`, puis NTFS avec tous les fichiers, sans découpage |
+
+## Codes
+
+| Code | Sens |
+|---|---|
+| `NTL-USB-001` | Image introuvable, vide, ou dossier qui contient l'espace de travail |
+| `NTL-USB-002` | Disque refusé |
+| `NTL-USB-003` | Étiquette invalide (11 caractères, FAT32) |
+| `NTL-USB-004` | Pas assez de place |
+| `NTL-USB-005` | Fichier de plus de 4 Go qui ne se découpe pas |
+| `NTL-USB-006` | `sources\boot.wim` absent (avertissement) |
+| `NTL-USB-007` | Ni clé USB ni carte SD (avertissement) |
+
+## Interface
+
+- `IUsbKeyDialog.Show(source, name)` ouvre la boîte ; elle est appelée par « Sortie », « Appliquer » (`PlanRunOptions.MediaFolder`, sinon l'ISO produit) et
+  « Télécharger ». Sans WPF, `NoUsbKeyDialog` ne fait rien.
+- `UsbKeyViewModel` est créé à chaque ouverture. L'exécution passe par `PlanRunService` : fermer la boîte ne l'arrête pas, elle reste visible sur « Appliquer »
+  et dans une boîte rouverte.
+- `UsbKeyPlanner.IsUsbPlan` reconnaît le plan d'une clé dans le suivi commun.
+
+## Limites
+
+- Un `install.esd` de plus de 4 Go ne se découpe pas : `NTL-USB-005`, prendre `Fat32Ntfs`.
+- Au-delà de 32 000 Mo, le reste d'une clé FAT32 n'est pas partitionné.
+- La disposition FAT32 et NTFS fait trouver à l'installation ses fichiers sur la seconde partition : usage répandu, pas essayé ici sur un vrai PC.
+- `Real_disk_becomes_a_key_on_windows_ci` efface et remplit un vrai VHDX ; il ne s'exécute que sous Windows, élevé, avec `CI=true`.
