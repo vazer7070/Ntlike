@@ -7,7 +7,7 @@ namespace Ntlike.Core.Deployment;
 
 /// <summary>
 /// Arborescence des artefacts de déploiement produits à la fin du plan, sous le dossier de sortie de l'espace de travail
-/// (<c>{output}</c>) : <c>FOG\…</c>, <c>WDS\…</c> et <c>NetworkKit\…</c>. Les interfaces (CLI, GUI) s'en servent pour
+/// (<c>{output}</c>) : <c>FOG\…</c>, <c>PXE\…</c>, <c>WDS\…</c> et <c>NetworkKit\…</c>. Les interfaces (CLI, GUI) s'en servent pour
 /// retrouver les fichiers générés (scripts à lancer, définitions JSON à envoyer à l'API FOG…).
 /// </summary>
 public static class DeploymentLayout
@@ -20,6 +20,15 @@ public static class DeploymentLayout
 
     /// <summary>Dossier du kit de déploiement réseau.</summary>
     public const string NetworkKitFolder = "NetworkKit";
+
+    /// <summary>Dossier des configurations DHCP du démarrage réseau.</summary>
+    public const string PxeFolder = "PXE";
+
+    /// <summary>Script de configuration du rôle DHCP de Windows Server.</summary>
+    public const string PxeWindowsScriptFileName = "Set-NtlikePxeDhcp.ps1";
+
+    /// <summary>Configuration dnsmasq en proxyDHCP.</summary>
+    public const string PxeDnsmasqFileName = "dnsmasq-proxy.conf";
 
     /// <summary>Script de préparation de la machine de référence (kit de capture FOG).</summary>
     public const string CaptureScriptFileName = "prepare-capture.ps1";
@@ -71,6 +80,9 @@ public static class DeploymentLayout
 
     /// <summary><c>{output}\FOG\Snapins</c> (un dossier et un .zip par snapin, plus <see cref="SnapinManifestFileName"/>).</summary>
     public static string FogSnapinsDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Snapins");
+
+    /// <summary><c>{output}\PXE</c>.</summary>
+    public static string PxeDirectory(WorkspaceLayout layout) => Under(layout, PxeFolder);
 
     /// <summary><c>{output}\WDS</c>.</summary>
     public static string WdsDirectory(WorkspaceLayout layout) => Under(layout, WdsFolder);
