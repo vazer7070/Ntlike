@@ -92,7 +92,7 @@ public sealed record LinuxScriptAction(LinuxScript Script) : HostedAction
     /// <summary>Progression, avertissement ou simple ligne ; rend la ligne si elle peut expliquer un échec.</summary>
     private static string? Show(IHostedActionContext context, string line)
     {
-        const string progress = "##ntlike progression ", warning = "##ntlike avertissement ";
+        const string progress = "##ntlike progress ", warning = "##ntlike warning ";
         if (line.StartsWith(progress, StringComparison.Ordinal))
         {
             if (double.TryParse(line[progress.Length..], CultureInfo.InvariantCulture, out var percent))

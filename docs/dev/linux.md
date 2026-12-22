@@ -111,7 +111,8 @@ yield return new LinuxStep
 ## 5. La machine qui construit
 
 `Templates/Linux/session.sh` tient une session par plan : un espace de montage et de processus privé, piloté par son entrée standard. Montages et processus
-disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change.
+disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change. Son
+protocole (mots et marques en anglais) est décrit au début du fichier ; les étapes n'en connaissent que `ntl_progress`, `ntl_warn` et `ntl_fail`.
 
 - Racine ouverte (`ntl_enter_root`) : `/dev` sans aucun disque de la machine, `/run` en mémoire, aucun service démarré (`policy-rc.d`), listes et paquets d'apt
   dans un cache hors de l'image (`NTL_CACHE`).

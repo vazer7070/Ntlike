@@ -33,8 +33,8 @@ internal sealed class LinuxShellSession : ILinuxSession
     {
         _process = process;
         _mark = $"##ntlike:{token} ";
-        _prologue = "set -euo pipefail\n. \"$NTLIKE_FICHIERS/common.sh\"\n. \"$NTLIKE_FICHIERS/host.sh\"\n"
-            + $"ntl_dirs \"$NTLIKE_TRAVAIL/session-{id}\" \"$NTLIKE_FICHIERS\"\n";
+        _prologue = "set -euo pipefail\n. \"$NTLIKE_FILES/common.sh\"\n. \"$NTLIKE_FILES/host.sh\"\n"
+            + $"ntl_dirs \"$NTLIKE_WORK/session-{id}\" \"$NTLIKE_FILES\"\n";
     }
 
     public static async Task<LinuxShellSession> StartAsync(ProcessRequest request, string id, string workDirectory, CancellationToken cancellationToken)
@@ -46,13 +46,13 @@ internal sealed class LinuxShellSession : ILinuxSession
             session.ReadErrors();
             var program = LinuxShell.Template("session.sh");
             await session.SendAsync($"{Bytes(program)}\n{program}ntlike 1 {token}\n").ConfigureAwait(false);
-            await session.WaitAsync("pret", cancellationToken).ConfigureAwait(false);
-            await session.SendAsync($"travail {workDirectory}\n").ConfigureAwait(false);
-            await session.WaitAsync("travail", cancellationToken).ConfigureAwait(false);
-            await session.SendFileAsync("fichier", "common.sh", LinuxShell.Common()).ConfigureAwait(false);
-            await session.SendFileAsync("fichier", "host.sh", LinuxShell.Host()).ConfigureAwait(false);
+            await session.WaitAsync("ready", cancellationToken).ConfigureAwait(false);
+            await session.SendAsync($"work {workDirectory}\n").ConfigureAwait(false);
+            await session.WaitAsync("work", cancellationToken).ConfigureAwait(false);
+            await session.SendFileAsync("file", "common.sh", LinuxShell.Common()).ConfigureAwait(false);
+            await session.SendFileAsync("file", "host.sh", LinuxShell.Host()).ConfigureAwait(false);
             var lines = new List<string>();
-            if (await session.StepAsync("ouvrir", session._prologue + "ntl_open\n", lines.Add, cancellationToken).ConfigureAwait(false) != 0)
+            if (await session.StepAsync("open", session._prologue + "ntl_open\n", lines.Add, cancellationToken).ConfigureAwait(false) != 0)
             {
                 throw new LinuxHostException("Session Linux impossible à ouvrir : " + string.Join(' ', lines));
             }
@@ -73,7 +73,7 @@ internal sealed class LinuxShellSession : ILinuxSession
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await SendFileAsync("fichier", script.Name + ".sh", script.Text()).ConfigureAwait(false);
+            await SendFileAsync("file", script.Name + ".sh", script.Text()).ConfigureAwait(false);
             var call = new StringBuilder(_prologue);
             foreach (var input in script.Inputs)
             {
@@ -106,7 +106,7 @@ internal sealed class LinuxShellSession : ILinuxSession
         {
             if (!_process.HasExited)
             {
-                await SendAsync("fin\n").ConfigureAwait(false);
+                await SendAsync("end\n").ConfigureAwait(false);
                 _process.StandardInput.Close();
                 await _process.WaitForExitAsync().WaitAsync(StopTimeout).ConfigureAwait(false);
             }
@@ -162,9 +162,9 @@ internal sealed class LinuxShellSession : ILinuxSession
                 return;
             }
 
-            if (answer.StartsWith("erreur ", StringComparison.Ordinal))
+            if (answer.StartsWith("error ", StringComparison.Ordinal))
             {
-                throw new LinuxHostException("Session Linux refusée : " + answer["erreur ".Length..]);
+                throw new LinuxHostException("Session Linux refusée : " + answer["error ".Length..]);
             }
         }
 
@@ -174,7 +174,7 @@ internal sealed class LinuxShellSession : ILinuxSession
     private async Task<int> StepAsync(string name, string script, Action<string> output, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await SendFileAsync("etape", name, script).ConfigureAwait(false);
+        await SendFileAsync("step", name, script).ConfigureAwait(false);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = cancellationToken.Register(() => _ = StopAsync(finished.Task));
         try
@@ -188,10 +188,10 @@ internal sealed class LinuxShellSession : ILinuxSession
                     output(text);
                 }
 
-                if (answer?.StartsWith($"fin {name} ", StringComparison.Ordinal) == true)
+                if (answer?.StartsWith($"done {name} ", StringComparison.Ordinal) == true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    return int.Parse(answer[$"fin {name} ".Length..], CultureInfo.InvariantCulture);
+                    return int.Parse(answer[$"done {name} ".Length..], CultureInfo.InvariantCulture);
                 }
             }
 
@@ -238,7 +238,7 @@ internal sealed class LinuxShellSession : ILinuxSession
     {
         try
         {
-            await SendAsync("annuler\n").ConfigureAwait(false);
+            await SendAsync("cancel\n").ConfigureAwait(false);
             await finished.WaitAsync(StopTimeout).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or TimeoutException)
