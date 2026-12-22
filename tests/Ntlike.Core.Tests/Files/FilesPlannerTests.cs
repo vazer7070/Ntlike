@@ -41,6 +41,23 @@ public class FilesPlannerTests
         Assert.Empty(context.Issues);
     }
 
+    /// <summary>Sans remplacement, un fichier de Windows est gardé : ses droits ne changent pas et rien n'est à signaler.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Existing_files_are_replaced_or_kept(bool overwrite)
+    {
+        var preset = Copies(new FileCopy { Source = @"D:\ntoskrnl.exe", Destination = @"Windows\System32\ntoskrnl.exe", Overwrite = overwrite });
+        var context = Install(preset, inputs: new InMemoryPlanInputs().AddBytes(@"D:\ntoskrnl.exe", [1]));
+
+        var steps = FilesPlanner.CopyFiles(context).ToList();
+
+        Assert.Equal(overwrite, Assert.Single(steps.ActionsOf<CopyAction>()).Overwrite);
+        Assert.Equal(overwrite, steps.ActionsOf<PowerShellAction>().Any());
+        Assert.Equal(overwrite, context.Issues.Any(i => i.Code == "NTL-FILE-003"));
+        Assert.Equal(overwrite, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-FILE-106"));
+    }
+
     [Fact]
     public void File_copies_create_the_parent_folder_and_copy_recursively()
     {

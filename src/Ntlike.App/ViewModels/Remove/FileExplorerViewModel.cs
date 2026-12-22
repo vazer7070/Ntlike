@@ -493,6 +493,7 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
 
             var isKnown = added.TryGetValue(path, out var copy);
             row.Copy = copy;
+            row.IsReplaced = copy?.Overwrite == true;
             row.IsNewFolder = info is null && isKnown && copy is null;
             rows.Add(row);
             if (row is { CanExpand: true, IsExpanded: true })

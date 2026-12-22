@@ -163,7 +163,7 @@ public sealed partial class FileCopyListViewModel : ObservableObject
     {
         if (Selected?.Copy is { } copy)
         {
-            Add([new FileCopy { Source = copy.Source, Destination = copy.Destination, Targets = copy.Targets, Enabled = copy.Enabled }]);
+            Add([new FileCopy { Source = copy.Source, Destination = copy.Destination, Targets = copy.Targets, Overwrite = copy.Overwrite, Enabled = copy.Enabled }]);
         }
     }
 

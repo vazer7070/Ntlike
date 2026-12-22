@@ -628,6 +628,10 @@
                 ],
                 "default": "install"
               },
+              "overwrite": {
+                "type": "boolean",
+                "default": true
+              },
               "enabled": {
                 "type": "boolean",
                 "default": true

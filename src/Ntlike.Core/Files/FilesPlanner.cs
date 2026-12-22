@@ -135,7 +135,7 @@ public static class FilesPlanner
                 destination = WinPath.Combine(destination, WinPath.GetFileName(source));
             }
 
-            CheckDestination(context, destination, path);
+            CheckDestination(context, destination, path, copy.Overwrite);
 
             var checkable = IsCheckable(context, target, source);
             var isDirectory = false;
@@ -148,12 +148,12 @@ public static class FilesPlanner
                     continue;
                 }
 
-                if (isDirectory && !CheckDirectoryContent(context, source, destination, path))
+                if (isDirectory && !CheckDirectoryContent(context, source, destination, path, copy.Overwrite))
                 {
                     continue;
                 }
             }
-            else if (ImageDestinations.ContainsCritical(destination))
+            else if (copy.Overwrite && ImageDestinations.ContainsCritical(destination))
             {
                 context.AddOnce(
                     IssueSeverity.Warning,
@@ -172,9 +172,10 @@ public static class FilesPlanner
             {
                 Description = $"Copier {WinPath.GetFileName(source)} vers {destination}",
                 Recurse = true,
+                Overwrite = copy.Overwrite,
             };
             actions.Add(copyAction);
-            if (MayReplaceProtectedFile(destination))
+            if (copy.Overwrite && MayReplaceProtectedFile(destination))
             {
                 protectedCopies.Add(new PsObject(("Source", copyAction.Source), ("Destination", copyAction.Destination)));
             }
@@ -466,9 +467,9 @@ public static class FilesPlanner
     private const string ManagedDetail = "Emplacement écrit ensuite par la post-installation ou le fichier de réponses de NTLike.";
 
     /// <summary>Signale une destination (relative) critique ou écrite aussi par NTLike.</summary>
-    private static void CheckDestination(PlanContext context, string destination, string path)
+    private static void CheckDestination(PlanContext context, string destination, string path, bool overwrite = true)
     {
-        if (ImageDestinations.IsCritical(destination))
+        if (overwrite && ImageDestinations.IsCritical(destination))
         {
             context.AddOnce(IssueSeverity.Warning, RegistryIssueCodes.FileDestinationCritical, $"Emplacement critique de l'image : {ShortText.Path(destination, 80)}", path, CriticalDetail);
         }
@@ -484,7 +485,7 @@ public static class FilesPlanner
     /// pour le premier emplacement écrit aussi par NTLike (si la destination elle-même n'a pas déjà été signalée). Faux si un
     /// fichier passerait par un lien de compatibilité.
     /// </summary>
-    private static bool CheckDirectoryContent(PlanContext context, string source, string destination, string path)
+    private static bool CheckDirectoryContent(PlanContext context, string source, string destination, string path, bool overwrite = true)
     {
         var prefix = WinPath.TrimTrailingSeparator(source) + WinPath.Separator;
         var mapped = context.Inputs.EnumerateFiles(source, "*", recurse: true)
@@ -498,12 +499,12 @@ public static class FilesPlanner
 
         if (!ImageDestinations.IsCritical(destination) && mapped.FirstOrDefault(ImageDestinations.IsCritical) is { } critical)
         {
-            CheckDestination(context, critical, path);
+            CheckDestination(context, critical, path, overwrite);
         }
 
         if (!ImageDestinations.IsManaged(destination) && mapped.FirstOrDefault(ImageDestinations.IsManaged) is { } managed)
         {
-            CheckDestination(context, managed, path);
+            CheckDestination(context, managed, path, overwrite);
         }
 
         return true;
