@@ -45,7 +45,7 @@ public sealed record RunProcessAction(string FileName, string Arguments) : PlanA
     public bool AllowFailure { get; init; }
 }
 
-/// <summary>Exécute un script Windows PowerShell 5.1 (powershell.exe -NoProfile -ExecutionPolicy Bypass).</summary>
+/// <summary>Exécute un script Windows PowerShell 5.1 (powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass).</summary>
 /// <param name="Script">Script compatible Windows PowerShell 5.1. Doit lever une erreur (throw / exit non nul) en cas d'échec.</param>
 public sealed record PowerShellAction(string Script) : PlanAction
 {

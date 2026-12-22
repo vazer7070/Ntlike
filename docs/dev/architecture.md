@@ -34,7 +34,7 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 | Action | Usage |
 |---|---|
 | `RunProcessAction(FileName, Arguments)` | Processus externe (dism.exe, reg.exe, oscdimg.exe…). `SuccessExitCodes`, `OutputKind=Dism` (progression, lignes `Error: 0x…`), `Retries`, `TimeoutSeconds`, `AllowFailure`. |
-| `PowerShellAction(Script)` | Script Windows PowerShell 5.1 exécuté sur l'hôte (le moteur l'écrit dans un .ps1 UTF‑8 BOM et lance `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`). `OutputKind=Dism` **si le script lance dism.exe** : même analyse que pour `RunProcessAction`. `TimeoutSeconds`, `AllowFailure`. |
+| `PowerShellAction(Script)` | Script Windows PowerShell 5.1 exécuté sur l'hôte (le moteur l'écrit dans un .ps1 UTF‑8 BOM et lance `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File` : aucune question possible). `OutputKind=Dism` **si le script lance dism.exe** : même analyse que pour `RunProcessAction`. `TimeoutSeconds`, `AllowFailure`. |
 | `WriteTextFileAction(Path, Content)` | Écrit un fichier. `Encoding` : `Utf8`, `Utf8Bom`, `Utf16LeBom`, `Ascii`. `Sensitive=true` masque le contenu dans les journaux, le rendu texte et l'export (sauf option explicite). |
 | `CopyAction`, `CreateDirectoryAction`, `DeletePathAction` | Fichiers et dossiers (chemins absolus de l'hôte au moment de l'exécution). `CopyAction` : fichier vers un chemin complet, ou **contenu** d'un dossier vers `Destination` (sous-dossiers si `Recurse`) ; dossiers parents créés. `CopyAction.Sensitive=true` si la source contient un secret : la copie est inchangée, l'aperçu, le journal et l'aide du script exporté la signalent. |
 | `MessageAction` | Information ou avertissement affiché pendant l'exécution. |

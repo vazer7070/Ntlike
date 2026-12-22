@@ -812,7 +812,7 @@
           "data": "0"
         }
       ],
-      "notes": "Réf. R50 (Windows 11) et R52 (Windows 10). Préféré au masquage du bouton (TaskbarDa), bloqué par UCPD."
+      "notes": "Réf. R50 (Windows 11) et R52 (Windows 10). Préféré au masquage du bouton (TaskbarDa), une valeur que UCPD peut refuser à partir de 24H2."
     },
     {
       "id": "shell.hide-widgets-button",
