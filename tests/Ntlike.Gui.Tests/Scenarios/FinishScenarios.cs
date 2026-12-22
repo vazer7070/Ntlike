@@ -1,4 +1,10 @@
+using Ntlike.App.Services;
+using Ntlike.App.Services.Finish;
+using Ntlike.App.Tests.Infrastructure;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 using Ntlike.Gui.Tests.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Scenarios;
@@ -6,9 +12,11 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>États des pages « Images de démarrage », « Sortie » et « Appliquer » que les scénarios communs ne montrent pas.</summary>
 internal sealed class FinishScenarios : IGuiScenarioSource
 {
+    private static readonly DateTimeOffset Start = new(2026, 12, 22, 14, 5, 0, TimeSpan.FromHours(1));
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
-        // Options de sortie et de démarrage remplies, avec des combinaisons à corriger.
+        // Options de sortie et de démarrage remplies, avec des combinaisons à corriger ; simulation terminée.
         new("finition", static (host, dism) =>
         {
             var preset = PresetTemplates.Create("windows11-pro-allege");
@@ -33,6 +41,141 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             preset.Output.IsoNoPrompt = true;
             host.Session.LoadPreset(preset, @"C:\Presets\poste-standard.ntlike.json");
             SampleImage.Mount(host, dism);
+            ShowRun(host, RunStage.Succeeded);
+        }),
+
+        // Exécution en cours : image montée, sortie de DISM, avancement.
+        new("execution", static (host, _) =>
+        {
+            OpenIso(host);
+            ShowRun(host, RunStage.Running);
+        }),
+
+        // Exécution arrêtée sur une erreur, avec reprise possible.
+        new("echec", static (host, _) =>
+        {
+            OpenIso(host);
+            ShowRun(host, RunStage.Failed);
         }),
     ];
+
+    private enum RunStage
+    {
+        Running,
+        Failed,
+        Succeeded,
+    }
+
+    /// <summary>Source ISO : contrairement à un dossier de support, elle n'a pas besoin d'exister pour construire le plan.</summary>
+    private static void OpenIso(TestHost host)
+    {
+        host.Session.LoadPreset(PresetTemplates.Create("windows11-pro-allege"), @"C:\Presets\poste-standard.ntlike.json");
+        host.Session.SourcePath = @"D:\ISO\Win11_24H2_French_x64.iso";
+        foreach (var edition in SampleImage.Editions())
+        {
+            host.Session.Editions.Add(edition);
+        }
+
+        host.Session.SelectedIndexes.Add(6);
+    }
+
+    /// <summary>
+    /// Affiche une exécution sans rien exécuter : le suivi reçoit les mêmes notifications que du moteur, sur un plan construit
+    /// par les vrais planificateurs.
+    /// </summary>
+    private static void ShowRun(TestHost host, RunStage stage)
+    {
+        var plan = host.Get<BuildService>().CreatePreviewPlan();
+        var runs = host.Get<PlanRunService>();
+        var options = new PlanRunOptions
+        {
+            Artifacts =
+            [
+                new RunArtifact("Image d'installation", @"C:\NTLike\Media\sources\install.wim"),
+                new RunArtifact("ISO", @"C:\NTLike\Output\Poste-standard-2026.iso"),
+            ],
+        };
+        var run = new PlanRun(plan, options, Start, @"C:\NTLike\Logs\ntlike-20261222-140500.log");
+        runs.Current = run;
+        runs.IsRunning = stage == RunStage.Running;
+
+        var results = new List<StepResult>();
+        var stopAt = stage == RunStage.Succeeded ? plan.Steps.Count : plan.Steps.FindIndex(s => s.Phase == PlanPhase.Registry);
+        for (var i = 0; i < stopAt; i++)
+        {
+            var step = plan.Steps[i];
+            run.OnStepStarted(step);
+            foreach (var action in step.Actions)
+            {
+                run.OnActionStarted(step, action);
+            }
+
+            if (step.Phase == PlanPhase.Mount)
+            {
+                run.OnOutput("> dism.exe /English /Mount-Image /ImageFile:C:\\NTLike\\Media\\sources\\install.wim /Index:6 /MountDir:C:\\NTLike\\Mount\\Install");
+                run.OnOutput("Deployment Image Servicing and Management tool");
+                run.OnOutput("Version: 10.0.26100.1150");
+                run.OnOutput("Mounting image");
+                run.OnOutput("The operation completed successfully.");
+            }
+
+            var warnings = new List<string>();
+            if (step.Phase == PlanPhase.RemoveComponents && results.All(r => r.Warnings.Count == 0))
+            {
+                warnings.Add("Aucune application ne correspond au motif « Clipchamp.Clipchamp* ».");
+                run.OnWarning(warnings[0]);
+            }
+
+            var result = new StepResult
+            {
+                StepId = step.Id,
+                Title = step.Title,
+                Outcome = warnings.Count > 0 ? StepOutcome.SucceededWithWarnings : StepOutcome.Succeeded,
+                Duration = TimeSpan.FromSeconds(step.IsLongRunning ? 154 : 3),
+            };
+            result.Warnings.AddRange(warnings);
+            results.Add(result);
+            run.OnStepCompleted(step, result.Outcome, result.Duration, null, warnings);
+        }
+
+        if (stage == RunStage.Succeeded)
+        {
+            End(new ExecutionResult { Success = true, Completed = true, Duration = TimeSpan.FromMinutes(47.5) });
+            return;
+        }
+
+        var current = plan.Steps[stopAt];
+        run.OnStepStarted(current);
+        run.OnActionStarted(current, current.Actions[^1]);
+        run.OnOutput("[===========42.0%              ]");
+        run.OnProgress(42);
+        if (stage == RunStage.Running)
+        {
+            return;
+        }
+
+        const string error = "reg.exe a renvoyé le code 1 (0x1) : Erreur : accès refusé. Dernières lignes : « ERROR: Access is denied. »";
+        run.OnStepCompleted(current, StepOutcome.Failed, TimeSpan.FromSeconds(12), error, []);
+        for (var i = stopAt + 1; i < plan.Steps.Count; i++)
+        {
+            run.OnStepCompleted(plan.Steps[i], StepOutcome.NotRun, TimeSpan.Zero, null, []);
+        }
+
+        End(new ExecutionResult
+        {
+            Duration = TimeSpan.FromMinutes(18.2),
+            Error = $"Étape {stopAt + 1} « {current.Title} » : {error}",
+            ErrorCode = ExecutionErrorCodes.StepFailed,
+            FailedStepId = current.Id,
+            ResumeStepId = PlanScopes.SafeResumeStepId(plan, current.Id),
+        });
+
+        void End(ExecutionResult result)
+        {
+            result.Steps.AddRange(results);
+            run.Complete(result);
+            runs.History.Add(new PlanRunSummary(run.StartedAt, run.Title, run.StateText, run.State, FinishText.Duration(run.Duration), run.LogFile));
+            runs.History.Add(new PlanRunSummary(Start.AddMinutes(-9), run.Title, "Simulation réussie", PlanRunState.Succeeded, "2 s", null));
+        }
+    }
 }
