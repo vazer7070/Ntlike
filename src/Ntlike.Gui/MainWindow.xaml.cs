@@ -8,6 +8,7 @@ namespace Ntlike.Gui;
 public partial class MainWindow : Window
 {
     private readonly AppLifetime? _lifetime;
+    private bool _shutdownStarted;
     private bool _shutdownCompleted;
 
     public MainWindow()
@@ -54,6 +55,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_shutdownStarted)
+        {
+            // Nouvelle demande pendant le nettoyage (barre des tâches, Alt+F4) : la fermeture est déjà en route.
+            e.Cancel = true;
+            return;
+        }
+
         if (vm.Busy.IsBusy &&
             MessageBox.Show(this, "Une opération est en cours. Quitter maintenant peut laisser une image montée.\n\nQuitter quand même ?",
                 "NTLike", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -75,7 +83,11 @@ public partial class MainWindow : Window
 
         // Nettoyage (démontage des ISO et de l'image en consultation...) avant la fermeture effective.
         e.Cancel = true;
+        _shutdownStarted = true;
         IsEnabled = false;
+
+        // WPF interdit d'appeler Close() pendant l'événement Closing : on laisse celui-ci se terminer d'abord.
+        await System.Windows.Threading.Dispatcher.Yield();
         using (vm.Busy.Begin("Fermeture : nettoyage en cours…"))
         {
             await _lifetime.ShutdownAsync(TimeSpan.FromMinutes(2));

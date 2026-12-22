@@ -44,7 +44,7 @@ internal static class Program
             report.AppendLine("ÉCHEC : " + exception);
         }
 
-        report.AppendLine(failures == 0 ? "Aucune erreur." : $"{failures} page(s) en erreur.");
+        report.AppendLine(failures == 0 ? "Aucune erreur." : $"{failures} capture(s) en erreur.");
         File.WriteAllText(Path.Combine(folder, "rapport.txt"), report.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         return failures == 0 ? 0 : 1;
     }
@@ -55,30 +55,31 @@ internal static class Program
         using var session = new GuiSession(scenario, size);
         foreach (var page in session.Host.Main.Pages.ToList())
         {
-            var name = page.GetType().Name;
-            var shortName = name.EndsWith("ViewModel", StringComparison.Ordinal) ? name[..^"ViewModel".Length] : name;
-            if (pages.Count > 0 && !pages.Any(p => p.Equals(name, StringComparison.OrdinalIgnoreCase) || p.Equals(shortName, StringComparison.OrdinalIgnoreCase)))
+            if (pages.Count > 0 && !pages.Any(p => p.Equals(page.GetType().Name, StringComparison.OrdinalIgnoreCase)
+                || p.Equals(GuiSession.ShortName(page), StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
-            var result = session.Show(page);
-            var file = $"{shortName}-{scenario}-{size.Width:0}x{size.Height:0}";
-            session.Capture(Path.Combine(folder, file + ".png"));
-            var hasWhole = session.Capture(Path.Combine(folder, file + "-entiere.png"), wholePage: true);
-
-            report.AppendLine($"[{(result.Errors.Count == 0 ? "OK" : "ERREUR")}] {file}.png{(hasWhole ? $" (page entière : {file}-entiere.png)" : string.Empty)}");
-            foreach (var error in result.Errors)
+            foreach (var result in session.Show(page))
             {
-                report.AppendLine("    erreur : " + error);
-            }
+                var file = $"{result.Name}-{scenario}-{size.Width:0}x{size.Height:0}";
+                session.Capture(Path.Combine(folder, file + ".png"));
+                var hasWhole = session.Capture(Path.Combine(folder, file + "-entiere.png"), wholePage: true);
 
-            foreach (var problem in result.LayoutProblems)
-            {
-                report.AppendLine("    mise en page : " + problem);
-            }
+                report.AppendLine($"[{(result.Errors.Count == 0 ? "OK" : "ERREUR")}] {file}.png{(hasWhole ? $" (page entière : {file}-entiere.png)" : string.Empty)}");
+                foreach (var error in result.Errors)
+                {
+                    report.AppendLine("    erreur : " + error);
+                }
 
-            failures += result.Errors.Count > 0 ? 1 : 0;
+                foreach (var problem in result.LayoutProblems)
+                {
+                    report.AppendLine("    mise en page : " + problem);
+                }
+
+                failures += result.Errors.Count > 0 ? 1 : 0;
+            }
         }
 
         return failures;

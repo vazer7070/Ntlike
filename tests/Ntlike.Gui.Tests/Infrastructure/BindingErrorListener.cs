@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Ntlike.Gui.Tests.Infrastructure;
 
@@ -8,7 +9,7 @@ namespace Ntlike.Gui.Tests.Infrastructure;
 /// Recueille les erreurs que WPF écrit dans ses traces au lieu de lever une exception : chemin de liaison introuvable, conversion
 /// impossible, ressource dynamique absente.
 /// </summary>
-internal sealed class BindingErrorListener : TraceListener
+internal sealed partial class BindingErrorListener : TraceListener
 {
     private readonly List<string> _errors = [];
     private readonly StringBuilder _line = new();
@@ -91,9 +92,13 @@ internal sealed class BindingErrorListener : TraceListener
 
         lock (_errors)
         {
-            _errors.Add(message.ReplaceLineEndings(" ").Trim());
+            // Sans le code de hachage, la même erreur sur chaque ligne d'une liste n'est signalée qu'une fois.
+            _errors.Add(HashCodes().Replace(message.ReplaceLineEndings(" "), string.Empty).Trim());
         }
     }
+
+    [GeneratedRegex(@" \(HashCode=-?\d+\)")]
+    private static partial Regex HashCodes();
 
     /// <summary>
     /// Les styles par défaut de WPF lient l'alignement des conteneurs (ListBoxItem, ComboBoxItem…) à leur ItemsControl : WPF signale

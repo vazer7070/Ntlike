@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using Ntlike.App;
+using Ntlike.App.Services;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Gui.Tests.Infrastructure;
@@ -46,6 +47,35 @@ public class PagesTests
         var missing = ServiceRegistration.DiscoverPageTypes().Where(t => ViewLocator.FindViewType(t) is null).Select(t => t.Name).ToList();
 
         Assert.True(missing.Count == 0, "Vues manquantes : " + string.Join(", ", missing));
+    }
+
+    /// <summary>Fermer la fenêtre termine l'application, avec ou sans nettoyage à faire (démontage des ISO…).</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(40)]
+    public void ClosingTheMainWindow_RunsTheCleanupThenCloses(int cleanupMilliseconds)
+    {
+        var (closed, cleanups, errors) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get(GuiScenario.Empty), Normal);
+            var runs = 0;
+            if (cleanupMilliseconds > 0)
+            {
+                session.Host.Get<AppLifetime>().AddShutdownTask("test", async token =>
+                {
+                    runs++;
+                    await Task.Delay(cleanupMilliseconds, token);
+                });
+            }
+
+            var isClosed = session.Close();
+            return (isClosed, runs, session.TakeExceptions());
+        });
+
+        Assert.Empty(errors);
+        Assert.True(closed, "La fenêtre est restée ouverte.");
+        Assert.Equal(cleanupMilliseconds > 0 ? 1 : 0, cleanups);
     }
 
     /// <summary>Garde-fou du test lui-même : une liaison fausse doit être signalée.</summary>
@@ -98,13 +128,12 @@ public class PagesTests
     {
         var problems = new List<string>();
         using var session = new GuiSession(GuiScenario.Get(scenarioName), size);
-        foreach (var page in session.Host.Main.Pages.ToList())
+        foreach (var report in session.Host.Main.Pages.ToList().SelectMany(session.Show))
         {
-            var report = session.Show(page);
-            problems.AddRange(select(report).Select(p => $"{report.Page} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
+            problems.AddRange(select(report).Select(p => $"{report.Name} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
             if (SnapshotFolder is { } folder)
             {
-                session.Capture(Path.Combine(folder, $"{report.Page}-{scenarioName}-{size.Width:0}x{size.Height:0}.png"));
+                session.Capture(Path.Combine(folder, $"{report.Name}-{scenarioName}-{size.Width:0}x{size.Height:0}.png"));
             }
         }
 

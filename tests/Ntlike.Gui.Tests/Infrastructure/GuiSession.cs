@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,10 +13,16 @@ using Ntlike.Gui.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Infrastructure;
 
-/// <summary>Résultat de l'affichage d'une page.</summary>
+/// <summary>Résultat de l'affichage d'une page dans l'un de ses états.</summary>
+/// <param name="Page">Nom de la page, sans le suffixe « ViewModel ».</param>
+/// <param name="State">État affiché : vide à l'ouverture, sinon <c>onglet2</c>, <c>details</c>, <c>onglet2-details</c>…</param>
 /// <param name="Errors">Vue absente, erreurs de liaison, exceptions, erreurs montrées à l'utilisateur : font échouer les tests.</param>
 /// <param name="LayoutProblems">Textes ou contrôles coupés à la taille demandée.</param>
-internal sealed record PageReport(string Page, IReadOnlyList<string> Errors, IReadOnlyList<string> LayoutProblems);
+internal sealed record PageReport(string Page, string State, IReadOnlyList<string> Errors, IReadOnlyList<string> LayoutProblems)
+{
+    /// <summary>Nom de fichier de la capture, sans scénario ni taille.</summary>
+    public string Name => State.Length == 0 ? Page : $"{Page}-{State}";
+}
 
 /// <summary>
 /// Fenêtre principale réelle de NTLike, branchée sur des doublures (DISM, fichiers, boîtes de dialogue, réglages).
@@ -66,14 +73,53 @@ internal sealed class GuiSession : IDisposable
 
     public TestHost Host { get; }
 
-    /// <summary>Affiche une page, attend la fin de ses chargements et relève les erreurs.</summary>
-    public PageReport Show(PageViewModel page)
+    /// <summary>
+    /// Affiche une page puis parcourt ses états, un rapport par état : ouverture, chaque onglet, puis « details » (sections repliées
+    /// ouvertes, listes déroulantes dépliées une fois, premier élément sélectionné dans les listes sans sélection).
+    /// La fenêtre reste dans l'état décrit jusqu'à la demande du rapport suivant : c'est le moment de prendre une capture.
+    /// </summary>
+    public IEnumerable<PageReport> Show(PageViewModel page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        var name = page.GetType().Name;
         Host.Main.SelectedPage = page;
-        WpfHost.Pump(TimeSpan.FromMilliseconds(120));
+        yield return Inspect(page, string.Empty);
 
+        var tabs = FindView(page) is { } view ? LayoutAudit.VisibleElements(view).OfType<TabControl>().FirstOrDefault() : null;
+        if (tabs is null)
+        {
+            if (OpenDetails(page))
+            {
+                yield return Inspect(page, "details");
+            }
+
+            yield break;
+        }
+
+        for (var i = 0; i < tabs.Items.Count; i++)
+        {
+            if (tabs.ItemContainerGenerator.ContainerFromIndex(i) is not TabItem { IsVisible: true, IsEnabled: true })
+            {
+                continue;
+            }
+
+            var name = $"onglet{i + 1}";
+            if (tabs.SelectedIndex != i)
+            {
+                tabs.SelectedIndex = i;
+                yield return Inspect(page, name);
+            }
+
+            if (OpenDetails(page))
+            {
+                yield return Inspect(page, name + "-details");
+            }
+        }
+    }
+
+    /// <summary>Attend la fin des chargements de la page puis relève les erreurs survenues depuis le rapport précédent.</summary>
+    private PageReport Inspect(PageViewModel page, string state)
+    {
+        WpfHost.Pump(TimeSpan.FromMilliseconds(120));
         var errors = new List<string>();
         if (!WpfHost.PumpWhile(() => page.IsBusy || Host.Main.Busy.IsBusy, TimeSpan.FromSeconds(10)))
         {
@@ -86,14 +132,30 @@ internal sealed class GuiSession : IDisposable
             errors.Add($"vue introuvable : {ViewLocator.ViewTypeNameFor(page.GetType())}");
         }
 
-        errors.AddRange(_exceptions);
-        _exceptions.Clear();
+        errors.AddRange(TakeExceptions());
         errors.AddRange(_listener.TakeErrors());
         errors.AddRange(Host.Main.Log.Entries.Where(e => e.Level == LogLevel.Error).Select(e => "journal : " + e.Message));
         Host.Main.Log.Clear();
         errors.AddRange(Host.Dialogs.Messages.Where(m => m.Kind == "error").Select(m => $"message d'erreur : {m.Title} — {m.Message}"));
         Host.Dialogs.Messages.Clear();
-        return new PageReport(name, errors, LayoutAudit.Inspect((FrameworkElement)_window.Content));
+        return new PageReport(ShortName(page), state, errors, LayoutAudit.Inspect((FrameworkElement)_window.Content));
+    }
+
+    /// <summary>Exceptions non gérées depuis le dernier appel.</summary>
+    public IReadOnlyList<string> TakeExceptions()
+    {
+        var exceptions = _exceptions.ToList();
+        _exceptions.Clear();
+        return exceptions;
+    }
+
+    /// <summary>Ferme la fenêtre comme l'utilisateur ; faux si elle est encore ouverte après 5 s.</summary>
+    public bool Close()
+    {
+        var closed = false;
+        _window.Closed += (_, _) => closed = true;
+        _window.Close();
+        return WpfHost.PumpWhile(() => !closed && _exceptions.Count == 0, TimeSpan.FromSeconds(5)) && closed;
     }
 
     /// <summary>Enregistre la fenêtre en PNG.</summary>
@@ -143,6 +205,49 @@ internal sealed class GuiSession : IDisposable
         Application.Current.DispatcherUnhandledException -= OnUnhandledException;
         _listener.Dispose();
         Host.Dispose();
+    }
+
+    /// <summary>Nom de la page sans le suffixe « ViewModel ».</summary>
+    public static string ShortName(PageViewModel page)
+    {
+        const string suffix = "ViewModel";
+        var name = page.GetType().Name;
+        return name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : name;
+    }
+
+    /// <summary>Révèle ce qui n'est créé qu'à la demande ; renvoie faux si l'affichage n'a pas changé.</summary>
+    private bool OpenDetails(PageViewModel page)
+    {
+        if (FindView(page) is not { } view)
+        {
+            return false;
+        }
+
+        var changed = false;
+        foreach (var expander in LayoutAudit.VisibleElements(view).OfType<Expander>().Where(e => !e.IsExpanded).ToList())
+        {
+            expander.IsExpanded = true;
+            changed = true;
+        }
+
+        WpfHost.Pump(TimeSpan.FromMilliseconds(30));
+        foreach (var combo in LayoutAudit.VisibleElements(view).OfType<ComboBox>().Where(c => c.IsEnabled && c.HasItems).ToList())
+        {
+            combo.IsDropDownOpen = true;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(30));
+            combo.IsDropDownOpen = false;
+        }
+
+        foreach (var list in LayoutAudit.VisibleElements(view).OfType<Selector>().ToList())
+        {
+            if (list is ListBox or DataGrid && list is { SelectedIndex: < 0, HasItems: true, IsEnabled: true })
+            {
+                list.SelectedIndex = 0;
+                changed = true;
+            }
+        }
+
+        return changed;
     }
 
     private FrameworkElement? FindView(PageViewModel page)

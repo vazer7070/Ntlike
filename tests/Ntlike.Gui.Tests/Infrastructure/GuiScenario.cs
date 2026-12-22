@@ -16,7 +16,7 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
 
     private const string TemplatePrefix = "modele-";
 
-    /// <summary>Preset vierge, image montée, puis un scénario par modèle livré avec NTLike.</summary>
+    /// <summary>Preset vierge, image montée, un scénario par modèle livré avec NTLike, puis ceux des <see cref="IGuiScenarioSource"/>.</summary>
     public static IReadOnlyList<GuiScenario> All { get; } =
     [
         new(Empty, static (_, _) => { }),
@@ -28,6 +28,10 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
         .. PresetTemplates.List().Select(t => new GuiScenario(
             TemplatePrefix + t.Id,
             (host, _) => host.Session.LoadPreset(PresetTemplates.Create(t.Id), @"C:\Presets\" + t.FileName))),
+        .. typeof(GuiScenario).Assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false } && t.IsAssignableTo(typeof(IGuiScenarioSource)))
+            .OrderBy(t => t.FullName, StringComparer.Ordinal)
+            .SelectMany(t => ((IGuiScenarioSource)Activator.CreateInstance(t)!).Scenarios),
     ];
 
     public static GuiScenario Get(string name) =>
@@ -35,4 +39,13 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
         ?? throw new ArgumentException($"Scénario inconnu : « {name} ». Scénarios : {string.Join(", ", All.Select(s => s.Name))}.");
 
     public override string ToString() => Name;
+}
+
+/// <summary>
+/// Scénarios propres à un domaine, découverts par réflexion : une classe avec constructeur sans paramètre dans
+/// <c>tests/Ntlike.Gui.Tests/Scenarios/&lt;Domaine&gt;Scenarios.cs</c>.
+/// </summary>
+internal interface IGuiScenarioSource
+{
+    IEnumerable<GuiScenario> Scenarios { get; }
 }
