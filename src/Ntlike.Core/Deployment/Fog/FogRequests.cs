@@ -267,9 +267,9 @@ public sealed class FogImageDefinition
     /// <summary>
     /// Définition d'image d'après le preset : nom (preset si absent, tronqué à 40 caractères), dossier dérivé du nom,
     /// système d'exploitation déduit de la build (Windows 11 à partir de 22000, Windows Server pour une image serveur),
-    /// type 1, partition 1, format Zstd (<c>"5"</c>).
+    /// type 1, partition 1, format Zstd (<c>"5"</c>). <paramref name="knownOsId"/> évite la déduction.
     /// </summary>
-    public static FogImageDefinition FromOptions(FogOptions options, string presetName, int? build = null, bool isServer = false)
+    public static FogImageDefinition FromOptions(FogOptions options, string presetName, int? build = null, bool isServer = false, int? knownOsId = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         var name = string.IsNullOrWhiteSpace(options.ImageName) ? presetName : options.ImageName.Trim();
@@ -288,10 +288,11 @@ public sealed class FogImageDefinition
             Name = name,
             Description = "Image produite par NTLike",
             Path = string.IsNullOrWhiteSpace(options.ImagePath) ? SuggestPath(name) : options.ImagePath.Trim(),
-            OsId = options.OsId ?? GuessOsId(build, isServer),
+            OsId = options.OsId ?? knownOsId ?? GuessOsId(build, isServer),
             ImageTypeId = options.ImageTypeId ?? FogImageTypes.SingleDiskResizable,
             ImagePartitionTypeId = options.PartitionTypeId ?? FogImagePartitionTypes.Everything,
             Format = FogImageFormats.PartcloneZstd,
+            Compress = options.ImageCompression,
             IsEnabled = true,
             ToReplicate = true,
             StorageGroups = options.StorageGroupId is { } group ? [group] : null,
@@ -613,6 +614,9 @@ public sealed class FogPxeMenuEntryDefinition
     /// <summary>Média WinPE téléversé dans FOG : FOG écrit alors lui-même le script (<see cref="Params"/> est ignoré).</summary>
     public int? WinpeId { get; init; }
 
+    /// <summary>Paramètres du noyau de FOG (ex. <c>mode=autoreg</c>) : l'entrée démarre alors FOG lui-même, sans script.</summary>
+    public string? Args { get; init; }
+
     /// <summary>Visibilité (voir <see cref="FogPxeMenuVisibility"/>).</summary>
     public int RegMenu { get; init; } = FogPxeMenuVisibility.AllHosts;
 
@@ -652,7 +656,10 @@ public sealed class FogPxeMenuEntryDefinition
         {
             if (string.IsNullOrWhiteSpace(Params))
             {
-                errors.Add("L'entrée du menu iPXE n'a ni script (params) ni média WinPE (winpeID).");
+                if (string.IsNullOrWhiteSpace(Args))
+                {
+                    errors.Add("L'entrée du menu iPXE n'a ni script (params) ni média WinPE (winpeID).");
+                }
             }
             else if (!FogIpxe.EndsWithBootOrMenu(Params))
             {
@@ -680,6 +687,8 @@ public sealed class FogPxeMenuEntryDefinition
         {
             FogRequestJson.Add(json, "params", Params);
         }
+
+        FogRequestJson.Add(json, "args", Args);
 
         json["regMenu"] = RegMenu;
         FogRequestJson.Add(json, "order", Order);

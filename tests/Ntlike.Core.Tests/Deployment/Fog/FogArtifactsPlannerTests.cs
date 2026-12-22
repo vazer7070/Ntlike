@@ -96,7 +96,7 @@ public class FogArtifactsPlannerTests
         var issue = Assert.Single(context.Issues, i => i.Code == "NTL-FOG-020");
         Assert.Contains("Généralisation", issue.Message, StringComparison.Ordinal);
         Assert.Contains("compte SYSTEM", issue.Message, StringComparison.Ordinal);
-        Assert.Contains("**N'y lancez jamais sysprep**", steps.OutputFile(@"FOG\Snapins\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("n'y lancez pas sysprep", steps.OutputFile(@"FOG\Snapins\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -344,6 +344,14 @@ public class FogArtifactsPlannerTests
         Assert.Equal(new[] { "7-Zip.zip", "Outil-maison.zip", "7-Zip-2.zip" }, entries.Select(e => e.GetProperty("file").GetString()!).ToArray());
         Assert.All(entries, e => Assert.Equal("/c \"[FOG_SNAPIN_PATH]\\ntlike-install.cmd\"", e.GetProperty("rwa").GetString()));
         Assert.Equal(1800, entries[0].GetProperty("timeout").GetInt32());
+        Assert.All(entries, e =>
+        {
+            // Sans ces champs, FOG crée un snapin désactivé, non répliqué et avec ses propres codes de retour.
+            Assert.Equal(1, e.GetProperty("isEnabled").GetInt32());
+            Assert.Equal(1, e.GetProperty("toReplicate").GetInt32());
+            Assert.Equal("windows", e.GetProperty("os").GetString());
+            Assert.Equal("0=success\n1618=retry\n1641=reboot\n3010=reboot", e.GetProperty("returnCodes").GetString());
+        });
 
         Assert.Equal(2, context.Issues.Count(i => i.Code == "NTL-FOG-020"));
         Assert.Contains("NTL-FOG-024", context.Codes(IssueSeverity.Info));

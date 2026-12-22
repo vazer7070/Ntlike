@@ -1,0 +1,411 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.Core.Deployment.Fog.Publishing;
+
+/// <content>WinPE du kit réseau et inscription des postes inconnus.</content>
+public sealed partial class FogPublisher
+{
+    private sealed partial class Run
+    {
+        private int? _winpeId;
+        private bool _winpeFailed;
+
+        // ----- WinPE -----
+
+        /// <summary>
+        /// Avec un compte de l'interface web, les fichiers sont envoyés et l'entrée de menu désigne ce média. Sans compte, seule
+        /// l'entrée est créée, quand le preset dit où les fichiers sont servis.
+        /// </summary>
+        private void AddWinPE(List<(FogPublishKind Kind, string Name, Func<Draft, Task> Do)> work)
+        {
+            var name = Fog.IpxeMenuEntryName?.Trim() ?? string.Empty;
+            var hasAccount = FogWebSession.HasAccount(Fog.Publish);
+            if (hasAccount || string.IsNullOrWhiteSpace(Fog.IpxeFilesBaseUrl))
+            {
+                work.Add((FogPublishKind.WinPE, name, WinPEAsync));
+            }
+
+            if (hasAccount || !string.IsNullOrWhiteSpace(Fog.IpxeFilesBaseUrl))
+            {
+                work.Add((FogPublishKind.MenuEntry, name, d => WinPEEntryAsync(d, hasAccount)));
+            }
+        }
+
+        private async Task WinPEAsync(Draft draft)
+        {
+            _winpeFailed = true;
+            if (await SessionAsync().ConfigureAwait(false) is not { } session)
+            {
+                draft.Skipped = true;
+                draft.Warnings.Add("l'envoi demande un compte de l'interface web de FOG");
+                return;
+            }
+
+            var media = owner._inputs.WinPEMediaDirectory;
+            var files = new (string Name, string Path)[]
+            {
+                ("BCD", Path.Combine(media ?? string.Empty, "Boot", "BCD")),
+                ("boot.sdi", Path.Combine(media ?? string.Empty, "Boot", "boot.sdi")),
+                ("boot.wim", Path.Combine(media ?? string.Empty, "sources", "boot.wim")),
+            };
+            if (media is null || files.FirstOrDefault(f => !File.Exists(f.Path)) is { Name: not null } missing)
+            {
+                throw new FileNotFoundException("le WinPE du kit réseau n'est pas construit");
+            }
+
+            var existing = await FindMediaAsync(session, draft.Name).ConfigureAwait(false);
+            var stored = existing is null ? null : await session.ReadWinPEHashesAsync(existing.Id, cancellationToken).ConfigureAwait(false);
+            draft.Created = existing is null;
+            draft.Id = _winpeId = existing?.Id;
+            var send = new FogWinPEFile?[3];
+            long total = 0;
+            for (var i = 0; i < files.Length; i++)
+            {
+                var (name, path) = files[i];
+                var hash = stored is null ? null : i switch { 0 => stored.Bcd, 1 => stored.BootSdi, _ => stored.BootWim };
+                if (hash is not null && hash == await Sha256Async(path, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                send[i] = new FogWinPEFile(name, () => File.OpenRead(path));
+                total += new FileInfo(path).Length;
+                draft.Changes.Add(new FogPublishChange(name));
+            }
+
+            if (apply && draft.Changes.Count > 0)
+            {
+                long previous = 0, sent = 0;
+                var counter = new Counter(read =>
+                {
+                    // Chaque fichier recommence à zéro.
+                    sent += read >= previous ? read - previous : read;
+                    previous = read;
+                    Report(total == 0 ? 1 : (double)sent / total);
+                });
+                await session.SaveWinPEAsync(existing?.Id, draft.Name, Fog.IpxeMenuDescription, send[0], send[1], send[2], counter, cancellationToken).ConfigureAwait(false);
+                draft.Id = _winpeId = (await FindMediaAsync(session, draft.Name).ConfigureAwait(false))?.Id
+                    ?? throw new InvalidOperationException("FOG n'a pas enregistré le WinPE");
+            }
+
+            _winpeFailed = false;
+        }
+
+        private async Task<FogWinPEMedia?> FindMediaAsync(FogWebSession session, string name) =>
+            (await session.ListWinPEAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        private async Task WinPEEntryAsync(Draft draft, bool useMedia)
+        {
+            if (useMedia && _winpeFailed)
+            {
+                draft.Skipped = true;
+                draft.Warnings.Add("le WinPE n'est pas sur le serveur");
+                return;
+            }
+
+            var definition = new FogPxeMenuEntryDefinition
+            {
+                Name = draft.Name,
+                Description = Fog.IpxeMenuDescription,
+                WinpeId = useMedia ? _winpeId : null,
+                Params = useMedia && _winpeId is not null ? null : FogIpxe.WimbootScript(Fog.IpxeFilesBaseUrl),
+            };
+            await EntryAsync(draft, definition, useMedia).ConfigureAwait(false);
+        }
+
+        /// <summary>Crée l'entrée de menu ou met à jour ce que NTLike y écrit ; sa visibilité et son rang restent ceux du serveur.</summary>
+        private async Task<int?> EntryAsync(Draft draft, FogPxeMenuEntryDefinition definition, bool useMedia = false)
+        {
+            if (definition.Validate() is { Count: > 0 } errors)
+            {
+                throw new ArgumentException(string.Join(" ", errors));
+            }
+
+            var existing = await Client.FindPxeMenuEntryAsync(definition.Name, cancellationToken).ConfigureAwait(false);
+            if (existing?.Id is not { } id)
+            {
+                if (draft.Kind == FogPublishKind.MenuEntry)
+                {
+                    draft.Created = true;
+                }
+                else
+                {
+                    draft.Changes.Add(new FogPublishChange("entrée de menu", null, definition.Name));
+                }
+
+                var created = apply ? (await Client.CreatePxeMenuEntryAsync(definition, cancellationToken).ConfigureAwait(false)).Id : null;
+                if (draft.Kind == FogPublishKind.MenuEntry)
+                {
+                    draft.Id = created;
+                }
+
+                return created;
+            }
+
+            if (draft.Kind == FogPublishKind.MenuEntry)
+            {
+                draft.Id = id;
+            }
+
+            var changes = new JsonObject();
+            if (draft.Compare("libellé", existing.Description, definition.Description))
+            {
+                changes["description"] = definition.Description;
+            }
+
+            if (useMedia)
+            {
+                if (definition.WinpeId is { } winpe)
+                {
+                    if (draft.Compare("WinPE", existing.WinpeId, winpe))
+                    {
+                        changes["winpeID"] = winpe;
+                    }
+                }
+                else
+                {
+                    draft.Changes.Add(new FogPublishChange("WinPE"));
+                }
+            }
+            else if (definition.Params is { } script && existing.WinpeId is not > 0 && existing.Params?.ReplaceLineEndings("\n").Trim() != script.Trim())
+            {
+                draft.Changes.Add(new FogPublishChange("script"));
+                changes["params"] = script;
+            }
+
+            if (definition.Args is { } args && draft.Compare("paramètres", existing.Args, args))
+            {
+                changes["args"] = args;
+            }
+
+            if (apply && changes.Count > 0)
+            {
+                await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, changes, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+
+            return id;
+        }
+
+        // ----- Inscription -----
+
+        private async Task ProfileAsync(Draft draft)
+        {
+            var options = Fog.Registration;
+            var slug = draft.Name;
+            var name = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim();
+            var mask = options.NameMask.Trim();
+            CheckRegistration(draft);
+            await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
+
+            var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
+            var existing = profiles.FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
+            var profileId = existing?.Id;
+            if (existing is null)
+            {
+                draft.Created = true;
+                if (apply)
+                {
+                    var created = await Client.CreateAsync(
+                        FogClasses.RegistrationProfile,
+                        new FogRegistrationProfile
+                        {
+                            Name = name,
+                            Slug = slug,
+                            Description = FogArtifactsPlanner.GeneratedDescription(Preset),
+                            Mask = mask,
+                            NextNumber = Math.Max(0, options.NextNumber),
+                            ImageId = _imageId,
+                            ProductKey = options.UseFirmwareProductKey,
+                            Deploy = options.DeployImmediately,
+                            Enabled = true,
+                            ManageMenu = options.AddMenuEntry || options.DefaultForUnknownHosts,
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                    profileId = created.Id;
+                }
+            }
+            else
+            {
+                var changes = new FogRegistrationProfile();
+                if (draft.Compare("nom", existing.Name, name))
+                {
+                    changes.Name = name;
+                }
+
+                if (draft.Compare("modèle de nom", existing.Mask, mask))
+                {
+                    changes.Mask = mask;
+                }
+
+                if (_imageId is not null || _imageExpected)
+                {
+                    if (_imageId is null || existing.ImageId != _imageId)
+                    {
+                        draft.Changes.Add(new FogPublishChange("image", null, _imageName));
+                        changes.ImageId = _imageId;
+                    }
+                }
+
+                changes.Deploy = Flag(draft, "déploiement immédiat", existing.Deploy, options.DeployImmediately);
+                changes.ProductKey = Flag(draft, "clé du firmware", existing.ProductKey, options.UseFirmwareProductKey);
+                changes.Enabled = Flag(draft, "actif", existing.Enabled, true);
+                changes.ManageMenu = Flag(draft, "entrée de menu", existing.ManageMenu, options.AddMenuEntry || options.DefaultForUnknownHosts);
+                if (apply && draft.Changes.Count > 0)
+                {
+                    await Client.UpdateAsync(FogClasses.RegistrationProfile, existing.Id!.Value, changes, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            draft.Id = profileId;
+            await ProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
+
+            // L'entrée est créée et nommée par FOG.
+            var menuId = apply && profileId is { } saved
+                ? (await Client.GetAsync<FogRegistrationProfile>(FogClasses.RegistrationProfile, saved, cancellationToken).ConfigureAwait(false))?.MenuId
+                : existing?.MenuId;
+            await DefaultEntryAsync(draft, "fog.reg." + slug, menuId).ConfigureAwait(false);
+        }
+
+        private static bool? Flag(Draft draft, string label, bool? before, bool after) =>
+            draft.Compare(label, before == true ? "oui" : "non", after ? "oui" : "non") ? after : null;
+
+        /// <summary>Groupes du profil : l'API de FOG ne les accepte pas, l'interface web si.</summary>
+        private async Task ProfileGroupsAsync(Draft draft, int? profileId)
+        {
+            var names = Names(Fog.Registration.Groups);
+            if (names.Count == 0)
+            {
+                return;
+            }
+
+            if (await SessionAsync().ConfigureAwait(false) is not { } session)
+            {
+                draft.Warnings.Add("Les groupes du profil demandent un compte de l'interface web de FOG : ils n'ont pas été donnés.");
+                return;
+            }
+
+            var current = profileId is { } id ? await session.ListProfileGroupIdsAsync(id, cancellationToken).ConfigureAwait(false) : [];
+            var missing = names.Where(n => !_groups.TryGetValue(n, out var group) || !current.Contains(group)).ToList();
+            if (missing.Count == 0)
+            {
+                return;
+            }
+
+            draft.Changes.Add(new FogPublishChange("groupes", null, string.Join(", ", missing)));
+            if (apply && profileId is { } target)
+            {
+                await session.AddProfileGroupsAsync(target, missing.Where(_groups.ContainsKey).Select(n => _groups[n]), cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Inscription rapide : FOG n'accepte dans un profil qu'un nom numéroté. Un nom tiré du numéro de série ou de l'adresse MAC
+        /// passe par ses réglages généraux.
+        /// </summary>
+        private async Task QuickRegistrationAsync(Draft draft)
+        {
+            var options = Fog.Registration;
+            CheckRegistration(draft);
+            await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
+            await SwitchAsync(draft, "FOG_QUICKREG_AUTOPOP", "inscription sans question", true).ConfigureAwait(false);
+            await SettingAsync(draft, "FOG_QUICKREG_SYS_NAME", "modèle de nom", options.NameMask.Trim()).ConfigureAwait(false);
+            await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement immédiat", options.DeployImmediately).ConfigureAwait(false);
+            await SwitchAsync(draft, "FOG_QUICKREG_PROD_KEY_BIOS", "clé du firmware", options.UseFirmwareProductKey).ConfigureAwait(false);
+            if (_imageId is { } image)
+            {
+                await SettingAsync(draft, "FOG_QUICKREG_IMG_ID", "image", Text(image), string.Empty, _imageName).ConfigureAwait(false);
+            }
+            else if (_imageExpected)
+            {
+                draft.Changes.Add(new FogPublishChange("image", null, _imageName));
+            }
+
+            var groups = Names(options.Groups);
+            if (groups.Count > 1)
+            {
+                draft.Warnings.Add($"L'inscription rapide de FOG n'accepte qu'un groupe : seul « {groups[0]} » est donné.");
+            }
+
+            if (groups.Count > 0)
+            {
+                if (_groups.TryGetValue(groups[0], out var group))
+                {
+                    await SettingAsync(draft, "FOG_QUICKREG_GROUP_ASSOC", "groupe", Text(group), string.Empty, groups[0]).ConfigureAwait(false);
+                }
+                else
+                {
+                    draft.Changes.Add(new FogPublishChange("groupe", null, groups[0]));
+                }
+            }
+
+            var name = QuickRegistrationEntryName(options);
+            int? entryId;
+            if (options.AddMenuEntry || options.DefaultForUnknownHosts)
+            {
+                entryId = await EntryAsync(
+                    draft,
+                    new FogPxeMenuEntryDefinition
+                    {
+                        Name = name,
+                        Description = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim(),
+                        Args = "mode=autoreg",
+                        RegMenu = FogPxeMenuVisibility.NotRegistered,
+                    }).ConfigureAwait(false);
+            }
+            else
+            {
+                entryId = (await Client.FindPxeMenuEntryAsync(name, cancellationToken).ConfigureAwait(false))?.Id;
+            }
+
+            await DefaultEntryAsync(draft, name, entryId).ConfigureAwait(false);
+        }
+
+        private void CheckRegistration(Draft draft)
+        {
+            if (_imageId is null && (apply || !_imageExpected))
+            {
+                draft.Warnings.Add($"L'image « {_imageName} » n'existe pas dans FOG : les postes inscrits n'en auront pas.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(Fog.Registration.ProductKey))
+            {
+                draft.Warnings.Add("FOG n'enregistre à l'inscription que la clé du firmware : celle du preset est laissée de côté.");
+            }
+        }
+
+        /// <summary>Entrée de l'inscription choisie par défaut, ou plus par défaut si le preset ne le demande pas.</summary>
+        private async Task DefaultEntryAsync(Draft draft, string name, int? entryId)
+        {
+            if (Fog.Registration.DefaultForUnknownHosts)
+            {
+                await MakeDefaultAsync(draft, name, entryId).ConfigureAwait(false);
+                return;
+            }
+
+            if (entryId is not { } id || (Fog.Menu.Enabled && string.Equals(Fog.Menu.DefaultEntry?.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            var entry = await Client.GetAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, id, cancellationToken).ConfigureAwait(false);
+            if (entry?.Default == true)
+            {
+                draft.Changes.Add(new FogPublishChange("entrée par défaut", name, "aucune inscription automatique"));
+                if (apply)
+                {
+                    await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, new JsonObject { ["default"] = false }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Compteur appelé dans le fil d'envoi, sans passer par le contexte de synchronisation.</summary>
+    private sealed class Counter(Action<long> report) : IProgress<long>
+    {
+        public void Report(long value) => report(value);
+    }
+}

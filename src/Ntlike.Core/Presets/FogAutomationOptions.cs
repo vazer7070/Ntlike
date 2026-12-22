@@ -22,6 +22,21 @@ public sealed class FogPublishOptions
 
     /// <summary>Groupes FOG créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins.</summary>
     public List<string> Groups { get; set; } = new();
+
+    /// <summary>Arguments du noyau de FOG donnés à ces groupes ; null = inchangés.</summary>
+    public string? GroupKernelArguments { get; set; }
+
+    /// <summary>Donne aux hôtes de ces groupes la jonction au domaine de <c>domain</c>, faite par le client FOG.</summary>
+    public bool GroupActiveDirectory { get; set; }
+
+    /// <summary>
+    /// Compte de l'interface web de FOG. Il sert à ce que l'API ne permet pas : envoyer un WinPE et donner des groupes à un
+    /// profil d'inscription.
+    /// </summary>
+    public string? UserName { get; set; }
+
+    /// <summary>Mot de passe de <see cref="UserName"/>.</summary>
+    public SecretValue? Password { get; set; }
 }
 
 /// <summary>
@@ -57,7 +72,10 @@ public sealed class FogRegistrationOptions
     /// <summary>Groupes rejoints par le poste.</summary>
     public List<string> Groups { get; set; } = new();
 
-    /// <summary>Clé de produit enregistrée sur l'hôte.</summary>
+    /// <summary>Enregistre sur l'hôte la clé de produit lue dans son firmware.</summary>
+    public bool UseFirmwareProductKey { get; set; }
+
+    /// <summary>Clé de produit à enregistrer sur l'hôte. FOG n'accepte que celle du firmware (<see cref="UseFirmwareProductKey"/>).</summary>
     public string? ProductKey { get; set; }
 }
 

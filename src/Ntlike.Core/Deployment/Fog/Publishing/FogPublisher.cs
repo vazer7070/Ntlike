@@ -1,0 +1,803 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Core.Deployment.Fog.Publishing;
+
+/// <summary>
+/// Publie un preset sur le serveur FOG : image, snapins, groupes, Active Directory, WinPE, inscription des postes et menu PXE.
+/// Chaque objet est retrouvé par son nom ; seules les différences sont écrites et rien n'est supprimé. Une publication
+/// interrompue reprend en la relançant.
+/// </summary>
+public sealed partial class FogPublisher : IDisposable
+{
+    private readonly FogApiClient _client;
+    private readonly Preset _preset;
+    private readonly FogPublishInputs _inputs;
+    private readonly ISecretResolver _secrets;
+    private readonly Func<CancellationToken, Task<FogWebSession?>> _signIn;
+    private FogWebSession? _session;
+
+    /// <param name="client">Client de l'API ; reste à l'appelant.</param>
+    /// <param name="preset">Preset à publier.</param>
+    /// <param name="inputs">Fichiers et version de Windows.</param>
+    /// <param name="secrets">Résolution des secrets, au moment de les envoyer.</param>
+    /// <param name="signIn">Ouvre la session de l'interface web quand elle est nécessaire ; null ou résultat null = sans compte.</param>
+    public FogPublisher(
+        FogApiClient client,
+        Preset preset,
+        FogPublishInputs? inputs = null,
+        ISecretResolver? secrets = null,
+        Func<CancellationToken, Task<FogWebSession?>>? signIn = null)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        _preset = preset ?? throw new ArgumentNullException(nameof(preset));
+        _inputs = inputs ?? new FogPublishInputs();
+        _secrets = secrets ?? SecretResolver.Basic;
+        _signIn = signIn ?? (_ => Task.FromResult<FogWebSession?>(null));
+    }
+
+    /// <summary>Compare le preset et le serveur, sans rien écrire.</summary>
+    public Task<FogPublishReport> PreviewAsync(IProgress<FogPublishProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        RunAsync(apply: false, progress, cancellationToken);
+
+    /// <summary>
+    /// Publie. L'échec d'un élément n'arrête pas les suivants (<see cref="FogPublishReport.HasFailures"/>) ; la perte de la
+    /// connexion ou l'annulation arrête tout.
+    /// </summary>
+    /// <exception cref="FogConnectionException">Serveur injoignable.</exception>
+    public Task<FogPublishReport> PublishAsync(IProgress<FogPublishProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        RunAsync(apply: true, progress, cancellationToken);
+
+    /// <summary>Ferme la session de l'interface web.</summary>
+    public void Dispose() => _session?.Dispose();
+
+    /// <summary>Compte de jonction au domaine, sous la forme attendue par le client FOG.</summary>
+    internal static string? JoinUser(DomainJoinOptions domain)
+    {
+        var user = domain.Username?.Trim();
+        var credentialDomain = domain.CredentialDomain?.Trim();
+        return string.IsNullOrEmpty(user) || user.Contains('\\', StringComparison.Ordinal) || user.Contains('@', StringComparison.Ordinal)
+            || string.IsNullOrEmpty(credentialDomain) || string.Equals(credentialDomain, domain.Domain?.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? user
+            : credentialDomain + "\\" + user;
+    }
+
+    /// <summary>Nom de l'entrée de menu qui démarre l'inscription rapide.</summary>
+    internal static string QuickRegistrationEntryName(FogRegistrationOptions registration) => "ntlike.reg." + registration.Slug.Trim();
+
+    /// <summary>Un modèle numéroté passe par un profil d'inscription ; les autres, par l'inscription rapide de FOG.</summary>
+    internal static bool UsesProfile(FogRegistrationOptions registration) => registration.NameMask.Contains('*', StringComparison.Ordinal);
+
+    private async Task<FogPublishReport> RunAsync(bool apply, IProgress<FogPublishProgress>? progress, CancellationToken cancellationToken)
+    {
+        var run = new Run(this, apply, progress, cancellationToken);
+        return await run.ExecuteAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Élément en cours de comparaison.</summary>
+    private sealed class Draft(FogPublishKind kind, string name)
+    {
+        public FogPublishKind Kind { get; } = kind;
+
+        public string Name { get; } = name;
+
+        public int? Id { get; set; }
+
+        public bool Created { get; set; }
+
+        public bool Skipped { get; set; }
+
+        public string? Error { get; set; }
+
+        public List<FogPublishChange> Changes { get; } = [];
+
+        public List<string> Notes { get; } = [];
+
+        public List<string> Warnings { get; } = [];
+
+        /// <summary>Compare une valeur ; vrai si elle est à écrire.</summary>
+        public bool Compare(string label, string? before, string? after)
+        {
+            if (string.Equals(before ?? string.Empty, after ?? string.Empty, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            Changes.Add(new FogPublishChange(label, before, after));
+            return true;
+        }
+
+        public bool Compare(string label, int? before, int? after) =>
+            Compare(label, before?.ToString(CultureInfo.InvariantCulture), after?.ToString(CultureInfo.InvariantCulture));
+
+        public FogPublishItem Finish(bool preview) => new()
+        {
+            Kind = Kind,
+            Name = Name,
+            Id = Id,
+            IsPreview = preview,
+            Error = Error,
+            Changes = Changes,
+            Notes = Notes,
+            Warnings = Warnings,
+            Outcome = Error is not null ? FogPublishOutcome.Failed
+                : Skipped ? FogPublishOutcome.Skipped
+                : Created ? FogPublishOutcome.Created
+                : Changes.Count > 0 ? FogPublishOutcome.Updated
+                : FogPublishOutcome.Unchanged,
+        };
+    }
+
+    private sealed partial class Run(FogPublisher owner, bool apply, IProgress<FogPublishProgress>? progress, CancellationToken cancellationToken)
+    {
+        private readonly List<FogPublishItem> _items = [];
+        private readonly Dictionary<string, int> _groups = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(string Name, int? Id)> _snapins = [];
+        private string? _imageName;
+        private int? _imageId;
+        private bool _imageExpected;
+        private IReadOnlyDictionary<string, FogSetting>? _settings;
+        private IReadOnlyList<FogHost>? _hosts;
+        private bool _signedIn;
+        private double _done;
+        private double _total;
+        private string? _current;
+
+        private FogApiClient Client => owner._client;
+
+        private Preset Preset => owner._preset;
+
+        private FogOptions Fog => owner._preset.Deployment.Fog;
+
+        public async Task<FogPublishReport> ExecuteAsync()
+        {
+            var packages = Fog.Publish.UploadSnapins ? FogSnapinPackage.List(Preset, owner._inputs.Expand) : [];
+            var managedGroups = Names(Fog.Publish.Groups);
+            var otherGroups = Fog.Registration.Enabled
+                ? Names(Fog.Registration.Groups).Where(g => !managedGroups.Contains(g, StringComparer.OrdinalIgnoreCase)).ToList()
+                : [];
+
+            var work = new List<(FogPublishKind Kind, string Name, Func<Draft, Task> Do)>();
+            _imageName = owner._inputs.ImageDefinition(Preset).Name;
+            if (Fog.Publish.CreateImage)
+            {
+                work.Add((FogPublishKind.Image, _imageName!, ImageAsync));
+            }
+            else if (managedGroups.Count > 0 || Fog.Registration.Enabled)
+            {
+                _imageId = (await Client.FindImageByNameAsync(_imageName!, cancellationToken).ConfigureAwait(false))?.Id;
+            }
+
+            work.AddRange(packages.Select(p => (FogPublishKind.Snapin, p.Name, (Func<Draft, Task>)(d => SnapinAsync(d, p)))));
+            work.AddRange(managedGroups.Select(g => (FogPublishKind.Group, g, (Func<Draft, Task>)(d => GroupAsync(d, managed: true)))));
+            work.AddRange(otherGroups.Select(g => (FogPublishKind.Group, g, (Func<Draft, Task>)(d => GroupAsync(d, managed: false)))));
+            if (Fog.Publish.ActiveDirectoryDefaults)
+            {
+                work.Add((FogPublishKind.ActiveDirectory, string.Empty, ActiveDirectoryAsync));
+            }
+
+            if (Fog.Publish.UploadWinPE)
+            {
+                AddWinPE(work);
+            }
+
+            if (Fog.Registration.Enabled)
+            {
+                work.Add((FogPublishKind.Registration, Fog.Registration.Slug.Trim(), UsesProfile(Fog.Registration) ? ProfileAsync : QuickRegistrationAsync));
+            }
+
+            if (Fog.Menu.Enabled)
+            {
+                work.Add((FogPublishKind.MenuSettings, string.Empty, MenuAsync));
+            }
+
+            _total = work.Count;
+            foreach (var (kind, name, act) in work)
+            {
+                await ElementAsync(kind, name, act).ConfigureAwait(false);
+            }
+
+            return new FogPublishReport(!apply, _items);
+        }
+
+        private async Task ElementAsync(FogPublishKind kind, string name, Func<Draft, Task> act)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var draft = new Draft(kind, name);
+            _current = draft.Finish(!apply).Title;
+            Report(0);
+            try
+            {
+                await act(draft).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is FogApiException or FogPreconditionException or FogCertificateException or SecretResolutionException
+                or IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+            {
+                draft.Error = ex.Message;
+            }
+
+            var item = draft.Finish(!apply);
+            _items.Add(item);
+            _done++;
+            _current = null;
+            progress?.Report(new FogPublishProgress(100 * _done / _total, null, item));
+        }
+
+        /// <summary>Avancement à l'intérieur de l'élément en cours, de 0 à 1.</summary>
+        private void Report(double fraction) =>
+            progress?.Report(new FogPublishProgress(100 * (_done + Math.Clamp(fraction, 0, 1)) / _total, _current, null));
+
+        private static List<string> Names(IEnumerable<string>? names) =>
+            (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        /// <summary>Session de l'interface web, ouverte à la première demande ; null sans compte.</summary>
+        private async Task<FogWebSession?> SessionAsync()
+        {
+            if (!_signedIn)
+            {
+                owner._session ??= await owner._signIn(cancellationToken).ConfigureAwait(false);
+                _signedIn = true;
+            }
+
+            return owner._session;
+        }
+
+        // ----- Image -----
+
+        private async Task ImageAsync(Draft draft)
+        {
+            _imageExpected = true;
+            var definition = owner._inputs.ImageDefinition(Preset);
+            var existing = await Client.FindImageByNameAsync(definition.Name!, cancellationToken).ConfigureAwait(false);
+            if (existing?.Id is not { } id)
+            {
+                if (!owner._inputs.KnowsOs(Preset))
+                {
+                    draft.Notes.Add("système supposé : " + SystemName(definition.OsId));
+                }
+
+                draft.Created = true;
+                if (definition.ValidateForCreate() is { Count: > 0 } errors)
+                {
+                    throw new ArgumentException(string.Join(" ", errors));
+                }
+
+                if (apply)
+                {
+                    draft.Id = _imageId = (await Client.CreateImageAsync(definition, cancellationToken).ConfigureAwait(false)).Id;
+                }
+
+                return;
+            }
+
+            draft.Id = _imageId = id;
+
+            // Une valeur laissée au choix de NTLike ne sert qu'à la création : le serveur garde ses propres réglages.
+            var groups = Fog.StorageGroupId is { } group && !await HasStorageGroupAsync(id, group).ConfigureAwait(false) ? new[] { group } : null;
+            var changes = new FogImageDefinition
+            {
+                OsId = owner._inputs.KnowsOs(Preset) && existing.OsId != definition.OsId ? definition.OsId : null,
+                ImageTypeId = Fog.ImageTypeId is { } type && existing.ImageTypeId != type ? type : null,
+                ImagePartitionTypeId = Fog.PartitionTypeId is { } partition && existing.ImagePartitionTypeId != partition ? partition : null,
+                Compress = Fog.ImageCompression is { } compression && existing.Compress != compression ? compression : null,
+                Path = !string.IsNullOrWhiteSpace(Fog.ImagePath) && existing.Path != definition.Path ? definition.Path : null,
+            };
+            if (changes.OsId is not null)
+            {
+                draft.Compare("système", SystemName(existing.OsId), SystemName(changes.OsId));
+            }
+
+            if (changes.ImageTypeId is not null)
+            {
+                draft.Compare("type", existing.ImageTypeId, changes.ImageTypeId);
+            }
+
+            if (changes.ImagePartitionTypeId is not null)
+            {
+                draft.Compare("partitions", existing.ImagePartitionTypeId, changes.ImagePartitionTypeId);
+            }
+
+            if (changes.Compress is not null)
+            {
+                draft.Compare("compression", existing.Compress, changes.Compress);
+            }
+
+            if (changes.Path is not null)
+            {
+                draft.Compare("dossier", existing.Path, changes.Path);
+                draft.Warnings.Add($"Le dossier de l'image change : une image déjà capturée reste dans « {existing.Path} ».");
+            }
+
+            if (existing.IsEnabled == false)
+            {
+                draft.Notes.Add("désactivée sur le serveur");
+            }
+
+            if (apply && draft.Changes.Count > 0)
+            {
+                await Client.UpdateImageAsync(id, changes, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (groups is not null)
+            {
+                draft.Changes.Add(new FogPublishChange("groupe de stockage", null, "n° " + groups[0].ToString(CultureInfo.InvariantCulture)));
+                if (apply)
+                {
+                    await Client.JoinAsync(FogClasses.Image, [id], new JsonObject { ["storagegroups"] = new JsonArray(groups[0]) }, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private async Task<bool> HasStorageGroupAsync(int imageId, int storageGroupId)
+        {
+            var rows = await Client.ListAllAsync<FogStorageAssociation>(
+                FogClasses.ImageAssociation,
+                new FogQuery().Where("imageID", imageId.ToString(CultureInfo.InvariantCulture)),
+                cancellationToken).ConfigureAwait(false);
+            return rows.Any(r => r.ImageId == imageId && r.StorageGroupId == storageGroupId);
+        }
+
+        private static string SystemName(int? osId) => osId switch
+        {
+            FogOperatingSystems.Windows10 => "Windows 10",
+            FogOperatingSystems.Windows11 => "Windows 11",
+            FogOperatingSystems.WindowsServer => "Windows Server",
+            null => string.Empty,
+            _ => "n° " + osId.Value.ToString(CultureInfo.InvariantCulture),
+        };
+
+        // ----- Snapins -----
+
+        private async Task SnapinAsync(Draft draft, FogSnapinPackage package)
+        {
+            var content = FogSnapinContent.Find(package, owner._inputs.SnapinsDirectory, cancellationToken);
+            var existing = await Client.FindSnapinByNameAsync(package.Name, cancellationToken).ConfigureAwait(false);
+            if (existing?.Id is not { } id)
+            {
+                draft.Created = true;
+                if (content is null)
+                {
+                    throw new FileNotFoundException($"fichier introuvable : {package.Source}");
+                }
+
+                if (apply)
+                {
+                    var stream = await content.OpenPackageAsync(cancellationToken).ConfigureAwait(false);
+                    await using (stream.ConfigureAwait(false))
+                    {
+                        var upload = package.ToUpload(FogArtifactsPlanner.GeneratedDescription(Preset), Fog.StorageGroupId);
+                        draft.Id = (await Client.UploadSnapinAsync(upload, stream, content.FileName, cancellationToken).ConfigureAwait(false)).Id;
+                    }
+                }
+
+                _snapins.Add((package.Name, draft.Id));
+                return;
+            }
+
+            draft.Id = id;
+            _snapins.Add((package.Name, id));
+            var wanted = package.ToUpload();
+            var runWith = draft.Compare("programme", existing.RunWith, wanted.RunWith);
+            var runWithArgs = draft.Compare("arguments", existing.RunWithArgs, wanted.RunWithArgs);
+            var timeout = draft.Compare("délai (s)", existing.Timeout ?? 0, wanted.TimeoutSeconds);
+            var system = draft.Compare("système", existing.Os, wanted.OperatingSystem);
+            var codes = NormalizeCodes(existing.ReturnCodes) != NormalizeCodes(wanted.ReturnCodes);
+            if (codes)
+            {
+                draft.Changes.Add(new FogPublishChange("codes de retour", OneLine(existing.ReturnCodes), OneLine(wanted.ReturnCodes)));
+            }
+
+            var pack = existing.PackType is not 1;
+            if (pack)
+            {
+                draft.Changes.Add(new FogPublishChange("type", "fichier", "paquet"));
+            }
+
+            if (existing.IsEnabled == false)
+            {
+                draft.Notes.Add("désactivé sur le serveur");
+            }
+
+            string? hash = null;
+            long? size = null;
+            if (content is null)
+            {
+                draft.Notes.Add("fichier absent de cet ordinateur, non comparé");
+            }
+            else if (existing.File != content.FileName
+                && !string.Equals(existing.Hash, await content.PackageHashAsync(cancellationToken).ConfigureAwait(false), StringComparison.OrdinalIgnoreCase))
+            {
+                draft.Compare("fichier", existing.File, content.FileName);
+                if (apply)
+                {
+                    // Le fichier est envoyé sous un nouveau nom, puis désigné : les postes n'en voient jamais un incomplet.
+                    var stream = await content.OpenPackageAsync(cancellationToken).ConfigureAwait(false);
+                    await using (stream.ConfigureAwait(false))
+                    {
+                        hash = await FogSnapinContent.HashAsync(stream, cancellationToken).ConfigureAwait(false);
+                        size = stream.Length;
+                        await Client.UploadSnapinFileAsync(await SnapinStorageGroupAsync(id).ConfigureAwait(false), stream, content.FileName, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            if (apply && draft.Changes.Count > 0)
+            {
+                await Client.UpdateSnapinAsync(
+                    id,
+                    new FogSnapinUpdate
+                    {
+                        RunWith = runWith ? wanted.RunWith : null,
+                        RunWithArgs = runWithArgs ? wanted.RunWithArgs : null,
+                        TimeoutSeconds = timeout ? wanted.TimeoutSeconds : null,
+                        OperatingSystem = system ? wanted.OperatingSystem : null,
+                        ReturnCodes = codes ? wanted.ReturnCodes : null,
+                        IsPack = pack ? true : null,
+                        File = hash is null ? null : content!.FileName,
+                        Hash = hash,
+                        Size = size,
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>Groupe de stockage du snapin : celui qu'il a (principal d'abord), sinon celui du preset, sinon le premier.</summary>
+        private async Task<int> SnapinStorageGroupAsync(int snapinId)
+        {
+            var rows = await Client.ListAllAsync<FogStorageAssociation>(
+                FogClasses.SnapinGroupAssociation,
+                new FogQuery().Where("snapinID", snapinId.ToString(CultureInfo.InvariantCulture)),
+                cancellationToken).ConfigureAwait(false);
+            if (rows.Where(r => r.SnapinId == snapinId && r.StorageGroupId is > 0).OrderByDescending(r => r.Primary == true).FirstOrDefault()?.StorageGroupId is { } own)
+            {
+                return own;
+            }
+
+            return Fog.StorageGroupId
+                ?? (await Client.ListStorageGroupsAsync(cancellationToken).ConfigureAwait(false)).Data.Select(g => g.Id).Where(i => i is > 0).Min()
+                ?? throw new InvalidOperationException("Le serveur FOG n'a aucun groupe de stockage.");
+        }
+
+        private static string NormalizeCodes(string? codes) =>
+            string.Join('\n', (codes ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
+
+        private static string OneLine(string? codes) => NormalizeCodes(codes).Replace("\n", ", ", StringComparison.Ordinal);
+
+        // ----- Groupes -----
+
+        private async Task GroupAsync(Draft draft, bool managed)
+        {
+            var name = draft.Name;
+            var existing = await Client.FindGroupByNameAsync(name, cancellationToken).ConfigureAwait(false);
+            var kernelArgs = managed ? Fog.Publish.GroupKernelArguments?.Trim() : null;
+            if (existing?.Id is not { } id)
+            {
+                draft.Created = true;
+                if (managed)
+                {
+                    foreach (var (snapin, _) in _snapins)
+                    {
+                        draft.Changes.Add(new FogPublishChange("snapin", null, snapin));
+                    }
+                }
+
+                if (!apply)
+                {
+                    return;
+                }
+
+                var created = await Client.CreateGroupAsync(
+                    new FogGroupDefinition { Name = name, Description = FogArtifactsPlanner.GeneratedDescription(Preset), KernelArgs = kernelArgs },
+                    cancellationToken).ConfigureAwait(false);
+                draft.Id = created.Id;
+                if (created.Id is { } newId)
+                {
+                    _groups[name] = newId;
+                    if (managed && SnapinIds() is { Count: > 0 } ids)
+                    {
+                        await Client.AddSnapinsToGroupAsync(newId, ids, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                return;
+            }
+
+            draft.Id = id;
+            _groups[name] = id;
+            if (!managed)
+            {
+                return;
+            }
+
+            if (kernelArgs is not null && draft.Compare("arguments du noyau", existing.KernelArgs, kernelArgs) && apply)
+            {
+                await Client.UpdateGroupAsync(id, new FogGroupDefinition { KernelArgs = kernelArgs }, cancellationToken).ConfigureAwait(false);
+            }
+
+            await GroupSnapinsAsync(draft, id, existing).ConfigureAwait(false);
+            await GroupHostsAsync(draft, id).ConfigureAwait(false);
+        }
+
+        private List<int> SnapinIds() => _snapins.Select(s => s.Id).OfType<int>().ToList();
+
+        /// <summary>
+        /// Snapins du groupe. L'API ne dit pas lesquels il a, seulement combien : sans session web, l'association est demandée
+        /// à chaque fois (elle ne fait qu'ajouter) et le compte dit si elle a servi.
+        /// </summary>
+        private async Task GroupSnapinsAsync(Draft draft, int groupId, FogGroup existing)
+        {
+            if (_snapins.Count == 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<int>? associated = null;
+            try
+            {
+                if (await SessionAsync().ConfigureAwait(false) is { } session)
+                {
+                    associated = await session.ListGroupSnapinIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is FogApiException or InvalidOperationException)
+            {
+                draft.Warnings.Add("Interface web de FOG : " + ex.Message);
+            }
+
+            var grants = Grants(existing);
+            if (associated is not null || grants.Length == 0)
+            {
+                var missing = _snapins.Where(s => s.Id is not { } id || associated?.Contains(id) != true).ToList();
+                draft.Changes.AddRange(missing.Select(s => new FogPublishChange("snapin", null, s.Name)));
+                if (apply && missing.Select(s => s.Id).OfType<int>().ToList() is { Count: > 0 } ids)
+                {
+                    await Client.AddSnapinsToGroupAsync(groupId, ids, cancellationToken).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            if (!apply)
+            {
+                draft.Changes.AddRange(_snapins.Where(s => s.Id is null).Select(s => new FogPublishChange("snapin", null, s.Name)));
+                draft.Notes.Add("snapins associés au besoin");
+                return;
+            }
+
+            await Client.AddSnapinsToGroupAsync(groupId, SnapinIds(), cancellationToken).ConfigureAwait(false);
+            var after = await Client.FindGroupByNameAsync(draft.Name, cancellationToken).ConfigureAwait(false);
+            if (after is not null && Grants(after) is var count && count != grants)
+            {
+                draft.Changes.Add(new FogPublishChange("associations", grants, count));
+            }
+        }
+
+        private static string Grants(FogGroup group) =>
+            group.Extra?.TryGetValue("grants", out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+
+        private async Task GroupHostsAsync(Draft draft, int groupId)
+        {
+            var joinsDomain = Fog.Publish.GroupActiveDirectory;
+            var hasImage = _imageId is not null || _imageExpected;
+            if (!hasImage)
+            {
+                draft.Warnings.Add($"L'image « {_imageName} » n'existe pas dans FOG : les hôtes du groupe gardent la leur.");
+            }
+
+            var ids = await Client.ListGroupHostIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            _hosts ??= await Client.ListAllAsync<FogHost>(FogClasses.Host, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
+            var hosts = _hosts.Where(h => h.Id is { } hostId && ids.Contains(hostId)).ToList();
+            var others = hosts.Count(h => _imageId is null || h.ImageId != _imageId);
+            if (hasImage && others > 0)
+            {
+                draft.Changes.Add(new FogPublishChange("image", null, $"« {_imageName} » pour {Count(others)}"));
+                if (apply && _imageId is { } image)
+                {
+                    await Client.UpdateGroupAsync(groupId, new FogGroupDefinition { ImageId = image }, cancellationToken).ConfigureAwait(false);
+                    foreach (var host in hosts)
+                    {
+                        host.ImageId = image;
+                    }
+                }
+            }
+
+            if (!joinsDomain)
+            {
+                return;
+            }
+
+            var domain = Preset.Domain;
+            var name = RequireDomain();
+            var unit = domain.OrganizationalUnit?.Trim() ?? string.Empty;
+            var user = JoinUser(domain) ?? string.Empty;
+            var outdated = hosts
+                .Where(h => h.UseAd != "1" || !Same(h.AdDomain, name) || !Same(h.AdOu, unit) || !Same(h.AdUser, user))
+                .ToList();
+            if (outdated.Count == 0)
+            {
+                return;
+            }
+
+            draft.Changes.Add(new FogPublishChange("domaine", null, $"« {name} » pour {Count(outdated.Count)}"));
+            if (apply)
+            {
+                var json = new JsonObject();
+                FogRequestJson.AddAd(json, true, name, unit, user, domain.Password, owner._secrets);
+                await Client.JoinAsync(FogClasses.Host, outdated.Select(h => h.Id!.Value).ToList(), json, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static string Count(int hosts) => hosts == 1 ? "1 hôte" : hosts.ToString(CultureInfo.InvariantCulture) + " hôtes";
+
+        private static bool Same(string? left, string? right) =>
+            string.Equals(left?.Trim() ?? string.Empty, right?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        private string RequireDomain() => Preset.Domain.Domain?.Trim() is { Length: > 0 } name
+            ? name
+            : throw new InvalidOperationException("aucun domaine n'est renseigné dans le preset");
+
+        // ----- Réglages -----
+
+        private async Task<IReadOnlyDictionary<string, FogSetting>> SettingsAsync() =>
+            _settings ??= await Client.ListSettingsAsync(cancellationToken).ConfigureAwait(false);
+
+        /// <summary>Compare un réglage et l'écrit s'il diffère.</summary>
+        private async Task SettingAsync(Draft draft, string name, string label, string value, string? shownBefore = null, string? shownAfter = null)
+        {
+            var settings = await SettingsAsync().ConfigureAwait(false);
+            if (!settings.TryGetValue(name, out var setting) || setting.Id is not { } id)
+            {
+                draft.Warnings.Add($"Ce serveur FOG n'a pas le réglage {name}.");
+                return;
+            }
+
+            // FOG laisse vides les cases jamais cochées.
+            var before = setting.Value?.Trim() ?? string.Empty;
+            if (string.Equals(before, value, StringComparison.Ordinal) || (value == "0" && before.Length == 0))
+            {
+                return;
+            }
+
+            draft.Changes.Add(new FogPublishChange(label, shownBefore ?? before, shownAfter ?? value));
+            if (apply)
+            {
+                await Client.UpdateSettingAsync(id, value, cancellationToken).ConfigureAwait(false);
+                setting.Value = value;
+            }
+        }
+
+        private Task SwitchAsync(Draft draft, string name, string label, bool value) =>
+            SettingAsync(draft, name, label, value ? "1" : "0", value ? "non" : "oui", value ? "oui" : "non");
+
+        // ----- Active Directory -----
+
+        private async Task ActiveDirectoryAsync(Draft draft)
+        {
+            var domain = Preset.Domain;
+            await SettingAsync(draft, "FOG_AD_DEFAULT_DOMAINNAME", "domaine", RequireDomain()).ConfigureAwait(false);
+            await SettingAsync(draft, "FOG_AD_DEFAULT_OU", "unité d'organisation", domain.OrganizationalUnit?.Trim() ?? string.Empty).ConfigureAwait(false);
+            await SettingAsync(draft, "FOG_AD_DEFAULT_USER", "compte", JoinUser(domain) ?? string.Empty).ConfigureAwait(false);
+            if (domain.Password is not { IsEmpty: false } password)
+            {
+                return;
+            }
+
+            // FOG ne restitue pas le mot de passe : il ne peut pas être comparé.
+            draft.Notes.Add(apply ? "mot de passe envoyé" : "mot de passe envoyé à chaque publication");
+            if (apply && (await SettingsAsync().ConfigureAwait(false)).TryGetValue("FOG_AD_DEFAULT_PASSWORD", out var setting) && setting.Id is { } id
+                && owner._secrets.Resolve(password, "Mot de passe de jonction au domaine") is { Length: > 0 } secret)
+            {
+                await Client.UpdateSettingAsync(id, secret, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        // ----- Menu -----
+
+        private async Task MenuAsync(Draft draft)
+        {
+            var menu = Fog.Menu;
+            if (menu.TimeoutSeconds is { } timeout)
+            {
+                await SettingAsync(draft, "FOG_PXE_MENU_TIMEOUT", "durée d'affichage (s)", timeout.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            }
+
+            if (menu.Hidden is { } hidden)
+            {
+                await SwitchAsync(draft, "FOG_PXE_MENU_HIDDEN", "menu masqué", hidden).ConfigureAwait(false);
+            }
+
+            if (menu.HiddenTimeoutSeconds is { } hiddenTimeout)
+            {
+                await SettingAsync(draft, "FOG_PXE_HIDDENMENU_TIMEOUT", "attente du menu masqué (s)", hiddenTimeout.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            }
+
+            if (menu.NoMenu is { } noMenu)
+            {
+                await SwitchAsync(draft, "FOG_NO_MENU", "aucun menu", noMenu).ConfigureAwait(false);
+            }
+
+            if (!string.IsNullOrWhiteSpace(menu.BiosExitType))
+            {
+                await SettingAsync(draft, "FOG_BOOT_EXIT_TYPE", "démarrage du disque en BIOS", menu.BiosExitType.Trim()).ConfigureAwait(false);
+            }
+
+            if (!string.IsNullOrWhiteSpace(menu.EfiExitType))
+            {
+                await SettingAsync(draft, "FOG_EFI_BOOT_EXIT_TYPE", "démarrage du disque en UEFI", menu.EfiExitType.Trim()).ConfigureAwait(false);
+            }
+
+            if (!string.IsNullOrWhiteSpace(menu.DefaultEntry))
+            {
+                var name = menu.DefaultEntry.Trim();
+                var entry = await Client.FindPxeMenuEntryAsync(name, cancellationToken).ConfigureAwait(false);
+                if (entry is null && (apply || !_items.Any(i => i.Kind == FogPublishKind.MenuEntry && i.Name == name)))
+                {
+                    draft.Warnings.Add($"L'entrée de menu « {name} » n'existe pas dans FOG.");
+                    return;
+                }
+
+                await MakeDefaultAsync(draft, name, entry?.Id).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Choisit l'entrée par défaut du menu. FOG retient celle du plus grand numéro parmi les entrées marquées, et seulement
+        /// une entrée du menu principal.
+        /// </summary>
+        private async Task MakeDefaultAsync(Draft draft, string name, int? entryId)
+        {
+            var entries = await Client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
+            var current = entries.Where(e => e.Default == true).MaxBy(e => e.Id ?? 0);
+            var target = entries.FirstOrDefault(e => entryId is not null && e.Id == entryId);
+            if (target is not null && current?.Id == target.Id && target.Parent is null or 0 && target?.Default == true)
+            {
+                return;
+            }
+
+            draft.Changes.Add(new FogPublishChange("entrée par défaut", current?.Name, name));
+            if (!apply || entryId is not { } id)
+            {
+                return;
+            }
+
+            await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, new JsonObject { ["parent"] = 0, ["default"] = true }, cancellationToken: cancellationToken).ConfigureAwait(false);
+            foreach (var other in entries.Where(e => e.Default == true && e.Id > id))
+            {
+                await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, other.Id, new JsonObject { ["default"] = false }, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Association d'une image ou d'un snapin à un groupe de stockage.</summary>
+    private sealed class FogStorageAssociation : FogEntity
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("imageID")]
+        public int? ImageId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("snapinID")]
+        public int? SnapinId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("storagegroupID")]
+        public int? StorageGroupId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("primary")]
+        public bool? Primary { get; set; }
+    }
+
+    private static async Task<string> Sha256Async(string path, CancellationToken cancellationToken)
+    {
+        var stream = File.OpenRead(path);
+        await using (stream.ConfigureAwait(false))
+        {
+            return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+        }
+    }
+}

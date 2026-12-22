@@ -140,6 +140,9 @@ public sealed class FogOptions
     /// <summary>Groupe de stockage de l'image ; null = choix du serveur.</summary>
     public int? StorageGroupId { get; set; }
 
+    /// <summary>Compression de l'image, de 0 à 22 ; null = choix du serveur.</summary>
+    public int? ImageCompression { get; set; }
+
     // ----- Artefacts générés -----
 
     /// <summary>Kit de capture : unattend de sysprep, script de préparation (client, tâche de capture via l'API, sysprep).</summary>

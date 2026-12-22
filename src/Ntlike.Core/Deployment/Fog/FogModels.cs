@@ -698,6 +698,10 @@ public sealed class FogPxeMenuEntry : FogEntity
     /// <summary>Média WinPE téléversé dans FOG (Imaging → Boot → WinPE Boot Media).</summary>
     [JsonPropertyName("winpeID")]
     public int? WinpeId { get; set; }
+
+    /// <summary>Sous-menu qui contient l'entrée ; null = menu principal. Seule une entrée du menu principal peut être choisie par défaut.</summary>
+    [JsonPropertyName("parent")]
+    public int? Parent { get; set; }
 }
 
 /// <summary>Informations publiques du serveur (<c>/system/info</c>, sans authentification).</summary>

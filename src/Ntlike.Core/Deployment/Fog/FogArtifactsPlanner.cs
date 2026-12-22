@@ -18,9 +18,6 @@ namespace Ntlike.Core.Deployment.Fog;
 /// </summary>
 internal static class FogArtifactsPlanner
 {
-    /// <summary>Script lancé par les snapins générés (dans le dossier extrait par le client FOG).</summary>
-    public const string SnapinWrapperFileName = "ntlike-install.cmd";
-
     /// <summary>Étapes des artefacts FOG (aucune si l'intégration est désactivée).</summary>
     public static IEnumerable<PlanStep> CreateArtifacts(PlanContext context, NetworkKitInfo kit)
     {
@@ -300,32 +297,23 @@ internal static class FogArtifactsPlanner
     private static IEnumerable<PlanStep> Snapins(PlanContext context, FogOptions fog)
     {
         var root = DeploymentLayout.FogSnapinsDirectory(context.Layout);
-        var manifest = new JsonArray();
-        var steps = new List<PlanStep>();
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in context.Preset.PostSetup.Software.Where(s => s.Enabled).OrderBy(s => s.Order))
+        var packages = FogSnapinPackage.List(
+            context.Preset,
+            source => DeploymentSupport.ExpandPath(context, source, "NTL-FOG-025", "PostSetup.Software"),
+            (item, reason) => DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-020", $"Logiciel « {item.Name} » non converti en snapin FOG : {reason}.", "PostSetup.Software"));
+        if (packages.Count == 0)
         {
-            var snapin = SnapinFor(context, item, root, names);
-            if (snapin is null)
-            {
-                continue;
-            }
-
-            steps.Add(snapin.Value.Step);
-            manifest.Add(snapin.Value.Entry);
-        }
-
-        if (manifest.Count == 0)
-        {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-023", "Aucun logiciel de la post-installation ne peut devenir un snapin FOG (MSI, EXE, script PowerShell ou commande avec un fichier local).", "Deployment.Fog.GenerateSnapins");
-            return steps;
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-023", "Aucun logiciel de la post-installation ne peut devenir un snapin FOG.", "Deployment.Fog.GenerateSnapins");
+            return [];
         }
 
         if (!fog.InstallClient)
         {
-            DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-024", "Les snapins FOG sont exécutés par le client FOG, dont l'installation n'est pas demandée (InstallClient).", "Deployment.Fog.InstallClient");
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-024", "Les snapins sont exécutés par le client FOG, dont l'installation n'est pas demandée.", "Deployment.Fog.InstallClient");
         }
 
+        var steps = packages.Select(p => SnapinStep(context, p, root)).ToList();
+        var manifest = new JsonArray(packages.Select(p => (JsonNode)ManifestEntry(context, p)).ToArray());
         steps.Add(new PlanStep
         {
             Id = context.StepId("fog-snapins-manifest"),
@@ -333,11 +321,11 @@ internal static class FogArtifactsPlanner
             Phase = PlanPhase.Artifacts,
             Actions =
             [
-                new WriteTextFileAction(WinPath.Combine(root, DeploymentLayout.SnapinManifestFileName), manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n")
+                new WriteTextFileAction(WinPath.Combine(root, DeploymentLayout.SnapinManifestFileName), manifest.ToJsonString(new JsonSerializerOptions(FogJson.Options) { WriteIndented = true }) + "\n")
                 {
                     Description = "Champs du formulaire snapin/createwithfile pour chaque paquet",
                 },
-                new WriteTextFileAction(WinPath.Combine(root, DeploymentLayout.ReadmeFileName), SnapinsReadme(manifest.Count))
+                new WriteTextFileAction(WinPath.Combine(root, DeploymentLayout.ReadmeFileName), SnapinsReadme())
                 {
                     Encoding = TextFileEncoding.Utf8Bom,
                     Description = "Mode d'emploi des snapins",
@@ -347,67 +335,35 @@ internal static class FogArtifactsPlanner
         return steps;
     }
 
-    private static (PlanStep Step, JsonObject Entry)? SnapinFor(PlanContext context, SoftwareItem item, string root, HashSet<string> names)
+    /// <summary>Description donnée aux objets que NTLike crée dans FOG.</summary>
+    internal static string GeneratedDescription(Preset preset) => $"Généré par NTLike ({preset.Name})";
+
+    /// <summary>Champs du formulaire de création ; <c>name</c> et <c>file</c> y sont <c>snapin</c> et <c>snapinfile</c>.</summary>
+    private static JsonObject ManifestEntry(PlanContext context, FogSnapinPackage package)
     {
-        void Skip(string reason) => DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-020", $"Logiciel « {item.Name} » non converti en snapin FOG : {reason}.", "PostSetup.Software");
-
-        if (item.Kind is not (SoftwareKind.Msi or SoftwareKind.Exe or SoftwareKind.PowerShell or SoftwareKind.Command))
+        var upload = package.ToUpload(GeneratedDescription(context.Preset));
+        return new JsonObject
         {
-            Skip("type non pris en charge (MSI, EXE, PowerShell ou commande uniquement)");
-            return null;
-        }
+            ["name"] = upload.Name,
+            ["description"] = upload.Description,
+            ["file"] = package.ZipFileName,
+            ["packtype"] = 1,
+            ["rw"] = upload.RunWith,
+            ["rwa"] = upload.RunWithArgs,
+            ["timeout"] = upload.TimeoutSeconds,
+            ["isEnabled"] = 1,
+            ["toReplicate"] = 1,
+            ["os"] = upload.OperatingSystem,
+            ["returnCodes"] = upload.ReturnCodes,
+        };
+    }
 
-        string? source = null;
-        if (!string.IsNullOrWhiteSpace(item.Source))
-        {
-            if (Uri.TryCreate(item.Source.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
-            {
-                Skip("la source est une URL (un snapin contient les fichiers d'installation)");
-                return null;
-            }
-
-            source = DeploymentSupport.ExpandPath(context, item.Source, "NTL-FOG-025", "PostSetup.Software");
-            if (source is null)
-            {
-                return null;
-            }
-        }
-        else if (item.Kind != SoftwareKind.Command)
-        {
-            Skip("aucun fichier source");
-            return null;
-        }
-
-        var fileName = source is null ? null : WinPath.GetFileName(source);
-        var arguments = item.Arguments?.Trim() ?? string.Empty;
-        if (item.Kind == SoftwareKind.Command && arguments.Length == 0 && fileName is null)
-        {
-            Skip("commande vide");
-            return null;
-        }
-
-        if (PostSetupAnalyzer.LaunchesSysprep(fileName + " " + arguments))
-        {
-            Skip("sysprep n'est pas pris en charge sous le compte SYSTEM, celui des snapins ; lancez-le depuis la session d'un administrateur");
-            return null;
-        }
-
-        if ((fileName is not null && !ScriptText.IsBatchSafe(fileName)) || !arguments.All(c => c is >= ' ' and <= '~'))
-        {
-            Skip("le nom du fichier ou les arguments contiennent des caractères non ASCII, interdits dans le script cmd du snapin");
-            return null;
-        }
-
-        var safeName = ScriptText.SafeFileName(item.Name, "snapin");
-        var unique = safeName;
-        for (var i = 2; !names.Add(unique); i++)
-        {
-            unique = safeName + "-" + ScriptText.Int(i);
-        }
-
-        var directory = WinPath.Combine(root, unique);
+    private static PlanStep SnapinStep(PlanContext context, FogSnapinPackage package, string root)
+    {
+        var item = package.Software;
+        var directory = WinPath.Combine(root, package.FolderName);
         var actions = new List<PlanAction> { new CreateDirectoryAction(directory) { Description = $"Dossier du snapin « {item.Name} »" } };
-        if (source is not null)
+        if (package.Source is { } source)
         {
             if (item.CopyWholeFolder && WinPath.GetDirectoryName(source) is { } folder)
             {
@@ -415,7 +371,7 @@ internal static class FogArtifactsPlanner
             }
             else
             {
-                actions.Add(new CopyAction(source, WinPath.Combine(directory, fileName!)) { Recurse = false, Description = $"Copie de {fileName}" });
+                actions.Add(new CopyAction(source, WinPath.Combine(directory, package.FileName!)) { Recurse = false, Description = $"Copie de {package.FileName}" });
             }
 
             if (context.Inputs.IsAvailable && !context.Inputs.FileExists(source))
@@ -424,30 +380,17 @@ internal static class FogArtifactsPlanner
             }
         }
 
-        actions.Add(new WriteTextFileAction(WinPath.Combine(directory, SnapinWrapperFileName), SnapinWrapper(item, fileName, arguments))
+        var wrapper = WinPath.Combine(directory, FogSnapinPackage.WrapperFileName);
+        actions.Add(new WriteTextFileAction(wrapper, package.Wrapper)
         {
             Encoding = TextFileEncoding.Ascii,
             Description = "Script d'installation du snapin",
         });
-        var zip = WinPath.Combine(root, unique + ".zip");
-        actions.Add(new PowerShellAction(SnapinZipScript(directory, zip))
+        actions.Add(new PowerShellAction(SnapinZipScript(directory, WinPath.Combine(root, package.ZipFileName), wrapper))
         {
             Description = $"Paquet zip du snapin « {item.Name} »",
         });
-
-        var entry = new JsonObject
-        {
-            ["name"] = item.Name,
-            ["description"] = $"Généré par NTLike ({context.Preset.Name})",
-            ["file"] = unique + ".zip",
-            ["packtype"] = 1,
-            ["rw"] = "cmd.exe",
-            ["rwa"] = "/c \"[FOG_SNAPIN_PATH]\\" + SnapinWrapperFileName + "\"",
-            ["timeout"] = Math.Max(0, item.TimeoutMinutes) * 60,
-            ["successExitCodes"] = new JsonArray(item.SuccessExitCodes.Select(c => (JsonNode)c).ToArray()),
-        };
-
-        var step = new PlanStep
+        return new PlanStep
         {
             Id = context.StepId("fog-snapin"),
             Title = $"FOG : snapin « {item.Name} »",
@@ -455,20 +398,21 @@ internal static class FogArtifactsPlanner
             OnFailure = FailurePolicy.Continue,
             Actions = actions,
         };
-        return (step, entry);
     }
 
     /// <summary>
     /// Script PowerShell 5.1 qui crée le paquet zip du snapin (contenu du dossier, fichiers cachés compris). Chemins
-    /// littéraux : <c>Compress-Archive -Path</c> interpréterait les crochets comme des caractères génériques.
+    /// littéraux : <c>Compress-Archive -Path</c> interpréterait les crochets comme des caractères génériques. La date du script
+    /// généré est fixe : le même contenu donne le même paquet.
     /// </summary>
-    internal static string SnapinZipScript(string directory, string zip)
+    internal static string SnapinZipScript(string directory, string zip, string wrapper)
     {
         var q = ScriptText.PsQuote;
         return "$ErrorActionPreference = 'Stop'\r\n"
             + "Add-Type -AssemblyName System.IO.Compression.FileSystem\r\n"
             + "$ntlZip = " + q(zip) + "\r\n"
             + "if (Test-Path -LiteralPath $ntlZip) { Remove-Item -LiteralPath $ntlZip -Force }\r\n"
+            + "(Get-Item -LiteralPath " + q(wrapper) + ").LastWriteTime = [DateTime]'2020-01-01'\r\n"
             + "[System.IO.Compression.ZipFile]::CreateFromDirectory(" + q(directory) + ", $ntlZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)\r\n";
     }
 
@@ -508,19 +452,16 @@ internal static class FogArtifactsPlanner
         return string.Join("\r\n", lines) + "\r\n";
     }
 
-    private static string SnapinsReadme(int count)
+    private static string SnapinsReadme()
     {
         var s = new StringBuilder();
-        s.Append("# Snapins FOG générés par NTLike\n\n");
+        s.Append("# Snapins FOG\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
-        s.Append(ScriptText.Int(count)).Append(" paquet(s) de snapin (type « Snapin Pack ») : un dossier et un fichier `.zip` par logiciel. ");
-        s.Append("Le client FOG extrait le paquet puis lance `cmd.exe /c \"[FOG_SNAPIN_PATH]\\").Append(SnapinWrapperFileName).Append("\"`.\n\n");
-        s.Append("## Création dans FOG\n\n");
-        s.Append("- Interface : Snapins > Create New Snapin, modèle « Batch Script » en mode « Snapin Pack », fichier `.zip`, puis les valeurs `rw` (Snapin Run With) et `rwa` (Snapin Run With Argument) de `").Append(DeploymentLayout.SnapinManifestFileName).Append("`.\n");
-        s.Append("- API : `POST /fog/api/v1/snapin/createwithfile` (formulaire multipart : champ `snapinfile` pour le `.zip`, champs `snapin`, `description`, `packtype`, `rw`, `rwa`, `timeout`). Le serveur calcule l'empreinte SHA-512 exigée par le client.\n\n");
-        s.Append("Associez ensuite les snapins aux hôtes ou aux groupes (`POST /fog/api/v1/snapinassociation`). `successExitCodes` est indicatif : FOG enregistre le code de sortie tel quel.\n\n");
-        s.Append("## Compte d'exécution\n\n");
-        s.Append("Le client FOG exécute les snapins sous le compte SYSTEM. **N'y lancez jamais sysprep**, ni le script `").Append(DeploymentLayout.CaptureScriptFileName).Append("` du kit de capture. ").Append(SysprepAsSystemWarning).Append(" Lancez-les depuis la session d'un administrateur, dans une console élevée.\n");
+        s.Append("`").Append(DeploymentLayout.SnapinManifestFileName).Append("` donne les champs de chaque paquet.\n\n");
+        s.Append("- Envoi automatique : `ntlike fog publish` ou `deployment.fog.publish.uploadSnapins`.\n");
+        s.Append("- API : `POST /fog/api/v1/snapin/createwithfile` (formulaire multipart : `name` y devient `snapin`, `file` devient `snapinfile`). Sans `isEnabled`, le snapin est créé désactivé.\n");
+        s.Append("- Interface web : Snapins > Create New Snapin, type « Snapin Pack ».\n\n");
+        s.Append("Un snapin s'exécute sous le compte SYSTEM : n'y lancez pas sysprep, ni `").Append(DeploymentLayout.CaptureScriptFileName).Append("`.\n");
         return s.ToString();
     }
 }
