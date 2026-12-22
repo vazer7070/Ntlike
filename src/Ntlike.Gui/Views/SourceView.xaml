@@ -133,7 +133,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
                   <DataGridTextColumn Header="N°" Width="36" Binding="{Binding Index, Mode=OneWay}" />
-                  <DataGridTemplateColumn Header="Nom" Width="3*" MinWidth="160" SortMemberPath="Name">
+                  <DataGridTemplateColumn Header="Nom" Width="3*" MinWidth="140" SortMemberPath="Name">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
                         <DockPanel>
