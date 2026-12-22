@@ -110,7 +110,7 @@ internal static partial class PostSetupAnalyzer
 
         if (item.TimeoutMinutes <= 0)
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnlimitedTimeout, $"{label} : délai illimité ; un programme d'installation bloqué (fenêtre invisible en attente) bloquerait toute la post-installation.", path + ".timeoutMinutes");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnlimitedTimeout, $"{label} : délai illimité, une installation bloquée arrêterait toute la post-installation.", path + ".timeoutMinutes");
         }
 
         string? sha256 = null;
@@ -142,13 +142,13 @@ internal static partial class PostSetupAnalyzer
 
             if (!IsPackageId(packageId))
             {
-                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.InvalidPackageId, $"{label} : identifiant de paquet {manager} invalide « {packageId} » (lettres, chiffres, « . », « _ », « + » et « - » uniquement).", path + ".packageId");
+                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.InvalidPackageId, $"{label} : identifiant de paquet {manager} invalide « {packageId} ».", path + ".packageId", "Caractères acceptés : lettres, chiffres, « . », « _ », « + » et « - ».");
                 return null;
             }
 
             if (item.Kind == SoftwareKind.Winget && MsStoreIdRegex().IsMatch(packageId))
             {
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.MsStoreId, $"{label} : « {packageId} » ressemble à un identifiant de la source msstore, inutilisable en SYSTEM ; NTLike interroge uniquement la source winget.", path + ".packageId");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.MsStoreId, $"{label} : « {packageId} » est un identifiant du Microsoft Store, inutilisable ici.", path + ".packageId", "NTLike interroge seulement la source winget : le Store ne fonctionne pas sous le compte SYSTEM.");
             }
 
             if (!string.IsNullOrWhiteSpace(item.Version) && !IsPackageVersion(item.Version))
@@ -164,17 +164,17 @@ internal static partial class PostSetupAnalyzer
 
             if (sha256 is not null)
             {
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : l'empreinte SHA-256 est ignorée pour un paquet {manager} (le gestionnaire vérifie lui-même ses téléchargements).", path + ".sha256");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : l'empreinte SHA-256 est ignorée pour un paquet {manager}.", path + ".sha256", "Le gestionnaire vérifie lui-même ses téléchargements.");
             }
 
             if (item.Phase != PostSetupPhase.SetupComplete && !IsPerUserPackage(item))
             {
                 var detail = item.Kind == SoftwareKind.Winget
                     ? item.Phase == PostSetupPhase.EveryUserFirstLogon
-                        ? "winget installe alors pour l'utilisateur (--scope user) et retarde son ouverture de session"
-                        : "winget peut ne pas être encore enregistré pour le premier utilisateur"
-                    : "Chocolatey exige des droits d'administrateur";
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.PackageManagerInUserContext, $"{label} : paquet {manager} exécuté dans le contexte de l'utilisateur ({detail}) ; préférez la phase SetupComplete.", path + ".phase");
+                        ? "winget installe alors pour l'utilisateur (--scope user) et retarde son ouverture de session."
+                        : "winget peut ne pas être encore enregistré pour le premier utilisateur."
+                    : "Chocolatey exige des droits d'administrateur.";
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.PackageManagerInUserContext, $"{label} : paquet {manager} installé avec les droits de l'utilisateur ; préférez SetupComplete.", path + ".phase", detail);
             }
 
             return new PlannedSoftware
@@ -204,7 +204,7 @@ internal static partial class PostSetupAnalyzer
             {
                 if (arguments is null)
                 {
-                    sink.Add(IssueSeverity.Error, PostSetupIssueCodes.CommandWithoutCommandLine, $"{label} : une commande exige une source (.cmd, .bat, .exe) ou une ligne de commande dans Arguments.", path + ".arguments");
+                    sink.Add(IssueSeverity.Error, PostSetupIssueCodes.CommandWithoutCommandLine, $"{label} : indiquez un fichier (.cmd, .bat, .exe) ou une ligne de commande.", path + ".arguments");
                     return null;
                 }
 
@@ -215,7 +215,7 @@ internal static partial class PostSetupAnalyzer
                     : null;
             }
 
-            sink.Add(IssueSeverity.Error, PostSetupIssueCodes.SourceRequired, $"{label} : source obligatoire (fichier local ou URL https) pour le type {item.Kind}.", path + ".source");
+            sink.Add(IssueSeverity.Error, PostSetupIssueCodes.SourceRequired, $"{label} : indiquez un fichier local ou une URL https.", path + ".source");
             return null;
         }
 
@@ -233,13 +233,13 @@ internal static partial class PostSetupAnalyzer
 
             if (!string.IsNullOrEmpty(uri.UserInfo))
             {
-                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.UrlWithCredentials, $"{label} : l'URL contient des identifiants ; ils seraient écrits en clair dans l'image.", path + ".source");
+                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.UrlWithCredentials, $"{label} : l'URL contient des identifiants, qui seraient en clair dans l'image.", path + ".source");
                 return null;
             }
 
             if (item.CopyWholeFolder)
             {
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.CopyWholeFolderWithUrl, $"{label} : CopyWholeFolder est ignoré pour une URL (seul le fichier est téléchargé).", path + ".copyWholeFolder");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.CopyWholeFolderWithUrl, $"{label} : copie du dossier ignorée, seul le fichier de l'URL est téléchargé.", path + ".copyWholeFolder");
             }
 
             url = uri.AbsoluteUri;
@@ -263,7 +263,7 @@ internal static partial class PostSetupAnalyzer
 
             if (item.CopyWholeFolder && IsRootFolder(WinPath.GetDirectoryName(localSource)))
             {
-                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.CopyWholeFolderRoot, $"{label} : CopyWholeFolder copierait toute la racine « {WinPath.GetDirectoryName(localSource) ?? localSource} » ; placez l'installateur et ses fichiers dans un dossier dédié.", path + ".copyWholeFolder");
+                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.CopyWholeFolderRoot, $"{label} : la copie du dossier prendrait toute la racine « {WinPath.GetDirectoryName(localSource) ?? localSource} ».", path + ".copyWholeFolder", "Placez l'installateur et ses fichiers dans un dossier dédié.");
                 return null;
             }
 
@@ -288,7 +288,7 @@ internal static partial class PostSetupAnalyzer
         var expected = ExpectedExtensions(item.Kind);
         if (expected.Length > 0 && !expected.Contains(extension))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnexpectedExtension, $"{label} : extension « {extension} » inattendue pour le type {item.Kind} (attendu : {string.Join(", ", expected)}).", path + ".source");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnexpectedExtension, $"{label} : extension « {extension} » inattendue pour le type {item.Kind}.", path + ".source", $"Attendu : {string.Join(", ", expected)}.");
         }
 
         CheckKindRules(model, item, label, path, arguments, sink);
@@ -336,10 +336,10 @@ internal static partial class PostSetupAnalyzer
         switch (item.Kind)
         {
             case SoftwareKind.Exe when arguments is null:
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ExeWithoutArguments, $"{label} : programme d'installation .exe sans arguments silencieux ; sans interface visible, il peut rester bloqué jusqu'au délai maximal.", path + ".arguments");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ExeWithoutArguments, $"{label} : installateur .exe sans argument silencieux, il peut rester bloqué.", path + ".arguments", "Sans interface visible, il attend une réponse jusqu'au délai maximal.");
                 break;
             case SoftwareKind.Msi when arguments is not null && MsiRedundantSwitches.Any(s => (arguments + " ").Contains(s, StringComparison.OrdinalIgnoreCase)):
-                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.RedundantMsiArguments, $"{label} : NTLike ajoute déjà « /i <fichier> /qn /norestart /l*v <journal> » ; Arguments ne doit contenir que des propriétés MSI (ex. ALLUSERS=1).", path + ".arguments");
+                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.RedundantMsiArguments, $"{label} : NTLike ajoute déjà les options silencieuses de msiexec.", path + ".arguments", "Indiquez seulement des propriétés MSI (ex. ALLUSERS=1).");
                 break;
             case SoftwareKind.Msix when arguments is not null:
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ArgumentsIgnored, $"{label} : les arguments sont ignorés pour un paquet MSIX.", path + ".arguments");
@@ -348,12 +348,12 @@ internal static partial class PostSetupAnalyzer
 
         if (item.Kind == SoftwareKind.Msix && item.Phase != PostSetupPhase.SetupComplete)
         {
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.MsixPerUser, $"{label} : hors SetupComplete, le paquet MSIX est installé pour l'utilisateur courant (provisionné seulement si le script est élevé).", path + ".phase");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.MsixPerUser, $"{label} : hors SetupComplete, le paquet MSIX est installé pour l'utilisateur seulement.", path + ".phase", "Il est provisionné pour tous si le script est élevé.");
         }
 
         if (item.Phase == PostSetupPhase.EveryUserFirstLogon && item.Kind is SoftwareKind.Msi or SoftwareKind.Exe)
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ElevationRequiredForEveryUser, $"{label} : la phase « chaque utilisateur » s'exécute sans élévation ; seule une installation par utilisateur peut réussir.", path + ".phase");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ElevationRequiredForEveryUser, $"{label} : cette phase s'exécute sans élévation, seule une installation par utilisateur réussit.", path + ".phase");
         }
     }
 
@@ -384,7 +384,7 @@ internal static partial class PostSetupAnalyzer
 
         if (item.ContainsSecret && item.Phase == PostSetupPhase.EveryUserFirstLogon)
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SecretForEveryUser, $"{label} : script sensible exécuté pour chaque utilisateur ; il reste sur le poste, lisible par tous les utilisateurs.", path + ".containsSecret");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SecretForEveryUser, $"{label} : script sensible lisible par tous les utilisateurs du poste.", path + ".containsSecret");
         }
 
         var hasContent = !string.IsNullOrEmpty(item.Content);
@@ -393,7 +393,7 @@ internal static partial class PostSetupAnalyzer
         {
             if (hasPath)
             {
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptPathAndContent, $"{label} : Path et Content sont renseignés ; le contenu en ligne est utilisé.", path + ".path");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptPathAndContent, $"{label} : fichier et contenu renseignés, le contenu est utilisé.", path + ".path");
             }
 
             var content = PowerShellLiteral.NormalizeNewLines(item.Content!);
@@ -414,7 +414,7 @@ internal static partial class PostSetupAnalyzer
                 {
                     content = "@chcp 65001 >nul\r\n" + content;
                     encoding = TextFileEncoding.Utf8;
-                    sink.Add(IssueSeverity.Info, PostSetupIssueCodes.CmdUtf8, $"{label} : script .cmd non ASCII, écrit en UTF-8 précédé de « chcp 65001 » (comportement de cmd.exe non garanti ; préférez PowerShell pour du texte accentué).", path + ".content");
+                    sink.Add(IssueSeverity.Info, PostSetupIssueCodes.CmdUtf8, $"{label} : accents dans un script .cmd, affichage non garanti.", path + ".content", "Le fichier est écrit en UTF-8 après « chcp 65001 ». Préférez PowerShell pour du texte accentué.");
                 }
             }
 
@@ -433,7 +433,7 @@ internal static partial class PostSetupAnalyzer
 
         if (!hasPath)
         {
-            sink.Add(IssueSeverity.Error, PostSetupIssueCodes.ScriptWithoutContent, $"{label} : ni chemin (Path) ni contenu (Content).", path);
+            sink.Add(IssueSeverity.Error, PostSetupIssueCodes.ScriptWithoutContent, $"{label} : indiquez un fichier ou un contenu.", path);
             return null;
         }
 
@@ -442,7 +442,7 @@ internal static partial class PostSetupAnalyzer
         var expected = item.Kind == ScriptKind.Cmd ? new[] { ".cmd", ".bat" } : [".ps1"];
         if (!expected.Contains(sourceExtension))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptKindMismatch, $"{label} : extension « {sourceExtension} » incohérente avec le type {item.Kind} ; le fichier est exécuté comme {(item.Kind == ScriptKind.Cmd ? "script cmd" : "script PowerShell")}.", path + ".kind");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptKindMismatch, $"{label} : extension « {sourceExtension} » inattendue, exécuté comme {(item.Kind == ScriptKind.Cmd ? "script cmd" : "script PowerShell")}.", path + ".kind");
         }
 
         if (context.Inputs.IsAvailable && !UsesBuildTimeToken(item.Path!))
@@ -456,7 +456,7 @@ internal static partial class PostSetupAnalyzer
             var bytes = context.Inputs.TryReadBytes(source);
             if (item.Kind == ScriptKind.PowerShell && bytes is not null && !HasBom(bytes) && bytes.Any(b => b >= 0x80))
             {
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptWithoutBom, $"{label} : script non ASCII sans BOM ; Windows PowerShell 5.1 le lira en ANSI (enregistrez-le en UTF-8 avec BOM).", path + ".path");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ScriptWithoutBom, $"{label} : accents mal lus par Windows PowerShell 5.1.", path + ".path", "Enregistrez le script en UTF-8 avec BOM.");
             }
 
             if (bytes is not null)
@@ -505,7 +505,7 @@ internal static partial class PostSetupAnalyzer
 
             if (user && hook.ContainsSecret)
             {
-                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SecretForEveryUser, $"L'extrait par utilisateur « {label} » contient un secret : il reste sur le poste, lisible par tous les utilisateurs.");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SecretForEveryUser, $"« {label} » : secret lisible par tous les utilisateurs du poste.");
             }
 
             var folder = user ? PostSetupPaths.UserHooksFolder : PostSetupPaths.SecretsFolder;
@@ -526,7 +526,7 @@ internal static partial class PostSetupAnalyzer
     {
         if (model.Software.Any(s => s.NeedsNetwork) && !model.WaitForNetwork)
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.NetworkWithoutWait, "Des logiciels dépendent du réseau (winget, Chocolatey ou téléchargement) alors que l'attente du réseau est désactivée : ils peuvent échouer si le réseau n'est pas prêt.", "postSetup.waitForNetwork");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.NetworkWithoutWait, "Des logiciels à télécharger peuvent échouer : l'attente du réseau est désactivée.", "postSetup.waitForNetwork");
         }
 
         var winget = model.Software.Where(s => s.Item.Kind == SoftwareKind.Winget).ToList();
@@ -535,12 +535,12 @@ internal static partial class PostSetupAnalyzer
             var method = model.WingetUseClientModule
                 ? "le module Microsoft.WinGet.Client (méthode prise en charge), puis winget.exe"
                 : "winget.exe lancé depuis son dossier WindowsApps (méthode de terrain, non prise en charge par Microsoft ; activez WingetUseClientModule pour la méthode officielle)";
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.WingetAsSystem, $"winget en SYSTEM : NTLike utilise {method} ; un paquet qui échoue faute de réseau ou d'App Installer prêt est reporté à la tâche planifiée {PostSetupPaths.DeferredTaskFullName}.", "postSetup.software");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.WingetAsSystem, "Les paquets winget sont installés sous le compte SYSTEM.", "postSetup.software", $"NTLike utilise {method}. Un paquet qui échoue faute de réseau est repris par la tâche planifiée {PostSetupPaths.DeferredTaskFullName}.");
         }
 
         if (winget.Count > 0 && context.Target?.Build is { } build && (build == 20348 || build < 17763))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WingetUnsupportedBuild, $"winget n'est pas pris en charge sur la build {build} (Windows Server 2022 ou Windows 10 antérieur à 1809) : les paquets winget échoueront probablement.", "postSetup.software");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WingetUnsupportedBuild, $"winget n'est pas pris en charge sur la build {build} : ces paquets échoueront probablement.", "postSetup.software", "Windows Server 2022 et Windows 10 antérieur à 1809.");
         }
 
         if (model.Software.Any(s => s.Item.Kind == SoftwareKind.Chocolatey)
@@ -558,7 +558,7 @@ internal static partial class PostSetupAnalyzer
                 || edition.StartsWith("IoTEnterprise", StringComparison.OrdinalIgnoreCase);
             if (!server && !enterprise)
             {
-                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.OemKeySkipsSetupComplete, $"Édition {edition} : Windows n'exécute pas SetupComplete.cmd quand la clé de produit utilisée relève du canal OEM (éditions clientes hors Enterprise ; non vérifié pour une clé OEM inscrite dans le microprogramme, MSDM). Les clés de vente au détail, MAK et KMS clientes (GVLK) ne sont pas concernées : installez avec l'une d'elles et appliquez la clé OEM ensuite. « will not run SetupComplete.cmd » dans %WINDIR%\\Panther\\UnattendGC\\setupact.log signale ce cas.");
+                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.OemKeySkipsSetupComplete, $"Édition {edition} : avec une clé du canal OEM, Windows n'exécute pas SetupComplete.cmd.", detail: "Installez avec une clé de vente, MAK ou KMS cliente (GVLK), puis appliquez la clé OEM. Trace : « will not run SetupComplete.cmd » dans %WINDIR%\\Panther\\UnattendGC\\setupact.log. Non vérifié pour une clé OEM inscrite dans le microprogramme.");
             }
         }
 
@@ -569,12 +569,12 @@ internal static partial class PostSetupAnalyzer
                 || (unattend.Enabled && unattend.AutoLogon.Enabled)
                 || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, $"Si le fichier de réponses contient des commandes FirstLogonCommands ou une ouverture de session automatique (AutoLogon), ses copies sont supprimées après la première ouverture de session par la tâche planifiée {PostSetupPaths.DeferredTaskFullName} : une fois FirstLogon.ps1 terminé quand il le lance (au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après l'ouverture de session constatée).", "postSetup.cleanupAnswerFiles");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, "Avec AutoLogon ou FirstLogonCommands, le fichier de réponses est supprimé après la première ouverture de session.", "postSetup.cleanupAnswerFiles", $"La tâche planifiée {PostSetupPaths.DeferredTaskFullName} supprime ses copies une fois FirstLogon.ps1 terminé, au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après l'ouverture de session.");
         }
 
         if (model.NeedsFirstLogon)
         {
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.FirstLogonContext, "La phase FirstLogon s'exécute avec les droits du premier utilisateur qui ouvre une session : les installations pour la machine exigent un compte administrateur (FirstLogon.ps1 signale l'absence d'élévation dans son journal).", "postSetup");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.FirstLogonContext, "La phase FirstLogon a les droits du premier utilisateur qui ouvre une session.", "postSetup", "Une installation pour la machine exige un compte administrateur ; FirstLogon.ps1 note l'absence d'élévation dans son journal.");
         }
     }
 
@@ -620,7 +620,7 @@ internal static partial class PostSetupAnalyzer
             var both = (carrier & FirstLogonCarrier.AnswerFile) != 0
                 ? " La commande FirstLogonCommands est aussi ajoutée ; FirstLogon.ps1 ne s'exécute qu'une fois."
                 : string.Empty;
-            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.RunOnceFallback, $"FirstLogon.ps1 est lancé par la valeur RunOnce « {PostSetupPaths.RunOnceValueName} » de la machine car {reason} : elle ne s'exécute qu'à l'ouverture de session d'un administrateur.{both}", "postSetup");
+            sink.Add(IssueSeverity.Info, PostSetupIssueCodes.RunOnceFallback, "FirstLogon.ps1 ne s'exécute qu'à l'ouverture de session d'un administrateur.", "postSetup", $"Il est lancé par la valeur RunOnce « {PostSetupPaths.RunOnceValueName} » de la machine car {reason}.{both}");
         }
 
         return carrier;
@@ -638,7 +638,7 @@ internal static partial class PostSetupAnalyzer
         var path = NormalizeLogDirectory(raw);
         if (path is null)
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.InvalidLogDirectory, $"Dossier des journaux invalide « {PowerShellLiteral.SingleLine(raw, 120)} » (chemin local absolu, caractères ASCII sans « & | < > ^ \" ! ») : {PostSetupPaths.DefaultLogDirectory} est utilisé.", "postSetup.logDirectory");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.InvalidLogDirectory, $"Dossier des journaux invalide : {PostSetupPaths.DefaultLogDirectory} est utilisé.", "postSetup.logDirectory", $"Valeur : « {PowerShellLiteral.SingleLine(raw, 120)} ». Attendu : chemin local absolu en ASCII, sans & | < > ^ \" ni !.");
             return PostSetupPaths.DefaultLogDirectory;
         }
 
@@ -767,7 +767,7 @@ internal static partial class PostSetupAnalyzer
     {
         if (phase == PostSetupPhase.SetupComplete && LaunchesSysprep(text))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} semble lancer sysprep.exe dans la phase SetupComplete, donc sous le compte SYSTEM. Microsoft ne prend pas en charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, explorer.exe et Paramètres peuvent ensuite échouer). Lancez Sysprep depuis une session d'administrateur élevée.", path);
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} : sysprep.exe ne doit pas être lancé dans SetupComplete, sous le compte SYSTEM.", path, "Microsoft ne le prend pas en charge : des paquets AppX ne sont pas inscrits, puis explorer.exe et Paramètres peuvent échouer (Windows 11 24H2 et 25H2, Server 2025). Lancez Sysprep depuis une session d'administrateur.");
         }
     }
 
@@ -838,14 +838,14 @@ internal static partial class PostSetupAnalyzer
     /// <summary>Collecte des problèmes, sans doublon.</summary>
     private sealed class IssueSink(List<ValidationIssue> issues)
     {
-        public void Add(IssueSeverity severity, string code, string message, string? path = null)
+        public void Add(IssueSeverity severity, string code, string message, string? path = null, string? detail = null)
         {
             if (issues.Any(i => i.Severity == severity && i.Code == code && i.Message == message && i.Path == path))
             {
                 return;
             }
 
-            issues.Add(new ValidationIssue(severity, code, message) { Path = path });
+            issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
         }
     }
 }

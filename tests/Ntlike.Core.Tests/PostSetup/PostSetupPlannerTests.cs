@@ -291,7 +291,7 @@ public class PostSetupPlannerTests
         Assert.Equal(RegistryValueType.ExpandString, runOnce.Type);
         Assert.Equal(PostSetupPlanner.FirstLogonLaunchCommand, runOnce.Data);
         var issue = Assert.Single(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback);
-        Assert.Contains("le fichier de réponses est désactivé", issue.Message);
+        Assert.Contains("le fichier de réponses est désactivé", issue.Detail);
         Assert.Contains("la valeur RunOnce relancera la phase", steps.WrittenFile(Scripts + @"\FirstLogon.ps1").Content);
     }
 
@@ -342,7 +342,7 @@ public class PostSetupPlannerTests
 
         Assert.Empty(context.Contributions.FirstLogonCommands);
         Assert.Contains(steps.ActionsOf<ApplyRegistryAction>(), a => a.Operations.Any(o => o.Key == RunOnceKey));
-        Assert.Contains(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback && i.Message.Contains("aucun fichier de réponses n'accompagne l'image", StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback && i.Detail!.Contains("aucun fichier de réponses n'accompagne l'image", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -359,8 +359,8 @@ public class PostSetupPlannerTests
         Assert.Single(context.Contributions.FirstLogonCommands);
         Assert.Contains(steps.ActionsOf<ApplyRegistryAction>(), a => a.Operations.Any(o => o.Key == RunOnceKey));
         var issue = Assert.Single(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback);
-        Assert.Contains("FOG, WDS ou réseau", issue.Message);
-        Assert.Contains("La commande FirstLogonCommands est aussi ajoutée", issue.Message);
+        Assert.Contains("FOG, WDS ou réseau", issue.Detail);
+        Assert.Contains("La commande FirstLogonCommands est aussi ajoutée", issue.Detail);
     }
 
     [Fact]
@@ -375,7 +375,7 @@ public class PostSetupPlannerTests
         Apply(context);
 
         Assert.Empty(context.Contributions.FirstLogonCommands);
-        Assert.Contains(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback && i.Message.Contains("personnalisé", StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback && i.Detail!.Contains("personnalisé", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -169,20 +169,22 @@ public class DismErrorsTests
     [Fact]
     public void AccessDenied_GivesTheDocumentedWorkaround()
     {
-        var entry = DismErrors.Find(5u)!;
+        var apply = DismErrors.CreateException(5, "Error: 5\r\n\r\nAccess is denied.", "/Apply-Image /ImageFile:C:\\a.wim /Index:1 /ApplyDir:D:\\").Explanation;
+        var mount = DismErrors.CreateException(5, "Error: 5\r\n\r\nAccess is denied.", "/Mount-Image /ImageFile:C:\\a.wim").Explanation;
 
-        Assert.DoesNotContain("/EA", entry.Remediation, StringComparison.Ordinal);
-        Assert.Contains("KB3179598", entry.Remediation, StringComparison.Ordinal);
-        Assert.Contains("installez-le après l'application de l'image", entry.Remediation, StringComparison.Ordinal);
+        Assert.DoesNotContain("/EA", apply, StringComparison.Ordinal);
+        Assert.Contains("KB3179598", apply, StringComparison.Ordinal);
+        Assert.Contains("capturez-la sans ce paquet", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("KB3179598", mount, StringComparison.Ordinal);
     }
 
     [Fact]
     public void InvalidParameter_ExplainsCompactOsImages()
     {
-        var entry = DismErrors.Find(87u)!;
+        var apply = DismErrors.CreateException(87, "Error: 87", "/Apply-Image /ImageFile:C:\\a.wim /Index:1 /ApplyDir:D:\\").Explanation;
 
-        Assert.Contains("avec ou sans /Compact", entry.Remediation, StringComparison.Ordinal);
-        Assert.Contains("Wofadk.sys", entry.Remediation, StringComparison.Ordinal);
+        Assert.Contains("au moins aussi récent que l'image (ADK)", apply, StringComparison.Ordinal);
+        Assert.Contains("Compact OS", apply, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -190,19 +192,17 @@ public class DismErrorsTests
     [InlineData(0xC1420127u)]
     [InlineData(0xC142011Cu)]
     [InlineData(0xC1510111u)]
-    public void UnconfirmedMountCodes_PointToTheDismLogFirst(uint code)
+    public void UnconfirmedMountCodes_HaveNoNameAndGiveTheDismLog(uint code)
     {
         var entry = DismErrors.Find(code)!;
 
         Assert.Null(entry.SymbolicName);
-        Assert.Contains("signification non vérifiée", entry.Explanation, StringComparison.Ordinal);
-        Assert.StartsWith("Consultez le journal DISM", entry.Remediation, StringComparison.Ordinal);
+        Assert.EndsWith(@"Journal DISM : C:\L\dism.log", DismErrors.CreateException(unchecked((int)code), null, "/Mount-Image", @"C:\L\dism.log").Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(0x800F0922u)]
     [InlineData(0x800F0920u)]
-    [InlineData(3u)]
     public void OfflineServicingAdvice_ReadsTheDismLogBeforeCbsLog(uint code)
     {
         var remediation = DismErrors.Find(code)!.Remediation;
@@ -211,6 +211,14 @@ public class DismErrorsTests
         var cbs = remediation.IndexOf("CBS.log", StringComparison.Ordinal);
         Assert.InRange(dism, 0, cbs - 1);
     }
+
+    [Fact]
+    public void Texts_AreShort() => Assert.All(DismErrors.All, e =>
+    {
+        Assert.InRange(e.Explanation.Length, 1, 120);
+        Assert.InRange(e.Remediation.Length, 1, 120);
+        Assert.InRange(e.ApplyImageNote?.Length ?? 0, 0, 120);
+    });
 
     [Fact]
     public void PendingOperations_AreMatchedByCodeWithoutUnverifiedName() => Assert.Null(DismErrors.Find(0x800F0806u)!.SymbolicName);

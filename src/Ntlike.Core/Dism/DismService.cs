@@ -199,11 +199,11 @@ public sealed class DismService : IDismService
         {
             var operation = DismErrors.OperationName(arguments) ?? "dism.exe";
             throw new DismException(
-                $"L'opération DISM {operation} a dépassé le délai maximal ({FormatDuration(_options.Timeout)}) et a été interrompue. Journal DISM : {logPath}",
+                $"DISM {operation} interrompu après {FormatDuration(_options.Timeout)} (délai maximal). Journal DISM : {logPath}",
                 result.ExitCode,
                 null,
                 text,
-                "Augmentez le délai maximal ou relancez l'opération ; si une image était montée, vérifiez son état (/Get-MountedImageInfo).");
+                "Augmentez le délai ou relancez ; si une image était montée, vérifiez son état (/Get-MountedImageInfo).");
         }
 
         if (!DismErrors.IsSuccessExitCode(result.ExitCode, arguments))
@@ -297,7 +297,7 @@ public sealed class DismService : IDismService
         result.ExitCode,
         null,
         result.Output,
-        "Vérifiez le fichier image et utilisez un dism.exe au moins aussi récent que l'image (ADK) ; consultez le journal DISM.");
+        "Vérifiez le fichier image et utilisez un dism.exe au moins aussi récent que l'image (ADK).");
 
     private static string FormatDuration(TimeSpan? timeout) => timeout is { } t
         ? t.ToString(t.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture)
