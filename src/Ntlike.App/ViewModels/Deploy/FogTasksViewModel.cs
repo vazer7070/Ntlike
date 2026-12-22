@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -76,6 +77,9 @@ public sealed partial class FogTaskRow : ObservableObject
 public sealed partial class FogTasksViewModel : FogSectionViewModel
 {
     private const int HistoryLength = 200;
+    /// <summary>Noms des postes des tâches planifiées, lus un par un.</summary>
+    private readonly ConcurrentDictionary<int, string> _hostNames = new();
+
     private CancellationTokenSource? _polling;
     private bool _isVisible;
 
@@ -181,6 +185,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
     {
         if (!Connection.IsConnected)
         {
+            _hostNames.Clear();
             Clear();
             Poll();
         }
@@ -304,12 +309,19 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
                 }).ToList();
 
             case FogTaskView.Scheduled:
-                return (await client.ListScheduledTasksAsync(token).ConfigureAwait(false)).Select(t => new FogTaskRow
+                var planned = await client.ListScheduledTasksAsync(token).ConfigureAwait(false);
+                foreach (var id in planned.Where(t => t.IsGroupTask != true).Select(t => t.TargetId).OfType<int>().Distinct().Where(id => !_hostNames.ContainsKey(id)))
+                {
+                    // FOG ne donne que le numéro du poste.
+                    _hostNames[id] = (await client.GetHostAsync(id, token).ConfigureAwait(false))?.Name ?? "Poste n° " + id;
+                }
+
+                return planned.Select(t => new FogTaskRow
                 {
                     Id = t.Id ?? 0,
                     Target = t.IsGroupTask == true
                         ? "Groupe " + NameOf(lists.Groups, t.TargetId ?? 0)
-                        : FogInventory.Text(t.Extra, "hostname") ?? FogInventory.Text(t.Extra, "hostName") ?? "Poste n° " + t.TargetId,
+                        : _hostNames.GetValueOrDefault(t.TargetId ?? 0, "Poste n° " + t.TargetId),
                     Type = TypeName(lists, t.TaskTypeId, t.TaskTypeName),
                     Image = t.ImageId is > 0 and var image ? NameOf(lists.Images, image) : string.Empty,
                     When = t.Schedule,
@@ -397,7 +409,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
 
     /// <summary>Le nom d'une session lancée par l'API est vide : FOG range celui de la tâche dans <c>logpath</c>.</summary>
     private static string SessionName(FogMulticastSession session) =>
-        Known(session.Name) ?? FogInventory.Text(session.Extra, "logpath") ?? "Session n° " + session.Id;
+        (Known(session.Name) ?? FogInventory.Text(session.Extra, "logpath"))?.TrimStart(' ', '-') ?? "Session n° " + session.Id;
 
     private static string NameOf(IReadOnlyList<FogNamed> items, int id) => items.FirstOrDefault(i => i.Id == id)?.Name ?? "n° " + id.ToString(CultureInfo.InvariantCulture);
 

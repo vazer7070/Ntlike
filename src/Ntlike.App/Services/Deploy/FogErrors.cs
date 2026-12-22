@@ -48,6 +48,12 @@ public static class FogErrors
 
         var lines = Lines(exception.Message);
         var message = lines.Length == 0 ? exception.GetType().Name : lines[0];
+        if (exception is FogCertificateException { InnerException: HttpRequestException or OperationCanceledException } && message.Split(" : ", 2) is [_, var cause])
+        {
+            // Serveur injoignable pendant la lecture de son autorité : seule la cause compte.
+            message = cause;
+        }
+
         var detail = lines.Skip(1).Concat(Causes(exception)).Distinct(StringComparer.Ordinal).Where(l => !message.Contains(l, StringComparison.Ordinal)).ToList();
         return new FogError(message, detail.Count == 0 ? null : string.Join(Environment.NewLine, detail));
     }

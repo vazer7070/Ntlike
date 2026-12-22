@@ -257,6 +257,9 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
         await RefreshAfterChangeAsync();
     }
 
+    /// <summary>Postes déjà lus.</summary>
+    internal IReadOnlyList<FogHostRow> Find(IReadOnlyCollection<int> ids) => _all.Where(h => ids.Contains(h.Id)).ToList();
+
     public bool HasPending => _all.Any(h => h.IsPending);
 
     /// <summary>

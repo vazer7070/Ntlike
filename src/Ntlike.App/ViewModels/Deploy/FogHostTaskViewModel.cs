@@ -177,8 +177,19 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
         }
 
         var label = TaskTypes.FirstOrDefault(t => t.Value == TaskType)?.Label ?? FogTaskTypes.Describe(TaskType);
+        string? image = null;
+        if (HasImage && !string.IsNullOrWhiteSpace(_group))
+        {
+            var checkedImage = await Operation.RunAsync(label, async (_, token) => image = await GroupImageAsync(options, _group.Trim(), token));
+            if (!checkedImage)
+            {
+                return;
+            }
+        }
+
+        var victims = Known(_group) is { } known ? "du groupe " + known.Name : "de " + TargetText;
         var question = IsErasing
-            ? $"{label} : effacer le disque de {TargetText} ?"
+            ? $"{label} : effacer le disque {victims}{(image is null ? string.Empty : $" et y mettre « {image} »")} ?"
             : TaskType is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug ? $"{label} : remplacer l'image « {_hosts[0].Image} » du serveur ?" : null;
         if (question is not null && !_context.Dialogs.Confirm("Tâche", question, isDanger: true))
         {
@@ -256,6 +267,33 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Image que recevra tout le groupe ; null si chaque poste garde la sienne. FOG échoue sans explication quand un poste n'en a
+    /// pas, et un multicast envoie à tous celle dont le numéro est le plus petit.
+    /// </summary>
+    private async Task<string?> GroupImageAsync(FogTaskOptions options, string name, CancellationToken token)
+    {
+        if (options.ImageId is { } chosen)
+        {
+            return _context.Connection.Lists.Images.FirstOrDefault(i => i.Id == chosen)?.Name ?? "n° " + chosen;
+        }
+
+        var hosts = _hosts;
+        if (await _context.Connection.Require().FindGroupByNameAsync(name, token) is { Id: { } group })
+        {
+            var members = await _context.Connection.Require().ListGroupHostIdsAsync(group, token);
+            hosts = _owner.Find(members);
+        }
+
+        var missing = hosts.Where(h => h.Host.ImageId is not > 0).Select(h => h.Name).ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException($"{(missing is [var one] ? one : FinishText.Count(missing.Count, "poste"))} sans image : choisissez celle de la tâche.");
+        }
+
+        return TaskType == FogTaskTypes.Multicast ? hosts.MinBy(h => h.Host.ImageId)?.Image : null;
     }
 
     private FogNamed? Known(string? group) => _context.Connection.Lists.Groups.FirstOrDefault(g => string.Equals(g.Name, group?.Trim(), StringComparison.OrdinalIgnoreCase));

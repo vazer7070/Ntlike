@@ -332,9 +332,36 @@ public class FogHostsTests
         await form.StartCommand.ExecuteAsync(null);
 
         Assert.Null(form.Operation.Error);
+        Assert.Equal("Déploiement multicast : effacer le disque de PC-01 et y mettre « Windows 11 » ?", Assert.Single(host.Dialogs.Messages).Message);
         Assert.Single(host.Site.All("groupassociation"));
         Assert.Contains("Salle neuve", host.Connection.Lists.Groups.Select(g => g.Name));
         Assert.Contains(host.Site.Writes, w => w.StartsWith("POST group/", StringComparison.Ordinal) && w.Contains("/task", StringComparison.Ordinal));
+    }
+
+    /// <summary>FOG répond par une erreur 500 muette quand un poste du groupe n'a pas d'image : l'application le dit avant.</summary>
+    [Fact]
+    public async Task GroupTask_NamesTheHostWithoutImage_AndAcceptsOneForTheTask()
+    {
+        using var host = new FogHost();
+        var image = host.Site.AddImage("Windows 11");
+        var rooms = host.Site.AddGroup("Salles");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, image, rooms);
+        host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", null, null, rooms);
+        var page = await LoadAsync(host, 0);
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.TaskType = FogTaskTypes.Multicast;
+        form.Group.Text = "Salles";
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Equal("PC-02 sans image : choisissez celle de la tâche.", form.Operation.Error);
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Empty(host.Site.Writes);
+
+        form.Image.Text = "Windows 11";
+        await form.StartCommand.ExecuteAsync(null);
+        Assert.Null(form.Operation.Error);
+        Assert.Contains("le disque du groupe Salles et y mettre « Windows 11 »", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -361,6 +388,10 @@ public class FogHostsTests
         Assert.Null(form.Operation.Error);
         var planned = Assert.Single(host.Site.All("scheduledtask"));
         Assert.Equal(("30", "6"), (planned["minute"]!.ToString(), planned["hour"]!.ToString()));
+
+        page.Tasks.View = FogTaskView.Scheduled;
+        await page.Tasks.RefreshAsync();
+        Assert.Equal(("PC-01", "Répétée"), (page.Tasks.Rows[0].Target, page.Tasks.Rows[0].State));
     }
 
     // ----- Tâches -----
