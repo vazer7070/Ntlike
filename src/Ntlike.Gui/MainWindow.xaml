@@ -52,8 +52,13 @@
                 Background="{StaticResource SidebarHoverBrush}"
                 Visibility="{Binding Session.IsMounted, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
-            <TextBlock Text="Image montée" Foreground="{StaticResource SidebarMutedTextBrush}" FontSize="11" />
-            <TextBlock Text="{Binding Session.Mounted.MountDirectory}" Foreground="White" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Session.Mounted.StatusText}" Foreground="{StaticResource SidebarMutedTextBrush}" FontSize="11" />
+            <TextBlock Text="{Binding Session.Mounted.DisplayName}" Foreground="White" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Session.Mounted.MountDirectory}"
+                       Foreground="{StaticResource SidebarMutedTextBrush}"
+                       FontSize="11"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Session.Mounted.MountDirectory}" />
           </StackPanel>
         </Border>
 

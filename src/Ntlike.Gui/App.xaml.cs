@@ -24,6 +24,24 @@ public partial class App : Application
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
 
+        MainViewModel viewModel;
+        try
+        {
+            viewModel = ShowMainWindow();
+        }
+        catch (Exception exception)
+        {
+            // Sans fenêtre principale, le processus resterait ouvert et invisible.
+            MessageBox.Show($"NTLike n'a pas pu démarrer :\n\n{exception.Message}", "NTLike", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
+        await viewModel.InitializeAsync();
+    }
+
+    private MainViewModel ShowMainWindow()
+    {
         var services = new ServiceCollection();
         services.AddSingleton<IUiDispatcher, WpfDispatcher>();
         services.AddSingleton<IDialogService, WpfDialogService>();
@@ -39,7 +57,7 @@ public partial class App : Application
         var window = new MainWindow(Services.GetRequiredService<AppLifetime>()) { DataContext = viewModel };
         MainWindow = window;
         window.Show();
-        await viewModel.InitializeAsync();
+        return viewModel;
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

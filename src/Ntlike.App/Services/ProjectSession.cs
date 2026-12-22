@@ -9,6 +9,12 @@ namespace Ntlike.App.Services;
 public sealed record MountedImageState(string ImageFile, int Index, string MountDirectory, bool ReadOnly, WimImageInfo? Info)
 {
     public DismImageRef ImageRef => DismImageRef.Offline(MountDirectory);
+
+    /// <summary>Édition montée, ou son index si son nom est inconnu.</summary>
+    public string DisplayName => string.IsNullOrWhiteSpace(Info?.Name) ? $"Édition {Index}" : Info.Name;
+
+    /// <summary>« Image montée », avec la mention de la lecture seule.</summary>
+    public string StatusText => ReadOnly ? "Image montée (lecture seule)" : "Image montée";
 }
 
 /// <summary>

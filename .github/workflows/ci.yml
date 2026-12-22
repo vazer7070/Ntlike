@@ -52,6 +52,9 @@ jobs:
       - name: Build
         run: dotnet build Ntlike.sln -c Release --no-restore -warnaserror
       - name: Test
+        env:
+          # Captures de chaque page, prises par Ntlike.Gui.Tests.
+          NTLIKE_GUI_SNAPSHOTS: ${{ github.workspace }}/GuiSnapshots
         run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
       - name: Publish GUI (NTLikeGui.exe)
         run: dotnet publish src/Ntlike.Gui/Ntlike.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
@@ -66,6 +69,24 @@ jobs:
           }
           & publish/win-x64/ntlike.exe version
           if ($LASTEXITCODE -ne 0) { throw "ntlike.exe version a échoué (code $LASTEXITCODE)." }
+      - name: Start and close the published GUI
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath (Resolve-Path 'publish/win-x64/NTLikeGui.exe') -PassThru
+          $null = $process.Handle
+          $limit = (Get-Date).AddSeconds(90)
+          while (-not $process.HasExited -and $process.MainWindowHandle -eq 0 -and (Get-Date) -lt $limit) {
+            Start-Sleep -Milliseconds 500
+            $process.Refresh()
+          }
+          if ($process.HasExited) { throw "NTLikeGui.exe s'est arrêté au démarrage (code $($process.ExitCode))." }
+          $title = $process.MainWindowTitle
+          "Fenêtre : « $title »"
+          # Une boîte d'erreur porte le titre « NTLike » seul.
+          if ($title -notlike 'NTLike ?*') { $process.Kill(); throw "NTLikeGui.exe n'a pas ouvert sa fenêtre principale." }
+          $null = $process.CloseMainWindow()
+          if (-not $process.WaitForExit(30000)) { $process.Kill(); throw 'NTLikeGui.exe ne se ferme pas.' }
+          if ($process.ExitCode -ne 0) { throw "NTLikeGui.exe s'est terminé avec le code $($process.ExitCode)." }
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
@@ -77,3 +98,9 @@ jobs:
         with:
           name: test-results-windows
           path: TestResults
+      - name: Upload GUI snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-snapshots
+          path: GuiSnapshots
