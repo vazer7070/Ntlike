@@ -78,7 +78,8 @@ internal static partial class IntegrationText
         {
             [] => null,
             [var single] => $"L'image « {single} » ne sera pas traitée : activez-la dans la page « Images de démarrage ».",
-            _ => $"Les images {string.Join(" et ", ignored.Select(i => $"« {i} »"))} ne seront pas traitées : activez-les dans la page « Images de démarrage ».",
+            [.. var first, var last] =>
+                $"Les images {string.Join(", ", first.Select(i => $"« {i} »"))} et « {last} » ne seront pas traitées : activez-les dans la page « Images de démarrage ».",
         };
     }
 
