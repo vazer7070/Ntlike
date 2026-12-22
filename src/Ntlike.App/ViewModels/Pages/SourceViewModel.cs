@@ -95,7 +95,6 @@ public sealed partial class SourceViewModel : PageViewModel
     private readonly SourceInspector _inspector;
     private readonly ImageBrowseService _browse;
     private readonly IDialogService _dialogs;
-    private readonly BusyService _busy;
     private readonly ActivityLog _log;
     private readonly IHostEnvironment _host;
     private readonly IShellService _shell;
@@ -104,29 +103,11 @@ public sealed partial class SourceViewModel : PageViewModel
     private readonly IDriveProbe _drives;
     private readonly IMessenger _messenger;
     private readonly IAppSettingsStore _settingsStore;
-    private readonly IUiDispatcher _dispatcher;
-    private CancellationTokenSource? _cancellation;
 
     /// <summary>Chemin saisi ou choisi parmi les sources récentes.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LoadCommand))]
     private string _pathInput = string.Empty;
-
-    /// <summary>Vrai pendant une opération de la page (chargement, montage, démontage).</summary>
-    [ObservableProperty]
-    private bool _isWorking;
-
-    /// <summary>Vrai si l'opération en cours peut être annulée maintenant.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
-    private bool _canCancel;
-
-    [ObservableProperty]
-    private string? _progressText;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsProgressUnknown))]
-    private double? _progressPercent;
 
     /// <summary>Demande de montage en lecture-écriture, pour la prochaine édition montée.</summary>
     [ObservableProperty]
@@ -136,8 +117,8 @@ public sealed partial class SourceViewModel : PageViewModel
         ProjectSession session,
         SourceInspector inspector,
         ImageBrowseService browse,
+        PageOperation operation,
         IDialogService dialogs,
-        BusyService busy,
         ActivityLog log,
         IHostEnvironment host,
         IShellService shell,
@@ -145,14 +126,13 @@ public sealed partial class SourceViewModel : PageViewModel
         IFileSystem fileSystem,
         IDriveProbe drives,
         IMessenger messenger,
-        IAppSettingsStore settingsStore,
-        IUiDispatcher dispatcher)
+        IAppSettingsStore settingsStore)
         : base(session)
     {
         _inspector = inspector;
         _browse = browse;
+        Operation = operation;
         _dialogs = dialogs;
-        _busy = busy;
         _log = log;
         _host = host;
         _shell = shell;
@@ -161,7 +141,6 @@ public sealed partial class SourceViewModel : PageViewModel
         _drives = drives;
         _messenger = messenger;
         _settingsStore = settingsStore;
-        _dispatcher = dispatcher;
 
         RecentSources = new ObservableCollection<string>(session.Settings.RecentSources);
         _pathInput = session.SourcePath ?? string.Empty;
@@ -172,7 +151,7 @@ public sealed partial class SourceViewModel : PageViewModel
         session.SelectedIndexes.CollectionChanged += OnSelectedIndexesChanged;
         session.PropertyChanged += OnSessionPropertyChanged;
         inspector.CurrentChanged += (_, _) => RefreshSource();
-        busy.PropertyChanged += OnBusyPropertyChanged;
+        operation.IdleChanged += (_, _) => OnIdleChanged();
     }
 
     public override string Title => "Source";
@@ -184,6 +163,9 @@ public sealed partial class SourceViewModel : PageViewModel
     public override NavGroup Group => NavGroup.Source;
 
     public override int Order => 10;
+
+    /// <summary>Opération en cours sur la page : chargement, montage, démontage.</summary>
+    public PageOperation Operation { get; }
 
     // ----- Choix de la source -----
 
@@ -322,8 +304,6 @@ public sealed partial class SourceViewModel : PageViewModel
         _ => null,
     };
 
-    public bool IsProgressUnknown => ProgressPercent is null;
-
     /// <summary>Informations complémentaires, si la source a été chargée par NTLike pendant cette session.</summary>
     private SourceInspection? Inspection =>
         _inspector.Current is { } current && WinPath.EqualsPath(current.Path, Session.SourcePath) ? current : null;
@@ -339,8 +319,7 @@ public sealed partial class SourceViewModel : PageViewModel
     private bool HasBootWim => Inspection?.HasBootWim
         ?? (Session.MediaRoot is { Length: > 0 } root && FileExistsSafely(WinPath.Combine(root, "sources", "boot.wim")));
 
-    /// <summary>Vrai si aucune opération n'est en cours, ni sur cette page ni ailleurs.</summary>
-    private bool IsIdle => !IsWorking && !_busy.IsBusy;
+    private bool IsIdle => Operation.IsIdle;
 
     private bool CanLoad => IsIdle && !string.IsNullOrWhiteSpace(PathInput);
 
@@ -423,7 +402,7 @@ public sealed partial class SourceViewModel : PageViewModel
             return;
         }
 
-        await RunAsync("Fermeture de la source…", "Fermer la source", async (_, token) =>
+        await Operation.RunAsync("Fermeture de la source…", "Fermer la source", async (_, token) =>
         {
             await _inspector.CloseAsync(token).ConfigureAwait(true);
             PathInput = string.Empty;
@@ -444,14 +423,6 @@ public sealed partial class SourceViewModel : PageViewModel
             _shell.ShowInFolder(image);
         }
     });
-
-    [RelayCommand(CanExecute = nameof(CanCancel))]
-    private void Cancel()
-    {
-        CanCancel = false;
-        ProgressText = "Annulation…";
-        _cancellation?.Cancel();
-    }
 
     [RelayCommand]
     private void GoToWorkspace() => _messenger.Send(new NavigateToPageNamedRequest(nameof(WorkspaceViewModel)));
@@ -492,7 +463,7 @@ public sealed partial class SourceViewModel : PageViewModel
         }
 
         var request = new BrowseRequest(imageFile, kind, row.Info, ReadOnly: !(AllowChanges && CanAllowChanges));
-        await RunAsync($"Montage de « {row.Name} »…", "Monter l'édition", async (progress, token) =>
+        await Operation.RunAsync($"Montage de « {row.Name} »…", "Monter l'édition", async (progress, token) =>
         {
             var state = await _browse.MountAsync(request, progress, token).ConfigureAwait(true);
             _log.Success($"« {row.Name} » montée dans {state.MountDirectory} ({(state.ReadOnly ? "lecture seule" : "lecture-écriture")}).");
@@ -562,7 +533,7 @@ public sealed partial class SourceViewModel : PageViewModel
             return;
         }
 
-        await RunAsync("Ouverture de la source…", "Charger la source", async (progress, token) =>
+        await Operation.RunAsync("Ouverture de la source…", "Charger la source", async (progress, token) =>
         {
             var inspection = await _inspector.LoadAsync(source, progress, token).ConfigureAwait(true);
             PathInput = inspection.Path;
@@ -620,77 +591,12 @@ public sealed partial class SourceViewModel : PageViewModel
     private Task UnmountCoreAsync(bool commit)
     {
         var name = MountedTitle;
-        return RunAsync(commit ? "Enregistrement et démontage…" : "Démontage…", "Démonter l'image", async (progress, token) =>
+        return Operation.RunAsync(commit ? "Enregistrement et démontage…" : "Démontage…", "Démonter l'image", async (progress, token) =>
         {
             await _browse.UnmountAsync(commit, progress, token).ConfigureAwait(true);
             _log.Success(commit ? $"« {name} » démontée ; modifications enregistrées." : $"« {name} » démontée sans enregistrer.");
         });
     }
-
-    /// <summary>
-    /// Exécute une opération longue : état occupé, progression, annulation, journal et boîte de dialogue en cas d'échec.
-    /// </summary>
-    private async Task RunAsync(string message, string title, Func<IProgress<SourceProgress>, CancellationToken, Task> operation, Action<Exception>? onError = null)
-    {
-        using var cancellation = new CancellationTokenSource();
-        _cancellation = cancellation;
-        ProgressText = message;
-        ProgressPercent = null;
-        IsWorking = true;
-        CanCancel = true;
-        NotifyCommands();
-        Exception? failure = null;
-        using (_busy.Begin(message))
-        {
-            try
-            {
-                await operation(new ImmediateProgress<SourceProgress>(p => ReportProgress(p, cancellation)), cancellation.Token).ConfigureAwait(true);
-            }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-            {
-                _log.Info($"{title} : opération annulée.");
-            }
-            catch (Exception ex) when (SourceErrors.IsExpected(ex))
-            {
-                failure = ex;
-            }
-            finally
-            {
-                _cancellation = null;
-                IsWorking = false;
-                CanCancel = false;
-                ProgressText = null;
-                ProgressPercent = null;
-            }
-        }
-
-        RefreshNotices();
-        NotifyCommands();
-        if (failure is not null)
-        {
-            _log.Error($"{title} : {SourceErrors.DescribeForLog(failure)}");
-            _dialogs.ShowError(title, SourceErrors.Describe(failure));
-            onError?.Invoke(failure);
-        }
-    }
-
-    /// <summary>
-    /// Reçu sur le fil de l'opération et reporté sur celui de l'interface (l'état des commandes y est lié) ; un rapport qui
-    /// arrive après la fin de l'opération est ignoré.
-    /// </summary>
-    private void ReportProgress(SourceProgress progress, CancellationTokenSource operation) => _dispatcher.Post(() =>
-    {
-        if (!ReferenceEquals(_cancellation, operation))
-        {
-            return;
-        }
-
-        var cancelling = operation.IsCancellationRequested;
-        ProgressText = cancelling ? "Annulation…" : progress.Message;
-        ProgressPercent = progress.Percent;
-        CanCancel = progress.CanCancel && !cancelling;
-        _busy.Report(progress.Percent, progress.Message);
-    });
 
     private void SaveSettings()
     {
@@ -752,12 +658,14 @@ public sealed partial class SourceViewModel : PageViewModel
         }
     }
 
-    private void OnBusyPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnIdleChanged()
     {
-        if (e.PropertyName == nameof(BusyService.IsBusy))
+        if (!Operation.IsRunning)
         {
-            NotifyCommands();
+            RefreshNotices();
         }
+
+        NotifyCommands();
     }
 
     private void RebuildEditions()
@@ -826,7 +734,7 @@ public sealed partial class SourceViewModel : PageViewModel
         };
 
         // Pendant la lecture, « détails non lus » n'est pas encore un problème : les éditions arrivent une par une.
-        if (HasSource && (!IsWorking || input.Editions.All(e => e.HasDetails)))
+        if (HasSource && (!Operation.IsRunning || input.Editions.All(e => e.HasDetails)))
         {
             foreach (var notice in SourceDiagnostics.Analyze(input))
             {

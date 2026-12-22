@@ -57,7 +57,7 @@ public sealed class SourceViewModelTests
         Assert.Contains("boot.wim", page.BootImageText);
         Assert.Contains($"Source chargée : {Media} (3 éditions).", bench.LogText);
         Assert.Empty(page.Notices);
-        Assert.False(page.IsWorking);
+        Assert.False(page.Operation.IsRunning);
         Assert.False(bench.Host.Get<BusyService>().IsBusy);
 
         var row = page.Editions[^1];
@@ -322,7 +322,7 @@ public sealed class SourceViewModelTests
         Assert.Contains("Le fichier est incomplet ou endommagé.", message);
         Assert.Contains("Charger la source :", bench.LogText);
         Assert.Equal(Media, bench.Session.SourcePath);
-        Assert.False(page.IsWorking);
+        Assert.False(page.Operation.IsRunning);
         Assert.True(page.LoadCommand.CanExecute(null));
     }
 
@@ -335,18 +335,18 @@ public sealed class SourceViewModelTests
         page.PathInput = Media;
 
         var loading = page.LoadCommand.ExecuteAsync(null);
-        Assert.True(page.IsWorking);
+        Assert.True(page.Operation.IsRunning);
         Assert.True(bench.Host.Get<BusyService>().IsBusy);
         Assert.False(page.ChooseIsoCommand.CanExecute(null));
         Assert.False(page.MountCommand.CanExecute(null));
-        Assert.True(page.CancelCommand.CanExecute(null));
+        Assert.True(page.Operation.CancelCommand.CanExecute(null));
 
-        page.CancelCommand.Execute(null);
-        Assert.False(page.CancelCommand.CanExecute(null));
+        page.Operation.CancelCommand.Execute(null);
+        Assert.False(page.Operation.CancelCommand.CanExecute(null));
         await loading;
 
-        Assert.False(page.IsWorking);
-        Assert.Null(page.ProgressText);
+        Assert.False(page.Operation.IsRunning);
+        Assert.Null(page.Operation.Text);
         Assert.Empty(bench.Dialogs.Messages);
         Assert.Contains("Charger la source : opération annulée.", bench.LogText);
         Assert.Null(bench.Session.SourcePath);
@@ -359,25 +359,18 @@ public sealed class SourceViewModelTests
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
         var cancellable = new List<(string? Text, bool CanCancel)>();
-        page.PropertyChanged += (_, e) =>
+        page.Operation.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(page.ProgressPercent) && page.IsWorking)
+            if (e.PropertyName == nameof(PageOperation.CanCancel) && page.Operation.IsRunning)
             {
-                cancellable.Add((page.ProgressText, page.CanCancel));
-            }
-        };
-        page.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(page.CanCancel) && page.IsWorking)
-            {
-                cancellable.Add((page.ProgressText, page.CanCancel));
+                cancellable.Add((page.Operation.Text, page.Operation.CanCancel));
             }
         };
 
         await page.MountCommand.ExecuteAsync(null);
 
         Assert.Contains(cancellable, c => c is { Text: "Montage de « Windows 11 Professionnel »…", CanCancel: false });
-        Assert.False(page.CanCancel);
+        Assert.False(page.Operation.CanCancel);
     }
 
     [Theory]

@@ -37,7 +37,8 @@ public sealed class SystemDriveProbe : IDriveProbe
                 return null;
             }
 
-            return drive.IsReady
+            // Un partage injoignable bloquerait plusieurs secondes ; NTLike n'utilise de toute façon que des disques locaux.
+            return type != DriveType.Network && drive.IsReady
                 ? new DriveDetails(drive.Name, type, drive.DriveFormat, drive.AvailableFreeSpace, drive.TotalSize)
                 : new DriveDetails(drive.Name, type, null, null, null);
         }

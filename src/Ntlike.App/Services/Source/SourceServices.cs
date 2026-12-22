@@ -18,6 +18,9 @@ public static class SourceServices
         services.AddSingleton<SourceInspector>();
         services.AddSingleton<ImageBrowseService>();
         services.AddSingleton<WorkspaceChecker>();
+
+        // Une opération par page.
+        services.AddTransient<PageOperation>();
         services.AddSingleton<PresetDocumentService>();
         services.TryAddSingleton<IDriveProbe, SystemDriveProbe>();
         services.TryAddSingleton<IToolStatusProvider, LocatorToolStatusProvider>();

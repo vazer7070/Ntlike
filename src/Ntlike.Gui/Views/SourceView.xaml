@@ -42,18 +42,18 @@
     </Grid.RowDefinitions>
 
     <!-- Opération en cours : toujours visible, même si la page défile. -->
-    <Grid Visibility="{Binding IsWorking, Converter={StaticResource BoolToVisibility}}">
+    <Grid Visibility="{Binding Operation.IsRunning, Converter={StaticResource BoolToVisibility}}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <Border Style="{StaticResource InfoBanner}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" Command="{Binding CancelCommand}" ToolTipService.ShowOnDisabled="True"
+          <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" Command="{Binding Operation.CancelCommand}" ToolTipService.ShowOnDisabled="True"
                   ToolTip="Un montage ou un démontage commencé va toujours à son terme : l'interrompre endommagerait l'image." />
           <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding ProgressText}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-            <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay, TargetNullValue=0}"
-                         IsIndeterminate="{Binding IsProgressUnknown}" />
+            <TextBlock Text="{Binding Operation.Text}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+            <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Operation.Percent, Mode=OneWay, TargetNullValue=0}"
+                         IsIndeterminate="{Binding Operation.IsPercentUnknown}" />
           </StackPanel>
         </DockPanel>
       </Border>

@@ -123,6 +123,12 @@ public sealed class ImageBrowseService
     /// <summary>Vrai si l'image consultée est un WIM temporaire (édition exportée d'un ESD ou d'un SWM).</summary>
     public bool IsTemporaryImage => _temporaryImage is not null;
 
+    /// <summary>Montages trouvés par la dernière recherche (<see cref="FindLeftoversAsync"/>) ; null tant qu'aucune n'a abouti.</summary>
+    public IReadOnlyList<LeftoverMount>? Leftovers { get; private set; }
+
+    /// <summary><see cref="Leftovers"/> a été mis à jour (levé sur le fil de l'interface).</summary>
+    public event EventHandler? LeftoversChanged;
+
     private WorkspaceLayout Layout =>
         new(string.IsNullOrWhiteSpace(_session.Settings.WorkspaceRoot) ? new AppSettings().WorkspaceRoot : _session.Settings.WorkspaceRoot);
 
@@ -283,6 +289,11 @@ public sealed class ImageBrowseService
             }
 
             DeleteUnusedTemporaryImages(mounted);
+            await _dispatcher.InvokeAsync(() =>
+            {
+                Leftovers = result;
+                LeftoversChanged?.Invoke(this, EventArgs.Empty);
+            }).ConfigureAwait(false);
             return result;
         }
         finally
