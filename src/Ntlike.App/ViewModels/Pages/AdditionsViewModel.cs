@@ -28,6 +28,7 @@ public sealed partial class AdditionsViewModel : PageViewModel
         _dialogs = dialogs;
         _inputs = inputs;
         _log = log;
+        NewApp = new PathEntryViewModel(AddPath) { Placeholder = @"{preset}\Applications\Contoso.App.msixbundle" };
         Capabilities = new CapabilityAdditionsViewModel(session, dialogs, messenger, busy, log, Edited);
         Load();
         session.PresetReplaced += (_, _) =>
@@ -77,6 +78,9 @@ public sealed partial class AdditionsViewModel : PageViewModel
 
     public CapabilityAdditionsViewModel Capabilities { get; }
 
+    /// <summary>Saisie libre d'un paquet d'application.</summary>
+    public PathEntryViewModel NewApp { get; }
+
     /// <summary>Applications à provisionner, dans l'ordre d'intégration.</summary>
     public ObservableCollection<AppPackageItem> Apps { get; } = new();
 
@@ -93,9 +97,8 @@ public sealed partial class AdditionsViewModel : PageViewModel
         get
         {
             var disabled = Apps.Count(a => !a.Enabled);
-            return Apps.Count == 0
-                ? string.Empty
-                : $"{IntegrationText.Count(Apps.Count, "application")}{(disabled > 0 ? $", dont {IntegrationText.Count(disabled, "désactivée")}" : string.Empty)}. Chaque nouvel utilisateur les recevra à sa première connexion.";
+            return Apps.Count == 0 ? string.Empty
+                : IntegrationText.Count(Apps.Count, "application") + (disabled > 0 ? $", {IntegrationText.Count(disabled, "désactivée")}" : string.Empty);
         }
     }
 
@@ -161,9 +164,7 @@ public sealed partial class AdditionsViewModel : PageViewModel
         {
             _dialogs.ShowWarning(
                 Title,
-                $"Fichiers ignorés : {IntegrationText.Join(rejected.Select(WinPath.GetFileName).ToList())}.\n\n"
-                    + "Ajoutez des paquets .msix, .msixbundle, .appx ou .appxbundle. Les dépendances et la licence sont reconnues quand elles sont ajoutées avec une seule application ; "
-                    + "sinon, indiquez-les dans le cadre de l'application concernée.");
+                $"Fichiers ignorés : {IntegrationText.Join(rejected.Select(WinPath.GetFileName).ToList())}.");
         }
 
         return added;
@@ -171,6 +172,25 @@ public sealed partial class AdditionsViewModel : PageViewModel
 
     [RelayCommand]
     private void AddFiles() => AddPaths(_dialogs.OpenFiles("Ajouter des applications", AppPackageItem.FileFilter, InitialDirectory()));
+
+    [RelayCommand]
+    private void AddFolder()
+    {
+        if (_dialogs.OpenFolder("Ajouter les applications d'un dossier", InitialDirectory()) is { Length: > 0 } folder)
+        {
+            AddPaths([folder]);
+        }
+    }
+
+    /// <summary>Saisie libre : le paquet est ajouté même s'il n'existe pas (encore) sur cet ordinateur.</summary>
+    private void AddPath(string path)
+    {
+        if (Add(path))
+        {
+            Notice = null;
+            Edited();
+        }
+    }
 
     private bool HasSelection => SelectedApp is not null;
 
@@ -256,10 +276,10 @@ public sealed partial class AdditionsViewModel : PageViewModel
 
         if (hasLicense)
         {
-            parts.Add("la licence");
+            parts.Add("licence");
         }
 
-        return $"Fichiers rattachés à {target.Name} : {string.Join(" et ", parts)}.";
+        return $"Rattaché à {target.Name} : {string.Join(" et ", parts)}.";
     }
 
     /// <summary>Recrée la liste depuis le preset, en conservant la sélection.</summary>
@@ -339,7 +359,7 @@ public sealed partial class AdditionsViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            StatusMessage = $"Vérification des ajouts impossible : {ex.Message}";
+            StatusMessage = $"Vérification impossible : {ex.Message}";
             _log.Warning(StatusMessage);
         }
         finally

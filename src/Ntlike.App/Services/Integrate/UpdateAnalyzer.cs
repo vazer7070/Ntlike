@@ -140,16 +140,16 @@ public static partial class UpdateAnalyzer
 
         var boot = context.Preset.BootImage;
         var result = new List<UpdateOrderImage>();
-        Add(ImageTargets.Install, ImageTargetKind.Install, "Image d'installation" + (edition?.Name is { Length: > 0 } name ? $" ({name})" : string.Empty), null);
-        Add(ImageTargets.WinRE, ImageTargetKind.WinRE, "Environnement de récupération (WinRE)", boot.ServiceWinRE ? null : "le traitement de WinRE est désactivé");
-        Add(ImageTargets.BootWinPE, ImageTargetKind.BootWinPE, "boot.wim, index 1 (Windows PE)", BootNotice(boot.ProcessWinPE));
-        Add(ImageTargets.BootSetup, ImageTargetKind.BootSetup, "boot.wim, index 2 (programme d'installation)", BootNotice(boot.ProcessSetup));
+        Add(ImageTargets.Install, ImageTargetKind.Install, "Installation" + (edition?.Name is { Length: > 0 } name ? $" ({name})" : string.Empty), null);
+        Add(ImageTargets.WinRE, ImageTargetKind.WinRE, "WinRE", boot.ServiceWinRE ? null : "WinRE est désactivé");
+        Add(ImageTargets.BootWinPE, ImageTargetKind.BootWinPE, "boot.wim 1 (Windows PE)", BootNotice(boot.ProcessWinPE));
+        Add(ImageTargets.BootSetup, ImageTargetKind.BootSetup, "boot.wim 2 (programme d'installation)", BootNotice(boot.ProcessSetup));
         return result;
 
         string? BootNotice(bool processed) =>
-            context.MediaRoot is null ? "la source ne contient pas de boot.wim"
-            : !boot.Enabled ? "le traitement de boot.wim est désactivé"
-            : !processed ? "le traitement de cet index est désactivé"
+            context.MediaRoot is null ? "la source n'a pas de boot.wim"
+            : !boot.Enabled ? "boot.wim est désactivé"
+            : !processed ? "cet index est désactivé"
             : null;
 
         void Add(ImageTargets flag, ImageTargetKind kind, string title, string? reason)
@@ -174,7 +174,7 @@ public static partial class UpdateAnalyzer
             var shown = new HashSet<string>(StringComparer.Ordinal);
             result.Add(new UpdateOrderImage(
                 title,
-                reason is null ? null : $"Ces étapes ne seront pas exécutées : {reason}.",
+                reason is null ? null : $"Non traité : {reason}.",
                 steps.Select((s, i) => new UpdateOrderStep(
                     i + 1,
                     IntegrationText.WithoutHash(s.Title),

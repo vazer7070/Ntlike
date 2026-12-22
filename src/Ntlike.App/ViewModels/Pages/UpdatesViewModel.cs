@@ -37,6 +37,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
         _messenger = messenger;
         _inputs = inputs;
         _log = log;
+        NewPackage = new PathEntryViewModel(Add) { Placeholder = @"{preset}\MisesAJour ou D:\MAJ\kb5043080.msu" };
         Load();
         session.PresetReplaced += (_, _) =>
         {
@@ -80,16 +81,8 @@ public sealed partial class UpdatesViewModel : PageViewModel
     /// <summary>Remarques générales (points de contrôle copiés, .NET après NetFx3…).</summary>
     public IssueListViewModel Notes { get; } = new();
 
-    /// <summary>Règles de l'ordre automatique, affichées tant qu'il n'y a rien à ordonner.</summary>
-    public IReadOnlyList<string> OrderRules { get; } =
-    [
-        "Pile de maintenance (SSU), si elle est fournie à part.",
-        "Modules linguistiques, fonctionnalités à la demande et capacités, pour que la mise à jour cumulative les actualise aussi.",
-        "Mise à jour cumulative, avec ses points de contrôle à partir de Windows 11 24H2.",
-        "Autres paquets.",
-        "Mises à jour .NET Framework, après l'activation éventuelle de .NET Framework 3.5.",
-        "Nettoyage du magasin de composants, s'il est demandé.",
-    ];
+    /// <summary>Saisie libre d'un chemin.</summary>
+    public PathEntryViewModel NewPackage { get; }
 
     private UpdateOptions Options => Session.Preset.Updates;
 
@@ -119,9 +112,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
     /// <summary>Un ordre imposé dans le preset l'emporte sur l'ordre automatique, pour toute l'image.</summary>
     public bool HasForcedOrders => AutoOrder && Options.Packages.Any(p => p?.Order is not null);
 
-    /// <summary>Affiche les ordres imposés : modifiables en ordre manuel, à signaler sinon.</summary>
-    public bool ShowOrders => ManualOrder || HasForcedOrders;
-
+    /// <summary>Nettoie le magasin de composants après l'intégration.</summary>
     public bool StartComponentCleanup
     {
         get => Options.StartComponentCleanup;
@@ -142,9 +133,10 @@ public sealed partial class UpdatesViewModel : PageViewModel
         }
     }
 
-    /// <summary><c>/ResetBase</c> ne fait rien sans nettoyage : proposé seulement avec lui (ou pour être retiré).</summary>
-    public bool CanResetBase => Options.StartComponentCleanup || Options.ResetBase;
-
+    /// <summary>
+    /// Rend les mises à jour définitives (<c>/ResetBase</c>). DISM n'accepte l'option qu'avec le nettoyage : la cocher le demande
+    /// aussi.
+    /// </summary>
     public bool ResetBase
     {
         get => Options.ResetBase;
@@ -157,7 +149,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
 
             if (value && Session.Settings.ConfirmRiskyRemovals && !_dialogs.Confirm(
                     "Rendre les mises à jour définitives",
-                    "Les mises à jour intégrées ne pourront plus être désinstallées, ni de l'image ni des postes installés avec elle. Continuer ?",
+                    "Les mises à jour intégrées ne pourront plus être désinstallées. Continuer ?",
                     isDanger: true))
             {
                 OnPropertyChanged();
@@ -165,19 +157,22 @@ public sealed partial class UpdatesViewModel : PageViewModel
             }
 
             Options.ResetBase = value;
+            Options.StartComponentCleanup |= value;
             Edited();
         }
     }
 
+    /// <summary>Option sans effet dans un preset écrit à la main, ou null.</summary>
+    public string? CleanupNotice => ResetBase && !StartComponentCleanup ? "/ResetBase n'a d'effet qu'avec le nettoyage." : null;
+
+    /// <summary>« 5 paquets, 1 désactivé ».</summary>
     public string Summary
     {
         get
         {
             var disabled = Packages.Count(p => !p.Enabled);
-            return Packages.Count == 0
-                ? string.Empty
-                : $"{IntegrationText.Count(Packages.Count, "élément")}{(disabled > 0 ? $", dont {IntegrationText.Count(disabled, "désactivé")}" : string.Empty)}. "
-                    + (AutoOrder && !HasForcedOrders ? "Ils seront intégrés dans l'ordre automatique." : AutoOrder ? "Un ordre est imposé." : "Ils seront intégrés dans l'ordre de cette liste.");
+            return Packages.Count == 0 ? string.Empty
+                : IntegrationText.Count(Packages.Count, "paquet") + (disabled > 0 ? $", {IntegrationText.Count(disabled, "désactivé")}" : string.Empty);
         }
     }
 
@@ -217,11 +212,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
                 continue;
             }
 
-            var model = new UpdatePackage { Path = path, Targets = DefaultTargets(path, isPackage) };
-            Options.Packages.Add(model);
-            var item = CreateItem(model);
-            Packages.Add(item);
-            SelectedPackage = item;
+            Append(path, isPackage);
             added++;
         }
 
@@ -235,10 +226,33 @@ public sealed partial class UpdatesViewModel : PageViewModel
         {
             _dialogs.ShowWarning(
                 Title,
-                $"Fichiers ignorés : {IntegrationText.Join(rejected)}.\n\nSeuls les paquets .msu et .cab, et les dossiers qui en contiennent, peuvent être intégrés.");
+                $"Ni dossier, ni paquet .msu ou .cab : {IntegrationText.Join(rejected)}.");
         }
 
         return added;
+    }
+
+    /// <summary>Saisie libre : le chemin est ajouté même s'il n'existe pas (encore) sur cet ordinateur.</summary>
+    private void Add(string path)
+    {
+        if (Packages.FirstOrDefault(p => WinPath.EqualsPath(p.Model.Path, path)) is { } existing)
+        {
+            SelectedPackage = existing;
+            return;
+        }
+
+        Append(path, UpdateClassifier.PackageExtensions.Contains(WinPath.GetExtension(path).ToLowerInvariant()));
+        SortForDisplay();
+        Edited();
+    }
+
+    private void Append(string path, bool isPackage)
+    {
+        var model = new UpdatePackage { Path = path, Targets = DefaultTargets(path, isPackage) };
+        Options.Packages.Add(model);
+        var item = CreateItem(model);
+        Packages.Add(item);
+        SelectedPackage = item;
     }
 
     [RelayCommand]
@@ -271,9 +285,10 @@ public sealed partial class UpdatesViewModel : PageViewModel
         Edited();
     }
 
-    private bool CanMoveUp => ManualOrder && SelectedPackage is { } item && Packages.IndexOf(item) > 0;
+    /// <summary>Déplacer un paquet passe à l'ordre manuel, à partir de l'ordre affiché.</summary>
+    private bool CanMoveUp => SelectedPackage is { } item && Packages.IndexOf(item) > 0;
 
-    private bool CanMoveDown => ManualOrder && SelectedPackage is { } item && Packages.IndexOf(item) < Packages.Count - 1;
+    private bool CanMoveDown => SelectedPackage is { } item && Packages.IndexOf(item) < Packages.Count - 1;
 
     [RelayCommand(CanExecute = nameof(CanMoveUp))]
     private void MoveUp() => Move(-1);
@@ -281,9 +296,9 @@ public sealed partial class UpdatesViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanMoveDown))]
     private void MoveDown() => Move(1);
 
-    private bool CanSort => ManualOrder && Packages.Count > 1;
+    private bool CanSort => Packages.Count > 1;
 
-    /// <summary>Ordre manuel : range la liste dans l'ordre conseillé, comme point de départ.</summary>
+    /// <summary>Range la liste par type, dans l'ordre de l'intégration automatique, comme point de départ d'un ordre manuel.</summary>
     [RelayCommand(CanExecute = nameof(CanSort))]
     private void SortRecommended()
     {
@@ -351,10 +366,9 @@ public sealed partial class UpdatesViewModel : PageViewModel
         OnPropertyChanged(nameof(AutoOrder));
         OnPropertyChanged(nameof(ManualOrder));
         OnPropertyChanged(nameof(HasForcedOrders));
-        OnPropertyChanged(nameof(ShowOrders));
         OnPropertyChanged(nameof(StartComponentCleanup));
-        OnPropertyChanged(nameof(CanResetBase));
         OnPropertyChanged(nameof(ResetBase));
+        OnPropertyChanged(nameof(CleanupNotice));
         OnPropertyChanged(nameof(Summary));
         MoveUpCommand.NotifyCanExecuteChanged();
         MoveDownCommand.NotifyCanExecuteChanged();
@@ -419,6 +433,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
     private void Reorder(IReadOnlyList<UpdatePackageItem> sequence)
     {
         var numbered = sequence.Any(p => p.Model.Order is not null);
+        Options.AutoOrder = false;
         Options.Packages.Clear();
         for (var i = 0; i < sequence.Count; i++)
         {
@@ -501,7 +516,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             Apply([], UpdateAnalysis.Empty);
-            StatusMessage = $"Analyse des mises à jour impossible : {ex.Message}";
+            StatusMessage = $"Analyse impossible : {ex.Message}";
             _log.Warning(StatusMessage);
         }
         finally

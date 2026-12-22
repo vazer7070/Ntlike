@@ -6,22 +6,19 @@
   <StackPanel>
     <DockPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-        <Button Content="Fichier…" Margin="8,0,0,0" ToolTip="Choisir un fichier" Command="{Binding BrowseFileCommand}"
+        <Button Content="Fichier…" Margin="8,0,0,0" Command="{Binding BrowseFileCommand}"
                 Visibility="{Binding AllowFile, Converter={StaticResource BoolToVisibility}}" />
-        <Button Content="Dossier…" Margin="8,0,0,0" ToolTip="Choisir un dossier" Command="{Binding BrowseFolderCommand}"
+        <Button Content="Dossier…" Margin="8,0,0,0" Command="{Binding BrowseFolderCommand}"
                 Visibility="{Binding AllowFolder, Converter={StaticResource BoolToVisibility}}" />
       </StackPanel>
       <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}"
-               AutomationProperties.Name="{Binding Label}"
-               ToolTip="Chemin complet, ou qui commence par un jeton : {preset} (dossier du preset), {media} (support Windows), {workspace} (espace de travail)" />
+               AutomationProperties.Name="{Binding Label}" />
     </DockPanel>
     <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
                Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
-    <TextBlock Style="{StaticResource CaptionText}" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Resolved}"
-               Text="{Binding Resolved, StringFormat='Actuellement : {0}'}"
+    <TextBlock Style="{StaticResource CaptionText}" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Resolved}" ToolTip="{Binding Resolved}"
                Visibility="{Binding Resolved, Converter={StaticResource NullToVisibility}}" />
-    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Rendre portable avec {preset}" Command="{Binding MakePortableCommand}"
-            ToolTip="Le chemin commencera par {preset} : le preset restera utilisable si vous copiez son dossier entier ailleurs"
+    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Écrire avec {preset}" Command="{Binding MakePortableCommand}"
             Visibility="{Binding CanMakePortable, Converter={StaticResource BoolToVisibility}}" />
   </StackPanel>
 </UserControl>

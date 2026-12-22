@@ -1,193 +1,256 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Shared;
-using Ntlike.Core.Catalog;
-using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
-using Ntlike.Core.Planning;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Integrate;
 
 /// <summary>
-/// Pilotes tiers à supprimer de l'image : liste des pilotes de l'image montée (cochés = visés par le preset), motifs libres et
-/// images concernées.
+/// Pilotes à retirer de l'image : pilotes tiers (<c>drivers.removeDrivers</c>) ou pilotes fournis avec Windows
+/// (<c>drivers.removeInboxDrivers</c>). Liste de l'image montée, motifs libres et images concernées.
 /// </summary>
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Integrate.DriverRemovalView</c>.</remarks>
 public sealed partial class DriverRemovalViewModel : ObservableObject
 {
+    private const string BootDriver = "Sans ce pilote, certains PC ne démarrent plus.";
+
+    /// <summary>Classes dont dépend le démarrage de Windows.</summary>
+    private static readonly HashSet<string> BootClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Computer", "DiskDrive", "HDC", "Processor", "SCSIAdapter", "System", "Volume", "VolumeManager",
+    };
+
     private readonly ProjectSession _session;
     private readonly IDialogService _dialogs;
     private readonly Action _changed;
-    private readonly DeferredAction _refresh;
-    private IReadOnlyList<DriverInfo>? _drivers;
 
+    /// <param name="inbox">Vrai pour les pilotes fournis avec Windows.</param>
     /// <param name="changed">Appelé après chaque modification du preset.</param>
-    public DriverRemovalViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, Action changed)
+    public DriverRemovalViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, bool inbox, Action changed)
     {
         _session = session;
         _dialogs = dialogs;
         _changed = changed;
-        _refresh = new DeferredAction(RefreshMatches);
-        Image = new ImageReadingViewModel(
-            session,
-            messenger,
-            busy,
-            log,
-            "des pilotes",
-            async (image, refresh, cancellationToken) =>
-            {
-                var drivers = await session.Contents.GetDriversAsync(image, refresh, cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                Show(drivers.Where(d => !d.Inbox && !string.IsNullOrWhiteSpace(d.PublishedName)).ToList());
-            },
-            () => Show(null));
-        Checklist = new ChecklistViewModel(ConfirmBootDrivers)
+        IsInbox = inbox;
+        List = new ContentListViewModel(Apply, "Toutes les classes")
         {
-            DetailHeader = "Fournisseur et version",
-            EmptyText = "Aucun pilote tiers dans cette image.",
+            Filters =
+            [
+                new(ContentFilter.All, "Tous"),
+                new(ContentFilter.Removed, "À retirer"),
+                new(ContentFilter.Attention, "Démarrage"),
+            ],
+            EmptyText = "Aucun pilote",
+            IsGrouped = inbox,
         };
-        Checklist.ItemChanged += OnItemChanged;
-        Patterns = new StringListEditorViewModel(() => Options.RemoveDrivers, OnPatternsChanged, ValidatePattern)
-        {
-            Hint = "Nom du fichier INF (netwtw10.inf) ou nom publié (oem12.inf) ; * remplace une suite de caractères.",
-            EmptyText = "Aucun pilote à supprimer.",
-        };
+        Image = new ImageReadingViewModel(session, messenger, busy, log, "des pilotes", ReadAsync, () => Show([]));
+        Patterns = new StringListEditorViewModel(() => Current, OnPatternsChanged, PatternEditing.Validate) { EmptyText = "Aucun motif" };
         Targets = new ImageTargetsViewModel(() => Options.RemoveDriverTargets, value => Options.RemoveDriverTargets = value, OnTargetsChanged);
     }
 
+    /// <summary>Pilotes fournis avec Windows ; sinon pilotes tiers.</summary>
+    public bool IsInbox { get; }
+
+    public bool IsThirdParty => !IsInbox;
+
     public ImageReadingViewModel Image { get; }
 
-    /// <summary>Pilotes tiers de l'image montée.</summary>
-    public ChecklistViewModel Checklist { get; }
+    /// <summary>Pilotes de l'image montée.</summary>
+    public ContentListViewModel List { get; }
 
-    /// <summary>Noms et motifs à supprimer (contenu du preset).</summary>
+    /// <summary>Noms et motifs à retirer (contenu du preset).</summary>
     public StringListEditorViewModel Patterns { get; }
 
-    /// <summary>Images dont les pilotes sont supprimés.</summary>
+    /// <summary>Images dont les pilotes sont retirés (réglage commun aux deux listes).</summary>
     public ImageTargetsViewModel Targets { get; }
 
-    /// <summary>Remarque sur les motifs (sans effet sur l'image, motif remplacé…), ou null.</summary>
+    /// <summary>« 714 pilotes, 12 à retirer (45 Mo) ».</summary>
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    /// <summary>Motifs sans effet sur l'image montée, ou null.</summary>
     [ObservableProperty]
     private string? _notice;
 
+    /// <summary>Affiche les motifs et les images.</summary>
+    [ObservableProperty]
+    private bool _showsPatterns = true;
+
+    /// <summary>« Motifs (3) ».</summary>
+    public string PatternsHeader => Patterns.Count == 0 ? "Motifs et images" : $"Motifs ({Patterns.Count}) et images";
+
     /// <summary>Images ciblées qui ne seront pas traitées, ou null.</summary>
-    public string? TargetNotice => Options.RemoveDrivers.Count == 0 ? null : IntegrationText.UnprocessedTargets(Options.RemoveDriverTargets, _session.Preset.BootImage);
+    public string? TargetNotice => Current.Count == 0 ? null : IntegrationText.UnprocessedTargets(Options.RemoveDriverTargets, _session.Preset.BootImage);
+
+    /// <summary>Déclenché quand les images concernées changent.</summary>
+    internal event EventHandler? TargetsChanged;
 
     private DriverOptions Options => _session.Preset.Drivers;
+
+    private List<string> Current => IsInbox ? Options.RemoveInboxDrivers : Options.RemoveDrivers;
 
     /// <summary>Relit le preset.</summary>
     internal void Reload()
     {
-        Patterns.Reload();
         Targets.Refresh();
-        Notice = null;
-        RefreshMatches();
-        OnPropertyChanged(nameof(TargetNotice));
+        RefreshChoices();
     }
 
-    private void Show(IReadOnlyList<DriverInfo>? drivers)
+    private async Task ReadAsync(DismImageRef image, bool refresh, CancellationToken cancellationToken)
     {
-        _drivers = drivers;
-        Checklist.SetItems((drivers ?? []).Select(CreateItem));
-        RefreshMatches();
-    }
-
-    private static ChecklistItem CreateItem(DriverInfo driver)
-    {
-        var name = NameToWrite(driver);
-        var isBootCritical = driver.BootCritical == true;
-        var date = DriverSourceAnalyzer.ParseDate(driver.Date)?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? driver.Date;
-        return new ChecklistItem(driver.PublishedName, name)
+        IReadOnlyList<ContentRow> rows;
+        if (IsInbox)
         {
-            Category = DriverClassLabels.For(driver.ClassName),
-            Risk = isBootCritical ? RiskLevel.Risky : RiskLevel.Safe,
-            Description = $"{name} ({driver.PublishedName}){(string.IsNullOrWhiteSpace(date) ? string.Empty : $", daté du {date}")}",
-            Notes = isBootCritical
-                ? "Pilote nécessaire au démarrage : sans lui, Windows ne démarre plus sur les ordinateurs qui en dépendent."
-                : null,
-            Detail = string.Join(" · ", new[] { driver.ProviderName, driver.Version }.Where(s => !string.IsNullOrWhiteSpace(s))),
-            Keywords = new[] { driver.PublishedName, driver.ClassName, driver.OriginalFileName }.OfType<string>().ToList(),
-            Tag = driver,
+            var drivers = _session.Mounted is { } mounted ? await _session.Contents.GetAllDriversAsync(mounted, refresh, cancellationToken) : [];
+            rows = drivers.Where(d => d.IsInbox && !string.IsNullOrWhiteSpace(d.InfName)).Select(CreateRow).ToList();
+        }
+        else
+        {
+            var drivers = await _session.Contents.GetDriversAsync(image, refresh, cancellationToken);
+            rows = drivers.Where(d => !d.Inbox && !string.IsNullOrWhiteSpace(d.PublishedName)).Select(CreateRow).ToList();
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        Show(rows);
+    }
+
+    private void Show(IReadOnlyList<ContentRow> rows)
+    {
+        if ((rows.Count == 0) != (List.AllRows.Count == 0))
+        {
+            // Sans image, les motifs sont la seule façon de choisir.
+            ShowsPatterns = rows.Count == 0;
+        }
+
+        SetChoices(rows);
+        List.SetRows(rows.OrderBy(r => r.Group, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
+        RefreshSummary();
+    }
+
+    private static ContentRow CreateRow(ImageDriverInfo driver) => new([driver.InfName], driver.InfName)
+    {
+        Group = DriverClassLabels.For(driver.ClassName),
+        Provider = driver.Provider,
+        Version = driver.Version,
+        SizeBytes = driver.SizeBytes,
+        Description = Describe(driver.Date),
+        Keywords = [driver.ClassName, driver.Architecture],
+        Risk = driver.ClassName is { } name && BootClasses.Contains(name.Trim()) ? BootDriver : null,
+    };
+
+    private static ContentRow CreateRow(DriverInfo driver)
+    {
+        // Le nom d'origine est commun à toutes les images ; le nom publié (oemN.inf) dépend de l'ordre d'installation.
+        var original = string.IsNullOrWhiteSpace(driver.OriginalFileName) ? null : WinPath.GetFileName(driver.OriginalFileName);
+        return new ContentRow(original is null ? [driver.PublishedName] : [original, driver.PublishedName], original ?? driver.PublishedName)
+        {
+            PublishedName = driver.PublishedName,
+            Group = DriverClassLabels.For(driver.ClassName),
+            Provider = driver.ProviderName,
+            Version = driver.Version,
+            Description = DriverSourceAnalyzer.ParseDate(driver.Date) is { } date ? Describe(date) : driver.Date,
+            Keywords = [driver.ClassName, driver.OriginalFileName],
+            Risk = driver.BootCritical == true ? BootDriver : null,
         };
     }
 
-    /// <summary>Nom écrit dans le preset : le nom d'origine, commun à toutes les images, plutôt que le nom publié (oemN.inf).</summary>
-    private static string NameToWrite(DriverInfo driver) =>
-        string.IsNullOrWhiteSpace(driver.OriginalFileName) ? driver.PublishedName : WinPath.GetFileName(driver.OriginalFileName);
+    private static string? Describe(DateOnly? date) => date?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
-    private static IReadOnlyList<string> Names(DriverInfo driver) =>
-        string.IsNullOrWhiteSpace(driver.OriginalFileName) ? [driver.PublishedName] : [NameToWrite(driver), driver.PublishedName];
-
-    private static string? ValidatePattern(string value) =>
-        PatternEditing.FirstError(new Preset { Drivers = new DriverOptions { RemoveDrivers = { value } } }, "drivers.removeDrivers");
-
-    private bool ConfirmBootDrivers(IReadOnlyList<ChecklistItem> items) =>
-        !_session.Settings.ConfirmRiskyRemovals
-        || _dialogs.Confirm(
-            "Supprimer des pilotes de démarrage",
-            $"{IntegrationText.Join(items.Select(i => i.Name).ToList())}\n\nSans ces pilotes de stockage ou de démarrage, Windows ne démarre plus sur les ordinateurs qui en dépendent. Les supprimer ?",
-            isDanger: true);
-
-    private void OnItemChanged(object? sender, ChecklistItemChangedEventArgs e)
+    private void Apply(IReadOnlyList<ContentRow> rows, RowAction action)
     {
-        var driver = (DriverInfo)e.Item.Tag!;
-        var patterns = Options.RemoveDrivers;
-        Notice = null;
-        if (e.IsChecked)
+        if (action == RowAction.Remove && !Confirm(rows.Where(r => r.Risk is not null && r.IsRemoved != true).ToList()))
         {
-            if (!patterns.Any(p => !string.IsNullOrWhiteSpace(p) && Names(driver).Any(n => Wildcard.IsMatch(n, p.Trim()))))
-            {
-                patterns.Add(NameToWrite(driver));
-            }
+            return;
         }
-        else if (PatternEditing.Exclude(patterns, driver, _drivers ?? [], Names) is { Count: > 0 } replaced)
+
+        foreach (var row in rows)
         {
-            Notice = $"Motif remplacé par les noms des pilotes restants de cette image : {string.Join(", ", replaced)}.";
+            if (action == RowAction.Remove)
+            {
+                PatternEditing.Include(Current, row.Names, List.AllRows.Select(r => r.Names));
+            }
+            else
+            {
+                PatternEditing.Exclude(Current, row.Names);
+            }
         }
 
         _changed();
-        _refresh.Request();
+        RefreshChoices();
     }
+
+    private bool Confirm(IReadOnlyList<ContentRow> boot) =>
+        boot.Count == 0
+        || !_session.Settings.ConfirmRiskyRemovals
+        || _dialogs.Confirm("Retirer des pilotes de démarrage", $"{IntegrationText.Join(boot.Select(r => r.Name).ToList())}\n\nCertains PC ne démarreront plus. Continuer ?", isDanger: true);
 
     private void OnPatternsChanged()
     {
-        Notice = null;
         _changed();
-        RefreshMatches();
+        RefreshChoices();
     }
 
     private void OnTargetsChanged()
     {
         _changed();
         OnPropertyChanged(nameof(TargetNotice));
+        TargetsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Coche les pilotes visés par le preset, comme le fera l'exécution.</summary>
-    private void RefreshMatches()
+    /// <summary>Relit les choix du preset.</summary>
+    private void RefreshChoices()
     {
-        Patterns.Reload();
+        if (!Patterns.Items.SequenceEqual(Current))
+        {
+            Patterns.Reload();
+        }
+
+        OnPropertyChanged(nameof(PatternsHeader));
         OnPropertyChanged(nameof(TargetNotice));
-        if (_drivers is not { } drivers)
-        {
-            return;
-        }
+        SetChoices(List.AllRows);
+        List.Refresh();
+        RefreshSummary();
+    }
 
-        var action = new RemoveDriversAction(_session.Mounted?.MountDirectory ?? string.Empty, Options.RemoveDrivers);
-        var matches = DismPatternMatcher.Match(action, drivers);
-        var patterns = matches.ToDictionary(m => m.Name, m => m.Pattern, StringComparer.OrdinalIgnoreCase);
-        foreach (var item in Checklist.AllItems)
+    private void SetChoices(IEnumerable<ContentRow> rows)
+    {
+        foreach (var row in rows)
         {
-            item.StatusNote = patterns.TryGetValue(item.Id, out var pattern) && Wildcard.HasWildcards(pattern) ? $"Visé par le motif {pattern}" : null;
+            var hit = PatternEditing.Find(Current, row.Names);
+            row.Choice = hit.State switch
+            {
+                PatternState.Matched => RowChoice.Removed,
+                PatternState.Kept => RowChoice.Kept,
+                _ => RowChoice.None,
+            };
+            row.ChoiceText = hit.State switch
+            {
+                PatternState.Matched => "À retirer",
+                PatternState.Kept => "Conservé",
+                _ => null,
+            };
+            row.ChoiceDetail = hit.Pattern;
+            row.Warning = row.Risk;
         }
+    }
 
-        Checklist.SetChecked(item => patterns.ContainsKey(item.Id));
-        if (Notice is null && DismPatternMatcher.UnmatchedPatterns(action, matches) is { Count: > 0 } unmatched)
-        {
-            Notice = $"Sans effet sur l'image montée : {IntegrationText.Join(unmatched)}.";
-        }
+    private void RefreshSummary()
+    {
+        var rows = List.AllRows;
+        var removed = rows.Where(r => r.Choice == RowChoice.Removed).ToList();
+        var size = removed.Sum(r => r.SizeBytes ?? 0);
+        Summary = rows.Count == 0 ? string.Empty
+            : IntegrationText.Count(rows.Count, "pilote")
+                + (removed.Count == 0 ? string.Empty : $", {removed.Count} à retirer")
+                + (size == 0 ? string.Empty : $" ({IntegrationText.Size(size)})");
+        Notice = rows.Count > 0 && PatternEditing.Unmatched(Current, rows.Select(r => r.Names).ToList()) is { Count: > 0 } unmatched
+            ? $"Sans effet sur l'image : {IntegrationText.Join(unmatched)}"
+            : null;
     }
 }

@@ -22,7 +22,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
     private const int MaxListedFiles = 200;
 
     private static readonly IReadOnlyList<Choice<UpdateKind>> Kinds = Choices.ForEnum<UpdateKind>(
-        kind => kind == UpdateKind.Auto ? "Détection automatique" : IntegrationText.Capitalize(UpdateClassifier.KindLabel(kind)));
+        kind => kind == UpdateKind.Auto ? "Automatique" : IntegrationText.Capitalize(UpdateClassifier.KindLabel(kind)));
 
     /// <summary>Remarques déjà données par le champ « Emplacement » (chemin vide).</summary>
     private static readonly HashSet<string> PathCodes = new(StringComparer.Ordinal) { "NTL-UPD-001", "NTL-PRESET-026" };
@@ -41,10 +41,10 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         Path = new PathFieldViewModel(() => model.Path, value => model.Path = value ?? string.Empty, PathChanged, dialogs, paths)
         {
             Label = "Mise à jour",
-            Placeholder = @"ex. {preset}\MisesAJour ou D:\MAJ\windows11.0-kb5043080-x64.msu",
+            Placeholder = @"{preset}\MisesAJour ou D:\MAJ\kb5043080.msu",
             FileFilter = FileFilter,
             AllowFolder = true,
-            Validate = path => path.Length == 0 ? "Indiquez un fichier .msu ou .cab, ou un dossier." : null,
+            Validate = path => path.Length == 0 ? "Fichier .msu, .cab ou dossier attendu." : null,
         };
         Targets = new ImageTargetsViewModel(() => model.Targets, value => model.Targets = value, Changed);
         ApplyAnalysis(null);
@@ -107,7 +107,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
     }
 
     public string? OrderError =>
-        string.IsNullOrWhiteSpace(_orderText) || ParseOrder(_orderText) is not null ? null : "Nombre entier attendu (laissez vide pour suivre la liste).";
+        string.IsNullOrWhiteSpace(_orderText) || ParseOrder(_orderText) is not null ? null : "Nombre entier attendu.";
 
     public int? Order => Model.Order;
 
@@ -126,7 +126,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
     [ObservableProperty]
     private string? _architectureText;
 
-    /// <summary>Résultat de la détection, en clair (d'où vient le type, contenu du dossier).</summary>
+    /// <summary>D'où vient le type retenu, ou null s'il est choisi.</summary>
     [ObservableProperty]
     private string? _detection;
 
@@ -191,12 +191,12 @@ public sealed partial class UpdatePackageItem : IntegrationItem
     {
         if (analysis.Path is null && IntegrationPaths.UsesMedia(Model.Path))
         {
-            yield return new IssueLine(IssueSeverity.Info, "Le chemin dépend d'un support qui n'est pas ouvert : le contenu n'a pas pu être vérifié.");
+            yield return new IssueLine(IssueSeverity.Info, "Support non ouvert : contenu non vérifié.");
         }
         else if (analysis.State == UpdatePathState.Missing && analysis.Issues.All(i => i.Severity < IssueSeverity.Error))
         {
             // Un élément désactivé n'est pas utilisé : son absence n'est qu'une information.
-            yield return new IssueLine(Enabled ? IssueSeverity.Warning : IssueSeverity.Info, "Fichier ou dossier introuvable sur cet ordinateur.");
+            yield return new IssueLine(Enabled ? IssueSeverity.Warning : IssueSeverity.Info, "Introuvable sur cet ordinateur.");
         }
     }
 
@@ -207,12 +207,10 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         ArchitectureText = IntegrationText.Architecture(file.Architecture);
         Detection = file switch
         {
-            { KindSource: UpdateKindSource.Explicit } => null,
-            { KindSource: UpdateKindSource.FileName } => $"{KindText}, d'après le nom du fichier.",
-            { KindSource: UpdateKindSource.Folder } => $"{KindText}, d'après le nom du dossier.",
-            { IsFolder: true } => "Chaque fichier du dossier sera classé séparément.",
-            { Kind: UpdateKind.Cumulative } => "Mise à jour cumulative, supposée d'après l'extension .msu : précisez le type si ce n'est pas le cas.",
-            _ => "Type non reconnu : précisez-le si besoin.",
+            { KindSource: UpdateKindSource.Explicit } or { IsFolder: true, KindSource: UpdateKindSource.Default } => null,
+            { KindSource: UpdateKindSource.FileName } => "Reconnu au nom du fichier",
+            { KindSource: UpdateKindSource.Folder } => "Reconnu au nom du dossier",
+            _ => "Type supposé",
         };
         Files = [];
     }
@@ -226,9 +224,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         KbText = files is [{ KbNumber: { } kb }] ? $"KB{kb}" : null;
         var architectures = files.Select(f => IntegrationText.Architecture(f.Architecture)).OfType<string>().Distinct().ToList();
         ArchitectureText = architectures.Count == 0 ? null : string.Join(", ", architectures);
-        Detection = files.Count == 0
-            ? null
-            : $"{IntegrationText.Count(files.Count, "paquet")} : " + string.Join(", ", kinds.Select(g => $"{UpdateClassifier.KindLabel(g.Key)} ({g.Count()})")) + ".";
+        Detection = null;
         Files = files.Take(MaxListedFiles)
             .Select(f => new UpdateFileLine(IntegrationText.WithoutHash(f.FileName), IntegrationText.Capitalize(UpdateClassifier.KindLabel(f.Kind)), f.Path))
             .ToList();

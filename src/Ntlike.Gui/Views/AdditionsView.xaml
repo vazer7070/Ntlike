@@ -4,118 +4,57 @@
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
   <UserControl.Resources>
-    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-      <Style.Triggers>
-        <Trigger Property="Name" Value="PART_FillerColumnHeader">
-          <Setter Property="Visibility" Value="Hidden" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Integrate/IntegrateStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </UserControl.Resources>
   <TabControl>
-
-    <!-- ===== Capacités ===== -->
     <TabItem Header="Capacités">
       <ContentControl Content="{Binding Capabilities}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
 
-    <!-- ===== Applications ===== -->
     <TabItem Header="Applications">
       <ScrollViewer x:Name="AppsScroll" VerticalScrollBarVisibility="Auto" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
         <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=AppsScroll}">
-          <DockPanel Margin="0,0,0,8">
-            <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" Command="{Binding RefreshCommand}"
-                    ToolTip="Vérifier de nouveau les fichiers" AutomationProperties.Name="Vérifier de nouveau les fichiers">
-              <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
-            </Button>
+          <DockPanel Margin="0,0,0,4">
+            <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
+                  Command="{Binding RefreshCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
             <WrapPanel>
-              <Button Content="Ajouter des applications…" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Command="{Binding AddFilesCommand}"
-                      ToolTip="Paquets .msix, .msixbundle, .appx ou .appxbundle. Sélectionnez aussi les dépendances et la licence d'une application : elles lui seront rattachées." />
-              <Button Content="Retirer" Margin="0,0,0,4" Command="{Binding RemoveCommand}" ToolTip="Retirer l'application sélectionnée de la liste (les fichiers ne sont pas supprimés)" />
+              <Button Content="Fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Command="{Binding AddFilesCommand}" />
+              <Button Content="Dossier…" Margin="0,0,8,4" Command="{Binding AddFolderCommand}" />
+              <Button Content="Retirer" Margin="0,0,16,4" Command="{Binding RemoveCommand}" />
+              <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,0,4" />
             </WrapPanel>
           </DockPanel>
+          <ContentControl Content="{Binding NewApp}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8" />
 
-          <Grid integrate:FillPanel.Fill="True" MinHeight="170">
+          <Grid integrate:FillPanel.Fill="True" MinHeight="150">
             <DataGrid ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" SelectionMode="Single" CanUserSortColumns="False"
-                      AutomationProperties.Name="Applications à ajouter">
+                      RowStyle="{StaticResource FileRowStyle}" infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Applications">
               <DataGrid.InputBindings>
                 <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
               </DataGrid.InputBindings>
-              <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
-                  <Setter Property="ToolTip" Value="{Binding Path.Text}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding Enabled}" Value="False">
-                      <Setter Property="Opacity" Value="0.55" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </DataGrid.RowStyle>
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="38" CanUserResize="False">
-                  <DataGridTemplateColumn.CellTemplate>
-                    <DataTemplate>
-                      <CheckBox HorizontalAlignment="Center" IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
-                                ToolTip="Ajouter cette application" AutomationProperties.Name="Ajouter cette application" />
-                    </DataTemplate>
-                  </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Application" Width="3*" MinWidth="200">
-                  <DataGridTemplateColumn.CellTemplate>
-                    <DataTemplate>
-                      <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding AttentionGlyph}" Style="{StaticResource IconText}" FontSize="14" Margin="6,0,2,0"
-                                   Foreground="{Binding AttentionSeverity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding AttentionText}"
-                                   Visibility="{Binding NeedsAttention, Converter={StaticResource BoolToVisibility}}" />
-                        <StackPanel>
-                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding Location}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                     Visibility="{Binding Location, Converter={StaticResource NullToVisibility}}" />
-                        </StackPanel>
-                      </DockPanel>
-                    </DataTemplate>
-                  </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Width="38" CanUserResize="False" CellTemplate="{StaticResource FileEnabledCell}" />
+                <DataGridTemplateColumn Header="Application" Width="3*" MinWidth="200" CellTemplate="{StaticResource FileNameCell}" />
                 <DataGridTextColumn Header="Dépendances" Width="Auto" MinWidth="100" IsReadOnly="True" Binding="{Binding DependenciesText, Mode=OneWay}" />
-                <DataGridTextColumn Header="Licence" Width="1.4*" MinWidth="90" IsReadOnly="True" Binding="{Binding LicenseText, Mode=OneWay}">
-                  <DataGridTextColumn.ElementStyle>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                      <Setter Property="ToolTip" Value="{Binding LicenseText}" />
-                    </Style>
-                  </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="Régions" Width="*" MinWidth="100" IsReadOnly="True" Binding="{Binding RegionsText, Mode=OneWay}">
-                  <DataGridTextColumn.ElementStyle>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                      <Setter Property="ToolTip" Value="{Binding RegionsText}" />
-                    </Style>
-                  </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
+                <DataGridTextColumn Header="Licence" Width="1.4*" MinWidth="90" IsReadOnly="True" Binding="{Binding LicenseText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+                <DataGridTextColumn Header="Régions" Width="*" MinWidth="100" IsReadOnly="True" Binding="{Binding RegionsText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
               </DataGrid.Columns>
             </DataGrid>
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460" Margin="16,40,16,8" IsHitTestVisible="False"
-                        Visibility="{Binding Apps.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}">
-              <TextBlock Text="&#xECC8;" Style="{StaticResource IconText}" FontSize="28" HorizontalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBlock Text="Aucune application à ajouter" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,4" />
-              <TextBlock Style="{StaticResource CaptionText}" TextAlignment="Center"
-                         Text="Ajoutez des paquets MSIX ou Appx, ou déposez-les ici avec leurs dépendances et leur licence. Pour les programmes classiques (.exe, .msi), utilisez la page « Logiciels »." />
-            </StackPanel>
+            <TextBlock Text="Aucune application" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                       Visibility="{Binding Apps.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
           </Grid>
 
-          <StackPanel Margin="0,8,0,0">
-            <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                       Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}" />
-            <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,8" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
-              <TextBlock Text="{Binding Notice}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
-            </Border>
-            <Border Style="{StaticResource CardBorder}" Margin="0" DataContext="{Binding SelectedApp}"
+          <StackPanel>
+            <TextBlock Text="{Binding Notice}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}" />
+            <Border Style="{StaticResource CardBorder}" Padding="16,8,16,12" Margin="0,8,0,0" DataContext="{Binding SelectedApp}"
                     Visibility="{Binding Converter={StaticResource NullToVisibility}}">
               <Grid>
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="130" />
+                  <ColumnDefinition Width="Auto" MinWidth="110" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -125,36 +64,31 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Paquet" Margin="0,7,8,0" VerticalAlignment="Top" />
+                <TextBlock Text="Paquet" Style="{StaticResource FieldLabel}" />
                 <ContentControl Grid.Column="1" Content="{Binding Path}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
-                <TextBlock Grid.Row="1" Text="Dépendances" Margin="0,17,8,0" VerticalAlignment="Top"
-                           ToolTip="Bibliothèques partagées dont l'application a besoin et que l'image n'a pas forcément : Microsoft.VCLibs, Microsoft.UI.Xaml, .NET Native…" />
+                <TextBlock Grid.Row="1" Text="Dépendances" Style="{StaticResource FieldLabel}" Margin="0,18,12,0" />
                 <ContentControl Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" Content="{Binding Dependencies}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
-                <TextBlock Grid.Row="2" Text="Licence" Margin="0,13,8,0" VerticalAlignment="Top" />
+                <TextBlock Grid.Row="2" Text="Licence" Style="{StaticResource FieldLabel}" Margin="0,12,12,0" />
                 <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,10,0,0">
-                  <RadioButton Content="Ignorer la licence (/SkipLicense)" IsChecked="{Binding SkipLicense}"
-                               ToolTip="Convient aux applications de l'entreprise et aux paquets fournis sans fichier de licence" />
-                  <RadioButton Content="Utiliser un fichier de licence" Margin="0,4,0,0" IsChecked="{Binding UsesLicense}"
-                               ToolTip="Application du Microsoft Store téléchargée pour une utilisation hors connexion : fichier …_License1.xml livré avec le paquet" />
-                  <ContentControl Margin="26,4,0,0" Content="{Binding License}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                  <WrapPanel>
+                    <RadioButton Content="Ignorer (/SkipLicense)" Margin="0,2,24,2" IsChecked="{Binding SkipLicense}" />
+                    <RadioButton Content="Fichier de licence" Margin="0,2" IsChecked="{Binding UsesLicense}" />
+                  </WrapPanel>
+                  <ContentControl Margin="0,4,0,0" Content="{Binding License}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
                                   Visibility="{Binding UsesLicense, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
 
-                <TextBlock Grid.Row="3" Text="Régions" Margin="0,17,8,0" VerticalAlignment="Top" />
+                <TextBlock Grid.Row="3" Text="Régions" Style="{StaticResource FieldLabel}" Margin="0,18,12,0" />
                 <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,10,0,0">
                   <WrapPanel>
-                    <ComboBox Width="260" Margin="0,0,8,0" ItemsSource="{Binding RegionModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding RegionMode}"
-                              AutomationProperties.Name="Régions où l'application est installée" />
-                    <TextBox Width="200" Text="{Binding RegionList, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. FR;BE;CH"
-                             AutomationProperties.Name="Codes des pays" ToolTip="Codes ISO des pays, séparés par des points-virgules"
+                    <ComboBox Width="200" Margin="0,0,8,0" ItemsSource="{Binding RegionModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding RegionMode}"
+                              infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Régions" />
+                    <TextBox Width="200" Text="{Binding RegionList, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="FR;BE;CH" AutomationProperties.Name="Codes des pays"
                              Visibility="{Binding IsRegionList, Converter={StaticResource BoolToVisibility}}" />
                   </WrapPanel>
-                  <TextBlock Text="{Binding RegionError}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
-                             Visibility="{Binding RegionError, Converter={StaticResource NullToVisibility}}" />
-                  <TextBlock Style="{StaticResource CaptionText}" Margin="0,4,0,0"
-                             Text="Pays, choisis à l'installation de Windows, où l'application sera présente. Si rien n'est précisé, Windows peut ne l'installer que si elle est épinglée au menu Démarrer." />
+                  <TextBlock Text="{Binding RegionError}" Style="{StaticResource ErrorText}" Margin="0,4,0,0" Visibility="{Binding RegionError, Converter={StaticResource NullToVisibility}}" />
                 </StackPanel>
 
                 <ContentControl Grid.Row="4" Grid.ColumnSpan="2" Margin="0,8,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"

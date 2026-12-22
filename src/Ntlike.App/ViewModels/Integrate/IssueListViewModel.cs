@@ -9,16 +9,14 @@ namespace Ntlike.App.ViewModels.Integrate;
 /// <param name="Code">Code stable du problème (documentation), ou null pour une remarque de l'interface.</param>
 public sealed record IssueLine(IssueSeverity Severity, string Message, string? Code = null)
 {
+    /// <summary>Précision montrée dans l'infobulle, ou null.</summary>
+    public string? Detail { get; init; }
+
     /// <summary>Icône de la gravité (en plus de la couleur).</summary>
     public string Glyph => GlyphFor(Severity);
 
-    /// <summary>Gravité et code, pour l'infobulle.</summary>
-    public string ToolTip => Severity switch
-    {
-        IssueSeverity.Error => "Erreur",
-        IssueSeverity.Warning => "Avertissement",
-        _ => "Information",
-    } + (Code is null ? string.Empty : $" ({Code})");
+    /// <summary>Infobulle : message, précision et code.</summary>
+    public string ToolTip => string.Join(Environment.NewLine, new[] { Message, Detail, Code }.Where(s => !string.IsNullOrEmpty(s)));
 
     public static string GlyphFor(IssueSeverity severity) => severity switch
     {
@@ -31,7 +29,12 @@ public sealed record IssueLine(IssueSeverity Severity, string Message, string? C
     public static IssueLine From(ValidationIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
-        return new IssueLine(issue.Severity, IntegrationText.ForInterface(issue.Message), issue.Code);
+        var (message, rest) = IntegrationText.Shorten(IntegrationText.ForInterface(issue.Message));
+        return new IssueLine(issue.Severity, message, issue.Code)
+        {
+            Detail = string.Join(Environment.NewLine, new[] { rest, issue.Detail is null ? null : IntegrationText.ForInterface(issue.Detail) }.OfType<string>())
+                is { Length: > 0 } detail ? detail : null,
+        };
     }
 }
 

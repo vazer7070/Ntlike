@@ -76,9 +76,9 @@ public sealed partial class DriverContentsViewModel : ObservableObject
 
     public IReadOnlyList<Choice<DriverFilter>> Filters { get; } =
     [
-        new(DriverFilter.All, "Tous les pilotes"),
-        new(DriverFilter.Integrated, "Pilotes intégrés"),
-        new(DriverFilter.Skipped, "Pilotes ignorés"),
+        new(DriverFilter.All, "Tous"),
+        new(DriverFilter.Integrated, "À intégrer"),
+        new(DriverFilter.Skipped, "Ignorés"),
         new(DriverFilter.Attention, "À vérifier"),
     ];
 
@@ -154,7 +154,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _log.Warning($"Analyse des pilotes impossible : {ex.Message}");
-            _dialogs.ShowError("Analyse des pilotes", $"Les sources n'ont pas pu être lues.\n\n{ex.Message}");
+            _dialogs.ShowError("Analyse des pilotes", ex.Message);
         }
     }
 
@@ -182,13 +182,11 @@ public sealed partial class DriverContentsViewModel : ObservableObject
 
         var skipped = _all.Count(l => l.IsSkipped);
         var attention = _all.Count(l => l.Severity >= IssueSeverity.Warning);
-        var image = $"{_session.SelectedEdition?.Name ?? "une image"} ({IntegrationText.Architecture(architecture)})";
         Summary = _all.Count == 0
-            ? "Aucun fichier .inf dans les sources activées."
-            : $"{IntegrationText.Count(_all.Count - skipped, "pilote")} à intégrer dans {image}"
-                + (skipped > 0 ? $", {IntegrationText.Count(skipped, "ignoré")} car {(skipped > 1 ? "prévus" : "prévu")} pour une autre architecture" : string.Empty)
-                + (attention > 0 ? $", {attention} à vérifier" : string.Empty)
-                + ".";
+            ? "Aucun fichier .inf"
+            : $"{IntegrationText.Count(_all.Count - skipped, "pilote")} à intégrer ({IntegrationText.Architecture(architecture)})"
+                + (skipped > 0 ? $", {IntegrationText.Count(skipped, "ignoré")}" : string.Empty)
+                + (attention > 0 ? $", {attention} à vérifier" : string.Empty);
         Issues.Set(GeneralIssues(analysis));
     }
 
@@ -198,7 +196,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
         {
             yield return new IssueLine(
                 IssueSeverity.Warning,
-                $"Analyse partielle : {analysis.Drivers.Count} fichiers lus sur {analysis.Total}. Les autres seront intégrés normalement, mais ne sont pas affichés.");
+                $"Analyse partielle : {analysis.Drivers.Count} fichiers lus sur {analysis.Total}.");
         }
 
         foreach (var group in analysis.Drivers.Where(d => (d.Source.Targets & ImageTargets.Boot) != ImageTargets.None).GroupBy(d => d.Source))
@@ -208,10 +206,10 @@ public sealed partial class DriverContentsViewModel : ObservableObject
             {
                 yield return new IssueLine(
                     IssueSeverity.Info,
-                    $"« {group.Key.Name} » vise boot.wim, qui n'a besoin que des pilotes réseau, stockage, USB et système : "
-                        + (useless == 1
-                            ? $"1 des {group.Count()} pilotes de cette source l'alourdira sans être utilisé."
-                            : $"{useless} des {group.Count()} pilotes de cette source l'alourdiront sans être utilisés."));
+                    $"« {group.Key.Name} » : {IntegrationText.Count(useless, "pilote inutile", "pilotes inutiles")} dans boot.wim.")
+                {
+                    Detail = "Windows PE et l'installation n'utilisent que les pilotes réseau, stockage, USB et système.",
+                };
             }
         }
     }
@@ -224,9 +222,9 @@ public sealed partial class DriverContentsViewModel : ObservableObject
         var (status, severity) = info switch
         {
             { IsReadable: false } => ("Illisible", IssueSeverity.Warning),
-            _ when supported == false && skipMismatch => ("Ignoré (autre architecture)", IssueSeverity.Info),
+            _ when supported == false && skipMismatch => ("Ignoré", IssueSeverity.Info),
             _ when supported == false => ($"Incompatible avec {IntegrationText.Architecture(architecture)}", IssueSeverity.Warning),
-            { CatalogFiles.Count: 0 } => ("Non signé (sans catalogue)", IssueSeverity.Warning),
+            { CatalogFiles.Count: 0 } => ("Non signé", IssueSeverity.Warning),
             _ when supported is null => ("Architecture non déclarée", IssueSeverity.Info),
             _ => ("Compatible", (IssueSeverity?)null),
         };

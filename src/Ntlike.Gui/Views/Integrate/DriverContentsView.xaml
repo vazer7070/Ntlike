@@ -5,44 +5,29 @@
              xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
   <!-- Contenu des sources de pilotes (DataContext : DriverContentsViewModel). -->
   <UserControl.Resources>
-    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-      <Style.Triggers>
-        <Trigger Property="Name" Value="PART_FillerColumnHeader">
-          <Setter Property="Visibility" Value="Hidden" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="TrimmedCell" TargetType="TextBlock">
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="IntegrateStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </UserControl.Resources>
   <ScrollViewer x:Name="ContentsScroll" VerticalScrollBarVisibility="Auto">
     <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=ContentsScroll}">
-      <WrapPanel Margin="0,0,0,4">
-        <Button Content="Analyser" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Command="{Binding AnalyzeCommand}"
-                ToolTip="Lire les fichiers .inf des sources activées" />
-        <Button Content="Annuler" Margin="0,0,8,4" Command="{Binding AnalyzeCancelCommand}"
+      <DockPanel Margin="0,0,0,8">
+        <Button Content="Analyser" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding AnalyzeCommand}" />
+        <Button Content="Annuler" Margin="0,0,8,0" Command="{Binding AnalyzeCancelCommand}"
                 Visibility="{Binding AnalyzeCommand.IsRunning, Converter={StaticResource BoolToVisibility}}" />
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,4" Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVisibility}}">
-          <TextBox Width="220" Margin="8,0,8,0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher un pilote"
-                   AutomationProperties.Name="Rechercher un pilote" ToolTip="Nom de fichier, classe, fournisseur, version ou source" />
-          <ComboBox Width="180" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Filter}"
-                    AutomationProperties.Name="Pilotes à afficher" />
-        </StackPanel>
-      </WrapPanel>
+        <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                  SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
+        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+      </DockPanel>
+      <TextBlock Text="Les sources ont changé : relancez l'analyse." Style="{StaticResource WarningText}" Margin="0,0,0,8"
+                 Visibility="{Binding IsStale, Converter={StaticResource BoolToVisibility}}" />
 
-      <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,8" Visibility="{Binding IsStale, Converter={StaticResource BoolToVisibility}}">
-        <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}"
-                   Text="Les sources ont changé depuis cette analyse : relancez-la pour mettre la liste à jour." />
-      </Border>
-
-      <Grid integrate:FillPanel.Fill="True" MinHeight="220">
-        <DataGrid ItemsSource="{Binding Drivers}" IsReadOnly="True" SelectionMode="Single"
-                  AutomationProperties.Name="Pilotes trouvés dans les sources"
-                  Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVisibility}}">
+      <Grid integrate:FillPanel.Fill="True" MinHeight="200">
+        <DataGrid ItemsSource="{Binding Drivers}" IsReadOnly="True" SelectionMode="Single" AutomationProperties.Name="Pilotes des sources">
           <DataGrid.RowStyle>
-            <Style TargetType="DataGridRow">
+            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
               <Setter Property="ToolTip" Value="{Binding ToolTip}" />
               <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSkipped}" Value="True">
@@ -52,54 +37,32 @@
             </Style>
           </DataGrid.RowStyle>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Fichier" Width="2*" MinWidth="110" SortMemberPath="FileName">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <StackPanel>
-                    <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
-                      <Run Text="{Binding Source, Mode=OneWay}" />
-                    </TextBlock>
-                  </StackPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Classe" Width="1.4*" MinWidth="80" Binding="{Binding ClassLabel}" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTextColumn Header="Fournisseur" Width="1.4*" MinWidth="80" Binding="{Binding Provider}" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version}" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTextColumn Header="Date" Width="86" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}}" />
-            <DataGridTextColumn Header="Arch." Width="66" Binding="{Binding Architectures}" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTemplateColumn Header="État" Width="1.6*" MinWidth="110" SortMemberPath="Status">
+            <DataGridTextColumn Header="Pilote" Width="1.6*" MinWidth="110" Binding="{Binding FileName}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Source" Width="1.2*" MinWidth="80" Binding="{Binding Source}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Classe" Width="1.2*" MinWidth="80" Binding="{Binding ClassLabel}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Fournisseur" Width="1.2*" MinWidth="80" Binding="{Binding Provider}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Date" Width="84" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Arch." Width="60" Binding="{Binding Architectures}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTemplateColumn Header="État" Width="1.3*" MinWidth="100" SortMemberPath="Status">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <DockPanel>
                     <TextBlock Text="{Binding StatusGlyph}" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,6,0"
                                Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}"
                                Visibility="{Binding StatusGlyph, Converter={StaticResource NullToVisibility}}" />
-                    <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource ListCell}" />
                   </DockPanel>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
           </DataGrid.Columns>
         </DataGrid>
-
-        <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
-                Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460" Margin="16">
-            <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" FontSize="28" HorizontalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
-            <TextBlock Text="Que contiennent vos sources ?" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,4" />
-            <TextBlock Style="{StaticResource CaptionText}" TextAlignment="Center"
-                       Text="L'analyse lit les fichiers .inf des sources activées : classe, fournisseur, version et architectures. Elle signale les pilotes qui ne conviennent pas à l'image." />
-            <TextBlock Style="{StaticResource CaptionText}" TextAlignment="Center" Margin="0,8,0,0" Foreground="{StaticResource TextPrimaryBrush}"
-                       Text="Ajoutez d'abord une source dans l'onglet « Sources »."
-                       Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-          </StackPanel>
-        </Border>
+        <TextBlock Text="Aucun pilote" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding Drivers.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
       </Grid>
 
-      <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
-                 Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}" />
+      <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}" />
       <ContentControl Margin="0,4,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </integrate:FillPanel>
   </ScrollViewer>

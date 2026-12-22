@@ -11,17 +11,10 @@ public class XamlTextTests
     /// <summary>Vues antérieures à la règle, pas encore revues. Retirer une vue de la liste dès qu'elle est revue.</summary>
     private static readonly HashSet<string> Pending = new(StringComparer.OrdinalIgnoreCase)
     {
-        "AdditionsView.xaml",
         "ApplyView.xaml",
         "BootImageView.xaml",
-        "CapabilityAdditionsView.xaml",
-        "DriverContentsView.xaml",
-        "DriverRemovalView.xaml",
-        "DriversView.xaml",
-        "FeaturesView.xaml",
         "HomeView.xaml",
         "OutputView.xaml",
-        "PathFieldView.xaml",
         "PresetPropertiesDialog.xaml",
         "PresetTemplateDialog.xaml",
         "RegistryView.xaml",
@@ -29,7 +22,6 @@ public class XamlTextTests
         "SettingsView.xaml",
         "SourceView.xaml",
         "TweaksView.xaml",
-        "UpdatesView.xaml",
         "WorkspaceView.xaml",
     };
 

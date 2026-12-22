@@ -68,6 +68,7 @@ internal sealed class IntegrateScenarios : IGuiScenarioSource
             new() { Path = @"E:\Pilotes\Absents", Enabled = false },
         ]);
         preset.Drivers.RemoveDrivers.AddRange(["hpdskflt.inf", "prnms*.inf"]);
+        preset.Drivers.RemoveInboxDrivers.AddRange(["prn*.inf", "usbstor.inf"]);
         return preset;
     }
 

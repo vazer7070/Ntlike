@@ -12,8 +12,8 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.ViewModels.Integrate;
 
 /// <summary>
-/// Capacités (fonctionnalités à la demande) à ajouter : liste à cocher (capacités de l'image montée, ou suggestions), identités
-/// libres et dossier source.
+/// Capacités (fonctionnalités à la demande) à ajouter : capacités de l'image montée ou du catalogue, identités libres et dossier
+/// source.
 /// </summary>
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Integrate.CapabilityAdditionsView</c>.</remarks>
 public sealed partial class CapabilityAdditionsViewModel : ObservableObject
@@ -25,7 +25,6 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
 
     private readonly ProjectSession _session;
     private readonly Action _changed;
-    private readonly DeferredAction _refresh;
     private IReadOnlyList<CapabilityInfo>? _imageCapabilities;
     private IReadOnlyList<(string Entry, ValidationIssue Issue)> _analysisIssues = [];
     private string? _chosenLanguage;
@@ -35,7 +34,6 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     {
         _session = session;
         _changed = changed;
-        _refresh = new DeferredAction(RefreshChecks);
         Image = new ImageReadingViewModel(
             session,
             messenger,
@@ -49,17 +47,19 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
                 Show(capabilities.Where(c => !string.IsNullOrWhiteSpace(c.Name)).ToList());
             },
             () => Show(null));
-        Checklist = new ChecklistViewModel
+        List = new ContentListViewModel(Apply, "Toutes les catégories")
         {
-            DetailHeader = "Identité",
-            EmptyText = "Aucune capacité à ajouter à cette image.",
+            Filters =
+            [
+                new(ContentFilter.All, "Toutes"),
+                new(ContentFilter.Added, "À ajouter"),
+                new(ContentFilter.Present, "Présentes"),
+                new(ContentFilter.Absent, "Absentes"),
+                new(ContentFilter.Attention, "À vérifier"),
+            ],
+            EmptyText = "Aucune capacité",
         };
-        Checklist.ItemChanged += OnItemChanged;
-        Identities = new StringListEditorViewModel(() => Options.AddCapabilities, OnIdentitiesChanged, CapabilityNames.Validate)
-        {
-            Hint = "Identité exacte, par exemple OpenSSH.Server~~~~0.0.1.0.",
-            EmptyText = "Aucune capacité à ajouter.",
-        };
+        Identities = new StringListEditorViewModel(() => Options.AddCapabilities, OnIdentitiesChanged, CapabilityNames.Validate) { EmptyText = "Aucune identité" };
         Source = new PathFieldViewModel(
             () => Options.CapabilitySource,
             value => Options.CapabilitySource = value,
@@ -67,8 +67,8 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             dialogs,
             () => IntegrationPaths.FromSession(session))
         {
-            Label = "Dossier source des capacités",
-            Placeholder = $@"ex. E:\{AdditionsAnalyzer.SourceFolderName}",
+            Label = "Dossier source",
+            Placeholder = $@"E:\{AdditionsAnalyzer.SourceFolderName}",
             AllowFolder = true,
         };
         Reload();
@@ -77,14 +77,19 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     /// <summary>Lecture de l'image montée.</summary>
     public ImageReadingViewModel Image { get; }
 
-    /// <summary>Capacités absentes de l'image (ou suggestions) ; cochées = à ajouter.</summary>
-    public ChecklistViewModel Checklist { get; }
+    /// <summary>Capacités de l'image montée ou du catalogue, et identités du preset qui n'y sont pas.</summary>
+    public ContentListViewModel List { get; }
 
     /// <summary>Identités à ajouter (contenu du preset).</summary>
     public StringListEditorViewModel Identities { get; }
 
-    /// <summary>Remarques sur les capacités demandées.</summary>
-    public IssueListViewModel Issues { get; } = new();
+    /// <summary>« 60 capacités, 2 à ajouter ».</summary>
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    /// <summary>Affiche les identités, le dossier source et les options.</summary>
+    [ObservableProperty]
+    private bool _showsOptions;
 
     public PathFieldViewModel Source { get; }
 
@@ -98,18 +103,21 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<Choice<string>> _languages = [];
 
-    /// <summary>Langue des composants linguistiques affichés : celle de l'édition tant que l'utilisateur n'en choisit pas une autre.</summary>
+    /// <summary>
+    /// Langue des composants linguistiques affichés (vide = toutes) : celle de l'édition tant que l'utilisateur n'en choisit pas une
+    /// autre.
+    /// </summary>
     public string Language
     {
         get => _chosenLanguage ?? DefaultLanguage;
         set
         {
             // Une liste déroulante propose null quand ses éléments changent.
-            if (!string.IsNullOrWhiteSpace(value) && value != Language)
+            if (value is not null && value != Language)
             {
                 _chosenLanguage = value;
                 OnPropertyChanged();
-                BuildItems();
+                BuildRows();
             }
         }
     }
@@ -145,7 +153,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         SourceIssues.Set([]);
         Source.Reload();
         OnPropertyChanged(nameof(LimitAccess));
-        BuildItems();
+        BuildRows();
     }
 
     /// <summary>Affiche le résultat de l'analyse (remarques du moteur, dossier source).</summary>
@@ -154,7 +162,8 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         _analysisIssues = Options.AddCapabilities.Zip(analysis.Capabilities).SelectMany(x => x.Second.Select(issue => (x.First ?? string.Empty, issue))).ToList();
         SuggestedSource = analysis.SuggestedSource;
         SourceIssues.Set(SourceFinding(analysis) is { } finding ? [finding] : []);
-        RefreshChecks();
+        ShowsOptions |= SourceIssues.Highest >= IssueSeverity.Warning;
+        RefreshChoices();
     }
 
     /// <summary>Choisit le dossier des paquets à la place de la racine du support.</summary>
@@ -175,30 +184,33 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         }
 
         _imageCapabilities = capabilities;
-        BuildItems();
+        BuildRows();
     }
 
-    /// <summary>Capacités demandées par le preset, telles que la construction les comprendra.</summary>
+    /// <summary>Capacités demandées par le preset, telles que la construction les comprendra ; une entrée inutilisable reste telle quelle.</summary>
     private HashSet<string> Requested() =>
-        Options.AddCapabilities.Select(CapabilityNames.Complete).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Options.AddCapabilities.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => CapabilityNames.Complete(e) ?? e.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Recrée la liste : capacités que l'image n'a pas (ou suggestions), dans la langue choisie, puis autres capacités demandées.</summary>
-    private void BuildItems()
+    /// <summary>Recrée la liste : capacités de l'image (ou du catalogue) dans la langue choisie, puis autres capacités demandées.</summary>
+    private void BuildRows()
     {
         BuildLanguages();
         var requested = Requested();
-        var items = _imageCapabilities is { } capabilities
-            ? capabilities
-                .Where(c => requested.Contains(c.Name.Trim()) || (!IsInstalled(c.State) && IsShown(c.Name)))
-                .Select(c => CreateItem(c.Name.Trim(), CapabilityNames.Describe(c.Name)))
-                .ToList()
-            : CapabilityNames.Suggest(Edition, Language).Select(s => CreateItem(s.Identity, s.Description)).ToList();
-        items.AddRange(requested.Where(r => !items.Any(i => i.Id.Equals(r, StringComparison.OrdinalIgnoreCase))).Select(r => CreateItem(r, CapabilityNames.Describe(r))).ToList());
-        Checklist.SetItems(items
+        var rows = _imageCapabilities is { } capabilities
+            ? capabilities.Where(c => requested.Contains(c.Name.Trim()) || IsShown(c.Name)).Select(c => CreateRow(c.Name.Trim(), CapabilityNames.Describe(c.Name), c.State)).ToList()
+            : (Language.Length > 0 ? [Language] : LocaleCatalog.DisplayLanguages.Select(l => l.Tag))
+                .SelectMany(language => CapabilityNames.Suggest(Edition, language))
+                .Select(s => CreateRow(s.Identity, s.Description, null))
+                .ToList();
+        rows.AddRange(requested.Where(r => !rows.Any(i => i.Id.Equals(r, StringComparison.OrdinalIgnoreCase))).Select(r => CreateRow(r, CapabilityNames.Describe(r), null)).ToList());
+        rows = rows
             .DistinctBy(i => i.Id, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(i => i.Category, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase));
-        RefreshChecks();
+            .OrderBy(i => i.Group, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        SetChoices(rows);
+        List.SetRows(rows);
+        ShowCounts();
     }
 
     private void BuildLanguages()
@@ -207,9 +219,11 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         var listed = (_imageCapabilities ?? []).Select(c => CapabilityIdentity.Parse(c.Name)).Where(i => i.IsLanguageFeature).Select(i => i.Language).ToList();
         var choices = (listed.Count > 0 ? listed : LocaleCatalog.DisplayLanguages.Select(l => l.Tag))
             .Append(Language)
+            .Where(tag => tag.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(tag => new Choice<string>(tag, LocaleCatalog.Find(tag) is { } locale ? $"{locale.Name} – {locale.Tag}" : tag))
             .OrderBy(c => c.Label, StringComparer.CurrentCultureIgnoreCase)
+            .Prepend(new Choice<string>(string.Empty, "Toutes les langues"))
             .ToList();
         if (!choices.SequenceEqual(Languages))
         {
@@ -220,96 +234,105 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     }
 
     private bool IsShown(string identity) =>
-        CapabilityIdentity.Parse(identity) is var parsed && (!parsed.IsLanguageFeature || parsed.Language.Equals(Language, StringComparison.OrdinalIgnoreCase));
+        CapabilityIdentity.Parse(identity) is var parsed && (Language.Length == 0 || !parsed.IsLanguageFeature || parsed.Language.Equals(Language, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsInstalled(InstallState state) => state is InstallState.Installed or InstallState.InstallPending or InstallState.PartiallyInstalled;
 
-    private static ChecklistItem CreateItem(string identity, CapabilityDescription? description)
+    private ContentRow CreateRow(string identity, CapabilityDescription? description, InstallState? state)
     {
         var parsed = CapabilityIdentity.Parse(identity);
         var name = description?.Name ?? parsed.Name;
-        return new ChecklistItem(identity, parsed.IsLanguageFeature ? $"{name} ({parsed.Language})" : name)
+        return new ContentRow([identity, parsed.Name], parsed.IsLanguageFeature ? $"{name} ({parsed.Language})" : name)
         {
-            Category = description?.Category ?? CapabilityNames.Other,
-            Description = description?.Description,
-            Notes = description?.Notes,
-            Detail = identity,
+            Caption = identity,
+            Group = description?.Category ?? CapabilityNames.Other,
+            State = state is null ? (_imageCapabilities is null ? null : "Inconnue") : IsInstalled(state.Value) ? "Présente" : "Absente",
+            IsPresent = state is { } known && IsInstalled(known),
+            Description = string.Join(Environment.NewLine, new[] { description?.Description, description?.Notes }.OfType<string>()),
         };
     }
 
-    private void OnItemChanged(object? sender, ChecklistItemChangedEventArgs e)
+    private void Apply(IReadOnlyList<ContentRow> rows, RowAction action)
     {
-        var requested = Options.AddCapabilities;
-        if (!e.IsChecked)
+        foreach (var row in rows)
         {
-            requested.RemoveAll(entry => e.Item.Id.Equals(CapabilityNames.Complete(entry), StringComparison.OrdinalIgnoreCase));
-        }
-        else if (!Requested().Contains(e.Item.Id))
-        {
-            requested.Add(e.Item.Id);
+            if (action != RowAction.Add)
+            {
+                Options.AddCapabilities.RemoveAll(e => row.Id.Equals(CapabilityNames.Complete(e) ?? e?.Trim(), StringComparison.OrdinalIgnoreCase));
+                continue;
+            }
+
+            if (!Requested().Contains(row.Id))
+            {
+                Options.AddCapabilities.Add(row.Id);
+            }
+
+            // Ajoutée ici : elle n'est plus à retirer.
+            PatternEditing.Exclude(Removals, row.Names);
         }
 
         _changed();
-        _refresh.Request();
+        RefreshChoices();
     }
+
+    private List<string> Removals => _session.Preset.Components.RemoveCapabilities;
 
     /// <summary>La liste des identités a été modifiée directement : de nouvelles lignes peuvent apparaître.</summary>
     private void OnIdentitiesChanged()
     {
         _changed();
-        BuildItems();
+        BuildRows();
     }
 
-    private void RefreshChecks()
+    private void RefreshChoices()
     {
         if (!Identities.Items.SequenceEqual(Options.AddCapabilities))
         {
             Identities.Reload();
         }
 
-        var requested = Requested();
-        Checklist.SetChecked(item => requested.Contains(item.Id));
-        var conflicts = AnalysisIssues().Where(i => i.Issue.Code == ConflictCode).Select(i => CapabilityNames.Complete(i.Entry)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in Checklist.AllItems)
-        {
-            item.StatusNote = !item.IsChecked ? null
-                : conflicts.Contains(item.Id) ? "Aussi supprimée par le preset"
-                : FindInImage(item.Id) is { } known && IsInstalled(known.State) ? "Déjà dans l'image : rien ne changera"
-                : IsUnknownToImage(item.Id) ? "Inconnue de l'image montée"
-                : MissingDependencies(item.Id, requested) is { Count: > 0 } missing ? $"Nécessite aussi : {string.Join(", ", missing.Select(DisplayName))}"
-                : null;
-        }
-
-        Issues.Set(Describe(requested));
+        SetChoices(List.AllRows);
+        List.Refresh();
+        ShowCounts();
     }
 
-    private IEnumerable<IssueLine> Describe(HashSet<string> requested)
+    private void ShowCounts()
     {
-        foreach (var (_, issue) in AnalysisIssues())
-        {
-            yield return IssueLine.From(issue);
-        }
+        var rows = List.AllRows;
+        var added = rows.Count(r => r.IsAdded == true);
+        Summary = IntegrationText.Count(rows.Count, "capacité") + (added > 0 ? $", {added} à ajouter" : string.Empty);
+    }
 
-        foreach (var identity in requested)
+    private void SetChoices(IReadOnlyList<ContentRow> rows)
+    {
+        var requested = Requested();
+        var issues = AnalysisIssues().Where(i => i.Issue.Severity >= IssueSeverity.Warning && i.Issue.Code != ConflictCode)
+            .ToLookup(i => CapabilityNames.Complete(i.Entry) ?? i.Entry.Trim(), i => IssueLine.From(i.Issue).Message, StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
         {
-            if (IsUnknownToImage(identity))
+            var isAdded = requested.Contains(row.Id);
+            var hit = PatternEditing.Find(Removals, row.Names);
+            (row.Choice, row.ChoiceText) = (isAdded, hit.State == PatternState.Matched) switch
             {
-                yield return new IssueLine(IssueSeverity.Warning, $"{identity} n'est pas proposée par l'image montée : l'ajout risque d'échouer. Vérifiez l'identité et l'édition.");
-            }
-
-            if (MissingDependencies(identity, requested) is { Count: > 0 } missing)
-            {
-                yield return new IssueLine(
-                    IssueSeverity.Warning,
-                    $"{DisplayName(identity)} dépend de {string.Join(" et de ", missing.Select(DisplayName))}, que l'image n'a pas : ajoutez aussi {(missing.Count > 1 ? "ces capacités" : "cette capacité")}.");
-            }
-        }
-
-        if (_imageCapabilities is null && IsHomeEdition && requested.Any(CapabilityNames.IsRemoteAdministration))
-        {
-            yield return new IssueLine(IssueSeverity.Warning, $"Les outils d'administration à distance n'existent pas pour l'édition choisie ({Edition!.Name}).");
+                (true, true) => (RowChoice.Conflict, "Ajoutée et retirée"),
+                (true, false) => (RowChoice.Added, "À ajouter"),
+                (false, true) => (RowChoice.Removed, "À retirer"),
+                _ => (RowChoice.None, (string?)null),
+            };
+            row.ChoiceDetail = hit.State == PatternState.Matched ? hit.Pattern : null;
+            row.Warning = !isAdded ? null
+                : row.Choice == RowChoice.Conflict ? $"Aussi retirée par le motif {hit.Pattern}."
+                : issues[row.Id].FirstOrDefault() ?? Describe(row.Id, requested);
         }
     }
+
+    /// <summary>Problème d'une capacité demandée, ou null.</summary>
+    private string? Describe(string identity, HashSet<string> requested) =>
+        CapabilityNames.Complete(identity) is null ? "Identité complète attendue (Nom~~~~0.0.1.0)."
+        : IsUnknownToImage(identity) ? "Inconnue de l'image : l'ajout risque d'échouer."
+        : MissingDependencies(identity, requested) is { Count: > 0 } missing ? $"Nécessite aussi {string.Join(" et ", missing.Select(DisplayName))}."
+        : _imageCapabilities is null && IsHomeEdition && CapabilityNames.IsRemoteAdministration(identity) ? $"N'existe pas pour {Edition!.Name}."
+        : null;
 
     private bool IsHomeEdition => Edition?.EditionId?.StartsWith("Core", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -343,16 +366,11 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         var isNeeded = Options.AddCapabilities.Count > 0;
         return analysis.Source switch
         {
-            SourceFolderState.Empty when isNeeded => new(
-                IssueSeverity.Warning,
-                "Sans dossier source, l'ajout échoue généralement (erreur 0x800F081F) : l'image ne contient pas les fichiers de ces capacités."),
-            SourceFolderState.MediaNotOpen => new(IssueSeverity.Info, "Aucun support n'est ouvert : le dossier source sera vérifié plus tard."),
-            SourceFolderState.NoMedia => new(IssueSeverity.Warning, "La source choisie est un fichier image seul, sans support : indiquez le chemin complet du dossier."),
-            SourceFolderState.Missing => new(IssueSeverity.Warning, "Dossier source introuvable sur cet ordinateur."),
-            SourceFolderState.WithoutPackages when analysis.SuggestedSource is not null => new(
-                IssueSeverity.Warning,
-                $"C'est la racine du support : les paquets sont dans son dossier {AdditionsAnalyzer.SourceFolderName}."),
-            SourceFolderState.WithoutPackages => new(IssueSeverity.Warning, "Ce dossier ne contient aucun paquet de capacité (.cab)."),
+            SourceFolderState.Empty when isNeeded => new(IssueSeverity.Warning, "Sans dossier source, l'ajout échoue en général (0x800F081F)."),
+            SourceFolderState.NoMedia => new(IssueSeverity.Warning, "La source n'est pas un support complet : indiquez un autre dossier."),
+            SourceFolderState.Missing => new(IssueSeverity.Warning, "Dossier source introuvable."),
+            SourceFolderState.WithoutPackages when analysis.SuggestedSource is not null => new(IssueSeverity.Warning, $"Les paquets sont dans le dossier {AdditionsAnalyzer.SourceFolderName}."),
+            SourceFolderState.WithoutPackages => new(IssueSeverity.Warning, "Aucun paquet .cab dans ce dossier."),
             _ => null,
         };
     }

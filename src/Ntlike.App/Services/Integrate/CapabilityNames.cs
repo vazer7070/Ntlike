@@ -115,9 +115,9 @@ internal static class CapabilityNames
 
     /// <summary>Contrôle d'une identité saisie : message d'erreur, ou null.</summary>
     public static string? Validate(string value) =>
-        value.IndexOfAny(['*', '?']) >= 0 ? "les jokers ne sont pas acceptés, indiquez l'identité exacte (ex. OpenSSH.Server~~~~0.0.1.0)."
-        : value.Any(char.IsWhiteSpace) || value.Contains('"') ? "une identité ne contient ni espace ni guillemet (ex. OpenSSH.Server~~~~0.0.1.0)."
-        : Complete(value) is null ? "identité complète attendue (ex. OpenSSH.Server~~~~0.0.1.0, ou Language.Basic~~~fr-FR~0.0.1.0 pour une langue)."
+        value.IndexOfAny(['*', '?']) >= 0 ? "identité exacte attendue, sans joker."
+        : value.Any(char.IsWhiteSpace) || value.Contains('"') ? "espace et guillemets interdits."
+        : Complete(value) is null ? "identité complète attendue (Nom~~~~0.0.1.0)."
         : null;
 
     public static bool IsRemoteAdministration(string identity) => identity.StartsWith(RsatPrefix, StringComparison.OrdinalIgnoreCase);
