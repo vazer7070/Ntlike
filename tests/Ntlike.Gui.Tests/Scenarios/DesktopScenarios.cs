@@ -33,6 +33,32 @@ internal sealed class DesktopScenarios : IGuiScenarioSource
                 media.Explorer.Rows.First(r => r.Path == path).IsExpanded = true;
             }
         }),
+        new("bureau-selection", static (host, dism) =>
+        {
+            host.Session.LoadPreset(CreatePreset(), WriteFiles());
+            SampleImage.Mount(host, dism);
+            host.Session.Preset.Media.EditionConfig = null;
+            var desktop = host.Get<DesktopViewModel>();
+            var network = host.Get<NetworkViewModel>();
+            var media = host.Get<MediaViewModel>();
+            _ = media.OnActivatedAsync();
+            media.Explorer.Rows.First(r => r.Path == "sources").IsExpanded = true;
+            foreach (var (list, index) in new[]
+            {
+                (desktop.Shortcuts, 3), (desktop.Fonts, 2), (network.Certificates, 1), (network.Wifi, 1), (network.Firewall, 3), (network.Hosts, 2),
+                (network.Variables, 2), (network.Printers, 1), (network.Policies, 1), (media.Files, 2),
+            })
+            {
+                list.Selected = list.Rows[index];
+            }
+        }),
+        new("bureau-secrets", static (host, _) =>
+        {
+            host.Session.LoadPreset(CreatePreset(), WriteFiles());
+            var network = host.Get<NetworkViewModel>();
+            network.Certificates.Selected = network.Certificates.Rows[2];
+            network.Wifi.Selected = network.Wifi.Rows[2];
+        }),
         new("bureau-sans-image", static (host, _) =>
         {
             host.Session.LoadPreset(CreatePreset(), @"C:\Presets\absent\bureau.ntlike.json");

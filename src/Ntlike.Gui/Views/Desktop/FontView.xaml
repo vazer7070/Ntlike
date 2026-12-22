@@ -4,10 +4,17 @@
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              Focusable="False">
   <!-- Police ou dossier de polices (DataContext : FontViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
     <post:TextFieldView DataContext="{Binding Source}" />
-    <Button Content="Choisir un dossier…" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding BrowseFolderCommand}" />
+    <Button Content="Choisir un dossier…" Style="{StaticResource FieldLink}" Command="{Binding BrowseFolderCommand}" />
     <ItemsControl ItemsSource="{Binding Fonts}" Focusable="False" Margin="0,8,0,0">
       <ItemsControl.ItemTemplate>
         <DataTemplate>

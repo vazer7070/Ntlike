@@ -26,7 +26,7 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
         {
             KindHeader = "Magasin",
             ExtraHeader = "Expire",
-            Actions = [new("Fichiers…", AddCertificatesCommand)],
+            Actions = [new("Ajouter", new RelayCommand(() => Certificates!.Add([new CertificateAddition()]))), new("Fichiers…", AddCertificatesCommand)],
             AddPaths = paths => AddingCertificates = AddCertificateFilesAsync(Portable(paths)),
         };
         Wifi = new AdditionListViewModel(
@@ -74,7 +74,7 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
         {
             KindHeader = "Partie",
             ExtraHeader = "Contenu",
-            Actions = [new("Fichiers .pol…", AddPolicyFilesCommand), new("Dossier…", AddPolicyFolderCommand, "Sauvegarde de GPO ou dossier GroupPolicy")],
+            Actions = [new("Ajouter", new RelayCommand(() => Policies!.Add([new GroupPolicyAddition()]))), new("Fichiers .pol…", AddPolicyFilesCommand), new("Dossier…", AddPolicyFolderCommand, "Sauvegarde de GPO ou dossier GroupPolicy")],
             AddPaths = AddPolicies,
         };
         Lists = [Certificates, Wifi, Firewall, Hosts, Variables, Printers, Policies];

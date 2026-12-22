@@ -14,7 +14,7 @@
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
     <post:TextFieldView DataContext="{Binding Source}" />
-    <Button Content="Choisir un dossier…" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding BrowseFolderCommand}" />
+    <Button Content="Choisir un dossier…" Style="{StaticResource FieldLink}" Command="{Binding BrowseFolderCommand}" />
     <StackPanel Visibility="{Binding IsFile, Converter={StaticResource BoolToVisibility}}">
       <TextBlock Text="Partie" Style="{StaticResource LabelText}" />
       <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Scopes}" SelectedValue="{Binding Scope}" AutomationProperties.Name="Partie" />

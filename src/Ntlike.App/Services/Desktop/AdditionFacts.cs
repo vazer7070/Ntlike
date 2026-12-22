@@ -83,7 +83,7 @@ internal static class AdditionFacts
         var folder = FilesPlanner.ResolveInputPath(context, context.Preset.Additions.Policies[0].Path);
         var backup = context.Inputs.TryReadText(WinPath.Combine(folder, "bkupInfo.xml"));
         var name = backup is null ? null : Parse(backup)?.Descendants().FirstOrDefault(e => e.Name.LocalName == "GPODisplayName")?.Value.Trim();
-        return new PolicyFact(string.IsNullOrEmpty(name) ? null : name, values, files);
+        return values.Count == 0 && files.Count == 0 ? null : new PolicyFact(string.IsNullOrEmpty(name) ? null : name, values, files);
     }
 
     private static IEnumerable<RegistryOperation> Operations(IReadOnlyList<PlanStep> steps) =>

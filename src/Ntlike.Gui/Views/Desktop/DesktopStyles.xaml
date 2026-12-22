@@ -19,12 +19,19 @@
     <Setter Property="Margin" Value="0,10,16,0" />
   </Style>
 
+  <!-- Action secondaire d'un champ, alignée sur lui. -->
+  <Style x:Key="FieldLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="-4,2,0,0" />
+  </Style>
+
   <!-- Valeur lue dans un fichier, sélectionnable pour être copiée. -->
   <Style x:Key="FactText" TargetType="TextBox">
     <Setter Property="IsReadOnly" Value="True" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="-2,0,0,0" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />

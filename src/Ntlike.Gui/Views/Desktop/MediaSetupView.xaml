@@ -13,7 +13,7 @@
     </ResourceDictionary>
   </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-    <StackPanel MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,12,8">
+    <StackPanel Width="420" HorizontalAlignment="Left" Margin="0,0,12,8">
       <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
       <CheckBox Content="Écrire sources\ei.cfg" IsChecked="{Binding WritesEdition}" />
       <TextBlock Text="{Binding CurrentText}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"

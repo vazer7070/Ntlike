@@ -8,6 +8,7 @@ using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
@@ -35,7 +36,7 @@ public sealed partial class MediaViewModel : AdditionPageViewModel
         {
             NameHeader = "Source",
             KindHeader = "Destination",
-            Actions = [new("Fichiers…", AddFilesCommand), new("Dossier…", AddFolderCommand)],
+            Actions = [new("Ajouter", new RelayCommand(() => Files!.Add([new MediaFile()]))), new("Fichiers…", AddFilesCommand), new("Dossier…", AddFolderCommand)],
             AddPaths = Add,
         };
         Explorer = new MediaExplorerViewModel(services, inventory, Files, OnRemovalsChanged);

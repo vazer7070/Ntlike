@@ -17,14 +17,14 @@
     <TextBlock Text="Emplacement" Style="{StaticResource LabelText}" />
     <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Locations}" SelectedValue="{Binding Location}" AutomationProperties.Name="Emplacement" />
     <post:TextFieldView DataContext="{Binding Target}" />
-    <Button Content="Choisir dans l'image…" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding PickTargetCommand}"
+    <Button Content="Choisir dans l'image…" Style="{StaticResource FieldLink}" Command="{Binding PickTargetCommand}"
             Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
     <post:TextFieldView DataContext="{Binding Arguments}" />
     <post:TextFieldView DataContext="{Binding WorkingDirectory}" />
     <post:TextFieldView DataContext="{Binding Icon}" />
     <TextBlock Text="{Binding IconSource, StringFormat='Copiée depuis {0}'}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
                Visibility="{Binding IconSource, Converter={StaticResource NullToVisibility}}" />
-    <Button Content="Choisir dans l'image…" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding PickIconCommand}"
+    <Button Content="Choisir dans l'image…" Style="{StaticResource FieldLink}" Command="{Binding PickIconCommand}"
             Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
   </StackPanel>
 </UserControl>

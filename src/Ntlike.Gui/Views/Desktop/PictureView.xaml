@@ -23,7 +23,7 @@
     </Border>
     <TextBlock Text="{Binding Caption}" Style="{StaticResource CaptionText}" Margin="0,4,0,0" HorizontalAlignment="Center" MinHeight="17" />
     <post:TextFieldView DataContext="{Binding File}" />
-    <Button Content="Rétablir" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding ClearCommand}"
+    <Button Content="Rétablir" Style="{StaticResource FieldLink}" Command="{Binding ClearCommand}"
             Visibility="{Binding IsChosen, Converter={StaticResource BoolToVisibility}}" />
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
   </StackPanel>

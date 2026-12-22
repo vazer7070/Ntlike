@@ -38,7 +38,7 @@ public sealed partial class DesktopViewModel : AdditionPageViewModel
         {
             NameHeader = "Police",
             KindHeader = "Source",
-            Actions = [new("Fichiers…", AddFontFilesCommand), new("Dossier…", AddFontFolderCommand)],
+            Actions = [new("Ajouter", new RelayCommand(() => Fonts!.Add([string.Empty]))), new("Fichiers…", AddFontFilesCommand), new("Dossier…", AddFontFolderCommand)],
             AddPaths = AddFonts,
         };
         Lists = [Shortcuts, Fonts];

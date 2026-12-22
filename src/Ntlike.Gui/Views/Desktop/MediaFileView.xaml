@@ -4,10 +4,17 @@
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              Focusable="False">
   <!-- Fichier copié sur le support (DataContext : MediaFileViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
     <post:TextFieldView DataContext="{Binding Source}" />
-    <Button Content="Choisir un dossier…" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding BrowseFolderCommand}" />
+    <Button Content="Choisir un dossier…" Style="{StaticResource FieldLink}" Command="{Binding BrowseFolderCommand}" />
     <post:TextFieldView DataContext="{Binding Destination}" />
   </StackPanel>
 </UserControl>
