@@ -8,12 +8,21 @@
     <!-- Distinct de « ntlike » (ligne de commande) : Windows ignore la casse et les deux exécutables partagent le même dossier. -->
     <AssemblyName>NTLikeGui</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\ntlike.ico</ApplicationIcon>
+    <!-- Nom affiché par le Gestionnaire des tâches et les propriétés du fichier. -->
+    <AssemblyTitle>NTLike</AssemblyTitle>
     <Description>Interface graphique de NTLike.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ntlike.App\Ntlike.App.csproj" />
     <ProjectReference Include="..\Ntlike.Platform.Windows\Ntlike.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <!-- Fichiers livrés à côté de l'exécutable par « dotnet publish ». -->
+  <ItemGroup>
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\samples\*.ntlike.json" Link="samples\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

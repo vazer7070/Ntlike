@@ -5,6 +5,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Ntlike.Cli</RootNamespace>
     <AssemblyName>ntlike</AssemblyName>
+    <ApplicationIcon>..\..\assets\ntlike.ico</ApplicationIcon>
+    <AssemblyTitle>NTLike (ligne de commande)</AssemblyTitle>
     <Description>Interface en ligne de commande de NTLike.</Description>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>

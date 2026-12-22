@@ -4,6 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
+    <!-- Symboles dans les assemblages : numéros de ligne dans les journaux d'erreur, sans fichiers .pdb à livrer. -->
+    <DebugType>embedded</DebugType>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

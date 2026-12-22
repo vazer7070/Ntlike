@@ -1,0 +1,76 @@
+# Mentions des tiers
+
+NTLike utilise ou reprend les éléments ci-dessous. Chacun reste soumis à sa propre licence ; le texte de la licence MIT,
+commune à la plupart d'entre eux, figure à la fin de ce document.
+
+## 1. Bibliothèques distribuées avec NTLike
+
+| Composant | Version | Licence | Droits |
+|---|---|---|---|
+| [.NET](https://github.com/dotnet/runtime) (environnement d'exécution, inclus dans les exécutables autonomes) | 10.0 | MIT | Copyright (c) .NET Foundation and Contributors |
+| [Windows Presentation Foundation](https://github.com/dotnet/wpf) (interface graphique) | 10.0 | MIT | Copyright (c) .NET Foundation and Contributors |
+| [Microsoft.Extensions.DependencyInjection](https://github.com/dotnet/dotnet) | 10.0.16 | MIT | © Microsoft Corporation |
+| [System.Security.Cryptography.ProtectedData](https://github.com/dotnet/dotnet) | 10.0.16 | MIT | © Microsoft Corporation |
+| [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | MIT | Copyright © .NET Foundation and Contributors |
+| [Spectre.Console](https://github.com/spectreconsole/spectre.console) | 0.57.2 | MIT | Copyright (c) 2020 Patrik Svensson, Phil Scott, Nils Andresen |
+| [Spectre.Console.Cli](https://github.com/spectreconsole/spectre.console.cli) | 0.57.2 | MIT | Copyright (c) 2020 Patrik Svensson, Phil Scott, Nils Andresen |
+
+.NET contient lui-même des éléments de tiers, décrits dans
+[son propre fichier de mentions](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT)
+et dans [celui de WPF](https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTICES.TXT).
+
+## 2. Données reprises d'autres projets
+
+| Projet | Éléments repris | Licence | Droits |
+|---|---|---|---|
+| [unattend-generator](https://github.com/cschneegans/unattend-generator) | Identifiants de langues, claviers et régions, langues d'affichage, fuseaux horaires et décalages (`locales.json`, `timezones.json`) | MIT | Copyright (c) 2024-2026 Christoph Schneegans |
+| [Win11Debloat](https://github.com/Raphire/Win11Debloat) | Nom français de 44 applications (`appx.json`) | MIT | Copyright (c) 2020 Raphire |
+| [Windows Desktop Optimization Tool](https://github.com/The-Virtual-Desktop-Team/Windows-Desktop-Optimization-Tool) | Un motif de nom de paquet (`packages.json`) | MIT | Copyright (c) 2025 The Virtual Desktop Team |
+| [winutil](https://github.com/ChrisTitusTech/winutil) | Identifiants winget et Chocolatey (`software.json`), recoupement des listes d'applications | MIT | Copyright (c) 2022 CT Tech Group LLC |
+| [winget-pkgs](https://github.com/microsoft/winget-pkgs) | Identifiants, paramètres silencieux et codes de retour d'installateurs (`software.json`) | MIT | Copyright (c) Microsoft Corporation |
+
+## 3. Informations publiées par Microsoft
+
+- Clés client KMS (GVLK, `product-keys.json`) : page « KMS client activation and product keys » de Microsoft Learn. Ce sont des
+  clés publiques, sans valeur d'activation en dehors d'un serveur KMS ou d'Active Directory. NTLike ne contient aucune clé commerciale.
+- Identifiants de langue de zh-CN et zh-TW : spécification [MS-LCID].
+- Quelques extraits de sorties DISM, servant uniquement aux tests automatiques (`tests/Ntlike.Core.Tests/TestData/Dism`),
+  proviennent de [SupportArticles-docs](https://github.com/MicrosoftDocs/SupportArticles-docs), © Microsoft, licence
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ils ont été raccourcis et adaptés.
+- Les noms de paquets, de capacités, de fonctionnalités, de services et de valeurs de registre sont des identifiants de Windows.
+
+Windows, WDS, DISM, Active Directory et Microsoft sont des marques de Microsoft Corporation. NTLike n'est ni affilié à Microsoft,
+ni à NTLite, ni au projet FOG, ni approuvé par eux.
+
+## 4. Projets consultés sans reprise
+
+Winhance (licence PolyForm Shield), tiny11builder et W10UI (sans licence) ont seulement servi à recouper des faits techniques.
+Aucun code ni aucune donnée n'en est repris.
+
+## 5. Outils externes
+
+NTLike appelle, sans les distribuer, des outils installés sur le poste ou téléchargés par l'utilisateur : DISM, `reg.exe`,
+`oscdimg.exe` et Windows PE (Windows ADK), winget, Chocolatey, les scripts FOG et les installateurs des logiciels ajoutés.
+Leurs propres conditions d'utilisation s'appliquent, tout comme la licence de Windows pour les images modifiées.
+
+## 6. Licence MIT
+
+Les mentions de droits applicables sont celles des tableaux ci-dessus.
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
