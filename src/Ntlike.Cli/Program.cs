@@ -6,6 +6,7 @@ using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Secret;
 using Spectre.Console.Cli;
 
@@ -80,6 +81,29 @@ public static class Program
             .WithExample("validate", "poste.ntlike.json")
             .WithExample("validate", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--strict")
             .WithExample("validate", "poste.ntlike.json", "--json");
+
+        config.AddBranch("preset", preset =>
+        {
+            preset.SetDescription("Crée, résume et met à niveau les presets (*.ntlike.json).");
+            preset.AddCommand<PresetNewCommand>("new")
+                .WithDescription("Crée un preset, vide ou à partir d'un modèle.")
+                .WithExample("preset", "new", "-o", "poste.ntlike.json", "--name", "Poste de travail")
+                .WithExample("preset", "new", "--template", "windows11-pro-allege", "-o", "poste.ntlike.json");
+            preset.AddCommand<PresetTemplatesCommand>("templates")
+                .WithDescription("Liste les modèles de presets fournis.")
+                .WithExample("preset", "templates", "--json");
+            preset.AddCommand<PresetShowCommand>("show")
+                .WithDescription("Résume ce que change un preset, sans afficher ses secrets.")
+                .WithExample("preset", "show", "poste.ntlike.json")
+                .WithExample("preset", "show", "poste.ntlike.json", "--json");
+            preset.AddCommand<PresetUpgradeCommand>("upgrade")
+                .WithDescription("Convertit un preset à la version actuelle du format.")
+                .WithExample("preset", "upgrade", "ancien.ntlike.json")
+                .WithExample("preset", "upgrade", "ancien.ntlike.json", "-o", "nouveau.ntlike.json");
+            preset.AddCommand<PresetSchemaCommand>("schema")
+                .WithDescription("Produit le schéma JSON des presets, pour les éditeurs et les contrôles automatiques.")
+                .WithExample("preset", "schema", "-o", "presets.schema.json");
+        });
 
         config.AddBranch("catalog", catalog =>
         {
