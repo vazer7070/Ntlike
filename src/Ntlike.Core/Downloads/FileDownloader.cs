@@ -97,8 +97,15 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
     /// <summary>Supprime ce qui a été reçu pour une destination.</summary>
     public static void Discard(string destination)
     {
-        File.Delete(StatePath(destination));
-        File.Delete(PartialPath(destination));
+        try
+        {
+            File.Delete(StatePath(destination));
+            File.Delete(PartialPath(destination));
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Annulé avant la création du dossier : rien n'a été reçu.
+        }
     }
 
     /// <summary>Vérifie une demande ; null si elle est acceptable, sinon la raison en une phrase.</summary>
