@@ -42,7 +42,6 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             busy,
             log,
             "des capacités",
-            "Aucune édition montée : voici les capacités les plus demandées. Montez une édition sur la page « Source » pour voir toutes celles que cette version de Windows accepte.",
             async (image, refresh, cancellationToken) =>
             {
                 var capabilities = await session.Contents.GetCapabilitiesAsync(image, refresh, cancellationToken);

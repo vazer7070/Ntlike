@@ -3,13 +3,17 @@
   Relève le contenu d'une vraie image de Windows : support, applications, paquets, services, tâches, pilotes, dossiers et clés
   de registre dont dépendent les catalogues et les retraits de NTLike.
 .DESCRIPTION
-  Lecture seule. Chaque relevé est écrit dans le journal entre « ##DEBUT nom » et « ##FIN nom », champs séparés par « | ».
+  L'image n'est que lue. Chaque relevé est écrit dans le journal entre « ##DEBUT nom » et « ##FIN nom », champs séparés par « | ».
+  Le relevé « suppressions » essaie, sur une copie de Windows RE, ce que chaque méthode sait supprimer dans une image montée.
+.PARAMETER Lists
+  Relevés à faire ; tous par défaut.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Image,
     [Parameter(Mandatory)] [string] $WorkDirectory,
-    [int] $Index = 1
+    [int] $Index = 1,
+    [string[]] $Lists = @()
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $ErrorActionPreference = 'Continue'
@@ -19,11 +23,12 @@ New-Item -ItemType Directory -Force -Path $mount, $scratch | Out-Null
 $dism = "$env:SystemRoot\System32\dism.exe"
 $out = [Console]::Out
 
-function Write-List([string] $Name, [scriptblock] $Body) {
-    $out.WriteLine("##DEBUT $Name")
+function Write-List([string] $ListName, [scriptblock] $Body) {
+    if ($Lists -and $ListName -notin $Lists) { return }
+    $out.WriteLine("##DEBUT $ListName")
     try { & $Body | ForEach-Object { $out.WriteLine("$_") } }
     catch { $out.WriteLine("ERREUR|$($_.Exception.Message)") }
-    $out.WriteLine("##FIN $Name")
+    $out.WriteLine("##FIN $ListName")
     $out.Flush()
 }
 function Get-Relative([string] $Path, [string] $Root) { $Path.Substring($Root.TrimEnd('\').Length).TrimStart('\') }
@@ -36,8 +41,40 @@ function Get-Tree([string] $Path, [int] $Depth, [string] $Root = $mount) {
 }
 function Get-Size([string] $Path) {
     $total = 0L
-    foreach ($file in [IO.Directory]::EnumerateFiles($Path, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' })) { $total += ([IO.FileInfo]$file).Length }
+    foreach ($file in [IO.Directory]::EnumerateFiles($Path, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 0 })) { $total += ([IO.FileInfo]$file).Length }
     $total
+}
+Add-Type -Namespace Ntlike -Name Find -MemberDefinition @'
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public struct Data
+{
+    public uint Attributes; public long Created; public long Read; public long Written; public uint SizeHigh; public uint SizeLow; public uint Tag; public uint Reserved;
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 14)] public string ShortName;
+}
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)] public static extern System.IntPtr FindFirstFileW(string path, out Data data);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern bool FindClose(System.IntPtr handle);
+'@
+# Attributs et étiquette d'analyse d'un élément, sans l'ouvrir : lire un fichier d'une image montée le fait extraire.
+function Get-Tag([string] $Path) {
+    $data = [Ntlike.Find+Data]::new(); $handle = [Ntlike.Find]::FindFirstFileW($Path, [ref] $data)
+    if ($handle -eq [IntPtr]::new(-1)) { return 'absent' }
+    $null = [Ntlike.Find]::FindClose($handle)
+    '{0}|{1}' -f [IO.FileAttributes] $data.Attributes, $(if ($data.Attributes -band 0x400) { '0x{0:X8}' -f $data.Tag } else { '' })
+}
+function Measure-Tags([string] $Path) {
+    $counts = @{}
+    foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($Path, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 0 })) {
+        $data = [Ntlike.Find+Data]::new(); $handle = [Ntlike.Find]::FindFirstFileW($entry, [ref] $data); $null = [Ntlike.Find]::FindClose($handle)
+        $counts['{0} {1}' -f $(if ($data.Attributes -band 0x10) { 'dossier' } else { 'fichier' }), $(if ($data.Attributes -band 0x400) { '0x{0:X8}' -f $data.Tag } else { 'ordinaire' })]++
+    }
+    ($counts.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name) = $($_.Value)" }) -join ' ; '
+}
+# Exécute une suppression dans PowerShell 5.1, PowerShell 7 ou cmd et renvoie son résultat sur une ligne.
+function Invoke-Removal([string] $Program, [string] $Code, [string] $Path) {
+    $result = if ($Program -eq 'cmd.exe') { & cmd.exe /d /c "rd /s /q `"$Path`"" 2>&1 }
+    else { & $Program -NoProfile -Command "`$ErrorActionPreference='Stop'; `$p='$Path'; try { $Code; 'fait' } catch { `$_.Exception.GetBaseException().Message }" 2>&1 }
+    ("$result" -replace '\s+', ' ')
 }
 function Open-Key([string] $Path) { [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($Path) }
 function Show-Value($Key, [string] $Name) {
@@ -76,15 +113,59 @@ try {
         Copy-Item -LiteralPath (Join-Path $mount $hives[$name]) -Destination (Join-Path $scratch $name) -Force
         & reg.exe load "HKLM\INV_$name" (Join-Path $scratch $name) | Out-Null
     }
-    $image = @{ Path = $mount }
+    $target = @{ Path = $mount }
 
     Write-Section 'Relevés'
+    Write-List 'etiquettes' {
+        foreach ($path in 'Windows', 'Windows\System32', 'Windows\explorer.exe', 'Windows\System32\Tasks', 'Windows\System32\Tasks\Microsoft', 'Windows\Fonts', 'Windows\Fonts\arial.ttf', 'Windows\WinSxS\Manifests', 'Windows\System32\drivers\etc', 'Windows\System32\drivers\etc\hosts', 'Program Files\WindowsApps', 'Program Files (x86)\Microsoft\Edge', 'Users\Default', 'Users\Default\NTUSER.DAT') { '{0}|{1}' -f $path, (Get-Tag (Join-Path $mount $path)) }
+        foreach ($path in 'Users', 'Windows\System32\Tasks', 'Windows\SystemApps', 'Windows\Web', 'Program Files (x86)\Microsoft') { 'TOTAL|{0}|{1}' -f $path, (Measure-Tags (Join-Path $mount $path)) }
+    }
+    Write-List 'suppressions' {
+        # Petite image (Windows RE), montée en écriture comme le fait NTLike, puis avec /Optimize.
+        $small = Join-Path $WorkDirectory 'inventaire\winre.wim'; $folder = Join-Path $WorkDirectory 'inventaire\essai'; $outside = Join-Path $WorkDirectory 'inventaire\dehors'
+        Copy-Item -LiteralPath (Join-Path $mount 'Windows\System32\Recovery\Winre.wim') -Destination $small -Force
+        [IO.File]::SetAttributes($small, 'Normal')
+        New-Item -ItemType Directory -Force -Path $folder, $outside | Out-Null
+        Set-Content -LiteralPath (Join-Path $outside 'temoin.txt') -Value 'temoin'
+        foreach ($label in 'normal', 'optimise') {
+            $options = @(if ($label -eq 'optimise') { '/Optimize' })
+            & $dism /English /Mount-Image /ImageFile:$small /Index:1 /MountDir:$folder @options | Select-Object -Last 1
+            foreach ($path in 'Windows', 'Windows\System32', 'Windows\System32\wbem', 'Windows\System32\fr-FR', 'Windows\System32\notepad.exe', 'Windows\Fonts', 'Windows\servicing', 'sources\recovery') { "$label|ETIQUETTE|$path|$(Get-Tag (Join-Path $folder $path))" }
+            foreach ($path in 'sources', 'Windows\System32\wbem', 'Windows\Boot') { "$label|TOTAL|$path|$(Measure-Tags (Join-Path $folder $path))" }
+            $attempts = @(
+                @('PowerShell 5.1, Directory.Delete recursif', 'powershell.exe', 'Windows\System32\wbem', '[IO.Directory]::Delete($p, $true)'),
+                @('PowerShell 5.1, Remove-Item', 'powershell.exe', 'Windows\Boot', 'Remove-Item -LiteralPath $p -Recurse -Force'),
+                @('PowerShell 7, Directory.Delete recursif', 'pwsh.exe', 'Windows\Fonts', '[IO.Directory]::Delete($p, $true)'),
+                @('cmd, rd', 'cmd.exe', 'Windows\Help', ''))
+            foreach ($attempt in $attempts) {
+                $name, $program, $relative, $code = $attempt; $path = Join-Path $folder $relative
+                if (-not (Test-Path -LiteralPath $path)) { "$label|ABSENT|$relative"; continue }
+                "$label|AVANT|$relative|$(@([IO.Directory]::GetFileSystemEntries($path)).Count) elements|$((Get-Acl -LiteralPath $path).Owner)"
+                "$label|SANS DROITS|$name|$(Invoke-Removal $program $code $path)|reste=$(Test-Path -LiteralPath $path)"
+                if (Test-Path -LiteralPath $path) {
+                    $null = & takeown.exe /F $path /A /R /D Y 2>&1; $null = & icacls.exe $path /grant '*S-1-5-32-544:F' /T /C /Q 2>&1
+                    "$label|AVEC DROITS|$name|$(Invoke-Removal $program $code $path)|reste=$(Test-Path -LiteralPath $path)"
+                }
+            }
+            # takeown /R et icacls /T suivent-ils une jonction ?
+            $tree = Join-Path $folder 'essai-lien'; New-Item -ItemType Directory -Force -Path $tree | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $tree 'jonction') -Target $outside | Out-Null
+            & icacls.exe $outside /setowner "$env:USERDOMAIN\$env:USERNAME" /T /C /Q | Out-Null
+            $before = (Get-Acl -LiteralPath $outside).Sddl
+            $null = & takeown.exe /F $tree /A /R /D Y 2>&1; $afterOwner = (Get-Acl -LiteralPath $outside).Sddl
+            $null = & icacls.exe $tree /grant '*S-1-5-32-546:R' /T /C /Q 2>&1; $afterGrant = (Get-Acl -LiteralPath $outside).Sddl
+            "$label|JONCTION|takeown /R suit=$($before -ne $afterOwner)|icacls /T suit=$($afterOwner -ne $afterGrant)|contenu change=$((Get-Acl -LiteralPath (Join-Path $outside 'temoin.txt')).Sddl -match ';;;BG')|$(Get-Tag (Join-Path $tree 'jonction'))"
+            "$label|JONCTION|suppression du dossier|$(Invoke-Removal 'powershell.exe' '[IO.Directory]::Delete($p, $true)' $tree)|reste=$(Test-Path -LiteralPath $tree)|temoin=$(Test-Path -LiteralPath (Join-Path $outside 'temoin.txt'))"
+            & icacls.exe $outside /remove:g '*S-1-5-32-546' /T /C /Q | Out-Null
+            & $dism /English /Unmount-Image /MountDir:$folder /Commit | Select-Object -Last 1
+        }
+    }
     Write-List 'support' { Get-Tree $media 1 $media; Get-Tree (Join-Path $media 'sources') 2 $media | Where-Object { $_ -notmatch '\\(dlmanifests|replacementmanifests|sxs|inf)\\' }; Get-Tree (Join-Path $media 'sources\sxs') 1 $media }
-    Write-List 'editions' { & $dism /English /Get-ImageInfo /ImageFile:$wim; & $dism /English /Get-ImageInfo /ImageFile:$wim /Index:$Index; & $dism /English /Get-ImageInfo /ImageFile:(Join-Path $media 'sources\boot.wim'); & $dism /English /Get-ImageInfo /ImageFile:(Join-Path $mount 'Windows\System32\Recovery\Winre.wim') }
-    Write-List 'appx' { Get-AppxProvisionedPackage @image | Sort-Object DisplayName | ForEach-Object { '{0}|{1}|{2}' -f $_.DisplayName, $_.PackageName, $_.Version } }
-    Write-List 'capacites' { Get-WindowsCapability @image | Sort-Object Name | ForEach-Object { '{0}|{1}' -f $_.Name, $_.State } }
-    Write-List 'fonctionnalites' { Get-WindowsOptionalFeature @image | Sort-Object FeatureName | ForEach-Object { '{0}|{1}' -f $_.FeatureName, $_.State } }
-    Write-List 'paquets-dism' { Get-WindowsPackage @image | Sort-Object PackageName | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.PackageName, $_.PackageState, $_.ReleaseType, $_.InstallTime } }
+    Write-List 'editions' { & $dism /English /Get-ImageInfo /ImageFile:$wim; & $dism /English /Get-ImageInfo /ImageFile:$wim /Index:$Index; & $dism /English /Get-ImageInfo "/ImageFile:$(Join-Path $media 'sources\boot.wim')"; & $dism /English /Get-ImageInfo "/ImageFile:$(Join-Path $mount 'Windows\System32\Recovery\Winre.wim')" }
+    Write-List 'appx' { Get-AppxProvisionedPackage @target | Sort-Object DisplayName | ForEach-Object { '{0}|{1}|{2}' -f $_.DisplayName, $_.PackageName, $_.Version } }
+    Write-List 'capacites' { Get-WindowsCapability @target | Sort-Object Name | ForEach-Object { '{0}|{1}' -f $_.Name, $_.State } }
+    Write-List 'fonctionnalites' { Get-WindowsOptionalFeature @target | Sort-Object FeatureName | ForEach-Object { '{0}|{1}' -f $_.FeatureName, $_.State } }
+    Write-List 'paquets-dism' { Get-WindowsPackage @target | Sort-Object PackageName | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.PackageName, $_.PackageState, $_.ReleaseType, $_.InstallTime } }
     Write-List 'paquets-cbs' {
         $root = 'INV_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
         foreach ($name in (Open-Key $root).GetSubKeyNames() | Sort-Object) { $key = Open-Key "$root\$name"; '{0}|{1}|{2}|{3}' -f $name, $key.GetValue('CurrentState'), $key.GetValue('Visibility'), $(if ($key.GetSubKeyNames() -contains 'Owners') { 'proprietaire' } else { '' }); $key.Close() }
@@ -98,12 +179,13 @@ try {
             $key.Close()
         }
     }
+    Write-List 'taches-dossier' { & cmd.exe /d /c "dir /a /s /b $(Join-Path $mount 'Windows\System32\Tasks')" 2>&1 | Select-Object -First 60 }
     Write-List 'taches' {
         $root = Join-Path $mount 'Windows\System32\Tasks'
-        foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force | Sort-Object FullName) {
-            $xml = $null; try { $xml = [xml][IO.File]::ReadAllText($file.FullName) } catch { }
+        foreach ($path in [IO.Directory]::EnumerateFiles($root, '*', [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = 0 }) | Sort-Object) {
+            $xml = $null; try { $xml = [xml][IO.File]::ReadAllText($path) } catch { }
             $actions = @($xml.Task.Actions.ChildNodes | ForEach-Object { if ($_.LocalName -eq 'Exec') { "$($_.Command) $($_.Arguments)" } elseif ($_.LocalName -eq 'ComHandler') { "COM $($_.ClassId)" } }) -join ' ; '
-            '\{0}|{1}|{2}' -f (Get-Relative $file.FullName $root), $(if ("$($xml.Task.Settings.Enabled)" -eq 'false') { 'desactivee' } else { 'active' }), $actions
+            '\{0}|{1}|{2}' -f (Get-Relative $path $root), $(if ("$($xml.Task.Settings.Enabled)" -eq 'false') { 'desactivee' } else { 'active' }), $actions
         }
     }
     Write-List 'taches-registre' {
@@ -155,11 +237,11 @@ try {
     }
     Write-List 'droits' { 'INV_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore', 'INV_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\InboxApplications', 'INV_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree', 'INV_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tasks', 'INV_SYSTEM\ControlSet001\Services', 'INV_SYSTEM\ControlSet001\Services\WinDefend', 'INV_SYSTEM\ControlSet001\Services\wuauserv', 'INV_SYSTEM\ControlSet001\Services\DiagTrack', 'INV_DRIVERS\DriverDatabase\DriverPackages', 'INV_SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates', 'INV_SYSTEM\ControlSet001\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules' | ForEach-Object { Get-Sddl $_ } }
     Write-List 'ruches' { foreach ($file in Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\System32\config') -File -Force) { $stream = [IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite'); $buffer = [byte[]]::new(64); $null = $stream.Read($buffer, 0, 64); $stream.Close(); '{0}|{1}|{2}' -f $file.Name, $file.Length, [Convert]::ToHexString($buffer) } }
-    foreach ($name in 'PROFIL', 'DRIVERS', 'SYSTEM') {
+    foreach ($hive in 'PROFIL', 'DRIVERS', 'SYSTEM') {
         # Copie d'origine, avant son chargement : sert à vérifier le lecteur de ruches, hors du dépôt.
-        Write-List "ruche-$name" {
+        Write-List "ruche-$hive" {
             $memory = [IO.MemoryStream]::new(); $zip = [IO.Compression.BrotliStream]::new($memory, [IO.Compression.CompressionLevel]::Optimal)
-            $source = [IO.File]::OpenRead((Join-Path $mount $hives[$name])); $source.CopyTo($zip); $source.Close(); $zip.Dispose()
+            $source = [IO.File]::OpenRead((Join-Path $mount $hives[$hive])); $source.CopyTo($zip); $source.Close(); $zip.Dispose()
             $text = [Convert]::ToBase64String($memory.ToArray())
             for ($i = 0; $i -lt $text.Length; $i += 16000) { $text.Substring($i, [Math]::Min(16000, $text.Length - $i)) }
         }

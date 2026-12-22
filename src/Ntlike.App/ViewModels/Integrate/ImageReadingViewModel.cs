@@ -24,7 +24,6 @@ public sealed partial class ImageReadingViewModel : ObservableObject
     private readonly LatestTask _loading = new();
 
     /// <param name="what">Contenu lu, avec son article contracté (« des pilotes »).</param>
-    /// <param name="notMountedText">Ce que la page permet sans image montée.</param>
     /// <param name="read">Lit le contenu par <see cref="ProjectSession.Contents"/> et l'affiche (image, relecture forcée, annulation).</param>
     /// <param name="clear">Affiche la page sans le contenu d'une image.</param>
     public ImageReadingViewModel(
@@ -33,7 +32,6 @@ public sealed partial class ImageReadingViewModel : ObservableObject
         BusyService busy,
         ActivityLog log,
         string what,
-        string notMountedText,
         Func<DismImageRef, bool, CancellationToken, Task> read,
         Action clear)
     {
@@ -43,7 +41,7 @@ public sealed partial class ImageReadingViewModel : ObservableObject
         _what = what;
         _read = read;
         _clear = clear;
-        Status = new ImageStatusViewModel(session, messenger) { NotMountedText = notMountedText };
+        Status = new ImageStatusViewModel(session, messenger);
     }
 
     public ImageStatusViewModel Status { get; }

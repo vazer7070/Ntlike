@@ -58,7 +58,6 @@ public sealed partial class FeaturesViewModel : PageViewModel
             busy,
             log,
             "des fonctionnalités",
-            "Aucune édition montée : la liste vient du catalogue de NTLike. Montez une édition sur la page « Source » pour voir toutes les fonctionnalités de l'image et leur état.",
             async (image, refresh, cancellationToken) =>
             {
                 var features = await session.Contents.GetFeaturesAsync(image, refresh, cancellationToken);

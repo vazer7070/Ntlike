@@ -19,6 +19,10 @@ on:
         description: "Autre image : adresse https d'une ISO de Windows (facultatif)"
         type: string
         default: ""
+      releves:
+        description: "Mode inventaire : relevés à faire, séparés par des virgules (vide = tous)"
+        type: string
+        default: ""
       wds:
         description: "Importer aussi les images dans un serveur WDS"
         type: boolean
@@ -69,9 +73,11 @@ jobs:
         env:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}
+          RELEVES: ${{ inputs.releves }}
         run: |
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          ./tests/EndToEnd/Get-ImageInventory.ps1 -Image $image -WorkDirectory D:\ntlike
+          $lists = @("$env:RELEVES" -split ',' | ForEach-Object Trim | Where-Object { $_ })
+          ./tests/EndToEnd/Get-ImageInventory.ps1 -Image $image -WorkDirectory D:\ntlike -Lists $lists
 
   fog:
     name: Client FOG sur un serveur jetable

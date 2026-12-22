@@ -38,7 +38,6 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
             busy,
             log,
             "des pilotes",
-            "Aucune édition montée : montez-en une sur la page « Source » pour choisir les pilotes dans une liste. Les motifs saisis ici s'appliqueront de toute façon.",
             async (image, refresh, cancellationToken) =>
             {
                 var drivers = await session.Contents.GetDriversAsync(image, refresh, cancellationToken);
