@@ -136,9 +136,17 @@ internal static class FogTasks
     }
 
     /// <summary>Attend la fin d'une tâche en affichant chaque changement d'état ou de pourcentage.</summary>
-    public static async Task<FogTaskResult> WaitAsync(FogApiClient client, int taskId, TimeSpan interval, TimeSpan? timeout, IAnsiConsole output, CancellationToken cancellationToken)
+    /// <param name="client">Client de l'API.</param>
+    /// <param name="taskId">Tâche.</param>
+    /// <param name="interval">Délai entre deux interrogations.</param>
+    /// <param name="timeout">Durée maximale ; null = illimitée.</param>
+    /// <param name="settings">Options de connexion, répétées dans la commande d'annulation proposée après une interruption.</param>
+    /// <param name="output">Reçoit l'avancement.</param>
+    /// <param name="cancellationToken">Interrompt l'attente, pas la tâche.</param>
+    public static async Task<FogTaskResult> WaitAsync(FogApiClient client, int taskId, TimeSpan interval, TimeSpan? timeout, FogTaskSettings settings, IAnsiConsole output, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(settings);
         var progress = new ChangeReporter(output);
         try
         {
@@ -146,7 +154,8 @@ internal static class FogTasks
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            output.WriteNote($"L'attente est interrompue ; la tâche n° {taskId} continue sur le serveur FOG (pour l'annuler : ntlike fog task cancel {taskId}).");
+            output.WriteNote($"L'attente est interrompue ; la tâche n° {taskId} continue sur le serveur FOG.");
+            output.WriteNote($"Annulation : {settings.FollowUp($"fog task cancel {taskId}")}");
             throw;
         }
     }
@@ -288,7 +297,7 @@ internal sealed class FogTaskShowCommand(IAnsiConsole console, ErrorConsole erro
     {
         var client = connection.Client;
         var task = await client.GetTaskAsync(settings.TaskId, cancellationToken).ConfigureAwait(false)
-                   ?? throw new CliException(ExitCodes.RemoteServiceFailed, $"La tâche FOG n° {settings.TaskId} est introuvable.", "Tâches actives : ntlike fog task list.");
+                   ?? throw new CliException(ExitCodes.RemoteServiceFailed, $"La tâche FOG n° {settings.TaskId} est introuvable.", $"Tâches actives : {settings.FollowUp("fog task list")}");
         var host = task.HostId is > 0 ? await FogTasks.TryGetAsync(() => client.GetHostAsync(task.HostId.Value, cancellationToken)).ConfigureAwait(false) : null;
         var image = task.ImageId is > 0 ? await FogTasks.TryGetAsync(() => client.GetImageAsync(task.ImageId.Value, cancellationToken)).ConfigureAwait(false) : null;
         if (settings.Json)
@@ -424,7 +433,8 @@ internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, 
             }
             else
             {
-                Console.WriteNote($"Suivi : ntlike fog task wait {taskId} ; annulation : ntlike fog task cancel {taskId}.");
+                Console.WriteNote($"Suivi : {settings.FollowUp($"fog task wait {taskId}")}");
+                Console.WriteNote($"Annulation : {settings.FollowUp($"fog task cancel {taskId}")}");
             }
 
             return ExitCodes.Success;
@@ -435,6 +445,7 @@ internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, 
             taskId,
             TimeSpan.FromSeconds(settings.Interval),
             settings.Timeout is { } minutes ? TimeSpan.FromMinutes(minutes) : null,
+            settings,
             settings.Json ? Errors : Console,
             cancellationToken).ConfigureAwait(false);
         return FogTaskWaitCommand.Report(Console, Errors, taskId, result, settings.Json, host.Name, image?.Name ?? host.ImageName);
@@ -581,6 +592,7 @@ internal sealed class FogTaskWaitCommand(IAnsiConsole console, ErrorConsole erro
             settings.TaskId,
             TimeSpan.FromSeconds(settings.Interval),
             settings.Timeout is { } minutes ? TimeSpan.FromMinutes(minutes) : null,
+            settings,
             settings.Json ? Errors : Console,
             cancellationToken).ConfigureAwait(false);
         return Report(Console, Errors, settings.TaskId, result, settings.Json);

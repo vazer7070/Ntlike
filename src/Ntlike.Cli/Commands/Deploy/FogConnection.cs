@@ -5,6 +5,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -100,6 +101,35 @@ internal abstract class FogTaskSettings : FogServerSettings
     public string? PresetPath { get; set; }
 
     internal override string? PresetFile => PresetPath;
+
+    /// <summary>
+    /// Commande de suivi qui vise le même serveur, à copier telle quelle : les options de connexion sont répétées (le nom des
+    /// variables qui contiennent les jetons, jamais les jetons).
+    /// </summary>
+    /// <param name="command">Commande et arguments (ex. <c>fog task wait 45</c>).</param>
+    internal string FollowUp(string command)
+    {
+        List<string> options = [];
+        Add("--preset", PresetPath);
+        Add("--server", FogServerAddress.TryParse(Server, out var address) ? address.ServerUrl : null);
+        Add("--token-env", TokenVariable);
+        Add("--user-token-env", UserTokenVariable);
+        Add("--ca-fingerprint", CaFingerprint);
+        if (AllowHttp)
+        {
+            options.Add("--allow-http");
+        }
+
+        return $"ntlike {command} {CommandLine.Join(options)}";
+
+        void Add(string name, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                options.AddRange([name, value]);
+            }
+        }
+    }
 }
 
 /// <summary>Vérification du certificat du serveur.</summary>

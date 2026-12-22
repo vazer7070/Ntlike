@@ -8,6 +8,7 @@ using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -515,7 +516,25 @@ public sealed class FogServerCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Cancelled, result.ExitCode);
         Assert.Contains("continue sur le serveur FOG", result.All);
+        Assert.Contains($"ntlike fog task cancel 45 --preset {CommandLine.Quote(PresetFile())}\n", result.All);
         Assert.DoesNotContain(_server.Requests, r => r.Method == "DELETE");
+    }
+
+    /// <summary>Les commandes proposées s'adressent au même serveur ; ni les jetons ni les identifiants d'une adresse n'y figurent.</summary>
+    [Fact]
+    public void FollowUpCommands_RepeatTheConnectionOptions()
+    {
+        HostAndImage().On("GET task/current", """{"data":[]}""").On("POST host/12/task", """{"tasks":[{"id":45}]}""", HttpStatusCode.Created);
+        _host.Host.Variables["FOG_JETON"] = Token;
+
+        var preset = _host.Run("fog", "task", "deploy", "PC-001", "--preset", PresetFile(), "--yes");
+        var server = _host.Run("fog", "task", "deploy", "PC-001", "--server", "https://admin:motdepasse@fog.exemple.local/fog/management", "--token-env", "FOG_JETON", "--yes");
+
+        Assert.Contains($"Suivi : ntlike fog task wait 45 --preset {CommandLine.Quote(PresetFile())}\n", preset.Output);
+        Assert.Contains($"Annulation : ntlike fog task cancel 45 --preset {CommandLine.Quote(PresetFile())}\n", preset.Output);
+        Assert.Contains($"Suivi : ntlike fog task wait 45 --server {FakeFogServer.Url} --token-env FOG_JETON\n", server.Output);
+        Assert.DoesNotContain("motdepasse", server.All);
+        Assert.DoesNotContain(Token, preset.All + server.All);
     }
 
     [Fact]
