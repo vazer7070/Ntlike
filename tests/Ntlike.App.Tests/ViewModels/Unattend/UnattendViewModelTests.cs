@@ -244,6 +244,35 @@ public class UnattendViewModelTests
     }
 
     [Fact]
+    public async Task Partitions_manuelles_et_fragments_arrivent_dans_le_fichier_genere()
+    {
+        var preset = new Preset();
+        preset.Unattend.Fragments.Add(new UnattendFragment { Name = "Fuseau", Pass = UnattendPass.Specialize, Xml = Component });
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+        page.Disk.Layout = DiskLayoutChoice.Manual;
+        page.Disk.DiskId.Text = "2";
+        page.Disk.AddPartitionCommand.Execute(null);
+        page.Disk.Partitions.Single(p => p is { Kind: PartitionKind.Primary, IsWindows: false }).Label = "Atelier";
+
+        page.SelectedTab = UnattendViewModel.PreviewTab;
+        page.Preview.Kind = AnswerFileKind.Media;
+        await page.Preview.Completion;
+
+        Assert.Null(page.Preview.Error);
+        var document = System.Xml.Linq.XDocument.Parse(page.Preview.Text!);
+        System.Xml.Linq.XElement Setup() => document.Descendants().Single(e => e.Name.LocalName == "component"
+            && (string?)e.Attribute("name") == "Microsoft-Windows-Setup" && (string?)e.Parent!.Attribute("pass") == "windowsPE");
+        List<string> Values(string element, string child) =>
+            Setup().Descendants().Where(e => e.Name.LocalName == element).Select(e => e.Elements().FirstOrDefault(c => c.Name.LocalName == child)?.Value ?? "-").ToList();
+        Assert.Equal(["2"], Values("Disk", "DiskID"));
+        Assert.Equal(["Primary", "EFI", "MSR", "Primary", "Primary"], Values("CreatePartition", "Type"));
+        Assert.Equal(["Recovery", "System", "Atelier", "Windows"], Values("ModifyPartition", "Label"));
+        Assert.Equal(["5"], Values("InstallTo", "PartitionID"));
+        Assert.Contains("<TimeZone>UTC</TimeZone>", page.Preview.Text);
+    }
+
+    [Fact]
     public async Task Un_decoupage_inconnu_de_l_editeur_se_modifie_en_XML()
     {
         var preset = new Preset();
