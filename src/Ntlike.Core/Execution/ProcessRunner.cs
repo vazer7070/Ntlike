@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Ntlike.Core.Planning;
 
 namespace Ntlike.Core.Execution;
 
@@ -14,10 +15,11 @@ namespace Ntlike.Core.Execution;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Sorties standard et d'erreur lues en continu et découpées en lignes sur CR, LF et CRLF (dism.exe redessine sa
-/// barre de progression avec des retours chariot) ; le rappel n'est jamais appelé en parallèle, ni après le retour de
-/// <see cref="RunAsync"/> (un descendant détaché qui garde les tubes ouverts est attendu au plus
-/// <see cref="OutputDrainTimeout"/>).</item>
+/// <item>Sorties standard et d'erreur lues en continu et découpées en lignes sur CR, LF et CRLF ; chaque ligne est
+/// transmise dès sa fin, sans attendre la suite. dism.exe redessine sa barre de progression par un retour chariot placé
+/// <b>avant</b> chaque état : avec <see cref="ProcessRequest.OutputKind"/>, une barre est transmise dès qu'elle est complète.
+/// Le rappel n'est jamais appelé en parallèle, ni après le retour de <see cref="RunAsync"/> (un descendant détaché qui garde
+/// les tubes ouverts est attendu au plus <see cref="OutputDrainTimeout"/>).</item>
 /// <item>Décodage : sous Windows, page de code OEM du système (celle des consoles, utilisée par dism.exe et reg.exe),
 /// obtenue par <c>GetOEMCP</c> et <see cref="CodePagesEncodingProvider"/> ; ailleurs, UTF-8.</item>
 /// <item>L'entrée standard est fermée immédiatement : un programme qui attend une saisie reçoit une fin de fichier.</item>
@@ -114,8 +116,9 @@ public sealed class ProcessRunner : IProcessRunner
         var sink = new LineSink(outputLine);
         var standardOutput = new StringBuilder();
         var standardError = new StringBuilder();
-        var outputTask = Task.Run(() => PumpAsync(process.StandardOutput.BaseStream, encoding, standardOutput, sink), CancellationToken.None);
-        var errorTask = Task.Run(() => PumpAsync(process.StandardError.BaseStream, encoding, standardError, sink), CancellationToken.None);
+        var splitProgressBars = request.OutputKind == ProcessOutputKind.Dism;
+        var outputTask = Task.Run(() => PumpAsync(process.StandardOutput.BaseStream, encoding, standardOutput, sink, splitProgressBars), CancellationToken.None);
+        var errorTask = Task.Run(() => PumpAsync(process.StandardError.BaseStream, encoding, standardError, sink, splitProgressBars), CancellationToken.None);
 
         using var timeoutSource = request.Timeout is { } timeout && timeout > TimeSpan.Zero && timeout != System.Threading.Timeout.InfiniteTimeSpan
             ? new CancellationTokenSource(timeout)
@@ -229,12 +232,12 @@ public sealed class ProcessRunner : IProcessRunner
         }
     }
 
-    private static async Task PumpAsync(Stream stream, Encoding encoding, StringBuilder capture, LineSink sink)
+    private static async Task PumpAsync(Stream stream, Encoding encoding, StringBuilder capture, LineSink sink, bool splitProgressBars)
     {
         var decoder = encoding.GetDecoder();
         var bytes = new byte[4096];
         var chars = new char[encoding.GetMaxCharCount(bytes.Length) + 2];
-        var splitter = new OutputLineSplitter(sink.Emit);
+        var splitter = new OutputLineSplitter(sink.Emit, splitProgressBars);
         var first = true;
         try
         {
@@ -348,21 +351,28 @@ public sealed class ProcessRunner : IProcessRunner
 }
 
 /// <summary>
-/// Découpe un flux de caractères en lignes sur LF, CRLF et CR seul (redessin d'une barre de progression).
-/// Une ligne vide n'est émise que pour un saut de ligne réel (LF ou CRLF), pas pour un retour chariot en début de ligne
-/// ni pour la séquence CR CR LF (ligne déjà terminée par un CR, écrite par un programme en mode texte).
+/// Découpe un flux de caractères en lignes sur LF, CRLF et CR seul (redessin d'une barre de progression), indépendamment des
+/// limites des blocs lus. Une ligne vide n'est émise que pour un saut de ligne réel (LF ou CRLF), pas pour un retour chariot
+/// en début de ligne ni pour la séquence CR CR LF (ligne déjà terminée par un CR, écrite par un programme en mode texte).
+/// Avec <c>splitProgressBars</c>, une barre de progression DISM est émise dès son <c>]</c> ; le texte qui la suit sur la même
+/// ligne forme la ligne suivante, sans ses espaces de tête. Même découpage dans le script exporté (<c>Split-NtlOutput</c>).
 /// </summary>
 internal sealed class OutputLineSplitter
 {
     private readonly Action<string> _emit;
+    private readonly bool _splitProgressBars;
     private readonly StringBuilder _line = new();
     private bool _pendingCarriageReturn;
     private bool _carriageReturnOnEmptyLine;
-    private bool _lineEndedByCarriageReturn;
 
-    public OutputLineSplitter(Action<string> emit)
+    /// <summary>La ligne en cours a déjà été émise (CR, barre complète) : sa fin de ligne ne donne pas de ligne vide.</summary>
+    private bool _lineAlreadyEmitted;
+    private bool _afterProgressBar;
+
+    public OutputLineSplitter(Action<string> emit, bool splitProgressBars = false)
     {
         _emit = emit ?? throw new ArgumentNullException(nameof(emit));
+        _splitProgressBars = splitProgressBars;
     }
 
     public void Write(ReadOnlySpan<char> chars)
@@ -379,7 +389,7 @@ internal sealed class OutputLineSplitter
                         _emit(string.Empty);
                     }
 
-                    _lineEndedByCarriageReturn = false;
+                    _lineAlreadyEmitted = false;
                     continue;
                 }
             }
@@ -391,22 +401,38 @@ internal sealed class OutputLineSplitter
                     {
                         _carriageReturnOnEmptyLine = false;
                         EmitLine();
-                        _lineEndedByCarriageReturn = true;
+                        _lineAlreadyEmitted = true;
                     }
                     else
                     {
-                        _carriageReturnOnEmptyLine = !_lineEndedByCarriageReturn;
+                        _carriageReturnOnEmptyLine = !_lineAlreadyEmitted;
                     }
 
                     _pendingCarriageReturn = true;
+                    _afterProgressBar = false;
                     break;
                 case '\n':
-                    EmitLine();
-                    _lineEndedByCarriageReturn = false;
+                    if (_line.Length > 0 || !_lineAlreadyEmitted)
+                    {
+                        EmitLine();
+                    }
+
+                    _lineAlreadyEmitted = false;
+                    _afterProgressBar = false;
+                    break;
+                case ' ' or '\t' when _afterProgressBar:
                     break;
                 default:
                     _line.Append(c);
-                    _lineEndedByCarriageReturn = false;
+                    _lineAlreadyEmitted = false;
+                    _afterProgressBar = false;
+                    if (c == ']' && _splitProgressBars && DismOutput.TryParseProgress(_line.ToString()) is not null)
+                    {
+                        EmitLine();
+                        _lineAlreadyEmitted = true;
+                        _afterProgressBar = true;
+                    }
+
                     break;
             }
         }
@@ -415,7 +441,8 @@ internal sealed class OutputLineSplitter
     public void Flush()
     {
         _pendingCarriageReturn = false;
-        _lineEndedByCarriageReturn = false;
+        _lineAlreadyEmitted = false;
+        _afterProgressBar = false;
         if (_line.Length > 0)
         {
             EmitLine();

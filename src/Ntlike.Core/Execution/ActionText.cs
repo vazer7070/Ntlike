@@ -24,11 +24,12 @@ internal static class ActionText
         RunProcessAction process => $"Exécuter {ProgramName(process.FileName)}",
         PowerShellAction script => $"Exécuter un script PowerShell ({Count(LineCount(script.Script), "ligne", "lignes")})",
         WriteTextFileAction file => $"Écrire {file.Path} ({TextFileEncodings.DisplayName(file.Encoding)}{(file.Sensitive ? ", contenu sensible" : string.Empty)})",
-        CopyAction copy => $"Copier {copy.Source} vers {copy.Destination}",
+        CopyAction copy => $"Copier {copy.Source} vers {copy.Destination}{(copy.Sensitive ? " (contenu sensible)" : string.Empty)}",
         CreateDirectoryAction directory => $"Créer le dossier {directory.Path}",
         DeletePathAction delete => $"Supprimer {delete.Path}",
         MessageAction message => OneLine(message.Message),
         ApplyRegistryAction registry => $"Appliquer {Count(registry.Operations.Count, "opération", "opérations")} de registre",
+        UnhidePackagesAction unhide => $"Rendre supprimables les paquets CBS de la ruche {unhide.SoftwareMountKey}",
         DisableFeaturesAction features => $"Désactiver les fonctionnalités correspondant à : {Patterns(features.Patterns)}"
                                           + (features.RemovePayload ? " (avec suppression de la charge utile)" : string.Empty),
         DismPatternAction dynamic => $"Supprimer les {DismPatternMatcher.KindLabel(dynamic)} correspondant à : {Patterns(dynamic.Patterns)}",
@@ -64,7 +65,10 @@ internal static class ActionText
                 AddIfAny(lines, Options(file.Overwrite ? null : "fichier existant conservé"));
                 break;
             case CopyAction copy:
-                AddIfAny(lines, Options(copy.Recurse ? "récursif" : "sans les sous-dossiers", copy.Overwrite ? "remplace les fichiers existants" : "conserve les fichiers existants"));
+                AddIfAny(lines, Options(
+                    copy.Recurse ? "récursif" : "sans les sous-dossiers",
+                    copy.Overwrite ? "remplace les fichiers existants" : "conserve les fichiers existants",
+                    copy.Sensitive ? "contenu sensible, jamais journalisé" : null));
                 break;
             case DeletePathAction delete:
                 AddIfAny(lines, Options(
@@ -76,6 +80,16 @@ internal static class ActionText
                 lines.AddRange(registry.Operations.Select(op =>
                     Describe(op, masker) + (RegistryOperationCheck.Problem(op) is { } problem ? $" — INVALIDE : {problem}" : string.Empty)));
                 AddIfAny(lines, Options(registry.Verify ? null : "sans vérification"));
+                break;
+            case UnhidePackagesAction unhide:
+                if (CbsPackages.MountKeyProblem(unhide.SoftwareMountKey) is { } mountProblem)
+                {
+                    lines.Add("INVALIDE : " + mountProblem);
+                    break;
+                }
+
+                lines.Add("Clé : " + CbsPackages.PackagesKey(unhide.SoftwareMountKey));
+                lines.Add($"Pour chaque paquet, énuméré à l'exécution : {CbsPackages.VisibilityValue} = 1 (DWord), sous-clé {CbsPackages.OwnersKey} supprimée.");
                 break;
             case DismPatternAction dynamic:
                 lines.Add($"Image : {dynamic.ImagePath}");
@@ -122,7 +136,7 @@ internal static class ActionText
             string.IsNullOrEmpty(process.WorkingDirectory) ? null : $"dossier : {process.WorkingDirectory}");
     }
 
-    /// <summary>Opération de registre lisible (donnée masquée si le nom évoque un secret).</summary>
+    /// <summary>Opération de registre lisible (donnée masquée si elle est sensible ou si le nom de la valeur évoque un secret).</summary>
     public static string Describe(RegistryOperation operation, SecretMasker masker)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -207,7 +221,7 @@ internal static class ActionText
 
     private static string FormatData(RegistryOperation operation)
     {
-        if (SecretMasker.IsSensitiveName(operation.Name))
+        if (operation.HidesData)
         {
             return SecretMasker.Mask;
         }

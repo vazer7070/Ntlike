@@ -47,6 +47,35 @@ public static class PlanScopes
         return open;
     }
 
+    /// <summary>
+    /// Index de l'étape qui ferme la portée ouverte par l'étape <paramref name="openingIndex"/> (cette étape elle-même si
+    /// elle ferme sa propre portée), ou de la dernière étape du plan si la portée n'est jamais fermée.
+    /// </summary>
+    /// <exception cref="ArgumentException">L'étape n'ouvre aucune portée.</exception>
+    public static int LastStepOf(IReadOnlyList<PlanStep> steps, int openingIndex)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentOutOfRangeException.ThrowIfNegative(openingIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(openingIndex, steps.Count);
+        var scopeId = steps[openingIndex].OpensScope?.ScopeId
+                      ?? throw new ArgumentException($"L'étape « {steps[openingIndex].Id} » n'ouvre aucune portée.", nameof(openingIndex));
+        var depth = 0;
+        for (var i = openingIndex; i < steps.Count; i++)
+        {
+            if (string.Equals(steps[i].OpensScope?.ScopeId, scopeId, StringComparison.Ordinal))
+            {
+                depth++;
+            }
+
+            if (string.Equals(steps[i].ClosesScope?.ScopeId, scopeId, StringComparison.Ordinal) && --depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return steps.Count - 1;
+    }
+
     /// <summary>Index d'une étape par identifiant (exact, puis insensible à la casse), ou -1.</summary>
     public static int IndexOf(IReadOnlyList<PlanStep> steps, string stepId)
     {

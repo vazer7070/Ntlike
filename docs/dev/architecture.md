@@ -33,19 +33,25 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 
 | Action | Usage |
 |---|---|
-| `RunProcessAction(FileName, Arguments)` | Processus externe (dism.exe, reg.exe, oscdimg.exe…). `SuccessExitCodes`, `OutputKind=Dism` (progression), `Retries`, `TimeoutSeconds`, `AllowFailure`. |
-| `PowerShellAction(Script)` | Script Windows PowerShell 5.1 exécuté sur l'hôte (le moteur l'écrit dans un .ps1 UTF‑8 BOM et lance `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`). |
+| `RunProcessAction(FileName, Arguments)` | Processus externe (dism.exe, reg.exe, oscdimg.exe…). `SuccessExitCodes`, `OutputKind=Dism` (progression, lignes `Error: 0x…`), `Retries`, `TimeoutSeconds`, `AllowFailure`. |
+| `PowerShellAction(Script)` | Script Windows PowerShell 5.1 exécuté sur l'hôte (le moteur l'écrit dans un .ps1 UTF‑8 BOM et lance `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File` : aucune question possible). `OutputKind=Dism` **si le script lance dism.exe** : même analyse que pour `RunProcessAction`. `TimeoutSeconds`, `AllowFailure`. |
 | `WriteTextFileAction(Path, Content)` | Écrit un fichier. `Encoding` : `Utf8`, `Utf8Bom`, `Utf16LeBom`, `Ascii`. `Sensitive=true` masque le contenu dans les journaux, le rendu texte et l'export (sauf option explicite). |
-| `CopyAction`, `CreateDirectoryAction`, `DeletePathAction` | Fichiers et dossiers (chemins absolus de l'hôte au moment de l'exécution). |
+| `CopyAction`, `CreateDirectoryAction`, `DeletePathAction` | Fichiers et dossiers (chemins absolus de l'hôte au moment de l'exécution). `CopyAction` : fichier vers un chemin complet, ou **contenu** d'un dossier vers `Destination` (sous-dossiers si `Recurse`) ; dossiers parents créés. `CopyAction.Sensitive=true` si la source contient un secret : la copie est inchangée, l'aperçu, le journal et l'aide du script exporté la signalent. |
 | `MessageAction` | Information ou avertissement affiché pendant l'exécution. |
-| `ApplyRegistryAction(Operations)` | Écriture **native** dans des ruches hors ligne déjà chargées (clés traduites `HKLM\NTLIKE_*\…`), depuis le processus NTLike avec SeBackup/SeRestore : clés TrustedInstaller modifiables, pas de blocage UCPD (qui filtre reg.exe/powershell.exe). Jeton `{ControlSet}` résolu à l'exécution. Exécuteur : `IRegistryEditor` ; export PowerShell : fichier .reg + `reg import`. **Moyen préféré** pour modifier une image hors ligne. |
+| `ApplyRegistryAction(Operations)` | Écriture **native** dans des ruches hors ligne déjà chargées (clés traduites `HKLM\NTLIKE_*\…`), depuis le processus NTLike avec SeBackup/SeRestore : clés TrustedInstaller modifiables. Jeton `{ControlSet}` résolu à l'exécution. Exécuteur : `IRegistryEditor` ; export PowerShell : fichier .reg + `reg import`. **Moyen préféré** pour modifier une image hors ligne. UCPD (Windows 11 récents) refuse certaines valeurs à une liste de programmes, dont reg.exe et powershell.exe ; qu'il laisse écrire un programme absent de cette liste n'est **pas vérifié** : préférer une variante par stratégie, et se fier à la relecture (`Verify`). |
+| `UnhidePackagesAction(SoftwareMountKey)` | Rend supprimables les paquets CBS masqués (`Visibility = 1`, sous-clés `Owners` supprimées) dans la ruche SOFTWARE montée. Les paquets ne sont connus qu'à l'exécution : exécuteur par `IRegistryEditor.UnhidePackages`, export par un script autonome. |
 | `RemoveProvisionedAppxAction`, `RemoveCapabilitiesAction`, `DisableFeaturesAction`, `RemovePackagesAction`, `RemoveDriversAction` | **Actions dynamiques** : motifs à jokers (`*`, `?`, insensibles à la casse) résolus à l'exécution contre l'image montée (liste DISM), puis une commande DISM par élément trouvé. Les presets ne dépendent donc pas des numéros de version. |
+
+Ajouter un type d'action (décision de la colonne vertébrale) impose de le traiter dans l'exécuteur, la simulation, l'aperçu,
+l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réflexion et échoue sinon.
 
 ### Étapes, portées et nettoyage (`Planning/PlanModel.cs`)
 
 - `PlanStep.Id` : **unique**, obtenu par `context.StepId("nom-court")` → `install#1:mount:004`.
 - `OpensScope` / `ClosesScope` : une étape de montage ouvre une portée (`ScopeId` de la cible, ex. `install#1`) avec ses
-  actions de **retour arrière** (ex. démontage `/Discard`), exécutées si le plan est interrompu avant l'étape qui la ferme.
+  actions de **retour arrière** (ex. démontage `/Discard`), exécutées une seule fois si le plan est interrompu avant l'étape
+  qui la ferme, **y compris au milieu de l'étape d'ouverture** : elles doivent supporter un état partiel (`AllowFailure`).
+  Si le plan continue malgré une ouverture manquée (`ContinueOnError`), les étapes de la portée ne sont pas exécutées.
 - `Finally` : actions toujours exécutées à la fin de l'étape, même en cas d'échec (ex. déchargement des ruches).
 - `OnFailure` : `Abort` (défaut) ou `Continue` pour les étapes facultatives.
 - `IsLongRunning` : indication pour l'interface (progression).
@@ -53,6 +59,10 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 ### Contexte de planification (`Planning/PlanContext.cs`)
 
 - `Preset`, `Request` (`BuildRequest`), `Layout` (`WorkspaceLayout`), `Tools` (`IToolLocator`), `Secrets`.
+- `Tools` : chemins des programmes de l'ordinateur de construction, à utiliser à la place d'un nom écrit en dur : `DismPath`,
+  `RegPath`, `PowerShellPath`, `OscdimgPath` et `WinPEAddonPath` (ADK, null s'il est absent), et, avec une implémentation par
+  défaut qui s'en remet au PATH, `DjoinPath`, `ExpandPath`, `IcaclsPath`. `DismVersion` (null si inconnue) permet d'avertir
+  qu'une image est plus récente que l'outil. Tout nouveau membre reçoit une implémentation par défaut.
 - `Target` : image en cours (`ImageTarget` : `Kind` Install/WinRE/BootWinPE/BootSetup/Kit, `ImageFile`, `Index`,
   `MountDirectory`, `Architecture`, `Build`, `ScopeId`, `AsTargetFlag`). `RequireTarget()` si l'étape en exige une.
 - `InImage(@"Windows\Panther")` : chemin dans l'image montée. `TempPath("x")` : dossier temporaire propre à la cible.
@@ -73,6 +83,11 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
   (définis par le module Post-installation). Un extrait contenant un secret porte `ContainsSecret = true`.
 - `AddIssue` / `Warn` : problèmes de planification (codes `NTL-<DOMAINE>-NNN`, voir plus bas).
 - `ResolveSecret(secret, "objet")` : obtient la valeur d'un `SecretValue` (erreur de plan si indisponible).
+- **Image finale** : après `ImagePlanner.FinalizeInstallImage`, l'image d'installation peut avoir changé de nom, de format
+  (`install.wim`, `.esd`, `.swm`) et d'index (éditions supprimées). Les planners suivants (support, ISO, fichier de réponses,
+  FOG, WDS, kit réseau) lisent le chemin, le format, les index et les noms dans
+  `ImagePlanner.DescribeFinalInstallImage(context)` (`FinalIndexOf(indexSource)`), sans effet de bord ; ils ne les déduisent
+  jamais des options `Output` ni de `Request.Indexes`.
 
 ## Règles impératives
 
@@ -87,12 +102,16 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
   `/English /LogPath:"…"` et `/ScratchDir:"…"` (commandes de maintenance). Codes de succès 0 et 3010.
 - reg.exe : `RegCommands.Load/Unload/Import`. Les ruches hors ligne sont montées sous `HKLM\NTLIKE_*`
   (`OfflineHives`) : `SOFTWARE`, `SYSTEM`, `DEFAULT`, `NTUSER.DAT` du profil par défaut.
-  Tout chargement de ruche est suivi d'un déchargement dans `Finally` (avec tentatives).
+  Tout chargement de ruche est suivi d'un déchargement dans `Finally` (avec tentatives). L'exécuteur et le script exporté
+  déchargent d'abord les ruches qu'une exécution interrompue a laissées sous ces noms. Ceux-ci sont communs à tout
+  l'ordinateur : une seule construction à la fois.
 - Hors ligne, `CurrentControlSet` n'existe pas : écrire `HKLM\NTLIKE_SYSTEM\{ControlSet}\…`
   (`OfflineHives.ControlSetToken`), résolu à l'exécution en `ControlSet00N` d'après `Select\Current`
   (`ControlSetResolver`). Ne jamais coder `ControlSet001` en dur.
 - `RegistryOperation.OnlyIfKeyExists` : n'écrit que si la clé existe (ex. service absent de l'édition). Respecté par
-  `IRegistryEditor` ; un .reg ne sait pas l'exprimer (l'export PowerShell le traite par `Test-Path`).
+  `IRegistryEditor` ; un .reg ne sait pas l'exprimer (le script exporté teste la clé avant l'import).
+- `/` est un caractère ordinaire d'un nom de clé (`…\Content Type\text/xml`) : seul le traducteur l'accepte comme séparateur,
+  dans les clés saisies par l'utilisateur.
 - Écritures : `ApplyRegistryAction` (natif). `RegFileWriter.Write(operations)` produit un .reg (UTF‑16 LE BOM) pour
   l'export PowerShell, les fichiers de la charge utile et `reg import` lorsque c'est indispensable.
 - `HKCU\Software\Classes` n'est pas dans NTUSER.DAT (UsrClass.dat, créé à la première connexion) : passer par
@@ -109,7 +128,10 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 
 ### Secrets
 - Mots de passe et jetons : `SecretValue` (`Plain`, `Protected` DPAPI `dpapi-user`, `Environment`, `Prompt`).
-- Ne jamais journaliser un secret résolu. Fichier contenant un secret → `WriteTextFileAction { Sensitive = true }`.
+- Ne jamais journaliser un secret résolu. Fichier contenant un secret → `WriteTextFileAction { Sensitive = true }` ; copie d'un
+  tel fichier → `CopyAction { Sensitive = true }` ; donnée secrète d'une valeur de registre → `RegistryOperation.Sensitive`
+  (le script exporté la demande au lancement, comme le contenu d'un fichier sensible) ; extrait de post-installation →
+  `ContainsSecret`.
 - Unattend : mots de passe encodés (`PlainText=false`, base64 UTF‑16LE de valeur+suffixe) si `HidePasswords`.
   Ce n'est **pas** un chiffrement : le documenter et nettoyer les fichiers de réponses après installation.
 
@@ -145,11 +167,15 @@ compatible (nouvelle propriété avec valeur par défaut, nouvelle méthode) et 
 | B — Registre, services, fichiers | `Registry/**` (sauf `RegCommands.cs`, `RegistryModels.cs`, `IRegistryEditor.cs`, `RegFileWriter.cs` : corrections et ajouts seulement), `Files/**`, `Catalog/Data/tweaks.json`, `services.json`, `Ntlike.Platform.Windows/Registry/**` | `Registry`, `Services`, `Settings` (fichiers, OEM, menu Démarrer) |
 | C — Unattend et domaine | `Unattend/**`, `Domain/**`, `Catalog/Data/locales.json`, `timezones.json`, `product-keys.json` | `Unattend`, `Domain` |
 | D — Composants, pilotes, mises à jour | `Components/**`, `Drivers/**`, `Updates/**`, `Catalog/Data/appx.json`, `capabilities.json`, `features.json`, `packages.json` | `Components`, `Features`, `Drivers`, `Updates` |
-| E — Exécution | `Execution/**` (remplace `ExecutionStubs.cs`) | — |
+| E — Exécution | `Execution/**`, `Templates/Execution/**` | — |
 | F — Déploiement | `Deployment/**` (FOG, WDS, kit réseau) | `Deployment`, `BootImage` (parties déploiement) |
 | G — Post-installation | `PostSetup/**`, `Catalog/Data/software.json` | `PostSetup` |
 | H — Support et plateforme | `Media/**`, `Ntlike.Platform.Windows/**` (sauf `Registry/**`) | `Output` (ISO) |
-| I — Presets | `Presets/PresetSerializer.cs`, `Presets/PresetValidator.cs`, `Presets/Samples/**`, `samples/**` | toutes (validation) |
+| I — Presets | `Presets/**` sauf les classes d'options (`Preset.cs`, `*Options.cs`), `Templates/Presets/**` (modèles livrés) et leurs copies identiques dans `samples/**`, `docs/presets.md`, `docs/presets.schema.json` | toutes (validation) |
+
+Une classe d'options (`RegistryOptions.cs`, `UnattendOptions.cs`…) évolue avec le module dont elle décrit la section ; tout ajout
+demande de régénérer `docs/presets.schema.json` (`NTLIKE_UPDATE_SCHEMA=1`, tests `PresetSchemaTests`) et de compléter
+`docs/presets.md`.
 
 Tests : `tests/Ntlike.Core.Tests/<Module>/…` pour chaque module. Chaque module documente sa conception, son API publique et
 ses limites dans `docs/dev/modules/<lettre>-<nom>.md` (fichier qu'il possède). Modèles : `src/Ntlike.Core/Templates/<Module>/**`.

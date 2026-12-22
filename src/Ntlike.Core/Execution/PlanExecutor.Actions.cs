@@ -14,17 +14,6 @@ public sealed partial class PlanExecutor
         /// <summary>Nombre de dernières lignes de sortie citées dans un message d'échec.</summary>
         private const int FailureContextLines = 3;
 
-        /// <summary>Longueur maximale du nom (sans extension) d'un script temporaire.</summary>
-        private const int MaxScriptStemLength = 80;
-
-        /// <summary>Noms de périphériques réservés par Windows, interdits comme nom de fichier (même avec une extension).</summary>
-        private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
-            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-        };
-
         private IFileSystem Files => _owner._fileSystem;
 
         private async Task ExecuteActionAsync(StepContext context, PlanAction action, CancellationToken token)
@@ -42,6 +31,11 @@ public sealed partial class PlanExecutor
                 switch (action)
                 {
                     case RunProcessAction process:
+                        if (RegCommands.LoadedMountKey(process) is { } mountKey)
+                        {
+                            await ReleaseStaleHiveAsync(context, mountKey, token).ConfigureAwait(false);
+                        }
+
                         await RunProcessAsync(context, process, token).ConfigureAwait(false);
                         break;
                     case PowerShellAction script:
@@ -73,6 +67,9 @@ public sealed partial class PlanExecutor
                         break;
                     case ApplyRegistryAction registry:
                         ApplyRegistry(context, registry);
+                        break;
+                    case UnhidePackagesAction unhide:
+                        UnhidePackages(context, unhide, token);
                         break;
                     case DismPatternAction dynamic:
                         await RunDismPatternAsync(context, dynamic, token).ConfigureAwait(false);
@@ -119,6 +116,7 @@ public sealed partial class PlanExecutor
             {
                 WorkingDirectory = string.IsNullOrEmpty(action.WorkingDirectory) ? null : action.WorkingDirectory,
                 Timeout = action.TimeoutSeconds is > 0 ? TimeSpan.FromSeconds(action.TimeoutSeconds.Value) : null,
+                OutputKind = action.OutputKind,
             };
             var commandLine = "> " + ActionText.CommandLineText(action);
             var failure = string.Empty;
@@ -219,6 +217,7 @@ public sealed partial class PlanExecutor
                 Description = ActionText.Title(action),
                 TimeoutSeconds = action.TimeoutSeconds,
                 AllowFailure = action.AllowFailure,
+                OutputKind = action.OutputKind,
             };
             var succeeded = false;
             try
@@ -251,7 +250,7 @@ public sealed partial class PlanExecutor
         /// </summary>
         private string NextScriptPath(PlanStep step)
         {
-            var stem = SanitizeFileName(step.Id);
+            var stem = SafeFileName.From(step.Id, "script");
             var name = stem + ".ps1";
             for (var n = 2; !_scriptNames.Add(name); n++)
             {
@@ -330,7 +329,7 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"{ActionText.Title(action)} : source introuvable ({action.Source}).");
             }
 
-            Log(ExecutionLogLevel.Info, $"Copié : {action.Source} → {action.Destination}");
+            Log(ExecutionLogLevel.Info, $"Copié : {action.Source} → {action.Destination}" + (action.Sensitive ? " (contenu sensible non journalisé)" : string.Empty));
         }
 
         private async Task DeleteAsync(StepContext context, DeletePathAction action, CancellationToken token)
@@ -431,13 +430,7 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"{ActionText.Title(action)} : {problem}");
             }
 
-            var registry = _owner._registry;
-            if (registry is null || !registry.IsAvailable)
-            {
-                throw new ExecutionActionException(
-                    $"{ActionText.Title(action)} : aucun éditeur de registre natif n'est disponible (exécution sous Windows, en administrateur, requise).");
-            }
-
+            var registry = RequireRegistry(action);
             var controlSets = new List<string>();
             var operations = ControlSetResolver.Resolve(action.Operations, selectKey =>
             {
@@ -462,6 +455,126 @@ public sealed partial class PlanExecutor
             }
 
             Note($"{ActionText.Count(operations.Count, "opération", "opérations")} de registre appliquée{(operations.Count > 1 ? "s" : string.Empty)}.");
+        }
+
+        /// <summary>
+        /// Avant un <c>reg load</c> sous un nom de NTLike : décharge la ruche qui occupe déjà ce nom (exécution précédente
+        /// interrompue, déchargement antérieur en échec), faute de quoi le chargement échouerait. Un échec est toléré : le
+        /// chargement qui suit signale la vraie erreur.
+        /// </summary>
+        private async Task ReleaseStaleHiveAsync(StepContext context, string mountKey, CancellationToken token)
+        {
+            if (_owner._registry is not { IsAvailable: true } registry)
+            {
+                return;
+            }
+
+            string? file;
+            try
+            {
+                if (!registry.KeyExists(mountKey))
+                {
+                    return;
+                }
+
+                file = LoadedHiveFile(registry, mountKey);
+            }
+            catch (Exception ex)
+            {
+                Log(ExecutionLogLevel.Warning, $"État de {mountKey} indéterminé ({ex.Message}) : chargement tenté tel quel.");
+                return;
+            }
+
+            if (file is null || OfflineHives.IsLoadedFrom(file, _plan.Layout.MountDirectory))
+            {
+                Note($"Une ruche est déjà chargée sous {mountKey}{(file is null ? string.Empty : $" ({file})")}, reste d'une exécution interrompue : déchargement préalable.");
+            }
+            else
+            {
+                AddWarning(context, $"La ruche d'un autre dossier de montage est déjà chargée sous {mountKey} ({file}) : déchargement préalable. Deux exécutions simultanées sur le même ordinateur ne sont pas prises en charge.");
+            }
+
+            await UnloadStaleHiveAsync(context, mountKey, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Au début du plan : décharge les ruches qu'une exécution interrompue a laissées chargées depuis le dossier de montage
+        /// de cet espace de travail. Leur fichier resterait sinon verrouillé, ce qui empêche de démonter l'image. Les ruches
+        /// d'un autre espace de travail ne sont pas touchées à ce stade.
+        /// </summary>
+        private async Task ReleaseInterruptedHivesAsync(StepContext context)
+        {
+            if (_owner._registry is not { IsAvailable: true } registry)
+            {
+                return;
+            }
+
+            foreach (var mountKey in OfflineHives.AllMountedRoots)
+            {
+                string? file;
+                try
+                {
+                    file = LoadedHiveFile(registry, mountKey);
+                }
+                catch (Exception ex)
+                {
+                    Log(ExecutionLogLevel.Info, $"Ruches restées chargées : recherche impossible ({ex.Message}).");
+                    return;
+                }
+
+                if (OfflineHives.IsLoadedFrom(file, _plan.Layout.MountDirectory))
+                {
+                    Note($"La ruche {mountKey} ({file}) est restée chargée après une exécution interrompue : déchargement.");
+                    await UnloadStaleHiveAsync(context, mountKey, _cancellation).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static string? LoadedHiveFile(IRegistryEditor registry, string mountKey) =>
+            registry.ReadString(OfflineHives.LoadedHivesKey, OfflineHives.LoadedHiveValueName(mountKey));
+
+        private async Task UnloadStaleHiveAsync(StepContext context, string mountKey, CancellationToken token) =>
+            await RunProcessAsync(
+                context,
+                RegCommands.Unload(_owner._tools, mountKey) with { Description = $"Décharger la ruche résiduelle {mountKey}", AllowFailure = true },
+                token).ConfigureAwait(false);
+
+        private IRegistryEditor RequireRegistry(PlanAction action) =>
+            _owner._registry is { IsAvailable: true } registry
+                ? registry
+                : throw new ExecutionActionException(
+                    $"{ActionText.Title(action)} : aucun éditeur de registre natif n'est disponible (exécution sous Windows, en administrateur, requise).");
+
+        /// <summary>
+        /// Démasque les paquets CBS de la ruche montée : une ligne de bilan ; les paquets non modifiés sont détaillés dans le
+        /// journal et résumés en un avertissement (l'action n'échoue que si aucun paquet n'est trouvé ou modifiable).
+        /// </summary>
+        private void UnhidePackages(StepContext context, UnhidePackagesAction action, CancellationToken token)
+        {
+            const int citedFailures = 3;
+            if (CbsPackages.MountKeyProblem(action.SoftwareMountKey) is { } problem)
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : {problem}.");
+            }
+
+            var result = RequireRegistry(action).UnhidePackages(action.SoftwareMountKey, token);
+            Note(result.Summary);
+            foreach (var failure in result.Failures)
+            {
+                Log(ExecutionLogLevel.Warning, "Paquet CBS non modifié : " + failure);
+            }
+
+            if (result.Error is { } error)
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : {error}");
+            }
+
+            if (result.Failures.Count > 0)
+            {
+                AddWarning(context, $"{ActionText.Count(result.Failures.Count, "paquet CBS non modifié", "paquets CBS non modifiés")} : "
+                                    + string.Join(" ; ", result.Failures.Take(citedFailures))
+                                    + (result.Failures.Count > citedFailures ? " ; … (liste complète dans le journal)." : "."));
+            }
         }
 
         private async Task RunDismPatternAsync(StepContext context, DismPatternAction action, CancellationToken token)
@@ -540,29 +653,6 @@ public sealed partial class PlanExecutor
             Log(
                 failures == 0 ? ExecutionLogLevel.Info : ExecutionLogLevel.Warning,
                 $"{ActionText.Title(action)} : {matches.Count - failures}/{matches.Count} réussi{(matches.Count - failures > 1 ? "s" : string.Empty)}.");
-        }
-
-        /// <summary>
-        /// Nom de fichier sûr dérivé d'un identifiant d'étape (<c>install#1:mount:004</c> → <c>install_1_mount_004</c>) :
-        /// caractères ASCII sûrs uniquement, 80 caractères au plus, noms de périphériques Windows (<c>CON</c>, <c>NUL</c>…) évités.
-        /// </summary>
-        internal static string SanitizeFileName(string value)
-        {
-            var chars = value.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_').ToArray();
-            var name = new string(chars).Trim('.');
-            if (name.Length > MaxScriptStemLength)
-            {
-                name = name[..MaxScriptStemLength].TrimEnd('.');
-            }
-
-            if (name.Length == 0)
-            {
-                return "script";
-            }
-
-            var dot = name.IndexOf('.');
-            var device = dot < 0 ? name : name[..dot];
-            return ReservedDeviceNames.Contains(device) ? "_" + name : name;
         }
 
         /// <summary>Dossier parent d'un chemin de l'hôte, sans tenir compte du séparateur (<c>\</c> ou <c>/</c>).</summary>

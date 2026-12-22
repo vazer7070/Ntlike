@@ -57,9 +57,11 @@ public class NativeRegistryEditorTests
             Assert.False(editor.KeyExists(absent));
             Assert.Null(editor.ReadDword(absent, "Valeur"));
             Assert.Null(editor.ReadString(absent, "Valeur"));
+            Assert.Empty(editor.GetSubKeyNames(absent));
         }
         else
         {
+            Assert.Throws<PlatformNotSupportedException>(() => editor.GetSubKeyNames(absent));
             Assert.Throws<PlatformNotSupportedException>(() => editor.KeyExists(absent));
             Assert.Throws<PlatformNotSupportedException>(() => editor.ReadDword(absent, "Valeur"));
             Assert.Throws<PlatformNotSupportedException>(() => editor.ReadString(absent, "Valeur"));
@@ -78,6 +80,26 @@ public class NativeRegistryEditorTests
         Assert.Throws<ArgumentException>(() => editor.KeyExists(key));
         Assert.Throws<ArgumentException>(() => editor.ReadDword(key, "Valeur"));
         Assert.Throws<ArgumentException>(() => editor.ReadString(key, "Valeur"));
+        Assert.Throws<ArgumentException>(() => editor.GetSubKeyNames(key));
+    }
+
+    [Fact]
+    public void Unhiding_packages_only_targets_a_mounted_hive()
+    {
+        var editor = new NativeRegistryEditor();
+
+        // Validation avant toute activation de privilège, sur tous les systèmes.
+        Assert.Throws<ArgumentException>(() => editor.UnhidePackages(@"HKLM\SOFTWARE"));
+        Assert.Throws<ArgumentException>(() => editor.UnhidePackages(@"HKLM\NTLIKE_SOFTWARE\Microsoft"));
+        if (OperatingSystem.IsWindows())
+        {
+            // Ruche absente (ou privilèges indisponibles sans élévation) : aucune écriture.
+            Assert.Throws<InvalidOperationException>(() => editor.UnhidePackages(@"HKLM\NTLIKE_TESTS_ABSENT"));
+        }
+        else
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => editor.UnhidePackages(@"HKLM\NTLIKE_SOFTWARE"));
+        }
     }
 
     [Theory]

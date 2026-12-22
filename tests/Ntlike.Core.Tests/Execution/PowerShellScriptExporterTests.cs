@@ -91,6 +91,34 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Stale_hives_are_cleared_at_the_start_and_before_each_load()
+    {
+        var lines = Lines(Exporter.Export(ExportTestPlans.Rich())).Select(l => l.Trim()).ToArray();
+
+        var start = Array.IndexOf(lines, "Initialize-NtlRun");
+        Assert.Equal("if (-not $script:NtlRefused) {", lines[start + 1]);
+        Assert.Equal("Clear-NtlInterruptedHives", lines[start + 2]);
+        Assert.Contains("$script:NtlMountDirectory = 'C:\\NTLike\\Mount'", lines);
+        var mounts = Assert.Single(lines, l => l.StartsWith("$script:NtlHiveMounts = @('HKLM\\NTLIKE_SOFTWARE', ", StringComparison.Ordinal));
+        Assert.All(OfflineHives.AllMountedRoots, root => Assert.Contains($"'{root}'", mounts));
+
+        var loads = Enumerable.Range(0, lines.Length)
+            .Where(i => lines[i].StartsWith("Invoke-NtlProcess ", StringComparison.Ordinal) && lines[i].Contains("-Arguments 'load ", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(loads);
+        Assert.All(loads, i => Assert.StartsWith("Clear-NtlStaleHive -MountKey 'HKLM\\NTLIKE_", lines[i - 1]));
+        Assert.Equal(loads.Count, lines.Count(l => l.StartsWith("Clear-NtlStaleHive -MountKey ", StringComparison.Ordinal)));
+
+        // Plan sans image montée ni ruche : rien à chercher.
+        var plain = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("x"))))).Select(l => l.Trim()).ToArray();
+        Assert.DoesNotContain("Clear-NtlInterruptedHives", plain);
+
+        // Ruche chargée hors des noms de NTLike : aucun déchargement.
+        var foreign = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step("a", new RunProcessAction("reg.exe", "load HKLM\\AUTRE \"C:\\x\"")))));
+        Assert.DoesNotContain(foreign, l => l.Trim().StartsWith("Clear-NtlStaleHive -MountKey ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Plan_with_errors_is_refused_unless_explicitly_allowed()
     {
         var plan = TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("x")));
@@ -196,6 +224,35 @@ public sealed class PowerShellScriptExporterTests
         Assert.Contains(@"    - contenu du fichier C:\NTLike\Media\autounattend.xml", embedded);
         Assert.Contains(@"    - contenu du fichier C:\NTLike\Media\$OEM$\autounattend.xml", embedded);
         Assert.Contains("    - ligne de commande de outil.exe (étape cleanup)", embedded);
+    }
+
+    [Fact]
+    public void Sensitive_copies_are_flagged_in_the_help_and_the_body()
+    {
+        var plan = TestPlans.Plan(
+            new PlanStep
+            {
+                Id = "unattend",
+                Title = "Copier le fichier de réponses",
+                Actions =
+                [
+                    new CopyAction(@"D:\Secrets\unattend.xml", @"C:\NTLike\Media\unattend.xml") { Sensitive = true },
+                    new CopyAction(@"D:\Sources\readme.txt", @"C:\NTLike\Media\readme.txt"),
+                ],
+            });
+
+        var script = Exporter.Export(plan);
+        var lines = Lines(script);
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("    Contenus sensibles copiés par ce script (absents du script, mais lisibles dans la source et dans la", lines);
+        Assert.Equal(
+            [@"    - D:\Secrets\unattend.xml vers C:\NTLike\Media\unattend.xml (étape unattend)"],
+            lines.Where(l => l.StartsWith("    - ", StringComparison.Ordinal)));
+        Assert.Contains("            # Contenu sensible : copié depuis la source, absent de ce script et jamais journalisé.", lines);
+        Assert.Contains("            Copy-NtlItem -Source 'D:\\Secrets\\unattend.xml' -Destination 'C:\\NTLike\\Media\\unattend.xml' -Recurse $true -Overwrite $true -Sensitive", lines);
+        Assert.Contains("            Copy-NtlItem -Source 'D:\\Sources\\readme.txt' -Destination 'C:\\NTLike\\Media\\readme.txt' -Recurse $true -Overwrite $true", lines);
+        Assert.DoesNotContain("données sensibles non chiffrées", script, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -349,8 +406,12 @@ public sealed class PowerShellScriptExporterTests
 
         var styles = Lines(Exporter.Export(TestPlans.Plan(TestPlans.Step(
             "styles",
+            new PowerShellAction("& dism.exe /?") { Description = "DISM", TimeoutSeconds = 5, AllowFailure = true, OutputKind = ProcessOutputKind.Dism },
             new PowerShellAction("Write-Output 'LF'\nexit 0") { Description = "LF" },
             new PowerShellAction("Write-Output 'mixte'\r\nexit 0\n") { Description = "Mixte" }))));
+        Assert.Equal(
+            ["& dism.exe /?"],
+            HereString(styles, "            Invoke-NtlPowerShellScript -StepId 'styles' -Description 'DISM' -TimeoutSeconds 5 -OutputKind Dism -AllowFailure -Text @'"));
         Assert.Equal(
             ["Write-Output 'LF'", "exit 0"],
             HereString(styles, "            Invoke-NtlPowerShellScript -StepId 'styles' -Description 'LF' -NewLine LF -Text @'"));
@@ -395,6 +456,23 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Forward_slashes_of_key_names_are_kept_and_the_registry_provider_is_not_used()
+    {
+        const string key = @"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml";
+        var script = Exporter.Export(TestPlans.Plan(TestPlans.Step(
+            "registry",
+            new ApplyRegistryAction([new RegistryOperation { Key = key, Name = "Extension", Type = RegistryValueType.String, Data = ".xml", OnlyIfKeyExists = true }]))));
+        var lines = Lines(script);
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains($"            if (Test-NtlRegistryKey -Key '{key}') {{", lines);
+        Assert.Contains(@"[HKEY_LOCAL_MACHINE\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml]", lines);
+        // Le fournisseur Registry:: de PowerShell remplacerait « / » par « \ » : les clés sont testées par l'API .NET.
+        Assert.DoesNotContain(lines, l => l.Contains("Test-Path", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("OpenSubKey($rest)", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Several_system_hives_get_distinct_control_set_tokens()
     {
         var lines = Lines(Exporter.Export(ExportTestPlans.Rich()));
@@ -404,6 +482,27 @@ public sealed class PowerShellScriptExporterTests
             lines);
         Assert.Contains("[HKEY_LOCAL_MACHINE\\NTLIKE_PE_SYSTEM\\{ControlSet#1}\\Control\\Test]", lines);
         Assert.Contains("[HKEY_LOCAL_MACHINE\\NTLIKE_SYSTEM\\{ControlSet#2}\\Control\\Test]", lines);
+    }
+
+    [Fact]
+    public void Unhiding_packages_runs_the_standalone_script_with_a_timeout()
+    {
+        const string head = "    Invoke-NtlPowerShellScript -StepId 'cbs' -Description 'Démasquer les paquets' -TimeoutSeconds 1800 -Base64 @'";
+        var script = Exporter.Export(TestPlans.Plan(TestPlans.Step("cbs", new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE") { Description = "Démasquer les paquets" })));
+        var lines = Lines(script).ToList();
+
+        ScriptChecks.AssertPowerShell51(script);
+        var start = lines.IndexOf("        " + head);
+        Assert.True(start > 0, "Appel attendu absent.");
+        var base64 = string.Concat(lines.Skip(start + 1).TakeWhile(l => l != "'@"));
+        Assert.Equal(
+            RegistryPlanner.BuildUnhidePackagesScript(@"NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"),
+            Encoding.UTF8.GetString(Convert.FromBase64String(base64)));
+
+        var refused = Exporter.Export(TestPlans.Plan(TestPlans.Step("cbs", new UnhidePackagesAction(@"HKLM\SOFTWARE"))));
+        ScriptChecks.AssertPowerShell51(refused);
+        Assert.Contains(Lines(refused), l => l.Contains("throw 'Rendre supprimables les paquets CBS de la ruche HKLM\\SOFTWARE : clé de montage « HKLM\\SOFTWARE » refusée", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(refused), l => l.TrimStart().StartsWith("Invoke-NtlPowerShellScript ", StringComparison.Ordinal));
     }
 
     [Fact]

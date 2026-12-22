@@ -45,7 +45,7 @@ public sealed record RunProcessAction(string FileName, string Arguments) : PlanA
     public bool AllowFailure { get; init; }
 }
 
-/// <summary>Exécute un script Windows PowerShell 5.1 (powershell.exe -NoProfile -ExecutionPolicy Bypass).</summary>
+/// <summary>Exécute un script Windows PowerShell 5.1 (powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass).</summary>
 /// <param name="Script">Script compatible Windows PowerShell 5.1. Doit lever une erreur (throw / exit non nul) en cas d'échec.</param>
 public sealed record PowerShellAction(string Script) : PlanAction
 {
@@ -83,7 +83,11 @@ public sealed record WriteTextFileAction(string Path, string Content) : PlanActi
     public bool Sensitive { get; init; }
 }
 
-/// <summary>Copie un fichier ou un dossier (récursivement si <see cref="Recurse"/>). Destination = chemin cible complet.</summary>
+/// <summary>
+/// Copie un fichier (<paramref name="Destination"/> = chemin complet du fichier cible) ou le <b>contenu</b> d'un dossier
+/// (<paramref name="Destination"/> = dossier qui le reçoit, sous-dossiers compris si <see cref="Recurse"/>). Les dossiers
+/// parents sont créés.
+/// </summary>
 public sealed record CopyAction(string Source, string Destination) : PlanAction
 {
     public bool Recurse { get; init; } = true;
@@ -154,7 +158,8 @@ public sealed record RemoveDriversAction(string ImagePath, IReadOnlyList<string>
 /// <summary>
 /// Applique des opérations de registre directement par l'API Windows, depuis le processus NTLike, avec les privilèges
 /// SeBackupPrivilege et SeRestorePrivilege (ouverture <c>REG_OPTION_BACKUP_RESTORE</c>) : les clés protégées
-/// (propriétaire TrustedInstaller) sont modifiables et UCPD (qui bloque reg.exe, powershell.exe…) ne s'applique pas.
+/// (propriétaire TrustedInstaller) sont modifiables. UCPD bloque reg.exe et powershell.exe pour certaines valeurs ; qu'il
+/// laisse passer un processus absent de sa liste, comme NTLike, n'est pas vérifié (voir <see cref="Verify"/>).
 /// Les clés sont <b>déjà traduites</b> vers les ruches montées (<c>HKLM\NTLIKE_SOFTWARE\…</c>) ; le jeton
 /// <see cref="OfflineHives.ControlSetToken"/> est résolu à l'exécution d'après <c>Select\Current</c>.
 /// Les ruches doivent être chargées par une étape précédente (ou la même) et déchargées dans <c>Finally</c>.
@@ -165,3 +170,12 @@ public sealed record ApplyRegistryAction(IReadOnlyList<RegistryOperation> Operat
     /// <summary>Relit chaque valeur écrite et signale un écart.</summary>
     public bool Verify { get; init; } = true;
 }
+
+/// <summary>
+/// Rend supprimables tous les paquets CBS de l'image (<c>Visibility</c> = 1, sous-clés <c>Owners</c> supprimées) dans la
+/// ruche SOFTWARE montée. La liste des paquets n'est connue qu'à l'exécution : l'exécuteur les énumère par
+/// <see cref="IRegistryEditor.UnhidePackages"/> (mêmes privilèges que <see cref="ApplyRegistryAction"/>) ; l'export
+/// PowerShell utilise un script autonome de même effet. La ruche doit être chargée et déchargée par la même étape.
+/// </summary>
+/// <param name="SoftwareMountKey">Racine de la ruche SOFTWARE montée (<c>HKLM\NTLIKE_SOFTWARE</c>).</param>
+public sealed record UnhidePackagesAction(string SoftwareMountKey) : PlanAction;

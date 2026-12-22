@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -321,6 +322,144 @@ public sealed class ExportedScriptRuntimeTests
         Assert.Contains("code de sortie 4 ; dernières lignes : échec — échec toléré.", run.Output);
         Assert.Equal("écrit", File.ReadAllText(marker).Trim());
         Assert.Single(Directory.GetFiles(directory.Combine("temp")));
+    }
+
+    [Fact]
+    public void Dism_output_of_a_powershell_script_is_parsed_and_sensitive_copies_are_not_logged()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var source = directory.Combine("source.xml");
+        File.WriteAllText(source, $"<Password>{ExportTestPlans.Secret}</Password>");
+        var target = directory.Combine("media", "unattend.xml");
+        const string dismLines = "Write-Output '[==========                 18.0%                          ]'\nWrite-Output 'Error: 0x800f0950'\nWrite-Output 'Sources introuvables'\nexit 1";
+        var plan = TestPlans.Plan(
+            TestPlans.Step("copy", new CopyAction(source, target) { Sensitive = true }),
+            TestPlans.Step(
+                "dism",
+                new PowerShellAction(dismLines) { Description = "Avec analyse", AllowFailure = true, OutputKind = ProcessOutputKind.Dism },
+                new PowerShellAction(dismLines) { Description = "Sans analyse", AllowFailure = true }));
+
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Contains("Avec analyse : code de sortie 1 (erreur DISM 0x800f0950) ; dernières lignes : Error: 0x800f0950 | Sources introuvables — échec toléré.", run.Output);
+        Assert.Contains("Sans analyse : code de sortie 1 ; dernières lignes : [==========                 18.0%                          ] | Error: 0x800f0950 | Sources introuvables — échec toléré.", run.Output);
+        Assert.Equal(File.ReadAllText(source), File.ReadAllText(target));
+        var journal = File.ReadAllText(directory.Combine("journal.log"));
+        Assert.Contains($"Copié : {source} -> {target} (contenu sensible non journalisé)", journal);
+        Assert.Single(journal.Split('\n'), l => l.Contains("18.0%", StringComparison.Ordinal) && l.Contains("[SORTIE]", StringComparison.Ordinal));
+        Assert.DoesNotContain(ExportTestPlans.Secret, run.Output + run.Errors + journal);
+    }
+
+    [Fact]
+    public void Output_is_split_into_lines_like_the_native_executor()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var cases = OutputLineSplitterTests.Cases.Select(row => (Text: (string)row[0], Dism: (bool)row[1], Lines: (string[])row[2])).ToList();
+        var script = new StringBuilder(EmbeddedTemplates.ReadText(PowerShellScriptExporter.PreludeTemplate).TrimStart('\uFEFF')).Append("""
+
+            function Test-Split {
+                param([string]$Text, [string]$OutputKind, [int]$Size)
+                $reader = New-Object System.IO.StringReader('')
+                $stream = New-NtlOutputStream -Reader $reader -OutputKind $OutputKind
+                $all = New-Object System.Collections.Generic.List[string]
+                for ($i = 0; $i -lt $Text.Length; $i += $Size) {
+                    foreach ($line in (Split-NtlOutput -Stream $stream -Text $Text.Substring($i, [Math]::Min($Size, $Text.Length - $i)))) {
+                        $all.Add($line)
+                    }
+                }
+                if ($stream['Line'].Length -gt 0) {
+                    $all.Add($stream['Line'])
+                }
+                Write-Output (($all | ForEach-Object { '<' + $_ + '>' }) -join '')
+            }
+
+            """);
+        foreach (var (text, dism, _) in cases)
+        {
+            var value = $"([System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('{Convert.ToBase64String(Encoding.UTF8.GetBytes(text))}')))";
+            foreach (var size in new[] { 4096, 1, 7 })
+            {
+                script.AppendLine($"Test-Split -Text {value} -OutputKind {(dism ? "Dism" : "Plain")} -Size {size}");
+            }
+        }
+
+        var run = Run(script.ToString(), directory, []);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(
+            cases.SelectMany(c => Enumerable.Repeat(string.Concat(c.Lines.Select(l => $"<{l}>")), 3)),
+            run.Output.TrimEnd('\n').Split('\n'));
+    }
+
+    [Fact]
+    public void Dism_progress_is_displayed_as_it_arrives_and_the_final_message_is_logged_alone()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        string[] bars = [OutputLineSplitterTests.Bar10, OutputLineSplitterTests.Bar55];
+        var command = string.Concat(bars.Select((bar, i) =>
+                          $"printf '\\r{bar.Replace("%", "%%", StringComparison.Ordinal)}'; "
+                          + $"n=0; while [ ! -e ack{i} ]; do n=$((n+1)); [ $n -gt 200 ] && exit 9; sleep 0.05; done; "))
+                      + $"printf '\\r{OutputLineSplitterTests.Bar100.Replace("%", "%%", StringComparison.Ordinal)} Terminé.\\r\\n'";
+        var plan = TestPlans.Plan(TestPlans.Step("dism", Sh(command) with { OutputKind = ProcessOutputKind.Dism, WorkingDirectory = directory.FullName, TimeoutSeconds = 60 }));
+        var script = new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { RequireAdministrator = false, Tools = Tools() });
+
+        // Chaque état affiché crée l'accusé de réception que le programme attend avant d'écrire la suite.
+        script = InsertBeforePlan(script, $$"""
+            $script:Received = 0
+            function Write-Progress {
+                param([string]$Activity, [string]$Status, [int]$PercentComplete, [switch]$Completed)
+                if (-not $Completed) {
+                    Write-Host ('PROGRESSION ' + $Status)
+                    [System.IO.File]::WriteAllText('{{directory.FullName}}/ack' + $script:Received, '')
+                    $script:Received++
+                }
+            }
+            """);
+
+        var run = RunLocal(script, directory);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(
+            ["PROGRESSION 10.0 %", "PROGRESSION 55.5 %", "PROGRESSION 100.0 %"],
+            run.Output.Split('\n').Where(l => l.StartsWith("PROGRESSION", StringComparison.Ordinal)));
+        Assert.Contains("\n    Terminé.\n", run.Output);
+        Assert.DoesNotContain("====", File.ReadAllText(directory.Combine("journal.log")).Split("> /bin/sh", StringSplitOptions.None)[^1].Split('\n', 2)[1]);
+    }
+
+    [Fact]
+    public void Talkative_program_does_not_prevent_the_timeout()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var plan = TestPlans.Plan(TestPlans.Step(
+            "bavard",
+            Sh("i=0; while [ $i -lt 300 ]; do echo ligne $i; i=$((i+1)); sleep 0.05; done") with { TimeoutSeconds = 1 }));
+
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 1, run.ToString());
+        Assert.Contains("délai maximal dépassé (1 s) : processus arrêté", run.Output);
+        Assert.DoesNotContain("ligne 200", run.Output);
     }
 
     /// <summary>DISM factice : consigne ses arguments et simule les listes (/Format:List) et les suppressions.</summary>

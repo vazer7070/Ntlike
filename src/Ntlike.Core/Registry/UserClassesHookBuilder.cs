@@ -18,7 +18,9 @@ public static class UserClassesHookBuilder
     /// <summary>
     /// Crée l'extrait de première ouverture de session pour des opérations <c>HKCU\Software\Classes</c>, clés normalisées
     /// (séparateur <c>\</c> uniquement, comme dans <see cref="RegistryTranslation.UserClassesOperations"/> : une barre
-    /// <c>/</c> fait partie du nom de clé).
+    /// <c>/</c> fait partie du nom de clé). Une donnée sensible (<see cref="RegistryOperation.Sensitive"/>) figure en clair dans
+    /// l'extrait, alors marqué <see cref="PostSetupHook.ContainsSecret"/> : le module Post-installation signale qu'elle reste
+    /// lisible sur le poste.
     /// </summary>
     /// <exception cref="ArgumentException">Une opération ne vise pas <c>HKCU\Software\Classes</c> ou est invalide.</exception>
     public static PostSetupHook CreateHook(IReadOnlyList<RegistryOperation> operations, int order = 0) => new()
@@ -28,6 +30,7 @@ public static class UserClassesHookBuilder
         Stage = PostSetupHookStage.Final,
         Order = order,
         ContinueOnError = true,
+        ContainsSecret = operations.Any(o => o is { Sensitive: true, Kind: RegistryOperationKind.SetValue }),
     };
 
     /// <summary>Script PowerShell 5.1 appliquant les opérations dans l'ordre ; lève une exception à la fin si l'une a échoué.</summary>

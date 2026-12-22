@@ -27,7 +27,17 @@ public static class RegFileWriter
         ("HKCC", "HKEY_CURRENT_CONFIG"),
     ];
 
-    public static string Write(IEnumerable<RegistryOperation> operations)
+    /// <summary>
+    /// Contenu du fichier .reg. Les données y figurent en clair, y compris celles des opérations
+    /// <see cref="RegistryOperation.Sensitive"/>.
+    /// </summary>
+    public static string Write(IEnumerable<RegistryOperation> operations) => Write(operations, dataPlaceholder: null);
+
+    /// <summary>
+    /// Variante d'export : une opération pour laquelle <paramref name="dataPlaceholder"/> retourne un repère non null est
+    /// écrite avec ce repère à la place de sa donnée (<c>"Nom"={Sensitive1}</c>), que le script exporté remplace à l'exécution.
+    /// </summary>
+    internal static string Write(IEnumerable<RegistryOperation> operations, Func<RegistryOperation, string?>? dataPlaceholder)
     {
         ArgumentNullException.ThrowIfNull(operations);
         var sb = new StringBuilder();
@@ -61,7 +71,7 @@ public static class RegFileWriter
                     break;
                 case RegistryOperationKind.SetValue:
                     var name = ValueName(operation.Name);
-                    sb.Append(name).Append('=').Append(FormatData(name.Length + 1, operation)).Append(NewLine);
+                    sb.Append(name).Append('=').Append(dataPlaceholder?.Invoke(operation) ?? FormatData(name.Length + 1, operation)).Append(NewLine);
                     break;
             }
         }
@@ -70,11 +80,15 @@ public static class RegFileWriter
         return sb.ToString();
     }
 
-    /// <summary>Clé avec racine complète (<c>HKLM\X</c> → <c>HKEY_LOCAL_MACHINE\X</c>), séparateurs normalisés.</summary>
+    /// <summary>
+    /// Clé avec racine complète (<c>HKLM\X</c> → <c>HKEY_LOCAL_MACHINE\X</c>). Le séparateur est <c>\</c> : <c>/</c> est un
+    /// caractère ordinaire d'un nom de clé (<c>…\MIME\Database\Content Type\text/xml</c>), jamais converti. Les clés saisies
+    /// avec des <c>/</c> dans un preset sont normalisées avant, par <see cref="OfflineRegistryTranslator"/>.
+    /// </summary>
     public static string FullKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var normalized = key.Replace('/', '\\').Trim().TrimEnd('\\');
+        var normalized = key.Trim().TrimEnd('\\');
         var separator = normalized.IndexOf('\\');
         var root = separator < 0 ? normalized : normalized[..separator];
         var rest = separator < 0 ? string.Empty : normalized[separator..];

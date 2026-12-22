@@ -310,16 +310,7 @@ public static partial class OfflineRegistryTranslator
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(key);
-        return new RegistryOperation
-        {
-            Kind = operation.Kind,
-            Key = key,
-            Name = operation.Name,
-            Type = operation.Type,
-            Data = operation.Data,
-            Comment = operation.Comment,
-            OnlyIfKeyExists = operation.OnlyIfKeyExists,
-        };
+        return operation.CopyWithKey(key);
     }
 
     private static RegistryKeyTranslation TranslateMachine(string key, string normalized, string[] segments, string? scope)

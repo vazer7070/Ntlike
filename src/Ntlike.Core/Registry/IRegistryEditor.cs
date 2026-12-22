@@ -26,6 +26,22 @@ public interface IRegistryEditor
     /// Retourne les avertissements (ex. vérification échouée) ; lève une exception en cas d'échec d'écriture.
     /// </summary>
     IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify);
+
+    /// <summary>
+    /// Noms des sous-clés directes d'une clé (vide si la clé est absente). Membre facultatif : l'implémentation par défaut
+    /// lève <see cref="NotSupportedException"/>.
+    /// </summary>
+    IReadOnlyList<string> GetSubKeyNames(string key) =>
+        throw new NotSupportedException($"Cet éditeur de registre ({GetType().Name}) ne sait pas énumérer les sous-clés.");
+
+    /// <summary>
+    /// Rend supprimables les paquets CBS de la ruche SOFTWARE montée (<c>Visibility</c> = 1, sous-clés <c>Owners</c>
+    /// supprimées) : voir <see cref="CbsPackages.Unhide"/>, utilisé par défaut avec <see cref="GetSubKeyNames"/>.
+    /// </summary>
+    /// <param name="softwareMountKey">Racine de la ruche (<c>HKLM\NTLIKE_SOFTWARE</c>).</param>
+    /// <param name="cancellationToken">Vérifié entre deux paquets.</param>
+    CbsUnhideResult UnhidePackages(string softwareMountKey, CancellationToken cancellationToken = default) =>
+        CbsPackages.Unhide(this, softwareMountKey, cancellationToken);
 }
 
 /// <summary>Résolution du jeton <see cref="OfflineHives.ControlSetToken"/> commune à l'exécuteur et aux tests.</summary>
@@ -56,16 +72,7 @@ public static class ControlSetResolver
                 cache[selectKey] = current;
             }
 
-            result.Add(new RegistryOperation
-            {
-                Kind = operation.Kind,
-                Key = OfflineHives.ResolveControlSet(operation.Key, current),
-                Name = operation.Name,
-                Type = operation.Type,
-                Data = operation.Data,
-                Comment = operation.Comment,
-                OnlyIfKeyExists = operation.OnlyIfKeyExists,
-            });
+            result.Add(operation.CopyWithKey(OfflineHives.ResolveControlSet(operation.Key, current)));
         }
 
         return result;
@@ -104,7 +111,24 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
         return false;
     }
 
-    public bool KeyExists(string key) => _keys.ContainsKey(Normalize(key));
+    /// <inheritdoc />
+    /// <remarks>Une clé dont une sous-clé existe existe elle-même, comme dans le registre de Windows.</remarks>
+    public bool KeyExists(string key)
+    {
+        var normalized = Normalize(key);
+        return _keys.ContainsKey(normalized) || _keys.Keys.Any(k => k.StartsWith(normalized + "\\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetSubKeyNames(string key)
+    {
+        var prefix = Normalize(key) + "\\";
+        return _keys.Keys
+            .Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(k => k[prefix.Length..].Split('\\')[0])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
     public uint? ReadDword(string key, string name) =>
         TryGet(key, name, out var type, out var data) && type == RegistryValueType.DWord && data is not null
@@ -172,7 +196,8 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
         return values;
     }
 
-    private static string Normalize(string key) => key.Replace('/', '\\').TrimEnd('\\');
+    /// <summary>Clé sans séparateur final ; <c>/</c> est un caractère du nom, comme dans le registre de Windows.</summary>
+    private static string Normalize(string key) => key.TrimEnd('\\');
 
     private static uint? ParseDword(string data)
     {

@@ -1,3 +1,5 @@
+using Ntlike.Core.Execution;
+
 namespace Ntlike.Core.Registry;
 
 public enum RegistryOperationKind
@@ -49,6 +51,17 @@ public sealed class RegistryOperation
     /// </summary>
     public bool OnlyIfKeyExists { get; set; }
 
+    /// <summary>
+    /// La donnée est un secret (mot de passe, clé de produit, jeton) : elle est masquée dans les journaux, l'aperçu et les
+    /// messages, et absente du script PowerShell exporté, qui la demande au lancement comme le contenu d'un fichier sensible
+    /// (<see cref="ScriptExportOptions.IncludeSensitiveContent"/>). Elle reste en clair dans le preset, puis dans le registre de
+    /// l'image.
+    /// </summary>
+    public bool Sensitive { get; set; }
+
+    /// <summary>La donnée ne doit pas être affichée : <see cref="Sensitive"/>, ou nom de valeur évoquant un secret.</summary>
+    internal bool HidesData => Sensitive || SecretMasker.IsSensitiveName(Name);
+
     public static RegistryOperation SetDword(string key, string name, uint value) =>
         new() { Kind = RegistryOperationKind.SetValue, Key = key, Name = name, Type = RegistryValueType.DWord, Data = value.ToString(System.Globalization.CultureInfo.InvariantCulture) };
 
@@ -61,9 +74,19 @@ public sealed class RegistryOperation
     public static RegistryOperation DeleteKey(string key) =>
         new() { Kind = RegistryOperationKind.DeleteKey, Key = key };
 
+    /// <summary>Copie de l'opération (toutes ses propriétés) avec une autre clé.</summary>
+    internal RegistryOperation CopyWithKey(string key)
+    {
+        var copy = (RegistryOperation)MemberwiseClone();
+        copy.Key = key;
+        return copy;
+    }
+
+    /// <summary>Texte de diagnostic ; la donnée est masquée si elle est sensible ou si le nom de la valeur évoque un secret.</summary>
     public override string ToString() => Kind switch
     {
-        RegistryOperationKind.SetValue => $"{Key}\\{(string.IsNullOrEmpty(Name) ? "(défaut)" : Name)} = {Data} ({Type})",
+        RegistryOperationKind.SetValue =>
+            $"{Key}\\{(string.IsNullOrEmpty(Name) ? "(défaut)" : Name)} = {(HidesData ? SecretMasker.Mask : Data)} ({Type})",
         RegistryOperationKind.DeleteValue => $"Supprimer {Key}\\{Name}",
         RegistryOperationKind.CreateKey => $"Créer {Key}",
         RegistryOperationKind.DeleteKey => $"Supprimer la clé {Key}",
@@ -152,4 +175,55 @@ public static class OfflineHives
 
     /// <summary>Chemin complet de montage pour reg.exe (ex. <c>HKLM\NTLIKE_SOFTWARE</c>).</summary>
     public static string MountedRoot(OfflineHiveKind kind, string? scope = null) => @"HKLM\" + MountKeyName(kind, scope);
+
+    /// <summary>Toutes les clés de montage que NTLike peut utiliser (chaque ruche, avec et sans la portée de boot.wim).</summary>
+    public static IReadOnlyList<string> AllMountedRoots { get; } =
+        new[] { null, RegistryPlanner.BootImageHiveScope }
+            .SelectMany(scope => Enum.GetValues<OfflineHiveKind>().Select(kind => MountedRoot(kind, scope)))
+            .ToArray();
+
+    /// <summary>Clé de l'ordinateur de construction qui associe chaque ruche chargée à son fichier.</summary>
+    public const string LoadedHivesKey = @"HKLM\SYSTEM\CurrentControlSet\Control\hivelist";
+
+    /// <summary>
+    /// Nom de la valeur de <see cref="LoadedHivesKey"/> d'une ruche montée (<c>\REGISTRY\MACHINE\NTLIKE_SOFTWARE</c>), dont la
+    /// donnée est le fichier de la ruche (<c>\Device\HarddiskVolume3\NTLike\Mount\…\SOFTWARE</c>).
+    /// </summary>
+    public static string LoadedHiveValueName(string mountedRoot)
+    {
+        ArgumentNullException.ThrowIfNull(mountedRoot);
+        return @"\REGISTRY\MACHINE\" + mountedRoot[(mountedRoot.IndexOf('\\') + 1)..];
+    }
+
+    /// <summary>
+    /// Vrai si le fichier d'une ruche chargée (chemin NT : <c>\Device\HarddiskVolume3\…</c> ou <c>\??\C:\…</c>) se trouve
+    /// sous <paramref name="directory"/>. Le volume n'est pas comparé : un chemin NT ne donne pas la lettre de lecteur.
+    /// </summary>
+    public static bool IsLoadedFrom(string? hiveFile, string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (string.IsNullOrWhiteSpace(hiveFile))
+        {
+            return false;
+        }
+
+        var file = hiveFile.Trim();
+        const string device = @"\Device\";
+        const string dosDevices = @"\??\";
+        if (file.StartsWith(device, StringComparison.OrdinalIgnoreCase))
+        {
+            var volumeEnd = file.IndexOf('\\', device.Length);
+            file = volumeEnd < 0 ? string.Empty : file[volumeEnd..];
+        }
+        else if (file.StartsWith(dosDevices, StringComparison.Ordinal))
+        {
+            file = file[dosDevices.Length..];
+        }
+
+        file = WithoutDrive(file);
+        var root = WithoutDrive(directory).TrimEnd('\\');
+        return root.Length > 0 && file.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase);
+
+        static string WithoutDrive(string path) => path.Length >= 2 && path[1] == ':' ? path[2..] : path;
+    }
 }

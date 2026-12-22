@@ -383,6 +383,10 @@
               "onlyIfKeyExists": {
                 "type": "boolean",
                 "default": false
+              },
+              "sensitive": {
+                "type": "boolean",
+                "default": false
               }
             },
             "additionalProperties": false
