@@ -5,33 +5,42 @@
   "description": "Preset de l'essai de bout en bout (tests/EndToEnd) : il exerce le plus de fonctions possible sur une image Windows réelle.",
   "author": "NTLike",
   "components": {
+    "removeBundles": [
+      "edge", "onedrive", "teams", "outlook", "phone-link", "cross-device", "copilot", "ai", "widgets", "gaming", "media-apps",
+      "media-player", "consumer-content", "cortana", "family", "telemetry", "error-reporting", "maps", "input-asia", "fax-scan",
+      "internet-explorer", "legacy", "backup", "help", "wallpapers", "demo-content"
+    ],
     "removeAppx": [
-      "Clipchamp.Clipchamp*",
-      "Microsoft.BingNews*",
-      "Microsoft.BingSearch*",
-      "Microsoft.BingWeather*",
-      "Microsoft.GamingApp*",
+      "Microsoft.Bing*",
+      "!Microsoft.BingWeather*",
       "Microsoft.MicrosoftOfficeHub*",
       "Microsoft.MicrosoftSolitaireCollection*",
-      "Microsoft.OutlookForWindows*",
       "Microsoft.PowerAutomateDesktop*",
-      "Microsoft.Todos*",
-      "Microsoft.WindowsFeedbackHub*",
-      "Microsoft.YourPhone*",
-      "Microsoft.ZuneMusic*",
-      "MSTeams*"
+      "Microsoft.Todos*"
     ],
     "removeCapabilities": [
       "App.StepsRecorder*",
-      "MathRecognizer*",
-      "Media.WindowsMediaPlayer*",
-      "Print.Fax.Scan*"
+      "MathRecognizer*"
     ],
     "disableFeatures": [
       "WorkFolders-Client"
     ],
     "removePaths": [
-      "Windows\\System32\\OneDriveSetup.exe"
+      "Windows\\System32\\OneDriveSetup.exe",
+      "Windows\\Help\\*"
+    ],
+    "removeSystemApps": [
+      "Microsoft.Windows.NarratorQuickStart*",
+      "Microsoft.Windows.XGpuEjectDialog*"
+    ],
+    "removeTasks": [
+      "\\Microsoft\\Windows\\Workplace Join\\*",
+      "\\Microsoft\\Windows\\Shell\\*",
+      "!\\Microsoft\\Windows\\Shell\\IndexerAutomaticMaintenance"
+    ],
+    "disableTasks": [
+      "\\Microsoft\\Windows\\Defrag\\ScheduledDefrag",
+      "\\Microsoft\\Windows\\DiskCleanup\\SilentCleanup"
     ]
   },
   "features": {
@@ -49,6 +58,10 @@
         "targets": "all",
         "label": "Pilotes tiers de la machine d'essai"
       }
+    ],
+    "removeInboxDrivers": [
+      "mdm*.inf",
+      "!mdmgen.inf"
     ]
   },
   "registry": {
@@ -65,10 +78,13 @@
   },
   "services": {
     "changes": [
-      { "name": "DiagTrack", "startMode": "disabled" },
-      { "name": "MapsBroker", "startMode": "disabled" },
+      { "name": "SysMain", "startMode": "disabled" },
       { "name": "RemoteRegistry", "startMode": "manual" },
       { "name": "WSearch", "startMode": "automaticDelayed" }
+    ],
+    "remove": [
+      "WalletService",
+      "RetailDemo"
     ]
   },
   "settings": {
@@ -83,10 +99,98 @@
       "supportHours": "9 h à 17 h",
       "logoPath": "{preset}\\logo.bmp"
     },
+    "appearance": {
+      "wallpaper": "{preset}\\Images\\fond.jpg",
+      "lockScreen": "{preset}\\Images\\verrouillage.jpg",
+      "userPicture": "{preset}\\Images\\compte.png"
+    },
     "files": [
-      { "source": "{preset}\\Fichiers", "destination": "Essai\\Fichiers" }
+      { "source": "{preset}\\Fichiers", "destination": "Essai\\Fichiers" },
+      { "source": "{preset}\\Fichiers\\lisez-moi.txt", "destination": "Essai\\partout.txt", "targets": "all" }
     ],
     "oemFolder": "{preset}\\oem"
+  },
+  "additions": {
+    "certificates": [
+      { "path": "{preset}\\Certificats\\racine.cer", "store": "root" },
+      { "path": "{preset}\\Certificats\\poste.pfx", "store": "personal", "password": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" } }
+    ],
+    "wifiProfiles": [
+      { "ssid": "Réseau d'essai", "security": "wpa2Personal", "key": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" }, "hidden": true }
+    ],
+    "hosts": [
+      { "address": "192.0.2.10", "names": [ "essai-hote", "essai-hote.ntlike.test" ] }
+    ],
+    "firewallRules": [
+      { "name": "Essai entrant", "protocol": "tcp", "localPorts": "8123,8200-8210", "remoteAddresses": "192.0.2.0/24", "profiles": "domain, private" },
+      { "name": "Essai sortant", "direction": "outbound", "action": "block", "program": "%ProgramFiles%\\Essai\\bloque.exe", "protocol": "any" }
+    ],
+    "environmentVariables": [
+      { "name": "NTLIKE_ESSAI", "value": "valeur accentuée é" },
+      { "name": "Path", "value": "C:\\Essai\\outils", "mode": "append" }
+    ],
+    "services": [
+      {
+        "name": "EssaiService",
+        "displayName": "Service d'essai",
+        "description": "Service créé par l'essai complet",
+        "commandLine": "%SystemRoot%\\System32\\cmd.exe /c exit",
+        "startMode": "manual",
+        "account": "localService",
+        "dependsOn": [ "RpcSs" ]
+      }
+    ],
+    "tasks": [
+      {
+        "name": "\\Essai\\Démarrage",
+        "program": "%SystemRoot%\\System32\\cmd.exe",
+        "arguments": "/c echo demarrage> C:\\Essai\\tache-demarrage.txt",
+        "trigger": "startup"
+      },
+      { "name": "\\Essai\\Importée", "xmlFile": "{preset}\\tache.xml" }
+    ],
+    "shortcuts": [
+      { "name": "Bloc-notes d'essai", "target": "%SystemRoot%\\System32\\notepad.exe", "arguments": "C:\\Essai\\Fichiers\\lisez-moi.txt", "workingDirectory": "C:\\Essai" },
+      { "name": "Site d'essai", "target": "https://example.org/", "location": "startMenu" }
+    ],
+    "fonts": [
+      "{preset}\\Polices"
+    ],
+    "printers": [
+      { "name": "Imprimante d'essai", "host": "192.0.2.20", "driverName": "Microsoft IPP Class Driver" }
+    ],
+    "policies": [
+      { "path": "{preset}\\Strategies\\ordinateur.pol" },
+      { "path": "{preset}\\Strategies\\utilisateur.pol", "scope": "user" }
+    ],
+    "power": {
+      "plan": "highPerformance",
+      "displayTimeoutAc": 0,
+      "sleepTimeoutAc": 0,
+      "hibernate": false
+    }
+  },
+  "commands": [
+    { "name": "Avant tout", "stage": "beforeBuild", "path": "{preset}\\etape.ps1", "arguments": "beforeBuild" },
+    { "name": "Source prête", "stage": "sourceReady", "path": "{preset}\\etape.ps1", "arguments": "sourceReady" },
+    { "name": "Image montée", "stage": "imageMounted", "path": "{preset}\\etape.ps1", "arguments": "imageMounted" },
+    { "name": "Registre chargé", "stage": "registryLoaded", "path": "{preset}\\etape.ps1", "arguments": "registryLoaded" },
+    { "name": "Récupération montée", "stage": "winREMounted", "path": "{preset}\\etape.ps1", "arguments": "winREMounted" },
+    { "name": "Windows PE monté", "stage": "winPEMounted", "path": "{preset}\\etape.ps1", "arguments": "winPEMounted" },
+    { "name": "Installation montée", "stage": "setupMounted", "path": "{preset}\\etape.ps1", "arguments": "setupMounted" },
+    { "name": "Avant démontage", "stage": "beforeUnmount", "kind": "cmd", "content": "@echo off\r\necho commande é> \"%NTLIKE_MOUNT%\\Essai\\commande-cmd.txt\"\r\nexit /b 0\r\n" },
+    { "name": "Édition", "stage": "beforeUnmount", "kind": "dism", "content": "/Get-CurrentEdition\r\n/Get-Intl" },
+    { "name": "Échec toléré", "stage": "beforeUnmount", "content": "exit 5", "continueOnError": true },
+    { "name": "Support prêt", "stage": "mediaReady", "path": "{preset}\\etape.ps1", "arguments": "mediaReady" },
+    { "name": "Après tout", "stage": "afterBuild", "path": "{preset}\\etape.ps1", "arguments": "afterBuild" }
+  ],
+  "media": {
+    "files": [
+      { "source": "{preset}\\Fichiers", "destination": "Essai" }
+    ],
+    "removePaths": [
+      "support"
+    ]
   },
   "unattend": {
     "enabled": true,
@@ -132,6 +236,13 @@
     ],
     "firstLogonCommands": [
       { "commandLine": "cmd.exe /c echo session> C:\\Essai\\premiere-session.txt", "order": 1, "description": "Témoin de la première session" }
+    ],
+    "fragments": [
+      {
+        "name": "Authentification réseau du Bureau à distance",
+        "pass": "specialize",
+        "xml": "<component name=\"Microsoft-Windows-TerminalServices-RDP-WinStationExtensions\" processorArchitecture=\"amd64\" publicKeyToken=\"31bf3856ad364e35\" language=\"neutral\" versionScope=\"nonSxS\"><UserAuthentication>0</UserAuthentication></component>"
+      }
     ]
   },
   "domain": {
@@ -216,7 +327,12 @@
     "isoPath": "{output}\\essai.iso",
     "isoLabel": "NTLIKE_ESSAI",
     "isoBootMode": "biosAndUefi",
-    "isoNoPrompt": true
+    "isoNoPrompt": true,
+    "virtualDisk": {
+      "enabled": true,
+      "path": "{output}\\essai.vhdx",
+      "sizeGb": 64
+    }
   },
   "deployment": {
     "fog": {

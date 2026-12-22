@@ -23,6 +23,19 @@ on:
         description: "Mode inventaire : relevés à faire, séparés par des virgules (vide = tous)"
         type: string
         default: ""
+      variante:
+        description: "complet : le plus de fonctions possible ; extreme : tout ce qui peut être retiré"
+        type: choice
+        options: [complet, extreme]
+        default: complet
+      script:
+        description: "Construire avec le script exporté au lieu de NTLike"
+        type: boolean
+        default: false
+      telechargement:
+        description: "Télécharger l'image de départ avec NTLike"
+        type: boolean
+        default: false
       wds:
         description: "Importer aussi les images dans un serveur WDS"
         type: boolean
@@ -124,12 +137,14 @@ jobs:
         env:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}
+          VARIANTE: ${{ inputs.variante }}
+          SCRIPT: ${{ inputs.script }}
           WDS: ${{ inputs.wds }}
           INSTALLER: ${{ inputs.installer }}
           DOMAINE: ${{ inputs.domaine }}
         run: |
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          ./tests/EndToEnd/Invoke-FullTest.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
+          ./tests/EndToEnd/Invoke-FullTest.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4

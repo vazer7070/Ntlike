@@ -2,6 +2,9 @@
 .SYNOPSIS
   Essai complet de NTLike sur une image Windows réelle : préparation, construction, contrôle de l'image, installation.
 .DESCRIPTION
+  -Variant extreme retire tous les ensembles du catalogue, toutes les applications et réduit le magasin de composants.
+  -ExportedScript construit l'image avec le script exporté (Windows PowerShell 5.1) au lieu de NTLike.
+  -DownloadId télécharge l'image de départ avec NTLike (« ntlike download get »).
   À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
   Rien n'est modifié en dehors du dossier de travail, sauf avec -Wds (rôle WDS) et -Install (Hyper-V, DHCP, NAT) : réservez ces
   options à une machine jetable. -Domain ajoute un contrôleur de domaine d'essai (Samba, dans une machine virtuelle) que le poste
@@ -12,8 +15,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Program,
-    [Parameter(Mandatory)] [string] $Image,
+    [string] $Image,
+    [string] $DownloadId,
     [int] $Index = 1,
+    [ValidateSet('complet', 'extreme')] [string] $Variant = 'complet',
+    [switch] $ExportedScript,
     [string] $WorkDirectory = 'D:\ntlike',
     [switch] $Wds,
     [switch] $Install,
@@ -36,14 +42,19 @@ foreach ($secret in $env:NTLIKE_ESSAI_MOTDEPASSE, $env:NTLIKE_ESSAI_MOTDEPASSE_D
 }
 
 Write-Section 'Image de départ'
-if ($Image -match '^https://') {
+if ($DownloadId) {
+    $Image = Join-Path $WorkDirectory 'source.iso'
+    $code = Invoke-Logged $Program @('download', 'get', $DownloadId, '--output', $Image, '--yes') -LogFile (Join-Path $report 'telechargement.txt')
+    Add-Check 'ntlike download get' $(if ($code -eq 0 -and (Test-Path -LiteralPath $Image)) { 'OK' } else { 'ECHEC' }) "code $code"
+}
+elseif ($Image -match '^https://') {
     $local = Join-Path $WorkDirectory 'source.iso'
     Save-Download $Image $local
     $Image = $local
 }
 '{0} : {1:N2} Go' -f $Image, ((Get-Item -LiteralPath $Image).Length / 1GB) | Write-Host
 
-& (Join-Path $PSScriptRoot 'New-TestInputs.ps1') -Directory $inputs
+& (Join-Path $PSScriptRoot 'New-TestInputs.ps1') -Directory $inputs -Variant $Variant
 if ($Wds) { & (Join-Path $PSScriptRoot 'Test-Wds.ps1') -Install }
 if ($Domain) {
     try { & (Join-Path $PSScriptRoot 'domain\Start-DomainController.ps1') -WorkDirectory (Join-Path $WorkDirectory 'domaine') }
@@ -77,8 +88,11 @@ Add-Check 'ntlike export-script' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "
 
 Write-Section 'Construction'
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$code = Invoke-Logged $Program (@('build') + $common + @('--yes', '--verbose', '--log', (Join-Path $report 'construction.log'))) -LogFile (Join-Path $report 'construction-console.txt')
-Add-Check 'ntlike build' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N0} min' -f $code, $clock.Elapsed.TotalMinutes)
+if ($ExportedScript) {
+    $code = Invoke-Logged "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $exported) -LogFile (Join-Path $report 'construction-console.txt')
+}
+else { $code = Invoke-Logged $Program (@('build') + $common + @('--yes', '--verbose', '--log', (Join-Path $report 'construction.log'))) -LogFile (Join-Path $report 'construction-console.txt') }
+Add-Check $(if ($ExportedScript) { 'Construction par le script exporté' } else { 'ntlike build' }) $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N0} min' -f $code, $clock.Elapsed.TotalMinutes)
 Get-ChildItem -LiteralPath (Join-Path $workspace 'Output') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { '{0,14:N0}  {1}' -f $_.Length, $_.FullName } | Write-Host
 $failures += Save-Checks $report 'commandes'
 
