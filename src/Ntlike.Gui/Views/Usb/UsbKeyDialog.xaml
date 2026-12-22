@@ -139,7 +139,8 @@
       <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="11" Width="160" HorizontalAlignment="Left"
                Margin="0,8,0,0" AutomationProperties.Name="Étiquette" />
 
-      <ItemsControl Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,2,0,0" />
+      <ItemsControl Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,2,0,0"
+                    Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}}" />
     </Grid>
   </DockPanel>
 </Window>

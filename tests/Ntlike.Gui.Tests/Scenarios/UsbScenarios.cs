@@ -20,8 +20,9 @@ internal sealed class UsbScenarios : IGuiScenarioSource
     public IEnumerable<GuiScenario> Scenarios =>
     [
         // Image construite : elle peut être mise sur une clé.
-        new("image-construite", static (host, _) =>
+        new("image-construite", static (host, dism) =>
         {
+            SampleImage.Mount(host, dism);
             host.Get<IFileSystem>().CreateDirectory(Media);
             var run = Show(host, host.Get<BuildService>().CreatePreviewPlan(), new PlanRunOptions
             {

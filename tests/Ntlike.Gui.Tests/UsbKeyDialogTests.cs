@@ -8,6 +8,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Usb;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media.Usb;
+using Ntlike.Core.Planning;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Gui.Tests.Infrastructure;
 using Ntlike.Gui.Tests.Scenarios;
@@ -56,6 +57,11 @@ public class UsbKeyDialogTests
             services.AddSingleton<Ntlike.App.Services.IUiDispatcher, WpfDispatcher>();
             services.AddSingleton<IUsbDiskReader>(new Reader(state));
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
+            if (state != "erreur")
+            {
+                // L'image n'existe pas : seul l'état « erreur » le montre.
+                services.AddSingleton<IPlanInputs>(NoPlanInputs.Instance);
+            }
         });
         var run = state is "creation" or "prete" or "echec" ? UsbScenarios.Copying(host) : null;
         var viewModel = host.Get<UsbKeyViewModel>();

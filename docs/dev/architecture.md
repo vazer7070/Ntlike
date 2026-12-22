@@ -156,7 +156,7 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 
 ### Validation et codes
 - Codes `NTL-<DOMAINE>-NNN` : `PRESET`, `PLAN`, `SECRET`, `DISM`, `COMP` (composants), `UPD`, `DRV`, `REG`, `SVC`,
-  `FILE`, `UNATT`, `DOM`, `POST`, `FOG`, `WDS`, `NET` (kit réseau), `MEDIA`, `ISO`, `EXEC`.
+  `FILE`, `UNATT`, `DOM`, `POST`, `FOG`, `WDS`, `NET` (kit réseau), `MEDIA`, `ISO`, `USB`, `EXEC`.
 - `PresetValidator` signale les incohérences du preset ; les planners signalent ce qu'ils découvrent en planifiant.
   Un plan avec une erreur ne doit pas être exécuté (le moteur refuse sauf option explicite).
 
