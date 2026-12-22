@@ -8,7 +8,7 @@ namespace Ntlike.Core.Tests.Execution;
 /// <summary>
 /// Suppression avec prise de possession (<see cref="DeletePathAction.TakeOwnership"/>) d'un dossier qui contient des liens. Les
 /// jonctions d'une image Windows ont une cible absolue (<c>C:\Users\Public\Music</c>…) : <c>takeown /R</c> et <c>icacls /T</c>
-/// les suivraient jusque dans les dossiers de l'ordinateur de construction.
+/// pourraient les suivre jusque dans les dossiers de l'ordinateur de construction.
 /// </summary>
 public sealed class DeleteOwnershipTests : IDisposable
 {

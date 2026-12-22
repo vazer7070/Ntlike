@@ -1043,10 +1043,10 @@ function Grant-NtlOwnership {
     Invoke-NtlProcess -FileName $script:NtlIcacls -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
 }
 
-# takeown /R et icacls /T suivent les liens, or la cible des jonctions d'une image
-# Windows est un chemin absolu (« C:\Users\Public\Music »...) : le propriétaire et les
-# droits de dossiers de cet ordinateur seraient changés. Les liens du dossier, qui va
-# être supprimé, sont donc retirés d'abord ; s'il en reste un, rien n'est récursif.
+# Précaution : takeown /R et icacls /T pourraient suivre les liens (non vérifié), or la
+# cible des jonctions d'une image Windows est un chemin absolu (« C:\Users\Public\Music »),
+# donc un dossier de cet ordinateur. Les liens du dossier, qui va être supprimé, sont
+# retirés d'abord ; s'il en reste un, aucune commande n'est récursive.
 function Grant-NtlTreeOwnership {
     param([Parameter(Mandatory = $true)][string]$Path)
     $granted = @{}
@@ -1057,7 +1057,7 @@ function Grant-NtlTreeOwnership {
             return
         }
         if ($granted.ContainsKey($refused)) {
-            Add-NtlWarning -Message ('Un lien (jonction) contenu dans ' + $refused + ' n''a pas pu être supprimé : les droits du contenu de ' + $Path + ' ne sont pas modifiés, car ces commandes suivraient le lien hors de l''image.')
+            Add-NtlWarning -Message ('Un lien (jonction) contenu dans ' + $refused + ' n''a pas pu être supprimé : les droits du contenu de ' + $Path + ' ne sont pas modifiés, car ces commandes pourraient suivre le lien hors de l''image.')
             Grant-NtlOwnership -Path $Path
             return
         }
@@ -1083,7 +1083,7 @@ function Remove-NtlPath {
         }
         throw ('Chemin introuvable : ' + $Path)
     }
-    # D'un lien, seul le lien est supprimé : takeown et icacls changeraient sa cible.
+    # D'un lien, seul le lien est supprimé : takeown et icacls pourraient changer sa cible.
     $isLink = Test-NtlReparsePoint -Path $Path
     if ($isLink -and $isFile) {
         $isLink = (Get-Item -LiteralPath $Path -Force).LinkType -eq 'SymbolicLink'

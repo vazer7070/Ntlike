@@ -347,7 +347,7 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"{ActionText.Title(action)} : chemin introuvable ({action.Path}).");
             }
 
-            // D'un lien (jonction, lien symbolique), seul le lien est supprimé : takeown et icacls changeraient sa cible.
+            // D'un lien (jonction, lien symbolique), seul le lien est supprimé : takeown et icacls pourraient changer sa cible.
             if (action.TakeOwnership && !Files.IsLink(action.Path))
             {
                 var recurse = isDirectory && action.Recurse && await RemoveLinksAsync(context, action.Path, token).ConfigureAwait(false);
@@ -360,8 +360,9 @@ public sealed partial class PlanExecutor
 
         /// <summary>
         /// Avant une prise de possession récursive, supprime les liens contenus dans le dossier (qui va être supprimé).
-        /// <c>takeown /R</c> et <c>icacls /T</c> les suivraient ; or la cible des jonctions d'une image Windows est un chemin
-        /// absolu (<c>C:\Users\Public\Music</c>…) : le propriétaire et les droits de dossiers de cet ordinateur seraient changés.
+        /// Précaution : nous n'avons pas pu vérifier que <c>takeown /R</c> et <c>icacls /T</c> ne les suivent pas. Or la cible
+        /// des jonctions d'une image Windows est un chemin absolu (<c>C:\Users\Public\Music</c>…) : le propriétaire et les droits
+        /// de dossiers de cet ordinateur pourraient être changés.
         /// </summary>
         /// <returns>Faux s'il reste un lien : aucune commande récursive ne doit alors être lancée.</returns>
         private async Task<bool> RemoveLinksAsync(StepContext context, string path, CancellationToken token)
@@ -371,7 +372,7 @@ public sealed partial class PlanExecutor
             {
                 if (!granted.Add(refused))
                 {
-                    AddWarning(context, $"Un lien (jonction) contenu dans {refused} n'a pas pu être supprimé : les droits du contenu de {path} ne sont pas modifiés, car ces commandes suivraient le lien hors de l'image.");
+                    AddWarning(context, $"Un lien (jonction) contenu dans {refused} n'a pas pu être supprimé : les droits du contenu de {path} ne sont pas modifiés, car ces commandes pourraient suivre le lien hors de l'image.");
                     return false;
                 }
 
