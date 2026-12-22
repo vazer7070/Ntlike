@@ -1,0 +1,42 @@
+<UserControl x:Class="Ntlike.Gui.Views.SoftwareView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
+  <TabControl>
+    <TabItem Header="Installation">
+      <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+          <Button Content="Fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,16,0" Command="{Binding BrowseFilesCommand}"
+                  ToolTip="Installateurs, scripts et fichiers .reg" />
+          <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddTextCommand}" />
+          <ComboBox Width="150" Margin="0,0,8,0" ItemsSource="{Binding Origins}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Origin}"
+                    AutomationProperties.Name="Origine" />
+          <TextBox Text="{Binding NewText, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding NewTextPlaceholder}" AutomationProperties.Name="Logiciel à ajouter">
+            <TextBox.InputBindings>
+              <KeyBinding Key="Enter" Command="{Binding AddTextCommand}" />
+            </TextBox.InputBindings>
+          </TextBox>
+        </DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding IsHashing, Converter={StaticResource BoolToVisibility}}">
+          <Button DockPanel.Dock="Right" Content="Annuler" Margin="8,0,0,0" Command="{Binding CancelHashCommand}" />
+          <TextBlock Text="Calcul de l'empreinte…" VerticalAlignment="Center" />
+        </DockPanel>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" MinWidth="250" MaxWidth="460" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="3*" />
+          </Grid.ColumnDefinitions>
+          <post:StagedListView DataContext="{Binding List}" />
+          <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ContentControl Content="{Binding List.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+          </ScrollViewer>
+        </Grid>
+      </DockPanel>
+    </TabItem>
+    <TabItem Header="Catalogue">
+      <post:SoftwareCatalogView DataContext="{Binding Catalog}" />
+    </TabItem>
+  </TabControl>
+</UserControl>

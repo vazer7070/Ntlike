@@ -1,0 +1,365 @@
+using System.Security.Cryptography;
+using Ntlike.App.Tests.ViewModels.Integrate;
+using Ntlike.App.ViewModels.Pages;
+using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.App.Tests.ViewModels.PostSetup;
+
+public class SoftwareViewModelTests
+{
+    [Fact]
+    public void ItemsFollowPhaseThenOrderThenPosition() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(
+            new SoftwareItem { Name = "D", PackageId = "d", Kind = SoftwareKind.Winget, Phase = PostSetupPhase.FirstLogon },
+            new SoftwareItem { Name = "B", PackageId = "b", Kind = SoftwareKind.Winget, Order = 5 },
+            new SoftwareItem { Name = "A", PackageId = "a", Kind = SoftwareKind.Winget, Order = 1 },
+            new SoftwareItem { Name = "C", PackageId = "c", Kind = SoftwareKind.Winget, Order = 5 }));
+
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        Assert.Equal(["A", "B", "C", "D"], Names(page));
+        Assert.Equal([true, false, false, true], page.List.Items.Select(i => i.IsFirstOfStage));
+        Assert.False(host.Session.IsDirty);
+    });
+
+    [Fact]
+    public void MovingRewritesThePresetAndCrossesPhases() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(
+            new SoftwareItem { Name = "B", Order = 5 },
+            new SoftwareItem { Name = "A", Order = 1 },
+            new SoftwareItem { Name = "C", Phase = PostSetupPhase.FirstLogon }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        Assert.False(page.List.MoveUpCommand.CanExecute(null));
+
+        page.List.MoveDownCommand.Execute(null);
+
+        Assert.Equal(["B", "A", "C"], host.Preset.PostSetup.Software.Select(s => s.Name));
+        Assert.All(host.Preset.PostSetup.Software, s => Assert.Equal(0, s.Order));
+        Assert.True(host.Session.IsDirty);
+
+        // Dernier de sa phase : il passe en tête de la suivante, puis après son voisin.
+        page.List.MoveDownCommand.Execute(null);
+        Assert.Equal(["B", "A", "C"], Names(page));
+        Assert.Equal(PostSetupPhase.FirstLogon, Model(page.List.Selected).Phase);
+        page.List.MoveDownCommand.Execute(null);
+        Assert.Equal(["B", "C", "A"], Names(page));
+        Assert.False(page.List.MoveDownCommand.CanExecute(null));
+
+        page.List.MoveTo(page.List.Items[2], page.List.Items[0]);
+        Assert.Equal(["A", "B", "C"], Names(page));
+        Assert.Equal(PostSetupPhase.SetupComplete, Model(page.List.Items[0]).Phase);
+    });
+
+    [Fact]
+    public void ChangingThePhaseMovesTheItem() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(
+            new SoftwareItem { Name = "A" },
+            new SoftwareItem { Name = "B" },
+            new SoftwareItem { Name = "C", Phase = PostSetupPhase.FirstLogon }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        ((SoftwareItemViewModel)page.List.Items[0]).Phase = PostSetupPhase.FirstLogon;
+
+        Assert.Equal(["B", "C", "A"], Names(page));
+        Assert.Equal(["B", "C", "A"], host.Preset.PostSetup.Software.Select(s => s.Name));
+        Assert.Equal([true, true, false], page.List.Items.Select(i => i.IsFirstOfStage));
+    });
+
+    [Fact]
+    public void EveryPropertyIsWritten() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem()));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        var item = (SoftwareItemViewModel)page.List.Items[0];
+        var model = host.Preset.PostSetup.Software[0];
+
+        Edit(host, () => item.NameField.Text = "Outil");
+        Edit(host, () => item.Kind = SoftwareKind.Msi);
+        Edit(host, () => item.Source.Text = "\"D:\\outil.msi\"");
+        Edit(host, () => item.CopyWholeFolder = true);
+        Edit(host, () => item.Arguments.Text = "ALLUSERS=1");
+        Edit(host, () => item.PackageId.Text = "Contoso.Outil");
+        Edit(host, () => item.Version.Text = "1.2");
+        Edit(host, () => item.SuccessExitCodes.Text = "0; 3010, 0x80070642 -1");
+        Edit(host, () => item.Timeout.Text = "45");
+        Edit(host, () => item.ContinueOnError = false);
+        Edit(host, () => item.Enabled = false);
+        Edit(host, () => item.Sha256.Text = "AB");
+        Edit(host, () => item.CatalogId.Text = "outil");
+        Edit(host, () => item.Phase = PostSetupPhase.EveryUserFirstLogon);
+
+        Assert.Equivalent(
+            new SoftwareItem
+            {
+                Name = "Outil",
+                Kind = SoftwareKind.Msi,
+                Source = @"D:\outil.msi",
+                CopyWholeFolder = true,
+                Arguments = "ALLUSERS=1",
+                PackageId = "Contoso.Outil",
+                Version = "1.2",
+                SuccessExitCodes = [0, 3010, unchecked((int)0x80070642), -1],
+                TimeoutMinutes = 45,
+                ContinueOnError = false,
+                Enabled = false,
+                Sha256 = "AB",
+                CatalogId = "outil",
+                Phase = PostSetupPhase.EveryUserFirstLogon,
+            },
+            model,
+            strict: true);
+        Assert.Equal("Outil", item.DisplayName);
+        Assert.Equal("MSI, outil.msi", item.Summary);
+    });
+
+    [Fact]
+    public void UnreadableNumberIsNotWritten() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A", TimeoutMinutes = 12 }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        var item = (SoftwareItemViewModel)page.List.Items[0];
+
+        item.Timeout.Text = "douze";
+        item.SuccessExitCodes.Text = "0, x";
+        await page.Check;
+
+        Assert.Equal(12, host.Preset.PostSetup.Software[0].TimeoutMinutes);
+        Assert.Equal([0, 3010, 1641], host.Preset.PostSetup.Software[0].SuccessExitCodes);
+        Assert.Equal("Nombre entier attendu.", item.Timeout.Issue?.Message);
+        Assert.Equal("Code illisible : x", item.SuccessExitCodes.Issue?.Message);
+        Assert.Equal(IssueSeverity.Error, item.Attention?.Severity);
+
+        item.Timeout.Text = "13";
+        Assert.Null(item.Timeout.Issue);
+    });
+
+    [Fact]
+    public void PresetReplacedReloadsThePage() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A" }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        host.Session.LoadPreset(CreatePreset(new SoftwareItem { Name = "Z" }), null);
+
+        Assert.Equal(["Z"], Names(page));
+        ((SoftwareItemViewModel)page.List.Selected!).NameField.Text = "Y";
+        Assert.Equal("Y", host.Preset.PostSetup.Software[0].Name);
+
+        host.Session.LoadPreset(new Preset(), null);
+        Assert.Empty(page.List.Items);
+        Assert.Null(page.List.Selected);
+        Assert.False(page.List.RemoveCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public void DuplicateAndRemove() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A", Arguments = "/S" }, new SoftwareItem { Name = "B" }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        page.List.DuplicateCommand.Execute(null);
+        Assert.Equal(["A", "A (copie)", "B"], host.Preset.PostSetup.Software.Select(s => s.Name));
+        ((SoftwareItemViewModel)page.List.Selected!).Arguments.Text = "/Q";
+        Assert.Equal("/S", host.Preset.PostSetup.Software[0].Arguments);
+
+        page.List.RemoveCommand.Execute(null);
+        Assert.Equal(["A", "B"], host.Preset.PostSetup.Software.Select(s => s.Name));
+        Assert.Equal("B", page.List.Selected?.Name);
+    });
+
+    [Fact]
+    public void FilesAreAddedWithTheirSilentArguments() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        host.Inputs.AddBytes(@"D:\Presets\Logiciels\erp.exe", [.. "MZ"u8, .. "Inno Setup"u8]);
+        host.Inputs.AddBytes(@"E:\a.ps1", [0]);
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        await page.AddFilesAsync([@"D:\Presets\Logiciels\erp.exe", "\"E:\\a.ps1\""]);
+
+        var software = host.Preset.PostSetup.Software;
+        Assert.Equal([@"{preset}\Logiciels\erp.exe", @"E:\a.ps1"], software.Select(s => s.Source));
+        Assert.Equal([SoftwareKind.Exe, SoftwareKind.PowerShell], software.Select(s => s.Kind));
+        Assert.Equal("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", software[0].Arguments);
+        Assert.Equal("Inno Setup", ((SoftwareItemViewModel)page.List.Items[0]).InstallerText);
+        Assert.True(host.Session.IsDirty);
+    });
+
+    [Fact]
+    public void RegFileIsAddedToTheScripts() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        host.Inputs.AddText(@"D:\regle.reg", "Windows Registry Editor Version 5.00\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n");
+        host.Inputs.AddText(@"D:\faux.reg", "rien");
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        await page.AddFilesAsync([@"D:\regle.reg", @"D:\faux.reg", @"D:\absent.reg"]);
+
+        Assert.Empty(host.Preset.PostSetup.Software);
+        Assert.Equal("regle.reg", Assert.Single(host.Preset.PostSetup.Scripts).Name);
+        Assert.Equal(["error", "error", "info"], host.Dialogs.Messages.Select(m => m.Kind));
+    });
+
+    [Fact]
+    public void ExistingInstallerProposesItsArguments() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "ERP", Source = @"D:\erp.exe" }));
+        host.Inputs.AddBytes(@"D:\erp.exe", [.. "MZ"u8, .. "Nullsoft"u8]);
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        await page.Analysis;
+        var item = (SoftwareItemViewModel)page.List.Items[0];
+
+        Assert.Null(host.Preset.PostSetup.Software[0].Arguments);
+        Assert.False(host.Session.IsDirty);
+        Assert.Equal("/S", item.Arguments.Suggestion);
+
+        item.Arguments.UseSuggestionCommand.Execute(null);
+
+        Assert.Equal("/S", host.Preset.PostSetup.Software[0].Arguments);
+        Assert.Null(item.Arguments.Suggestion);
+    });
+
+    [Theory]
+    [InlineData(SoftwareOrigin.Winget, "Mozilla.Firefox ; 7zip.7zip", SoftwareKind.Winget, "Firefox|7zip")]
+    [InlineData(SoftwareOrigin.Chocolatey, "vlc", SoftwareKind.Chocolatey, "vlc")]
+    [InlineData(SoftwareOrigin.Address, "https://exemple.fr/outil.msi", SoftwareKind.Msi, "outil")]
+    [InlineData(SoftwareOrigin.Command, "net user ; whoami", SoftwareKind.Command, "net")]
+    public void TextIsAdded(SoftwareOrigin origin, string text, SoftwareKind kind, string names) => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        page.Origin = origin;
+        Assert.False(page.AddTextCommand.CanExecute(null));
+        page.NewText = text;
+
+        page.AddTextCommand.Execute(null);
+
+        Assert.Equal(names.Split('|'), host.Preset.PostSetup.Software.Select(s => s.Name));
+        Assert.All(host.Preset.PostSetup.Software, s => Assert.Equal(kind, s.Kind));
+        Assert.Equal(string.Empty, page.NewText);
+    });
+
+    [Fact]
+    public void CatalogAddsSeveralEntriesRequirementsFirst() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        page.Catalog.Search = "KEEPASS";
+        var keePass = Assert.Single(page.Catalog.Items);
+        Assert.False(page.Catalog.AddCommand.CanExecute(null));
+
+        keePass.Method = SoftwareInstallMethod.Installer;
+        keePass.IsChecked = true;
+        Assert.Equal("Ajouter (2)", page.Catalog.AddText);
+        host.Dialogs.FilesToOpen.Enqueue(@"D:\Presets\KeePassXC.msi");
+        page.Catalog.AddCommand.Execute(null);
+
+        Assert.Equal(["vcredist-2015-x64", "keepassxc"], host.Preset.PostSetup.Software.Select(s => s.CatalogId));
+        Assert.Equal(@"{preset}\KeePassXC.msi", host.Preset.PostSetup.Software[1].Source);
+        Assert.True(keePass.IsAdded);
+        Assert.False(page.Catalog.AddCommand.CanExecute(null));
+
+        page.Catalog.OpenHomepageCommand.Execute(keePass);
+        Assert.StartsWith("https://", Assert.Single(host.Shell.Urls));
+        page.Catalog.Search = "introuvable";
+        Assert.Empty(page.Catalog.Items);
+    });
+
+    [Fact]
+    public void CatalogEntryWithoutChosenInstallerStaysChecked() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        var entry = page.Catalog.Items.First(i => i.Entry.Id == "7-zip");
+        entry.Method = SoftwareInstallMethod.Installer;
+        entry.IsChecked = true;
+
+        page.Catalog.AddCommand.Execute(null);
+
+        Assert.Empty(host.Preset.PostSetup.Software);
+        Assert.True(entry.IsChecked);
+    });
+
+    [Fact]
+    public void EngineIssuesAreShownOnTheirField() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(
+            new SoftwareItem { Name = "Absent", Source = @"D:\absent.msi" },
+            null!,
+            new SoftwareItem { Name = "Sans identifiant", Kind = SoftwareKind.Winget },
+            new SoftwareItem { Name = "Http", Kind = SoftwareKind.Msi, Source = "http://exemple.fr/a.msi" }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        var items = page.List.Items.Cast<SoftwareItemViewModel>().ToList();
+
+        Assert.Equal(3, items.Count);
+        Assert.Equal("Fichier introuvable.", items[0].Source.Issue?.Message);
+        Assert.Contains("NTL-", items[0].Source.Issue?.Detail);
+        Assert.Equal("Identifiant à indiquer.", items[1].PackageId.Issue?.Message);
+        Assert.Equal("Adresse https attendue.", items[2].Source.Issue?.Message);
+
+        host.Inputs.AddBytes(@"D:\present.msi", [0]);
+        items[0].Kind = SoftwareKind.Msi;
+        items[0].Source.Text = @"D:\present.msi";
+        await page.Check;
+        Assert.Null(items[0].Attention);
+    });
+
+    [Fact]
+    public void HashIsComputedAndFailureIsShown() => UiThread.Run(async () =>
+    {
+        byte[] content = [1, 2, 3];
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A", Source = @"D:\a.msix", Kind = SoftwareKind.Msix }));
+        host.Inputs.AddBytes(@"D:\a.msix", content);
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        var item = (SoftwareItemViewModel)page.List.Items[0];
+        var command = (CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)item.Sha256.ActionCommand!;
+
+        await command.ExecuteAsync(null);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(content)), host.Preset.PostSetup.Software[0].Sha256);
+        Assert.False(page.IsHashing);
+
+        host.ReadFailure = new IOException("Disque retiré.");
+        await command.ExecuteAsync(null);
+        Assert.Equal("error", Assert.Single(host.Dialogs.Messages).Kind);
+
+        item.Source.Text = "https://exemple.fr/a.msix";
+        Assert.False(command.CanExecute(null));
+    });
+
+    [Fact]
+    public void ChosenSourceSetsTheKind() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A" }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        host.Dialogs.FilesToOpen.Enqueue(@"D:\Presets\a.msi");
+
+        ((SoftwareItemViewModel)page.List.Items[0]).Source.ActionCommand!.Execute(null);
+
+        Assert.Equal(SoftwareKind.Msi, host.Preset.PostSetup.Software[0].Kind);
+        Assert.Equal(@"{preset}\a.msi", host.Preset.PostSetup.Software[0].Source);
+    });
+
+    private static Preset CreatePreset(params SoftwareItem[] items)
+    {
+        var preset = new Preset();
+        preset.PostSetup.Software.AddRange(items);
+        return preset;
+    }
+
+    private static string[] Names(SoftwareViewModel page) => page.List.Items.Select(i => i.Name).ToArray();
+
+    private static SoftwareItem Model(StagedItemViewModel? item) => (SoftwareItem)item!.Model;
+
+    private static void Edit(PostSetupHost host, Action edit)
+    {
+        host.Session.IsDirty = false;
+        edit();
+        Assert.True(host.Session.IsDirty);
+    }
+}
