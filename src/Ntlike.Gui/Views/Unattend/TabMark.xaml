@@ -1,0 +1,8 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.TabMark"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" Visibility="{Binding Converter={StaticResource NullToVisibility}}">
+  <!-- Remarque la plus grave d'un onglet, à côté de son nom (DataContext : FieldIssue, ou null). -->
+  <TextBlock Text="{Binding Glyph}" Style="{StaticResource IconText}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="{Binding Message}"
+             Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+</UserControl>

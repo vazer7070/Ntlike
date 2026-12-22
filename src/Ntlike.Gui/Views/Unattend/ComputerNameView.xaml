@@ -1,0 +1,43 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.ComputerNameView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Nom de l'ordinateur (DataContext : ComputerNameViewModel). -->
+  <UserControl.Resources>
+    <infra:BindingProxy x:Key="Owner" Data="{Binding}" />
+  </UserControl.Resources>
+  <StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="Nom de l'ordinateur" Style="{StaticResource LabelText}" />
+        <ComboBox ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Mode}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Nom de l'ordinateur" />
+      </StackPanel>
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Name}" />
+    </Grid>
+    <post:FieldIssueLine DataContext="{Binding ModeIssue.Issue}" />
+    <ItemsControl ItemsSource="{Binding Tokens}" Focusable="False" Margin="0,8,0,0" HorizontalAlignment="Right"
+                  Visibility="{Binding IsPattern, Converter={StaticResource BoolToVisibility}}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Button Margin="6,0,0,0" Padding="8,2" MinHeight="26" ToolTip="{Binding Label}" CommandParameter="{Binding Value}"
+                  Command="{Binding Data.AddTokenCommand, Source={StaticResource Owner}}">
+            <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,58 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.DomainSectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <!-- Réglages de jonction du mode choisi (DataContext : DomainSectionViewModel). -->
+  <StackPanel>
+    <post:TextFieldView DataContext="{Binding Unit}" />
+    <StackPanel Visibility="{Binding CanBeUnsecure, Converter={StaticResource BoolToVisibility}}">
+      <CheckBox Content="Compte ordinateur créé à l'avance, sans identifiants" Margin="0,12,0,0" IsChecked="{Binding UnsecureJoin}" ToolTip="UnsecureJoin" />
+      <post:FieldIssueLine DataContext="{Binding UnsecureIssue.Issue}" />
+      <unattend:SecretFieldView DataContext="{Binding MachinePassword}" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding HasCredentials, Converter={StaticResource BoolToVisibility}}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+        <post:TextFieldView DataContext="{Binding Username}" />
+        <post:TextFieldView Grid.Column="2" DataContext="{Binding CredentialDomain}" />
+      </Grid>
+      <unattend:SecretFieldView DataContext="{Binding Password}" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding IsOffline, Converter={StaticResource BoolToVisibility}}">
+      <post:TextFieldView DataContext="{Binding BlobFile}" />
+      <Grid>
+        <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Application" Style="{StaticResource LabelText}" />
+          <ComboBox ItemsSource="{Binding BlobMethods}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding BlobMethod}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Application" />
+          <post:FieldIssueLine DataContext="{Binding BlobMethodIssue.Issue}" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+    <StackPanel Visibility="{Binding IsPostSetup, Converter={StaticResource BoolToVisibility}}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+        <post:TextFieldView DataContext="{Binding RetryCount}" />
+        <post:TextFieldView Grid.Column="2" DataContext="{Binding RetryDelay}" />
+      </Grid>
+      <CheckBox Content="Redémarrer ensuite" Margin="0,12,0,0" IsChecked="{Binding RebootAfterJoin}" />
+      <post:FieldIssueLine DataContext="{Binding RebootIssue.Issue}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>
