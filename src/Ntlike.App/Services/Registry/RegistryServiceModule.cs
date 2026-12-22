@@ -12,5 +12,6 @@ public static class RegistryServiceModule
         services.AddSingleton<PresetPathResolver>();
         services.AddSingleton<RegFileInspector>();
         services.AddSingleton<PresetSectionValidator>();
+        services.AddSingleton<SystemSettingsInspector>();
     }
 }

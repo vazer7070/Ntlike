@@ -1,5 +1,6 @@
 using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 
@@ -33,7 +34,7 @@ public sealed class PresetPathResolver
 
         try
         {
-            return FilesPlanner.ResolveInputPath(CreateContext(), path);
+            return FilesPlanner.ResolveInputPath(CreateContext(_session.Preset), path);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -65,7 +66,26 @@ public sealed class PresetPathResolver
         return full.Length > root.Length ? "{preset}" + full[root.Length..] : path;
     }
 
-    private PlanContext CreateContext()
+    /// <summary>
+    /// Chemin saisi ou collé, prêt à être écrit dans le preset : espaces et guillemets englobants retirés (« Copier en tant que
+    /// chemin d'accès » de l'Explorateur), ou null s'il est vide.
+    /// </summary>
+    public static string? Clean(string? path)
+    {
+        var text = (path ?? string.Empty).Trim();
+        if (text.Length >= 2 && text[0] == '"' && text[^1] == '"')
+        {
+            text = text[1..^1].Trim();
+        }
+
+        return text.Length == 0 ? null : text;
+    }
+
+    /// <summary>
+    /// Contexte de planification pour contrôler un preset sans créer le plan : mêmes dossiers et mêmes jetons. À créer sur le fil
+    /// de l'interface, car il lit l'état du projet.
+    /// </summary>
+    internal PlanContext CreateContext(Preset preset, IPlanInputs? inputs = null)
     {
         var workspace = string.IsNullOrWhiteSpace(_session.Settings.WorkspaceRoot) ? @"C:\NTLike" : _session.Settings.WorkspaceRoot;
         var request = new BuildRequest
@@ -74,6 +94,6 @@ public sealed class PresetPathResolver
             WorkspaceRoot = workspace,
             PresetDirectory = PresetDirectory,
         };
-        return new PlanContext(_session.Preset, request, new WorkspaceLayout(workspace), SecretResolver.Basic);
+        return new PlanContext(preset, request, new WorkspaceLayout(workspace), SecretResolver.Basic, inputs: inputs);
     }
 }
