@@ -13,15 +13,15 @@ public sealed class FogField : HeaderedContentControl
 {
     /// <summary>Libellé hérité par les champs composés placés dans la ligne.</summary>
     public static readonly DependencyProperty LabelProperty = DependencyProperty.RegisterAttached(
-        "Label", typeof(string), typeof(FogField), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits));
+        "Label", typeof(string), typeof(FogField), new FrameworkPropertyMetadata(string.Empty, FrameworkPropertyMetadataOptions.Inherits));
 
-    public static string? GetLabel(DependencyObject element)
+    public static string GetLabel(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        return (string?)element.GetValue(LabelProperty);
+        return (string)element.GetValue(LabelProperty);
     }
 
-    public static void SetLabel(DependencyObject element, string? value)
+    public static void SetLabel(DependencyObject element, string value)
     {
         ArgumentNullException.ThrowIfNull(element);
         element.SetValue(LabelProperty, value);
@@ -30,7 +30,7 @@ public sealed class FogField : HeaderedContentControl
     protected override void OnHeaderChanged(object oldHeader, object newHeader)
     {
         base.OnHeaderChanged(oldHeader, newHeader);
-        SetLabel(this, newHeader as string);
+        SetLabel(this, newHeader as string ?? string.Empty);
         NameContent();
     }
 

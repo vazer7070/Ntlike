@@ -1,8 +1,11 @@
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.ViewModels;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 
@@ -30,6 +33,11 @@ public sealed class TestHost : IDisposable
 
         // Aucun accès au réseau pendant les tests.
         services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
+        services.AddSingleton<FakeFogSite>();
+        services.AddSingleton<FogConnector, FakeFogConnector>();
+        services.AddSingleton<FogSystemAccess, FakeFogAccess>();
+        services.AddSingleton<FakePxeNetwork>();
+        services.AddSingleton<IPxeProbeNetwork>(sp => sp.GetRequiredService<FakePxeNetwork>());
 
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
