@@ -218,7 +218,7 @@ function Assert-NtlikeMountDirectory {
     New-NtlikeDirectory -Path $Path
     $content = @(Get-ChildItem -LiteralPath $Path -Force)
     if ($content.Count -gt 0) {
-        throw ('Le dossier de montage n''est pas vide : ' + $Path + '. Démontez l''image précédente (dism /Unmount-Image /MountDir:"' + $Path + '" /Discard, puis dism /Cleanup-Mountpoints) ou videz ce dossier.')
+        throw ('Le dossier de montage n''est pas vide : ' + $Path + '. Si une image y est encore montée, démontez-la (dism /Unmount-Image /MountDir:"' + $Path + '" avec /Commit pour enregistrer ses modifications ou /Discard pour les abandonner, puis dism /Cleanup-Mountpoints) ; sinon, videz ce dossier.')
     }
     $root = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($Path))
     $drive = New-Object System.IO.DriveInfo($root)

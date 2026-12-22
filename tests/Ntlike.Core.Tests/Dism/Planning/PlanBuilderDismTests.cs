@@ -11,7 +11,7 @@ public class PlanBuilderDismTests
 {
     private static readonly HashSet<string> DismStepNames =
     [
-        "dism.workspace", "dism.cleanup", "install.prepare", "install.convert", "mount", "mount.check", "unmount", "commit",
+        "dism.workspace", "dism.cleanup", "install.prepare", "install.convert", "mount.verify", "mount", "mount.check", "unmount", "commit",
         "settings.intl", "settings.associations", "install.rename", "install.export", "install.split", "boot.rebuild",
         "winre.copy",
     ];
@@ -42,10 +42,10 @@ public class PlanBuilderDismTests
         Assert.Equal(
             [
                 "global:dism.workspace", "global:dism.cleanup", "global:install.prepare",
-                "install#6:mount", "winre#1:mount", "winre#1:unmount", "install#6:settings.intl", "install#6:unmount",
-                "install#4:mount", "install#4:winre.copy", "install#4:settings.intl", "install#4:unmount",
+                "install#6:mount.verify", "install#6:mount", "winre#1:mount.verify", "winre#1:mount", "winre#1:unmount", "install#6:settings.intl", "install#6:unmount",
+                "install#4:mount.verify", "install#4:mount", "install#4:winre.copy", "install#4:settings.intl", "install#4:unmount",
                 "global:install.rename", "global:install.export",
-                "boot#1:mount", "boot#1:unmount", "boot#2:mount", "boot#2:unmount",
+                "boot#1:mount.verify", "boot#1:mount", "boot#1:unmount", "boot#2:mount.verify", "boot#2:mount", "boot#2:unmount",
                 "global:boot.rebuild",
             ],
             steps.Select(Key));
@@ -77,7 +77,7 @@ public class PlanBuilderDismTests
 
         PlanAssert.WellFormed(plan.Steps);
         Assert.Equal(
-            ["winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy", "install#1:winre.copy"],
+            ["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy", "install#1:winre.copy"],
             WinREKeys(plan));
 
         // La copie est faite pendant que l'édition est montée, avant son démontage.
@@ -98,11 +98,10 @@ public class PlanBuilderDismTests
 
         var plan = new PlanBuilder().Build(WinREPreset(), request);
 
-        Assert.Equal(["winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount"], WinREKeys(plan));
+        Assert.Equal(["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount"], WinREKeys(plan));
         Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-DISM-036");
-        var scripts = plan.Steps.Where(s => s.Id.StartsWith("winre#", StringComparison.Ordinal)).Scripts().ToList();
-        Assert.Equal(2, scripts.Count);
-        Assert.All(scripts, s => Assert.Equal("$null", s.Variable("NtlShared")));
+        var scripts = plan.Steps.Where(s => Key(s) is "winre#1:mount" or "winre#1:unmount").Scripts().ToList();
+        Assert.Equal(["$null", "$null"], scripts.Select(s => s.Variable("NtlShared")));
     }
 
     [Fact]
@@ -118,8 +117,8 @@ public class PlanBuilderDismTests
 
         Assert.Equal(
             [
-                "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#2:winre.copy",
-                "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy",
+                "winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#2:winre.copy",
+                "winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy",
             ],
             WinREKeys(plan));
         Assert.Equal(2, plan.Issues.Count(i => i.Code == "NTL-DISM-036"));
@@ -174,7 +173,7 @@ public class PlanBuilderDismTests
         var plan = new PlanBuilder().Build(preset, Request(SourceKind.Esd, @"D:\Images\install.esd", 1));
 
         Assert.Equal(
-            ["global:dism.workspace", "global:dism.cleanup", "global:install.convert", "install#1:mount", "install#1:unmount", "global:install.export"],
+            ["global:dism.workspace", "global:dism.cleanup", "global:install.convert", "install#1:mount.verify", "install#1:mount", "install#1:unmount", "global:install.export"],
             DismSteps(plan).Select(Key));
         var mount = DismSteps(plan).Single(s => Key(s) == "install#1:mount");
         Assert.Contains(@"/Mount-Image /ImageFile:""C:\NTLike\Output\install.wim"" /Index:1", mount.Actions.OfType<RunProcessAction>().Single().Arguments, StringComparison.Ordinal);

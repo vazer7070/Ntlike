@@ -474,7 +474,7 @@ public class DismScriptBehaviorTests
     }
 
     [Fact]
-    public void WinReCopyOut_RequiresWinReAndCopiesItBeforeCheckingTheMountDirectory()
+    public void WinReCopyOut_RequiresWinReAndCopiesItIntoAnEmptyWorkDirectory()
     {
         if (!PowerShellHarness.Available)
         {
@@ -487,17 +487,18 @@ public class DismScriptBehaviorTests
             ("NtlWinRe", winre),
             ("NtlWorkDir", ps.PathOf("Temp", "winre")),
             ("NtlWorkCopy", ps.PathOf("Temp", "winre", "winre.wim")),
-            ("NtlMountDir", ps.PathOf("Mount", "WinRE")),
             ("NtlShared", null));
         var body = EmbeddedTemplates.ReadText("Dism/WinReCopyOut.ps1") + "\nWrite-Output 'R:ok'";
 
         var missing = ps.Run(body, variables: variables);
         ps.CreateFile("winre", "Mount", "Install", "Windows", "System32", "Recovery", "Winre.wim");
+        ps.CreateFile("reste d'une construction interrompue", "Temp", "winre", "winre-export.wim");
         var copied = ps.Run(body, variables: variables);
 
         Assert.StartsWith("Winre.wim introuvable dans l'image montée (" + winre + ")", missing.Failure, StringComparison.Ordinal);
+        copied.AssertSucceeded();
+        Assert.Equal([ps.PathOf("Temp", "winre", "winre.wim")], Directory.GetFiles(ps.PathOf("Temp", "winre")));
         Assert.Equal("winre", File.ReadAllText(ps.PathOf("Temp", "winre", "winre.wim")));
-        Assert.StartsWith("Le dossier de montage doit être sur un volume NTFS", copied.Failure, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -552,15 +553,15 @@ public class DismScriptBehaviorTests
         var shared = ps.PathOf("Temp", "winre-6", "winre.wim");
         ps.CreateFile("reste d'une construction interrompue", "Temp", "winre-6", "ancien.wim");
 
-        // Première édition : l'empreinte de l'original est conservée (le script s'arrête ensuite sur le volume non NTFS)…
-        ps.Run(
+        // Première édition : l'empreinte de l'original est conservée…
+        var copyOut = ps.Run(
             EmbeddedTemplates.ReadText("Dism/WinReCopyOut.ps1"),
             variables: Vars(
                 ("NtlWinRe", WinRE(ps, "6")),
                 ("NtlWorkDir", ps.PathOf("Temp", "winre")),
                 ("NtlWorkCopy", ps.PathOf("Temp", "winre", "winre.wim")),
-                ("NtlMountDir", ps.PathOf("Mount", "WinRE")),
                 ("NtlShared", shared)));
+        copyOut.AssertSucceeded();
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("original"u8)), File.ReadAllText(shared + ".sha256"));
         Assert.Equal([shared + ".sha256"], Directory.GetFiles(ps.PathOf("Temp", "winre-6")));
 
