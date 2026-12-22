@@ -22,7 +22,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
 {
     private const string DriveMarker = "NTLIKE-DRIVE=";
     private const string LabelMarker = "NTLIKE-LABEL=";
-    private const string MountedMarker = "NTLIKE-MOUNTED=";
+    private const string AttachedMarker = "NTLIKE-ATTACHED=";
 
     /// <param name="source">ISO, dossier de support, WIM, ESD ou SWM.</param>
     /// <param name="indexes">Éditions à détailler ; vide = toutes.</param>
@@ -71,10 +71,17 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
         }
 
         progress?.Invoke($"Montage de l'ISO en lecture seule : {iso}");
-        var lines = await PowerShellInline.RunAsync(runner, tools.PowerShellPath, MountScript(iso), "Montage de l'ISO impossible", cancellationToken).ConfigureAwait(false);
-        var mountedHere = string.Equals(Value(lines, MountedMarker), bool.TrueString, StringComparison.OrdinalIgnoreCase);
+        var mountedHere = false;
         try
         {
+            // Le marqueur est écrit avant le montage : l'ISO est démonté même si le script échoue ou est interrompu ensuite.
+            var lines = await PowerShellInline.RunAsync(
+                runner,
+                tools.PowerShellPath,
+                MountScript(iso),
+                "Montage de l'ISO impossible",
+                cancellationToken,
+                line => mountedHere |= line.StartsWith(AttachedMarker + bool.FalseString, StringComparison.OrdinalIgnoreCase)).ConfigureAwait(false);
             var root = Value(lines, DriveMarker)
                        ?? throw new CliException(ExitCodes.ExecutionFailed, "L'ISO est monté, mais aucune lettre de lecteur ne lui a été attribuée.", "Montez l'ISO dans l'Explorateur, puis indiquez son lecteur comme source.");
             var image = FindInstallImage(root);
@@ -85,9 +92,21 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
         {
             if (mountedHere)
             {
-                // Toujours démonté, y compris après une annulation.
-                await PowerShellInline.RunAsync(runner, tools.PowerShellPath, DismountScript(iso), "Démontage de l'ISO impossible", CancellationToken.None).ConfigureAwait(false);
+                await DismountAsync(iso, progress).ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>Démonte l'ISO, y compris après une annulation ; un échec est signalé sans masquer le résultat ni l'erreur d'origine.</summary>
+    private async Task DismountAsync(string iso, Action<string>? progress)
+    {
+        try
+        {
+            await PowerShellInline.RunAsync(runner, tools.PowerShellPath, DismountScript(iso), "Démontage de l'ISO impossible", CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (CliException ex)
+        {
+            progress?.Invoke($"{ex.Message} Éjectez {iso} depuis l'Explorateur.");
         }
     }
 
@@ -126,13 +145,13 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
     private static string? Value(IEnumerable<string> lines, string marker) =>
         lines.FirstOrDefault(l => l.StartsWith(marker, StringComparison.Ordinal))?[marker.Length..].Trim() is { Length: > 0 } value ? value : null;
 
-    /// <summary>Monte l'ISO s'il ne l'est pas déjà et affiche la racine de son volume, son étiquette et l'origine du montage.</summary>
+    /// <summary>Indique si l'ISO était déjà monté, le monte sinon, puis affiche la racine de son volume et son étiquette.</summary>
     internal static string MountScript(string iso) => $$"""
         $iso = {{PowerShellInline.Quote(iso)}}
         $attached = $false
         try { $attached = [bool](Get-DiskImage -ImagePath $iso).Attached } catch { $attached = $false }
+        [Console]::Out.WriteLine('{{AttachedMarker}}' + $attached)
         if (-not $attached) { Mount-DiskImage -ImagePath $iso -Access ReadOnly | Out-Null }
-        [Console]::Out.WriteLine('{{MountedMarker}}' + (-not $attached))
         $letter = ''
         for ($i = 0; $i -lt 30; $i++) {
             $volume = Get-DiskImage -ImagePath $iso | Get-Volume -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -146,5 +165,8 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
         }
         """;
 
-    internal static string DismountScript(string iso) => $"Dismount-DiskImage -ImagePath {PowerShellInline.Quote(iso)} | Out-Null";
+    internal static string DismountScript(string iso) => $$"""
+        $iso = {{PowerShellInline.Quote(iso)}}
+        if ((Get-DiskImage -ImagePath $iso).Attached) { Dismount-DiskImage -ImagePath $iso | Out-Null }
+        """;
 }

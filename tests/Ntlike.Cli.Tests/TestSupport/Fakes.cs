@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Security;
@@ -51,9 +52,12 @@ internal sealed class FakeProcessRunner : IProcessRunner
 }
 
 /// <summary>Service DISM simulé : éditions et images montées fournies par le test, appels mémorisés.</summary>
-internal sealed class FakeDismService : IDismService
+internal sealed class FakeDismService : IDismService, IDismServiceFactory
 {
     public List<string> Calls { get; } = [];
+
+    /// <summary>Options demandées par les commandes qui exécutent un plan.</summary>
+    public List<DismServiceOptions> CreatedWith { get; } = [];
 
     /// <summary>Éditions détaillées renvoyées pour tout fichier image.</summary>
     public List<WimImageInfo> Images { get; set; } = [];
@@ -139,6 +143,12 @@ internal sealed class FakeDismService : IDismService
     {
         Record($"Run {arguments}");
         return Task.FromResult(new DismRunResult(0, string.Empty));
+    }
+
+    IDismService IDismServiceFactory.Create(DismServiceOptions options)
+    {
+        CreatedWith.Add(options);
+        return this;
     }
 
     private Task<IReadOnlyList<T>> Empty<T>(string call)

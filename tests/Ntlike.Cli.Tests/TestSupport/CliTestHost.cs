@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Spectre.Console;
 using Spectre.Console.Cli.Testing;
@@ -30,6 +31,9 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton<IHostEnvironment>(Host);
         Services.AddSingleton<IProcessRunner>(Runner);
         Services.AddSingleton<IDismService>(Dism);
+        Services.AddSingleton<IDismServiceFactory>(Dism);
+        Services.AddSingleton<IFileSystem>(Files);
+        Services.AddSingleton<IRegistryEditor>(new InMemoryRegistryEditor());
         Services.AddSingleton<IToolLocator>(DefaultToolLocator.Instance);
         Services.AddSingleton<ISecretProtector>(Protector);
         Services.AddSingleton(new ErrorConsole(_errors));
@@ -42,6 +46,9 @@ internal sealed class CliTestHost : IDisposable
     public FakeProcessRunner Runner { get; } = new();
 
     public FakeDismService Dism { get; } = new();
+
+    /// <summary>Fichiers vus par l'exécuteur et par la lecture de la source.</summary>
+    public MemoryFileSystem Files { get; } = new();
 
     public FakeSecretProtector Protector { get; } = new();
 

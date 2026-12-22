@@ -6,7 +6,51 @@ using Ntlike.Core.Planning;
 namespace Ntlike.Cli.Reports;
 
 /// <summary>Action d'un plan en JSON (secrets masqués).</summary>
-internal sealed record PlanActionJson(string Kind, string Title, IReadOnlyList<string>? Details);
+internal sealed record PlanActionJson
+{
+    /// <summary>Nature de l'action (<c>runProcess</c>, <c>powerShell</c>, <c>copy</c>, <c>writeTextFile</c>…).</summary>
+    public required string Kind { get; init; }
+
+    public required string Title { get; init; }
+
+    /// <summary>Fichier ou dossier créé, écrit ou supprimé.</summary>
+    public string? Path { get; init; }
+
+    /// <summary>Fichier ou dossier copié.</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Destination de la copie.</summary>
+    public string? Destination { get; init; }
+
+    /// <summary>Le fichier écrit ou copié contient des mots de passe.</summary>
+    public bool? Sensitive { get; init; }
+
+    /// <summary>Lignes de commande, scripts, opérations de registre (option <c>--commands</c>).</summary>
+    public IReadOnlyList<string>? Details { get; init; }
+
+    public static PlanActionJson Of(PlanAction action, bool includeDetails, SecretMasker masker)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(masker);
+        var details = includeDetails ? PlanTextRenderer.DescribeActionDetails(action, masker) : [];
+        return new PlanActionJson
+        {
+            Kind = PlanReport.KindOf(action),
+            Title = PlanTextRenderer.DescribeAction(action, masker),
+            Path = action switch
+            {
+                WriteTextFileAction file => file.Path,
+                CreateDirectoryAction directory => directory.Path,
+                DeletePathAction delete => delete.Path,
+                _ => null,
+            },
+            Source = (action as CopyAction)?.Source,
+            Destination = (action as CopyAction)?.Destination,
+            Sensitive = action is WriteTextFileAction { Sensitive: true } or CopyAction { Sensitive: true } ? true : null,
+            Details = details.Count == 0 ? null : details,
+        };
+    }
+}
 
 /// <summary>Étape d'un plan en JSON (secrets masqués).</summary>
 internal sealed record PlanStepJson
@@ -143,9 +187,7 @@ internal static class PlanReport
             Rollback = step.OpensScope is { Rollback.Count: > 0 } scope ? Convert(scope.Rollback) : null,
         };
 
-        List<PlanActionJson> Convert(IEnumerable<PlanAction> actions) => actions
-            .Select(a => new PlanActionJson(KindOf(a), PlanTextRenderer.DescribeAction(a, masker), includeCommands ? PlanTextRenderer.DescribeActionDetails(a, masker) : null))
-            .ToList();
+        List<PlanActionJson> Convert(IEnumerable<PlanAction> actions) => actions.Select(a => PlanActionJson.Of(a, includeCommands, masker)).ToList();
     }
 
     /// <summary>Nature stable d'une action : nom du type sans le suffixe « Action », en camelCase (<c>runProcess</c>, <c>powerShell</c>…).</summary>

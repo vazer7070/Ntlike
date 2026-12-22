@@ -54,16 +54,18 @@ internal static class PowerShellInline
     /// <param name="script">Script (voir <see cref="CreateRequest"/>).</param>
     /// <param name="failure">Début du message d'erreur (ex. « Montage de l'ISO impossible »).</param>
     /// <param name="cancellationToken">Annulation.</param>
+    /// <param name="outputLine">Reçoit chaque ligne dès qu'elle est écrite, même si le script est ensuite interrompu.</param>
     /// <exception cref="CliException">Le script a échoué.</exception>
     public static async Task<IReadOnlyList<string>> RunAsync(
         IProcessRunner runner,
         string powerShellPath,
         string script,
         string failure,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string>? outputLine = null)
     {
         ArgumentNullException.ThrowIfNull(runner);
-        var result = await runner.RunAsync(CreateRequest(powerShellPath, script), null, cancellationToken).ConfigureAwait(false);
+        var result = await runner.RunAsync(CreateRequest(powerShellPath, script), outputLine, cancellationToken).ConfigureAwait(false);
         if (result.TimedOut)
         {
             throw new CliException(ExitCodes.ExecutionFailed, $"{failure} : délai dépassé.");
