@@ -4,6 +4,7 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Updates;
 
 namespace Ntlike.Cli.Reports;
 

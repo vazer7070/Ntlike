@@ -193,6 +193,21 @@ public sealed class UpdateCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, Build("--yes", "--no-online-updates").ExitCode);
     }
 
+    [Fact]
+    public void PresetShow_NamesTheKinds() =>
+        Assert.Contains("Mises à jour cherchées en ligne", _host.Run("preset", "show", Save()).Output);
+
+    [Fact]
+    public void ExportScript_OffWindows_SaysThatTheFilesAreMissing()
+    {
+        _host.Host.IsWindows = false;
+        var script = _directory.File("build.ps1");
+        var result = _host.Run("export-script", Save(), "--source", Wim, "--output", script);
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.True(File.Exists(script));
+        Assert.Empty(_host.Updates.Downloads);
+    }
+
     private CliResult Build(params string[] options) =>
         _host.Run(["build", Save(), "--source", Wim, "--index", "6", "--workspace", _directory.Path, "--log", _directory.File("build.log"), .. options]);
 
