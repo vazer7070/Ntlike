@@ -11,7 +11,7 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli.Commands.Build;
 
 /// <summary>Exporte le plan d'un preset en script Windows PowerShell 5.1 autonome.</summary>
-internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, IToolLocator tools) : AsyncCommand<ExportScriptCommand.Settings>
+internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, PlanPreparer preparer, IToolLocator tools) : AsyncCommand<ExportScriptCommand.Settings>
 {
     internal sealed class Settings : PlanPreparationSettings
     {
@@ -97,13 +97,6 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
                 "Relancez avec --include-secrets, puis protégez le script.");
         }
 
-        var path = Export(prepared, settings, scriptTools);
-        WriteNextSteps(prepared.Plan, settings, path);
-        return exitCode;
-    }
-
-    private static string Export(PreparedPlan prepared, Settings settings, IToolLocator scriptTools)
-    {
         var script = new PowerShellScriptExporter().Export(prepared.Plan, new ScriptExportOptions
         {
             IncludeComments = !settings.NoComments,
@@ -112,7 +105,37 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
             Tools = scriptTools,
             SensitiveValues = prepared.Secrets.Values,
         });
-        return OutputFiles.WriteText(settings.Output!, script, PowerShellScriptExporter.FileEncoding);
+        var path = OutputFiles.WriteText(settings.Output!, script, PowerShellScriptExporter.FileEncoding);
+        WriteNextSteps(prepared.Plan, settings, path);
+        if (!host.IsWindows && FindLocalPaths(prepared.Request, script) is { Count: > 0 } paths)
+        {
+            errors.Console.WriteWarning($"le script désigne des emplacements de ce système, absents de l'ordinateur de construction : {string.Join(", ", paths)}. Relancez l'export en donnant à ces options leur chemin sous Windows.");
+        }
+
+        return exitCode;
+    }
+
+    /// <summary>
+    /// Emplacements inscrits dans le script qui n'existent que sur ce système (<c>/home/admin/presets</c>), avec l'option qui les
+    /// remplace. Le moteur les écrit au format Windows : <c>\home\admin\presets</c>.
+    /// </summary>
+    internal static IReadOnlyList<string> FindLocalPaths(BuildRequest request, string script)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(script);
+        (string? Path, string Option)[] locations =
+        [
+            (request.SourcePath, "--source"),
+            (request.PresetDirectory, "--preset-dir"),
+            (request.WorkspaceRoot, "--workspace"),
+            (request.ExistingMountDirectory, "--mounted"),
+            (request.IsoOutputPath, "--iso"),
+        ];
+        return locations
+            .Where(l => !string.IsNullOrWhiteSpace(l.Path) && !l.Path.StartsWith('{') && !HostPaths.IsWindowsAbsolute(l.Path))
+            .Where(l => script.Contains(WinPath.TrimTrailingSeparator(WinPath.Normalize(l.Path!)).Replace("'", "''", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
+            .Select(l => $"{l.Path} ({l.Option})")
+            .ToList();
     }
 
     private void WriteNextSteps(BuildPlan plan, Settings settings, string path)

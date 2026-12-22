@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Planning;
@@ -125,6 +126,41 @@ public sealed class ExportScriptCommandTests : IDisposable
 
         host.Run("export-script", preset, "--source", Source, "--no-source-info", "-o", _script, "--portable");
         Assert.DoesNotContain(AdkTools.Dism, File.ReadAllText(_script));
+    }
+
+    /// <summary>Hors Windows, un fichier du preset lu dans <c>/home/…</c> n'existe pas sur l'ordinateur de construction.</summary>
+    [NonWindowsFact]
+    public void PathsOfThisSystem_AreReportedWithTheOptionThatReplacesThem()
+    {
+        _directory.Write(Path.Combine("l'atelier", "outil.msi"), "contenu");
+        var preset = TestPresets.Simple();
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Msi, Source = @"{preset}\l'atelier\outil.msi" });
+        var file = _directory.Save(preset);
+
+        var local = _host.Run("export-script", file, "--source", _directory.Write("Win11.iso", "ISO"), "-o", _script);
+        var moved = _host.Run("export-script", file, "--source", Source, "--preset-dir", @"D:\Presets", "-o", _script);
+
+        Assert.Equal(ExitCodes.Success, local.ExitCode);
+        Assert.Contains($"{_directory.File("Win11.iso")} (--source), {_directory.Path} (--preset-dir)", local.Errors);
+        Assert.Equal(ExitCodes.Success, moved.ExitCode);
+        Assert.DoesNotContain("emplacements de ce système", moved.All);
+        Assert.Contains(@"'D:\Presets\l''atelier\outil.msi'", File.ReadAllText(_script));
+    }
+
+    [Fact]
+    public void LocalPaths_AreThoseThatTheScriptReallyUses()
+    {
+        var request = new BuildRequest
+        {
+            SourcePath = @"D:\ISO\Win11.iso",
+            PresetDirectory = "/home/admin/l'atelier/",
+            WorkspaceRoot = @"C:\NTLike",
+            IsoOutputPath = @"{output}\poste.iso",
+            ExistingMountDirectory = "/mnt/image",
+        };
+
+        Assert.Equal(["/home/admin/l'atelier/ (--preset-dir)"], ExportScriptCommand.FindLocalPaths(request, @"Copy-NtlItem -Source '\home\admin\l''atelier\outil.msi'"));
+        Assert.Empty(ExportScriptCommand.FindLocalPaths(request, "Write-Output 'rien'"));
     }
 
     [Fact]
