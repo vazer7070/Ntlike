@@ -83,7 +83,7 @@ public class ProducedImageTests
     [InlineData(@"D:\Images\master.wim", SourceKind.Wim, CompressionKind.Recovery, false, @"C:\NTLike\Output\master.esd")]
     [InlineData(@"D:\ISO\Win11.iso", SourceKind.Iso, CompressionKind.Maximum, true, @"C:\NTLike\Media\sources\install.swm")]
     [InlineData(@"D:\Images\master.wim", SourceKind.Wim, CompressionKind.Maximum, true, @"C:\NTLike\Output\master.swm")]
-    public void EsdAndSwm_AreStagedFromTheirRealPath_AndRefusedByWds(string source, SourceKind kind, CompressionKind compression, bool split, string path)
+    public void EsdAndSwm_AreStagedFromTheirRealPath_AndExportedForWds(string source, SourceKind kind, CompressionKind compression, bool split, string path)
     {
         var preset = AllConsumers(o =>
         {
@@ -94,8 +94,9 @@ public class ProducedImageTests
         var plan = new PlanBuilder(FakeAdkTools.Full).Build(preset, Request(source, kind));
 
         PlanAssert.WellFormed(plan.Steps);
-        Assert.Contains(plan.Issues, i => i.Code == "NTL-WDS-009" && i.Severity == IssueSeverity.Error);
-        Assert.False(plan.Steps.WritesOutputFile(WdsScript));
+        Assert.Contains(plan.Issues, i => i.Code == "NTL-WDS-009" && i.Severity == IssueSeverity.Info);
+        Assert.True(plan.Steps.WritesOutputFile(WdsScript));
+        Assert.Contains(plan.Steps.CommandLines(), c => c.Contains("/Export-Image /SourceImageFile:\"" + path + "\"", StringComparison.Ordinal) && c.Contains(@"\Output\WDS\", StringComparison.Ordinal));
 
         var extension = split ? "swm" : "esd";
         var deploy = plan.Steps.OutputFile(DeployScript).Content;

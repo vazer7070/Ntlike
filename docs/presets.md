@@ -399,16 +399,18 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
 | `pxe.enabled`, `pxe.dhcpServers` | `false`, `windows, dnsmasqProxy` | Configurations DHCP écrites dans `{output}\PXE` : `windows`, `isc`, `kea`, `dnsmasqProxy` (sans toucher au serveur DHCP). |
 | `pxe.serverAddress`, `pxe.subnet`, `pxe.subnetMask` | —, —, `255.255.255.0` | Adresse IP du serveur TFTP (absente : serveur FOG) et étendue concernée. |
-| `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG). |
+| `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
+| `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
+| `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
 | `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |
-| `wds.attachUnattend` | `true` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il contient des mots de passe ou s'il est déjà intégré à l'image. |
+| `wds.attachUnattend` | `true` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il est déjà intégré à l'image. |
 | `wds.importBootImage`, `wds.bootImagePath`, `wds.bootImageName` | `false`, —, — | Importe une image de démarrage : WinPE du kit de déploiement réseau par défaut, ou un autre fichier .wim. |
 | `wds.stagingPath` | `C:\NTLikeStaging` | Dossier local du serveur WDS où les images sont copiées avant l'import. |
 | `wds.configureClientUnattend`, `wds.includeBiosClients`, `wds.allowHandsFreeOverride` | `false` | Fichier de réponses client WDS (mode « mains libres »), associé aussi aux clients BIOS x64, et réactivation de ce mode sur le serveur : voir [WDS](#wds). |
-| `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Ignorés : NTLike n'écrit jamais d'identifiants dans le fichier de réponses client, lisible sans authentification ; le client WDS les demande. |
-| `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; pour un autre serveur, activez aussi `useRemoting`. |
+| `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Compte du client WDS, écrit dans son fichier de réponses seulement avec `allowHandsFreeOverride` ; sinon le client le demande. |
+| `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; un autre serveur est atteint par PowerShell à distance. |
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
 | `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
@@ -636,13 +638,12 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
 
 - Le mode « mains libres » (fichier de réponses client WDS) est désactivé par défaut depuis les mises à jour de sécurité
   d'avril 2026 (CVE-2026-0386). Le réactiver sur le serveur (`allowHandsFreeOverride`) rouvre la vulnérabilité : les
-  fichiers de réponses client du serveur redeviennent accessibles sans authentification. NTLike n'y écrit jamais
-  d'identifiants. Préférez le kit de déploiement réseau.
-- Le partage REMINST est lisible par tout utilisateur authentifié du domaine : évitez une image qui contient un mot de passe
-  (jonction après installation, fichier de réponses intégré). NTLike n'associe pas à l'image un fichier de réponses qui en
-  contient : les comptes ou la jonction qu'il décrit manqueraient alors sur les postes.
+  fichiers de réponses client du serveur redeviennent accessibles sans authentification, compte du client WDS compris.
+  Préférez le kit de déploiement réseau.
+- Le partage REMINST est lisible par tout utilisateur authentifié du domaine : l'image et le fichier de réponses importés
+  dans WDS y livrent leurs mots de passe (jonction, comptes). Désactivez `attachUnattend` pour ne pas y placer ce fichier.
 - WDS refuse le boot.wim du support de Windows 11 : démarrez les postes sur le WinPE du kit de déploiement réseau.
-- WDS n'importe ni les images ESD (compression `recovery`), ni les images découpées (`splitImage`).
+- WDS n'importe que des .wim : l'édition d'une image ESD ou découpée est d'abord exportée.
 
 ### Kit de déploiement réseau
 
@@ -656,6 +657,9 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
   aucun poste ne peut démarrer le kit par erreur.
 - `diskLayout` doit correspondre au mode de démarrage des postes ; sinon le kit s'arrête sans modifier le disque, sauf avec
   `autoDetectFirmware`.
+- Si l'image a plusieurs éditions traitées, le kit demande laquelle déployer (celle d'`imageIndex` par défaut), sauf sans
+  `confirmBeforeWipe`. Vos autres images s'ajoutent dans `Scripts\menu-local.txt` sur le partage, une par ligne :
+  `titre|fichier du partage|index|fichier de réponses`.
 
 ## Modèles fournis
 
@@ -1101,6 +1105,10 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-MEDIA-107` | Avertissement | Traitement de boot.wim activé (`bootImage.enabled`) sans index à traiter (`processWinPE`, `processSetup`). |
 | `NTL-MEDIA-108` | Avertissement | Contournement des exigences matérielles sans traitement du programme d'installation (boot.wim, index 2). |
 | `NTL-MEDIA-109` | Avertissement | Taille de découpage de 4096 Mo ou plus : les fichiers .swm ne tiennent pas sur une clé USB en FAT32. |
+| `NTL-VHD-101` | Erreur | Chemin du disque virtuel refusé par Windows. |
+| `NTL-VHD-102` | Erreur | Taille du disque virtuel hors limites : 1 à 65536 Go (.vhdx), 2040 Go au plus (.vhd). |
+| `NTL-VHD-103` | Avertissement | Disque virtuel de moins de 20 Go : Windows n'y tiendra sans doute pas. |
+| `NTL-VHD-104` | Erreur | Index de l'édition du disque virtuel inférieur à 1. |
 
 ### FOG
 
@@ -1132,24 +1140,54 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |
 | `NTL-FOG-127` | Erreur | Empreinte SHA-256 du client FOG ou de l'autorité de FOG invalide. |
 | `NTL-FOG-128` | Erreur | Menu iPXE : adresse des fichiers du kit ou nom de l'entrée invalide. |
+| `NTL-FOG-130` | Avertissement | Nom de l'hôte de la capture adapté : 15 caractères au plus, lettres sans accent, chiffres et tirets. |
+| `NTL-FOG-131` | Erreur | Mémoire de la machine de capture hors limites (32 Mo à 12 To). |
+| `NTL-FOG-132` | Avertissement | Moins de 1024 Mo de mémoire : FOG ne démarrera sans doute pas. |
+| `NTL-FOG-133` | Erreur | Taille du disque de capture hors limites (1 à 65536 Go). |
+| `NTL-FOG-134` | Avertissement | Disque de capture de moins de 20 Go : Windows n'y tiendra sans doute pas. |
+| `NTL-FOG-135` | Erreur | Index de l'édition capturée inférieur à 1. |
+| `NTL-FOG-136` | Erreur | Délai de la capture inférieur à 1 minute. |
+| `NTL-FOG-137` | Erreur | Pilotes par modèle : nom du modèle vide. |
+| `NTL-FOG-138` | Erreur | Pilotes par modèle : dossier des pilotes vide. |
+| `NTL-FOG-139` | Avertissement | Pilotes par modèle sans aucun modèle activé. |
+| `NTL-FOG-140` | Erreur | Dossier des pilotes sur le serveur FOG : chemin Linux absolu attendu, sans `..`. |
+| `NTL-FOG-141` | Erreur | Serveur SSH : nom ou adresse IP attendu. |
+| `NTL-FOG-142` | Erreur | Port SSH hors limites (1 à 65535). |
+| `NTL-FOG-143` | Avertissement | Compte SSH absent, ou sans mot de passe ni clé. |
+| `NTL-FOG-144` | Avertissement | Empreinte SSH du serveur FOG absente : rien n'est envoyé avant son enregistrement. |
+| `NTL-FOG-145` | Erreur | Empreinte SSH non valide (`SHA256:` et 43 caractères attendus). |
+
+### Démarrage réseau (PXE)
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-PXE-101` | Avertissement | Aucun serveur DHCP choisi : aucune configuration n'est écrite. |
+| `NTL-PXE-102` | Avertissement | Serveur PXE inconnu (ni `serverAddress`, ni serveur FOG) : aucune configuration n'est écrite. |
+| `NTL-PXE-103` | Erreur | Serveur PXE : adresse IPv4 ou nom attendu. |
+| `NTL-PXE-104` | Erreur | Adresse IPv4 attendue (étendue, plage, passerelle ou DNS). |
+| `NTL-PXE-105` | Erreur | Masque de sous-réseau non valide. |
+| `NTL-PXE-106` | Erreur | Plage d'adresses hors du réseau ou inversée. |
+| `NTL-PXE-107` | Erreur | Fichier de démarrage non représentable : 1 à 255 caractères, sans guillemet double. |
+| `NTL-PXE-108` | Erreur | Adresse du démarrage HTTP : http ou https attendu, sans paramètre. |
+| `NTL-PXE-109` | Avertissement | Plage d'adresses incomplète : ignorée. |
 
 ### WDS
 
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-WDS-101` | Erreur | Groupe d'images WDS vide ou invalide (1 à 64 caractères, sans `\ / : * ? " < > \|`). |
-| `NTL-WDS-102` | Avertissement | Mode « mains libres » : désactivé par défaut depuis les mises à jour d'avril 2026 (CVE-2026-0386), le fichier de réponses client ne sera pas utilisé. |
+| `NTL-WDS-102` | Avertissement | Fichier de réponses client sans `allowHandsFreeOverride` : WDS ne l'utilise pas depuis avril 2026 (CVE-2026-0386). |
 | `NTL-WDS-103` | Avertissement | Réactivation du mode « mains libres » sur le serveur : rouvre CVE-2026-0386 (fichiers de réponses client accessibles sans authentification). |
 | `NTL-WDS-104` | Avertissement | Réactivation du mode « mains libres » sans fichier de réponses client : sans effet. |
-| `NTL-WDS-105` | Avertissement | Identifiants du client WDS ignorés : ils ne sont jamais écrits dans le fichier de réponses client, lisible sans authentification. |
+| `NTL-WDS-105` | Avertissement | Compte du client WDS : demandé au démarrage ou, avec `allowHandsFreeOverride`, lisible sans authentification. |
 | `NTL-WDS-107` | Avertissement | `attachUnattend` alors que le fichier de réponses est désactivé. |
-| `NTL-WDS-108` | Erreur | Jonction par fichier de réponses avec `attachUnattend` : NTLike n'associe pas à l'image WDS un fichier qui contient le mot de passe de jonction (partage REMINST lisible par tout utilisateur du domaine), les postes ne seraient pas joints. |
-| `NTL-WDS-109` | Avertissement | Mots de passe de comptes dans le fichier de réponses : il n'est pas associé à l'image WDS (REMINST est lisible par tout utilisateur du domaine) ; intégrez-le à l'image ou créez les comptes par la post-installation. |
+| `NTL-WDS-108` | Avertissement | Le mot de passe de jonction du fichier de réponses associé à l'image est lisible par tout compte du domaine (REMINST). |
+| `NTL-WDS-109` | Avertissement | Les mots de passe des comptes du fichier de réponses associé à l'image sont lisibles par tout compte du domaine (REMINST). |
 | `NTL-WDS-110` | Avertissement | Secrets intégrés à l'image importée dans WDS (fichier de réponses, jonction après installation), lisibles sur REMINST. |
 | `NTL-WDS-111` | Avertissement | WDS refuse le boot.wim du support de Windows 11 : importez le WinPE du kit de déploiement réseau ou une autre image de démarrage (`bootImagePath`). |
-| `NTL-WDS-112` | Erreur | WDS n'importe ni les images ESD (compression `recovery`) ni les images découpées (.swm). |
-| `NTL-WDS-113` | Erreur | Exécution à distance sans serveur WDS. |
-| `NTL-WDS-114` | Erreur | Import (`runImport`) vers un serveur WDS sans `useRemoting`. |
+| `NTL-WDS-112` | Information | Image ESD ou découpée : l'édition importée dans WDS est d'abord exportée en .wim. |
+| `NTL-WDS-113` | Avertissement | `useRemoting` sans serveur WDS : sans effet. |
+| `NTL-WDS-114` | Avertissement | `runImport` vers un autre serveur sans `useRemoting` : l'import passe par PowerShell à distance (WinRM). |
 | `NTL-WDS-115` | Erreur | Serveur, dossier de transit, index, nom d'image ou image de démarrage WDS invalide. |
 
 ### Kit de déploiement réseau
@@ -1159,7 +1197,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-NET-101` | Erreur | Partage du kit : chemin réseau `\\serveur\partage` attendu (lettres sans accent, chiffres, espaces et `. - _ $`). |
 | `NTL-NET-102` | Avertissement | Partage par défaut (`\\serveur\…`) : indiquez le vôtre. |
 | `NTL-NET-103` | Avertissement | Aucun compte pour le partage : le nom d'utilisateur et le mot de passe seront demandés à chaque démarrage du kit. |
-| `NTL-NET-104` | Erreur | `embedSharePassword` sans compte ou sans mot de passe du partage. |
+| `NTL-NET-104` | Avertissement | `embedSharePassword` sans compte ou sans mot de passe du partage : ils sont demandés au démarrage du kit. |
 | `NTL-NET-105` | Avertissement | Le mot de passe du partage est intégré au kit WinPE (`embedSharePassword`) : compte dédié en lecture seule uniquement. |
 | `NTL-NET-106` | Avertissement | Compte du partage : `DOMAINE\compte` ou `SERVEUR\compte` attendu. |
 | `NTL-NET-107` | Erreur | Kit sans disposition de disque. |
@@ -1168,4 +1206,5 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-NET-110` | Erreur | Fichier image : extension .wim, .swm ou .esd attendue. |
 | `NTL-NET-111` | Information | Kit sans fichier de réponses : les postes s'arrêteront sur les écrans de l'OOBE. |
 | `NTL-NET-112` | Information | Le kit efface entièrement le disque indiqué du poste cible (après confirmation au clavier, sauf si `confirmBeforeWipe` est désactivé). |
-| `NTL-NET-113` | Erreur | Compte du partage, disposition de clavier, composant WinPE ou taille de partition refusé par le kit. |
+| `NTL-NET-113` | Erreur | Compte du partage, disposition de clavier, composant WinPE ou taille de partition (EFI et système : 100 Mo au moins) refusé par le kit. |
+| `NTL-NET-114` | Avertissement | Partition de récupération de moins de 500 Mo : Windows RE n'y tiendra sans doute pas. |

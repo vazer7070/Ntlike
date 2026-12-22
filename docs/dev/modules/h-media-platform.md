@@ -180,6 +180,13 @@ BuildPlan BuildIsoPlan(Preset preset, string mediaFolder, string? isoOutputPath 
 Ce plan contient l'espace de travail, la vérification du dossier (modifié sur place), puis les étapes ISO selon
 `preset.Output`. Il sert à la commande CLI et au bouton GUI qui recréent un ISO à partir d'un dossier déjà préparé.
 
+### Disque virtuel : `VirtualDiskPlanner.Create`
+
+`output.virtualDisk` crée un .vhdx (ou .vhd) démarrable en UEFI à partir de l'image produite, après l'ISO. `CreateVirtualDisk.ps1` :
+diskpart crée et partitionne (GPT : EFI, MSR, Windows, récupération), `dism /Apply-Image`, fichier de réponses dans `Panther` s'il
+n'est pas déjà dans l'image, `bcdboot`, `reagentc`. Le disque est écrit sous un nom provisoire et renommé une fois complet ;
+`RemoveVirtualDisk.ps1` retire un disque incomplet. La capture FOG utilise le même code (`CreateDisk`).
+
 ## 3. Scripts générés
 
 - **Assemblage** : `MediaScripts.Create` produit, dans l'ordre :

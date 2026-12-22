@@ -1,12 +1,12 @@
 @@HEADER@@
 <#
 .SYNOPSIS
-    Publie le fichier de réponses du client WDS (sélection de l'image, sans identifiants) et l'associe au serveur.
+    Publie le fichier de réponses du client WDS (sélection de l'image) et l'associe au serveur.
 
 .DESCRIPTION
     Copie le fichier dans RemoteInstall\WdsClientUnattend puis exécute wdsutil /Set-Server /WdsUnattend
-    /Policy:Enabled pour les clients UEFI x64 (et BIOS x64 si demandé). Le fichier ne contient jamais d'identifiants
-    (Login/Credentials) : le client WDS les demande à l'utilisateur.
+    /Policy:Enabled pour les clients UEFI x64 (et BIOS x64 si demandé). Sans dérogation du preset
+    (AllowHandsFreeOverride), il ne contient pas d'identifiants (Login/Credentials) : le client WDS les demande.
 
     Depuis les mises à jour de sécurité du 14 avril 2026 (CVE-2026-0386, KB5074952), WDS ne remet plus ce fichier aux
     clients non authentifiés (mode « mains libres » bloqué). Le script lit et affiche l'état de
@@ -63,7 +63,9 @@ if ([string]::IsNullOrWhiteSpace($content)) {
 }
 
 if (Test-NtlikeAnswerFileSecrets -Content $content) {
-    throw 'Le fichier de réponses du client WDS contient des identifiants ou des mots de passe : ils seraient lisibles sans authentification (CVE-2026-0386). NTLike refuse de le publier.'
+    $message = 'Le fichier de réponses du client WDS contient des identifiants, lisibles sans authentification (CVE-2026-0386).'
+    if (-not @@ALLOW_SECRETS@@) { throw $message }
+    Write-Warning $message
 }
 
 $architectures = @('x64uefi')

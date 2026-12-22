@@ -6,8 +6,8 @@
 .DESCRIPTION
     Copie le WIM sur le disque local du serveur WDS (les chemins sont résolus sur le serveur), crée le groupe d'images si
     nécessaire, lit le NAME de l'index dans les métadonnées du WIM (le paramètre -ImageName d'Import-WdsInstallImage
-    l'exige), importe l'image puis vérifie sa présence. Le fichier de réponses de l'image (ImageUnattend.xml) n'est
-    associé que s'il ne contient aucun mot de passe : WDS le place sous REMINST, lisible par tout utilisateur du domaine.
+    l'exige), importe l'image puis vérifie sa présence. WDS place le fichier de réponses de l'image (ImageUnattend.xml)
+    sous REMINST, lisible par tout utilisateur du domaine : un avertissement signale les mots de passe qu'il contient.
     Le script lit et affiche l'état du mode mains libres (AllowHandsFreeFunctionality, CVE-2026-0386) sans le modifier.
 
 .PARAMETER Replace
@@ -78,7 +78,7 @@ $ntlikeWork = {
 
     if (-not [string]::IsNullOrWhiteSpace($Settings.UnattendFile)) {
         $import.UnattendFile = $Settings.UnattendFile
-        Write-NtlikeStep 'Fichier de réponses de l''image associé (sans mot de passe).'
+        Write-NtlikeStep 'Fichier de réponses de l''image associé.'
     }
 
     Write-NtlikeStep ('Import de ' + $Settings.ImagePath + ' dans le groupe « ' + $Settings.ImageGroup + ' »...')
@@ -97,7 +97,7 @@ if (-not [string]::IsNullOrWhiteSpace($UnattendFile)) {
     }
 
     if (Test-NtlikeAnswerFileSecrets -Content (Get-Content -LiteralPath $UnattendFile -Raw -Encoding UTF8)) {
-        throw 'Le fichier de réponses contient des mots de passe ou des identifiants : WDS le placerait sous REMINST, lisible par tout utilisateur du domaine. Retirez-les (jonction et comptes par la post-installation) ou n''associez pas de fichier.'
+        Write-Warning 'Le fichier de réponses contient des mots de passe : WDS le place sous REMINST, lisible par tout utilisateur du domaine.'
     }
 }
 

@@ -50,6 +50,9 @@ internal sealed record KitSettings(
 
     /// <summary>L'image du partage est un jeu de fichiers .swm.</summary>
     public bool IsSplitImage => ImageRelativePath.EndsWith(".swm", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Éditions proposées au démarrage (titre, index), la première par défaut ; vide = celle de <see cref="ImageIndex"/>.</summary>
+    public IReadOnlyList<(string Title, int Index)> Menu { get; init; } = [];
 }
 
 /// <summary>
@@ -66,6 +69,12 @@ internal static class NetworkKitScripts
 
     /// <summary>Script diskpart BIOS/MBR (dossier <c>Scripts</c> du partage).</summary>
     public const string BiosDiskpartFileName = "diskpart-bios.txt";
+
+    /// <summary>Images proposées par <c>deploy.cmd</c>, écrites par NTLike (dossier <c>Scripts</c>).</summary>
+    public const string MenuFileName = "menu.txt";
+
+    /// <summary>Images ajoutées par l'administrateur, même format, jamais écrites par NTLike.</summary>
+    public const string LocalMenuFileName = "menu-local.txt";
 
     /// <summary>Dossier des pilotes communs à tous les modèles, sous <c>Drivers</c>.</summary>
     public const string CommonDriversFolder = "Common";
@@ -179,6 +188,24 @@ internal static class NetworkKitScripts
         return s.ToString();
     }
 
+    /// <summary><c>Scripts\menu.txt</c> : une ligne par image, <c>titre|fichier du partage|index|fichier de réponses</c>.</summary>
+    public static string MenuFile(KitSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var s = new CmdBuilder();
+        s.Line("; " + ScriptText.ToAscii(ScriptText.GeneratedHeader()).ReplaceLineEndings(" "));
+        s.Line("; titre|fichier du partage|index|fichier de reponses (facultatif)");
+        s.Line("; Plusieurs lignes : deploy.cmd demande laquelle deployer. Vos images vont dans " + LocalMenuFileName + ".");
+        var entries = settings.Menu.Count > 0 ? settings.Menu : [("Windows", settings.ImageIndex)];
+        foreach (var (title, index) in entries)
+        {
+            var safe = new string(ScriptText.ToAscii(title).Select(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '(' or ')' ? c : ' ').ToArray()).Trim();
+            s.Line((safe.Length == 0 ? "Windows" : safe) + "|" + settings.ImageRelativePath + "|" + ScriptText.Int(index));
+        }
+
+        return s.ToString();
+    }
+
     /// <summary><c>Scripts\deploy.cmd</c> du partage : partitionnement, application de l'image, pilotes, fichier de réponses, démarrage.</summary>
     public static string Deploy(KitSettings settings)
     {
@@ -194,17 +221,14 @@ internal static class NetworkKitScripts
         s.Line("set \"NTL_LOG=" + WorkDirectory + "\\deploy.log\"");
         s.Line("set \"NTL_DISK=" + ScriptText.Int(settings.DiskId) + "\"");
         s.Line("set \"NTL_IMAGE=%NTL_SRC%\\" + image + "\"");
-        if (settings.IsSplitImage)
-        {
-            var directory = image.Contains('\\', StringComparison.Ordinal) ? image[..image.LastIndexOf('\\')] + "\\" : string.Empty;
-            var baseName = image[(image.LastIndexOf('\\') + 1)..^4];
-            s.Line("set \"NTL_SWM=%NTL_SRC%\\" + directory + baseName + "*.swm\"");
-        }
-
         s.Line("set \"NTL_INDEX=" + ScriptText.Int(settings.ImageIndex) + "\"");
+        s.Line("set \"NTL_UNATTEND=%NTL_SRC%\\Unattend\\unattend.xml\"");
         s.Line("if not exist \"%NTL_WORK%\" md \"%NTL_WORK%\"");
         s.Line("call :ntl_log \"Debut du deploiement NTLike depuis %NTL_SRC%\"");
+        AppendMenu(s);
         s.Line("if not exist \"%NTL_IMAGE%\" goto ntl_fail_image");
+        s.Line("set \"NTL_SWM=\"");
+        s.Line("for %%F in (\"%NTL_IMAGE%\") do if /i \"%%~xF\"==\".swm\" set \"NTL_SWM=%%~dpnF*.swm\"");
 
         // Micrologiciel.
         s.Line("wpeutil UpdateBootInfo >nul 2>&1");
@@ -265,8 +289,13 @@ internal static class NetworkKitScripts
         s.Line("diskpart /s \"%NTL_PART%\" >>\"%NTL_LOG%\" 2>&1");
         s.Line("if errorlevel 1 goto ntl_fail_diskpart");
         s.Line("call :ntl_log \"Application de l'image, index %NTL_INDEX%\"");
-        s.Line("dism /Apply-Image /ImageFile:\"%NTL_IMAGE%\"" + (settings.IsSplitImage ? " /SWMFile:\"%NTL_SWM%\"" : string.Empty)
-            + " /Index:%NTL_INDEX% /ApplyDir:W:\\ /LogPath:\"%NTL_WORK%\\dism-apply.log\"");
+        const string Apply = "dism /Apply-Image /ImageFile:\"%NTL_IMAGE%\" /Index:%NTL_INDEX% /ApplyDir:W:\\ /LogPath:\"%NTL_WORK%\\dism-apply.log\"";
+        s.Line("if defined NTL_SWM goto ntl_apply_split");
+        s.Line(Apply);
+        s.Line("goto ntl_applied");
+        s.Line(":ntl_apply_split");
+        s.Line(Apply + " /SWMFile:\"%NTL_SWM%\"");
+        s.Line(":ntl_applied");
         s.Line("if errorlevel 1 goto ntl_fail_apply");
 
         // Pilotes.
@@ -299,10 +328,10 @@ internal static class NetworkKitScripts
         }
 
         // Fichier de réponses.
-        s.Line("if not exist \"%NTL_SRC%\\Unattend\\unattend.xml\" goto ntl_unattend_done");
+        s.Line("if not exist \"%NTL_UNATTEND%\" goto ntl_unattend_done");
         s.Line("call :ntl_log \"Copie du fichier de reponses dans W:\\Windows\\Panther\"");
         s.Line("if not exist W:\\Windows\\Panther md W:\\Windows\\Panther");
-        s.Line("copy /y \"%NTL_SRC%\\Unattend\\unattend.xml\" W:\\Windows\\Panther\\unattend.xml >nul");
+        s.Line("copy /y \"%NTL_UNATTEND%\" W:\\Windows\\Panther\\unattend.xml >nul");
         s.Line("if errorlevel 1 goto ntl_fail_unattend");
         s.Line(":ntl_unattend_done");
 
@@ -399,6 +428,18 @@ internal static class NetworkKitScripts
         s.Line("exit /b 1");
 
         // Sous-programmes.
+        s.Line(":ntl_menu_line");
+        s.Line("set /a NTL_COUNT+=1");
+        s.Line("echo   %NTL_COUNT%. %~1");
+        s.Line("goto :eof");
+        s.Line(":ntl_menu_pick");
+        s.Line("set /a NTL_COUNT+=1");
+        s.Line("if not \"%NTL_COUNT%\"==\"%NTL_CHOICE%\" goto :eof");
+        s.Line("set \"NTL_PICKED=1\"");
+        s.Line("set \"NTL_IMAGE=%NTL_SRC%\\%~2\"");
+        s.Line("set \"NTL_INDEX=%~3\"");
+        s.Line("if not \"%~4\"==\"\" set \"NTL_UNATTEND=%NTL_SRC%\\%~4\"");
+        s.Line("goto :eof");
         s.Line(":ntl_log");
         s.Line("echo %~1");
         s.Line(">>\"%NTL_LOG%\" echo [%date% %time%] %~1");
@@ -409,6 +450,35 @@ internal static class NetworkKitScripts
         s.Line("copy /y \"%NTL_WORK%\\*.log\" W:\\Windows\\Logs\\NTLike\\ >nul 2>&1");
         s.Line("goto :eof");
         return s.ToString();
+    }
+
+    /// <summary>Choix de l'image parmi <c>menu.txt</c> et <c>menu-local.txt</c> ; rien n'est demandé s'il n'y en a qu'une.</summary>
+    private static void AppendMenu(CmdBuilder s)
+    {
+        const string Menu = "\"%NTL_WORK%\\" + MenuFileName + "\"";
+        const string Each = "for /f \"usebackq tokens=1-4 delims=|\" %%A in (" + Menu + ") do ";
+        s.Line("type \"%NTL_SRC%\\Scripts\\" + MenuFileName + "\" >" + Menu + " 2>nul");
+        s.Line("if exist \"%NTL_SRC%\\Scripts\\" + LocalMenuFileName + "\" type \"%NTL_SRC%\\Scripts\\" + LocalMenuFileName + "\" >>" + Menu);
+        s.Line("set /a NTL_COUNT=0");
+        s.Line(Each + "set /a NTL_COUNT+=1");
+        s.Line("set \"NTL_CHOICE=1\"");
+        s.Line("if %NTL_COUNT% EQU 0 goto ntl_menu_done");
+        s.Line("if %NTL_COUNT% EQU 1 goto ntl_menu_apply");
+        s.Line(":ntl_menu");
+        s.Line("echo.");
+        s.Line("echo Image a deployer :");
+        s.Line("set /a NTL_COUNT=0");
+        s.Line(Each + "call :ntl_menu_line \"%%A\"");
+        s.Line("echo   0. Annuler");
+        s.Line("set \"NTL_CHOICE=1\"");
+        s.Line("set /p \"NTL_CHOICE=Numero [1] : \"");
+        s.Line("if \"%NTL_CHOICE%\"==\"0\" goto ntl_cancelled");
+        s.Line(":ntl_menu_apply");
+        s.Line("set \"NTL_PICKED=\"");
+        s.Line("set /a NTL_COUNT=0");
+        s.Line(Each + "call :ntl_menu_pick \"%%A\" \"%%B\" \"%%C\" \"%%D\"");
+        s.Line("if not defined NTL_PICKED goto ntl_menu");
+        s.Line(":ntl_menu_done");
     }
 
     /// <summary>Script diskpart UEFI/GPT : partition EFI (S:), MSR, Windows (W:) et, si demandé, récupération (R:).</summary>

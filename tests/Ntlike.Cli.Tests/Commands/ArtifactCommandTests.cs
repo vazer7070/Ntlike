@@ -179,7 +179,7 @@ public sealed class ArtifactCommandTests : IDisposable
     }
 
     [Fact]
-    public void Wds_NeverWritesPasswords()
+    public void Wds_WritesPasswordsOnlyInTheImageAnswerFile()
     {
         var preset = WdsPreset();
         preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "admin", Password = SecretValue.FromPlain(TestPresets.AccountPassword) });
@@ -191,9 +191,10 @@ public sealed class ArtifactCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("NTL-WDS-005", result.Output);
-        Assert.DoesNotContain("peut contenir des secrets", result.Output);
+        Assert.Contains("peut contenir des secrets", result.Output);
         Assert.True(File.Exists(OutputFile(DeploymentLayout.WdsClientUnattendFileName)));
-        Assert.All(Files(), f =>
+        Assert.Contains(UnattendPassword.Encode(TestPresets.AccountPassword), File.ReadAllText(OutputFile("NTLike-ImageUnattend.xml")));
+        Assert.All(Files().Where(f => !f.EndsWith("NTLike-ImageUnattend.xml", StringComparison.Ordinal)), f =>
         {
             var text = File.ReadAllText(f);
             Assert.All(TestPresets.Secrets, s => Assert.DoesNotContain(s, text));

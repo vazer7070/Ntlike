@@ -4,6 +4,7 @@ using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Deployment.Wds;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
 
@@ -412,40 +413,43 @@ public static partial class PresetValidator
 
             if (!Has(w.ImageGroup) || !WdsPlanner.WdsName().IsMatch(w.ImageGroup.Trim()))
             {
-                Error("NTL-WDS-101", "deployment.wds.imageGroup", $"Groupe d'images WDS {Show(w.ImageGroup)} vide ou invalide : 1 à 64 caractères, sans \\ / : * ? \" < > |.");
+                Report(IssueSeverity.Error, "NTL-WDS-101", "deployment.wds.imageGroup", $"Groupe d'images WDS non valide : {Show(w.ImageGroup)}.", "1 à 64 caractères, sans \\ / : * ? \" < > |.");
             }
 
             CheckWdsServer(w);
-
-            if (w.ConfigureClientUnattend)
+            if (w.ConfigureClientUnattend && !w.AllowHandsFreeOverride)
             {
-                Warning(
+                Report(
+                    IssueSeverity.Warning,
                     "NTL-WDS-102",
                     "deployment.wds.configureClientUnattend",
-                    "Le mode « mains libres » de WDS est désactivé par défaut depuis les mises à jour d'avril 2026 (CVE-2026-0386) : le fichier "
-                    + "de réponses client ne sera pas utilisé. Préférez le kit de déploiement réseau.");
+                    "WDS n'utilisera pas le fichier de réponses client sans le mode « mains libres ».",
+                    "Ce mode est désactivé depuis avril 2026 (CVE-2026-0386). Le kit de déploiement réseau n'en dépend pas.");
+            }
 
-                if (Has(w.ClientDomain) || Has(w.ClientUsername) || IsSet(w.ClientPassword))
-                {
-                    Warning(
-                        "NTL-WDS-105",
-                        "deployment.wds.clientPassword",
-                        "Les identifiants du client WDS sont ignorés : NTLike ne les écrit jamais dans le fichier de réponses client, lisible sans "
-                        + "authentification (CVE-2026-0386). Le client WDS les demandera ; retirez-les du preset.");
-                }
+            if (w.ConfigureClientUnattend && (Has(w.ClientDomain) || Has(w.ClientUsername) || IsSet(w.ClientPassword)))
+            {
+                Report(
+                    IssueSeverity.Warning,
+                    "NTL-WDS-105",
+                    "deployment.wds.clientPassword",
+                    w.AllowHandsFreeOverride
+                        ? "Le compte du client WDS sera lisible sans authentification par tout poste du réseau."
+                        : "Le compte du client WDS n'est écrit qu'avec « allowHandsFreeOverride » : il sera demandé.",
+                    w.AllowHandsFreeOverride ? "Compte dédié, sans autre droit que le déploiement." : null);
             }
 
             if (w.AllowHandsFreeOverride)
             {
-                Warning(
+                Report(
+                    IssueSeverity.Warning,
                     "NTL-WDS-103",
                     "deployment.wds.allowHandsFreeOverride",
-                    "Réactiver le mode « mains libres » sur le serveur rouvre la vulnérabilité CVE-2026-0386 : les fichiers de réponses client du "
-                    + "serveur deviennent accessibles sans authentification. À réserver à un réseau isolé.");
-
+                    "Le mode « mains libres » rouvre la vulnérabilité CVE-2026-0386 du serveur WDS.",
+                    "Les fichiers de réponses client du serveur deviennent lisibles sans authentification : à réserver à un réseau isolé.");
                 if (!w.ConfigureClientUnattend)
                 {
-                    Warning("NTL-WDS-104", "deployment.wds.allowHandsFreeOverride", "Réactivation du mode « mains libres » sans fichier de réponses client : sans effet.");
+                    Warning("NTL-WDS-104", "deployment.wds.allowHandsFreeOverride", "Le mode « mains libres » est sans effet sans « configureClientUnattend ».");
                 }
             }
 
@@ -454,28 +458,19 @@ public static partial class PresetValidator
             {
                 if (!UnattendEnabled)
                 {
-                    Warning("NTL-WDS-107", "deployment.wds.attachUnattend", "Aucun fichier de réponses à associer à l'image WDS : activez « unattend » ou désactivez « attachUnattend ».");
+                    Warning("NTL-WDS-107", "deployment.wds.attachUnattend", "Aucun fichier de réponses à associer à l'image WDS.");
                 }
                 else
                 {
+                    const string detail = "WDS place ce fichier sous REMINST. Pour l'éviter : fichier intégré à l'image, ou jonction et comptes par la post-installation.";
                     if (JoinPasswordInAnswerFile)
                     {
-                        Error(
-                            "NTL-WDS-108",
-                            "domain.mode",
-                            "Le fichier de réponses associé à une image WDS est lisible par tout utilisateur authentifié du domaine (partage REMINST) : "
-                            + "NTLike n'associe pas celui-ci, qui contient le mot de passe de jonction, et les postes ne seraient pas joints. Joignez-les "
-                            + "après l'installation (compte limité à la jonction) ou par le client FOG, ou désactivez « attachUnattend ».");
+                        Report(IssueSeverity.Warning, "NTL-WDS-108", "domain.mode", "Tout compte du domaine pourra lire le mot de passe de jonction sur le serveur WDS.", detail);
                     }
 
                     if (HasUnattendPasswords)
                     {
-                        Warning(
-                            "NTL-WDS-109",
-                            "deployment.wds.attachUnattend",
-                            "Le fichier de réponses contient des mots de passe de comptes : NTLike ne l'associe pas à l'image WDS, car le partage REMINST est "
-                            + "lisible par tout utilisateur authentifié du domaine. Intégrez-le à l'image (« embedInImage ») ou créez les comptes par la "
-                            + "post-installation.");
+                        Report(IssueSeverity.Warning, "NTL-WDS-109", "deployment.wds.attachUnattend", "Tout compte du domaine pourra lire les mots de passe des comptes sur le serveur WDS.", detail);
                     }
                 }
             }
@@ -484,29 +479,30 @@ public static partial class PresetValidator
                 && ((U?.EmbedInImage == true && UnattendEnabled && (HasUnattendPasswords || JoinPasswordInAnswerFile))
                     || P.Domain?.Mode == DomainJoinMode.PostSetup))
             {
-                Warning(
+                Report(
+                    IssueSeverity.Warning,
                     "NTL-WDS-110",
                     "deployment.wds",
-                    "L'image importée dans WDS est lisible sur le partage REMINST par tout utilisateur authentifié : les secrets intégrés à "
-                    + "l'image (fichier de réponses, jonction après installation) peuvent en être extraits.");
+                    "Tout compte du domaine pourra extraire les mots de passe de l'image importée dans WDS.",
+                    "WDS place l'image sous REMINST ; elle contient le fichier de réponses ou la jonction après l'installation.");
             }
 
             if (w.ImportBootImage && !Has(w.BootImagePath) && !NetworkEnabled && (Build is null || Build >= 22000))
             {
-                Warning(
+                Report(
+                    IssueSeverity.Warning,
                     "NTL-WDS-111",
                     "deployment.wds.importBootImage",
-                    "WDS refuse le boot.wim du support de Windows 11 (et des versions récentes de Windows Server) : importez le WinPE du kit de "
-                    + "déploiement réseau (deployment.network.enabled) ou une autre image de démarrage (« bootImagePath »).");
+                    "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022.",
+                    "Activez le kit de déploiement réseau ou indiquez « bootImagePath ».");
             }
 
-            if (w.ImportInstallImage && P.Output?.Compression == CompressionKind.Recovery)
+            if (w.ImportInstallImage && (P.Output?.Compression == CompressionKind.Recovery || P.Output?.SplitImage == true))
             {
-                Error("NTL-WDS-112", "output.compression", "WDS n'importe pas les images ESD (compression « recovery ») : choisissez « maximum » ou « fast ».");
-            }
-            else if (w.ImportInstallImage && P.Output?.SplitImage == true)
-            {
-                Error("NTL-WDS-112", "output.splitImage", "WDS n'importe pas les images découpées (.swm) : désactivez « splitImage ».");
+                Info(
+                    "NTL-WDS-112",
+                    P.Output.Compression == CompressionKind.Recovery ? "output.compression" : "output.splitImage",
+                    "WDS n'importe que des .wim : l'édition importée est exportée à part.");
             }
         }
 
@@ -516,36 +512,32 @@ public static partial class PresetValidator
             const string server = "deployment.wds.server";
             if (w.UseRemoting && !Has(w.Server))
             {
-                Error("NTL-WDS-113", server, "Exécution à distance demandée sans serveur WDS (deployment.wds.server).");
+                Warning("NTL-WDS-113", server, "« useRemoting » est sans effet sans serveur WDS.");
             }
 
             if (Has(w.Server) && !WdsPlanner.HostName().IsMatch(w.Server.Trim()))
             {
-                Error("NTL-WDS-115", server, $"Serveur WDS {Show(w.Server)} invalide : nom d'hôte ou adresse IP attendu.");
+                Error("NTL-WDS-115", server, $"Serveur WDS {Show(w.Server)} : nom ou adresse IP attendu.");
             }
 
             if (w.RunImport && Has(w.Server) && !w.UseRemoting)
             {
-                Error(
-                    "NTL-WDS-114",
-                    "deployment.wds.useRemoting",
-                    "Import demandé (« runImport ») vers un serveur WDS sans « useRemoting » : les commandes s'exécuteraient sur ce poste. Activez « useRemoting », "
-                    + "ou videz « server » si ce poste est le serveur WDS.");
+                Report(IssueSeverity.Warning, "NTL-WDS-114", "deployment.wds.useRemoting", "L'import vers un autre serveur passe par PowerShell à distance (WinRM).", "Videz « server » si ce poste est le serveur WDS.");
             }
 
             if (!Has(w.StagingPath) || !WdsPlanner.LocalPath().IsMatch(w.StagingPath.Trim()))
             {
-                Error("NTL-WDS-115", "deployment.wds.stagingPath", $"Dossier de transit WDS {Show(w.StagingPath)} invalide : chemin local absolu du serveur attendu (ex. « C:\\NTLikeStaging »).");
+                Error("NTL-WDS-115", "deployment.wds.stagingPath", $"Dossier de transit {Show(w.StagingPath)} : chemin local absolu attendu.");
             }
 
             if (w.InstallImageIndex is { } index && index < 1)
             {
-                Error("NTL-WDS-115", "deployment.wds.installImageIndex", $"Index d'image {Number(index)} invalide : 1 ou plus attendu.");
+                Error("NTL-WDS-115", "deployment.wds.installImageIndex", $"Index d'image {Number(index)} : 1 ou plus attendu.");
             }
 
             if (Has(w.InstallImageName) && !WdsPlanner.WdsImageName().IsMatch(w.InstallImageName.Trim()))
             {
-                Error("NTL-WDS-115", "deployment.wds.installImageName", $"Nom d'image WDS {Show(w.InstallImageName)} invalide : 1 à 128 caractères, sans caractère de contrôle.");
+                Error("NTL-WDS-115", "deployment.wds.installImageName", "Nom d'image WDS : 1 à 128 caractères, sans caractère de contrôle.");
             }
 
             if (w.ImportBootImage && Has(w.BootImagePath) && !WinPath.GetExtension(w.BootImagePath.Trim()).Equals(".wim", StringComparison.OrdinalIgnoreCase))
@@ -561,123 +553,131 @@ public static partial class PresetValidator
                 return;
             }
 
+            const string characters = "Lettres sans accent, chiffres, espaces et . - _";
             var share = n.SharePath?.Trim() ?? string.Empty;
             var segments = share.TrimStart('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
             if (!NetworkKitPlanner.IsSharePath(share))
             {
-                Error("NTL-NET-101", "deployment.network.sharePath", $"Partage {Show(share)} : chemin réseau attendu (\\\\serveur\\partage ; lettres sans accent, chiffres, espaces et . - _ $ uniquement).");
+                Report(IssueSeverity.Error, "NTL-NET-101", "deployment.network.sharePath", $"Partage {Show(share)} : \\\\serveur\\partage attendu.", characters + " $.");
             }
             else if (segments[0].Equals("serveur", StringComparison.OrdinalIgnoreCase))
             {
-                Warning("NTL-NET-102", "deployment.network.sharePath", "Partage par défaut (« \\\\serveur\\… ») : indiquez celui de votre serveur.");
+                Warning("NTL-NET-102", "deployment.network.sharePath", "Partage par défaut (\\\\serveur) : indiquez le vôtre.");
             }
 
             if (!Has(n.ShareUser))
             {
-                Warning(
-                    "NTL-NET-103",
-                    "deployment.network.shareUser",
-                    "Aucun compte pour le partage : le kit demandera le nom d'utilisateur et le mot de passe à chaque démarrage. Indiquez un compte "
-                    + "dédié en lecture seule.");
+                Warning("NTL-NET-103", "deployment.network.shareUser", "Le kit demandera le compte et le mot de passe du partage à chaque démarrage.");
             }
             else if (!NetworkKitPlanner.AccountName().IsMatch(n.ShareUser.Trim()))
             {
-                Error("NTL-NET-113", "deployment.network.shareUser", $"Compte du partage {Show(n.ShareUser)} invalide : lettres sans accent, chiffres, espaces et . - _ @ \\ uniquement.");
+                Report(IssueSeverity.Error, "NTL-NET-113", "deployment.network.shareUser", $"Compte du partage non valide : {Show(n.ShareUser)}.", characters + " @ \\.");
             }
             else if (!n.ShareUser.Contains('\\', StringComparison.Ordinal) && !n.ShareUser.Contains('@', StringComparison.Ordinal))
             {
-                Warning("NTL-NET-106", "deployment.network.shareUser", $"Compte du partage {Show(n.ShareUser)} : indiquez « DOMAINE\\compte » ou « SERVEUR\\compte ».");
+                Warning("NTL-NET-106", "deployment.network.shareUser", $"Compte du partage {Show(n.ShareUser)} : « DOMAINE\\compte » ou « SERVEUR\\compte » conseillé.");
             }
 
             if (n.EmbedSharePassword)
             {
                 if (!Has(n.ShareUser) || !IsSet(n.SharePassword))
                 {
-                    Error(
+                    Warning(
                         "NTL-NET-104",
                         Has(n.ShareUser) ? "deployment.network.sharePassword" : "deployment.network.shareUser",
-                        "Mot de passe du partage à intégrer au kit (« embedSharePassword ») : indiquez le compte et son mot de passe.");
+                        "Rien n'est intégré au kit sans compte et mot de passe : ils seront demandés.");
                 }
                 else
                 {
-                    Warning(
+                    Report(
+                        IssueSeverity.Warning,
                         "NTL-NET-105",
                         "deployment.network.sharePassword",
-                        "Le mot de passe du partage est intégré au WinPE du kit, lisible par quiconque obtient le kit ou démarre le poste en PXE : "
-                        + "compte dédié en lecture seule uniquement.");
+                        "Le mot de passe du partage est lisible par quiconque obtient le WinPE du kit.",
+                        "Compte dédié, en lecture seule sur ce seul partage.");
                 }
             }
 
             if (n.DiskLayout == DiskLayoutKind.None)
             {
-                Error("NTL-NET-107", "deployment.network.diskLayout", "Kit de déploiement sans disposition de disque : choisissez « uefiGpt », « uefiGptWithRecovery », « biosMbr » ou « biosMbrWithRecovery ».");
+                Error("NTL-NET-107", "deployment.network.diskLayout", "Le kit réseau a besoin d'une disposition de disque.");
             }
             else
             {
                 Info(
                     "NTL-NET-112",
                     "deployment.network.diskLayout",
-                    $"Le kit efface entièrement le disque {Number(n.DiskId)} du poste cible, "
-                    + (n.ConfirmBeforeWipe ? "après confirmation au clavier." : "sans confirmation (« confirmBeforeWipe » désactivé)."));
+                    $"Le kit efface le disque {Number(n.DiskId)} du poste, {(n.ConfirmBeforeWipe ? "après confirmation" : "sans confirmation")}.");
             }
 
-            if (U is { } unattend)
-            {
-                if (NetworkKitPlanner.EfiPartitionSizeProblem(n, unattend.EfiPartitionSizeMb) is not null)
-                {
-                    Error("NTL-NET-113", "unattend.efiPartitionSizeMb", $"Partition EFI de {Number(unattend.EfiPartitionSizeMb)} Mo, reprise par le kit de déploiement : 100 à 4096 Mo attendus.");
-                }
-
-                if (NetworkKitPlanner.SystemPartitionSizeProblem(n, unattend.SystemPartitionSizeMb) is not null)
-                {
-                    Error("NTL-NET-113", "unattend.systemPartitionSizeMb", $"Partition système (BIOS) de {Number(unattend.SystemPartitionSizeMb)} Mo, reprise par le kit de déploiement : 100 à 4096 Mo attendus.");
-                }
-
-                if (NetworkKitPlanner.RecoveryPartitionSizeProblem(n, unattend.RecoveryPartitionSizeMb) is not null)
-                {
-                    Error("NTL-NET-113", "unattend.recoveryPartitionSizeMb", $"Partition de récupération de {Number(unattend.RecoveryPartitionSizeMb)} Mo, reprise par le kit de déploiement : 300 à 32768 Mo attendus.");
-                }
-            }
-
+            CheckKitPartitions(n);
             if (Has(n.KeyboardLayout) && !NetworkKitPlanner.KeyboardLayoutId().IsMatch(n.KeyboardLayout.Trim()))
             {
-                Error("NTL-NET-113", "deployment.network.keyboardLayout", $"Disposition de clavier {Show(n.KeyboardLayout)} invalide : forme « 040c:0000040c » attendue par Windows PE.");
+                Error("NTL-NET-113", "deployment.network.keyboardLayout", $"Clavier {Show(n.KeyboardLayout)} : forme « 040c:0000040c » attendue.");
             }
 
             foreach (var (i, component) in Items(n.WinPEOptionalComponents))
             {
                 if (NetworkKitPlanner.OptionalComponentName(component) is null)
                 {
-                    Error("NTL-NET-113", Index("deployment.network.winPEOptionalComponents", i), $"Composant facultatif de Windows PE {Show(component)} invalide : nom de paquet de l'ADK attendu (ex. « WinPE-WMI »).");
+                    Error("NTL-NET-113", Index("deployment.network.winPEOptionalComponents", i), $"Composant WinPE non valide : {Show(component)} (ex. « WinPE-WMI »).");
                 }
             }
 
             if (n.DiskId < 0)
             {
-                Error("NTL-NET-108", "deployment.network.diskId", $"Numéro de disque {Number(n.DiskId)} invalide : 0 ou plus attendu.");
+                Error("NTL-NET-108", "deployment.network.diskId", $"Numéro de disque {Number(n.DiskId)} : 0 ou plus attendu.");
             }
 
             if (n.ImageIndex < 1)
             {
-                Error("NTL-NET-108", "deployment.network.imageIndex", $"Index d'image {Number(n.ImageIndex)} invalide : 1 ou plus attendu.");
+                Error("NTL-NET-108", "deployment.network.imageIndex", $"Index d'image {Number(n.ImageIndex)} : 1 ou plus attendu.");
             }
 
             if (n.ImageFileName is { } imageFile)
             {
                 if (!Has(imageFile) || WinPath.IsRooted(imageFile.Trim()) || !NetworkKitPlanner.IsShareRelativePath(WinPath.Normalize(imageFile.Trim())))
                 {
-                    Error("NTL-NET-109", "deployment.network.imageFileName", $"Fichier image {Show(imageFile)} : chemin relatif au partage attendu (ex. « Images\\install.wim » ; lettres sans accent, chiffres, espaces et . - _ uniquement).");
+                    Report(IssueSeverity.Error, "NTL-NET-109", "deployment.network.imageFileName", $"Fichier image {Show(imageFile)} : chemin relatif au partage attendu.", characters + ".");
                 }
                 else if (WinPath.GetExtension(imageFile.Trim()).ToLowerInvariant() is not (".wim" or ".swm" or ".esd"))
                 {
-                    Error("NTL-NET-110", "deployment.network.imageFileName", $"Fichier image {Show(imageFile)} : extension .wim, .swm ou .esd attendue.");
+                    Error("NTL-NET-110", "deployment.network.imageFileName", $"Fichier image {Show(imageFile)} : .wim, .swm ou .esd attendu.");
                 }
             }
 
             if (!UnattendEnabled)
             {
-                Info("NTL-NET-111", "unattend.enabled", "Kit de déploiement sans fichier de réponses : les postes s'arrêteront sur les écrans d'installation (OOBE).");
+                Info("NTL-NET-111", "unattend.enabled", "Sans fichier de réponses, les postes déployés posent les questions de l'installation (OOBE).");
             }
         }
+
+        private void CheckKitPartitions(NetworkDeployOptions n)
+        {
+            if (U is not { } unattend)
+            {
+                return;
+            }
+
+            void Check(string path, string? problem)
+            {
+                if (problem is not null)
+                {
+                    Error("NTL-NET-113", path, problem);
+                }
+            }
+
+            Check("unattend.efiPartitionSizeMb", NetworkKitPlanner.EfiPartitionSizeProblem(n, unattend.EfiPartitionSizeMb));
+            Check("unattend.systemPartitionSizeMb", NetworkKitPlanner.SystemPartitionSizeProblem(n, unattend.SystemPartitionSizeMb));
+            Check("unattend.recoveryPartitionSizeMb", NetworkKitPlanner.RecoveryPartitionSizeProblem(n, unattend.RecoveryPartitionSizeMb));
+            if (NetworkKitPlanner.RecoveryPartitionIsSmall(n, unattend.RecoveryPartitionSizeMb))
+            {
+                Warning("NTL-NET-114", "unattend.recoveryPartitionSizeMb", $"Windows RE ne tiendra sans doute pas dans {Number(unattend.RecoveryPartitionSizeMb)} Mo.");
+            }
+        }
+
+        /// <summary>Problème avec un détail, montré à la demande.</summary>
+        private void Report(IssueSeverity severity, string code, string path, string message, string? detail) =>
+            _issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
     }
 }

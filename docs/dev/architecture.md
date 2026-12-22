@@ -18,7 +18,7 @@ et intégration au déploiement (FOG, WDS, kit réseau WinPE). Interface en fran
 | `tests/EndToEnd` | — | Essai manuel sur une vraie machine Windows (image construite, vérifiée hors ligne puis installée) et serveur FOG jetable : voir son `README.md`. |
 
 Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli → Core + Platform.Windows`.
-`Core` ne référence rien d'autre que la BCL.
+`Core` ne référence que la BCL et SSH.NET (dépôt de fichiers sur le serveur FOG).
 
 ## Principe : preset → plan → exécution
 

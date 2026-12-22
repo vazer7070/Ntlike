@@ -250,11 +250,11 @@ public class OutputViewModelTests
         page.SplitSizeText = "5000";
         Assert.Equal(IssueSeverity.Warning, Assert.Single(page.ImageIssues).Severity);
 
-        // WDS n'importe pas les fichiers .esd : l'erreur apparaît aussi ici.
+        // WDS n'importe pas les fichiers .esd : l'édition est exportée à part, rien à corriger ici.
         page.SplitImage = false;
         host.Session.Preset.Deployment.Wds.Enabled = true;
         page.Compression = CompressionKind.Recovery;
-        Assert.Contains(page.ImageIssues, i => i.Code == "NTL-WDS-112");
+        Assert.Empty(page.ImageIssues);
     }
 
     [Theory]

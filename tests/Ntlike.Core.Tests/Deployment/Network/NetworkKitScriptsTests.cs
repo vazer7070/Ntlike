@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Deployment.Network;
@@ -89,7 +91,7 @@ public class NetworkKitScriptsTests
         Assert.Contains("reg query \"HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS\" /v SystemProductName", deploy, StringComparison.Ordinal);
         Assert.Contains("dism /Image:W:\\ /Add-Driver /Driver:\"%NTL_SRC%\\Drivers\\%NTL_MODEL%\" /Recurse", deploy, StringComparison.Ordinal);
         Assert.Contains("dism /Image:W:\\ /Add-Driver /Driver:\"%NTL_SRC%\\Drivers\\Common\" /Recurse", deploy, StringComparison.Ordinal);
-        Assert.Contains("copy /y \"%NTL_SRC%\\Unattend\\unattend.xml\" W:\\Windows\\Panther\\unattend.xml >nul", deploy, StringComparison.Ordinal);
+        Assert.Contains("copy /y \"%NTL_UNATTEND%\" W:\\Windows\\Panther\\unattend.xml >nul", deploy, StringComparison.Ordinal);
         Assert.Contains("if exist W:\\Windows\\System32\\bcdboot.exe set \"NTL_BCDBOOT=W:\\Windows\\System32\\bcdboot.exe\"", deploy, StringComparison.Ordinal);
         Assert.Contains("\"%NTL_BCDBOOT%\" W:\\Windows /s S: /f %NTL_MODE%%NTL_BOOTEX%", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("/bootex", deploy, StringComparison.Ordinal);
@@ -103,7 +105,7 @@ public class NetworkKitScriptsTests
     {
         var deploy = NetworkKitScripts.Deploy(Settings(confirm: false, drivers: false, reboot: false));
 
-        Assert.DoesNotContain("set /p", deploy, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tapez OUI", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("/Add-Driver", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("wpeutil reboot\r\n", deploy, StringComparison.Ordinal);
         Assert.Contains("tapez wpeutil reboot pour redemarrer", deploy, StringComparison.Ordinal);
@@ -133,12 +135,71 @@ public class NetworkKitScriptsTests
         Assert.Equal(recovery, deploy.Contains("Reagentc.exe /Setreimage /Path R:\\Recovery\\WindowsRE", StringComparison.Ordinal));
     }
 
+    /// <summary>Début de deploy.cmd exécuté par cmd.exe : choix de l'image, puis arrêt avant toute action sur le poste.</summary>
+    [WindowsFact]
+    public void Deploy_Menu_SelectsTheImage()
+    {
+        AssertMenu("", local: false, @"\Images\install.wim|2||\Unattend\unattend.xml");
+        AssertMenu("2", local: false, @"\Images\install.wim|3||\Unattend\unattend.xml");
+        AssertMenu("3", local: true, @"\Images\serveur.swm|1|\Images\serveur*.swm|\Unattend\serveur.xml");
+        AssertMenu("9 1", local: true, @"\Images\install.wim|2||\Unattend\unattend.xml");
+    }
+
+    private static void AssertMenu(string answers, bool local, string expected)
+    {
+        var share = Directory.CreateTempSubdirectory("ntlike-menu-").FullName;
+        try
+        {
+            Assert.Equal(expected, RunMenu(share, answers, local));
+        }
+        finally
+        {
+            Directory.Delete(share, recursive: true);
+        }
+    }
+
+    private static string RunMenu(string share, string answers, bool local)
+    {
+        Directory.CreateDirectory(Path.Combine(share, "Scripts"));
+        Directory.CreateDirectory(Path.Combine(share, "Images"));
+        Directory.CreateDirectory(Path.Combine(share, "work"));
+        File.WriteAllText(Path.Combine(share, "Images", "install.wim"), string.Empty);
+        File.WriteAllText(Path.Combine(share, "Images", "serveur.swm"), string.Empty);
+        var settings = Settings() with { ImageIndex = 2, Menu = [("Windows 11 Pro", 2), ("Windows 11 Entreprise", 3)] };
+        File.WriteAllText(Path.Combine(share, "Scripts", NetworkKitScripts.MenuFileName), NetworkKitScripts.MenuFile(settings));
+        if (local)
+        {
+            File.WriteAllText(Path.Combine(share, "Scripts", NetworkKitScripts.LocalMenuFileName), "Serveur|Images\\serveur.swm|1|Unattend\\serveur.xml\r\n");
+        }
+
+        var script = NetworkKitScripts.Deploy(settings);
+        var stop = script.IndexOf("wpeutil UpdateBootInfo", StringComparison.Ordinal);
+        script = script[..stop] + "echo RESULT=%NTL_IMAGE%#%NTL_INDEX%#%NTL_SWM%#%NTL_UNATTEND%\r\nexit /b 0\r\n" + script[stop..];
+        script = script.Replace("%~d0", share, StringComparison.Ordinal).Replace("X:\\NTLike", Path.Combine(share, "work"), StringComparison.Ordinal);
+        var file = Path.Combine(share, "menu-test.cmd");
+        File.WriteAllText(file, script);
+
+        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"{file}\"") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
+        foreach (var answer in answers.Split(' '))
+        {
+            process.StandardInput.WriteLine(answer);
+        }
+
+        process.StandardInput.Close();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        var parts = Assert.Single(output.Split("\r\n"), l => l.StartsWith("RESULT=", StringComparison.Ordinal))["RESULT=".Length..].Split('#');
+        Assert.Contains("  1. Windows 11 Pro", output, StringComparison.Ordinal);
+        return string.Join('|', parts.Select(p => p.IndexOf(@"\Images\", StringComparison.Ordinal) is >= 0 and var i ? p[i..] : p.IndexOf(@"\Unattend\", StringComparison.Ordinal) is >= 0 and var u ? p[u..] : p));
+    }
+
     [Fact]
     public void Deploy_SplitImage_UsesSwmFile()
     {
         var deploy = NetworkKitScripts.Deploy(Settings(image: @"Win11\Poste.swm"));
 
-        Assert.Contains("set \"NTL_SWM=%NTL_SRC%\\Win11\\Poste*.swm\"", deploy, StringComparison.Ordinal);
+        Assert.Contains("set \"NTL_IMAGE=%NTL_SRC%\\Win11\\Poste.swm\"", deploy, StringComparison.Ordinal);
         Assert.Contains("/SWMFile:\"%NTL_SWM%\"", deploy, StringComparison.Ordinal);
     }
 
