@@ -24,6 +24,8 @@ internal sealed class SourceScenarios : IGuiScenarioSource
     private const string Esd = @"E:\sources\install.esd";
     private const string BackupImage = @"D:\Images\Contoso-Poste-Référence-2026.wim";
 
+    public IReadOnlyList<Type> Pages => [typeof(HomeViewModel), typeof(SourceViewModel), typeof(DownloadViewModel), typeof(WorkspaceViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         // ISO en ESD, onze éditions (deux cochées), build et architecture à signaler, rien de monté.

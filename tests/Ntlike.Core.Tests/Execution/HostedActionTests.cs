@@ -216,9 +216,9 @@ public sealed class HostedActionTests
 
         // Options propres à l'action.
         File.Delete(received);
-        var options = Export(Plan(new Hosted((_, _) => Task.CompletedTask) { Options = @"--directory ""C:\Mes logiciels\l'outil""" }), directory, arguments: ["-NtlikePath", directory.Combine("autre.exe")]);
+        var options = Export(Plan(new Hosted((_, _) => Task.CompletedTask) { Options = @"--dir ""C:\Mes logiciels\l'outil""" }), directory, arguments: ["-NtlikePath", directory.Combine("autre.exe")]);
         Assert.True(options.ExitCode == 0, options.ToString());
-        Assert.Equal(["fog", "publish", "--directory", @"C:\Mes logiciels\l'outil"], File.ReadAllLines(received).Take(4));
+        Assert.Equal(["fog", "publish", "--dir", @"C:\Mes logiciels\l'outil"], File.ReadAllLines(received).Take(4));
     }
 
     private static PlanExecutor Executor(Service? service = null) =>

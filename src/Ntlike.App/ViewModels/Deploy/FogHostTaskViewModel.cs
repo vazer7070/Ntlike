@@ -1,10 +1,10 @@
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -255,7 +255,7 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
         switch (When)
         {
             case FogTaskWhen.Once:
-                if (!TimeOnly.TryParse(Time, CultureInfo.CurrentCulture, out var time))
+                if (!TimeOnly.TryParse(Time, FrenchFormat.Culture, out var time))
                 {
                     throw new ArgumentException("Heure attendue, par exemple 20:00.");
                 }

@@ -63,7 +63,7 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         [Description("Langue (fr-FR).")]
         public string? Language { get; set; }
 
-        [CommandOption("--architecture|--arch <ARCHITECTURE>")]
+        [CommandOption("--architecture <ARCHITECTURE>")]
         [Description("x64, arm64 ou x86.")]
         public string? Architecture { get; set; }
 

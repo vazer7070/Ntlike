@@ -46,6 +46,7 @@ public sealed class WdsServerClientTests
         const string Empty = """
             function Get-ItemProperty { param($LiteralPath, $ErrorAction) if ($LiteralPath -like '*CurrentVersion') { [pscustomobject]@{ ProductName = 'Windows 11'; CurrentBuildNumber = '26100'; UBR = 1 } } }
             function Get-Service { param($Name, $ErrorAction) }
+            function Get-Command { param($Name, $ErrorAction) }
 
             """;
         if (Run(Empty + WdsServerClient.StatusScript(null)) is not { } json)
@@ -113,7 +114,9 @@ public sealed class WdsServerClientTests
     {
         const string Feature = "function Install-WindowsFeature { param($Name, [switch]$IncludeManagementTools) [pscustomobject]@{ Success = $true; ExitCode = 'SuccessRestartRequired'; RestartNeeded = 'Yes' } }\n";
         AssertReply("\"restart\":true", Feature + WdsServerClient.RoleScript(null));
-        AssertReply("Windows Server", WdsServerClient.RoleScript(null));
+
+        // Commande absente, simulée : sur un vrai Windows Server, elle installerait le rôle.
+        AssertReply("Windows Server", "function Get-Command { }\n" + WdsServerClient.RoleScript(null));
     }
 
     [Fact]
@@ -148,10 +151,11 @@ public sealed class WdsServerClientTests
         }
     }
 
-    /// <summary>JSON rendu par un script, ou null sans pwsh.</summary>
+    /// <summary>JSON rendu par un script, ou null sans pwsh. Une commande qui changerait l'ordinateur échoue si le test ne la remplace pas.</summary>
     private static string? Run(string script)
     {
-        if (RunPowerShell(script) is not { } output)
+        var guards = string.Concat(new[] { "Install-WindowsFeature", "Set-ItemProperty", "New-Item", "Restart-Service" }.Select(c => $"function {c} {{ throw 'commande réelle' }}\n"));
+        if (RunPowerShell(guards + script) is not { } output)
         {
             return null;
         }

@@ -9,6 +9,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>État de la page « PXE » après un diagnostic et la lecture des fichiers de FOG.</summary>
 internal sealed class PxeScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(PxeViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         new("pxe", static (host, dism) =>

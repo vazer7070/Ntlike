@@ -59,17 +59,17 @@ public sealed class ValidateCommandTests : IDisposable
         preset.Unattend.Enabled = true;
         preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "admin", Password = SecretValue.FromPlain(TestPresets.AccountPassword) });
         var path = _directory.Save(preset);
-        const string detail = "« attachUnattendSecrets » l'associe quand même";
+        const string detail = "L'associer malgré ses secrets reste possible";
 
         foreach (var command in new[] { "validate", "plan" })
         {
             var text = _host.Run(command, path, "--source", @"D:\ISO\Win11.iso").Output.Split('\n');
-            var message = Array.FindIndex(text, l => l.Contains("NTL-WDS-005", StringComparison.Ordinal));
+            var message = Array.FindIndex(text, l => l.Contains("NTL-WDS-109", StringComparison.Ordinal));
             Assert.True(message >= 0, string.Join('\n', text));
             Assert.Contains(detail, text[message + 1]);
 
             using var json = JsonDocument.Parse(_host.Run(command, path, "--source", @"D:\ISO\Win11.iso", "--json").Output);
-            var issue = json.RootElement.GetProperty("issues").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "NTL-WDS-005");
+            var issue = json.RootElement.GetProperty("issues").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "NTL-WDS-109");
             Assert.Contains(detail, issue.GetProperty("detail").GetString());
         }
     }

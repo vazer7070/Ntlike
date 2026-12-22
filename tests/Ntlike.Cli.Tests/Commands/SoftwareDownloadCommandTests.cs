@@ -24,10 +24,10 @@ public sealed class SoftwareDownloadCommandTests : IDisposable
     {
         var target = Path.Combine(_directory.Path, "logiciels");
 
-        var first = _host.Run("software", "download", PresetFile(), "--directory", target, "--yes");
-        var again = _host.Run("software", "download", PresetFile(), "--directory", target, "--yes");
+        var first = _host.Run("software", "download", PresetFile(), "--dir", target, "--yes");
+        var again = _host.Run("software", "download", PresetFile(), "--dir", target, "--yes");
         _host.Host.Now = _host.Host.Now.AddDays(1);
-        var tomorrow = _host.Run("software", "download", PresetFile(), "--directory", target, "--yes");
+        var tomorrow = _host.Run("software", "download", PresetFile(), "--dir", target, "--yes");
 
         Assert.All([first, again, tomorrow], r => Assert.Equal(ExitCodes.Success, r.ExitCode));
         Assert.Equal("contenu de agent.exe", File.ReadAllText(Assert.Single(Directory.GetFiles(target, "agent.exe", SearchOption.AllDirectories))));
@@ -41,7 +41,7 @@ public sealed class SoftwareDownloadCommandTests : IDisposable
     {
         var target = Path.Combine(_directory.Path, "outil");
 
-        var result = _host.Run("software", "download", PresetFile(), "--item", "3", "--directory", target, "--yes", "--workspace", _directory.Path);
+        var result = _host.Run("software", "download", PresetFile(), "--item", "3", "--dir", target, "--yes", "--workspace", _directory.Path);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.True(File.Exists(Path.Combine(target, "outil.msi")));
@@ -51,9 +51,9 @@ public sealed class SoftwareDownloadCommandTests : IDisposable
     [Fact]
     public void Refusals()
     {
-        var notEmbedded = _host.Run("software", "download", PresetFile(), "--item", "1", "--directory", _directory.Path, "--yes");
+        var notEmbedded = _host.Run("software", "download", PresetFile(), "--item", "1", "--dir", _directory.Path, "--yes");
         var unattended = _host.Run("software", "download", PresetFile());
-        var winget = _host.Run("software", "download", PresetFile(new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Winget, PackageId = "Editeur.Outil", Embed = true }), "--directory", _directory.Path, "--yes");
+        var winget = _host.Run("software", "download", PresetFile(new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Winget, PackageId = "Editeur.Outil", Embed = true }), "--dir", _directory.Path, "--yes");
         var item = _host.Run("software", "download", PresetFile(), "--item", "0");
         var architecture = _host.Run("software", "download", PresetFile(), "--architecture", "mips");
 
@@ -84,9 +84,9 @@ public sealed class SoftwareDownloadCommandTests : IDisposable
         var target = Path.Combine(_directory.Path, "dossier avec espaces");
         var action = new DownloadSoftwareAction(
             new SoftwareDownload { Index = 1, Name = "Agent", Directory = target, Url = "https://fichiers.test/agent.exe", FileName = "agent.exe", Architecture = ImageArchitecture.Arm64 }, "20261222");
-        Assert.Equal($"--item 2 --directory \"{target}\" --architecture arm64", action.CommandOptions);
+        Assert.Equal($"--item 2 --dir \"{target}\" --architecture arm64", action.CommandOptions);
 
-        var result = _host.Run([.. action.Command.Split(' '), "--item", "2", "--directory", target, "--architecture", "arm64", PresetFile(), "--yes", "--workspace", _directory.Path]);
+        var result = _host.Run([.. action.Command.Split(' '), "--item", "2", "--dir", target, "--architecture", "arm64", PresetFile(), "--yes", "--workspace", _directory.Path]);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.True(File.Exists(Path.Combine(target, "agent.exe")));

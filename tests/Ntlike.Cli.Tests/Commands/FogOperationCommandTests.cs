@@ -168,6 +168,7 @@ public sealed class FogOperationCommandTests : IDisposable
         PrepareMachine();
         host.Runner.Handler = request => FakeProcessRunner.Ok(request.Arguments.Contains("-Action State", StringComparison.Ordinal) ? "00155DAABBCC Off" : string.Empty);
         _server
+            .On("GET system/info", """{"version":"1.8.1"}""").On("GET whoami", """{"name":"ntlike"}""")
             .On("GET image", """{"data":[]}""").On("POST image", """{"id":7,"name":"Poste avec secrets"}""", HttpStatusCode.Created).On("GET image/7", """{"id":7,"name":"Poste avec secrets","isEnabled":true}""")
             .On("GET macaddressassociation", """{"data":[]}""").On("GET host", """{"data":[]}""").On("POST host", """{"id":5,"name":"NTLIKE-CAPTURE"}""", HttpStatusCode.Created)
             .On("GET host/5", """{"id":5,"name":"NTLIKE-CAPTURE","imageID":7}""").On("GET task/current", """{"data":[]}""")

@@ -9,6 +9,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>Pages « Composants », « Tâches planifiées » et « Fichiers » avec des choix de toutes sortes.</summary>
 internal sealed class RemoveScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(ComponentsViewModel), typeof(FilesViewModel), typeof(TasksViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         new("retraits", static (host, dism) =>

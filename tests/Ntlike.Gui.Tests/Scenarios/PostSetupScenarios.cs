@@ -12,6 +12,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>Pages « Logiciels », « Post-installation » et « Commandes » remplies, avec de vrais fichiers.</summary>
 internal sealed class PostSetupScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(SoftwareViewModel), typeof(PostSetupViewModel), typeof(CommandsViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
         new("postinstallation", static (host, dism) =>

@@ -7,6 +7,7 @@ using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -53,7 +54,7 @@ public sealed partial class FogTaskRow : ObservableObject
 
     public bool HasPercent => Percent is not null;
 
-    public string PercentText => Percent is { } percent ? percent.ToString("0", CultureInfo.CurrentCulture) + " %" : string.Empty;
+    public string PercentText => Percent is { } percent ? percent.ToString("0", FrenchFormat.Culture) + " %" : string.Empty;
 
     /// <summary>Reprend l'avancement d'une lecture plus récente de la même tâche.</summary>
     internal bool TryUpdate(FogTaskRow newer)
@@ -429,7 +430,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
             ? FogHostTaskViewModel.TypeLabel(type)
             : name ?? string.Empty;
 
-    private static string Date(DateTimeOffset? date) => date is { Year: > 2000 } known ? known.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : string.Empty;
+    private static string Date(DateTimeOffset? date) => date is { Year: > 2000 } known ? FrenchFormat.DateAndTime(known) : string.Empty;
 
-    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
+    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

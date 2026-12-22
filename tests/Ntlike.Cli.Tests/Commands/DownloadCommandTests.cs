@@ -59,7 +59,7 @@ public sealed class DownloadCommandTests : IDisposable
     public void List_GroupsTheLanguagesOfAnImage()
     {
         var all = _host.Run("download", "list");
-        var filtered = _host.Run("download", "list", "w11", "--language", "fr-fr", "--arch", "amd64", "--edition", "enterprise", "--release", "25h2");
+        var filtered = _host.Run("download", "list", "w11", "--language", "fr-fr", "--architecture", "amd64", "--edition", "enterprise", "--release", "25h2");
         var none = _host.Run("download", "list", "server", "--edition", "Core");
 
         Assert.Equal(ExitCodes.Success, all.ExitCode);

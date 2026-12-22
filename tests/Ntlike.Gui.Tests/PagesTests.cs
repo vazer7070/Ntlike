@@ -127,8 +127,9 @@ public class PagesTests
     private static List<string> ShowAll(string scenarioName, Size size, Func<PageReport, IReadOnlyList<string>> select)
     {
         var problems = new List<string>();
-        using var session = new GuiSession(GuiScenario.Get(scenarioName), size);
-        foreach (var report in session.Host.Main.Pages.ToList().SelectMany(session.Show))
+        var scenario = GuiScenario.Get(scenarioName);
+        using var session = new GuiSession(scenario, size);
+        foreach (var report in session.Host.Main.Pages.Where(scenario.Concerns).ToList().SelectMany(session.Show))
         {
             problems.AddRange(select(report).Select(p => $"{report.Name} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
             if (SnapshotFolder is { } folder)

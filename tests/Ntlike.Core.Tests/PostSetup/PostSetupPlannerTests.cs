@@ -259,7 +259,7 @@ public class PostSetupPlannerTests
         var actions = steps.ActionsOf<DownloadSoftwareAction>().ToList();
         Assert.Equal("Récupérer « Agent »", actions[0].Summary);
         Assert.DoesNotContain(actions, a => (a.Summary + string.Concat(a.Details) + a.Command).Contains("jeton", StringComparison.Ordinal));
-        Assert.StartsWith("software download --item 2 --directory \"", actions[1].Command, StringComparison.Ordinal);
+        Assert.StartsWith("software download --item 2 --dir \"", actions[1].Command + " " + actions[1].CommandOptions, StringComparison.Ordinal);
         Assert.Equal(actions.Select(a => a.Download.Directory), SoftwareDownloads.Find(context).Select(d => d.Directory));
 
         var script = steps.WrittenFile(Scripts + @"\PostSetup.ps1").Content;

@@ -12,6 +12,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>États de l'onglet « En ligne » que les scénarios communs ne montrent pas ; aucun octet n'est transféré.</summary>
 internal sealed class OnlineScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(UpdatesViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         // Téléchargements dans chaque état, recherche à chaque construction.

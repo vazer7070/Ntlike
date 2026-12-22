@@ -22,7 +22,7 @@ internal sealed class SoftwareDownloadCommand(IAnsiConsole console, ErrorConsole
         [Description("Position du logiciel dans le preset, à partir de 1. Par défaut : tous.")]
         public int? Item { get; set; }
 
-        [CommandOption("-d|--directory <DOSSIER>")]
+        [CommandOption("-d|--dir <DOSSIER>")]
         [Description("Dossier des fichiers ; sans --item, un sous-dossier par logiciel. Par défaut : Software de l'espace de travail.")]
         public string? Directory { get; set; }
 
@@ -83,7 +83,7 @@ internal sealed class SoftwareDownloadCommand(IAnsiConsole console, ErrorConsole
             : Path.Combine(HostPaths.ToAbsolute(folder), WinPath.GetFileName(download.Directory));
 
     private string Local(string directory) => host.ToLocalPath(directory)
-        ?? throw new CliException(ExitCodes.InvalidArguments, $"Dossier inaccessible ici : {directory}", "Indiquez --directory.");
+        ?? throw new CliException(ExitCodes.InvalidArguments, $"Dossier inaccessible ici : {directory}", "Indiquez --dir.");
 
     private static DownloadSoftwareAction Action(PlanStep step) => (DownloadSoftwareAction)step.Actions[0];
 

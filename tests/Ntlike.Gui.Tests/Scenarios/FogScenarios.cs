@@ -15,6 +15,8 @@ internal sealed class FogScenarios : IGuiScenarioSource
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
+    public IReadOnlyList<Type> Pages => [typeof(FogViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         new("fog", static (host, dism) =>

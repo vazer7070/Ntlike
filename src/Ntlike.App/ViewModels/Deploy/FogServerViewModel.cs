@@ -1,4 +1,3 @@
-using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
@@ -6,6 +5,7 @@ using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -137,7 +137,7 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
         }
 
         CaFingerprint = authority.Fingerprint;
-        Operation.Result = $"{authority.Name}, valide jusqu'au {authority.ExpiresAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)}";
+        Operation.Result = $"{authority.Name}, valide jusqu'au {authority.ExpiresAt.ToLocalTime().ToString("d", FrenchFormat.Culture)}";
         if (retry)
         {
             await Connection.ConnectAsync();
@@ -164,7 +164,7 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
     public IReadOnlyList<FogNodeLine> Nodes => (State?.Nodes ?? []).Select(Line).ToList();
 
     public string? AuthorityText => State?.Authority is { } authority
-        ? $"{authority.Name}, jusqu'au {authority.ExpiresAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)}"
+        ? $"{authority.Name}, jusqu'au {authority.ExpiresAt.ToLocalTime().ToString("d", FrenchFormat.Culture)}"
         : null;
 
     public override void OnConnectionChanged()

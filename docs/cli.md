@@ -579,7 +579,7 @@ identifiant. Chaque fichier est vérifié avec l'empreinte publiée ; un fichier
 | `-o`, `--output <DOSSIER>` | Dossier de destination ; un sous-dossier par mise à jour. Obligatoire. |
 | `-i`, `--index <INDEX>` | Source : édition à examiner. Par défaut : la première. |
 | `--architecture <ARCHITECTURE>` | Numéro KB : ne garde que `amd64`, `arm64` ou `x86`. |
-| `--all` | Numéro KB : télécharge toutes les mises à jour qui le portent. |
+| `-a`, `--all` | Numéro KB : télécharge toutes les mises à jour qui le portent. |
 | `--previews` | Source : accepte les préversions. |
 | `--json` | Sortie JSON : `folder` et `updates`, comme dans [`updates list`](#ntlike-updates-list). |
 
@@ -636,7 +636,7 @@ La famille facultative est `windows10`, `windows11` ou `server`.
 
 | Option | Description |
 |---|---|
-| `--architecture <ARCHITECTURE>`, `--arch` | x64, arm64 ou x86. |
+| `--architecture <ARCHITECTURE>` | x64, arm64 ou x86. |
 | `--catalog <ADRESSE>` | Ajoute un catalogue de Microsoft (products.xml ou .cab ; adresse https ou fichier). |
 | `--edition <EDITION>` | Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition. |
 | `--evaluation` | Versions d'évaluation seulement. |
@@ -735,14 +735,14 @@ commande. Un contenu sans version ni empreinte est récupéré une fois par jour
 | Option | Description |
 |---|---|
 | `--item <NUMÉRO>` | Position du logiciel dans le preset, à partir de 1. Par défaut : tous. |
-| `-d`, `--directory <DOSSIER>` | Dossier des fichiers ; sans `--item`, un sous-dossier par logiciel. Par défaut : `Software` de l'espace de travail. |
+| `-d`, `--dir <DOSSIER>` | Dossier des fichiers ; sans `--item`, un sous-dossier par logiciel. Par défaut : `Software` de l'espace de travail. |
 | `--architecture <ARCHITECTURE>` | Architecture de l'image : `x64`, `arm64` ou `x86`. Par défaut : celle de la source, sinon `x64`. |
 | `--what-if` | Simule : aucune action n'est exécutée. |
 | `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike software download poste.ntlike.json --yes
-ntlike software download poste.ntlike.json --item 2 --directory D:\Logiciels\7-Zip
+ntlike software download poste.ntlike.json --item 2 --dir D:\Logiciels\7-Zip
 ```
 
 ## FOG

@@ -1667,6 +1667,10 @@
           "items": {
             "type": "object",
             "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              },
               "order": {
                 "type": "integer",
                 "default": 0

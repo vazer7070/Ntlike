@@ -423,5 +423,5 @@ internal static class FogLabels
     public static string TaskType(int? id) => id is { } type ? LowerFirst(FogTaskTypes.Describe(type)) : "inconnu";
 
     private static string LowerFirst(string text) =>
-        text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1]) ? char.ToLower(text[0], CultureInfo.CurrentCulture) + text[1..] : text;
+        text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1]) ? char.ToLowerInvariant(text[0]) + text[1..] : text;
 }

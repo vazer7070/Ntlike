@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -92,7 +91,7 @@ public sealed partial class EditionChoices
     {
         // Une même édition existe pour plusieurs versions de Windows : l'année n'en fait pas partie.
         var name = entry.IsServer ? YearRegex().Replace(entry.Name, string.Empty) : LtscYearsRegex().Replace(entry.Name, "$1");
-        return name.Replace("Windows 11/10 ", string.Empty, StringComparison.Ordinal).Trim().ToString(CultureInfo.CurrentCulture);
+        return name.Replace("Windows 11/10 ", string.Empty, StringComparison.Ordinal).Trim();
     }
 
     [GeneratedRegex(@"^\s*Target Edition\s*:\s*(\S+)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]

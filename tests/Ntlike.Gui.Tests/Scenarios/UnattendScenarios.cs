@@ -11,6 +11,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>Onglets de « Fichier de réponses » et modes de « Domaine ».</summary>
 internal sealed class UnattendScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(UnattendViewModel), typeof(DomainViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
         Tab("reponses-general", 0, DomainJoinMode.Unattend),

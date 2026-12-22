@@ -117,7 +117,7 @@ internal static partial class PostSetupText
     public static string Message(ValidationIssue issue)
     {
         var text = ItemPrefix().Replace(issue.Message, string.Empty, 1);
-        return text.Length == 0 ? issue.Message : char.ToUpper(text[0], System.Globalization.CultureInfo.CurrentCulture) + text[1..];
+        return text.Length == 0 ? issue.Message : char.ToUpperInvariant(text[0]) + text[1..];
     }
 
     [GeneratedRegex(@"^(« .*? »|(Logiciel|Script) n° \d+) : (?=\S)")]

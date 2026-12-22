@@ -152,7 +152,7 @@ public static class Program
             software.AddCommand<SoftwareDownloadCommand>("download")
                 .WithDescription("Récupère les logiciels que le preset intègre à l'image.")
                 .WithExample("software", "download", "poste.ntlike.json", "--yes")
-                .WithExample("software", "download", "poste.ntlike.json", "--item", "2", "--directory", @"D:\Logiciels\7-Zip");
+                .WithExample("software", "download", "poste.ntlike.json", "--item", "2", "--dir", @"D:\Logiciels\7-Zip");
         });
 
         config.AddBranch("catalog", catalog =>

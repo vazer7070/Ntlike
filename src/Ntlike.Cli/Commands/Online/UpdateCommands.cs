@@ -252,7 +252,7 @@ internal sealed class UpdateGetCommand(
         [Description("Numéro KB : ne garde que amd64, arm64 ou x86.")]
         public string? Architecture { get; set; }
 
-        [CommandOption("--all")]
+        [CommandOption("-a|--all")]
         [Description("Numéro KB : télécharge toutes les mises à jour qui le portent.")]
         public bool All { get; set; }
 

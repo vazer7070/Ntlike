@@ -11,6 +11,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>Pages « WDS » et « Kit réseau » : serveur lu, réglages complets, puis réglages en erreur.</summary>
 internal sealed class WdsScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(WdsViewModel), typeof(NetworkKitViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
         new("wds", static (host, dism) =>

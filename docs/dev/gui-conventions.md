@@ -165,7 +165,9 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 - À la taille minimale (1000 × 620), aucun texte ni contrôle ne doit être coupé ou hors de portée. Un élément accessible par
   défilement est accepté, un texte coupé volontairement (`TextTrimming`) aussi.
 - Mode « captures » : `Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages Source,Apply] [--scenarios vide,image]
-  [--sizes 1320x860,1000x620]` écrit un PNG par page (plus la page entière si elle défile) et `rapport.txt`.
+  [--sizes 1320x860,1000x620]` écrit un PNG par page (plus la page entière si elle défile) et `rapport.txt`. Sans `--pages`,
+  un scénario n'affiche que ses pages.
   La CI Windows publie les captures dans l'artefact `gui-snapshots`.
 - Une page qui a besoin d'autres données pour être remplie : ajouter ses scénarios dans
-  `tests/Ntlike.Gui.Tests/Scenarios/<Domaine>Scenarios.cs` (classe `IGuiScenarioSource`, découverte par réflexion).
+  `tests/Ntlike.Gui.Tests/Scenarios/<Domaine>Scenarios.cs` (classe `IGuiScenarioSource`, découverte par réflexion), avec dans
+  `Pages` les seules pages qu'ils changent : toutes les pages passent déjà par les scénarios `vide`, `image` et `modele-*`.

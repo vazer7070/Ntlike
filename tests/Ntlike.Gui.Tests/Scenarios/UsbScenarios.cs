@@ -1,6 +1,7 @@
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -16,6 +17,8 @@ internal sealed class UsbScenarios : IGuiScenarioSource
     private static readonly DateTimeOffset Start = new(2026, 12, 22, 14, 5, 0, TimeSpan.FromHours(1));
 
     private const long Gigabyte = 1024L * 1024 * 1024;
+
+    public IReadOnlyList<Type> Pages => [typeof(OutputViewModel), typeof(ApplyViewModel)];
 
     public IEnumerable<GuiScenario> Scenarios =>
     [

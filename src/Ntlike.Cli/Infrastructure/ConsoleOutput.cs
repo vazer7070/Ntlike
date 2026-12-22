@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Serialization;
+using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -74,7 +74,7 @@ internal static partial class ConsoleOutput
         {
             if (part is ['{', not '{', ..])
             {
-                (inTag ? tag : text).Append(string.Format(CultureInfo.CurrentCulture, part, arguments));
+                (inTag ? tag : text).Append(string.Format(FrenchFormat.Culture, part, arguments));
                 continue;
             }
 

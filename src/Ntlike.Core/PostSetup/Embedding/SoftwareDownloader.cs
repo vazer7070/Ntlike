@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Ntlike.Core.Downloads;
@@ -55,13 +54,14 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
 
         try
         {
+            Directory.CreateDirectory(download.Directory);
             File.Delete(MarkerPath(download.Directory));
-            if (download.Url is null && Directory.Exists(download.Directory))
+            if (download.Url is null)
             {
                 Directory.Delete(download.Directory, recursive: true);
+                Directory.CreateDirectory(download.Directory);
             }
 
-            Directory.CreateDirectory(download.Directory);
             if (download.Url is not null)
             {
                 await DownloadFileAsync(download, report, progress, cancellationToken).ConfigureAwait(false);
@@ -322,7 +322,7 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         }
     }
 
-    private static string Lower(string message) => message.Length > 1 && char.IsLower(message[1]) ? char.ToLower(message[0], CultureInfo.CurrentCulture) + message[1..] : message;
+    private static string Lower(string message) => message.Length > 1 && char.IsLower(message[1]) ? char.ToLowerInvariant(message[0]) + message[1..] : message;
 
     /// <summary>Avancement transmis sans changer de fil.</summary>
     private sealed class DirectProgress(Action<double> report) : IProgress<DownloadProgress>

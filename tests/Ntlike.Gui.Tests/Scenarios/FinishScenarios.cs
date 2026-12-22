@@ -15,6 +15,8 @@ internal sealed class FinishScenarios : IGuiScenarioSource
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 22, 14, 5, 0, TimeSpan.FromHours(1));
 
+    public IReadOnlyList<Type> Pages => [typeof(BootImageViewModel), typeof(OutputViewModel), typeof(WorkspaceViewModel), typeof(ApplyViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
         // Options de sortie et de démarrage remplies, avec des combinaisons à corriger ; simulation terminée.

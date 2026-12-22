@@ -11,6 +11,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>Pages « Réglages », « Services », « Registre » et « Paramètres système » remplies, avec des erreurs à signaler.</summary>
 internal sealed class RegistryScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(TweaksViewModel), typeof(ServicesViewModel), typeof(RegistryViewModel), typeof(SettingsViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
         new("registre", static (host, dism) =>

@@ -20,6 +20,8 @@ internal sealed class DesktopScenarios : IGuiScenarioSource
         + "/wQFMAMBAf8wHQYDVR0OBBYEFKYmP79t+WcyiAFFr2v352RaTmGKMB8GA1UdIwQYMBaAFDHw9j/E871oKIiBBOWMGli1BypXMAoGCCqGSM49BAMCA0kAMEYCIQD5ZfFh4Fy0SNcIn4b90PkhWVRs61"
         + "3vQsA2KcwXSNuv5wIhANBpLvHLowueNDiERbS7qdR/bXy1SPmoL2G1jkmHf+Jh";
 
+    public IReadOnlyList<Type> Pages => [typeof(DesktopViewModel), typeof(NetworkViewModel), typeof(MediaViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         new("bureau", static (host, dism) =>

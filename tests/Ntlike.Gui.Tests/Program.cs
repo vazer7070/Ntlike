@@ -8,6 +8,7 @@ namespace Ntlike.Gui.Tests;
 /// <summary>
 /// Mode « captures » : affiche les pages dans la vraie fenêtre, enregistre des PNG et un rapport.
 /// <c>Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages A,B] [--scenarios vide,image] [--sizes 1320x860,1000x620]</c>
+/// Sans <c>--pages</c> : les pages que chaque scénario change.
 /// </summary>
 internal static class Program
 {
@@ -55,7 +56,7 @@ internal static class Program
         using var session = new GuiSession(scenario, size);
         foreach (var page in session.Host.Main.Pages.ToList())
         {
-            if (pages.Count > 0 && !pages.Any(p => p.Equals(page.GetType().Name, StringComparison.OrdinalIgnoreCase)
+            if (pages.Count == 0 ? !scenario.Concerns(page) : !pages.Any(p => p.Equals(page.GetType().Name, StringComparison.OrdinalIgnoreCase)
                 || p.Equals(GuiSession.ShortName(page), StringComparison.OrdinalIgnoreCase)))
             {
                 continue;

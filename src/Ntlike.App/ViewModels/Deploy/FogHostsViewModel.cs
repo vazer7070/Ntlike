@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -52,9 +52,9 @@ public sealed partial class FogHostRow : ObservableObject
 
     public DateTimeOffset? LastContact { get; }
 
-    public string LastContactText => LastContact?.ToString("d", CultureInfo.CurrentCulture) ?? "Jamais";
+    public string LastContactText => LastContact?.ToString("d", FrenchFormat.Culture) ?? "Jamais";
 
-    public string? LastContactDetail => LastContact?.ToString("g", CultureInfo.CurrentCulture);
+    public string? LastContactDetail => LastContact?.ToString("g", FrenchFormat.Culture);
 
     public bool IsPending { get; }
 

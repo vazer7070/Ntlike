@@ -299,7 +299,7 @@ public static partial class PresetValidator
 
             if (ps.MaximumRestarts < 1)
             {
-                Report(IssueSeverity.Warning, "NTL-POST-133", "postSetup.maximumRestarts", "Aucun redémarrage permis : « restartAfter » est sans effet.");
+                Report(IssueSeverity.Warning, "NTL-POST-133", "postSetup.maximumRestarts", "Aucun redémarrage permis : ceux demandés par les logiciels et les scripts n'auront pas lieu.");
                 return;
             }
 

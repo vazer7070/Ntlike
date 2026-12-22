@@ -13,6 +13,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// </summary>
 internal sealed class IntegrateScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(DriversViewModel), typeof(UpdatesViewModel), typeof(FeaturesViewModel), typeof(AdditionsViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios =>
     [
         new("integration", static (host, dism) =>

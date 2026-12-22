@@ -21,7 +21,7 @@ public sealed record DownloadSoftwareAction(SoftwareDownload Download, string Bu
 
     public override string CommandOptions => string.Create(
         CultureInfo.InvariantCulture,
-        $"--item {Download.Index + 1} --directory {CommandLine.QuoteAlways(Download.Directory)}")
+        $"--item {Download.Index + 1} --dir {CommandLine.QuoteAlways(Download.Directory)}")
         + (Download.Architecture == ImageArchitecture.Unknown ? string.Empty : " --architecture " + ImageArchitectures.Tag(Download.Architecture));
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)

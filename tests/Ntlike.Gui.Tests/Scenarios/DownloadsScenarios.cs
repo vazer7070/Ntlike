@@ -14,6 +14,8 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>États de la page « Télécharger » que les scénarios communs ne montrent pas ; aucun octet n'est transféré.</summary>
 internal sealed class DownloadsScenarios : IGuiScenarioSource
 {
+    public IReadOnlyList<Type> Pages => [typeof(DownloadViewModel)];
+
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         // Un téléchargement par état.
