@@ -101,13 +101,15 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 | `ucpdProtected` | Valeur protégée par UCPD (avertissement `NTL-REG-014`). |
 | `setupCompleteScript` | Partie en ligne (PowerShell 5.1), ajoutée à `Contributions.SetupCompleteHooks` (étape `Early`, ordre `100 + position`). |
 | `conflicts` | Réglages incompatibles (`NTL-REG-015`, le dernier appliqué l'emporte). |
+| `revert` | Valeurs de Windows, quand supprimer celles du réglage ne suffit pas. |
+| `irreversible` | Le réglage ne peut pas être annulé dans l'image. |
 | `recommended` | Sélection proposée par défaut dans l'interface. |
 | `applyWarning` | Mise en garde affichée à la sélection (`NTL-REG-016`). |
 
 - Identifiants : `<catégorie>.<nom>` en kebab-case (ex. `privacy.disable-telemetry`). Les **35 identifiants canoniques**
-  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 96 entrées réparties en 13 catégories (Contenus et
-  publicités, Interface, Confidentialité, Système, Sécurité, Recherche, Windows Update, Intelligence artificielle,
-  Microsoft Edge, Installation (OOBE), OneDrive, Accès à distance, Jeux).
+  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 274 entrées réparties en 20 catégories.
+- `GetRevertOperations()` rend les valeurs de Windows : opérations de `revert`, puis suppression des autres valeurs écrites et
+  des clés créées. Liste vide si `irreversible`.
 - Chaque entrée cite sa source dans `notes` sous la forme « Réf. Rnn » (tableau 4 de `docs/dev/research/catalogs.md`).
   Seuls des faits sourcés y figurent ; les données viennent de notes de recherche, aucun code tiers n'est copié.
 - Résolution (`TweakEntry.Resolve(build, info)`) : plage de builds (`NTL-REG-011`), éditions et variantes. Édition
@@ -154,7 +156,7 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
   `AutomaticDelayed`). `RegistryPlanner.BuildServiceOperations` écrit `Start` (2 pour le différé) et `DelayedAutostart`
   (1 pour le différé, supprimée sinon) sous `HKLM\SYSTEM\CurrentControlSet\Services\<nom>`, avec `OnlyIfKeyExists` : un
   service absent de l'édition ne crée pas de clé orpheline.
-- Catalogue de 86 services (nom de clé, nom affiché, modes par défaut client et serveur, mode suggéré, pilote, modèle de
+- Catalogue de 293 services (nom de clé, nom affiché, modes par défaut client et serveur, mode suggéré, pilote, modèle de
   service par utilisateur, risque, notes) ; il sert à l'interface et aux contrôles, mais n'est pas limitatif : un service
   inconnu est appliqué tel quel (`NTL-SVC-002`).
 - Contrôles : nom invalide (`NTL-SVC-001`), service sensible désactivé ou passé en manuel (`NTL-SVC-003`, avec les notes du
@@ -245,7 +247,7 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | Type | Membres utiles | Usage prévu |
 |---|---|---|
 | `RegistryPlanner` | `UnhidePackages`, `ApplyRegistry(ctx)` / `(ctx, tweaks, services)`, `ApplyBootImageRegistry`, `BuildServiceOperations`, `BuildOemOperations`, `BuildHardwareBypassOperations`, `BuildUnhidePackagesScript`, constantes (`OemInformationKey`, `LabConfigKey`, `ServicesKey`, `CbsPackagesKey`, `BootImageHiveScope`…) | Appelé par `PlanBuilder` ; les `Build*` permettent un aperçu des valeurs écrites. |
-| `TweakCatalog`, `TweakEntry`, `TweakVariant`, `TweakResolution`, `TweakApplicability` | `Default`, `Entries`, `Categories`, `Recommended`, `Find`, `Contains`, `CanonicalIds`, `FromJson`, `Validate` ; `TweakEntry.Resolve(build, info)`, `UserClasses`, `HasOnlinePart`, `AllOperations()` | Liste à cocher par catégorie (risque, recommandation, notes, builds et éditions) ; aperçu de l'effet pour l'image choisie. |
+| `TweakCatalog`, `TweakEntry`, `TweakVariant`, `TweakResolution`, `TweakApplicability` | `Default`, `Entries`, `Categories`, `Recommended`, `Find`, `Contains`, `CanonicalIds`, `FromJson`, `Validate` ; `TweakEntry.Resolve(build, info)`, `UserClasses`, `HasOnlinePart`, `AllOperations()`, `GetRevertOperations()`, `Irreversible` | Liste à cocher par catégorie (risque, recommandation, notes, builds et éditions) ; aperçu de l'effet pour l'image choisie. |
 | `ServiceCatalog`, `ServiceEntry` | `Default`, `Entries`, `Find`, `FindByServiceName`, `IsValidServiceName`, `DefaultStartMode(isServer)` | Grille des services avec mode par défaut et mode suggéré. |
 | `WindowsEditions` | `FamilyOf`, `Matches`, `MatchesAny`, `IsValidToken`, `Describe`, `Families` | Libellé et famille d'une édition (`WimImageInfo`). |
 | `OfflineRegistryTranslator` | `TranslateKey`, `Translate`, `NormalizeKey`, `IsUserClassesKey`, `IsEssentialKey`, `IsEssentialMountedKey`, `WithKey` | Validation et aperçu de la destination d'une clé saisie dans l'éditeur d'opérations. |
