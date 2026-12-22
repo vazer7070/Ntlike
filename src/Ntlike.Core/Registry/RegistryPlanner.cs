@@ -790,7 +790,8 @@ public static class RegistryPlanner
     };
 
     /// <summary>Opérations accumulées pour une édition : traduction, validation et signalement des problèmes.</summary>
-    private sealed class OperationBatch(PlanContext context)
+    /// <summary>Opérations « en ligne » validées puis traduites vers les ruches de l'image.</summary>
+    internal sealed class OperationBatch(PlanContext context)
     {
         public List<RegistryOperation> Offline { get; } = new();
 
