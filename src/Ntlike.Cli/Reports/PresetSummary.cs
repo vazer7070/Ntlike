@@ -69,6 +69,9 @@ internal static class PresetSummary
     private static IEnumerable<PresetSummaryGroup?> DescribeUpdates(UpdateOptions options)
     {
         yield return List("Mises à jour intégrées", options.Packages.Where(p => p.Enabled).Select(p => p.Path + Targets(p.Targets)));
+        yield return options.Online is { Enabled: true } online
+            ? List("Mises à jour cherchées en ligne", online.Kinds.Select(UpdateClassifier.KindLabel))
+            : null;
         yield return Statement(options.StartComponentCleanup, options.ResetBase
             ? "Nettoyage du magasin de composants, mises à jour rendues définitives (resetBase)"
             : "Nettoyage du magasin de composants");

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -360,5 +361,103 @@ public class BuildServiceTests
         public void StepCompleted(PlanStep step, StepResult result)
         {
         }
+    }
+
+    [Fact]
+    public async Task OnlineUpdates_AreDownloadedForARealPlan_AndOnlyNamedInAPreview()
+    {
+        using var host = new TestHost();
+        var workspace = OpenWithOnlineUpdates(host);
+        try
+        {
+            var service = host.Get<BuildService>();
+
+            var preview = await service.CreatePlanAsync(preview: true);
+            Assert.Contains(preview.Issues, i => i.Code == "NTL-UPD-023");
+            Assert.Empty(host.UpdateCatalog.Searches);
+
+            var plan = await service.CreatePlanAsync();
+            Assert.Equal([FakeUpdateCatalog.Lcu, "windows11.0-kb5043080-x64.msu"], host.UpdateCatalog.Transfers);
+            Assert.DoesNotContain(plan.Issues, i => i.Code is "NTL-UPD-023" or "NTL-UPD-025");
+            Assert.Contains(plan.Steps, s => s.Title.Contains("KB5072033", StringComparison.Ordinal));
+            Assert.False(BuildService.IsPreview(plan));
+            Assert.Empty(host.Session.Preset.Updates.Packages);
+            Assert.Contains(host.Get<ActivityLog>().Entries, e => e.Message.Contains("KB5072033", StringComparison.Ordinal));
+
+            // L'aperçu suivant montre les fichiers téléchargés, sans réseau.
+            var searches = host.UpdateCatalog.Searches.Count;
+            preview = await service.CreatePlanAsync(preview: true);
+            Assert.Contains(preview.Steps, s => s.Title.Contains("KB5072033", StringComparison.Ordinal));
+            Assert.Equal(searches, host.UpdateCatalog.Searches.Count);
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OnlineUpdates_WithoutNetwork_GiveOneErrorAndAPlan()
+    {
+        using var host = new TestHost();
+        var workspace = OpenWithOnlineUpdates(host);
+        try
+        {
+            host.UpdateCatalog.Failure = new UpdateCatalogException(CatalogErrorKind.Network, "Catalogue injoignable.", "https://catalogue.test/");
+            var plan = await host.Get<BuildService>().CreatePlanAsync();
+            var error = Assert.Single(plan.Issues, i => i.Code == "NTL-UPD-025");
+            Assert.NotNull(error.Detail);
+            Assert.NotEmpty(plan.Steps);
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OnlineUpdates_AreCancelledFromTheStatusBar()
+    {
+        using var host = new TestHost();
+        var workspace = OpenWithOnlineUpdates(host);
+        try
+        {
+            var busy = host.Get<BusyService>();
+            using var cancellation = new CancellationTokenSource();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            host.UpdateCatalog.BeforeTransfer = token =>
+            {
+                started.TrySetResult();
+                return Task.Delay(Timeout.Infinite, token);
+            };
+            using (busy.Begin("Construction du plan…", cancellation))
+            {
+                var plan = host.Get<BuildService>().CreatePlanAsync(cancellationToken: cancellation.Token);
+                await started.Task;
+                Assert.True(busy.CanCancel);
+                Assert.Contains("KB5072033", busy.Message);
+                busy.CancelCommand.Execute(null);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plan);
+            }
+
+            Assert.False(busy.CanCancel);
+            Assert.False(busy.IsBusy);
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    private static string OpenWithOnlineUpdates(TestHost host)
+    {
+        var workspace = Directory.CreateTempSubdirectory("ntlike-build-").FullName;
+        host.Get<AppSettings>().WorkspaceRoot = workspace;
+        host.Session.SourcePath = @"D:\Images\install.wim";
+        var edition = new WimImageInfo { Index = 6, Name = "Windows 11 Professionnel", Architecture = ImageArchitecture.Amd64, Build = 26100, EditionId = "Professional" };
+        host.Session.Editions.Add(edition);
+        host.Session.SelectedEdition = edition;
+        host.Session.Preset.Updates.Online = new OnlineUpdateOptions { Enabled = true, Kinds = [UpdateKind.Cumulative] };
+        return workspace;
     }
 }

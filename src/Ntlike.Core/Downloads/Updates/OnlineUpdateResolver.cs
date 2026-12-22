@@ -242,6 +242,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             if (run.Mode == OnlineUpdateMode.Download)
             {
                 var name = title.Kb is { } number ? $"KB{number}" : title.Short;
+                run.Progress?.Report(new OnlineUpdateProgress($"Préparation de {name}…"));
                 var progress = run.Progress is null ? null : new DownloadForward(p => run.Progress.Report(Describe(name, p)));
                 Add(run, await run.Store.DownloadAsync(downloader, update, advice.Kind, files, progress, cancellationToken).ConfigureAwait(false));
                 return;

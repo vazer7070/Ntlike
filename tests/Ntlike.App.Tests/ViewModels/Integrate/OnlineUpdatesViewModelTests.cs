@@ -1,0 +1,376 @@
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.App.Services;
+using Ntlike.App.Services.Downloads;
+using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Integrate;
+using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.App.Tests.ViewModels.Integrate;
+
+public sealed class OnlineUpdatesViewModelTests : IDisposable
+{
+    private readonly string _workspace = Directory.CreateTempSubdirectory("ntlike-online-").FullName;
+    private readonly FakeProcessRunner _runner = new();
+    private readonly FakeShell _shell = new();
+    private readonly IntegrateHost _host;
+
+    public OnlineUpdatesViewModelTests()
+    {
+        // L'extraction crée le pilote dans le dossier demandé.
+        _runner.When(r => r.Arguments.Contains(".partiel", StringComparison.Ordinal), request =>
+        {
+            var folder = Regex.Matches(request.Arguments, "\"([^\"]+)\"").Select(m => m.Groups[1].Value).Single(p => p.EndsWith(".partiel", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(folder, "e1d.inf"), "[Version]");
+            return new ProcessResult(0, string.Empty, string.Empty, TimeSpan.Zero);
+        });
+        _host = new IntegrateHost(configure: services =>
+        {
+            services.AddSingleton<IProcessRunner>(_runner);
+            services.AddSingleton<IShellService>(_shell);
+        });
+        _host.Session.Settings.WorkspaceRoot = _workspace;
+    }
+
+    private FakeUpdateCatalog Catalog => _host.Host.UpdateCatalog;
+
+    private DownloadQueue Queue => _host.Host.Get<DownloadQueue>();
+
+    private OnlineUpdateOptions Options => _host.Session.Preset.Updates.Online;
+
+    private string Store => Path.Combine(_workspace, "Updates", "Windows11-24H2-x64");
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        Directory.Delete(_workspace, recursive: true);
+    }
+
+    private async Task<OnlineUpdatesViewModel> OpenAsync(bool withSource = true)
+    {
+        if (withSource)
+        {
+            _host.WithEdition();
+        }
+
+        var page = _host.Page<UpdatesViewModel>();
+        page.AnalysisDelay = TimeSpan.Zero;
+        await page.OnActivatedAsync();
+        page.Online.IsSelected = true;
+        await page.Online.Reading;
+        return page.Online;
+    }
+
+    [Fact]
+    public void Tab_ShowsTheUpdatesOfTheSource_OnlyWhenOpened() => UiThread.Run(async () =>
+    {
+        _host.WithEdition();
+        var page = _host.Page<UpdatesViewModel>();
+        await page.OnActivatedAsync();
+        Assert.Empty(Catalog.Searches);
+
+        page.Online.IsSelected = true;
+        await page.Online.Reading;
+
+        Assert.Equal("Windows 11 24H2 x64", page.Online.Summary);
+        Assert.Equal(["KB5072033", "KB5072000", "KB5071000", "KB5039000"], page.Online.Rows.Select(r => r.KbText));
+        Assert.All(page.Online.Rows, r => Assert.Equal("À ajouter", r.StateText));
+        Assert.Equal("09/12/2025", page.Online.Rows[0].DateText);
+        Assert.Contains("(26100.7462)", page.Online.Rows[0].FullTitle);
+
+        // WinRE n'est pas traité par ce preset : sa mise à jour n'est pas cochée d'avance.
+        Assert.Equal([true, true, false, true], page.Online.Rows.Select(r => r.IsChecked));
+
+        // Revenir sur l'onglet ne cherche pas de nouveau ; « Actualiser » oui.
+        var count = Catalog.Searches.Count;
+        page.Online.IsSelected = false;
+        page.Online.IsSelected = true;
+        Assert.Equal(count, Catalog.Searches.Count);
+        await page.Online.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(CatalogRead.Refresh, Catalog.Searches[^1].Read);
+        Assert.False(_host.Session.IsDirty);
+    });
+
+    [Fact]
+    public void Included_FollowsTheEdition() => UiThread.Run(async () =>
+    {
+        _host.WithEdition();
+        _host.Session.SelectedEdition!.ServicePackBuild = 7462;
+        _host.Session.SelectedEdition.Created = new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc);
+        var online = await OpenAsync(withSource: false);
+
+        Assert.All(online.Rows, r => Assert.Equal("Déjà dans l'image", r.StateText));
+        Assert.DoesNotContain(online.Rows, r => r.IsChecked);
+        Assert.False(online.DownloadCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public void Download_AddsThePackagesWithTheirKindAndTargets() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        _host.Session.Preset.BootImage.Enabled = true;
+        _host.Session.Preset.BootImage.ServiceWinRE = true;
+        online.Rows[2].IsChecked = true;
+        online.Rows[3].IsChecked = false;
+
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+
+        var packages = _host.Session.Preset.Updates.Packages;
+        Assert.Equal(
+            [
+                (Path.Combine(Store, "KB5072033", FakeUpdateCatalog.Lcu), UpdateKind.Cumulative),
+                (Path.Combine(Store, "KB5072033", "windows11.0-kb5043080-x64.msu"), UpdateKind.Checkpoint),
+                (Path.Combine(Store, "KB5072000", "windows11.0-kb5072000-x64-ndp481.msu"), UpdateKind.DotNet),
+                (Path.Combine(Store, "KB5071000", "windows11.0-kb5071000-x64.cab"), UpdateKind.SafeOS),
+            ],
+            packages.Select(p => (p.Path, p.Kind)));
+        Assert.All(packages, p => Assert.True(File.Exists(p.Path)));
+        Assert.Equal(ImageTargets.WinRE, packages[3].Targets);
+        Assert.True(packages[0].Targets.HasFlag(ImageTargets.Install | ImageTargets.WinRE));
+        Assert.True(_host.Session.IsDirty);
+        Assert.Equal(4, _host.Page<UpdatesViewModel>().Packages.Count);
+        Assert.Equal(["Dans le preset", "Dans le preset", "Dans le preset", "À ajouter"], online.Rows.Select(r => r.StateText));
+        Assert.Empty(online.Downloads);
+        Assert.Empty(Queue.Items);
+    });
+
+    [Fact]
+    public void SafeOs_ChosenByHand_TargetsWinRe() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        foreach (var row in online.Rows)
+        {
+            row.IsChecked = row.Kind == UpdateKind.SafeOS;
+        }
+
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        Assert.Equal(ImageTargets.WinRE, Assert.Single(_host.Session.Preset.Updates.Packages).Targets);
+    });
+
+    [Fact]
+    public void Failure_StaysInTheListWithARetry_AndProgressIsShown() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        var fails = true;
+        Catalog.BeforeTransfer = _ => fails ? throw new HttpRequestException("coupure") : Task.CompletedTask;
+        foreach (var row in online.Rows)
+        {
+            row.IsChecked = row.Kind == UpdateKind.DotNet;
+        }
+
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        var item = Assert.Single(online.Downloads);
+        Assert.True(item.HasFailed);
+        Assert.Contains("KB5072000", item.Title);
+        Assert.Equal("Échec", online.Rows[1].StateText);
+        Assert.Empty(_host.Session.Preset.Updates.Packages);
+
+        fails = false;
+        online.ResumeCommand.Execute(item);
+        await Queue.WhenIdleAsync();
+        Assert.Single(_host.Session.Preset.Updates.Packages);
+        Assert.Empty(online.Downloads);
+    });
+
+    [Fact]
+    public void Cancel_AddsNothing() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Catalog.BeforeTransfer = token =>
+        {
+            started.TrySetResult();
+            return Task.Delay(Timeout.Infinite, token);
+        };
+        foreach (var row in online.Rows)
+        {
+            row.IsChecked = row.Kind == UpdateKind.Cumulative;
+        }
+
+        online.DownloadCommand.Execute(null);
+        await started.Task;
+        online.CancelDownloadCommand.Execute(Assert.Single(online.Downloads));
+        await Queue.WhenIdleAsync();
+        Assert.Empty(online.Downloads);
+        Assert.Empty(_host.Session.Preset.Updates.Packages);
+        Assert.Equal("À ajouter", online.Rows[0].StateText);
+    });
+
+    [Fact]
+    public void AnotherPreset_ReceivesNothing() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Catalog.BeforeTransfer = _ => release.Task;
+        online.DownloadCommand.Execute(null);
+        _host.Session.LoadPreset(new Preset(), null);
+        release.SetResult();
+        await Queue.WhenIdleAsync();
+        Assert.Empty(_host.Session.Preset.Updates.Packages);
+        Assert.Contains(_host.Host.Get<ActivityLog>().Entries, e => e.Message.Contains("Le preset a changé", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Search_ShowsAnything_WithoutSource() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync(withSource: false);
+        Assert.Equal("Aucune source ouverte", online.EmptyText);
+        Assert.Empty(Catalog.Searches);
+
+        Catalog.HasMore = true;
+        online.SearchText = " KB5072033 ";
+        await online.SearchCommand.ExecuteAsync(null);
+        Assert.Equal(("KB5072033", 1, CatalogRead.Normal), Catalog.Searches[^1]);
+        Assert.True(online.IsSearch);
+        Assert.Null(online.EmptyText);
+        var row = Assert.Single(online.Rows);
+        Assert.False(row.IsChecked);
+        Assert.Equal(string.Empty, row.StateText);
+
+        // La page suivante complète la liste, sans doublon.
+        await online.MoreCommand.ExecuteAsync(null);
+        Assert.Equal(2, Catalog.Searches[^1].Page);
+        Assert.Single(online.Rows);
+
+        // Sans version connue, les fichiers vont à la racine du dossier des mises à jour.
+        row = online.Rows[0];
+        row.IsChecked = true;
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        Assert.True(File.Exists(Path.Combine(_workspace, "Updates", "KB5072033", FakeUpdateCatalog.Lcu)));
+        Assert.Equal(2, _host.Session.Preset.Updates.Packages.Count);
+
+        online.SearchText = "introuvable";
+        await online.SearchCommand.ExecuteAsync(null);
+        Assert.Equal("Aucun résultat", online.EmptyText);
+
+        await online.ShowSourceCommand.ExecuteAsync(null);
+        Assert.False(online.IsSearch);
+        Assert.Equal(string.Empty, online.SearchText);
+        Assert.Equal("Aucune source ouverte", online.EmptyText);
+    });
+
+    [Fact]
+    public void Driver_IsExtractedAndAddedToTheDrivers() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        online.SearchText = "Net - 12.19.2.45";
+        await online.SearchCommand.ExecuteAsync(null);
+        Assert.Single(online.Rows).IsChecked = true;
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+
+        var source = Assert.Single(_host.Session.Preset.Drivers.Sources);
+        Assert.Equal("Intel - Net - 12.19.2.45", source.Label);
+        Assert.Equal(ImageTargets.Install | ImageTargets.Boot, source.Targets);
+        Assert.StartsWith(Path.Combine(_workspace, "Drivers"), source.Path, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(source.Path, "e1d.inf")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_workspace, "Drivers")));
+        Assert.Empty(_host.Session.Preset.Updates.Packages);
+        Assert.Equal("Dans le preset", online.Rows[0].StateText);
+
+        // Déjà extrait : ni nouveau transfert, ni doublon.
+        var transfers = Catalog.Transfers.Count;
+        online.Rows[0].IsChecked = true;
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        Assert.Equal(transfers, Catalog.Transfers.Count);
+        Assert.Single(_host.Session.Preset.Drivers.Sources);
+    });
+
+    [Fact]
+    public void Driver_WhoseExtractionFails_IsReported() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        online.SearchText = "Firmware";
+        await online.SearchCommand.ExecuteAsync(null);
+        Assert.False(Assert.Single(online.Rows).Update!.IsNetworkDriver);
+
+        // Une archive sans fichier .inf.
+        _runner.Clear();
+        online.Rows[0].IsChecked = true;
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        Assert.Contains(".inf", Assert.Single(online.Downloads).Message);
+        Assert.Empty(_host.Session.Preset.Drivers.Sources);
+    });
+
+    [Fact]
+    public void CatalogFailure_IsShown_AndTheBrowserOpensTheSearch() => UiThread.Run(async () =>
+    {
+        Catalog.Failure = new UpdateCatalogException(CatalogErrorKind.Network, "Catalogue Microsoft injoignable.", "https://catalogue.test/");
+        var online = await OpenAsync();
+        Assert.Equal("Catalogue Microsoft injoignable.", online.Error);
+        Assert.All(online.Rows, r => Assert.Equal("Échec", r.StateText));
+        Assert.All(online.Rows, r => Assert.False(r.CanCheck));
+
+        online.SearchText = "KB1";
+        await online.SearchCommand.ExecuteAsync(null);
+        Assert.Equal("Catalogue Microsoft injoignable.", online.Error);
+        online.OpenCatalogCommand.Execute(null);
+        Assert.Equal("https://catalogue.test/Search.aspx?q=KB1", Assert.Single(_shell.Urls));
+
+        Catalog.Failure = null;
+        await online.ShowSourceCommand.ExecuteAsync(null);
+        Assert.Null(online.Error);
+        Assert.Equal(4, online.Rows.Count);
+    });
+
+    [Fact]
+    public void EveryPropertyOfThePresetIsEditable() => UiThread.Run(async () =>
+    {
+        var online = await OpenAsync();
+        Assert.False(_host.Session.IsDirty);
+
+        online.IsEnabled = true;
+        online.Kinds[2].IsChecked = false;
+        online.Kinds[1].IsChecked = false;
+        online.Kinds[1].IsChecked = true;
+        online.Folder.Text = @"{preset}\MAJ";
+        online.IncludePreviews = true;
+        await online.Reading;
+
+        Assert.True(_host.Session.IsDirty);
+        Assert.True(Options.Enabled);
+        Assert.Equal([UpdateKind.Cumulative, UpdateKind.DotNet, UpdateKind.SafeOS, UpdateKind.SetupDynamicUpdate], Options.Kinds);
+        Assert.True(Options.IncludePreviews);
+        Assert.Equal(@"{preset}\MAJ", Options.Folder);
+
+        // Les préversions sont aussi proposées dans la liste.
+        Assert.Equal("KB5074000", online.Rows[0].KbText);
+
+        online.Folder.Text = string.Empty;
+        Assert.Null(Options.Folder);
+
+        _host.Session.LoadPreset(new Preset(), null);
+        await online.Reading;
+        Assert.False(online.IsEnabled);
+        Assert.All(online.Kinds, k => Assert.True(k.IsChecked));
+        Assert.Equal("KB5072033", online.Rows[0].KbText);
+    });
+
+    private sealed class FakeShell : IShellService
+    {
+        public List<string> Urls { get; } = [];
+
+        public void OpenFolder(string path)
+        {
+        }
+
+        public void ShowInFolder(string filePath)
+        {
+        }
+
+        public void OpenFile(string path)
+        {
+        }
+
+        public void OpenUrl(string url) => Urls.Add(url);
+    }
+}

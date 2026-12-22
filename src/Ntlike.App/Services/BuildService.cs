@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
@@ -43,6 +44,7 @@ public sealed class BuildService
     private readonly ISecretResolver _secrets;
     private readonly IPlanInputs _inputs;
     private readonly IServiceProvider? _services;
+    private readonly IOnlineUpdateResolver? _onlineUpdates;
 
     public BuildService(
         ProjectSession session,
@@ -54,7 +56,8 @@ public sealed class BuildService
         ISecretResolver secrets,
         IRegistryEditor? registry = null,
         IPlanInputs? inputs = null,
-        IServiceProvider? services = null)
+        IServiceProvider? services = null,
+        IOnlineUpdateResolver? onlineUpdates = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -66,6 +69,7 @@ public sealed class BuildService
         _registry = registry;
         _inputs = inputs ?? PhysicalPlanInputs.Instance;
         _services = services;
+        _onlineUpdates = onlineUpdates ?? services?.GetService(typeof(IOnlineUpdateResolver)) as IOnlineUpdateResolver;
     }
 
     /// <summary>Outils externes utilisés par la planification, l'exécution et le script exporté.</summary>
@@ -129,7 +133,8 @@ public sealed class BuildService
     /// <summary>
     /// Construit un plan hors du thread de l'interface (les fichiers du preset sont lus, parfois sur le réseau), à partir
     /// d'une copie du preset : l'utilisateur peut continuer à le modifier. Pour un plan à exécuter, les secrets « à saisir »
-    /// sont demandés sur le contexte appelant (thread de l'interface) avant la construction.
+    /// sont demandés sur le contexte appelant (thread de l'interface) avant la construction, et les mises à jour en ligne
+    /// (<c>updates.online</c>) sont cherchées et téléchargées ; un aperçu les nomme seulement, sans réseau.
     /// </summary>
     /// <param name="request">Demande ; null = <see cref="CreateRequest"/>.</param>
     /// <param name="preview">Plan d'aperçu (rien n'est demandé).</param>
@@ -143,8 +148,9 @@ public sealed class BuildService
         var preset = Snapshot(_session.Preset);
 
         // Premier passage sans saisie : c'est l'aperçu, et il révèle les secrets à demander.
+        var online = await ResolveOnlineUpdatesAsync(preset, effective, preview ? OnlineUpdateMode.Offline : OnlineUpdateMode.Download, cancellationToken);
         var probe = new PreviewSecretResolver(_secrets);
-        var plan = await Task.Run(() => Build(preset, effective, null, probe, isPreview: true), cancellationToken);
+        var plan = await Task.Run(() => Build(online, effective, probe, isPreview: true), cancellationToken);
         if (preview)
         {
             return plan;
@@ -171,7 +177,45 @@ public sealed class BuildService
         }
 
         var resolver = new AnsweredSecretResolver(_secrets, answers);
-        return await Task.Run(() => Build(preset, effective, null, resolver, isPreview: false), cancellationToken);
+        return await Task.Run(() => Build(online, effective, resolver, isPreview: false), cancellationToken);
+    }
+
+    /// <summary>
+    /// Télécharge les mises à jour en ligne du preset (<c>updates.online</c>) : les plans suivants, aperçus compris, les
+    /// contiennent. Sans effet si le preset n'en demande pas.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Aucune source n'est choisie.</exception>
+    public Task DownloadOnlineUpdatesAsync(CancellationToken cancellationToken = default) =>
+        ResolveOnlineUpdatesAsync(Snapshot(_session.Preset), CreateRequest(), OnlineUpdateMode.Download, cancellationToken);
+
+    private async Task<OnlineUpdateResult> ResolveOnlineUpdatesAsync(Preset preset, BuildRequest request, OnlineUpdateMode mode, CancellationToken cancellationToken)
+    {
+        if (_onlineUpdates is null || preset.Updates?.Online is not { Enabled: true })
+        {
+            return new OnlineUpdateResult { Preset = preset };
+        }
+
+        var busy = mode == OnlineUpdateMode.Download ? _services?.GetService(typeof(BusyService)) as BusyService : null;
+        var progress = busy is null ? null : new BusyProgress(busy);
+        var result = await Task.Run(() => _onlineUpdates.ResolveAsync(preset, request, mode, progress, cancellationToken), cancellationToken);
+        if (mode == OnlineUpdateMode.Download && result.Updates.Count > 0 && _services?.GetService(typeof(ActivityLog)) is ActivityLog log)
+        {
+            log.Success($"Mises à jour en ligne : {string.Join(", ", result.Updates.Select(u => u.Display))}.");
+        }
+
+        return result;
+    }
+
+    private BuildPlan Build(OnlineUpdateResult online, BuildRequest request, ISecretResolver secrets, bool isPreview)
+    {
+        var plan = Build(online.Preset, request, null, secrets, isPreview, online.WrapInputs(_inputs));
+        plan.Issues.InsertRange(0, online.Issues);
+        return plan;
+    }
+
+    private sealed class BusyProgress(BusyService busy) : IProgress<OnlineUpdateProgress>
+    {
+        public void Report(OnlineUpdateProgress value) => busy.Report(value.Percent, value.Text);
     }
 
     /// <summary>
@@ -320,10 +364,10 @@ public sealed class BuildService
         return copy;
     }
 
-    private BuildPlan Build(Preset preset, BuildRequest request, PresetValidationContext? validationContext, ISecretResolver secrets, bool isPreview)
+    private BuildPlan Build(Preset preset, BuildRequest request, PresetValidationContext? validationContext, ISecretResolver secrets, bool isPreview, IPlanInputs? inputs = null)
     {
         var recorder = new RecordingSecretResolver(secrets);
-        var plan = new PlanBuilder(_tools, _inputs)
+        var plan = new PlanBuilder(_tools, inputs ?? _inputs)
             .Build(preset, request, recorder, validationContext ?? PresetValidationContexts.FromCatalogs(request));
         Origins.AddOrUpdate(plan, new PlanOrigin(recorder, isPreview));
         return plan;

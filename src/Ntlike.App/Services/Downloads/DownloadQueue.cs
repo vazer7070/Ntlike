@@ -110,6 +110,22 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     /// <summary>Prépare un fichier <c>.esd</c> déjà téléchargé.</summary>
     public DownloadItem Prepare(LibraryEntry entry) => Enqueue(Library, _ => entry);
 
+    /// <summary>Ajoute un téléchargement qui n'est pas une image de la bibliothèque.</summary>
+    public DownloadItem Add(DownloadJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if (Items.FirstOrDefault(i => i.Job?.Key == job.Key) is { } existing)
+        {
+            Resume(existing);
+            return existing;
+        }
+
+        var item = new DownloadItem(job);
+        Items.Add(item);
+        Pump();
+        return item;
+    }
+
     /// <summary>Propose de nouveau, en pause, les téléchargements inachevés du dossier.</summary>
     public async Task RestoreAsync()
     {
@@ -185,7 +201,7 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     }
 
     private DownloadItem? Find(LibraryEntry entry) =>
-        Items.FirstOrDefault(i => string.Equals(i.Entry.Name, entry.Name, StringComparison.OrdinalIgnoreCase) && i.Library.Folder == Folder);
+        Items.FirstOrDefault(i => string.Equals(i.Entry.Name, entry.Name, StringComparison.OrdinalIgnoreCase) && i.Library?.Folder == Folder);
 
     private DownloadItem Enqueue(ImageLibrary library, Func<ImageLibrary, LibraryEntry> add)
     {
@@ -220,7 +236,6 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
 
     private async Task RunAsync(DownloadItem item, CancellationToken cancellationToken)
     {
-        var library = item.Library;
         var options = new ImageDownloaderOptions { KeepEsd = _settings.KeepDownloadedEsd, PreparationBlocker = () => PreparationBlocker };
         var progress = new ImmediateProgress<DownloadProgress>(p => _dispatcher.Post(() =>
         {
@@ -232,12 +247,20 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
         }));
         LibraryItem? result = null;
         Exception? error = null;
+        var isReceived = false;
         using (_sleep.Begin())
         {
             try
             {
-                var entry = library.Find(item.Entry.Name) ?? item.Entry;
-                result = await Task.Run(() => _downloader.RunAsync(library, entry, options, progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+                if (item.Job is { } job)
+                {
+                    await Task.Run(() => job.RunAsync(progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+                }
+                else if (item.Library is { } library)
+                {
+                    var entry = library.Find(item.Entry.Name) ?? item.Entry;
+                    result = await Task.Run(() => _downloader.RunAsync(library, entry, options, progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -245,7 +268,11 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
             }
         }
 
-        var isReceived = result is null && library.Describe(library.Find(item.Entry.Name) ?? item.Entry).State == LibraryState.ToPrepare;
+        if (result is null && item.Library is { } images)
+        {
+            isReceived = images.Describe(images.Find(item.Entry.Name) ?? item.Entry).State == LibraryState.ToPrepare;
+        }
+
         await _dispatcher.InvokeAsync(() => Finish(item, result, error, isReceived)).ConfigureAwait(false);
     }
 
@@ -262,7 +289,12 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
             item.Percent = 100;
             item.State = DownloadItemState.Done;
             Items.Remove(item);
-            if (result?.State == LibraryState.ToPrepare)
+            if (item.Job is { } job)
+            {
+                _log.Success($"Téléchargé : {item.Title}.");
+                job.Complete();
+            }
+            else if (result?.State == LibraryState.ToPrepare)
             {
                 _log.Warning($"{item.Title} : fichier téléchargé. {PreparationBlocker}");
             }
@@ -289,14 +321,23 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
             _log.Error($"{item.Title} : {item.Message}");
         }
 
-        LibraryChanged?.Invoke(this, EventArgs.Empty);
+        if (item.Job is null)
+        {
+            LibraryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         Pump();
     }
 
     private void Abandon(DownloadItem item, bool delete = true)
     {
-        var library = item.Library;
         Items.Remove(item);
+        if (item.Library is not { } library)
+        {
+            item.Job?.Discard();
+            return;
+        }
+
         var state = library.Describe(library.Find(item.Entry.Name) ?? item.Entry);
         if (delete && state.State == LibraryState.Incomplete)
         {
