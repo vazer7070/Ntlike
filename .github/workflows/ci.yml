@@ -3,7 +3,18 @@ name: CI
 on:
   push:
     branches: [main, "claude/**"]
+    # Sans effet sur la compilation ni sur les tests.
+    paths-ignore:
+      - "tests/EndToEnd/**"
+      - ".github/workflows/end-to-end.yml"
+      - "README.md"
+      - "THIRD-PARTY-NOTICES.md"
   pull_request:
+    paths-ignore:
+      - "tests/EndToEnd/**"
+      - ".github/workflows/end-to-end.yml"
+      - "README.md"
+      - "THIRD-PARTY-NOTICES.md"
   workflow_dispatch:
 
 permissions:

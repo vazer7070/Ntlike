@@ -1,0 +1,35 @@
+name: Essai complet
+
+# Lancement manuel uniquement : ces essais téléchargent une image Windows de plusieurs gigaoctets.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "machine : décrit seulement la machine d'essai"
+        type: choice
+        options: [machine]
+        default: machine
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  POWERSHELL_TELEMETRY_OPTOUT: "1"
+  EVALUATION: https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE
+
+jobs:
+  machine:
+    name: Machine d'essai
+    if: inputs.mode == 'machine'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Description
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/Show-Machine.ps1 -TestVirtualMachine -ImageUrl "${env:EVALUATION}_fr-fr.iso", "${env:EVALUATION}_en-us.iso"
