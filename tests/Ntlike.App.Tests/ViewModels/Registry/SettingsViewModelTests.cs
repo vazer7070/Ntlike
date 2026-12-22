@@ -392,7 +392,7 @@ public class SettingsViewModelTests
         Assert.Equal(["15 min", "5 min", "Jamais", "1 h 30 min"], new[] { page.DisplayTimeoutAc, page.DisplayTimeoutDc, page.SleepTimeoutAc, page.SleepTimeoutDc }.Select(f => f.Description));
         Assert.Null(page.ProblemsText);
 
-        host.Session.LoadPreset(host.Session.Preset, null);
+        host.Session.LoadPreset(host.Session.Preset, PresetFolder + @"\atelier.ntlike.json");
         Assert.Equal("90", page.SleepTimeoutDc.Value);
         Assert.Equal(false, page.Hibernate?.Value);
         Assert.False(host.Session.IsDirty);

@@ -372,7 +372,8 @@ public sealed partial class ServicesViewModel : PageViewModel
         {
             row.Mode = modes.TryGetValue(row.Name.Trim(), out var mode) ? mode : null;
             row.RemovalPattern = ServiceRemovals.Find(Session.Preset, row.Name);
-            row.Warning = warnings[row.Name.Trim()].FirstOrDefault() ?? DependencyWarning(row);
+            var texts = warnings[row.Name.Trim()].Append(DependencyWarning(row)).OfType<string>().ToList();
+            row.Warning = texts.Count == 0 ? null : string.Join(Environment.NewLine, texts);
         }
 
         Refilter();

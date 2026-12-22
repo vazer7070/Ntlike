@@ -337,6 +337,11 @@ public sealed partial class TweaksViewModel : PageViewModel
             }
         }
 
+        if (entry.UcpdProtected)
+        {
+            yield return "Valeur protégée par UCPD : l'écriture peut échouer depuis un poste en 24H2 ou plus récent.";
+        }
+
         foreach (var warning in _warnings[entry.Id])
         {
             yield return warning;
