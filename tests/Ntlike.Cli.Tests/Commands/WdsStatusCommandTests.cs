@@ -207,13 +207,19 @@ public sealed class WdsStatusCommandTests : IDisposable
             function Get-Service([string]$Name, $ErrorAction) { }
 
             """;
+
+        // Le module WDS peut être installé sur l'ordinateur qui exécute les tests : son absence est simulée.
+        const string withoutModule = workstation + """
+            function Get-Command([string]$Name, $ErrorAction) { }
+
+            """;
         const string refused = workstation + """
             function Get-WdsInstallImage { }
             function Get-WdsInstallImageGroup { throw 'Accès refusé.' }
 
             """;
 
-        var missing = await RunScriptAsync(workstation, server: null);
+        var missing = await RunScriptAsync(withoutModule, server: null);
         var denied = await RunScriptAsync(refused, server: null);
 
         Assert.False(missing.Installed);
