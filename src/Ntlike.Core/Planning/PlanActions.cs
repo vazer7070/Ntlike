@@ -83,7 +83,11 @@ public sealed record WriteTextFileAction(string Path, string Content) : PlanActi
     public bool Sensitive { get; init; }
 }
 
-/// <summary>Copie un fichier ou un dossier (récursivement si <see cref="Recurse"/>). Destination = chemin cible complet.</summary>
+/// <summary>
+/// Copie un fichier (<paramref name="Destination"/> = chemin complet du fichier cible) ou le <b>contenu</b> d'un dossier
+/// (<paramref name="Destination"/> = dossier qui le reçoit, sous-dossiers compris si <see cref="Recurse"/>). Les dossiers
+/// parents sont créés.
+/// </summary>
 public sealed record CopyAction(string Source, string Destination) : PlanAction
 {
     public bool Recurse { get; init; } = true;
