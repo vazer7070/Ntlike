@@ -34,6 +34,7 @@ public sealed partial class RegistryViewModel : PageViewModel
     private readonly RegFileInspector _inspector;
     private readonly PresetPathResolver _paths;
     private readonly PresetSectionValidator _validator;
+    private readonly Lock _workLock = new();
     private CancellationTokenSource? _checkCancellation;
     private bool _isActive;
     private int _pendingWork;
@@ -631,7 +632,17 @@ public sealed partial class RegistryViewModel : PageViewModel
         }
     }
 
-    private void BeginWork() => IsBusy = ++_pendingWork > 0;
+    private void BeginWork() => CountWork(1);
 
-    private void EndWork() => IsBusy = --_pendingWork > 0;
+    private void EndWork() => CountWork(-1);
+
+    /// <summary>Une vérification et une commande peuvent se terminer en même temps quand il n'y a pas de fil d'interface (tests).</summary>
+    private void CountWork(int change)
+    {
+        lock (_workLock)
+        {
+            _pendingWork += change;
+            IsBusy = _pendingWork > 0;
+        }
+    }
 }

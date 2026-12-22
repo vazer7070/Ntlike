@@ -144,7 +144,7 @@ public class SettingsViewModelTests
 
     [Theory]
     [InlineData("AllIntl", "français", "tout en une fois")]
-    [InlineData("UILanguage", "fr", "langue d'interface")]
+    [InlineData("UILanguage", "fr FR", "langue d'interface")]
     [InlineData("UserLocale", "fr_FR", "formats régionaux")]
     [InlineData("SystemLocale", "40c", "programmes non Unicode")]
     [InlineData("InputLocale", "azerty", "clavier")]
@@ -408,10 +408,10 @@ public class SettingsViewModelTests
             .AddBytes(PresetFolder + @"\logo.png", [0x89, 0x50, 0x4E, 0x47]));
         var page = await ShowAsync(host);
 
-        page.OemLogo.Path = file;
+        page.OemLogo.Path = @"{preset}\" + file;
         await page.Checks;
 
-        Assert.Equal(file, Settings(host).Oem?.LogoPath);
+        Assert.Equal(@"{preset}\" + file, Settings(host).Oem?.LogoPath);
         if (severity is null)
         {
             Assert.Empty(page.OemLogo.Messages);
@@ -582,12 +582,12 @@ public class SettingsViewModelTests
         Assert.Equal("Fusionné dans l'image : $$ dans le dossier Windows, $1 à la racine du lecteur système.", page.OemFolder.Effect);
         Assert.Empty(page.OemFolder.Messages);
 
-        page.OemFolder.Path = "partiel";
+        page.OemFolder.Path = @"{preset}\partiel";
         await page.Checks;
         Assert.Contains("$Progs", Assert.Single(page.OemFolder.Messages).Message);
         Assert.Equal("Fusionné dans l'image : $1 à la racine du lecteur système.", page.OemFolder.Effect);
 
-        page.OemFolder.Path = "absent";
+        page.OemFolder.Path = @"{preset}\absent";
         await page.Checks;
         Assert.Contains("introuvable", Assert.Single(page.OemFolder.Messages).Message);
         Assert.Contains("dossier $OEM$", page.ProblemsText);
@@ -622,16 +622,19 @@ public class SettingsViewModelTests
         var inputs = new CountingInputs();
         using var host = CreateHost(inputs);
         var page = await ShowAsync(host);
-        page.CheckDelay = TimeSpan.FromMilliseconds(150);
 
-        foreach (var path in new[] { @"C:\a", @"C:\as", @"C:\associations.xml" })
+        // Saisie rapide : la pause n'est jamais écoulée, sauf après la dernière valeur.
+        page.CheckDelay = TimeSpan.FromMinutes(5);
+        foreach (var path in new[] { @"C:\a", @"C:\as" })
         {
             page.DefaultAppAssociations.Path = path;
             Assert.Equal("Vérification…", page.DefaultAppAssociations.Effect);
             Assert.Equal(LogLevel.Debug, page.DefaultAppAssociations.EffectStatus);
+            Assert.True(page.IsBusy);
         }
 
-        Assert.True(page.IsBusy);
+        page.CheckDelay = TimeSpan.Zero;
+        page.DefaultAppAssociations.Path = @"C:\associations.xml";
         await page.Checks;
 
         Assert.Equal([@"C:\associations.xml"], inputs.Paths.Distinct());

@@ -32,6 +32,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     private readonly SystemSettingsInspector _inspector;
     private readonly Dictionary<InternationalFieldViewModel, string> _internationalPaths;
     private readonly Dictionary<SettingPathViewModel, string> _inputPaths;
+    private readonly Lock _checksLock = new();
     private bool _isActive;
     private bool _isLoading;
     private int _pendingChecks;
@@ -388,12 +389,22 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         StartCheck(input, CheckDelay);
     }
 
-    void ICheckedInputOwner.BeginCheck() => IsBusy = ++_pendingChecks > 0;
+    void ICheckedInputOwner.BeginCheck() => CountChecks(1);
 
     void ICheckedInputOwner.EndCheck()
     {
-        IsBusy = --_pendingChecks > 0;
+        CountChecks(-1);
         OnPropertyChanged(nameof(ProblemsText));
+    }
+
+    /// <summary>Les contrôles se terminent en parallèle quand il n'y a pas de fil d'interface (tests, ligne de commande).</summary>
+    private void CountChecks(int change)
+    {
+        lock (_checksLock)
+        {
+            _pendingChecks += change;
+            IsBusy = _pendingChecks > 0;
+        }
     }
 
     private IEnumerable<CheckedInput> Inputs => [DefaultAppAssociations, StartLayout, OemLogo, .. Files, OemFolder];
