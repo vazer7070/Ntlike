@@ -55,11 +55,12 @@ internal sealed class SecretSession
     /// <param name="console">Console des saisies.</param>
     /// <param name="protectors">Protecteurs connus.</param>
     /// <param name="host">Hôte (variables d'environnement).</param>
-    public static SecretSession Create(SecretMode mode, IAnsiConsole console, IEnumerable<ISecretProtector> protectors, IHostEnvironment host)
+    /// <param name="cancellationToken">Annulation d'une saisie (Ctrl+C).</param>
+    public static SecretSession Create(SecretMode mode, IAnsiConsole console, IEnumerable<ISecretProtector> protectors, IHostEnvironment host, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(host);
         return new SecretSession(mode, mode == SecretMode.Resolve
-            ? ConsoleSecretResolver.Create(console, protectors, environment: host.GetEnvironmentVariable)
+            ? ConsoleSecretResolver.Create(console, protectors, environment: host.GetEnvironmentVariable, cancellationToken: cancellationToken)
             : new PlaceholderSecretResolver());
     }
 

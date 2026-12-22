@@ -5,19 +5,31 @@ namespace Ntlike.Cli;
 /// <summary>Entrée standard du processus, remplaçable dans les tests.</summary>
 public interface IStandardInput
 {
+    /// <summary>Vrai si l'entrée vient d'un fichier ou d'un tube ; faux si l'utilisateur la tape (elle s'afficherait).</summary>
+    bool IsRedirected { get; }
+
     /// <summary>Lit toute l'entrée standard.</summary>
-    string ReadToEnd();
+    string ReadToEnd(CancellationToken cancellationToken);
 }
 
 /// <summary>Entrée standard réelle.</summary>
 internal sealed class StandardInput : IStandardInput
 {
-    public string ReadToEnd()
+    public bool IsRedirected => Console.IsInputRedirected;
+
+    public string ReadToEnd(CancellationToken cancellationToken)
     {
-        using var stream = Console.OpenStandardInput();
-        using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        return Decode(buffer.ToArray(), Console.InputEncoding);
+        // La lecture d'un tube ne peut pas être interrompue : elle est abandonnée, et le processus se termine sans elle.
+        var bytes = Task.Run(ReadAll, CancellationToken.None).WaitAsync(cancellationToken).GetAwaiter().GetResult();
+        return Decode(bytes, Console.InputEncoding);
+
+        static byte[] ReadAll()
+        {
+            using var stream = Console.OpenStandardInput();
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
     }
 
     /// <summary>

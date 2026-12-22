@@ -180,7 +180,9 @@ internal sealed class FakeStandardInput : IStandardInput
 {
     public string Text { get; set; } = string.Empty;
 
-    public string ReadToEnd() => Text;
+    public bool IsRedirected { get; set; } = true;
+
+    public string ReadToEnd(CancellationToken cancellationToken) => Text;
 }
 
 /// <summary>Protecteur simulé (transformation réversible triviale), à la place de DPAPI.</summary>

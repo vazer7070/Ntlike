@@ -120,19 +120,17 @@ internal static class DurationText
 /// <summary>Résolution des secrets en ligne de commande : protecteurs disponibles et saisie masquée si la console est interactive.</summary>
 public static class ConsoleSecretResolver
 {
-    /// <summary>Résolveur qui mémorise les valeurs résolues (<see cref="RecordingSecretResolver.Values"/>) pour les masquer ensuite partout.</summary>
-    public static RecordingSecretResolver CreateRecording(IAnsiConsole console, IEnumerable<ISecretProtector> protectors, bool allowPrompt = true) =>
-        new(Create(console, protectors, allowPrompt));
-
     /// <param name="console">Console des saisies.</param>
     /// <param name="protectors">Protecteurs connus ; ceux qui ne sont pas utilisables ici sont ignorés.</param>
     /// <param name="allowPrompt">Faux : aucune saisie, même si la console est interactive.</param>
     /// <param name="environment">Lecture des variables d'environnement ; celles du processus par défaut.</param>
+    /// <param name="cancellationToken">Annulation d'une saisie (Ctrl+C).</param>
     public static ISecretResolver Create(
         IAnsiConsole console,
         IEnumerable<ISecretProtector> protectors,
         bool allowPrompt = true,
-        Func<string, string?>? environment = null)
+        Func<string, string?>? environment = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(protectors);
@@ -146,7 +144,7 @@ public static class ConsoleSecretResolver
                         $"{label} : saisie impossible (console non interactive). Utilisez un secret « Environment » ou « Protected » dans le preset.");
                 }
 
-                return console.Prompt(new TextPrompt<string>($"{Markup.Escape(label)} :").Secret());
+                return MaskedInput.Ask(console, $"{label} :", cancellationToken);
             },
             environment);
     }

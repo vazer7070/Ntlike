@@ -28,7 +28,12 @@ public static class Program
             return refused;
         }
 
-        using var cancellation = new ConsoleCancellation(errors.Console.WriteWarning);
+        using var cancellation = new ConsoleCancellation(message =>
+        {
+            // Une saisie ou une progression peut occuper la ligne en cours.
+            errors.Console.WriteRawLine();
+            errors.Console.WriteWarning(message);
+        });
         return await app.RunAsync(args, cancellation.Token).ConfigureAwait(false);
     }
 

@@ -185,11 +185,11 @@ internal sealed class FogConnector(IHostEnvironment host, IEnumerable<ISecretPro
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(prompts);
         var fog = ReadOptions(settings);
-        var secrets = SecretSession.Create(SecretMode.Resolve, prompts, protectors, host);
+        var secrets = SecretSession.Create(SecretMode.Resolve, prompts, protectors, host, cancellationToken);
         FogApiClientOptions options;
         try
         {
-            if (FogCredentials.FromPreset(fog) is null && AskToken(prompts, allowAnonymous) is { } token)
+            if (FogCredentials.FromPreset(fog) is null && AskToken(prompts, allowAnonymous, cancellationToken) is { } token)
             {
                 fog.ApiToken = token;
             }
@@ -263,7 +263,7 @@ internal sealed class FogConnector(IHostEnvironment host, IEnumerable<ISecretPro
         return HostPaths.FindExisting(full) ?? full;
     }
 
-    private static SecretValue? AskToken(IAnsiConsole prompts, bool allowAnonymous)
+    private static SecretValue? AskToken(IAnsiConsole prompts, bool allowAnonymous, CancellationToken cancellationToken)
     {
         if (!prompts.Profile.Capabilities.Interactive)
         {
@@ -275,13 +275,8 @@ internal sealed class FogConnector(IHostEnvironment host, IEnumerable<ISecretPro
                     "Indiquez avec --token-env la variable d'environnement qui contient le jeton, ou renseignez deployment.fog.apiToken dans le preset.");
         }
 
-        var prompt = new TextPrompt<string>(allowAnonymous ? "Jeton d'API FOG (vide : vérifier seulement que le serveur répond) :" : "Jeton d'API FOG :").Secret();
-        if (allowAnonymous)
-        {
-            prompt.AllowEmpty();
-        }
-
-        var text = prompts.Prompt(prompt).Trim();
+        var label = allowAnonymous ? "Jeton d'API FOG (vide : vérifier seulement que le serveur répond) :" : "Jeton d'API FOG :";
+        var text = MaskedInput.Ask(prompts, label, cancellationToken, allowAnonymous).Trim();
         return text.Length == 0 ? null : SecretValue.FromPlain(text);
     }
 }

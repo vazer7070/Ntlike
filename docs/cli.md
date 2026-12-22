@@ -138,7 +138,7 @@ $editions = (ntlike info D:\ISO\Win11.iso --json | ConvertFrom-Json).editions
 - Hors Windows, un fichier qui contient des secrets n'est lisible que par son propriétaire. Sous Windows, il reçoit les
   droits de son dossier : choisissez un dossier protégé.
 
-### Secrets
+### Traitement des secrets
 
 Les mots de passe et les jetons ne sont **jamais** affichés, ni acceptés en argument (une ligne de commande est visible
 des autres processus et conservée dans l'historique de la console). Selon le [stockage choisi dans le
@@ -407,7 +407,7 @@ ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --json -o plan.json
    - Montage de install.wim #6
 ```
 
-Sur Windows sans droits d'administrateur, et sur les autres systèmes, les éditions de la source ne sont pas lues : le plan
+Sous Windows sans droits d'administrateur, et sur les autres systèmes, les éditions de la source ne sont pas lues : le plan
 est établi sans elles, ce qui est signalé.
 
 Propriétés du JSON :
@@ -1054,6 +1054,8 @@ ntlike secret check poste.ntlike.json --strict --json
 JSON : `preset`, `presetFile`, `valid`, et `secrets`, liste d'objets `path` (propriété), `purpose` (usage), `storage`
 (`plain`, `protected`, `environment`, `prompt`), `variable` (nom de la variable d'environnement), `protector` (chiffrement),
 `status` (`available`, `unavailable`, `notVerified`, `askedAtBuild`) et `detail` (explication).
+
+Un secret à demander (`askedAtBuild`) n'est pas une erreur ici, mais une construction non interactive le refusera.
 
 Codes de sortie : 0, 3 (secret indisponible, ou en clair avec `--strict`).
 

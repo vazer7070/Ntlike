@@ -65,6 +65,21 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Contains("vide", empty.Errors);
     }
 
+    /// <summary>Un secret tapé devant <c>--stdin</c> s'afficherait à l'écran.</summary>
+    [Fact]
+    public void Protect_StandardInputTypedByTheUser_IsRefused()
+    {
+        _host.StandardInput.IsRedirected = false;
+        _host.StandardInput.Text = TestPresets.JoinPassword;
+
+        var result = _host.Run("secret", "protect", "--stdin");
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("entrée redirigée", result.Errors);
+        Assert.Contains("sans --stdin", result.Errors);
+        Assert.Equal(string.Empty, result.Output);
+    }
+
     [Fact]
     public void Protect_NeverAcceptsTheValueAsAnArgument()
     {

@@ -222,6 +222,15 @@ public partial class DocumentationTests
         Assert.Equal(declared.Select(c => c.ToString(CultureInfo.InvariantCulture)), described);
     }
 
+    /// <summary>Deux titres identiques : GitHub numérote l'ancre du second et un lien mènerait à la mauvaise section.</summary>
+    [Fact]
+    public void Headings_HaveUniqueAnchors()
+    {
+        var duplicates = Sections.GroupBy(s => Slug(s.Title), StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key);
+
+        Assert.Equal(string.Empty, string.Join(", ", duplicates));
+    }
+
     [Fact]
     public void Links_PointToExistingSections()
     {

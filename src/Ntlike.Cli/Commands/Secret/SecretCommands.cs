@@ -42,7 +42,7 @@ internal sealed class SecretProtectCommand(
             "Sur un autre système, faites lire le secret dans une variable d'environnement : { \"storage\": \"environment\", \"data\": \"NOM_DE_LA_VARIABLE\" }, ou faites-le demander à la construction : { \"storage\": \"prompt\" }.");
         var protector = protectors.FirstOrDefault(p => p.IsAvailable)
                         ?? throw new CliException(ExitCodes.Error, "Aucun protecteur de secrets n'est disponible sur cet ordinateur.");
-        var text = settings.StandardInput ? StandardInput.TrimFinalNewLine(input.ReadToEnd()) : Prompt();
+        var text = settings.StandardInput ? ReadStandardInput(cancellationToken) : Prompt(cancellationToken);
         if (string.IsNullOrEmpty(text))
         {
             throw new CliException(ExitCodes.InvalidArguments, "Le secret est vide : rien n'a été chiffré.");
@@ -53,7 +53,14 @@ internal sealed class SecretProtectCommand(
         return ExitCodes.Success;
     }
 
-    private string Prompt()
+    private string ReadStandardInput(CancellationToken cancellationToken) => input.IsRedirected
+        ? StandardInput.TrimFinalNewLine(input.ReadToEnd(cancellationToken))
+        : throw new CliException(
+            ExitCodes.InvalidArguments,
+            "--stdin attend une entrée redirigée (fichier ou tube) : tapé ici, le secret s'afficherait à l'écran.",
+            "Relancez la commande sans --stdin : la saisie est masquée.");
+
+    private string Prompt(CancellationToken cancellationToken)
     {
         if (!console.Profile.Capabilities.Interactive)
         {
@@ -65,8 +72,8 @@ internal sealed class SecretProtectCommand(
 
         // Les invites vont sur la sortie d'erreur : « ntlike secret protect > secret.json » ne contient que le JSON.
         var prompts = errors.Console.Profile.Capabilities.Interactive ? errors.Console : console;
-        var text = prompts.Prompt(new TextPrompt<string>("Secret à chiffrer :").Secret());
-        var confirmation = prompts.Prompt(new TextPrompt<string>("Confirmation :").Secret());
+        var text = MaskedInput.Ask(prompts, "Secret à chiffrer :", cancellationToken);
+        var confirmation = MaskedInput.Ask(prompts, "Confirmation :", cancellationToken);
         return string.Equals(text, confirmation, StringComparison.Ordinal)
             ? text
             : throw new CliException(ExitCodes.InvalidArguments, "Les deux saisies sont différentes : rien n'a été chiffré.");
