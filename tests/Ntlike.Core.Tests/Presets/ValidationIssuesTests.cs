@@ -1,6 +1,6 @@
 using Ntlike.Core.Validation;
 
-namespace Ntlike.Core.Tests.Validation;
+namespace Ntlike.Core.Tests.Presets;
 
 public class ValidationIssuesTests
 {

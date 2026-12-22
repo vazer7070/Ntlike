@@ -814,7 +814,7 @@ public sealed partial class ApplyViewModel : PageViewModel
             artifacts.Add(new RunArtifact("ISO", iso));
         }
 
-        if (Session.Preset.Output.VirtualDisk is { Enabled: true } disk && ResolveDisk(context, disk.Path) is { } file)
+        if (VirtualDiskPlanner.ResolveDiskPath(context) is { } file)
         {
             artifacts.Add(new RunArtifact("Disque virtuel", file));
         }
@@ -822,20 +822,6 @@ public sealed partial class ApplyViewModel : PageViewModel
         var isInPlace = WinPath.EqualsPath(image.WorkingImagePath, request.SourcePath)
             || (CanModifyMediaInPlace && !request.CopySourceToWorkspace);
         return (artifacts, isInPlace);
-    }
-
-    /// <summary>Fichier du disque virtuel, ou null si son chemin n'est pas utilisable (le plan le signale).</summary>
-    private string? ResolveDisk(PlanContext context, string? path)
-    {
-        try
-        {
-            var file = string.IsNullOrWhiteSpace(path) ? FileName(".vhdx") : context.ExpandTokens(path.Trim());
-            return WinPath.IsRooted(file) ? WinPath.Normalize(file) : WinPath.Combine(context.Layout.OutputDirectory, file);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
     }
 
     /// <summary>Une seule question, posée seulement si le plan contient des erreurs ou si un fichier existant est perdu.</summary>

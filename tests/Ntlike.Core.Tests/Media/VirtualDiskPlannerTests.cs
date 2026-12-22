@@ -51,15 +51,17 @@ public sealed class VirtualDiskPlannerTests
     [InlineData(@"disques\a.vhdx", @"C:\NTLike\Output\disques\a.vhdx")]
     [InlineData(@"{output}\a.vhdx", @"C:\NTLike\Output\a.vhdx")]
     public void Path_is_completed(string value, string expected) =>
-        Assert.Equal($"'{expected}'", MediaTestData.Variable(Script(Plan(p => p.Output.VirtualDisk.Path = value, out _)), "NtlDiskPath"));
+        Assert.Equal(($"'{expected}'", expected), (MediaTestData.Variable(Script(Plan(p => p.Output.VirtualDisk.Path = value, out var context)), "NtlDiskPath"), VirtualDiskPlanner.ResolveDiskPath(context)));
 
     [Theory]
     [InlineData(@"D:\VM\po?ste.vhdx")]
     [InlineData(@"D:\VM\con.vhdx")]
+    [InlineData(@"{mount}\a.vhdx")]
     public void Impossible_path_is_an_error(string value)
     {
         Assert.Empty(Plan(p => p.Output.VirtualDisk.Path = value, out var context));
         Assert.Equal(["NTL-VHD-002"], context.Codes(IssueSeverity.Error));
+        Assert.Null(VirtualDiskPlanner.ResolveDiskPath(context));
     }
 
     [Fact]

@@ -358,7 +358,7 @@ public class ApplyViewModelTests
         var output = host.Session.Preset.Output;
         output.CreateIso = true;
         output.VirtualDisk.Enabled = true;
-        output.VirtualDisk.Path = @"{output}\essai.vhdx";
+        output.VirtualDisk.Path = "essai";
         var page = await OpenAsync(host);
         host.Files.AddFile(host.Workspace + @"\Output\Poste standard.iso");
         host.Files.AddFile(host.Workspace + @"\Output\essai.vhdx");
