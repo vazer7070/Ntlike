@@ -7,7 +7,7 @@ namespace Ntlike.Core.Tests.Presets;
 
 /// <summary>
 /// Accord entre la validation du preset (<c>NTL-COMP-1xx</c>) et le planificateur des composants (<c>NTL-COMP-0xx</c>), qui
-/// fait autorité : ce que l'un refuse, l'autre le refuse aussi, et les avertissements désignent les mêmes composants.
+/// fait autorité : les avertissements désignent les mêmes composants, avec les mêmes phrases, et aucun retrait n'est refusé.
 /// </summary>
 public class PresetComponentRulesTests
 {
@@ -31,7 +31,7 @@ public class PresetComponentRulesTests
             }
 
             var codes = Codes(kind, entry.PresetPatterns[0], usesWinget).Validator;
-            Assert.Equal(entry.Protected, codes.Contains("NTL-COMP-104"));
+            Assert.Equal(entry.Protected, codes.Contains("NTL-COMP-104") || (entry.Protected && codes.Contains("NTL-COMP-106")));
         }
     }
 
@@ -57,11 +57,12 @@ public class PresetComponentRulesTests
 
         var issues = PresetValidator.Validate(preset);
 
-        var refused = Assert.Single(issues, i => i.Code == "NTL-COMP-104");
-        Assert.Contains("« Microsoft.WindowsStore* » désigne des composants protégés, à ne jamais supprimer (Microsoft Store (Microsoft.WindowsStore))", refused.Message, StringComparison.Ordinal);
+        var guarded = Assert.Single(issues, i => i.Code == "NTL-COMP-104");
+        Assert.Equal("« Microsoft.WindowsStore* » retire Microsoft Store : Windows en dépend.", guarded.Message);
         var warned = Assert.Single(issues, i => i.Code == "NTL-COMP-105");
-        Assert.Contains("(Microsoft.MicrosoftEdge.Stable) : Edge est surtout une application Win32.", warned.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Réf.", warned.Message, StringComparison.Ordinal);
+        Assert.StartsWith("« Microsoft.MicrosoftEdge.Stable » retire ", warned.Message, StringComparison.Ordinal);
+        Assert.Contains("Edge est surtout une application Win32.", warned.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("Réf.", warned.Detail, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -91,16 +92,16 @@ public class PresetComponentRulesTests
     [InlineData(@"\\serveur\partage")]
     [InlineData(@"Program Files\WindowsApps\Microsoft.*")]
     [InlineData(@"\")]
-    public void RemovedPath_RefusedByThePlannerIsRefusedByTheValidator(string path)
+    public void RemovedPath_HasTheVerdictOfThePlanner(string path)
     {
         var preset = new Preset { Name = "Test" };
         preset.Components.RemovePaths.Add(path);
         var context = TestContexts.Create(preset, build: Build);
         _ = ComponentPlanner.RemoveComponents(context).ToList();
 
-        var refused = context.Issues.Any(i => i.Code is "NTL-COMP-004" or "NTL-COMP-005");
+        var planned = context.Issues.Where(i => i.Code is "NTL-COMP-004" or "NTL-COMP-005").Select(i => (i.Code == "NTL-COMP-004" ? "NTL-COMP-115" : "NTL-COMP-109", i.Message));
 
-        Assert.Equal(refused, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-COMP-109"));
+        Assert.Equal(planned, PresetValidator.Validate(preset).Where(i => i.Code is "NTL-COMP-109" or "NTL-COMP-115").Select(i => (i.Code, i.Message)));
     }
 
     private static void AssertSameVerdict(ComponentKind kind, string pattern, bool usesWinget)
@@ -108,13 +109,15 @@ public class PresetComponentRulesTests
         var (validator, planner) = Codes(kind, pattern, usesWinget);
         var context = $"{kind} « {pattern} » : validation [{string.Join(", ", validator)}], plan [{string.Join(", ", planner)}]";
 
-        Assert.True(planner.Contains("NTL-COMP-001") == validator.Contains("NTL-COMP-104"), context);
+        foreach (var (own, other) in new[]
+        {
+            ("NTL-COMP-001", "NTL-COMP-104"), ("NTL-COMP-003", "NTL-COMP-102"), ("NTL-COMP-018", "NTL-COMP-106"),
+        })
+        {
+            Assert.True(planner.Contains(own) == validator.Contains(other), context);
+        }
 
-        // Le plan s'arrête au premier refus d'un motif ; la validation signale aussi ce qu'il casserait.
-        Assert.True(!planner.Contains("NTL-COMP-002") || validator.Contains("NTL-COMP-105"), context);
-        Assert.True(!validator.Contains("NTL-COMP-105") || planner.Contains("NTL-COMP-002") || planner.Contains("NTL-COMP-018"), context);
-        Assert.True(!planner.Contains("NTL-COMP-018") || validator.Contains("NTL-COMP-106"), context);
-        Assert.True(!validator.Contains("NTL-COMP-106") || planner.Contains("NTL-COMP-018") || planner.Contains("NTL-COMP-001"), context);
+        Assert.True(planner.Contains("NTL-COMP-002") == (validator.Contains("NTL-COMP-105") || validator.Contains("NTL-COMP-114")), context);
     }
 
     private static (HashSet<string> Validator, HashSet<string> Planner) Codes(ComponentKind kind, string pattern, bool usesWinget)

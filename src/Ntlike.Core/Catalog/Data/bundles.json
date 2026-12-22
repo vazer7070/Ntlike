@@ -1,1 +1,800 @@
-[]
+[
+  {
+    "id": "edge",
+    "name": "Microsoft Edge",
+    "category": "Navigateurs",
+    "risk": "caution",
+    "description": "Plus de navigateur tant qu'un autre n'est pas installé.",
+    "notes": "WebView2 et le service de mise à jour, utilisés par d'autres applications, sont conservés.",
+    "removeAppx": ["Microsoft.MicrosoftEdge.Stable*", "Microsoft.Edge.GameAssist*"],
+    "removeSystemApps": ["Microsoft.MicrosoftEdge_*", "Microsoft.MicrosoftEdgeDevToolsClient_*"],
+    "removePaths": [
+      "Program Files (x86)\\Microsoft\\Edge",
+      "Program Files (x86)\\Microsoft\\EdgeCore",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk",
+      "Users\\Public\\Desktop\\Microsoft Edge.lnk",
+      "Users\\Default\\AppData\\Roaming\\Microsoft\\Internet Explorer\\Quick Launch\\Microsoft Edge.lnk"
+    ],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft Edge"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\ClientState\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\EdgeUpdate"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\Active Setup\\Installed Components\\{9459C573-B17A-45AE-9F64-1857B5D58CEE}"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate", "name": "Install{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Microsoft\\EdgeUpdate", "name": "DoNotUpdateToEdgeWithChromium", "data": "1"}
+    ]
+  },
+  {
+    "id": "webview2",
+    "name": "WebView2",
+    "category": "Navigateurs",
+    "risk": "risky",
+    "description": "Widgets, Outlook, Teams et de nombreux logiciels ne fonctionnent plus.",
+    "notes": "Le menu Démarrer de Windows 11 perd ses résultats web et certaines pages des Paramètres restent vides.",
+    "removeSystemApps": ["Microsoft.Win32WebViewHost_*"],
+    "removeCapabilities": ["Edge.Webview2.Platform*"],
+    "removePackages": ["Microsoft-Edge-WebView-FOD-Package~*"],
+    "removePaths": ["Program Files (x86)\\Microsoft\\EdgeWebView", "Windows\\System32\\Microsoft-Edge-WebView"],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft EdgeWebView"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate", "name": "Install{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "data": "0"}
+    ]
+  },
+  {
+    "id": "edge-update",
+    "name": "Mise à jour d'Edge et de WebView2",
+    "category": "Navigateurs",
+    "risk": "risky",
+    "description": "Edge et WebView2 ne reçoivent plus de correctifs de sécurité.",
+    "notes": "À utiliser quand Edge et WebView2 sont retirés eux aussi.",
+    "removePaths": ["Program Files (x86)\\Microsoft\\EdgeUpdate"],
+    "removeTasks": ["\\MicrosoftEdgeUpdateTask*"],
+    "removeServices": ["edgeupdate", "edgeupdatem", "MicrosoftEdgeElevationService"],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft Edge Update"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate"},
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\EdgeUpdate"}
+    ]
+  },
+  {
+    "id": "onedrive",
+    "name": "OneDrive",
+    "category": "Communication et cloud",
+    "risk": "safe",
+    "description": "Les fichiers ne sont plus synchronisés avec le cloud.",
+    "removeAppx": ["Microsoft.OneDriveSync*"],
+    "removePackages": ["Microsoft-Windows-OneDrive-Setup-Package~*"],
+    "removePaths": [
+      "Windows\\System32\\OneDriveSetup.exe",
+      "Windows\\SysWOW64\\OneDriveSetup.exe",
+      "Windows\\System32\\OneDrive.ico",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\OneDrive.lnk",
+      "Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\OneDrive.lnk",
+      "Program Files\\Microsoft OneDrive"
+    ],
+    "removeTasks": ["\\OneDrive*"],
+    "registry": [
+      {"kind": "deleteValue", "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "name": "OneDriveSetup"},
+      {"kind": "deleteValue", "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "name": "OneDrive"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive", "name": "DisableFileSyncNGSC", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}", "name": "System.IsPinnedToNameSpaceTree", "data": "0", "onlyIfKeyExists": true},
+      {"key": "HKLM\\SOFTWARE\\Classes\\WOW6432Node\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}", "name": "System.IsPinnedToNameSpaceTree", "data": "0", "onlyIfKeyExists": true}
+    ]
+  },
+  {
+    "id": "teams",
+    "name": "Microsoft Teams",
+    "category": "Communication et cloud",
+    "risk": "safe",
+    "description": "Teams n'est plus préinstallé ; il peut être réinstallé.",
+    "removeAppx": ["MSTeams*", "MicrosoftTeams*"],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\TFLUpdate"},
+      {"key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Communications", "name": "ConfigureChatAutoInstall", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Chat", "name": "ChatIcon", "data": "3"}
+    ]
+  },
+  {
+    "id": "outlook",
+    "name": "Outlook, Courrier et Calendrier",
+    "category": "Communication et cloud",
+    "risk": "safe",
+    "description": "Plus d'application de messagerie préinstallée.",
+    "removeAppx": ["Microsoft.OutlookForWindows*", "microsoft.windowscommunicationsapps*"],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\OutlookUpdate"},
+      {"key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe", "name": "BlockedOobeUpdaters", "type": "string", "data": "[\"MS_Outlook\"]"}
+    ]
+  },
+  {
+    "id": "phone-link",
+    "name": "Mobile connecté",
+    "category": "Communication et cloud",
+    "risk": "safe",
+    "description": "Le téléphone n'est plus accessible depuis Windows.",
+    "removeAppx": ["Microsoft.YourPhone*"],
+    "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableMmx", "data": "0"}]
+  },
+  {
+    "id": "cross-device",
+    "name": "Expérience multi-appareils",
+    "category": "Communication et cloud",
+    "risk": "safe",
+    "description": "Plus de partage ni de reprise d'activité entre appareils.",
+    "minBuild": 22000,
+    "removeAppx": ["MicrosoftWindows.CrossDevice*"],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\CrossDeviceUpdate"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableCdp", "data": "0"}
+    ]
+  },
+  {
+    "id": "copilot",
+    "name": "Copilot",
+    "category": "Intelligence artificielle",
+    "risk": "safe",
+    "description": "Plus d'assistant Copilot dans Windows.",
+    "removeAppx": ["Microsoft.Copilot*", "Microsoft.Windows.Ai.Copilot.Provider*"],
+    "removePackages": ["Microsoft-Copilot-Package~*"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "data": "1"},
+      {"key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "data": "1"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowCopilotButton", "data": "0"}
+    ]
+  },
+  {
+    "id": "ai",
+    "name": "Recall et composants IA",
+    "category": "Intelligence artificielle",
+    "risk": "caution",
+    "description": "Plus de Recall, de Click to Do ni de fonctions IA locales.",
+    "minBuild": 26100,
+    "removeAppx": ["Microsoft.Windows.AIHub*"],
+    "removeSystemApps": ["MicrosoftWindows.Client.AIX_*", "MicrosoftWindows.Client.CoreAI_*", "Microsoft.Windows.AugLoop.CBS_*"],
+    "disableFeatures": ["Recall"],
+    "removePackages": ["UserExperience-Recall-Package~*", "UserExperience-AIX-Package~*"],
+    "removePaths": ["ProgramData\\Microsoft\\Windows\\WSAIFabric"],
+    "removeTasks": ["\\Microsoft\\Windows\\WindowsAI\\*"],
+    "removeServices": ["WSAIFabricSvc"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableAIDataAnalysis", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "AllowRecallEnablement", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableClickToDo", "data": "1"}
+    ]
+  },
+  {
+    "id": "widgets",
+    "name": "Widgets",
+    "category": "Personnalisation",
+    "risk": "safe",
+    "description": "Plus d'actualités ni de météo dans la barre des tâches.",
+    "removeAppx": [
+      "MicrosoftWindows.Client.WebExperience*",
+      "Microsoft.WidgetsPlatformRuntime*",
+      "Microsoft.StartExperiencesApp*",
+      "Microsoft.BingNews*"
+    ],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh", "name": "AllowNewsAndInterests", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Feeds", "name": "EnableFeeds", "data": "0"}
+    ]
+  },
+  {
+    "id": "gaming",
+    "name": "Xbox et jeux",
+    "category": "Jeux",
+    "risk": "caution",
+    "description": "Plus de Game Bar ; les jeux du Xbox Game Pass ne démarrent plus.",
+    "removeAppx": [
+      "Microsoft.GamingApp*",
+      "Microsoft.XboxApp*",
+      "Microsoft.Xbox.TCUI*",
+      "Microsoft.XboxGameOverlay*",
+      "Microsoft.XboxGamingOverlay*",
+      "Microsoft.XboxIdentityProvider*",
+      "Microsoft.XboxSpeechToTextOverlay*",
+      "Microsoft.Edge.GameAssist*"
+    ],
+    "removeSystemApps": ["Microsoft.XboxGameCallableUI_*"],
+    "removePaths": ["Windows\\bcastdvr", "Windows\\GameBarPresenceWriter", "Windows\\System32\\GameBarPresenceWriter.exe"],
+    "removeTasks": ["\\Microsoft\\XblGameSave\\*"],
+    "removeServices": [
+      "XblAuthManager",
+      "XblGameSave",
+      "XboxNetApiSvc",
+      "XboxGipSvc",
+      "xboxgip",
+      "BcastDVRUserService",
+      "GameInputSvc"
+    ],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", "name": "AllowGameDVR", "data": "0"},
+      {"key": "HKCU\\System\\GameConfigStore", "name": "GameDVR_Enabled", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "name": "AppCaptureEnabled", "data": "0"}
+    ]
+  },
+  {
+    "id": "media-apps",
+    "name": "Clipchamp et applications multimédias",
+    "category": "Multimédia",
+    "risk": "safe",
+    "description": "Plus d'application pour lire ou monter des vidéos.",
+    "removeAppx": ["Clipchamp.Clipchamp*", "Microsoft.ZuneMusic*", "Microsoft.ZuneVideo*", "Microsoft.WindowsSoundRecorder*"]
+  },
+  {
+    "id": "media-player",
+    "name": "Windows Media Player (ancien)",
+    "category": "Multimédia",
+    "risk": "caution",
+    "description": "Certains logiciels de lecture vidéo ne fonctionnent plus.",
+    "removeCapabilities": ["Media.WindowsMediaPlayer*"],
+    "disableFeatures": ["WindowsMediaPlayer", "MediaPlayback"],
+    "removePaths": [
+      "Program Files\\Windows Media Player",
+      "Program Files (x86)\\Windows Media Player",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Windows Media Player*.lnk",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Windows Media Player*.lnk"
+    ],
+    "removeTasks": ["\\Microsoft\\Windows\\Windows Media Sharing\\*"],
+    "removeServices": ["WMPNetworkSvc"]
+  },
+  {
+    "id": "codecs",
+    "name": "Codecs vidéo et image du Store",
+    "category": "Multimédia",
+    "risk": "caution",
+    "description": "Les fichiers HEVC, AV1, VP9, HEIF, WebP et RAW ne s'ouvrent plus.",
+    "removeAppx": [
+      "Microsoft.AV1VideoExtension*",
+      "Microsoft.AVCEncoderVideoExtension*",
+      "Microsoft.HEIFImageExtension*",
+      "Microsoft.HEVCVideoExtension*",
+      "Microsoft.MPEG2VideoExtension*",
+      "Microsoft.RawImageExtension*",
+      "Microsoft.VP9VideoExtensions*",
+      "Microsoft.WebMediaExtensions*",
+      "Microsoft.WebpImageExtension*"
+    ]
+  },
+  {
+    "id": "store",
+    "name": "Microsoft Store",
+    "category": "Store et applications",
+    "risk": "risky",
+    "description": "Les applications du Store ne s'installent ni ne se mettent à jour.",
+    "notes": "Le Store ne se réinstalle pas facilement. Les applications déjà présentes restent utilisables.",
+    "removeAppx": ["Microsoft.WindowsStore*", "Microsoft.StorePurchaseApp*"],
+    "removeTasks": [
+      "\\Microsoft\\Windows\\PushToInstall\\*",
+      "\\Microsoft\\Windows\\InstallService\\*",
+      "\\Microsoft\\Windows\\WindowsUpdate\\Automatic App Update"
+    ],
+    "removeServices": ["PushToInstall", "InstallService"],
+    "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\WindowsStore", "name": "RemoveWindowsStore", "data": "1"}]
+  },
+  {
+    "id": "app-installer",
+    "name": "Programme d'installation d'application (winget)",
+    "category": "Store et applications",
+    "risk": "risky",
+    "description": "Winget et les fichiers .msix ne fonctionnent plus.",
+    "removeAppx": ["Microsoft.DesktopAppInstaller*", "Microsoft.Winget.Platform.Source*"]
+  },
+  {
+    "id": "consumer-content",
+    "name": "Contenu suggéré et applications promotionnelles",
+    "category": "Store et applications",
+    "risk": "safe",
+    "description": "Plus d'applications ni de publicités proposées par Windows.",
+    "notes": "Windows à la une (images de l'écran de verrouillage) ne fonctionne plus.",
+    "removeAppx": [
+      "Microsoft.MicrosoftSolitaireCollection*",
+      "Microsoft.MicrosoftOfficeHub*",
+      "Microsoft.BingSearch*",
+      "Microsoft.Todos*",
+      "Microsoft.PowerAutomateDesktop*",
+      "Microsoft.Windows.DevHome*",
+      "Microsoft.SkypeApp*",
+      "Microsoft.Office.OneNote*",
+      "Microsoft.MixedReality.Portal*",
+      "Microsoft.Microsoft3DViewer*",
+      "Microsoft.OneConnect*",
+      "Microsoft.Wallet*"
+    ],
+    "removeSystemApps": ["Microsoft.Windows.ContentDeliveryManager_*"],
+    "registry": [
+      {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\DevHomeUpdate"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsConsumerFeatures", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableSoftLanding", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableCloudOptimizedContent", "data": "1"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "ContentDeliveryAllowed", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEverEnabled", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SystemPaneSuggestionsEnabled", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContentEnabled", "data": "0"}
+    ]
+  },
+  {
+    "id": "cortana",
+    "name": "Cortana",
+    "category": "Store et applications",
+    "risk": "safe",
+    "description": "Plus d'assistant vocal Cortana.",
+    "maxBuild": 22631,
+    "removeAppx": ["Microsoft.549981C3F5F10*"],
+    "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "name": "AllowCortana", "data": "0"}]
+  },
+  {
+    "id": "family",
+    "name": "Contrôle parental",
+    "category": "Store et applications",
+    "risk": "safe",
+    "description": "Les comptes d'enfants ne sont plus surveillés.",
+    "removeAppx": ["MicrosoftCorporationII.MicrosoftFamily*"],
+    "removeSystemApps": ["ParentalControls_*"],
+    "removeTasks": ["\\Microsoft\\Windows\\Shell\\FamilySafety*"],
+    "removeServices": ["WpcMonSvc"]
+  },
+  {
+    "id": "defender",
+    "name": "Antivirus Microsoft Defender",
+    "category": "Sécurité",
+    "risk": "risky",
+    "description": "Plus aucune protection antivirus sans un autre logiciel.",
+    "notes": "Le pare-feu Windows est conservé.",
+    "removePackages": ["Windows-Defender-AM-Default-Definitions*"],
+    "removePaths": [
+      "Program Files\\Windows Defender",
+      "Program Files (x86)\\Windows Defender",
+      "Program Files\\Windows Defender Advanced Threat Protection",
+      "ProgramData\\Microsoft\\Windows Defender",
+      "ProgramData\\Microsoft\\Windows Defender Advanced Threat Protection",
+      "Windows\\System32\\drivers\\wd"
+    ],
+    "removeTasks": [
+      "\\Microsoft\\Windows\\Windows Defender\\*",
+      "\\Microsoft\\Windows\\ExploitGuard\\*",
+      "\\Microsoft\\Windows\\Sense\\*"
+    ],
+    "removeServices": [
+      "WinDefend",
+      "WdNisSvc",
+      "WdNisDrv",
+      "WdFilter",
+      "WdBoot",
+      "WdmCompanionFilter",
+      "Sense",
+      "MDCoreSvc",
+      "MsSecCore",
+      "MsSecFlt",
+      "MsSecWfp"
+    ],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender", "name": "DisableAntiSpyware", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection", "name": "DisableRealtimeMonitoring", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\MRT", "name": "DontOfferThroughWUAU", "data": "1"}
+    ]
+  },
+  {
+    "id": "smartscreen",
+    "name": "SmartScreen",
+    "category": "Sécurité",
+    "risk": "risky",
+    "description": "Les programmes et sites malveillants ne sont plus signalés.",
+    "removeSystemApps": ["Microsoft.Windows.AppRep.ChxApp_*"],
+    "removePaths": [
+      "Windows\\System32\\smartscreen.exe",
+      "Windows\\System32\\smartscreen.dll",
+      "Windows\\System32\\smartscreenps.dll",
+      "Windows\\SysWOW64\\smartscreen.dll",
+      "Windows\\SysWOW64\\smartscreenps.dll",
+      "Windows\\System32\\WebThreatDefSvc"
+    ],
+    "removeServices": ["webthreatdefsvc", "webthreatdefusersvc"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableSmartScreen", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "SmartScreenEnabled", "type": "string", "data": "Off"},
+      {"key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AppHost", "name": "EnableWebContentEvaluation", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "name": "SmartScreenEnabled", "data": "0"}
+    ]
+  },
+  {
+    "id": "security-center",
+    "name": "Sécurité Windows",
+    "category": "Sécurité",
+    "risk": "risky",
+    "description": "Plus d'interface pour l'antivirus et le pare-feu, ni d'alerte.",
+    "removeAppx": ["Microsoft.SecHealthUI*"],
+    "removeSystemApps": ["Microsoft.Windows.SecHealthUI_*"],
+    "removePaths": [
+      "Windows\\System32\\SecurityHealthSystray.exe",
+      "Windows\\System32\\SecurityHealth",
+      "ProgramData\\Microsoft\\Windows Security Health"
+    ],
+    "removeServices": ["SecurityHealthService", "wscsvc"],
+    "registry": [
+      {"kind": "deleteValue", "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "name": "SecurityHealth"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender Security Center\\Systray", "name": "HideSystray", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender Security Center\\Notifications", "name": "DisableNotifications", "data": "1"}
+    ]
+  },
+  {
+    "id": "telemetry",
+    "name": "Télémétrie et commentaires",
+    "category": "Confidentialité",
+    "risk": "caution",
+    "description": "Plus de données envoyées à Microsoft ; Intune et Autopatch en ont besoin.",
+    "removeAppx": ["Microsoft.WindowsFeedbackHub*"],
+    "removePaths": [
+      "Windows\\System32\\CompatTelRunner.exe",
+      "Windows\\System32\\DeviceCensus.exe",
+      "Windows\\DiagTrack",
+      "ProgramData\\Microsoft\\Diagnosis"
+    ],
+    "removeTasks": [
+      "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser*",
+      "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+      "\\Microsoft\\Windows\\Application Experience\\MareBackup",
+      "\\Microsoft\\Windows\\Application Experience\\AitAgent",
+      "\\Microsoft\\Windows\\Customer Experience Improvement Program\\*",
+      "\\Microsoft\\Windows\\Feedback\\Siuf\\*",
+      "\\Microsoft\\Windows\\Autochk\\Proxy",
+      "\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector",
+      "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageData*",
+      "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\BootstrapUsageDataReporting",
+      "\\Microsoft\\Windows\\Sustainability\\SustainabilityTelemetry",
+      "\\Microsoft\\Windows\\PI\\Sqm-Tasks",
+      "\\Microsoft\\Windows\\Device Information\\*"
+    ],
+    "removeServices": ["DiagTrack", "InventorySvc"],
+    "disableServices": ["dmwappushservice"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "DoNotShowFeedbackNotifications", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "AITEnable", "data": "0"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableInventory", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\SQMClient\\Windows", "name": "CEIPEnable", "data": "0"},
+      {"key": "HKCU\\Software\\Microsoft\\Siuf\\Rules", "name": "NumberOfSIUFInPeriod", "data": "0"}
+    ]
+  },
+  {
+    "id": "error-reporting",
+    "name": "Rapports d'erreurs",
+    "category": "Confidentialité",
+    "risk": "safe",
+    "description": "Les plantages ne sont plus signalés à Microsoft.",
+    "removePaths": ["ProgramData\\Microsoft\\Windows\\WER"],
+    "removeTasks": ["\\Microsoft\\Windows\\Windows Error Reporting\\*"],
+    "removeServices": ["WerSvc", "wercplsupport"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting", "name": "Disabled", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting", "name": "Disabled", "data": "1"}
+    ]
+  },
+  {
+    "id": "windows-update",
+    "name": "Windows Update",
+    "category": "Mises à jour",
+    "risk": "dangerous",
+    "description": "Plus aucune mise à jour, de sécurité comprise.",
+    "notes": "Le Store, « dism /Add-Capability » en ligne et WSUS ne fonctionnent plus. Les .msu s'installent encore avec dism.",
+    "removeTasks": [
+      "\\Microsoft\\Windows\\UpdateOrchestrator\\*",
+      "\\Microsoft\\Windows\\WaaSMedic\\*",
+      "\\Microsoft\\Windows\\WindowsUpdate\\*"
+    ],
+    "removeServices": ["wuauserv", "UsoSvc", "WaaSMedicSvc"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "SetDisableUXWUAccess", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "DoNotConnectToWindowsUpdateInternetLocations", "data": "1"}
+    ]
+  },
+  {
+    "id": "delivery-optimization",
+    "name": "Optimisation de la distribution",
+    "category": "Mises à jour",
+    "risk": "risky",
+    "description": "Windows Update et le Store peuvent ne plus rien télécharger.",
+    "removeServices": ["DoSvc"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "name": "DODownloadMode", "data": "99"}
+    ]
+  },
+  {
+    "id": "location",
+    "name": "Localisation",
+    "category": "Matériel et localisation",
+    "risk": "safe",
+    "description": "Les applications ne connaissent plus la position du PC.",
+    "removeTasks": ["\\Microsoft\\Windows\\Location\\*"],
+    "removeServices": ["lfsvc"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors", "name": "DisableLocation", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location", "name": "Value", "type": "string", "data": "Deny"}
+    ]
+  },
+  {
+    "id": "maps",
+    "name": "Cartes",
+    "category": "Matériel et localisation",
+    "risk": "safe",
+    "description": "Plus d'application Cartes ni de cartes hors connexion.",
+    "removeAppx": ["Microsoft.WindowsMaps*"],
+    "removePaths": ["ProgramData\\Microsoft\\MapData"],
+    "removeTasks": ["\\Microsoft\\Windows\\Maps\\*"],
+    "removeServices": ["MapsBroker"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Maps", "name": "AutoDownloadAndUpdateMapData", "data": "0"}
+    ]
+  },
+  {
+    "id": "biometrics",
+    "name": "Biométrie et Windows Hello",
+    "category": "Matériel et localisation",
+    "risk": "caution",
+    "description": "Plus de connexion par visage ni par empreinte digitale.",
+    "notes": "Le code PIN et les clés de sécurité restent utilisables.",
+    "removeSystemApps": ["Microsoft.BioEnrollment_*"],
+    "removeCapabilities": ["Hello.Face.*"],
+    "removePackages": ["Microsoft-Windows-Hello-Face-Package~*"],
+    "removeServices": ["WbioSrvc"],
+    "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Biometrics", "name": "Enabled", "data": "0"}]
+  },
+  {
+    "id": "speech",
+    "name": "Reconnaissance et synthèse vocales",
+    "category": "Langues et saisie",
+    "risk": "caution",
+    "description": "Le Narrateur et la dictée n'ont plus de voix ni de modèle.",
+    "removeCapabilities": ["Language.Speech*", "Language.TextToSpeech*"],
+    "removePaths": [
+      "Windows\\Speech_OneCore\\Engines",
+      "ProgramData\\Microsoft\\Speech_OneCore",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessibility\\Speech Recognition.lnk",
+      "Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Accessibility\\Speech Recognition.lnk"
+    ],
+    "removeTasks": ["\\Microsoft\\Windows\\Speech\\*"],
+    "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Speech", "name": "AllowSpeechModelUpdate", "data": "0"}]
+  },
+  {
+    "id": "handwriting-ocr",
+    "name": "Écriture manuscrite et reconnaissance de texte",
+    "category": "Langues et saisie",
+    "risk": "caution",
+    "description": "Plus de saisie au stylet ni de texte extrait des images.",
+    "removeCapabilities": ["Language.Handwriting*", "Language.OCR*", "MathRecognizer*"],
+    "removePackages": ["Microsoft-Windows-WinOcr-FOD-Package~*"],
+    "removePaths": ["Windows\\OCR", "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Math Input Panel.lnk"]
+  },
+  {
+    "id": "input-asia",
+    "name": "Saisie d'Asie de l'Est",
+    "category": "Langues et saisie",
+    "risk": "caution",
+    "description": "Plus de saisie en chinois, en japonais ni en coréen.",
+    "removeCapabilities": ["Language.Fonts.*"],
+    "removePaths": [
+      "Windows\\InputMethod\\CHS",
+      "Windows\\InputMethod\\CHT",
+      "Windows\\InputMethod\\JPN",
+      "Windows\\InputMethod\\KOR",
+      "Windows\\System32\\InputMethod\\CHS",
+      "Windows\\System32\\InputMethod\\CHT",
+      "Windows\\System32\\InputMethod\\JPN",
+      "Windows\\System32\\InputMethod\\KOR",
+      "Windows\\IME\\IME??",
+      "Windows\\System32\\IME\\IME??",
+      "Windows\\SysWOW64\\IME\\IME??"
+    ]
+  },
+  {
+    "id": "printing",
+    "name": "Impression",
+    "category": "Impression et numérisation",
+    "risk": "risky",
+    "description": "Plus aucune imprimante, PDF compris.",
+    "removeSystemApps": ["Microsoft.Windows.PrintQueueActionCenter_*"],
+    "removeCapabilities": ["Print.Management.Console*", "Print.EnterpriseCloudPrint*", "Print.MopriaCloudService*"],
+    "disableFeatures": ["Printing-PrintToPDFServices-Features", "Printing-XPSServices-Features", "Printing-Foundation-Features"],
+    "removeTasks": ["\\Microsoft\\Windows\\Printing\\*"],
+    "removeServices": [
+      "Spooler",
+      "PrintNotify",
+      "PrintWorkflowUserSvc",
+      "PrintDeviceConfigurationService",
+      "PrintScanBrokerService"
+    ]
+  },
+  {
+    "id": "fax-scan",
+    "name": "Télécopie et numérisation",
+    "category": "Impression et numérisation",
+    "risk": "caution",
+    "description": "Les scanners ne fonctionnent plus.",
+    "removeCapabilities": ["Print.Fax.Scan*"],
+    "disableFeatures": ["FaxServicesClientPackage"],
+    "removePaths": [
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Windows Fax and Scan.lnk",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Windows Fax and Scan.lnk"
+    ],
+    "removeServices": ["Fax", "StiSvc", "WiaRpc"]
+  },
+  {
+    "id": "remote-desktop",
+    "name": "Bureau à distance",
+    "category": "Accès à distance",
+    "risk": "caution",
+    "description": "Plus de connexion à distance, depuis ce PC ni vers lui.",
+    "removeAppx": ["Microsoft.RemoteDesktop*", "MicrosoftCorporationII.Windows365*"],
+    "disableFeatures": ["Microsoft-RemoteDesktopConnection"],
+    "removePaths": [
+      "Windows\\System32\\mstsc.exe",
+      "Windows\\SysWOW64\\mstsc.exe",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Remote Desktop Connection.lnk"
+    ],
+    "removeServices": ["TermService", "SessionEnv", "UmRdpService"],
+    "registry": [
+      {"key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server", "name": "fDenyTSConnections", "data": "1"}
+    ]
+  },
+  {
+    "id": "remote-assistance",
+    "name": "Assistance à distance et Assistance rapide",
+    "category": "Accès à distance",
+    "risk": "safe",
+    "description": "Un tiers ne peut plus prendre la main sur le PC.",
+    "removeAppx": ["MicrosoftCorporationII.QuickAssist*"],
+    "removeCapabilities": ["App.Support.QuickAssist*"],
+    "removePackages": ["Microsoft-Windows-RemoteAssistance-Package-Client~*"],
+    "removePaths": [
+      "Windows\\System32\\msra.exe",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Quick Assist.lnk"
+    ],
+    "removeTasks": ["\\Microsoft\\Windows\\RemoteAssistance\\*"],
+    "registry": [
+      {"key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "name": "fAllowToGetHelp", "data": "0"}
+    ]
+  },
+  {
+    "id": "hyper-v",
+    "name": "Hyper-V, Sandbox et conteneurs",
+    "category": "Virtualisation",
+    "risk": "caution",
+    "description": "Plus de machine virtuelle, de Sandbox ni de WSL 2 sur ce PC.",
+    "notes": "Windows fonctionne toujours dans une machine virtuelle : ses pilotes d'invité sont conservés.",
+    "disableFeatures": [
+      "Microsoft-Hyper-V*",
+      "VirtualMachinePlatform",
+      "HypervisorPlatform",
+      "Containers*",
+      "Windows-Defender-ApplicationGuard"
+    ],
+    "removePackages": [
+      "Microsoft-Hyper-V-ClientEdition-Package~*",
+      "Containers-DisposableClientVM-Package~*",
+      "Containers-ApplicationGuard-Package~*"
+    ],
+    "removeTasks": ["\\Microsoft\\Windows\\Containers\\*"]
+  },
+  {
+    "id": "wsl",
+    "name": "Sous-système Linux",
+    "category": "Virtualisation",
+    "risk": "safe",
+    "description": "Plus de distribution Linux dans Windows.",
+    "removeAppx": ["MicrosoftCorporationII.WindowsSubsystemForLinux*"],
+    "disableFeatures": ["Microsoft-Windows-Subsystem-Linux"],
+    "removePackages": ["Microsoft-Windows-Lxss-Optional-Package~*"],
+    "removePaths": ["Windows\\System32\\lxss", "Windows\\System32\\wsl.exe", "Windows\\System32\\bash.exe"],
+    "removeTasks": ["\\Microsoft\\Windows\\Windows Subsystem For Linux\\*"],
+    "removeServices": ["LxssManager"]
+  },
+  {
+    "id": "internet-explorer",
+    "name": "Internet Explorer et mode IE",
+    "category": "Composants anciens",
+    "risk": "caution",
+    "description": "Les sites qui demandent le mode Internet Explorer ne s'ouvrent plus.",
+    "removeCapabilities": ["Browser.InternetExplorer*"],
+    "disableFeatures": ["Internet-Explorer-Optional-amd64"],
+    "removePaths": [
+      "Program Files\\Internet Explorer",
+      "Program Files (x86)\\Internet Explorer",
+      "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Internet Explorer.lnk",
+      "Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Internet Explorer.lnk"
+    ]
+  },
+  {
+    "id": "legacy",
+    "name": "WMIC, VBScript, PowerShell 2 et SMB 1",
+    "category": "Composants anciens",
+    "risk": "caution",
+    "description": "Certains anciens scripts, installeurs et NAS ne fonctionnent plus.",
+    "removeCapabilities": ["WMIC*", "VBSCRIPT*", "App.StepsRecorder*"],
+    "disableFeatures": ["MicrosoftWindowsPowerShellV2*", "SMB1Protocol*", "LegacyComponents", "DirectPlay"],
+    "removePaths": ["ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Steps Recorder.lnk"]
+  },
+  {
+    "id": "backup",
+    "name": "Sauvegarde Windows et historique des fichiers",
+    "category": "Sauvegarde et récupération",
+    "risk": "safe",
+    "description": "Plus de sauvegarde intégrée, locale ou dans le cloud.",
+    "removePaths": ["Windows\\System32\\sdclt.exe"],
+    "removeTasks": [
+      "\\Microsoft\\Windows\\FileHistory\\*",
+      "\\Microsoft\\Windows\\WindowsBackup\\*",
+      "\\Microsoft\\Windows\\CloudRestore\\*",
+      "\\Microsoft\\Windows\\AppListBackup\\*",
+      "\\Microsoft\\Windows\\SettingSync\\BackupTask"
+    ],
+    "removeServices": ["SDRSVC", "wbengine", "fhsvc", "CloudBackupRestoreSvc"]
+  },
+  {
+    "id": "system-restore",
+    "name": "Restauration du système",
+    "category": "Sauvegarde et récupération",
+    "risk": "caution",
+    "description": "Plus de points de restauration.",
+    "removePaths": ["Windows\\System32\\rstrui.exe", "Windows\\System32\\SrTasks.exe"],
+    "removeTasks": ["\\Microsoft\\Windows\\SystemRestore\\*"],
+    "registry": [
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore", "name": "DisableSR", "data": "1"},
+      {"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore", "name": "DisableConfig", "data": "1"}
+    ]
+  },
+  {
+    "id": "windows-re",
+    "name": "Environnement de récupération (WinRE)",
+    "category": "Sauvegarde et récupération",
+    "risk": "risky",
+    "description": "Plus de réparation du démarrage ni de réinitialisation du PC.",
+    "notes": "BitLocker et la commande « reagentc » ne trouvent plus d'environnement de récupération.",
+    "removePaths": ["Windows\\System32\\Recovery\\Winre.wim"],
+    "removeTasks": ["\\Microsoft\\Windows\\RecoveryEnvironment\\*"]
+  },
+  {
+    "id": "help",
+    "name": "Aide et astuces",
+    "category": "Personnalisation",
+    "risk": "safe",
+    "description": "Plus d'application d'aide ni de présentation de Windows.",
+    "removeAppx": ["Microsoft.GetHelp*", "Microsoft.Getstarted*"],
+    "removePaths": ["Windows\\HelpPane.exe", "Windows\\Help\\Windows"]
+  },
+  {
+    "id": "wallpapers",
+    "name": "Fonds d'écran et thèmes",
+    "category": "Personnalisation",
+    "risk": "safe",
+    "description": "Seul le fond d'écran par défaut reste proposé.",
+    "removePackages": ["Microsoft-Windows-Wallpaper-Content-Extended-FoD-Package~*"],
+    "removePaths": [
+      "Windows\\Web\\Wallpaper\\Theme*",
+      "Windows\\Web\\Wallpaper\\Extended",
+      "Windows\\Web\\Wallpaper\\Spotlight",
+      "Windows\\Resources\\Themes\\Theme?.theme"
+    ]
+  },
+  {
+    "id": "demo-content",
+    "name": "Contenu de démonstration",
+    "category": "Personnalisation",
+    "risk": "safe",
+    "description": "Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D.",
+    "removePackages": ["Microsoft-Windows-ScreenSavers-3D-Package~*"],
+    "removePaths": [
+      "ProgramData\\Microsoft\\Windows\\RetailDemo",
+      "Windows\\Performance\\WinSAT\\*.mp4",
+      "Windows\\Performance\\WinSAT\\*.wmv"
+    ],
+    "removeServices": ["RetailDemo"]
+  }
+]

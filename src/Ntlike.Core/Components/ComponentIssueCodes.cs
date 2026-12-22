@@ -6,22 +6,22 @@ namespace Ntlike.Core.Components;
 /// </summary>
 public static class ComponentIssueCodes
 {
-    /// <summary>Erreur : un motif de suppression désigne un composant protégé du catalogue.</summary>
+    /// <summary>Avertissement : un motif retire un composant dont Windows dépend (<c>protected</c> du catalogue).</summary>
     public const string ProtectedComponent = "NTL-COMP-001";
 
     /// <summary>Avertissement : un motif de suppression désigne un composant risqué ou dangereux du catalogue.</summary>
     public const string RiskyComponent = "NTL-COMP-002";
 
-    /// <summary>Erreur : motif sans aucune partie fixe (ex. <c>*</c>), il désignerait tout.</summary>
+    /// <summary>Avertissement : motif presque sans partie fixe (ex. <c>*</c>), il retire presque tout.</summary>
     public const string PatternTooBroad = "NTL-COMP-003";
 
     /// <summary>Erreur : chemin à supprimer invalide (absolu, <c>..</c>, caractères interdits, nom court 8.3…).</summary>
     public const string InvalidRemovePath = "NTL-COMP-004";
 
-    /// <summary>Erreur : chemin à supprimer indispensable au système ou à NTLike.</summary>
+    /// <summary>Avertissement : chemin à supprimer indispensable au système ou à NTLike.</summary>
     public const string CriticalRemovePath = "NTL-COMP-005";
 
-    /// <summary>Avertissement : suppression de fichiers dans l'image, sans contrôle de dépendances.</summary>
+    /// <summary>N'est plus signalé : la validation du preset avertit déjà (<c>NTL-COMP-108</c>).</summary>
     public const string RemovePathsDanger = "NTL-COMP-006";
 
     /// <summary>Erreur : une fonctionnalité à activer contient un joker (nom exact requis).</summary>
@@ -60,10 +60,10 @@ public static class ComponentIssueCodes
     /// <summary>Avertissement : dossier source (fonctionnalités, capacités) introuvable sur l'ordinateur de construction.</summary>
     public const string SourceNotFound = "NTL-COMP-017";
 
-    /// <summary>Erreur : un composant requis par winget est supprimé alors que la post-installation utilise winget.</summary>
+    /// <summary>Avertissement : un composant requis par winget est supprimé alors que la post-installation utilise winget.</summary>
     public const string RequiredByWinget = "NTL-COMP-018";
 
-    /// <summary>Erreur : Winre.wim est supprimé alors que WinRE est servi par le plan.</summary>
+    /// <summary>Avertissement : Winre.wim est supprimé après avoir été traité par le plan.</summary>
     public const string WinREPathRemoved = "NTL-COMP-019";
 
     /// <summary>Information : application provisionnée sans dépendances déclarées.</summary>

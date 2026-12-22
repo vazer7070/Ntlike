@@ -111,7 +111,7 @@ public class DriverPlannerTests
         Assert.Equal(IssueSeverity.Warning, warning.Severity);
         Assert.Equal("drivers.sources[0]", warning.Path);
         Assert.Contains("2 pilotes ignorés pour install.wim (x64)", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("b.inf (x86), net.inf (x86)", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("b.inf (x86), net.inf (x86)", warning.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -124,8 +124,8 @@ public class DriverPlannerTests
 
         Assert.Equal([AddDriver(@"D:\Drivers\x64", recurse: true)], new[] { step }.DismArguments());
         var warning = Assert.Single(context.Issues, i => i.Code == DriverIssueCodes.ArchitectureSkipped);
-        Assert.Contains("d10.inf (x86) … et 2 autres.", warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("d11.inf", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("d10.inf (x86) … et 2 autres.", warning.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("d11.inf", warning.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class DriverPlannerTests
         var warning = Assert.Single(context.Issues);
         Assert.Equal(DriverIssueCodes.InfUnreadable, warning.Code);
         Assert.Contains(@"D:\Drivers\bad.inf", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("fichier illisible ou vide", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("fichier illisible ou vide", warning.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -200,10 +200,10 @@ public class DriverPlannerTests
     }
 
     [Fact]
-    public void RemovalStep_KeepsDistinctPatternsAndRejectsTooBroadOnes()
+    public void RemovalStep_KeepsDistinctPatternsAndWarnsAboutBroadOnes()
     {
         var preset = Drivers();
-        preset.Drivers.RemoveDrivers = ["oem*.inf", "*", " ", "OEM*.INF", "contoso*.inf", "?.*"];
+        preset.Drivers.RemoveDrivers = ["oem*.inf", "*", " ", "OEM*.INF", "!contoso*.inf", "?.*"];
         var context = Context(preset, inputs: null);
 
         var step = Assert.Single(DriverPlanner.AddDrivers(context));
@@ -212,10 +212,10 @@ public class DriverPlannerTests
         Assert.Equal(PlanPhase.Drivers, step.Phase);
         var action = Assert.IsType<RemoveDriversAction>(Assert.Single(step.Actions));
         Assert.Equal(@"C:\NTLike\Mount\Install", action.ImagePath);
-        Assert.Equal(["oem*.inf", "contoso*.inf"], action.Patterns);
+        Assert.Equal(["oem*.inf", "*", "!contoso*.inf", "?.*"], action.Patterns);
         Assert.Equal(
             ["drivers.removeDrivers[1]", "drivers.removeDrivers[5]"],
-            context.Issues.Where(i => i.Code == DriverIssueCodes.RemovePatternTooBroad && i.Severity == IssueSeverity.Error).Select(i => i.Path));
+            context.Issues.Where(i => i.Code == DriverIssueCodes.RemovePatternTooBroad && i.Severity == IssueSeverity.Warning).Select(i => i.Path));
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class DriverPlannerTests
         Assert.Equal([AddDriver(@"D:\Drivers", recurse: true), AddDriver(@"D:\More", recurse: true)], DriverPlanner.AddDrivers(arm64).DismArguments());
         var warning = Assert.Single(arm64.Issues, i => i.Code == DriverIssueCodes.ForceUnsignedIgnored);
         Assert.Equal(IssueSeverity.Warning, warning.Severity);
-        Assert.Contains("ARM64", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("ARM64", warning.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

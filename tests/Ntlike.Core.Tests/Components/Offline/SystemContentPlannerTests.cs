@@ -1,0 +1,476 @@
+using System.Diagnostics;
+using System.Text;
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.System;
+using Ntlike.Core.Drivers;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Dism.Planning;
+using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Platform.Windows;
+
+namespace Ntlike.Core.Tests.Components.Offline;
+
+public class SystemContentPlannerTests
+{
+    private const string Software = "NTLIKE_SOFTWARE";
+    private const string Store = Software + @"\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore";
+    private const string Cache = Software + @"\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache";
+    private const string Packages = Software + @"\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+
+    [Fact]
+    public void Remove_LoadsTheHivesAndRunsAWindowsPowerShellScript()
+    {
+        var preset = Everything();
+        var context = TestContexts.Create(preset);
+
+        var steps = SystemContentPlanner.Remove(context).Concat(DriverPlanner.AddDrivers(context)).Concat(SystemContentPlanner.Finish(context)).ToList();
+
+        PlanAssert.WellFormed(steps);
+        Assert.Equal(
+            ["system-apps-remove", "tasks-remove", "services-remove", "drivers-inbox-remove", "component-store-trim"],
+            steps.Select(s => s.Id.Split(':')[1]));
+        foreach (var script in steps.ActionsOf<PowerShellAction>().Select(a => a.Script))
+        {
+            ScriptChecks.AssertPowerShell51(script);
+            Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        }
+
+        Assert.All(steps.Take(4), s => Assert.NotEmpty(s.Finally));
+        Assert.Empty(context.Issues);
+    }
+
+    [Theory]
+    [InlineData(ImageTargetKind.WinRE)]
+    [InlineData(ImageTargetKind.BootWinPE)]
+    [InlineData(ImageTargetKind.BootSetup)]
+    public void OtherImages_OnlyLoseTheirDrivers(ImageTargetKind kind)
+    {
+        var preset = Everything();
+        preset.Drivers.RemoveDriverTargets = ImageTargets.All;
+        var context = TestContexts.Create(preset, kind: kind);
+
+        Assert.Empty(SystemContentPlanner.Remove(context));
+        Assert.Empty(SystemContentPlanner.Finish(context));
+        var step = Assert.Single(DriverPlanner.AddDrivers(context));
+        PlanAssert.WellFormed([step]);
+        var script = Assert.Single(step.Actions.OfType<PowerShellAction>()).Script;
+        Assert.Contains(@"$databases = @('NTLIKE_PE_SYSTEM\DriverDatabase', 'NTLIKE_PE_DRIVERS\DriverDatabase')", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void KeptPatternsAlone_PlanNothing()
+    {
+        var preset = new Preset();
+        preset.Components.RemoveSystemApps = ["!*"];
+        preset.Components.RemoveTasks = ["!*"];
+        preset.Components.DisableTasks = ["!*"];
+        preset.Services.Remove = ["!*"];
+        preset.Drivers.RemoveInboxDrivers = ["!*"];
+        var context = TestContexts.Create(preset);
+
+        Assert.Empty(SystemContentPlanner.Remove(context).Concat(DriverPlanner.AddDrivers(context)).Concat(SystemContentPlanner.Finish(context)));
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+    }
+
+    [Fact]
+    public void DisabledTasks_AreHandledAtBothEndsOfThePostSetup()
+    {
+        var preset = new Preset();
+        preset.Components.DisableTasks = [@"\Microsoft\Windows\Defrag\*", @"!\Microsoft\Windows\Defrag\Scheduled*"];
+        var context = TestContexts.Create(preset);
+
+        Assert.Empty(SystemContentPlanner.Remove(context));
+
+        Assert.Equal([PostSetupHookStage.Early, PostSetupHookStage.Final], context.Contributions.SetupCompleteHooks.Select(h => h.Stage));
+        Assert.All(context.Contributions.SetupCompleteHooks, h =>
+        {
+            Assert.Contains(@"$patterns = @('\Microsoft\Windows\Defrag\*', '!\Microsoft\Windows\Defrag\Scheduled*')", h.PowerShell, StringComparison.Ordinal);
+            ScriptChecks.AssertPowerShell51(h.PowerShell);
+        });
+    }
+
+    [Fact]
+    public void SystemApps_LoseTheirFolderAndRegistrationAndNeverComeBack()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        const string aad = "Microsoft.AAD.BrokerPlugin_1000.19580.1000.0_neutral_neutral_cw5n1h2txyewy";
+        const string bio = "Microsoft.BioEnrollment_10.0.19587.1000_neutral__cw5n1h2txyewy";
+        const string settings = "windows.immersivecontrolpanel_10.0.8.1000_neutral_neutral_cw5n1h2txyewy";
+        using var image = new OfflineImageHarness();
+        image.AddFile(@"Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\AppxManifest.xml");
+        image.AddFile(@"Windows\SystemApps\Microsoft.BioEnrollment_cw5n1h2txyewy\Assets\a.png");
+        image.AddFile(@"Windows\SystemApps\Microsoft.Sans.Inscription_cw5n1h2txyewy\b.txt");
+        image.AddFile(@"Windows\SystemApps\Shared\c.dll");
+        image.AddFile(@"Windows\ImmersiveControlPanel\AppxManifest.xml");
+        image.AddText(Store + @"\InboxApplications\" + aad, "Path", @"C:\Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\Appxmanifest.xml");
+        image.AddText(Store + @"\InboxApplications\" + bio, "Path", @"C:\Windows\SystemApps\Microsoft.BioEnrollment_cw5n1h2txyewy\AppxManifest.xml");
+        image.AddText(Store + @"\InboxApplications\" + settings, "Path", @"C:\Windows\ImmersiveControlPanel\AppxManifest.xml");
+        image.AddKeys(Store + @"\Applications\" + bio);
+
+        var result = image.Run(Step(p => p.Components.RemoveSystemApps = ["*", "!Microsoft.AAD.BrokerPlugin*", "Contoso*"], "system-apps-remove"));
+
+        Assert.Equal(
+            [
+                "Windows",
+                @"Windows\SystemApps",
+                @"Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy",
+                @"Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\AppxManifest.xml",
+                @"Windows\SystemApps\Shared",
+                @"Windows\SystemApps\Shared\c.dll",
+            ],
+            result.Files);
+        Assert.DoesNotContain(result.Registry, l => l.Contains(bio, StringComparison.Ordinal) || l.Contains(settings, StringComparison.Ordinal));
+        Assert.Contains(result.Registry, l => l.EndsWith(aad, StringComparison.Ordinal));
+        Assert.Contains(Store + @"\Deprovisioned\Microsoft.BioEnrollment_cw5n1h2txyewy", result.Registry);
+        Assert.Contains(Store + @"\Deprovisioned\windows.immersivecontrolpanel_cw5n1h2txyewy", result.Registry);
+        Assert.Contains(Store + @"\Deprovisioned\Microsoft.Sans.Inscription_cw5n1h2txyewy", result.Registry);
+        Assert.Contains("3 éléments retirés.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Motifs sans correspondance : Contoso*.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Microsoft.BioEnrollment_cw5n1h2txyewy")]
+    [InlineData("Microsoft.BioEnrollment")]
+    [InlineData("microsoft.bioenrollment_10.0.*")]
+    public void SystemApps_AreDesignatedByFolderFamilyOrFullName(string pattern)
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        image.AddFile(@"Windows\SystemApps\Microsoft.BioEnrollment_cw5n1h2txyewy\a.png");
+        image.AddText(
+            Store + @"\InboxApplications\Microsoft.BioEnrollment_10.0.19587.1000_neutral__cw5n1h2txyewy",
+            "Path",
+            @"C:\Windows\SystemApps\Microsoft.BioEnrollment_cw5n1h2txyewy\AppxManifest.xml");
+
+        var result = image.Run(Step(p => p.Components.RemoveSystemApps = [pattern], "system-apps-remove"));
+
+        Assert.Equal(["Windows", @"Windows\SystemApps"], result.Files);
+        Assert.Contains("1 élément retiré.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Tasks_LoseTheirFileKeysAndEmptyFolders()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        const string maps = "{11111111-1111-1111-1111-111111111111}";
+        const string defrag = "{22222222-2222-2222-2222-222222222222}";
+        using var image = new OfflineImageHarness();
+        image.AddFile(@"Windows\System32\Tasks\Microsoft\Windows\Maps\MapsUpdateTask");
+        image.AddFile(@"Windows\System32\Tasks\Microsoft\Windows\Defrag\ScheduledDefrag");
+        image.AddFile(@"Windows\System32\Tasks\Contoso\Sans inscription");
+        AddTask(image, @"\Microsoft\Windows\Maps\MapsUpdateTask", maps, "Plain");
+        AddTask(image, @"\Microsoft\Windows\Defrag\ScheduledDefrag", defrag, "Maintenance");
+
+        var result = image.Run(Step(p => p.Components.RemoveTasks = [@"\Microsoft\Windows\*", @"!\Microsoft\Windows\Defrag\*", @"Contoso\*"], "tasks-remove"));
+
+        Assert.Equal([@"Windows\System32\Tasks\Microsoft\Windows\Defrag\ScheduledDefrag"], result.Files.Where(f => File.Exists(Path.Combine([image.Root, .. f.Split('\\')]))));
+        Assert.DoesNotContain(@"Windows\System32\Tasks\Contoso", result.Files);
+        Assert.DoesNotContain(@"Windows\System32\Tasks\Microsoft\Windows\Maps", result.Files);
+        Assert.DoesNotContain(result.Registry, l => l.Contains("Maps", StringComparison.Ordinal) || l.Contains(maps, StringComparison.Ordinal));
+        Assert.Contains(Cache + @"\Maintenance\" + defrag, result.Registry);
+        Assert.Contains(Cache + @"\Tree\Microsoft\Windows\Defrag\ScheduledDefrag", result.Registry);
+        Assert.Contains("2 éléments retirés.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Services_LeaveEveryControlSetAndWarnAboutTheirDependents()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        foreach (var set in new[] { @"NTLIKE_SYSTEM\ControlSet001\Services\", @"NTLIKE_SYSTEM\ControlSet002\Services\" })
+        {
+            image.AddNumber(set + "DiagTrack", "Type", 16);
+            image.AddKeys(set + @"DiagTrack\Parameters");
+            image.AddNumber(set + "Spooler", "Type", 272);
+            image.AddNumber(set + "Fax", "Type", 16);
+            image.AddList(set + "Fax", "DependOnService", "RpcSs", "spooler");
+            image.AddKeys(set + @".NET CLR Data\Performance");
+            image.AddNumber(set + "Protege", "Type", 1);
+            image.AddNumber(set + "Protege", "REFUS", 1);
+        }
+
+        var result = image.Run(Step(p => p.Services.Remove = ["*", "!Fax", "Absent"], "services-remove"));
+
+        Assert.Equal(
+            [".NET CLR Data", @".NET CLR Data\Performance", "Fax", "Protege"],
+            result.Registry.Where(l => l.StartsWith(@"NTLIKE_SYSTEM\ControlSet002\Services\", StringComparison.Ordinal) && !l.Contains('\t'))
+                .Select(l => l[@"NTLIKE_SYSTEM\ControlSet002\Services\".Length..]));
+        Assert.Contains("AVERTISSEMENT : Sans Spooler, ces services ne démarreront plus : Fax.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("AVERTISSEMENT : Protege : Accès refusé", result.Output, StringComparison.Ordinal);
+        Assert.Contains("2 éléments retirés.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Motifs sans correspondance : Absent.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InboxDrivers_LeaveTheStoreTheInfFolderAndTheDatabase()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        const string database = @"NTLIKE_DRIVERS\DriverDatabase\";
+        const string printer = "prnms009.inf_amd64_0123456789abcdef";
+        const string disk = "disk.inf_amd64_fedcba9876543210";
+        const string third = "prnhp.inf_amd64_00112233445566aa";
+        using var image = new OfflineImageHarness();
+        image.AddFile(@"Windows\System32\DriverStore\FileRepository\" + printer + @"\prnms009.inf");
+        image.AddFile(@"Windows\System32\DriverStore\FileRepository\" + disk + @"\disk.inf");
+        image.AddFile(@"Windows\System32\DriverStore\FileRepository\" + third + @"\prnhp.inf");
+        foreach (var file in new[] { "prnms009.inf", "prnms009.pnf", "disk.inf", "oem1.inf", @"fr-FR\prnms009.inf_loc" })
+        {
+            image.AddFile(@"Windows\INF\" + file);
+        }
+
+        image.AddList(database + @"DriverInfFiles\prnms009.inf", string.Empty, printer);
+        image.AddList(database + @"DriverInfFiles\disk.inf", string.Empty, disk);
+        image.AddList(database + @"DriverInfFiles\oem1.inf", string.Empty, third);
+        image.AddKeys(database + @"DriverPackages\" + printer + @"\Configurations", database + @"DriverPackages\" + disk, database + @"DriverPackages\" + third);
+        image.AddText(database + @"DeviceIds\PRINTENUM\LocalPrintQueue", "prnms009.inf", "x");
+        image.AddText(database + @"DeviceIds\GenDisk", "disk.inf", "x");
+        image.AddText(database + @"DeviceIds\GenDisk", "prnms009.inf", "x");
+        image.AddText(database + @"DriverFiles\MSXPSINC.GPD", string.Empty, "prnms009.inf");
+        image.AddText(database + @"DriverFiles\disk.sys", string.Empty, "disk.inf");
+
+        var context = TestContexts.Create(new Preset { Drivers = { RemoveInboxDrivers = ["*", "!disk.inf"] } });
+        var result = image.Run(Assert.Single(DriverPlanner.AddDrivers(context)));
+
+        Assert.Equal(
+            ["disk.inf", "fr-FR", "oem1.inf"],
+            result.Files.Where(f => f.StartsWith(@"Windows\INF\", StringComparison.Ordinal)).Select(f => f[@"Windows\INF\".Length..]));
+        Assert.Contains(@"Windows\System32\DriverStore\FileRepository\" + third + @"\prnhp.inf", result.Files);
+        Assert.Contains(@"Windows\System32\DriverStore\FileRepository\" + disk, result.Files);
+        Assert.DoesNotContain(result.Files.Concat(result.Registry), l => l.Contains("prnms009", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(database + "DeviceIds\\GenDisk\tdisk.inf\tx", result.Registry);
+        Assert.DoesNotContain(result.Registry, l => l.StartsWith(database + @"DeviceIds\PRINTENUM", StringComparison.Ordinal));
+        Assert.Equal([database + @"DriverFiles\disk.sys"], result.Registry.Where(l => l.StartsWith(database + @"DriverFiles\", StringComparison.Ordinal) && !l.Contains('\t')));
+        Assert.Contains(database + @"DriverPackages\" + third, result.Registry);
+    }
+
+    [Fact]
+    public void HiddenPackages_OnlyTheDesignatedOnesBecomeRemovable()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        const string copilot = "Microsoft-Copilot-Package~31bf3856ad364e35~amd64~~10.0.26100.1";
+        const string foundation = "Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.26100.1";
+        using var image = new OfflineImageHarness();
+        foreach (var package in new[] { copilot, foundation })
+        {
+            image.AddNumber(Packages + '\\' + package, "Visibility", 2);
+            image.AddNumber(Packages + '\\' + package + @"\Owners", package, 0x20070);
+        }
+
+        var preset = new Preset { Components = { RemovePackages = ["Microsoft-*", "!*Foundation*"] } };
+        var context = TestContexts.Create(preset);
+        var step = ComponentPlanner.RemoveComponents(context).First();
+        Assert.Contains("packages-unhide", step.Id, StringComparison.Ordinal);
+
+        var result = image.Run(step);
+
+        Assert.Contains($"{Packages}\\{copilot}\tVisibility\t1", result.Registry);
+        Assert.DoesNotContain($@"{Packages}\{copilot}\Owners", result.Registry);
+        Assert.Contains($"{Packages}\\{foundation}\tVisibility\t2", result.Registry);
+        Assert.Contains($@"{Packages}\{foundation}\Owners", result.Registry);
+
+        preset.Components.UnhidePackages = true;
+        Assert.DoesNotContain(ComponentPlanner.RemoveComponents(TestContexts.Create(preset)), s => s.Id.Contains("packages-unhide", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TrimComponentStore_KeepsWhatARunningWindowsNeeds()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        string[] kept =
+        [
+            @"Catalogs\a.cat",
+            @"Manifests\a.manifest",
+            @"amd64_microsoft-windows-servicingstack_31bf3856ad364e35_10.0.26100.6580_none_a\TiWorker.exe",
+            @"amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.6584_none_b\comctl32.dll",
+            @"x86_microsoft.vc90.crt_1fc8b3b9a1e18e3b_9.0.30729.9635_none_c\msvcr90.dll",
+        ];
+        using var image = new OfflineImageHarness();
+        foreach (var file in kept.Append(@"amd64_microsoft-windows-notepad_31bf3856ad364e35_10.0.26100.1_none_d\notepad.exe").Append(@"Backup\x").Append("pending.xml"))
+        {
+            image.AddFile(@"Windows\WinSxS\" + file);
+        }
+
+        var result = image.Run(Assert.Single(SystemContentPlanner.Finish(TestContexts.Create(new Preset { Components = { TrimComponentStore = true } }))));
+
+        Assert.Equal(
+            kept.Order(StringComparer.Ordinal),
+            result.Files.Where(f => kept.Any(k => f == @"Windows\WinSxS\" + k) || f.Contains("notepad", StringComparison.Ordinal) || f.Contains("Backup", StringComparison.Ordinal)
+                || f.Contains("pending", StringComparison.Ordinal)).Select(f => f[@"Windows\WinSxS\".Length..]));
+        Assert.Contains("3 éléments retirés, 5 conservés.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExportedScript_RunsTheSameScripts()
+    {
+        var plan = new PlanBuilder().Build(Everything(), TestContexts.IsoRequest(6));
+
+        var exported = new PowerShellScriptExporter().Export(plan);
+
+        ScriptChecks.AssertPowerShell51(exported);
+        foreach (var template in new[] { "SystemApps.ps1", "Tasks.ps1", "Services.ps1", "TrimComponentStore.ps1" })
+        {
+            var marker = SystemScripts.Template(template).Split('\n')[0].TrimEnd('\r');
+            Assert.Contains(marker, exported, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Tailles et positions de <c>WIN32_FIND_DATAW</c>, <c>FILE_BASIC_INFO</c> et <c>TOKEN_PRIVILEGES</c> (winbase.h, winnt.h).</summary>
+    [Fact]
+    public void NativeStructures_HaveTheLayoutOfWindows()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = ps.RunScript(SystemScripts.Template("Common.ps1") + """
+
+            $flags = [System.Reflection.BindingFlags]'NonPublic'
+            $find = [Ntlike.Offline.Files].GetNestedType('FindData', $flags)
+            $basic = [Ntlike.Offline.Files].GetNestedType('BasicInfo', $flags)
+            $token = [Ntlike.Offline.Registry].GetNestedType('TokenPrivileges', $flags)
+            foreach ($type in @($find, $basic, $token)) {
+                'R:' + [System.Runtime.InteropServices.Marshal]::SizeOf([type]$type)
+            }
+            foreach ($field in @('CreationTime', 'ReparseTag', 'Name')) {
+                'R:' + [System.Runtime.InteropServices.Marshal]::OffsetOf($find, $field)
+            }
+            """);
+
+        run.AssertSucceeded();
+        Assert.Equal(["592", "40", "16", "4", "36", "44"], run.Results);
+    }
+
+    [WindowsFact]
+    public void NativeFunctions_RemoveWhatBelongsToTrustedInstaller()
+    {
+        if (!Elevation.IsElevated())
+        {
+            return;
+        }
+
+        var folder = Directory.CreateTempSubdirectory("ntlike-offline-");
+        try
+        {
+            var script = Path.Combine(folder.FullName, "essai.ps1");
+            File.WriteAllText(
+                script,
+                SystemScripts.Template("Common.ps1") + """
+
+                $ErrorActionPreference = 'Stop'
+                $hive = Join-Path $PSScriptRoot 'essai.hiv'
+                & reg.exe save 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' $hive /y | Out-Null
+                & reg.exe load 'HKLM\NTLIKE_ESSAI' $hive | Out-Null
+                try {
+                    [Ntlike.Offline.Registry]::Write('NTLIKE_ESSAI\A\B', 'Nombre', [int]7)
+                    [Ntlike.Offline.Registry]::Write('NTLIKE_ESSAI\A\B', 'Liste', [string[]]@('x', 'y'))
+                    'R:' + [Ntlike.Offline.Registry]::Read('NTLIKE_ESSAI\A\B', 'Nombre')
+                    'R:' + ([Ntlike.Offline.Registry]::Read('NTLIKE_ESSAI\A\B', 'Liste') -join '+')
+                    'R:' + ([Ntlike.Offline.Registry]::SubKeys('NTLIKE_ESSAI\A') -join '+')
+                    $key = Get-Item 'HKLM:\NTLIKE_ESSAI\A\B'
+                    $acl = $key.GetAccessControl()
+                    $acl.SetAccessRuleProtection($true, $false)
+                    $key.Close()
+                    Set-Acl -LiteralPath 'HKLM:\NTLIKE_ESSAI\A\B' -AclObject $acl
+                    'R:' + [Ntlike.Offline.Registry]::DeleteKey('NTLIKE_ESSAI\A')
+                    'R:' + [Ntlike.Offline.Registry]::Exists('NTLIKE_ESSAI\A')
+                }
+                finally {
+                    [GC]::Collect()
+                    & reg.exe unload 'HKLM\NTLIKE_ESSAI' | Out-Null
+                }
+                $protected = Join-Path $PSScriptRoot 'dossier'
+                New-Item -ItemType Directory -Path (Join-Path $protected 'sous') | Out-Null
+                Set-Content -LiteralPath (Join-Path $protected 'sous\a.txt') -Value 'x'
+                (Get-Item -LiteralPath (Join-Path $protected 'sous\a.txt')).IsReadOnly = $true
+                $outside = Join-Path $PSScriptRoot 'ailleurs'
+                New-Item -ItemType Directory -Path $outside | Out-Null
+                Set-Content -LiteralPath (Join-Path $outside 'b.txt') -Value 'x'
+                New-Item -ItemType Junction -Path (Join-Path $protected 'lien') -Value $outside | Out-Null
+                & icacls.exe (Join-Path $protected 'sous') /setowner 'NT SERVICE\TrustedInstaller' /T /C /Q | Out-Null
+                & icacls.exe (Join-Path $protected 'sous') /inheritance:r /grant 'NT SERVICE\TrustedInstaller:(OI)(CI)F' /C /Q | Out-Null
+                'R:' + (Remove-NtlItem -Path $protected)
+                'R:' + (Test-Path -LiteralPath $protected)
+                'R:' + (Test-Path -LiteralPath (Join-Path $outside 'b.txt'))
+                """,
+                new UTF8Encoding(true));
+            var start = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var process = Process.Start(start)!;
+            var error = process.StandardError.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+
+            Assert.True(process.ExitCode == 0, output + error.Result);
+            Assert.Equal(
+                ["R:7", "R:x+y", "R:B", "R:True", "R:False", "R:True", "R:False", "R:True"],
+                output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("R:", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static void AddTask(OfflineImageHarness image, string path, string id, string list)
+    {
+        image.AddText(Cache + @"\Tree" + path, "Id", id);
+        image.AddKeys(Cache + @"\Tasks\" + id, Cache + '\\' + list + '\\' + id);
+    }
+
+    private static PlanStep Step(Action<Preset> arrange, string name)
+    {
+        var preset = new Preset();
+        arrange(preset);
+        return Assert.Single(SystemContentPlanner.Remove(TestContexts.Create(preset)), s => s.Id.Contains(name, StringComparison.Ordinal));
+    }
+
+    private static Preset Everything() => new()
+    {
+        Components =
+        {
+            RemoveSystemApps = ["Microsoft.BioEnrollment*"],
+            RemoveTasks = [@"\Microsoft\Windows\Maps\*"],
+            TrimComponentStore = true,
+        },
+        Services = { Remove = ["DiagTrack"] },
+        Drivers = { RemoveInboxDrivers = ["prn*.inf"] },
+    };
+}

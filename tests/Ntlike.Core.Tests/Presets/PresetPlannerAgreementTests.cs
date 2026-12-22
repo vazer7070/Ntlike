@@ -37,17 +37,18 @@ public class PresetPlannerAgreementTests
     }
 
     /// <summary>
-    /// Règles volontairement plus strictes que la planification : valeurs vides, hors limites ou contradictoires, suppressions
-    /// dangereuses, jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification
-    /// (les ajouts, <c>NTL-ADD</c>, sont contrôlés par le même code des deux côtés).
+    /// Règles volontairement plus strictes que la planification : valeurs vides, mal formées, hors limites ou contradictoires,
+    /// jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification
+    /// (<c>NTL-COMP-115</c> en est un, avec la même phrase : le plan ne la montre qu'une fois ; les ajouts, <c>NTL-ADD</c>, sont
+    /// contrôlés par le même code des deux côtés).
     /// </summary>
     private static readonly string[] DeliberatelyStricter =
     [
         "NTL-CMD-105",
-        "NTL-COMP-101", "NTL-COMP-110", "NTL-COMP-111", "NTL-COMP-114",
+        "NTL-COMP-101", "NTL-COMP-115", "NTL-COMP-118",
         "NTL-DISM-101",
         "NTL-DOM-109", "NTL-DOM-120",
-        "NTL-DRV-101", "NTL-DRV-104", "NTL-DRV-105",
+        "NTL-DRV-101", "NTL-DRV-104",
         "NTL-FILE-107",
         "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
         "NTL-FOG-131", "NTL-FOG-133", "NTL-FOG-135", "NTL-FOG-136", "NTL-FOG-137", "NTL-FOG-138",
@@ -81,6 +82,22 @@ public class PresetPlannerAgreementTests
         }
 
         Assert.Equal(DeliberatelyStricter, stricter);
+    }
+
+    /// <summary>Une phrase courte à l'écran ; l'explication est dans <see cref="ValidationIssue.Detail"/>.</summary>
+    [Fact]
+    public void MessagesOfComponentsUpdatesAndDrivers_AreShort()
+    {
+        string[] prefixes = ["NTL-COMP-", "NTL-UPD-", "NTL-DRV-"];
+        var issues = PresetValidatorRuleTests.RuleCases.Values.SelectMany(rule =>
+        {
+            var preset = new Preset { Name = "Accord" };
+            rule.Arrange(preset);
+            return Plan(preset, Context());
+        }).Where(i => prefixes.Any(p => i.Code.StartsWith(p, StringComparison.Ordinal))).Distinct().ToList();
+
+        Assert.NotEmpty(issues);
+        Assert.All(issues, i => Assert.True(i.Message.Length <= 120 && !i.Message.Contains('\n') && i.Message.EndsWith('.'), $"{i.Code} ({i.Message.Length}) : {i.Message}"));
     }
 
     /// <summary>Configurations documentées du modèle qu'une règle trop stricte rendrait inutilisables.</summary>

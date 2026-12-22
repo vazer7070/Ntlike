@@ -35,19 +35,20 @@ public static class CatalogMatcher
 
     private static readonly string[] CapabilitySuffixes = ["~~~~0.0.1.0", "~~~fr-FR~0.0.1.0", "~~~en-US~0.0.1.0"];
 
-    /// <summary>Motifs utilisables : espaces de bord retirés, entrées vides ignorées, doublons (insensibles à la casse) supprimés.</summary>
-    public static IReadOnlyList<string> NormalizePatterns(IEnumerable<string?>? patterns) =>
-        (patterns ?? [])
-            .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Select(p => p!.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+    /// <summary>
+    /// Motifs utilisables : espaces de bord retirés, entrées vides ignorées, doublons (insensibles à la casse) supprimés ;
+    /// <c>!</c> est conservé.
+    /// </summary>
+    public static IReadOnlyList<string> NormalizePatterns(IEnumerable<string?>? patterns) => RemovalPatterns.Normalize(patterns);
 
-    /// <summary>Vrai si le motif ne contient aucune lettre ni aucun chiffre fixe (ex. <c>*</c>, <c>*.*</c>, <c>*~*</c>) : il désignerait tout.</summary>
+    /// <summary>
+    /// Vrai si le motif ne contient aucune lettre ni aucun chiffre fixe (ex. <c>*</c>, <c>*.*</c>, <c>*~*</c>) : il désigne tout.
+    /// Faux pour un motif <c>!</c>, qui ne retire rien.
+    /// </summary>
     public static bool IsTooBroad(string pattern)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        return !pattern.Any(char.IsLetterOrDigit);
+        return !RemovalPatterns.IsKeep(pattern) && !pattern.Any(char.IsLetterOrDigit);
     }
 
     /// <summary>
@@ -68,11 +69,14 @@ public static class CatalogMatcher
         return index < 0 ? value : value[..index];
     }
 
-    /// <summary>Vrai si le motif de preset <paramref name="pattern"/> peut retenir un élément décrit par <paramref name="entry"/>.</summary>
+    /// <summary>
+    /// Vrai si le motif de preset <paramref name="pattern"/> peut retenir un élément décrit par <paramref name="entry"/> ; faux
+    /// pour un motif <c>!</c>, qui ne retire rien.
+    /// </summary>
     public static bool Matches(ComponentCatalogEntry entry, string? pattern)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (string.IsNullOrWhiteSpace(pattern))
+        if (string.IsNullOrWhiteSpace(pattern) || RemovalPatterns.IsKeep(pattern))
         {
             return false;
         }
@@ -104,12 +108,7 @@ public static class CatalogMatcher
             }
         }
 
-        var suffixes = entry.Kind switch
-        {
-            ComponentKind.Appx => AppxSuffixes,
-            ComponentKind.Capability => CapabilitySuffixes,
-            _ => [],
-        };
+        var suffixes = SuffixesOf(entry.Kind);
         foreach (var concrete in ConcreteNames(entry))
         {
             if (Wildcard.IsMatch(concrete, head) || Wildcard.IsMatch(concrete, value))
@@ -126,6 +125,43 @@ public static class CatalogMatcher
         return false;
     }
 
+    /// <summary>Vrai si une liste de motifs retire l'entrée : un motif la touche et aucun <c>!</c> ne la conserve en entier.</summary>
+    public static bool IsRemoved(ComponentCatalogEntry entry, IEnumerable<string?>? patterns) => IsRemoved(entry, RemovalPatterns.Parse(patterns));
+
+    /// <inheritdoc cref="IsRemoved(ComponentCatalogEntry, IEnumerable{string?})"/>
+    public static bool IsRemoved(ComponentCatalogEntry entry, RemovalPatterns patterns)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(patterns);
+        return patterns.Remove.Any(p => Matches(entry, p)) && !IsKept(entry, patterns);
+    }
+
+    /// <summary>
+    /// Vrai si les motifs <c>!</c> conservent tout ce que l'entrée décrit (nom, version, architecture et langue quelconques) ;
+    /// un motif qui n'en conserve qu'une partie (<c>!Language.Basic~~~fr-FR~*</c>) ne suffit pas.
+    /// </summary>
+    public static bool IsKept(ComponentCatalogEntry entry, RemovalPatterns patterns)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(patterns);
+        var suffixes = SuffixesOf(entry.Kind);
+        return patterns.Keep.Count > 0 && entry.NamePatterns.All(name => patterns.Keep.Any(keep =>
+            Wildcard.IsMatch(name, keep) || (suffixes.Length > 0 && suffixes.All(suffix => Wildcard.IsMatch(name + suffix, keep)))));
+    }
+
+    /// <summary>Entrées qu'une liste de motifs retire.</summary>
+    public static IReadOnlyList<TEntry> FindRemovedEntries<TEntry>(IEnumerable<TEntry> entries, IEnumerable<string?>? patterns)
+        where TEntry : ComponentCatalogEntry
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var set = RemovalPatterns.Parse(patterns);
+        return set.IsEmpty ? [] : entries.Where(e => IsRemoved(e, set)).ToList();
+    }
+
+    /// <summary>Entrées intégrées d'un type qu'une liste de motifs retire.</summary>
+    public static IReadOnlyList<ComponentCatalogEntry> FindRemovedEntries(ComponentKind kind, IEnumerable<string?>? patterns) =>
+        FindRemovedEntries(ComponentCatalogs.EntriesFor(kind), patterns);
+
     /// <summary>Entrées touchées par un motif.</summary>
     public static IReadOnlyList<TEntry> FindEntries<TEntry>(IEnumerable<TEntry> entries, string? pattern)
         where TEntry : ComponentCatalogEntry
@@ -140,7 +176,8 @@ public static class CatalogMatcher
 
     /// <summary>
     /// Motifs qui désignent un composant protégé (un résultat par couple motif/entrée, dans l'ordre des motifs puis du
-    /// catalogue). <paramref name="entries"/> null = catalogue intégré du type.
+    /// catalogue) ; ceux que conserve un motif <c>!</c> de la liste n'en font pas partie. <paramref name="entries"/> null =
+    /// catalogue intégré du type.
     /// </summary>
     public static IReadOnlyList<ProtectedConflict> FindProtectedConflicts(
         ComponentKind kind,
@@ -149,7 +186,9 @@ public static class CatalogMatcher
     {
         var candidates = (entries ?? ComponentCatalogs.EntriesFor(kind)).Where(e => e.Kind == kind && e.Protected).ToList();
         var result = new List<ProtectedConflict>();
-        foreach (var pattern in NormalizePatterns(patterns))
+        var set = RemovalPatterns.Parse(patterns);
+        candidates.RemoveAll(e => IsKept(e, set));
+        foreach (var pattern in set.Remove)
         {
             result.AddRange(candidates.Where(e => Matches(e, pattern)).Select(e => new ProtectedConflict(pattern, e)));
         }
@@ -250,6 +289,13 @@ public static class CatalogMatcher
         return entries.FirstOrDefault(e => e.NamePatterns.Any(n => !Wildcard.HasWildcards(n) && values.Any(v => v.Equals(n, StringComparison.OrdinalIgnoreCase))))
             ?? entries.FirstOrDefault(e => e.NamePatterns.Any(n => values.Any(v => Wildcard.IsMatch(v, n))));
     }
+
+    private static string[] SuffixesOf(ComponentKind kind) => kind switch
+    {
+        ComponentKind.Appx => AppxSuffixes,
+        ComponentKind.Capability => CapabilitySuffixes,
+        _ => [],
+    };
 
     private static char? Separator(ComponentKind kind) => kind switch
     {

@@ -747,7 +747,7 @@ public class AdditionsViewModelTests
         Assert.Contains("introuvable", page.Apps[0].AttentionText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Warning, page.Apps[1].AttentionSeverity);
         Assert.Contains("paquet ARM64, alors que l'édition choisie est x64", page.Apps[1].AttentionText, StringComparison.Ordinal);
-        Assert.Contains("extension inattendue", page.Apps[2].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("Contoso.Inventaire.zip", page.Apps[2].AttentionText, StringComparison.Ordinal);
         Assert.Contains(page.Apps[2].Issues.Items, i => i.Severity == IssueSeverity.Info && i.Message.Contains("dépendance", StringComparison.Ordinal));
 
         // Un paquet à indiquer est signalé une seule fois, par le champ lui-même.

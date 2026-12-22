@@ -342,7 +342,7 @@ public class FeaturesViewModelTests
 
         page.DisablePatterns.NewItem = "*";
         page.DisablePatterns.AddCommand.Execute(null);
-        Assert.NotNull(page.DisablePatterns.Error);
+        Assert.Null(page.DisablePatterns.Error);
         page.DisablePatterns.NewItem = "MicrosoftWindowsPowerShellV2*";
         page.DisablePatterns.AddCommand.Execute(null);
         Assert.Equal(FeatureChoice.Disable, Item(page, "MicrosoftWindowsPowerShellV2Root").Choice);

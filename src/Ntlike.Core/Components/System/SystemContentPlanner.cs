@@ -1,17 +1,179 @@
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Components.System;
 
 /// <summary>
-/// Retrait de ce que DISM ne gère pas dans l'édition montée : applications système, tâches planifiées, services et pilotes
-/// fournis avec Windows.
+/// Retrait de ce que DISM ne gère pas dans l'édition montée : applications système, tâches planifiées, services et magasin de
+/// composants. Les motifs sont comparés au contenu de l'image à l'exécution.
 /// </summary>
 public static class SystemContentPlanner
 {
+    /// <summary>Ordre des extraits de post-installation qui désactivent les tâches planifiées.</summary>
+    public const int DisableTasksHookOrder = 50;
+
+    /// <summary>
+    /// Éléments de <c>Windows\WinSxS</c> conservés par <see cref="Finish"/> : manifestes, catalogues, pile de maintenance,
+    /// démarrage et assemblys que les programmes chargent directement depuis ce dossier (jetons de clé publique des
+    /// assemblys Windows partagés et de Visual C++ 2005/2008).
+    /// </summary>
+    public static IReadOnlyList<string> KeptComponentStoreItems { get; } =
+    [
+        "Catalogs",
+        "FileMaps",
+        "Fusion",
+        "InstallTemp",
+        "Manifests",
+        "SettingsManifests",
+        "*_microsoft-windows-servicing*",
+        "*_microsoft-windows-s..*stack*",
+        "*_microsoft-windows-b*boot*",
+        "*_6595b64144ccf1df_*",
+        "*_1fc8b3b9a1e18e3b_*",
+    ];
+
+    /// <summary>Éléments sans lesquels le magasin n'est pas reconnu : rien n'y est alors supprimé.</summary>
+    private static readonly string[] RequiredComponentStoreItems = ["Manifests", "Catalogs", "*_microsoft-windows-servicingstack_*", "*_microsoft.windows.common-controls_*"];
+
     /// <summary>Étapes de retrait de l'édition courante, après les retraits de <see cref="ComponentPlanner"/>.</summary>
     public static IEnumerable<PlanStep> Remove(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [];
+        if (context.Target is not { Kind: ImageTargetKind.Install })
+        {
+            return [];
+        }
+
+        AddDisableTasksHooks(context);
+        return new[]
+        {
+            HiveStep(context, RemovalList.SystemApps, "system-apps-remove", "applications système", "SystemApps.ps1", OfflineHiveKind.Software, "software"),
+            HiveStep(context, RemovalList.Tasks, "tasks-remove", "tâches planifiées", "Tasks.ps1", OfflineHiveKind.Software, "software"),
+            HiveStep(context, RemovalList.Services, "services-remove", "services", "Services.ps1", OfflineHiveKind.System, "system"),
+        }.OfType<PlanStep>();
+    }
+
+    /// <summary>
+    /// Dernières étapes avant le démontage, une fois l'image complète : dossiers qui contiennent WinRE s'il vient d'être traité,
+    /// puis réduction du magasin de composants (<c>components.trimComponentStore</c>).
+    /// </summary>
+    public static IEnumerable<PlanStep> Finish(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { Kind: ImageTargetKind.Install } target)
+        {
+            yield break;
+        }
+
+        foreach (var step in ComponentPlanner.RemoveLatePaths(context))
+        {
+            yield return step;
+        }
+
+        if (context.Preset.Components?.TrimComponentStore == true)
+        {
+            yield return new PlanStep
+            {
+                Id = context.StepId("component-store-trim"),
+                Title = "Réduction du magasin de composants (WinSxS)",
+                Phase = PlanPhase.Cleanup,
+                TargetLabel = target.Label,
+                Actions =
+                [
+                    new PowerShellAction(SystemScripts.Build(
+                        context,
+                        "TrimComponentStore.ps1",
+                        ("keep", KeptComponentStoreItems),
+                        ("required", RequiredComponentStoreItems)))
+                    {
+                        Description = "Supprime de WinSxS ce que Windows n'utilise pas en fonctionnement",
+                    },
+                ],
+                IsLongRunning = true,
+            };
+        }
+    }
+
+    /// <summary>
+    /// Script qui rend supprimables les paquets CBS désignés, à exécuter avec la ruche SOFTWARE chargée ; null si aucun motif.
+    /// </summary>
+    internal static PlanStep? UnhideMatchingPackages(PlanContext context, IReadOnlyList<string> patterns)
+    {
+        // « unhidePackages » a déjà rendu tous les paquets supprimables.
+        return patterns.Count == 0 || context.Preset.Components.UnhidePackages
+            ? null
+            : RegistryPlanner.BuildHiveStep(
+                context,
+                context.RequireTarget(),
+                "packages-unhide",
+                "Paquets à supprimer rendus visibles",
+                PlanPhase.RemoveComponents,
+                [OfflineHiveKind.Software],
+                [
+                    new PowerShellAction(SystemScripts.Build(context, "HiddenPackages.ps1", ("patterns", patterns), ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
+                    {
+                        Description = $"Rend supprimables les paquets : {PlanningSupport.FormatList(patterns, 10)}",
+                    },
+                ],
+                scope: null);
+    }
+
+    private static PlanStep? HiveStep(PlanContext context, RemovalList list, string name, string label, string template, OfflineHiveKind hive, string variable)
+    {
+        var patterns = RemovalPatterns.Normalize(RemovalLists.Of(context.Preset, list));
+        if (RemovalPatterns.Parse(patterns).IsEmpty)
+        {
+            return null;
+        }
+
+        return RegistryPlanner.BuildHiveStep(
+            context,
+            context.RequireTarget(),
+            name,
+            $"Suppression : {label}",
+            PlanPhase.RemoveComponents,
+            [hive],
+            [
+                new PowerShellAction(SystemScripts.Build(context, template, ("patterns", patterns), (variable, SystemScripts.HiveName(hive, null))))
+                {
+                    Description = $"Supprime {label} : {PlanningSupport.FormatList(patterns, 10)}",
+                },
+            ],
+            scope: null);
+    }
+
+    /// <summary>
+    /// Le XML d'une tâche ne peut pas être modifié hors ligne (son empreinte est vérifiée) : les tâches sont désactivées au début
+    /// de la post-installation, puis de nouveau à la fin pour celles que Windows ou un logiciel a créées entre-temps.
+    /// </summary>
+    private static void AddDisableTasksHooks(PlanContext context)
+    {
+        var patterns = RemovalPatterns.Normalize(RemovalLists.Of(context.Preset, RemovalList.DisabledTasks));
+        if (RemovalPatterns.Parse(patterns).IsEmpty)
+        {
+            return;
+        }
+
+        var script = PlanningSupport.Script(
+        [
+            "$patterns = " + SystemScripts.Literal(patterns),
+            .. RemovalPatterns.PowerShellFunctions.Split('\n'),
+            .. SystemScripts.Template("DisableTasks.ps1").Split('\n'),
+        ]);
+        foreach (var (stage, label) in new[]
+        {
+            (PostSetupHookStage.Early, "Tâches planifiées désactivées"),
+            (PostSetupHookStage.Final, "Tâches planifiées désactivées (tâches récentes)"),
+        })
+        {
+            context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+            {
+                Label = label,
+                PowerShell = script,
+                Stage = stage,
+                Order = DisableTasksHookOrder,
+            });
+        }
     }
 }

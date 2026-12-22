@@ -122,20 +122,21 @@ Les tableaux ci-dessous les décrivent.
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `removeBundles` | `[]` | Ensembles du catalogue retirés en entier : applications, paquets, fichiers, services, tâches et registre (`edge`, `onedrive`). |
+| `removeBundles` | `[]` | Ensembles du catalogue retirés en entier : applications, paquets, fichiers, services, tâches et registre (`edge`, `onedrive`) ; liste dans [Ensembles à retirer](#ensembles-à-retirer). |
 | `removeAppx` | `[]` | Applications provisionnées à supprimer ; motif comparé au nom affiché puis au nom du paquet (`Microsoft.BingWeather*`). |
-| `removeSystemApps` | `[]` | Applications système (`Windows\SystemApps`) à supprimer ; motif comparé au nom du dossier. |
+| `removeSystemApps` | `[]` | Applications système (`Windows\SystemApps`) à supprimer ; motif comparé au dossier, à la famille et au nom complet. |
 | `removeCapabilities` | `[]` | Capacités (fonctionnalités à la demande) à supprimer, par leur identité (`App.StepsRecorder~~~~*`). |
 | `disableFeatures` | `[]` | Fonctionnalités facultatives à désactiver (`SMB1Protocol`). |
 | `removeFeaturePayload` | `false` | Supprime aussi les fichiers des fonctionnalités désactivées : les réactiver demandera une source. |
-| `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité (avancé, risqué). |
-| `unhidePackages` | `false` | Rend supprimables les paquets masqués ou permanents (risque d'image qui n'accepte plus les mises à jour). |
-| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers dans le dernier élément seulement (`Windows\Web\Screen\img*.jpg`). Très risqué. |
+| `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité ; ceux que Windows masque ou dit permanents sont rendus supprimables. |
+| `unhidePackages` | `false` | Rend supprimables tous les paquets masqués ou permanents, pas seulement ceux de `removePackages`. |
+| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). |
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
 
-Un motif précédé de `!` désigne ce qui est conservé : `["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.
+Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
+`["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.
 
 ### `features` : fonctionnalités, capacités et applications à ajouter
 
@@ -181,7 +182,7 @@ de déploiement réseau reçoit aussi les pilotes (pas les mises à jour) qui vi
 | `registry.regFiles` | `[]` | Fichiers .reg à importer. Leurs clés « en ligne » sont traduites vers l'image ; `HKCU` désigne le profil par défaut des nouveaux utilisateurs. |
 | `registry.operations` | `[]` | Opérations personnalisées (tableau suivant). |
 | `services.changes` | `[]` | Services à modifier : `name` (nom court, par exemple `DiagTrack`) et `startMode` (`disabled` par défaut, `manual`, `automatic`, `automaticDelayed`, `boot`, `system`). |
-| `services.remove` | `[]` | Services à supprimer de l'image, par leur nom court. |
+| `services.remove` | `[]` | Services et pilotes à supprimer de l'image, par leur nom court ; motifs à jokers acceptés. |
 
 Une opération de registre (`registry.operations[]`) comprend :
 
@@ -477,33 +478,89 @@ un preset ne dépend donc pas des numéros de version (`Microsoft.BingWeather*` 
 | `components.removeCapabilities` | Identité de la capacité | `App.StepsRecorder~~~~*`, `Browser.InternetExplorer*` |
 | `components.disableFeatures` | Nom de la fonctionnalité | `SMB1Protocol`, `MicrosoftWindowsPowerShellV2*` |
 | `components.removePackages` | Identité du paquet | `Microsoft-Windows-Hello-Face-Package*` |
+| `components.removeSystemApps` | Dossier, famille ou nom complet | `Microsoft.BioEnrollment*`, `ImmersiveControlPanel` |
+| `components.removePaths` | Chemin dans l'image | `Windows\Web\Screen\*`, `Windows\System32\OneDriveSetup.exe` |
+| `components.removeTasks`, `disableTasks` | Chemin de la tâche | `\Microsoft\Windows\Maps\*` |
+| `services.remove` | Nom du service ou du pilote | `DiagTrack`, `Xbl*` |
 | `drivers.removeDrivers` | Nom publié ou nom du fichier d'origine | `oem12.inf`, `prnms*.inf` |
+| `drivers.removeInboxDrivers` | Nom du .inf fourni avec Windows | `prnms*.inf`, `netwtw*.inf` |
 
 Les listes d'ajout (`features.enableFeatures`, `features.addCapabilities`) attendent des noms exacts.
 
-Pour éviter d'abîmer l'image, NTLike **refuse** :
+Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place dans la liste.
 
-- les motifs presque entièrement composés de jokers (`*`, `*.*`, `?*`) ;
-- les composants **protégés**, y compris par un motif plus large qui les engloberait (`Microsoft.Windows.*`, `*Store*`) :
-  - Microsoft Store (`Microsoft.WindowsStore`) et App Installer (`Microsoft.DesktopAppInstaller`, winget et paquets .msix) :
-    aucune réinstallation hors ligne n'est prise en charge et les applications intégrées ne seraient plus mises à jour ;
-  - frameworks : `Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.Framework.*`,
-    `Microsoft.NET.Native.Runtime.*`, `Microsoft.WindowsAppRuntime.*` ;
-  - applications système : `Microsoft.Windows.ShellExperienceHost`, `Microsoft.Windows.StartMenuExperienceHost`,
-    `Microsoft.Windows.CloudExperienceHost`, `Microsoft.AAD.BrokerPlugin`, `MicrosoftWindows.Client.CBS`,
-    `Microsoft.SecHealthUI` ;
-  - paquets de la pile de maintenance (`Package_for_ServicingStack*`) et de fondation
-    (`Microsoft-Windows-Foundation-Package~*`) ;
-- tout motif qui vise WebView2 ;
-- la source de winget (`Microsoft.Winget.Platform.Source`) et App Installer si des logiciels de la post-installation
-  utilisent winget ;
-- la suppression de fichiers hors de l'image, de dossiers indispensables (racine, `Windows`, `Windows\System32`,
-  `Windows\SysWOW64`, `Windows\WinSxS`, `Program Files`, `ProgramData`, `Users`…), de fichiers indispensables au démarrage
-  ou à la post-installation (`Windows\System32\cmd.exe`…) ou d'une grande partie du contenu d'un dossier système ; un joker
-  n'est accepté que dans le dernier élément du chemin.
+NTLike retire tout ce qui est demandé et **avertit** quand Windows en dépend :
 
-Il **avertit** avant de supprimer un composant dont dépendent d'autres fonctions : achats du Store, source de winget,
-Microsoft Edge, services avancés de .NET 4, mises à jour déjà intégrées (`Package_for_RollupFix`, `Package_for_KB…`).
+- motif presque entièrement composé de jokers (`*`, `*.*`, `?*`) ;
+- Microsoft Store, App Installer (winget), frameworks (`Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.*`,
+  `Microsoft.WindowsAppRuntime.*`), applications système du menu Démarrer, de la barre des tâches, du premier démarrage et
+  des connexions, WebView2, pile de maintenance, paquet de fondation ;
+- services et pilotes sans lesquels Windows ne démarre pas, n'a plus de réseau, de clavier ou d'affichage ;
+- fichiers et dossiers indispensables (`Windows\System32`, `Windows\System32\cmd.exe`…).
+
+DISM peut refuser certains paquets : l'échec est signalé et la construction continue. Le journal indique, pour chaque liste, le
+nombre d'éléments retirés et les motifs sans correspondance.
+
+Seules les valeurs inutilisables sont des erreurs : caractères interdits, chemin hors de l'image (lecteur, réseau, `..`), nom
+court 8.3 ou chemin qui passe par un lien de compatibilité (`Documents and Settings`), dont la cible peut être un dossier de
+l'ordinateur.
+
+## Ensembles à retirer
+
+`components.removeBundles` accepte ces identifiants. Le contenu d'un ensemble absent de l'image est ignoré.
+
+| Identifiant | Ensemble | Conséquence |
+|---|---|---|
+| `edge` | Microsoft Edge | Plus de navigateur tant qu'un autre n'est pas installé. |
+| `webview2` | WebView2 | Widgets, Outlook, Teams et de nombreux logiciels ne fonctionnent plus. |
+| `edge-update` | Mise à jour d'Edge et de WebView2 | Edge et WebView2 ne reçoivent plus de correctifs de sécurité. |
+| `onedrive` | OneDrive | Les fichiers ne sont plus synchronisés avec le cloud. |
+| `teams` | Microsoft Teams | Teams n'est plus préinstallé ; il peut être réinstallé. |
+| `outlook` | Outlook, Courrier et Calendrier | Plus d'application de messagerie préinstallée. |
+| `phone-link` | Mobile connecté | Le téléphone n'est plus accessible depuis Windows. |
+| `cross-device` | Expérience multi-appareils | Plus de partage ni de reprise d'activité entre appareils. |
+| `copilot` | Copilot | Plus d'assistant Copilot dans Windows. |
+| `ai` | Recall et composants IA | Plus de Recall, de Click to Do ni de fonctions IA locales. |
+| `widgets` | Widgets | Plus d'actualités ni de météo dans la barre des tâches. |
+| `gaming` | Xbox et jeux | Plus de Game Bar ; les jeux du Xbox Game Pass ne démarrent plus. |
+| `media-apps` | Clipchamp et applications multimédias | Plus d'application pour lire ou monter des vidéos. |
+| `media-player` | Windows Media Player (ancien) | Certains logiciels de lecture vidéo ne fonctionnent plus. |
+| `codecs` | Codecs vidéo et image du Store | Les fichiers HEVC, AV1, VP9, HEIF, WebP et RAW ne s'ouvrent plus. |
+| `store` | Microsoft Store | Les applications du Store ne s'installent ni ne se mettent à jour. |
+| `app-installer` | Programme d'installation d'application (winget) | Winget et les fichiers .msix ne fonctionnent plus. |
+| `consumer-content` | Contenu suggéré et applications promotionnelles | Plus d'applications ni de publicités proposées par Windows. |
+| `cortana` | Cortana | Plus d'assistant vocal Cortana. |
+| `family` | Contrôle parental | Les comptes d'enfants ne sont plus surveillés. |
+| `defender` | Antivirus Microsoft Defender | Plus aucune protection antivirus sans un autre logiciel. |
+| `smartscreen` | SmartScreen | Les programmes et sites malveillants ne sont plus signalés. |
+| `security-center` | Sécurité Windows | Plus d'interface pour l'antivirus et le pare-feu, ni d'alerte. |
+| `telemetry` | Télémétrie et commentaires | Plus de données envoyées à Microsoft ; Intune et Autopatch en ont besoin. |
+| `error-reporting` | Rapports d'erreurs | Les plantages ne sont plus signalés à Microsoft. |
+| `windows-update` | Windows Update | Plus aucune mise à jour, de sécurité comprise. |
+| `delivery-optimization` | Optimisation de la distribution | Windows Update et le Store peuvent ne plus rien télécharger. |
+| `location` | Localisation | Les applications ne connaissent plus la position du PC. |
+| `maps` | Cartes | Plus d'application Cartes ni de cartes hors connexion. |
+| `biometrics` | Biométrie et Windows Hello | Plus de connexion par visage ni par empreinte digitale. |
+| `speech` | Reconnaissance et synthèse vocales | Le Narrateur et la dictée n'ont plus de voix ni de modèle. |
+| `handwriting-ocr` | Écriture manuscrite et reconnaissance de texte | Plus de saisie au stylet ni de texte extrait des images. |
+| `input-asia` | Saisie d'Asie de l'Est | Plus de saisie en chinois, en japonais ni en coréen. |
+| `printing` | Impression | Plus aucune imprimante, PDF compris. |
+| `fax-scan` | Télécopie et numérisation | Les scanners ne fonctionnent plus. |
+| `remote-desktop` | Bureau à distance | Plus de connexion à distance, depuis ce PC ni vers lui. |
+| `remote-assistance` | Assistance à distance et Assistance rapide | Un tiers ne peut plus prendre la main sur le PC. |
+| `hyper-v` | Hyper-V, Sandbox et conteneurs | Plus de machine virtuelle, de Sandbox ni de WSL 2 sur ce PC. |
+| `wsl` | Sous-système Linux | Plus de distribution Linux dans Windows. |
+| `internet-explorer` | Internet Explorer et mode IE | Les sites qui demandent le mode Internet Explorer ne s'ouvrent plus. |
+| `legacy` | WMIC, VBScript, PowerShell 2 et SMB 1 | Certains anciens scripts, installeurs et NAS ne fonctionnent plus. |
+| `backup` | Sauvegarde Windows et historique des fichiers | Plus de sauvegarde intégrée, locale ou dans le cloud. |
+| `system-restore` | Restauration du système | Plus de points de restauration. |
+| `windows-re` | Environnement de récupération (WinRE) | Plus de réparation du démarrage ni de réinitialisation du PC. |
+| `help` | Aide et astuces | Plus d'application d'aide ni de présentation de Windows. |
+| `wallpapers` | Fonds d'écran et thèmes | Seul le fond d'écran par défaut reste proposé. |
+| `demo-content` | Contenu de démonstration | Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D. |
+
+Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` ou un motif `!`
+est respecté.
 
 ## Secrets
 
@@ -907,19 +964,27 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-COMP-101` | Erreur | Entrée vide dans une liste de composants, de fonctionnalités, de capacités ou de fichiers. |
-| `NTL-COMP-102` | Erreur | Motif trop large (presque uniquement des jokers, par exemple `*`) dans une liste de suppression. |
+| `NTL-COMP-102` | Avertissement | Motif presque uniquement composé de jokers (`*`) : il retire presque tout. |
 | `NTL-COMP-103` | Avertissement | Entrée en double (casse ignorée) dans une liste. |
-| `NTL-COMP-104` | Erreur | Le motif désigne un composant protégé, à ne jamais supprimer : Microsoft Store, App Installer (winget), frameworks (`Microsoft.VCLibs.*`…), shell, menu Démarrer, OOBE, connexion Entra, Sécurité Windows, pile de maintenance, paquet de fondation (liste complète : [Motifs à jokers](#motifs-à-jokers)). |
+| `NTL-COMP-104` | Avertissement | Le motif retire un composant dont Windows dépend : Microsoft Store, App Installer, frameworks, shell, menu Démarrer, OOBE, connexion Entra, Sécurité Windows, pile de maintenance, paquet de fondation (voir [Motifs à jokers](#motifs-à-jokers)). |
 | `NTL-COMP-105` | Avertissement | Suppression ou désactivation d'un composant dont dépendent d'autres fonctions : achats du Store, source de winget, Microsoft Edge, services avancés de .NET 4, mises à jour intégrées. |
-| `NTL-COMP-106` | Erreur | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
+| `NTL-COMP-106` | Avertissement | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
 | `NTL-COMP-107` | Avertissement | Suppression de paquets du magasin de composants (`removePackages`) ou affichage des paquets masqués (`unhidePackages`) : l'image peut ne plus accepter les mises à jour. |
-| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : opération très risquée, sans contrôle des dépendances. |
-| `NTL-COMP-109` | Erreur | Fichier à supprimer refusé : lettre de lecteur, chemin réseau, « .. », nom court 8.3, joker ailleurs que dans le dernier élément, dossier ou fichier indispensable (racine, `Windows`, `Windows\System32`, `Windows\WinSxS`, `Program Files`, `Users`…) ou motif qui en désignerait une grande partie (`Windows\System32\*.dll`). |
-| `NTL-COMP-110` | Erreur | Fonctionnalité à la fois activée (`features.enableFeatures`) et désactivée (`components.disableFeatures`). |
-| `NTL-COMP-111` | Erreur | Capacité à la fois ajoutée (`features.addCapabilities`) et supprimée (`components.removeCapabilities`). |
+| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : une mise à jour de Windows peut les remettre. |
+| `NTL-COMP-109` | Avertissement | Fichier ou dossier à supprimer dont Windows ou NTLike a besoin (`Windows`, `Windows\System32`, `Program Files`, `Users`…), ou motif qui en désigne un (`Windows\System32\*.dll`). |
+| `NTL-COMP-110` | Avertissement | Fonctionnalité désactivée (`components.disableFeatures`) puis activée (`features.enableFeatures`). |
+| `NTL-COMP-111` | Avertissement | Capacité retirée (`components.removeCapabilities`) puis ajoutée (`features.addCapabilities`). |
 | `NTL-COMP-112` | Erreur | .NET Framework 3.5 (`NetFx3`) activé sans source (`features.featureSource`). |
 | `NTL-COMP-113` | Avertissement | `removeFeaturePayload` : les fichiers des fonctionnalités désactivées sont supprimés ; les réactiver demandera une source. |
-| `NTL-COMP-114` | Erreur | Le motif vise WebView2, utilisé par Windows et de nombreuses applications : il ne doit jamais être supprimé. |
+| `NTL-COMP-114` | Avertissement | Le motif retire WebView2, utilisé par Windows et de nombreuses applications. |
+| `NTL-COMP-115` | Erreur | Chemin à supprimer incorrect : lecteur, chemin réseau, `..`, caractère interdit, nom court 8.3 ou lien de compatibilité (`Documents and Settings`). |
+| `NTL-COMP-116` | Avertissement | Ensemble inconnu dans `removeBundles` : il est ignoré. |
+| `NTL-COMP-117` | Avertissement | Ensemble à risque élevé : conséquence de son retrait. |
+| `NTL-COMP-118` | Erreur | Nom ou motif impossible (caractère interdit) dans une liste d'applications système, de tâches, de services ou de pilotes de Windows. |
+| `NTL-COMP-119` | Avertissement | `trimComponentStore` : Windows n'acceptera plus ni mise à jour, ni fonctionnalité, ni langue. |
+| `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |
+| `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
+| `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
 
 ### Mises à jour
 
@@ -939,7 +1004,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DRV-102` | Avertissement | Source de pilotes visant une image qui ne sera pas traitée (voir `NTL-UPD-102` ; le kit de déploiement réseau reçoit aussi les pilotes de `bootWinPE`). |
 | `NTL-DRV-103` | Avertissement | `forceUnsigned` : pilotes non signés acceptés ; Windows 64 bits refusera de les charger (hors mode test). |
 | `NTL-DRV-104` | Erreur | Entrée vide dans la liste des pilotes à supprimer. |
-| `NTL-DRV-105` | Erreur | Motif de suppression de pilotes trop large (par exemple `*.inf`). |
+| `NTL-DRV-105` | Avertissement | Le motif retire tous les pilotes tiers (par exemple `*.inf`). |
+| `NTL-DRV-106` | Avertissement | Pilote de Windows à supprimer dont dépend le démarrage, le disque, le réseau, le clavier ou l'affichage. |
 
 ### Registre
 

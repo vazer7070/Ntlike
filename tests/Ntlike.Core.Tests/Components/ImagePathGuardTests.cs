@@ -34,13 +34,16 @@ public class ImagePathGuardTests
     [InlineData(@"Windows\System*")]
     [InlineData(@"Win*")]
     [InlineData(@"*")]
+    [InlineData(@"Windows\*\cmd.exe")]
     [InlineData(@"Windows\WinSxS\*")]
     [InlineData(@"bootmgr")]
-    public void Refuses_CriticalPaths(string input)
+    public void Warns_AboutCriticalPaths(string input)
     {
         var check = ImagePathGuard.Check(input);
 
         Assert.Equal(ImagePathVerdict.Critical, check.Verdict);
+        Assert.True(check.IsAllowed);
+        Assert.NotNull(check.RelativePath);
         Assert.False(string.IsNullOrWhiteSpace(check.Problem));
     }
 
@@ -52,7 +55,7 @@ public class ImagePathGuardTests
     [InlineData(@"Windows\..\Users")]
     [InlineData(@"Windows\.\Temp")]
     [InlineData(@"{mount}\Windows\Temp")]
-    [InlineData(@"Windows\*\Temp")]
+    [InlineData(@"\")]
     [InlineData(@"Windows\Temp\file.txt.")]
     [InlineData(@"Windows\Temp\ file")]
     [InlineData(@"Windows\Temp\CON")]
@@ -121,9 +124,21 @@ public class ImagePathGuardTests
     public void Null_IsInvalid() => Assert.Equal(ImagePathVerdict.Invalid, ImagePathGuard.Check(null).Verdict);
 
     [Fact]
-    public void HasWildcard_OnlyForTheLastSegment()
+    public void HasWildcard_AtAnyLevel()
     {
         Assert.True(ImagePathGuard.Check(@"Windows\Web\Screen\img10?.jpg").HasWildcard);
+        Assert.True(ImagePathGuard.Check(@"Users\*\AppData\Local\Temp").HasWildcard);
         Assert.False(ImagePathGuard.Check(@"Windows\Web\Screen\img100.jpg").HasWildcard);
+    }
+
+    [Fact]
+    public void KeptPath_IsNeverReported()
+    {
+        var check = ImagePathGuard.Check(@"!Windows\System32");
+
+        Assert.True(check.IsKept);
+        Assert.True(check.IsAllowed);
+        Assert.Equal(@"Windows\System32", check.RelativePath);
+        Assert.Empty(RemovalAdvice.ForPaths([@"!Windows\System32"], "components.removePaths"));
     }
 }
