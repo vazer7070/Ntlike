@@ -428,6 +428,23 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Forward_slashes_of_key_names_are_kept_and_the_registry_provider_is_not_used()
+    {
+        const string key = @"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml";
+        var script = Exporter.Export(TestPlans.Plan(TestPlans.Step(
+            "registry",
+            new ApplyRegistryAction([new RegistryOperation { Key = key, Name = "Extension", Type = RegistryValueType.String, Data = ".xml", OnlyIfKeyExists = true }]))));
+        var lines = Lines(script);
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains($"            if (Test-NtlRegistryKey -Key '{key}') {{", lines);
+        Assert.Contains(@"[HKEY_LOCAL_MACHINE\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml]", lines);
+        // Le fournisseur Registry:: de PowerShell remplacerait « / » par « \ » : les clés sont testées par l'API .NET.
+        Assert.DoesNotContain(lines, l => l.Contains("Test-Path", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("OpenSubKey($rest)", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Several_system_hives_get_distinct_control_set_tokens()
     {
         var lines = Lines(Exporter.Export(ExportTestPlans.Rich()));

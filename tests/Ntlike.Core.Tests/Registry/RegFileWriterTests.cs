@@ -97,6 +97,47 @@ public class RegFileWriterTests
     [Fact]
     public void RejectsUnknownRoot() => Assert.Throws<FormatException>(() => RegFileWriter.FullKey(@"HKXX\Software"));
 
+    [Theory]
+    [InlineData(@"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml", @"HKEY_LOCAL_MACHINE\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml")]
+    [InlineData(@" hkey_local_machine\X\a/b\ ", @"HKEY_LOCAL_MACHINE\X\a/b")]
+    [InlineData("HKCU", "HKEY_CURRENT_USER")]
+    public void FullKeyKeepsForwardSlashesOfKeyNames(string key, string expected) =>
+        Assert.Equal(expected, RegFileWriter.FullKey(key));
+
+    [Fact]
+    public void ForwardSlashIsNotARootSeparator() =>
+        Assert.Throws<FormatException>(() => RegFileWriter.FullKey("HKLM/SOFTWARE"));
+
+    [Fact]
+    public void KeyNamesWithForwardSlashSurviveTheOfflineRoundTrip()
+    {
+        const string source = "Windows Registry Editor Version 5.00\r\n\r\n"
+            + "[HKEY_CLASSES_ROOT\\MIME\\Database\\Content Type\\text/xml]\r\n\"Extension\"=\".xml\"\r\n\r\n"
+            + "[-HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\MIME\\Database\\Content Type\\application/x-ntlike]\r\n";
+        const string root = @"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\";
+
+        var operations = OfflineRegistryTranslator.Translate(RegFileParser.Parse(source).Operations, forwardSlashIsSeparator: false).OfflineOperations;
+        var written = RegFileWriter.Write(operations);
+        var again = RegFileParser.Parse(written);
+
+        Assert.Equal([root + "text/xml", root + "application/x-ntlike"], operations.Select(o => o.Key));
+        Assert.Contains("[HKEY_LOCAL_MACHINE\\NTLIKE_SOFTWARE\\Classes\\MIME\\Database\\Content Type\\text/xml]\r\n\"Extension\"=\".xml\"", written);
+        Assert.Contains("[-HKEY_LOCAL_MACHINE\\NTLIKE_SOFTWARE\\Classes\\MIME\\Database\\Content Type\\application/x-ntlike]", written);
+        Assert.Empty(again.Diagnostics);
+        Assert.Equal(
+            operations.Select(o => (o.Kind, RegFileWriter.FullKey(o.Key), o.Name, o.Data)),
+            again.Operations.Select(o => (o.Kind, RegFileWriter.FullKey(o.Key), o.Name, o.Data)));
+
+        var registry = new InMemoryRegistryEditor();
+        registry.Set(root + "application/x-ntlike", null, RegistryValueType.String, "à supprimer");
+        registry.Set(root + @"application\x-ntlike", null, RegistryValueType.String, "autre clé");
+        registry.Apply(operations, verify: true);
+        Assert.Equal(".xml", registry.ReadString(root + "text/xml", "Extension"));
+        Assert.False(registry.KeyExists(root + @"text\xml"));
+        Assert.False(registry.KeyExists(root + "application/x-ntlike"));
+        Assert.True(registry.KeyExists(root + @"application\x-ntlike"));
+    }
+
     [Fact]
     public void ControlSetTokenIsResolvedFromSelectCurrent()
     {

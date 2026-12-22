@@ -172,7 +172,8 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
         return values;
     }
 
-    private static string Normalize(string key) => key.Replace('/', '\\').TrimEnd('\\');
+    /// <summary>Clé sans séparateur final ; <c>/</c> est un caractère du nom, comme dans le registre de Windows.</summary>
+    private static string Normalize(string key) => key.TrimEnd('\\');
 
     private static uint? ParseDword(string data)
     {

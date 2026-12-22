@@ -946,26 +946,49 @@ function Remove-NtlPath {
 
 # ----- Registre ------------------------------------------------------------
 
-function ConvertTo-NtlProviderPath {
-    param([string]$Key)
-    $normalized = $Key.Replace('/', '\').Trim().TrimEnd([char]92)
-    $index = $normalized.IndexOf('\')
+# Clé ouverte en lecture par l'API .NET ($null si elle est absente). Le fournisseur
+# « Registry:: » de PowerShell n'est pas utilisé : il remplace les « / » d'un nom de
+# clé (« ...\Content Type\text/xml ») par des « \ ».
+function Open-NtlRegistryKey {
+    param([Parameter(Mandatory = $true)][string]$Key)
+    $path = $Key.Trim().TrimEnd([char]92)
+    $index = $path.IndexOf('\')
     if ($index -lt 0) {
-        $root = $normalized
+        $root = $path
         $rest = ''
     }
     else {
-        $root = $normalized.Substring(0, $index)
-        $rest = $normalized.Substring($index)
+        $root = $path.Substring(0, $index)
+        $rest = $path.Substring($index + 1)
     }
     switch ($root.ToUpperInvariant()) {
-        'HKLM' { $root = 'HKEY_LOCAL_MACHINE' }
-        'HKCU' { $root = 'HKEY_CURRENT_USER' }
-        'HKCR' { $root = 'HKEY_CLASSES_ROOT' }
-        'HKU' { $root = 'HKEY_USERS' }
-        'HKCC' { $root = 'HKEY_CURRENT_CONFIG' }
+        { $_ -eq 'HKLM' -or $_ -eq 'HKEY_LOCAL_MACHINE' } { $base = [Microsoft.Win32.Registry]::LocalMachine; break }
+        { $_ -eq 'HKCU' -or $_ -eq 'HKEY_CURRENT_USER' } { $base = [Microsoft.Win32.Registry]::CurrentUser; break }
+        { $_ -eq 'HKCR' -or $_ -eq 'HKEY_CLASSES_ROOT' } { $base = [Microsoft.Win32.Registry]::ClassesRoot; break }
+        { $_ -eq 'HKU' -or $_ -eq 'HKEY_USERS' } { $base = [Microsoft.Win32.Registry]::Users; break }
+        { $_ -eq 'HKCC' -or $_ -eq 'HKEY_CURRENT_CONFIG' } { $base = [Microsoft.Win32.Registry]::CurrentConfig; break }
+        default { throw ('Racine de registre inconnue : ' + $Key) }
     }
-    return ('Registry::' + $root + $rest)
+    return $base.OpenSubKey($rest)
+}
+
+# Vrai si la clé existe (une clé dont la lecture est refusée existe).
+function Test-NtlKeyExists {
+    param([Parameter(Mandatory = $true)][string]$Key)
+    try {
+        $handle = Open-NtlRegistryKey -Key $Key
+    }
+    catch [System.Security.SecurityException] {
+        return $true
+    }
+    catch [System.UnauthorizedAccessException] {
+        return $true
+    }
+    if ($null -eq $handle) {
+        return $false
+    }
+    $handle.Close()
+    return $true
 }
 
 function Resolve-NtlControlSetToken {
@@ -982,7 +1005,7 @@ function Resolve-NtlControlSetToken {
 function Test-NtlRegistryKey {
     param([Parameter(Mandatory = $true)][string]$Key, [hashtable]$ControlSets)
     $resolved = Resolve-NtlControlSetToken -Text $Key -ControlSets $ControlSets
-    $exists = Test-Path -LiteralPath (ConvertTo-NtlProviderPath -Key $resolved)
+    $exists = Test-NtlKeyExists -Key $resolved
     if (-not $exists) {
         Write-NtlLog -Message ('Clé absente, opérations conditionnelles ignorées : ' + $resolved) -NoConsole
     }
@@ -995,8 +1018,15 @@ function Get-NtlControlSet {
     param([Parameter(Mandatory = $true)][string]$SelectKey)
     $current = 0
     try {
-        $value = Get-ItemProperty -LiteralPath (ConvertTo-NtlProviderPath -Key $SelectKey) -Name 'Current' -ErrorAction Stop
-        $current = [int]$value.Current
+        $handle = Open-NtlRegistryKey -Key $SelectKey
+        if ($null -ne $handle) {
+            try {
+                $current = [int]$handle.GetValue('Current', 0)
+            }
+            finally {
+                $handle.Close()
+            }
+        }
     }
     catch {
         $current = 0

@@ -70,11 +70,15 @@ public static class RegFileWriter
         return sb.ToString();
     }
 
-    /// <summary>Clé avec racine complète (<c>HKLM\X</c> → <c>HKEY_LOCAL_MACHINE\X</c>), séparateurs normalisés.</summary>
+    /// <summary>
+    /// Clé avec racine complète (<c>HKLM\X</c> → <c>HKEY_LOCAL_MACHINE\X</c>). Le séparateur est <c>\</c> : <c>/</c> est un
+    /// caractère ordinaire d'un nom de clé (<c>…\MIME\Database\Content Type\text/xml</c>), jamais converti. Les clés saisies
+    /// avec des <c>/</c> dans un preset sont normalisées avant, par <see cref="OfflineRegistryTranslator"/>.
+    /// </summary>
     public static string FullKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var normalized = key.Replace('/', '\\').Trim().TrimEnd('\\');
+        var normalized = key.Trim().TrimEnd('\\');
         var separator = normalized.IndexOf('\\');
         var root = separator < 0 ? normalized : normalized[..separator];
         var rest = separator < 0 ? string.Empty : normalized[separator..];
