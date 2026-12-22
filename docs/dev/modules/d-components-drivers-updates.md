@@ -388,6 +388,8 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   les tests. Les sorties d'erreur d'`icacls` n'interrompent pas le script (comportement de PowerShell 5.1 avec sortie
   redirigée), la suppression elle-même reste stricte. Les apostrophes typographiques (`‘ ’ ‚ ‛`), que PowerShell traite
   comme des apostrophes et que l'on trouve dans des noms de fichiers français, sont doublées elles aussi.
+- `expand.exe` et `icacls.exe` sont ceux du système (`IToolLocator.ExpandPath` et `IcaclsPath`, chemins complets sous
+  Windows) : un programme homonyme du `PATH` (Cygwin, Git…) ne peut pas les remplacer.
 - `/ForceUnsigned` et `/ResetBase` ne sont jamais ajoutés implicitement ; `/ResetBase` est signalé.
 - Les arguments de ligne de commande passent par `DismArgs` et `CommandLine.QuoteAlways` (expand.exe).
 

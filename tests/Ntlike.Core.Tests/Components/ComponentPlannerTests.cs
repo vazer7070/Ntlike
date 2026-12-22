@@ -165,12 +165,28 @@ public class ComponentPlannerTests
         Assert.Contains(@"$pattern = '^img10.\.jpg$'", script, StringComparison.Ordinal);
         Assert.Contains("'*S-1-5-32-544'", script, StringComparison.Ordinal);
         var tolerant = script.IndexOf("$ErrorActionPreference = 'Continue'", StringComparison.Ordinal);
-        var icacls = script.IndexOf("& icacls.exe", StringComparison.Ordinal);
+        Assert.Contains("$icacls = 'icacls.exe'", script, StringComparison.Ordinal);
+        var icacls = script.IndexOf("& $icacls ", StringComparison.Ordinal);
         var strict = script.LastIndexOf("$ErrorActionPreference = 'Stop'", StringComparison.Ordinal);
         Assert.True(tolerant > 0 && tolerant < icacls && icacls < strict, "icacls doit s'exécuter sans erreur bloquante, puis le mode strict être rétabli.");
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);
         Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.RemovePathsDanger && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void RemovePaths_WildcardScriptUsesTheSystemIcacls()
+    {
+        var preset = new Preset();
+        preset.Components.RemovePaths = [@"Windows\Web\Screen\img10?.jpg"];
+        var context = TestContexts.Create(preset, tools: TestTools.System32());
+
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script;
+        Assert.Contains(@"$icacls = 'C:\Windows\System32\icacls.exe'", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("& icacls", script, StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(script);
     }
 
     [Theory]
