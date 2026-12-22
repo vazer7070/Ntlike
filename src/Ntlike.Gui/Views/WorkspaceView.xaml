@@ -3,18 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
-    <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
     <infra:ToolAvailabilityToGlyphConverter x:Key="ToolToGlyph" />
     <infra:ToolAvailabilityToBrushConverter x:Key="ToolToBrush" />
-
-    <DataTemplate x:Key="NoticeTemplate">
-      <DockPanel Margin="0,6,0,0">
-        <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}"
-                   Style="{StaticResource IconText}" FontSize="15" VerticalAlignment="Top" Margin="0,1,10,0"
-                   Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
-        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
-      </DockPanel>
-    </DataTemplate>
   </UserControl.Resources>
 
   <Grid>
@@ -24,17 +14,11 @@
     </Grid.RowDefinitions>
 
     <!-- Opération en cours : toujours visible, même si la page défile. -->
-    <Grid Visibility="{Binding Operation.IsRunning, Converter={StaticResource BoolToVisibility}}">
+    <Grid Margin="0,0,8,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
-      <Border Style="{StaticResource InfoBanner}">
-        <StackPanel>
-          <TextBlock Text="{Binding Operation.Text}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-          <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Operation.Percent, Mode=OneWay, TargetNullValue=0}"
-                       IsIndeterminate="{Binding Operation.IsPercentUnknown}" />
-        </StackPanel>
-      </Border>
+      <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource OperationTemplate}" Focusable="False" />
     </Grid>
 
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -56,9 +40,7 @@
           <!-- ===== Dossier de travail ===== -->
           <Border Style="{StaticResource CardBorder}">
             <StackPanel>
-              <TextBlock Text="Dossier de travail" Style="{StaticResource SectionTitleText}" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                         Text="NTLike y copie le support Windows, y monte les images et y dépose les résultats. Choisissez un disque local NTFS avec au moins 40 Go libres." />
+              <TextBlock Text="Dossier" Style="{StaticResource SectionTitleText}" />
               <Grid IsEnabled="{Binding CanEditRoot}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
@@ -66,34 +48,36 @@
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox Text="{Binding RootInput}" PreviewKeyDown="OnCommitKeyDown" AutomationProperties.Name="Dossier de travail"
-                         infra:Placeholder.Text="C:\NTLike" ToolTip="Le dossier est pris en compte quand vous quittez le champ ou appuyez sur Entrée" />
+                         infra:Placeholder.Text="C:\NTLike" />
                 <Button Grid.Column="1" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRootCommand}" />
-                <Button Grid.Column="2" Content="Ouvrir" Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" ToolTip="Ouvrir le dossier de travail dans l'Explorateur" />
+                <Button Grid.Column="2" Content="Ouvrir" Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" />
               </Grid>
               <DockPanel Margin="0,6,0,0">
                 <Button DockPanel.Dock="Right" Content="Rétablir C:\NTLike" Style="{StaticResource LinkButton}" Command="{Binding ResetRootCommand}" />
                 <TextBlock Text="{Binding DriveText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
               </DockPanel>
               <ItemsControl ItemsSource="{Binding RootNotices}" ItemTemplate="{StaticResource NoticeTemplate}" Focusable="False" />
-              <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Margin="25,4,0,0"
+              <TextBlock Style="{StaticResource CaptionText}" Margin="25,4,0,0"
                          Visibility="{Binding IsRootValid, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                <Run Text="Dossier refusé : NTLike continue d'utiliser" /> <Run Text="{Binding EffectiveRoot, Mode=OneWay}" /><Run Text="." />
+                <Run Text="Dossier utilisé :" /> <Run Text="{Binding EffectiveRoot, Mode=OneWay}" />
               </TextBlock>
 
-              <ItemsControl ItemsSource="{Binding Folders}" Focusable="False" Margin="0,12,0,0">
+              <ItemsControl ItemsSource="{Binding Folders}" Focusable="False" Margin="-5,10,0,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,7">
-                      <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource IconText}" FontSize="15" Margin="0,0,10,0"
-                                   Foreground="{StaticResource TextSecondaryBrush}" />
-                        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" Width="76" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="{Binding Path}" />
-                        <Button DockPanel.Dock="Right" Content="Ouvrir" Style="{StaticResource LinkButton}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                IsEnabled="{Binding Exists}" ToolTip="{Binding Path}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding Path}"
-                                Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Path}" />
-                        <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
-                      </DockPanel>
-                    </Border>
+                    <Button Style="{StaticResource LinkButton}" Margin="0,0,18,0" IsEnabled="{Binding Exists}" ToolTip="{Binding Description}" ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{Binding Path}"
+                            Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Path}">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B7;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,7,0" />
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -104,9 +88,8 @@
           <Border Style="{StaticResource CardBorder}">
             <StackPanel>
               <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" Content="Actualiser" Style="{StaticResource LinkButton}" Command="{Binding RefreshToolsCommand}"
-                        ToolTip="Relire les outils, par exemple après l'installation de l'ADK" />
-                <TextBlock Text="Outils de Windows et de l'ADK" Style="{StaticResource SectionTitleText}" Margin="0" />
+                <Button DockPanel.Dock="Right" Content="Actualiser" Style="{StaticResource LinkButton}" Command="{Binding RefreshToolsCommand}" />
+                <TextBlock Text="Outils" Style="{StaticResource SectionTitleText}" Margin="0" />
               </DockPanel>
               <ItemsControl ItemsSource="{Binding Tools}" Focusable="False">
                 <ItemsControl.ItemTemplate>
@@ -115,55 +98,49 @@
                       <TextBlock DockPanel.Dock="Left" Text="{Binding Availability, Converter={StaticResource ToolToGlyph}}" Style="{StaticResource IconText}" FontSize="15"
                                  VerticalAlignment="Top" Margin="0,2,10,0" Foreground="{Binding Availability, Converter={StaticResource ToolToBrush}}" />
                       <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" Width="140" FontWeight="SemiBold" VerticalAlignment="Top" TextTrimming="CharacterEllipsis" />
-                      <StackPanel>
-                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Path}" Style="{StaticResource MonoText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Path}" Visibility="{Binding Path, Converter={StaticResource NullToVisibility}}" />
-                      </StackPanel>
+                      <TextBlock DockPanel.Dock="Left" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,16,0"
+                                 Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}" />
+                      <TextBlock Text="{Binding Path}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                 ToolTip="{Binding Path}" />
                     </DockPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0">
-                <StackPanel>
-                  <TextBlock Text="{Binding AdkSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="165" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Dossier de l'ADK" VerticalAlignment="Center" />
-                    <TextBox Grid.Column="1" Text="{Binding AdkRootInput}" PreviewKeyDown="OnCommitKeyDown" AutomationProperties.Name="Dossier de l'ADK"
-                             infra:Placeholder.Text="Détection automatique"
-                             ToolTip="Seulement pour un ADK copié sans être installé : dossier qui contient « Assessment and Deployment Kit »" />
-                    <Button Grid.Column="2" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseAdkCommand}" />
-                    <Button Grid.Column="3" Content="Télécharger l'ADK" Margin="8,0,0,0" Command="{Binding DownloadAdkCommand}"
-                            ToolTip="Ouvrir la page de Microsoft : installez « Deployment Tools », et le module WinPE pour le kit réseau" />
-                  </Grid>
-                  <TextBlock Text="{Binding AdkRootWarning}" Style="{StaticResource WarningText}" Margin="165,6,0,0"
-                             Visibility="{Binding AdkRootWarning, Converter={StaticResource NullToVisibility}}" />
-                </StackPanel>
-              </Border>
-              <DockPanel Margin="0,12,0,0" Visibility="{Binding Elevation.IsElevated, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock DockPanel.Dock="Left" Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="15" Margin="0,0,10,0" Foreground="{StaticResource SuccessBrush}" />
-                <TextBlock Text="{Binding Elevation.Description}" TextWrapping="Wrap" />
-              </DockPanel>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="165" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Dossier de l'ADK" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding AdkRootInput}" PreviewKeyDown="OnCommitKeyDown" AutomationProperties.Name="Dossier de l'ADK"
+                         infra:Placeholder.Text="Détection automatique" />
+                <Button Grid.Column="2" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseAdkCommand}" />
+                <Button Grid.Column="3" Content="Télécharger l'ADK" Margin="8,0,0,0" Command="{Binding DownloadAdkCommand}" ToolTip="Page de Microsoft" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding AdkSummary}" Style="{StaticResource CaptionText}" Margin="0,6,0,0"
+                           Visibility="{Binding AdkSummary, Converter={StaticResource NullToVisibility}}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding AdkRootWarning}" Style="{StaticResource WarningText}" Margin="0,6,0,0"
+                           Visibility="{Binding AdkRootWarning, Converter={StaticResource NullToVisibility}}" />
+              </Grid>
             </StackPanel>
           </Border>
 
-          <!-- ===== Montages laissés de côté ===== -->
+          <!-- ===== Anciens montages ===== -->
           <Border Style="{StaticResource CardBorder}">
             <StackPanel>
               <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Content="Rechercher" Style="{StaticResource LinkButton}" Command="{Binding RefreshLeftoversCommand}" />
-                <TextBlock Text="Montages laissés de côté" Style="{StaticResource SectionTitleText}" Margin="0" />
+                <TextBlock Text="Anciens montages" Style="{StaticResource SectionTitleText}" Margin="0" />
               </DockPanel>
-              <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                         Text="Un arrêt brutal, un redémarrage ou un plan interrompu peut laisser une image montée. Ne nettoyez pas un montage encore utilisé par un autre outil." />
-              <TextBlock Text="{Binding LeftoversText}" TextWrapping="Wrap" />
-              <ItemsControl ItemsSource="{Binding Leftovers}" Focusable="False" Margin="0,8,0,0">
+              <TextBlock Text="{Binding LeftoversText}" Style="{StaticResource CaptionText}" Margin="0,0,0,10"
+                         Visibility="{Binding LeftoversText, Converter={StaticResource NullToVisibility}}" />
+              <ItemsControl ItemsSource="{Binding Leftovers}" Focusable="False" Margin="0,4,0,4">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6"
@@ -171,6 +148,15 @@
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="16"
                                    VerticalAlignment="Top" Margin="0,1,10,0" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button Content="Reprendre" Margin="8,0,0,0" Visibility="{Binding CanResume, Converter={StaticResource BoolToVisibility}}"
+                                  Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                          <Button Content="Remonter" Margin="8,0,0,0" Visibility="{Binding CanRemount, Converter={StaticResource BoolToVisibility}}"
+                                  ToolTip="dism /Remount-Image"
+                                  Command="{Binding DataContext.RemountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                          <Button Content="{Binding DiscardText}" Margin="8,0,0,0"
+                                  Command="{Binding DataContext.DiscardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        </StackPanel>
                         <StackPanel>
                           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Mount.ImageFile}" />
                           <TextBlock Text="{Binding Mount.MountDirectory}" Style="{StaticResource MonoText}" Foreground="{StaticResource TextSecondaryBrush}"
@@ -178,17 +164,6 @@
                           <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
                           <TextBlock Text="{Binding OriginText}" Style="{StaticResource WarningText}" Margin="0,2,0,0"
                                      Visibility="{Binding OriginText, Converter={StaticResource NullToVisibility}}" />
-                          <WrapPanel Margin="0,8,0,0">
-                            <Button Content="Reprendre la consultation" Margin="0,0,8,4" Visibility="{Binding CanResume, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Retrouver cette édition dans les autres pages. Une seule édition peut être consultée à la fois : démontez d'abord l'autre."
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                            <Button Content="Remonter" Margin="0,0,8,4" Visibility="{Binding CanRemount, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Rendre l'image de nouveau accessible (dism /Remount-Image), sans rien enregistrer"
-                                    Command="{Binding DataContext.RemountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                            <Button Content="{Binding DiscardText}" Margin="0,0,8,4"
-                                    Command="{Binding DataContext.DiscardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                          </WrapPanel>
                         </StackPanel>
                       </DockPanel>
                     </Border>
@@ -196,7 +171,7 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <Button Content="Nettoyer les montages endommagés" HorizontalAlignment="Left" Command="{Binding CleanupCommand}"
-                      ToolTip="dism /Cleanup-Mountpoints : libère les ressources des montages endommagés de toute la machine, sans toucher aux images montées correctement" />
+                      ToolTip="dism /Cleanup-Mountpoints" />
             </StackPanel>
           </Border>
 
@@ -204,13 +179,10 @@
           <Border Style="{StaticResource CardBorder}">
             <StackPanel>
               <TextBlock Text="Préférences" Style="{StaticResource SectionTitleText}" />
-              <CheckBox Content="Demander confirmation avant un choix « Risqué » ou « Dangereux »" IsChecked="{Binding ConfirmRiskyRemovals}" />
-              <CheckBox Content="Toujours monter en lecture seule les éditions consultées" IsChecked="{Binding ReadOnlyBrowse}"
-                        ToolTip="Désactive l'option « Autoriser les modifications » de la page « Source »" />
-              <DockPanel Margin="0,8,0,0">
-                <Button DockPanel.Dock="Left" Content="Effacer l'historique" Margin="0,0,12,0" Command="{Binding ClearHistoryCommand}" />
-                <TextBlock Text="Sources et presets récents ; aucun fichier n'est supprimé." Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
-              </DockPanel>
+              <CheckBox Content="Confirmer les choix risqués" IsChecked="{Binding ConfirmRiskyRemovals}" />
+              <CheckBox Content="Toujours monter en lecture seule" IsChecked="{Binding ReadOnlyBrowse}" Margin="0,8,0,0" />
+              <Button Content="Effacer l'historique" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding ClearHistoryCommand}"
+                      ToolTip="Images et presets récents ; aucun fichier n'est supprimé" />
             </StackPanel>
           </Border>
         </StackPanel>

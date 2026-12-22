@@ -11,18 +11,10 @@ public class XamlTextTests
     /// <summary>Vues antérieures à la règle, pas encore revues. Retirer une vue de la liste dès qu'elle est revue.</summary>
     private static readonly HashSet<string> Pending = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ApplyView.xaml",
-        "BootImageView.xaml",
-        "HomeView.xaml",
-        "OutputView.xaml",
-        "PresetPropertiesDialog.xaml",
-        "PresetTemplateDialog.xaml",
         "RegistryView.xaml",
         "ServicesView.xaml",
         "SettingsView.xaml",
-        "SourceView.xaml",
         "TweaksView.xaml",
-        "WorkspaceView.xaml",
     };
 
     private static readonly Dictionary<string, int> Limits = new(StringComparer.Ordinal)

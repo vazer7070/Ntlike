@@ -11,7 +11,8 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
-/// <summary>Sous-dossier de l'espace de travail et ce qu'il contient.</summary>
+/// <summary>Sous-dossier de l'espace de travail.</summary>
+/// <param name="Description">Contenu, en quelques mots (infobulle).</param>
 /// <param name="Exists">Vrai si le dossier existe : il est créé au premier usage.</param>
 public sealed record WorkspaceFolder(string Name, string Path, string Description, bool Exists);
 
@@ -26,18 +27,18 @@ public sealed class LeftoverRowViewModel
     public LeftoverMount Mount { get; }
 
     public string Title => Mount.Kind == LeftoverKind.OrphanFolder
-        ? "Dossier de montage abandonné"
+        ? "Dossier abandonné"
         : $"{WinPath.GetFileName(Mount.ImageFile)}, index {Mount.Index}";
 
-    /// <summary>État du montage et conséquence, en une phrase.</summary>
+    /// <summary>État du montage.</summary>
     public string StatusText => Mount.Kind switch
     {
-        LeftoverKind.Mounted when Mount.ReadWrite => "Montée en lecture-écriture : ses modifications ne sont pas enregistrées.",
-        LeftoverKind.Mounted => "Montée en lecture seule.",
-        LeftoverKind.NeedsRemount => "À remonter : Windows a redémarré ou perdu l'accès au fichier pendant qu'elle était montée.",
-        LeftoverKind.Invalid => "Montage endommagé : il ne peut plus être repris, seulement nettoyé.",
-        LeftoverKind.OrphanFolder => "DISM ne connaît plus ce montage, mais ses fichiers occupent toujours le disque.",
-        _ => "État inconnu de NTLike : essayez de démonter l'image, puis de nettoyer les montages endommagés.",
+        LeftoverKind.Mounted when Mount.ReadWrite => "Lecture-écriture, non enregistrée",
+        LeftoverKind.Mounted => "Lecture seule",
+        LeftoverKind.NeedsRemount => "À remonter",
+        LeftoverKind.Invalid => "Montage endommagé",
+        LeftoverKind.OrphanFolder => "Inconnu de DISM",
+        _ => "État inconnu",
     };
 
     public IssueSeverity Severity => Mount.Kind switch
@@ -50,7 +51,7 @@ public sealed class LeftoverRowViewModel
     /// <summary>Mise en garde pour une image que NTLike n'a pas montée, sinon null.</summary>
     public string? OriginText => Mount.IsInWorkspace
         ? null
-        : "Hors de l'espace de travail : elle appartient sans doute à un autre outil (MDT, WDS, DISM). N'y touchez pas s'il s'en sert encore.";
+        : "Montage d'un autre outil";
 
     /// <summary>Vrai si l'image peut redevenir l'image consultée.</summary>
     public bool CanResume => Mount.IsBrowseFolder && Mount.Kind is LeftoverKind.Mounted or LeftoverKind.NeedsRemount;
@@ -60,9 +61,9 @@ public sealed class LeftoverRowViewModel
 
     public string DiscardText => Mount.Kind switch
     {
-        LeftoverKind.OrphanFolder => "Supprimer le dossier…",
-        LeftoverKind.Invalid => "Nettoyer…",
-        _ => "Démonter sans enregistrer…",
+        LeftoverKind.OrphanFolder => "Supprimer",
+        LeftoverKind.Invalid => "Nettoyer",
+        _ => "Démonter",
     };
 }
 
@@ -94,7 +95,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     [ObservableProperty]
     private string _adkSummary = string.Empty;
 
-    /// <summary>Résultat de la recherche des montages laissés de côté, ou raison pour laquelle elle est impossible.</summary>
+    /// <summary>« Aucun montage », ou raison pour laquelle la recherche est impossible ; vide si la liste suffit.</summary>
     [ObservableProperty]
     private string _leftoversText = string.Empty;
 
@@ -183,7 +184,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     /// <summary>Explication si le dossier désigné ne contient pas l'ADK, sinon null.</summary>
     public string? AdkRootWarning => Session.Settings.AdkRoot is { } root && !ContainsAdk(root)
-        ? $"Ce dossier ne contient pas « {AdkFolder.Name} » : il est ignoré, NTLike cherche l'ADK à son emplacement habituel."
+        ? $"Aucun dossier « {AdkFolder.Name} » ici."
         : null;
 
     public ElevationReport Elevation => _toolStatus.GetElevation();
@@ -248,7 +249,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanEditRoot))]
     private void BrowseRoot()
     {
-        if (_dialogs.OpenFolder("Choisir le dossier de travail", EffectiveRoot) is { } folder)
+        if (_dialogs.OpenFolder("Espace de travail", EffectiveRoot) is { } folder)
         {
             // Racine d'un lecteur choisie : NTLike y crée son propre dossier plutôt que de la refuser.
             RootInput = folder.Trim() is [_, ':'] or [_, ':', '\\'] ? WinPath.Combine(folder.Trim()[..2] + "\\", "NTLike") : folder;
@@ -297,47 +298,21 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         }
         catch (InvalidOperationException ex)
         {
-            _dialogs.ShowError("Télécharger l'ADK", $"{ex.Message}\n\nAdresse : {AdkDownloadUrl}");
+            _dialogs.ShowError("Télécharger l'ADK", $"{ex.Message}\n{AdkDownloadUrl}");
         }
     }
 
     [RelayCommand]
     private void BrowseAdk()
     {
-        if (_dialogs.OpenFolder($"Choisir le dossier qui contient « {AdkFolder.Name} »", Session.Settings.AdkRoot) is { } folder)
+        if (_dialogs.OpenFolder($"Dossier qui contient « {AdkFolder.Name} »", Session.Settings.AdkRoot) is { } folder)
         {
             AdkRootInput = folder;
         }
     }
 
     [RelayCommand]
-    private void RestartElevated()
-    {
-        if (Session.IsDirty && !_dialogs.Confirm(
-            "Relancer en administrateur",
-            "Le preset a des modifications non enregistrées : la nouvelle fenêtre ne les reprendra pas. Relancer NTLike et les abandonner ?"))
-        {
-            return;
-        }
-
-        try
-        {
-            if (_toolStatus.RestartElevated())
-            {
-                // L'abandon des modifications vient d'être accepté : la fermeture de cette fenêtre ne doit pas le redemander.
-                Session.IsDirty = false;
-            }
-            else
-            {
-                _log.Info("Relance en administrateur annulée.");
-            }
-        }
-        catch (InvalidOperationException ex)
-        {
-            _log.Warning($"Relance en administrateur impossible : {ex.Message}");
-            _dialogs.ShowError("Relancer en administrateur", ex.Message);
-        }
-    }
+    private void RestartElevated() => ElevatedRestart.Run(Session, _toolStatus, _dialogs, _log);
 
     // ----- Commandes : montages laissés de côté -----
 
@@ -408,15 +383,19 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     private bool ConfirmDiscard(LeftoverRowViewModel row)
     {
         var mount = row.Mount;
-        var action = mount.Kind switch
+        if (mount is { Kind: LeftoverKind.Mounted, ReadWrite: false, IsInWorkspace: true })
         {
-            LeftoverKind.OrphanFolder => $"{mount.MountDirectory} et tout son contenu vont être supprimés, après le nettoyage des points de montage de DISM.",
-            LeftoverKind.Mounted when !mount.ReadWrite => $"{row.Title} va être démontée ({mount.MountDirectory}).",
-            _ => $"{row.Title} va être démontée sans enregistrer ({mount.MountDirectory}) : les modifications qui n'ont pas été enregistrées seront perdues.",
-        };
-        var origin = row.OriginText is { } text ? "\n\n" + text : string.Empty;
-        var isDanger = mount is not { Kind: LeftoverKind.Mounted, ReadWrite: false, IsInWorkspace: true };
-        return _dialogs.Confirm("Nettoyer le montage", $"{action}{origin}\n\nContinuer ?", isDanger);
+            // Rien à perdre : montage de NTLike en lecture seule.
+            return true;
+        }
+
+        var question = mount.Kind == LeftoverKind.OrphanFolder
+            ? $"Supprimer {mount.MountDirectory} et son contenu ?"
+            : $"Démonter {row.Title} ({mount.MountDirectory}) ?";
+        var consequence = mount.IsInWorkspace
+            ? mount.Kind == LeftoverKind.OrphanFolder ? string.Empty : "\nLes modifications non enregistrées seront perdues."
+            : "\nUn autre outil a monté cette image et s'en sert peut-être encore.";
+        return _dialogs.Confirm("Nettoyer le montage", question + consequence, isDanger: true);
     }
 
     private async Task RunAsync(string message, string title, Func<IProgress<SourceProgress>, CancellationToken, Task> operation)
@@ -440,7 +419,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         }
 
         IsBusy = true;
-        LeftoversText = "Recherche des montages laissés de côté…";
+        LeftoversText = "Recherche…";
         try
         {
             await _browse.FindLeftoversAsync().ConfigureAwait(true);
@@ -448,7 +427,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         catch (Exception ex) when (SourceErrors.IsExpected(ex))
         {
             _log.Warning($"Recherche des montages impossible : {SourceErrors.DescribeForLog(ex)}");
-            LeftoversText = $"DISM n'a pas pu lister les montages : {ex.Message}";
+            LeftoversText = ex.Message;
         }
         finally
         {
@@ -501,12 +480,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         var layout = new WorkspaceLayout(EffectiveRoot);
         Folders.Clear();
-        Add(layout.MediaDirectory, "Copie du support Windows. NTLike la personnalise, puis en fait un ISO ; la source n'est pas modifiée.");
-        Add(layout.MountDirectory, "Images montées pendant l'application du preset ou la consultation d'une édition.");
-        Add(layout.OutputDirectory, "Résultats : ISO, images converties, kit réseau, scripts et fichiers pour FOG et WDS.");
-        Add(layout.TempDirectory, "Fichiers générés avant leur copie dans l'image : fichier de réponses, scripts, registre, WIM temporaires.");
-        Add(layout.ScratchDirectory, "Dossier temporaire de DISM (/ScratchDir).");
-        Add(layout.LogDirectory, "Journaux de DISM et de l'application du preset.");
+        Add(layout.MediaDirectory, "Copie du support, personnalisée par NTLike");
+        Add(layout.MountDirectory, "Images montées");
+        Add(layout.OutputDirectory, "Fichiers produits : ISO, images, scripts");
+        Add(layout.TempDirectory, "Fichiers temporaires de NTLike");
+        Add(layout.ScratchDirectory, "Dossier temporaire de DISM");
+        Add(layout.LogDirectory, "Journaux de DISM et de NTLike");
 
         void Add(string path, string description) =>
             Folders.Add(new WorkspaceFolder(WinPath.GetFileName(path), path, description, FolderExists(path)));
@@ -574,10 +553,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
         LeftoversText = _browse.Leftovers switch
         {
-            null => "Cliquez sur « Rechercher » pour lister les montages laissés par une session interrompue.",
-            [] => "Aucun montage à nettoyer.",
-            [_] => "Un montage a été laissé de côté : il occupe de l'espace et peut empêcher un nouveau montage.",
-            { Count: var count } => $"{count} montages ont été laissés de côté : ils occupent de l'espace et peuvent empêcher un nouveau montage.",
+            [] => "Aucun montage",
+            _ => string.Empty,
         };
         NotifyCommands();
     }

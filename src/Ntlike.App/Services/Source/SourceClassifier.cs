@@ -12,8 +12,31 @@ public sealed record InstallImageLocation(string Path, SourceKind Kind);
 /// <summary>Reconnaissance d'une source (ISO, dossier de support, WIM, ESD, SWM) et de ses fichiers.</summary>
 public static class SourceClassifier
 {
+    /// <summary>Filtre de la boîte « Ouvrir » pour une image Windows.</summary>
+    public const string FileFilter = "Images Windows (*.iso;*.wim;*.esd;*.swm)|*.iso;*.wim;*.esd;*.swm|Tous les fichiers (*.*)|*.*";
+
     /// <summary>Noms des images d'installation d'un support, dans l'ordre de préférence du moteur.</summary>
     private static readonly string[] InstallImageNames = ["install.wim", "install.esd", "install.swm"];
+
+    /// <summary>Vrai pour un fichier de preset.</summary>
+    public static bool IsPreset(string path) => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Élément à ouvrir parmi des fichiers et dossiers déposés ensemble : un preset, sinon le chemin le plus court (un jeu de
+    /// fichiers .swm commence par le fichier sans numéro).
+    /// </summary>
+    public static string? PickDropped(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return paths.FirstOrDefault(IsPreset) ?? paths.OrderBy(p => p.Length).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+    }
+
+    /// <summary>Dossier de la dernière source ouverte, où commencent les boîtes de sélection.</summary>
+    public static string? LastDirectory(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.LastSourcePath is { Length: > 0 } last ? WinPath.GetDirectoryName(last) : null;
+    }
 
     /// <summary>
     /// Nettoie un chemin saisi ou collé : guillemets de « Copier en tant que chemin d'accès », espaces, variables
@@ -53,7 +76,7 @@ public static class SourceClassifier
         {
             throw new SourceOperationException(
                 $"Type de fichier non pris en charge : {WinPath.GetFileName(path)}",
-                "Choisissez un ISO de Windows, le dossier d'un support extrait, ou une image .wim, .esd ou .swm.");
+                "Formats acceptés : ISO, dossier, WIM, ESD, SWM.");
         }
 
         return kind;
@@ -97,12 +120,12 @@ public static class SourceClassifier
         {
             throw new SourceOperationException(
                 $"{sourceLabel} contient plusieurs architectures ({string.Join(", ", architectures)}).",
-                $"Extrayez le support sur un disque local et choisissez le sous-dossier d'une architecture (ex. {architectures[0]}).");
+                $"Choisissez le sous-dossier d'une architecture (ex. {architectures[0]}).");
         }
 
         throw new SourceOperationException(
-            $"{sourceLabel} n'est pas un support d'installation de Windows : ni install.wim, ni install.esd, ni install.swm dans {sources}.",
-            "Choisissez la racine du support (le dossier qui contient « sources », « boot » et « efi »).");
+            $"{sourceLabel} n'est pas un support de Windows : aucun install.wim, .esd ou .swm dans {sources}.",
+            "Choisissez le dossier qui contient « sources ».");
     }
 
     /// <summary>

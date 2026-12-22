@@ -89,36 +89,36 @@ public sealed class WorkspaceChecker
 
         if (WinPath.IsUnc(path))
         {
-            return Fail(path, "Un dossier réseau ne convient pas : DISM ne monte les images que sur un disque local.");
+            return Fail(path, "Dossier réseau : DISM ne monte les images que sur un disque local.");
         }
 
         if (path is not [_, ':', '\\', ..] || !char.IsAsciiLetter(path[0]))
         {
-            return Fail(path, @"Indiquez un chemin complet, par exemple C:\NTLike.");
+            return Fail(path, @"Chemin incomplet (exemple : C:\NTLike).");
         }
 
         if (path[3..].IndexOfAny(['<', '>', ':', '"', '|', '?', '*', '%']) >= 0 || path.Any(char.IsControl))
         {
-            return Fail(path, "Le chemin contient un caractère interdit (< > : \" | ? * %).");
+            return Fail(path, "Caractère interdit dans le chemin (< > : \" | ? * %).");
         }
 
         var notices = new List<SourceNotice>();
         if (path.Length == 3)
         {
-            notices.Add(Error($"Choisissez un sous-dossier, par exemple {WinPath.Combine(path, "NTLike")} : NTLike y crée et y supprime ses propres dossiers."));
+            notices.Add(Warn("Racine du lecteur : NTLike y crée et y supprime Media, Mount, Output, Temp, Scratch et Logs."));
         }
         else if (IsSystemFolder(path))
         {
-            notices.Add(Error("Ce dossier est réservé à Windows ou aux programmes : choisissez un dossier dédié, par exemple C:\\NTLike."));
+            notices.Add(Warn("Dossier de Windows ou des programmes : préférez un dossier dédié."));
         }
         else if (path.Contains(@"\OneDrive", StringComparison.OrdinalIgnoreCase))
         {
-            notices.Add(Warn("Ce dossier est synchronisé par OneDrive, qui tenterait d'envoyer les images et de verrouiller leurs fichiers : choisissez un dossier non synchronisé."));
+            notices.Add(Warn("Dossier synchronisé par OneDrive, qui verrouille les fichiers des images."));
         }
 
         if (path.Length > LongPathLength)
         {
-            notices.Add(Warn("Chemin long : certains fichiers de l'image pourraient dépasser la limite de 260 caractères. Préférez un dossier proche de la racine."));
+            notices.Add(Warn("Chemin long : des fichiers de l'image peuvent dépasser 260 caractères."));
         }
 
         var drive = _drives.Find(path);
@@ -141,28 +141,28 @@ public sealed class WorkspaceChecker
 
         if (drive.Type == DriveType.CDRom)
         {
-            notices.Add(Error($"{drive.Name} est un lecteur en lecture seule (CD, DVD ou ISO)."));
+            notices.Add(Error($"{drive.Name} est en lecture seule."));
             return;
         }
 
         if (format is null)
         {
-            notices.Add(Warn($"Le lecteur {drive.Name} n'est pas prêt : NTLike n'a pas pu lire son espace libre."));
+            notices.Add(Warn($"Lecteur {drive.Name} pas prêt."));
             return;
         }
 
         if (format.StartsWith("FAT", StringComparison.Ordinal) || format == "EXFAT")
         {
-            notices.Add(Error($"{drive.Name} est formaté en {drive.Format} : DISM exige un volume NTFS pour monter une image."));
+            notices.Add(Error($"{drive.Name} est en {drive.Format} : DISM exige NTFS pour monter une image."));
         }
         else if (format != "NTFS")
         {
-            notices.Add(Warn($"{drive.Name} est formaté en {drive.Format} : Microsoft ne garantit le montage des images que sur un volume NTFS."));
+            notices.Add(Warn($"{drive.Name} est en {drive.Format} : Microsoft ne garantit le montage que sur NTFS."));
         }
 
         if (drive.Type == DriveType.Removable)
         {
-            notices.Add(Warn($"{drive.Name} est un disque amovible : les opérations seront lentes, et l'image serait endommagée s'il était débranché."));
+            notices.Add(Warn($"{drive.Name} est amovible : le débrancher endommagerait une image montée."));
         }
 
         if (drive.FreeBytes is { } free)
@@ -170,14 +170,12 @@ public sealed class WorkspaceChecker
             if (free < MinimumFreeBytes)
             {
                 notices.Add(Warn(
-                    $"Espace libre insuffisant : {SizeText.Format(free)} sur {drive.Name}. Prévoyez {SizeText.Format(RecommendedFreeBytes)} "
-                    + "pour le support extrait, l'image montée et l'ISO produit."));
+                    $"Espace libre insuffisant : {SizeText.Format(free)}, {SizeText.Format(RecommendedFreeBytes)} conseillés."));
             }
             else if (free < RecommendedFreeBytes)
             {
                 notices.Add(Warn(
-                    $"Espace libre limité : {SizeText.Format(free)} sur {drive.Name}, {SizeText.Format(RecommendedFreeBytes)} conseillés. "
-                    + "Traitez une seule édition à la fois."));
+                    $"Espace libre limité : {SizeText.Format(free)}, {SizeText.Format(RecommendedFreeBytes)} conseillés."));
             }
         }
     }

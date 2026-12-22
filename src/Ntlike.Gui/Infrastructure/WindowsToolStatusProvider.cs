@@ -135,15 +135,15 @@ public sealed class WindowsToolStatusProvider : IToolStatusProvider
         if (tools.DismSource == DismSource.SearchPath)
         {
             return OperatingSystem.IsWindows()
-                ? new ToolStatusItem("DISM", ToolAvailability.Missing, "Introuvable dans le dossier système de Windows : aucune image ne peut être lue ni modifiée")
-                : new ToolStatusItem("DISM", ToolAvailability.Unknown, "Non vérifié : DISM n'existe que sous Windows");
+                ? new ToolStatusItem("DISM", ToolAvailability.Missing, "Introuvable : aucune image ne peut être lue")
+                : new ToolStatusItem("DISM", ToolAvailability.Unknown, "Windows seulement");
         }
 
-        var version = tools.DismVersion is { } known ? $"Version {known}" : "Version inconnue";
+        var version = tools.DismVersion is { } known ? known.ToString() : "Version inconnue";
         var origin = tools.DismSource == DismSource.Adk
-            ? tools.SystemDismVersion is { } system ? $"fournie par l'ADK (celle de Windows : {system})" : "fournie par l'ADK"
-            : "fournie par Windows";
-        var next = WinPath.EqualsPath(tools.DismPath, _sessionDism) ? string.Empty : " ; sera utilisée au prochain démarrage de NTLike";
+            ? tools.SystemDismVersion is { } system ? $"ADK (Windows : {system})" : "ADK"
+            : "Windows";
+        var next = WinPath.EqualsPath(tools.DismPath, _sessionDism) ? string.Empty : ", au prochain démarrage de NTLike";
         return new ToolStatusItem("DISM", ToolAvailability.Available, $"{version}, {origin}{next}", tools.DismPath);
     }
 
@@ -152,19 +152,19 @@ public sealed class WindowsToolStatusProvider : IToolStatusProvider
         const string Name = "Windows PowerShell";
         if (!OperatingSystem.IsWindows())
         {
-            return new ToolStatusItem(Name, ToolAvailability.Unknown, "Non vérifié : Windows PowerShell n'existe que sous Windows");
+            return new ToolStatusItem(Name, ToolAvailability.Unknown, "Windows seulement");
         }
 
         return File.Exists(tools.PowerShellPath)
-            ? new ToolStatusItem(Name, ToolAvailability.Available, "Ouverture des ISO et scripts", tools.PowerShellPath)
-            : new ToolStatusItem(Name, ToolAvailability.Missing, "Introuvable : les fichiers ISO ne pourront pas être ouverts");
+            ? new ToolStatusItem(Name, ToolAvailability.Available, string.Empty, tools.PowerShellPath)
+            : new ToolStatusItem(Name, ToolAvailability.Missing, "Introuvable : aucun ISO ne peut être ouvert");
     }
 
     private static ToolStatusItem DescribeWinPE(WindowsToolSet tools)
     {
         var item = LocatorToolStatusProvider.WinPEStatus(tools.WinPEAddonPath);
         return tools.Adk.WinPEArchitectures is { Count: > 0 } architectures
-            ? item with { Summary = $"{item.Summary} ; architectures : {string.Join(", ", architectures)}" }
+            ? item with { Summary = string.Join(", ", architectures) }
             : item;
     }
 
@@ -172,13 +172,10 @@ public sealed class WindowsToolStatusProvider : IToolStatusProvider
     {
         if (!adk.IsInstalled)
         {
-            return adk.KitsRoot is null
-                ? "ADK Windows non installé. Il est facultatif : il fournit oscdimg (création d'ISO), parfois un DISM plus récent, et le module WinPE du kit réseau."
-                : $"Les kits Windows sont installés dans {adk.KitsRoot}, mais sans l'ADK (dossier « {AdkLocator.AdkFolderName} »).";
+            return "Non installé";
         }
 
-        var version = adk.Version is { } known ? $"ADK Windows {known}" : "ADK Windows";
-        var missing = adk.MissingComponents == AdkComponents.None ? string.Empty : $" Composants absents : {AdkInfo.DescribeComponents(adk.MissingComponents)}.";
-        return $"{version} installé dans {adk.AdkRoot}.{missing}";
+        var version = adk.Version?.ToString() ?? "Installé";
+        return adk.MissingComponents == AdkComponents.None ? version : $"{version}, sans {AdkInfo.DescribeComponents(adk.MissingComponents)}";
     }
 }

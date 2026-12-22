@@ -59,10 +59,8 @@ public sealed class PresetDocumentServiceTests : IDisposable
         // La conversion n'est pas écrite sans l'accord de l'utilisateur, mais elle ne doit pas être perdue en silence.
         Assert.True(_bench.Session.IsDirty);
         Assert.Empty(_files.Saved);
-        var message = Assert.Single(_bench.Dialogs.Messages);
-        Assert.Equal(("info", "Preset converti"), (message.Kind, message.Title));
-        Assert.Contains("du format 0 au format 1", message.Message, StringComparison.Ordinal);
-        Assert.Contains("n'est pas modifié", message.Message, StringComparison.Ordinal);
+        Assert.Empty(_bench.Dialogs.Messages);
+        Assert.Contains("du format 0 au format 1", _bench.LogText, StringComparison.Ordinal);
         Assert.Contains("NTL-PRESET-012 : Champ « x » renommé.", _bench.LogText);
     }
 
@@ -76,7 +74,7 @@ public sealed class PresetDocumentServiceTests : IDisposable
 
         var message = Assert.Single(_bench.Dialogs.Messages);
         Assert.Equal("warning", message.Kind);
-        Assert.Contains("8 problèmes ont été relevés", message.Message, StringComparison.Ordinal);
+        Assert.Contains("8 problèmes", message.Message, StringComparison.Ordinal);
         Assert.Contains("• Propriété inconnue n° 6.", message.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("n° 7", message.Message, StringComparison.Ordinal);
         Assert.Contains("et 2 autre(s), dans le journal", message.Message, StringComparison.Ordinal);
@@ -128,7 +126,7 @@ public sealed class PresetDocumentServiceTests : IDisposable
 
         Assert.True(_presets.Health is { HasIssues: true });
         Assert.True(changes >= 1);
-        Assert.Contains($"Vérification du preset : {_presets.Health!.Text}. Détails sur la page « Appliquer ».", _bench.LogText);
+        Assert.Contains($"Preset : {_presets.Health!.Text}.", _bench.LogText);
     }
 
     [Theory]
@@ -375,13 +373,13 @@ public sealed class PresetDocumentServiceTests : IDisposable
     public void ThePropertiesTellTheFileAndTheDates()
     {
         _presets.EditProperties();
-        Assert.Equal("Pas encore enregistré.", _bench.PresetDialogs.EditedProperties[0].Details);
+        Assert.Equal("Non enregistré", _bench.PresetDialogs.EditedProperties[0].Details);
 
         var created = new DateTime(2026, 3, 4, 9, 5, 0, DateTimeKind.Local);
         _files.OnLoad = _ => new LoadedPreset(new Preset { Name = "Daté", CreatedAt = created, ModifiedAt = created.AddDays(1) }, [], 1, false);
         _presets.Open(File1);
         _presets.EditProperties();
-        Assert.Equal($"Fichier : {File1}\nCréé le 4 mars 2026, enregistré le 5 mars 2026 à 09:05.", _bench.PresetDialogs.EditedProperties[1].Details);
+        Assert.Equal($"{File1}\nCréé le 4 mars 2026, enregistré le 5 mars 2026 à 09:05", _bench.PresetDialogs.EditedProperties[1].Details);
     }
 
     [Fact]

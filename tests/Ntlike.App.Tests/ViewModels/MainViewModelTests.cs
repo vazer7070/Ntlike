@@ -154,26 +154,4 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.Contains("bonjour", _host.Clipboard.Text, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void HomeQuickStepsNavigateOnlyToExistingPages()
-    {
-        var home = _host.Get<HomeViewModel>();
-        Assert.Equal(6, home.QuickSteps.Count);
-        Assert.All(home.QuickSteps.Where(s => s.IsAvailable), step =>
-            Assert.True(typeof(PageViewModel).IsAssignableFrom(step.PageType)));
-    }
-
-    [Fact]
-    public void ClearRecentPersistsSettings()
-    {
-        var store = _host.Get<IAppSettingsStore>();
-        _host.Session.Settings.AddRecentPreset(@"C:\presets\a.ntlike.json");
-        var home = _host.Get<HomeViewModel>();
-
-        home.ClearRecentCommand.Execute(null);
-
-        Assert.Empty(store.Load().RecentPresets);
-        Assert.Empty(home.RecentPresets);
-    }
 }

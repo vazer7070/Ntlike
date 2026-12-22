@@ -65,7 +65,7 @@ public sealed record LeftoverMount
 /// </summary>
 /// <remarks>
 /// Le service met à jour <see cref="ProjectSession.Mounted"/> et envoie <see cref="ImageContentsChanged"/>. À la fermeture de
-/// l'application, il demande confirmation puis démonte l'image sans enregistrer et, ensuite seulement, éjecte les ISO (une
+/// l'application, il démonte l'image sans enregistrer (après confirmation si elle est modifiable) et, ensuite seulement, éjecte les ISO (une
 /// édition montée depuis un ISO garde des fichiers ouverts sur son volume).
 /// </remarks>
 public sealed class ImageBrowseService
@@ -420,24 +420,13 @@ public sealed class ImageBrowseService
         }
     }
 
-    /// <summary>Garde de fermeture : prévient que l'image consultée va être démontée sans enregistrer.</summary>
-    public bool ConfirmClose()
-    {
-        if (_session.Mounted is not { } mounted)
-        {
-            return true;
-        }
-
-        return mounted.ReadOnly
-            ? _dialogs.Confirm(
-                "Image montée",
-                $"« {mounted.DisplayName} » est montée pour consultation. NTLike va la démonter avant de fermer, ce qui peut prendre une minute.\n\nFermer NTLike ?")
-            : _dialogs.Confirm(
-                "Image montée en lecture-écriture",
-                $"« {mounted.DisplayName} » est montée en lecture-écriture. NTLike va la démonter sans enregistrer : "
-                + "les modifications faites dans le dossier de montage seront perdues.\n\nFermer NTLike ?",
-                isDanger: true);
-    }
+    /// <summary>Garde de fermeture : une image montée en lecture-écriture va être démontée sans enregistrer.</summary>
+    public bool ConfirmClose() =>
+        _session.Mounted is not { ReadOnly: false } mounted
+        || _dialogs.Confirm(
+            "Quitter",
+            $"Quitter NTLike ?\nLes modifications faites dans {mounted.MountDirectory} seront perdues.",
+            isDanger: true);
 
     private Task ShutdownAsync(CancellationToken cancellationToken) => UnmountAsync(commit: false, progress: null, cancellationToken);
 
@@ -487,8 +476,8 @@ public sealed class ImageBrowseService
         }
 
         throw new SourceOperationException(
-            $"Tous les dossiers de consultation sont occupés ({BrowseDirectory}, …).",
-            "Nettoyez les montages laissés par une session précédente sur la page « Espace de travail », puis réessayez.");
+            $"Tous les dossiers de montage sont occupés ({BrowseDirectory}, …).",
+            "Nettoyez les anciens montages sur la page « Espace de travail ».");
     }
 
     private IEnumerable<string> BrowseFolders()
@@ -607,8 +596,7 @@ public sealed class ImageBrowseService
         {
             throw new SourceOperationException(
                 $"Le dossier {folder} n'a pas pu être supprimé : {ex.Message}",
-                "Fermez l'Explorateur et les invites de commandes ouverts dans ce dossier, ou redémarrez Windows, puis recommencez. "
-                + "En attendant, NTLike utilise un autre dossier de consultation.",
+                "Fermez les fenêtres ouvertes dans ce dossier, ou redémarrez Windows.",
                 ex);
         }
     }

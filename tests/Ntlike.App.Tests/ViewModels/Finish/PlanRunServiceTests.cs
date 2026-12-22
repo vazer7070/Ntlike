@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Planning;
@@ -127,10 +128,11 @@ public class PlanRunServiceTests
         var task = service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
         await gate.Reached;
         Assert.True(service.Current!.IsUninterruptible);
-        Assert.False(service.Current.CanCancel);
+        Assert.True(service.Current.CanCancel);
 
-        // Course entre le clic et le début du montage : la demande est retenue, jamais appliquée au milieu.
+        // La demande est retenue, jamais appliquée au milieu du montage.
         Assert.True(service.Cancel());
+        Assert.Equal("Annulation après cette opération", service.Current.StateText);
         Assert.True(service.Current.IsCancelling);
         Assert.False(gate.WasKilled);
         gate.Release();
@@ -200,6 +202,65 @@ public class PlanRunServiceTests
     }
 
     [Fact]
+    public async Task PlanWithErrors_RunsWhenAllowed()
+    {
+        using var host = new FinishHost();
+        var plan = SamplePlans.Edition(host.Workspace);
+        plan.Issues.Add(new(Core.Validation.IssueSeverity.Error, "NTL-TEST-001", "Preset à corriger"));
+
+        var run = await host.Get<PlanRunService>().RunAsync(plan, new PlanRunOptions { AllowPlanWithErrors = true });
+
+        Assert.True(run.State is PlanRunState.Succeeded or PlanRunState.SucceededWithWarnings, run.Error);
+        Assert.Contains("/Export-Image", host.Runner.Commands);
+    }
+
+    [Fact]
+    public async Task ElapsedTime_IsKeptUpToDate()
+    {
+        var clock = new ManualClock();
+        using var host = new FinishHost(services => services.AddSingleton<TimeProvider>(clock));
+        var gate = host.Runner.Hold("/Export-Image");
+        var service = host.Get<PlanRunService>();
+        var task = service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
+        await gate.Reached;
+        Assert.Equal("0 s", service.Current!.DurationText);
+
+        clock.Advance(TimeSpan.FromSeconds(75));
+        Assert.Equal("1 min 15 s", service.Current.DurationText);
+
+        gate.Release();
+        var run = await task.WaitAsync(Timeout);
+
+        // La durée du moteur remplace le temps affiché, et la minuterie est arrêtée.
+        var duration = run.Duration;
+        clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(duration, run.Duration);
+        Assert.Equal(0, clock.ActiveTimers);
+    }
+
+    [Fact]
+    public void OverallProgress_FollowsTheActions_AndNeverGoesBack()
+    {
+        var step = SamplePlans.Step("a", "Deux actions", SamplePlans.Dism("/A"), SamplePlans.Dism("/B"));
+        var last = SamplePlans.Step("b", "Fin", SamplePlans.Dism("/C"));
+        var plan = new BuildPlan { Title = "Plan", PresetName = "Plan", Layout = new WorkspaceLayout(@"C:\W"), Steps = [step, last] };
+        var run = new PlanRun(plan, new PlanRunOptions(), DateTimeOffset.UnixEpoch);
+
+        run.OnStepStarted(step);
+        run.OnActionStarted(step, step.Actions[0]);
+        run.OnProgress(50);
+        Assert.Equal(12.5, run.OverallProgress);
+        run.OnActionStarted(step, step.Actions[1]);
+        Assert.Equal(25, run.OverallProgress);
+        run.OnProgress(80);
+        Assert.Equal(45, run.OverallProgress);
+        run.OnProgress(10);
+        Assert.Equal(45, run.OverallProgress);
+        run.OnStepCompleted(step, Core.Execution.StepOutcome.Succeeded, TimeSpan.Zero, null, []);
+        Assert.Equal(50, run.OverallProgress);
+    }
+
+    [Fact]
     public async Task UnexpectedError_EndsTheRun()
     {
         using var host = new FinishHost();
@@ -248,7 +309,7 @@ public class PlanRunServiceTests
         host.Dialogs.ConfirmAnswer = false;
         Assert.False(lifetime.CanClose());
         Assert.True(service.Current!.CanCancel);
-        Assert.Contains("démontée sans enregistrer", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Contains("sans enregistrer", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
 
         host.Dialogs.ConfirmAnswer = true;
         Assert.True(lifetime.CanClose());
@@ -281,4 +342,47 @@ public class PlanRunServiceTests
     [InlineData(750, "12 min 30 s")]
     [InlineData(3905, "1 h 05 min")]
     public void Duration_IsReadable(double seconds, string expected) => Assert.Equal(expected, FinishText.Duration(TimeSpan.FromSeconds(seconds)));
+
+    /// <summary>Horloge avancée par le test ; les minuteries périodiques battent une fois par avance.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private readonly List<ManualTimer> _timers = new();
+        private TimeSpan _elapsed;
+
+        public int ActiveTimers => _timers.Count;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _elapsed.Ticks;
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch + _elapsed;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, () => callback(state));
+            _timers.Add(timer);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            _elapsed += by;
+            _timers.ToList().ForEach(t => t.Tick());
+        }
+
+        private sealed class ManualTimer(ManualClock owner, Action tick) : ITimer
+        {
+            public void Tick() => tick();
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose() => owner._timers.Remove(this);
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
 }

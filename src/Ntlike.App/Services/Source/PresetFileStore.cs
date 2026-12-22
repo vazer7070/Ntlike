@@ -112,7 +112,7 @@ public sealed class BasicPresetDialogs : IPresetDialogs
     public PresetSaveChoice ConfirmSave(PresetSaveWarning warning)
     {
         ArgumentNullException.ThrowIfNull(warning);
-        return _dialogs.Confirm("Enregistrer le preset", string.Join("\n\n", warning.Reasons) + "\n\nEnregistrer quand même ?", isDanger: true)
+        return _dialogs.Confirm("Enregistrer le preset", "Enregistrer quand même ?\n" + string.Join('\n', warning.Reasons), isDanger: true)
             ? PresetSaveChoice.Save
             : PresetSaveChoice.Cancel;
     }

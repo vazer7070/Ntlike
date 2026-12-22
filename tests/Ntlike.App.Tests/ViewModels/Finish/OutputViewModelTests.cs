@@ -40,10 +40,18 @@ public class OutputViewModelTests
         Check(() => page.IsoBootMode = IsoBootMode.UefiOnly, () => output.IsoBootMode == IsoBootMode.UefiOnly);
         Check(() => page.IsoBootCertificate = IsoBootCertificate.Pca2011, () => output.IsoBootCertificate == IsoBootCertificate.Pca2011);
         Check(() => page.IsoNoPrompt = true, () => output.IsoNoPrompt);
+        Check(() => page.CreateDisk = true, () => output.VirtualDisk.Enabled);
+        Check(() => page.DiskPath = @"D:\VM\poste.vhdx", () => output.VirtualDisk.Path == @"D:\VM\poste.vhdx");
+        Check(() => page.DiskSizeText = "127", () => output.VirtualDisk.SizeGb == 127);
+        Check(() => page.IsDiskFixedSize = true, () => output.VirtualDisk.FixedSize);
+        Check(() => page.DiskEditionText = "3", () => output.VirtualDisk.EditionIndex == 3);
+        Check(() => page.DiskRecoveryPartition = false, () => !output.VirtualDisk.RecoveryPartition);
 
         // Effacer le chemin rend le chemin par défaut.
         page.IsoPath = "  ";
         Assert.Null(output.IsoPath);
+        page.DiskPath = "";
+        Assert.Null(output.VirtualDisk.Path);
 
         void Check(Action change, Func<bool> written)
         {
@@ -117,9 +125,7 @@ public class OutputViewModelTests
 
         Assert.True(page.HasSourceEditions);
         Assert.Equal([1, 2, 3], page.Editions.Select(e => e.Index));
-        Assert.Equal([false, true, false], page.Editions.Select(e => e.IsProcessed));
         Assert.All(page.Editions, e => Assert.False(e.CanRemove));
-        Assert.False(page.HasRenames);
 
         var row = page.Editions[1];
         Assert.Equal("Windows 11 Professionnel", row.CurrentName);
@@ -130,14 +136,12 @@ public class OutputViewModelTests
         var rename = Assert.Single(host.Session.Preset.Output.Renames);
         Assert.Equal((2, "Poste standard", "Service informatique"), (rename.Index, rename.Name, rename.Description));
         Assert.True(host.Session.IsDirty);
-        Assert.True(page.HasRenames);
 
         // Sans nom ni description, le renommage disparaît du preset.
         row.NewName = "";
         Assert.Equal((null, "Service informatique"), (rename.Name, rename.Description));
         row.NewDescription = " ";
         Assert.Empty(host.Session.Preset.Output.Renames);
-        Assert.False(page.HasRenames);
     }
 
     [Fact]
@@ -206,23 +210,21 @@ public class OutputViewModelTests
     }
 
     [Fact]
-    public void RemovingEditions_ExplainsTheNewNumbers()
+    public void RemovingEditions_ShowsTheNewNumbers()
     {
         using var host = new FinishHost();
         host.OpenSource(selected: [2, 3]);
         var page = host.Get<OutputViewModel>();
         Assert.Equal(["N° 1", "N° 2", "N° 3"], page.Editions.Select(e => e.ResultText));
-        Assert.Contains("même numéro", page.EditionsNote, StringComparison.Ordinal);
 
         page.RemoveOtherEditions = true;
 
-        Assert.Equal(["Supprimée", "Devient le n° 1", "Devient le n° 2"], page.Editions.Select(e => e.ResultText));
+        Assert.Equal(["Supprimée", "N° 1", "N° 2"], page.Editions.Select(e => e.ResultText));
         Assert.Equal([true, false, false], page.Editions.Select(e => e.IsRemoved));
-        Assert.Contains("2 devient 1, 3 devient 2", page.EditionsNote, StringComparison.Ordinal);
 
         // Le choix des éditions traitées (page « Source ») met la page à jour.
         host.Session.SelectedIndexes.Add(1);
-        Assert.Contains("aucune ne sera supprimée", page.EditionsNote, StringComparison.Ordinal);
+        Assert.All(page.Editions, e => Assert.False(e.IsRemoved));
     }
 
     [Fact]
@@ -236,7 +238,6 @@ public class OutputViewModelTests
         page.Compression = CompressionKind.Recovery;
         Assert.Empty(page.ImageIssues);
         Assert.EndsWith("install.esd", page.FinalImagePath, StringComparison.Ordinal);
-        Assert.Contains("monté", page.CompressionDescription, StringComparison.Ordinal);
 
         page.SplitImage = true;
         Assert.Equal(IssueSeverity.Error, Assert.Single(page.ImageIssues).Severity);
@@ -244,7 +245,6 @@ public class OutputViewModelTests
         page.Compression = CompressionKind.Maximum;
         Assert.Empty(page.ImageIssues);
         Assert.EndsWith("install.swm", page.FinalImagePath, StringComparison.Ordinal);
-        Assert.Contains("install2.swm", page.FinalImageNote, StringComparison.Ordinal);
 
         // Trop gros pour FAT32, mais accepté : le support peut être NTFS ou réseau.
         page.SplitSizeText = "5000";
@@ -287,7 +287,7 @@ public class OutputViewModelTests
         page.CreateIso = true;
 
         Assert.Contains(page.IsoIssues, i => i.Severity == IssueSeverity.Warning && i.Path == "output.createIso");
-        Assert.Contains("sur place", page.FinalImageNote, StringComparison.Ordinal);
+        Assert.True(page.ReplacesSource);
     }
 
     [Fact]
@@ -351,10 +351,14 @@ public class OutputViewModelTests
         // Annuler ne change rien.
         page.BrowseIsoPathCommand.Execute(null);
         Assert.Equal(@"E:\ISO\poste.iso", page.IsoPath);
+
+        host.Dialogs.FilesToSave.Enqueue(page.OutputDirectory + @"\poste.vhdx");
+        page.BrowseDiskPathCommand.Execute(null);
+        Assert.Equal(@"{output}\poste.vhdx", page.DiskPath);
     }
 
     [Fact]
-    public void OutputDirectory_IsOpened_OnceItExists()
+    public void OutputDirectory_IsCreatedAndOpened()
     {
         using var host = new FinishHost();
         host.Space.FreeBytes = 50L * 1024 * 1024 * 1024;
@@ -362,11 +366,9 @@ public class OutputViewModelTests
         Assert.Equal(host.Get<BuildService>().Layout.OutputDirectory, page.OutputDirectory);
         Assert.Equal("50,0 Go libres", page.FreeSpaceText);
 
+        // Créé s'il n'existe pas encore.
         page.OpenOutputDirectoryCommand.Execute(null);
-        Assert.Equal("info", Assert.Single(host.Dialogs.Messages).Kind);
-
-        host.Files.Directories.Add(page.OutputDirectory);
-        page.OpenOutputDirectoryCommand.Execute(null);
+        Assert.True(host.Files.DirectoryExists(page.OutputDirectory));
         Assert.Equal(["dossier " + page.OutputDirectory], host.Shell.Opened);
 
         host.Shell.Error = "Accès refusé.";
@@ -415,16 +417,10 @@ public class OutputViewModelTests
         // L'ISO serait écrite dans le dossier qu'elle contient.
         host.Dialogs.FoldersToOpen.Enqueue(@"D:\Support");
         host.Dialogs.FilesToSave.Enqueue(@"D:\Support\support.iso");
-        await page.CreateIsoFromFolderCommand.ExecuteAsync(null);
-        Assert.Equal("error", Assert.Single(host.Dialogs.Messages).Kind);
-
-        // Confirmation refusée.
-        host.Dialogs.Messages.Clear();
         host.Dialogs.ConfirmAnswer = false;
-        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Support");
-        host.Dialogs.FilesToSave.Enqueue(@"E:\support.iso");
         await page.CreateIsoFromFolderCommand.ExecuteAsync(null);
         Assert.Equal("confirm", Assert.Single(host.Dialogs.Messages).Kind);
+
         Assert.Null(host.Get<PlanRunService>().Current);
         Assert.Empty(host.Runner.Commands);
     }
@@ -442,5 +438,53 @@ public class OutputViewModelTests
 
         Assert.Equal(@"{output}\Salle 12.iso", page.DefaultIsoPath);
         Assert.Equal(@"E:\Atelier\Output", page.OutputDirectory);
+    }
+
+    [Fact]
+    public void VirtualDisk_ProposesTheEditionsOfTheFinalImage()
+    {
+        using var host = new FinishHost();
+        var page = host.Get<OutputViewModel>();
+        Assert.Equal(["Première"], page.DiskEditions);
+        Assert.Equal("Première", page.DiskEditionText);
+        Assert.Equal(@"{output}\Nouveau preset.vhdx", page.DefaultDiskPath);
+
+        // Sans source, un numéro suffit.
+        page.DiskEditionText = "2";
+        Assert.Equal(2, host.Session.Preset.Output.VirtualDisk.EditionIndex);
+
+        host.OpenSource(selected: [2, 3]);
+        page.RemoveOtherEditions = true;
+        page.Editions[1].NewName = "Poste";
+        Assert.Equal(["Première", "1 · Poste", "2 · Windows 11 Éducation"], page.DiskEditions);
+
+        page.DiskEditionText = page.DiskEditions[1];
+        Assert.Equal(1, host.Session.Preset.Output.VirtualDisk.EditionIndex);
+        page.DiskEditionText = "Première";
+        Assert.Null(host.Session.Preset.Output.VirtualDisk.EditionIndex);
+        page.DiskEditionText = "Pro";
+        Assert.True(page.HasInvalidDiskEdition);
+        Assert.Null(host.Session.Preset.Output.VirtualDisk.EditionIndex);
+
+        host.Session.LoadPreset(new Preset { Output = { VirtualDisk = { EditionIndex = 2, SizeGb = 30 } } }, null);
+        Assert.StartsWith("2 · ", page.DiskEditionText, StringComparison.Ordinal);
+        Assert.Equal("30", page.DiskSizeText);
+        Assert.False(host.Session.IsDirty);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("grand")]
+    [InlineData("65537")]
+    public void InvalidDiskSize_IsNotWritten(string text)
+    {
+        using var host = new FinishHost();
+        var page = host.Get<OutputViewModel>();
+
+        page.DiskSizeText = text;
+
+        Assert.True(page.HasInvalidDiskSize);
+        Assert.Equal(64, host.Session.Preset.Output.VirtualDisk.SizeGb);
     }
 }

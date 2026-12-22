@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
@@ -51,7 +52,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("Accueil", _main.PresetName);
         Assert.Contains("NTLike — Accueil", _main.WindowTitle, StringComparison.Ordinal);
         Assert.Contains(nameof(MainViewModel.PresetName), _changes);
-        Assert.Contains("pas encore enregistré", _main.PresetToolTip, StringComparison.Ordinal);
+        Assert.Contains("Non enregistré", _main.PresetToolTip, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,7 +77,9 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.Equal("Ancien", _main.PresetName);
         Assert.Contains(File1, _main.PresetToolTip, StringComparison.Ordinal);
-        Assert.Contains(_bench.Dialogs.Messages, m => m.Title == "Preset converti");
+        Assert.Empty(_bench.Dialogs.Messages);
+        Assert.True(_bench.Session.IsDirty);
+        Assert.Contains("Preset converti", _bench.LogText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -116,8 +119,7 @@ public sealed class MainWindowTests : IDisposable
 
         _main.OpenPresetFile(File1);
 
-        Assert.StartsWith("Vérification du preset : ", _main.NoticeText, StringComparison.Ordinal);
-        Assert.Contains("empêche l'application", _main.NoticeText, StringComparison.Ordinal);
+        Assert.StartsWith("Preset : ", _main.NoticeText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Error, _main.NoticeSeverity);
         Assert.StartsWith("• ", _main.NoticeDetails, StringComparison.Ordinal);
         Assert.Contains("nom/interdit", _main.NoticeDetails, StringComparison.Ordinal);
@@ -136,7 +138,6 @@ public sealed class MainWindowTests : IDisposable
 
         _main.OpenPresetFile(File1);
 
-        Assert.Contains("1 avertissement", _main.NoticeText, StringComparison.Ordinal);
         Assert.Contains("Fuseau inexistant", _main.NoticeText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Warning, _main.NoticeSeverity);
         Assert.Null(_main.NoticeDetails);
@@ -195,11 +196,11 @@ public sealed class MainWindowTests : IDisposable
         _bench.Dism.Mounted.Add(new MountedImageInfo { MountDir = @"D:\MDT\Montage", ImageFile = @"D:\MDT\x.wim", Index = 1, Status = "Ok" });
 
         await _main.InitializeAsync();
-        Assert.Equal("1 montage à nettoyer", _main.LeftoversText);
+        Assert.Equal("1 ancien montage", _main.LeftoversText);
 
         _bench.Files.AddFile(SourceTestBench.BrowseDirectory + @"\Windows\System32\config\SOFTWARE");
         await _bench.Host.Get<ImageBrowseService>().FindLeftoversAsync();
-        Assert.Equal("2 montages à nettoyer", _main.LeftoversText);
+        Assert.Equal("2 anciens montages", _main.LeftoversText);
 
         _main.ShowWorkspaceCommand.Execute(null);
         var page = Assert.IsType<WorkspaceViewModel>(_main.SelectedPage);
@@ -247,7 +248,7 @@ public sealed class MainWindowTests : IDisposable
         await page.LoadCommand.ExecuteAsync(null);
 
         Assert.Equal("Win11 — Windows 11 Professionnel", _main.SourceText);
-        Assert.Equal($"{SourceTestBench.MediaFolder}\nÀ traiter : Windows 11 Professionnel", _main.SourceToolTip);
+        Assert.Equal($"{SourceTestBench.MediaFolder}\nWindows 11 Professionnel", _main.SourceToolTip);
 
         _changes.Clear();
         page.CheckAllCommand.Execute(null);
@@ -260,18 +261,44 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [Fact]
-    public void TheStatusBarShowsTheMountedImage()
+    public async Task AnImageOpenedElsewhereIsLoadedByTheSourcePage()
     {
-        Assert.Null(_main.MountedText);
+        _bench.AddMedia();
 
-        _bench.Session.Mounted = new MountedImageState("x.wim", 6, SourceTestBench.BrowseDirectory, ReadOnly: true, SourceTestBench.FrenchEditions()[2]);
-        Assert.Equal("Montée : Windows 11 Professionnel", _main.MountedText);
+        _bench.Host.Messenger.Send(new OpenSourceRequest(SourceTestBench.MediaFolder));
 
-        _bench.Session.Mounted = _bench.Session.Mounted with { ReadOnly = false };
-        Assert.Equal("Montée : Windows 11 Professionnel (modifiable)", _main.MountedText);
-        Assert.Contains(nameof(MainViewModel.MountedText), _changes);
+        var page = Assert.IsType<SourceViewModel>(_main.SelectedPage);
+        await page.OpenPathCommand.ExecutionTask!;
+        Assert.Equal(SourceTestBench.MediaFolder, _bench.Session.SourcePath);
+    }
 
-        _main.ShowSourceCommand.Execute(null);
-        Assert.IsType<SourceViewModel>(_main.SelectedPage);
+    [Fact]
+    public void BackgroundActivitiesLeadToTheirPage()
+    {
+        var activity = new Activity();
+        using var bench = new SourceTestBench(services => services.AddSingleton<IBackgroundActivity>(activity));
+        var main = bench.Host.Main;
+
+        Assert.Same(activity, Assert.Single(main.Activities));
+        main.ShowActivityCommand.Execute(activity);
+
+        Assert.IsType<WorkspaceViewModel>(main.SelectedPage);
+    }
+
+    private sealed class Activity : IBackgroundActivity
+    {
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public bool IsActive => true;
+
+        public string? Text => "Win11.iso";
+
+        public double? Percent => 42;
+
+        public string PageTypeName => nameof(WorkspaceViewModel);
     }
 }

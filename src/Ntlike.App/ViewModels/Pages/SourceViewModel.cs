@@ -60,6 +60,12 @@ public sealed partial class EditionRowViewModel : ObservableObject
         _ => SourceDiagnostics.ArchitectureText(_info.Architecture),
     };
 
+    /// <summary>Version de Windows et build (ex. « 24H2 (26100.1742) »).</summary>
+    public string Version => Release is { } release ? $"{release.Label} ({Build})" : Build;
+
+    /// <summary>Nom complet de la version (ex. « Windows 11 24H2 »), ou null si le build n'est pas répertorié.</summary>
+    public string? ReleaseName => Release?.Name;
+
     /// <summary>Build et révision (ex. <c>26100.1742</c>).</summary>
     public string Build => _info switch
     {
@@ -72,6 +78,12 @@ public sealed partial class EditionRowViewModel : ObservableObject
     public string Languages => _info.Languages.Count == 0 ? Unread : string.Join(", ", _info.Languages);
 
     public string Size => _info.SizeBytes > 0 ? SizeText.Format(_info.SizeBytes) : Unread;
+
+    private WindowsRelease? Release => WindowsReleases.Find(_info.Build, IsServer);
+
+    private bool IsServer =>
+        _info.InstallationType?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true
+        || _info.EditionId?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>Édition à traiter lors de l'application (<see cref="ProjectSession.SelectedIndexes"/>).</summary>
     public bool IsChecked
@@ -95,9 +107,6 @@ public sealed partial class EditionRowViewModel : ObservableObject
 /// </summary>
 public sealed partial class SourceViewModel : PageViewModel
 {
-    private const string IsoFilter = "Images ISO (*.iso)|*.iso|Tous les fichiers (*.*)|*.*";
-    private const string ImageFilter = "Images Windows (*.wim;*.esd;*.swm)|*.wim;*.esd;*.swm|Tous les fichiers (*.*)|*.*";
-
     private readonly SourceInspector _inspector;
     private readonly ImageBrowseService _browse;
     private readonly IDialogService _dialogs;
@@ -109,6 +118,7 @@ public sealed partial class SourceViewModel : PageViewModel
     private readonly IDriveProbe _drives;
     private readonly IMessenger _messenger;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly IToolStatusProvider _toolStatus;
 
     /// <summary>Chemin saisi ou choisi parmi les sources récentes.</summary>
     [ObservableProperty]
@@ -132,7 +142,8 @@ public sealed partial class SourceViewModel : PageViewModel
         IFileSystem fileSystem,
         IDriveProbe drives,
         IMessenger messenger,
-        IAppSettingsStore settingsStore)
+        IAppSettingsStore settingsStore,
+        IToolStatusProvider toolStatus)
         : base(session)
     {
         _inspector = inspector;
@@ -147,6 +158,7 @@ public sealed partial class SourceViewModel : PageViewModel
         _drives = drives;
         _messenger = messenger;
         _settingsStore = settingsStore;
+        _toolStatus = toolStatus;
 
         RecentSources = new ObservableCollection<string>(session.Settings.RecentSources);
         _pathInput = session.SourcePath ?? string.Empty;
@@ -178,14 +190,12 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Ce qui manque à cette machine pour lire et monter les images, ou null.</summary>
     public string? HostWarning => HostRequirements.ExplainMissing(_host);
 
-    /// <summary>Vrai si NTLike manque seulement des droits d'administrateur : la page « Espace de travail » permet de le relancer.</summary>
-    public bool NeedsElevation => _host is { IsWindows: true, IsElevated: false };
+    /// <summary>Vrai si NTLike manque seulement des droits d'administrateur et peut se relancer avec.</summary>
+    public bool CanRestartElevated => _host is { IsWindows: true, IsElevated: false } && _toolStatus.GetElevation().CanRestartElevated;
 
     // ----- Résumé -----
 
     public bool HasSource => !string.IsNullOrEmpty(Session.SourcePath);
-
-    public bool HasNoSource => !HasSource;
 
     /// <summary>Nom du fichier ou du dossier choisi.</summary>
     public string SourceName => Session.SourcePath is { Length: > 0 } path && WinPath.GetFileName(path) is { Length: > 0 } name ? name : Session.SourcePath ?? string.Empty;
@@ -193,34 +203,32 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Nature de la source en français.</summary>
     public string KindText => Kind switch
     {
-        SourceKind.Iso => "Image disque (ISO)",
-        SourceKind.MediaFolder => "Dossier de support",
-        SourceKind.Wim => "Image WIM seule",
-        SourceKind.Esd => "Image ESD seule",
-        SourceKind.Swm => "Image découpée (SWM) seule",
+        SourceKind.Iso => "ISO",
+        SourceKind.MediaFolder => "Dossier",
+        SourceKind.Wim => "WIM",
+        SourceKind.Esd => "ESD",
+        SourceKind.Swm => "SWM",
         _ => string.Empty,
     };
 
-    /// <summary>Racine du support et étiquette de l'ISO.</summary>
-    public string MediaText => Session.MediaRoot is { Length: > 0 } root
+    /// <summary>Racine du support et étiquette de l'ISO ; null pour une image seule.</summary>
+    public string? MediaText => Session.MediaRoot is { Length: > 0 } root
         ? Inspection?.Iso?.VolumeLabel is { Length: > 0 } label ? $"{root} ({label})" : root
-        : "Aucun : ni image de démarrage, ni ISO possibles";
+        : null;
 
-    public string InstallImageText => Session.InstallImagePath is not { Length: > 0 } path
-        ? string.Empty
+    /// <summary>Support complet auquel appartient l'image choisie seule, ou null.</summary>
+    public string? ContainingMedia => Session.MediaRoot is null ? Inspection?.ContainingMedia : null;
+
+    public string? InstallImageText => Session.InstallImagePath is not { Length: > 0 } path
+        ? null
         : string.Concat(
             path,
-            Inspection is { SplitFileCount: > 1 } split ? $" et ses suites ({split.SplitFileCount} fichiers)" : string.Empty,
+            Inspection is { SplitFileCount: > 1 } split ? $" ({split.SplitFileCount} fichiers)" : string.Empty,
             Inspection?.InstallImageBytes is { } bytes ? $" — {SizeText.Format(bytes)}" : string.Empty);
-
-    /// <summary>Présence de l'image de démarrage dans le support.</summary>
-    public string BootImageText => Session.MediaRoot is not { Length: > 0 }
-        ? "Sans objet (image seule)"
-        : HasBootWim ? @"Présente (sources\boot.wim)" : "Absente";
 
     public string TotalSizeText => Inspection?.IsoBytes is { } iso ? $"{KindText} — {SizeText.Format(iso)}" : KindText;
 
-    /// <summary>Remarques sur la source, des plus graves aux simples informations.</summary>
+    /// <summary>Problèmes de la source, des plus graves aux moins graves.</summary>
     public ObservableCollection<SourceNotice> Notices { get; } = new();
 
     // ----- Éditions -----
@@ -247,19 +255,22 @@ public sealed partial class SourceViewModel : PageViewModel
         }
     }
 
-    /// <summary>Ce qui sera traité lors de l'application, en une phrase.</summary>
+    /// <summary>Éditions qui seront traitées : celles cochées, sinon celle sélectionnée.</summary>
     public string SelectionText
     {
         get
         {
-            var checkedNames = Editions.Where(r => r.IsChecked).Select(r => r.Name).ToList();
-            return checkedNames.Count switch
+            var names = Editions.Where(r => r.IsChecked).Select(r => r.Name).ToList();
+            if (names.Count == 0 && SelectedEdition is { } row)
             {
-                0 => SelectedEdition is { } row
-                    ? $"Aucune case cochée : seule l'édition sélectionnée, « {row.Name} », sera traitée."
-                    : "Sélectionnez une édition, ou cochez celles à traiter.",
-                1 => $"Une édition sera traitée : {checkedNames[0]}.",
-                _ => $"{checkedNames.Count} éditions seront traitées, l'une après l'autre : {string.Join(", ", checkedNames)}.",
+                names.Add(row.Name);
+            }
+
+            return names.Count switch
+            {
+                0 => "Aucune édition à traiter",
+                1 => $"À traiter : {names[0]}",
+                _ => $"{names.Count} éditions à traiter : {string.Join(", ", names)}",
             };
         }
     }
@@ -275,9 +286,8 @@ public sealed partial class SourceViewModel : PageViewModel
     public string MountedModeText => Session.Mounted switch
     {
         null => string.Empty,
-        _ when _browse.IsTemporaryImage => "Lecture seule, depuis un WIM temporaire supprimé au démontage",
         { ReadOnly: true } => "Lecture seule",
-        _ => "Lecture-écriture : les modifications sont perdues si vous démontez sans enregistrer",
+        _ => "Lecture-écriture",
     };
 
     public string? MountDirectory => Session.Mounted?.MountDirectory;
@@ -286,8 +296,8 @@ public sealed partial class SourceViewModel : PageViewModel
     public bool CanSaveChanges => Session.Mounted is { ReadOnly: false };
 
     public string MountButtonText => SelectedEdition is { } row
-        ? IsMounted ? $"Monter « {row.Name} » à la place" : $"Monter « {row.Name} »"
-        : "Monter l'édition";
+        ? $"Monter « {row.Name} »"
+        : "Monter";
 
     /// <summary>Faux lorsque l'édition sélectionnée est déjà celle qui est montée : il n'y a alors rien d'autre à monter.</summary>
     public bool CanOfferMount => !IsSelectedEditionMounted;
@@ -295,16 +305,15 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Vrai si l'image d'installation accepte un montage en lecture-écriture.</summary>
     public bool CanAllowChanges => ChangesUnavailableReason is null;
 
-    /// <summary>Explication de l'option « lecture-écriture » : conséquence, ou raison de son indisponibilité.</summary>
-    public string ChangesHint => ChangesUnavailableReason
-        ?? "Pour modifier des fichiers à la main dans le dossier de montage. L'image d'origine n'est changée que si vous choisissez « Enregistrer et démonter ».";
+    /// <summary>Effet du montage en lecture-écriture, ou raison de son indisponibilité (infobulle).</summary>
+    public string ChangesHint => ChangesUnavailableReason ?? "Modifier les fichiers à la main, puis enregistrer dans l'image d'origine";
 
     private string? ChangesUnavailableReason => Kind switch
     {
-        _ when Session.Settings.ReadOnlyBrowse => "Désactivé par la préférence « Toujours monter en lecture seule » de la page « Espace de travail ».",
-        SourceKind.Iso => "Impossible depuis un ISO, qui ne peut pas être modifié : copiez d'abord le support dans un dossier.",
-        _ when InstallKind is SourceKind.Esd or SourceKind.Swm => "Impossible pour une image ESD ou SWM : l'édition est consultée dans un WIM temporaire.",
-        _ when Inspection is { IsReadOnlyMedia: true } => "Impossible depuis un lecteur en lecture seule : copiez d'abord le support dans un dossier.",
+        _ when Session.Settings.ReadOnlyBrowse => "Préférence « Toujours monter en lecture seule » active",
+        SourceKind.Iso => "Un ISO ne peut pas être modifié : copiez-le dans un dossier.",
+        _ when InstallKind is SourceKind.Esd or SourceKind.Swm => "Une image ESD ou SWM n'est montée qu'en lecture seule.",
+        _ when Inspection is { IsReadOnlyMedia: true } => "Lecteur en lecture seule : copiez le support dans un dossier.",
         _ => null,
     };
 
@@ -347,7 +356,7 @@ public sealed partial class SourceViewModel : PageViewModel
         }
 
         OnPropertyChanged(nameof(HostWarning));
-        OnPropertyChanged(nameof(NeedsElevation));
+        OnPropertyChanged(nameof(CanRestartElevated));
         RefreshMount();
         NotifyCommands();
         return Task.CompletedTask;
@@ -356,34 +365,48 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Fichiers ou dossiers déposés sur la page : la première source reconnue est chargée ; un preset est ouvert.</summary>
     public async Task DropAsync(IReadOnlyList<string> paths)
     {
-        ArgumentNullException.ThrowIfNull(paths);
-        if (paths.Count == 0 || !IsIdle)
+        if (!IsIdle || SourceClassifier.PickDropped(paths) is not { } path)
         {
             return;
         }
 
-        if (paths.FirstOrDefault(p => p.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) is { } preset)
+        if (SourceClassifier.IsPreset(path))
         {
-            _messenger.Send(new OpenPresetRequest(preset));
+            _messenger.Send(new OpenPresetRequest(path));
             return;
         }
 
-        // Un jeu de fichiers .swm déposé d'un bloc commence par le fichier sans numéro, le plus court.
-        await LoadSourceAsync(paths.OrderBy(p => p.Length).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).First()).ConfigureAwait(true);
+        await LoadSourceAsync(path).ConfigureAwait(true);
     }
 
     // ----- Commandes : source -----
 
+    /// <summary>Fichier ISO, WIM, ESD ou SWM.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private async Task ChooseIsoAsync() => await ChooseAsync(_dialogs.OpenFile("Choisir un ISO de Windows", IsoFilter, LastDirectory)).ConfigureAwait(true);
+    private async Task ChooseFileAsync() =>
+        await OpenPathAsync(_dialogs.OpenFile("Ouvrir une image Windows", SourceClassifier.FileFilter, LastDirectory)).ConfigureAwait(true);
 
+    /// <summary>Dossier d'un support déjà extrait.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task ChooseFolderAsync() =>
-        await ChooseAsync(_dialogs.OpenFolder("Choisir le dossier d'un support Windows extrait", LastDirectory)).ConfigureAwait(true);
+        await OpenPathAsync(_dialogs.OpenFolder("Ouvrir un support Windows", LastDirectory)).ConfigureAwait(true);
 
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    private async Task ChooseImageAsync() =>
-        await ChooseAsync(_dialogs.OpenFile("Choisir une image WIM, ESD ou SWM", ImageFilter, LastDirectory)).ConfigureAwait(true);
+    /// <summary>Charge l'image demandée par une autre page (<see cref="OpenSourceRequest"/>).</summary>
+    [RelayCommand]
+    private async Task OpenPathAsync(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && IsIdle)
+        {
+            await LoadSourceAsync(path).ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand]
+    private void Download() => _messenger.Send(new NavigateToPageNamedRequest("DownloadViewModel"));
+
+    /// <summary>Relance NTLike en administrateur, avec le preset ouvert.</summary>
+    [RelayCommand]
+    private void RestartElevated() => ElevatedRestart.Run(Session, _toolStatus, _dialogs, _log);
 
     [RelayCommand(CanExecute = nameof(CanLoad))]
     private async Task LoadAsync() => await LoadSourceAsync(PathInput).ConfigureAwait(true);
@@ -401,7 +424,7 @@ public sealed partial class SourceViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanUseSource))]
     private async Task CloseSourceAsync()
     {
-        if (!await ReleaseMountedImageAsync("fermer la source").ConfigureAwait(true))
+        if (!await ReleaseMountedImageAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -428,9 +451,6 @@ public sealed partial class SourceViewModel : PageViewModel
         }
     });
 
-    [RelayCommand]
-    private void GoToWorkspace() => _messenger.Send(new NavigateToPageNamedRequest(nameof(WorkspaceViewModel)));
-
     // ----- Commandes : éditions -----
 
     [RelayCommand(CanExecute = nameof(HasEditions))]
@@ -456,12 +476,12 @@ public sealed partial class SourceViewModel : PageViewModel
         }
 
         var kind = InstallKind;
-        if (ImageBrowseService.RequiresExport(kind) && !ConfirmExport(row, imageFile))
+        if (ImageBrowseService.RequiresExport(kind) && !ConfirmExport(row))
         {
             return;
         }
 
-        if (!await ReleaseMountedImageAsync($"monter « {row.Name} »").ConfigureAwait(true))
+        if (!await ReleaseMountedImageAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -479,8 +499,8 @@ public sealed partial class SourceViewModel : PageViewModel
     {
         if (CanSaveChanges
             && !_dialogs.Confirm(
-                "Démonter sans enregistrer",
-                $"Les modifications faites dans {MountDirectory} seront perdues. Démonter sans enregistrer ?",
+                "Démonter",
+                UnsavedChangesQuestion,
                 isDanger: true))
         {
             return;
@@ -493,9 +513,8 @@ public sealed partial class SourceViewModel : PageViewModel
     private async Task SaveAndUnmountAsync()
     {
         if (_dialogs.Confirm(
-            "Enregistrer dans l'image d'origine",
-            $"Les modifications faites dans {MountDirectory} vont être écrites dans {Session.Mounted?.ImageFile}.\n\n"
-            + "Ce fichier est modifié définitivement : gardez une copie de l'original. Enregistrer et démonter ?",
+            "Enregistrer et démonter",
+            $"Enregistrer les modifications dans l'image ?\n{Session.Mounted?.ImageFile} sera modifié définitivement.",
             isDanger: true))
         {
             await UnmountCoreAsync(commit: true).ConfigureAwait(true);
@@ -511,15 +530,9 @@ public sealed partial class SourceViewModel : PageViewModel
         }
     });
 
-    private string? LastDirectory => Session.Settings.LastSourcePath is { Length: > 0 } last ? WinPath.GetDirectoryName(last) : null;
+    private string? LastDirectory => SourceClassifier.LastDirectory(Session.Settings);
 
-    private async Task ChooseAsync(string? path)
-    {
-        if (path is not null)
-        {
-            await LoadSourceAsync(path).ConfigureAwait(true);
-        }
-    }
+    private string UnsavedChangesQuestion => $"Démonter « {MountedTitle} » sans enregistrer ?\nLes modifications faites dans {MountDirectory} seront perdues.";
 
     /// <summary>Charge une source (autre que celle dont provient l'image montée, qui est d'abord démontée).</summary>
     private async Task LoadSourceAsync(string path)
@@ -528,21 +541,21 @@ public sealed partial class SourceViewModel : PageViewModel
         PathInput = source;
         if (HostWarning is { } missing)
         {
-            _dialogs.ShowWarning("Charger la source", missing);
+            _dialogs.ShowWarning("Ouvrir une image", missing);
             return;
         }
 
-        if (!WinPath.EqualsPath(source, Session.SourcePath) && !await ReleaseMountedImageAsync("changer de source").ConfigureAwait(true))
+        if (!WinPath.EqualsPath(source, Session.SourcePath) && !await ReleaseMountedImageAsync().ConfigureAwait(true))
         {
             return;
         }
 
-        await Operation.RunAsync("Ouverture de la source…", "Charger la source", async (progress, token) =>
+        await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (progress, token) =>
         {
             var inspection = await _inspector.LoadAsync(source, progress, token).ConfigureAwait(true);
             PathInput = inspection.Path;
             var count = Session.Editions.Count;
-            _log.Success($"Source chargée : {inspection.Path} ({(count == 1 ? "1 édition" : $"{count} éditions")}).");
+            _log.Success($"Image ouverte : {inspection.Path} ({(count == 1 ? "1 édition" : $"{count} éditions")}).");
         }, error => OfferToForget(source, error)).ConfigureAwait(true);
         SyncRecentSources();
     }
@@ -556,34 +569,34 @@ public sealed partial class SourceViewModel : PageViewModel
             return;
         }
 
-        if (_dialogs.Confirm("Source introuvable", $"{source} n'est plus accessible. La retirer des sources récentes ?"))
+        if (_dialogs.Confirm("Image introuvable", $"Retirer {source} des images récentes ?"))
         {
             Session.Settings.RecentSources.Remove(known);
             SaveSettings();
         }
     }
 
-    private bool ConfirmExport(EditionRowViewModel row, string imageFile)
-    {
-        var needed = row.Info.SizeBytes > 0 ? $" Prévoyez jusqu'à {SizeText.Format(row.Info.SizeBytes)} et plusieurs minutes." : " L'opération prend plusieurs minutes.";
-        var free = _drives.Find(_browse.TemporaryDirectory)?.FreeBytes is { } bytes ? $" ({SizeText.Format(bytes)} libres)" : string.Empty;
-        return _dialogs.Confirm(
-            "Exporter l'édition",
-            $"{WinPath.GetFileName(imageFile)} ne peut pas être monté directement. NTLike va d'abord exporter « {row.Name} » dans un WIM temporaire :\n"
-            + $"{_browse.TemporaryDirectory}{free}\n\n{needed.Trim()} Ce fichier sera supprimé au démontage.\n\nExporter et monter ?");
-    }
+    /// <summary>
+    /// Une édition ESD ou SWM est exportée dans un WIM temporaire avant d'être montée : question posée seulement si le disque
+    /// n'a peut-être pas la place.
+    /// </summary>
+    private bool ConfirmExport(EditionRowViewModel row) =>
+        _drives.Find(_browse.TemporaryDirectory)?.FreeBytes is not { } free
+        || free > row.Info.SizeBytes
+        || _dialogs.Confirm(
+            "Espace disque",
+            $"Monter « {row.Name} » malgré le manque de place ?\nL'export demande jusqu'à {SizeText.Format(row.Info.SizeBytes)}, {SizeText.Format(free)} libres.");
 
-    /// <summary>Démonte l'image consultée après confirmation, si une opération l'exige.</summary>
+    /// <summary>Démonte l'image consultée si une opération l'exige, après confirmation si des modifications seraient perdues.</summary>
     /// <returns>Faux si l'utilisateur refuse ou si le démontage échoue.</returns>
-    private async Task<bool> ReleaseMountedImageAsync(string purpose)
+    private async Task<bool> ReleaseMountedImageAsync()
     {
         if (Session.Mounted is not { } mounted)
         {
             return true;
         }
 
-        var consequence = mounted.ReadOnly ? string.Empty : "\n\nLes modifications faites dans le dossier de montage seront perdues.";
-        if (!_dialogs.Confirm("Image montée", $"« {mounted.DisplayName} » est montée. NTLike doit la démonter pour {purpose}.{consequence}\n\nDémonter et continuer ?", isDanger: !mounted.ReadOnly))
+        if (!mounted.ReadOnly && !_dialogs.Confirm("Démonter", UnsavedChangesQuestion, isDanger: true))
         {
             return false;
         }
@@ -711,12 +724,11 @@ public sealed partial class SourceViewModel : PageViewModel
     private void RefreshSource()
     {
         OnPropertyChanged(nameof(HasSource));
-        OnPropertyChanged(nameof(HasNoSource));
         OnPropertyChanged(nameof(SourceName));
         OnPropertyChanged(nameof(KindText));
         OnPropertyChanged(nameof(MediaText));
         OnPropertyChanged(nameof(InstallImageText));
-        OnPropertyChanged(nameof(BootImageText));
+        OnPropertyChanged(nameof(ContainingMedia));
         OnPropertyChanged(nameof(TotalSizeText));
         RefreshNotices();
         RefreshMount();
@@ -730,10 +742,8 @@ public sealed partial class SourceViewModel : PageViewModel
         {
             Editions = Session.Editions.ToArray(),
             InstallImagePath = Session.InstallImagePath,
-            InstallKind = InstallKind,
             MediaRoot = Session.MediaRoot,
             HasBootWim = Session.MediaRoot is null ? null : HasBootWim,
-            ContainingMedia = Inspection?.ContainingMedia,
             DismVersion = _tools.DismVersion,
         };
 
@@ -777,9 +787,8 @@ public sealed partial class SourceViewModel : PageViewModel
 
     private void NotifyCommands()
     {
-        ChooseIsoCommand.NotifyCanExecuteChanged();
+        ChooseFileCommand.NotifyCanExecuteChanged();
         ChooseFolderCommand.NotifyCanExecuteChanged();
-        ChooseImageCommand.NotifyCanExecuteChanged();
         LoadCommand.NotifyCanExecuteChanged();
         RefreshCommand.NotifyCanExecuteChanged();
         CloseSourceCommand.NotifyCanExecuteChanged();

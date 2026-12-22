@@ -111,11 +111,11 @@ public sealed class SourceInspectorTests
     }
 
     [Theory]
-    [InlineData("", "Indiquez un ISO")]
+    [InlineData("", "Aucune image choisie")]
     [InlineData("Win11.iso", "Chemin incomplet")]
     [InlineData(@"D:\absent.iso", "Source introuvable")]
     [InlineData(@"D:\lisezmoi.txt", "non pris en charge")]
-    [InlineData(@"D:\Vide", "n'est pas un support d'installation")]
+    [InlineData(@"D:\Vide", "n'est pas un support")]
     [InlineData(@"D:\Double", "plusieurs architectures (x64, x86)")]
     public async Task UnusableSourcesAreExplained(string path, string expected)
     {
@@ -132,8 +132,8 @@ public sealed class SourceInspectorTests
     }
 
     [Theory]
-    [InlineData(false, false, "Windows 10, Windows 11 ou Windows Server")]
-    [InlineData(true, false, "droits d'administrateur")]
+    [InlineData(false, false, "Windows est nécessaire")]
+    [InlineData(true, false, "Droits d'administrateur")]
     public async Task MissingWindowsOrRightsIsExplainedBeforeAnything(bool windows, bool elevated, string expected)
     {
         using var bench = new SourceTestBench().AddIso();
@@ -324,16 +324,6 @@ public sealed class SourceDiagnosticsTests
         Assert.Empty(SourceDiagnostics.Analyze(Input([.. SourceTestBench.FrenchEditions()])));
 
     [Fact]
-    public void EsdAndSwmExplainTheExport()
-    {
-        var esd = Input([.. SourceTestBench.FrenchEditions()]) with { InstallKind = SourceKind.Esd, InstallImagePath = @"E:\sources\install.esd" };
-        var swm = esd with { InstallKind = SourceKind.Swm, InstallImagePath = @"E:\sources\install.swm" };
-
-        Assert.Contains("ne peut pas être montée", Assert.Single(SourceDiagnostics.Analyze(esd)).Text);
-        Assert.Contains("image découpée", Assert.Single(SourceDiagnostics.Analyze(swm)).Text);
-    }
-
-    [Fact]
     public void UnknownArchitectureAndMixedBuildsAreReported()
     {
         var notices = SourceDiagnostics.Analyze(Input(
@@ -342,7 +332,7 @@ public sealed class SourceDiagnosticsTests
             SourceTestBench.Edition(3, "C", "Enterprise", architecture: ImageArchitecture.Arm64)));
 
         Assert.Contains(notices, n => n.Text.Contains("Architecture inconnue pour 1 édition", StringComparison.Ordinal));
-        Assert.Contains(notices, n => n.Text.Contains("plusieurs architectures (x64, ARM64)", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Text.Contains("Plusieurs architectures : x64, ARM64", StringComparison.Ordinal));
         Assert.Contains(notices, n => n.Text.Contains("22631, 26100", StringComparison.Ordinal));
     }
 
@@ -351,23 +341,15 @@ public sealed class SourceDiagnosticsTests
     {
         var boot = SourceTestBench.Edition(1, "Microsoft Windows PE (amd64)", "WindowsPE");
         boot.InstallationType = "WindowsPE";
-        Assert.Contains(SourceDiagnostics.Analyze(Input(boot)), n => n.Text.Contains("environnement de démarrage", StringComparison.Ordinal));
+        Assert.Contains(SourceDiagnostics.Analyze(Input(boot)), n => n.Text.Contains("Image de démarrage", StringComparison.Ordinal));
 
         var byName = Input(new WimImageInfo { Index = 1, Name = "PE" }) with { InstallImagePath = @"E:\sources\boot.wim" };
-        Assert.Contains(SourceDiagnostics.Analyze(byName), n => n.Text.Contains("environnement de démarrage", StringComparison.Ordinal));
-        Assert.Contains(SourceDiagnostics.Analyze(byName), n => n.Text.Contains("non lues pour 1 édition", StringComparison.Ordinal));
+        Assert.Contains(SourceDiagnostics.Analyze(byName), n => n.Text.Contains("Image de démarrage", StringComparison.Ordinal));
+        Assert.Contains(SourceDiagnostics.Analyze(byName), n => n.Text.Contains("non lus pour 1 édition", StringComparison.Ordinal));
 
         var noBoot = Input([.. SourceTestBench.FrenchEditions()]) with { HasBootWim = false };
         Assert.Contains("boot.wim", Assert.Single(SourceDiagnostics.Analyze(noBoot)).Text);
         Assert.Empty(SourceDiagnostics.Analyze(noBoot with { HasBootWim = null }));
-    }
-
-    [Fact]
-    public void ImageAloneSuggestsTheWholeMedia()
-    {
-        var alone = Input([.. SourceTestBench.FrenchEditions()]) with { MediaRoot = null, HasBootWim = false, ContainingMedia = @"D:\Win11" };
-
-        Assert.Contains(@"D:\Win11", Assert.Single(SourceDiagnostics.Analyze(alone)).Text);
     }
 
     [Theory]

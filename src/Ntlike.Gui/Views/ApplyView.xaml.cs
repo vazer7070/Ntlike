@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace Ntlike.Gui.Views;
 
@@ -27,7 +28,7 @@ public partial class ApplyView : UserControl
         {
             _followOutput = true;
         }
-        else if (e.VerticalChange < 0 && e.ExtentHeightChange >= 0)
+        else if (e.VerticalChange < 0 && e.ExtentHeightChange >= 0 && e.ViewportHeightChange == 0 && e.ViewportWidthChange == 0)
         {
             _followOutput = false;
         }
@@ -35,6 +36,22 @@ public partial class ApplyView : UserControl
         {
             // De nouveau si besoin : les lignes n'ont pas toutes la même hauteur, le premier défilement peut s'arrêter avant la fin.
             viewer.ScrollToEnd();
+        }
+    }
+
+    /// <summary>La sortie s'ouvre à sa fin, une fois ses lignes mesurées.</summary>
+    private void OnOutputVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is ListBox { IsVisible: true } list)
+        {
+            _followOutput = true;
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (list.Items.Count > 0)
+                {
+                    list.ScrollIntoView(list.Items[^1]);
+                }
+            });
         }
     }
 
