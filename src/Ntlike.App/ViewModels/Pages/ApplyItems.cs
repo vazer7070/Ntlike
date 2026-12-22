@@ -1,0 +1,79 @@
+using Ntlike.App.Services.Finish;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.App.ViewModels.Pages;
+
+/// <summary>Ce que l'en-tête de la page « Appliquer » annonce.</summary>
+public enum ApplyReadiness
+{
+    /// <summary>Le plan est en cours de construction.</summary>
+    Checking,
+
+    /// <summary>L'exécution est impossible.</summary>
+    Blocked,
+
+    /// <summary>L'exécution est possible ; des avertissements restent à lire.</summary>
+    Attention,
+
+    Ready,
+}
+
+/// <summary>Problème du preset ou du plan, avec la page où le corriger.</summary>
+public sealed record IssueRow(IssueSeverity Severity, string Code, string Message, IssuePage? Page)
+{
+    /// <summary>Libellé du lien (« Ouvrir Registre »), ou null si aucune page ne correspond.</summary>
+    public string? PageAction => Page is null ? null : $"Ouvrir {Page.Title}";
+}
+
+/// <summary>Problèmes de même gravité.</summary>
+public sealed record IssueGroup(IssueSeverity Severity, string Title, IReadOnlyList<IssueRow> Issues)
+{
+    /// <summary>Les informations sont repliées : elles n'attendent rien de l'utilisateur.</summary>
+    public bool IsExpanded => Severity != IssueSeverity.Info;
+}
+
+/// <summary>Prérequis affiché, avec ce que propose son bouton.</summary>
+public sealed record PreconditionRow(Precondition Item)
+{
+    public PreconditionStatus Status => Item.Status;
+
+    public string Title => Item.Title;
+
+    public string Text => Item.Text;
+
+    /// <summary>Libellé du bouton, ou null si rien n'est à faire.</summary>
+    public string? ActionText => Item switch
+    {
+        { Status: PreconditionStatus.Ok } => null,
+        { Action: PreconditionAction.Unmount } => "Démonter",
+        { Action: PreconditionAction.OpenPage, Page: { } page } => $"Ouvrir {page.Title}",
+        _ => null,
+    };
+}
+
+/// <summary>Fichier produit par une exécution terminée.</summary>
+/// <param name="Exists">Faux si le fichier n'est pas à l'endroit prévu.</param>
+public sealed record ArtifactRow(string Label, string Path, bool Exists)
+{
+    public string StatusText => Exists ? Label : $"{Label} : fichier introuvable";
+}
+
+/// <summary>Où vont les contenus sensibles (mots de passe) d'un script exporté.</summary>
+public enum SensitiveContentMode
+{
+    /// <summary>Nulle part : le script les demande à son lancement.</summary>
+    AskAtLaunch,
+
+    /// <summary>Dans un dossier à côté du script, en clair.</summary>
+    SeparateFolder,
+
+    /// <summary>Dans le script, encodés mais non chiffrés.</summary>
+    InsideScript,
+}
+
+/// <summary>Script exporté pendant cette session.</summary>
+/// <param name="Path">Fichier .ps1.</param>
+/// <param name="LaunchCommand">Commande à saisir dans une console ouverte en administrateur.</param>
+/// <param name="SensitiveFolder">Dossier des contenus sensibles, s'il a été demandé.</param>
+/// <param name="Note">Ce qu'il faut savoir avant de le lancer, ou null.</param>
+public sealed record ExportedScript(string Path, string LaunchCommand, string? SensitiveFolder, string? Note);

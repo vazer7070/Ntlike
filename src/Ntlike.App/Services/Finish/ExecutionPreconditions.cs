@@ -73,15 +73,11 @@ public sealed class ExecutionPreconditions
     public IReadOnlyList<Precondition> Check(BuildRequest? request)
     {
         var editions = request is null ? [] : PlanBuilder.ResolveEditions(request);
-        var result = new List<Precondition> { CheckSource(request, editions) };
-        result.AddRange(CheckHost(editions.Max(e => e.Info?.Build)));
-        if (CheckMountedImage(request) is { } mounted)
-        {
-            result.Add(mounted);
-        }
-
-        return result;
+        return [CheckSource(request, editions), .. CheckHost(editions.Max(e => e.Info?.Build)), .. CheckMountedImage(request)];
     }
+
+    /// <summary>Prérequis de la reprise d'un plan déjà construit : la source n'est plus à choisir.</summary>
+    public IReadOnlyList<Precondition> CheckResume(BuildRequest? request) => [.. CheckHost(), .. CheckMountedImage(request)];
 
     /// <summary>Prérequis qui ne dépendent que de l'ordinateur : système, droits, DISM et espace libre.</summary>
     /// <param name="imageBuild">Build de l'image à modifier, s'il est connu.</param>
@@ -199,34 +195,60 @@ public sealed class ExecutionPreconditions
     /// L'image montée pour consultation gêne l'exécution si elle occupe un dossier de montage du plan, si c'est le fichier
     /// que le plan modifie, ou si elle se trouve dans le support que le plan prépare.
     /// </summary>
-    private Precondition? CheckMountedImage(BuildRequest? request)
+    private IReadOnlyList<Precondition> CheckMountedImage(BuildRequest? request)
     {
         if (_session.Mounted is not { } mounted)
         {
-            return null;
+            return [];
         }
 
         const string title = "Image montée";
-        var layout = _build.Layout;
-        var context = request is null ? null : _build.CreateContext(request);
+        return IsInTheWay(mounted, request)
+            ?
+            [
+                new Precondition(
+                    PreconditionStatus.Missing,
+                    title,
+                    $"{mounted.DisplayName} est montée dans {mounted.MountDirectory} : démontez-la, l'exécution modifie la même image.")
+                {
+                    Action = PreconditionAction.Unmount,
+                },
+            ]
+            :
+            [
+                new Precondition(
+                    PreconditionStatus.Ok,
+                    title,
+                    $"{mounted.DisplayName} reste montée dans {mounted.MountDirectory} sans gêner l'exécution"),
+            ];
+    }
+
+    private bool IsInTheWay(MountedImageState mounted, BuildRequest? request)
+    {
         var folder = WinPath.Normalize(mounted.MountDirectory);
         var file = WinPath.Normalize(mounted.ImageFile);
-        var usesFolder = Enum.GetValues<ImageTargetKind>()
-            .Select(layout.MountDirectoryFor)
-            .Any(f => WinPath.EqualsPath(f, folder) || WinPath.IsUnder(folder, f) || WinPath.IsUnder(f, folder));
-        var usesFile = context is not null && WinPath.EqualsPath(ImagePlanner.DescribeFinalInstallImage(context).WorkingImagePath, file);
-        var usesMedia = context?.MediaRoot is { } media && WinPath.IsUnder(file, media);
-        return usesFolder || usesFile || usesMedia
-            ? new Precondition(
-                PreconditionStatus.Missing,
-                title,
-                $"{mounted.DisplayName} est montée dans {mounted.MountDirectory} : démontez-la, l'exécution modifie la même image.")
-            {
-                Action = PreconditionAction.Unmount,
-            }
-            : new Precondition(
-                PreconditionStatus.Ok,
-                title,
-                $"{mounted.DisplayName} reste montée dans {mounted.MountDirectory} sans gêner l'exécution");
+        if (Enum.GetValues<ImageTargetKind>()
+            .Select(_build.Layout.MountDirectoryFor)
+            .Any(f => WinPath.IsUnder(folder, f) || WinPath.IsUnder(f, folder)))
+        {
+            return true;
+        }
+
+        if (request is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var context = _build.CreateContext(request);
+            return WinPath.EqualsPath(ImagePlanner.DescribeFinalInstallImage(context).WorkingImagePath, file)
+                || (context.MediaRoot is { } media && WinPath.IsUnder(file, media));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            // Source inattendue : la construction du plan donnera l'erreur.
+            return false;
+        }
     }
 }
