@@ -26,19 +26,31 @@ public sealed class LinuxMediaContent
     /// <summary>Paramètres du noyau du système installé.</summary>
     public List<string> InstalledKernelParameters { get; } = [];
 
+    /// <summary>Paramètres que le système installé ne reprend pas de l'image (<c>splash</c>) ; <c>*</c> accepté.</summary>
+    public List<string> RemovedInstalledKernelParameters { get; } = [];
+
     /// <summary>Chemins et motifs retirés du support.</summary>
     public List<string> Remove { get; } = [];
 }
 
-/// <summary>Entrée du menu de démarrage du support.</summary>
-/// <param name="Id">Identifiant stable, en minuscules.</param>
+/// <summary>Entrée ajoutée au menu de démarrage du support : une copie de l'entrée principale de l'image, avec ces différences.</summary>
+/// <param name="Id">Identifiant stable, en minuscules, sans espace.</param>
 /// <param name="Title">Texte du menu.</param>
 public sealed record LinuxBootEntry(string Id, string Title)
 {
-    /// <summary>Paramètres ajoutés à ceux de l'entrée principale de l'image.</summary>
+    /// <summary>Paramètres ajoutés, pour le support seulement ; « clé=valeur » remplace la même clé.</summary>
     public IReadOnlyList<string> Parameters { get; init; } = [];
 
-    /// <summary>initrd supplémentaires, par chemin sur le support, chargés après celui de l'image.</summary>
+    /// <summary>Paramètres de l'entrée principale qui ne sont pas repris (<c>file=*</c>).</summary>
+    public IReadOnlyList<string> Without { get; init; } = [];
+
+    /// <summary>Noyau, par chemin sur le support (<c>/casper/ntlike-vmlinuz</c>) ; null = celui de l'image.</summary>
+    public string? Kernel { get; init; }
+
+    /// <summary>initrd, par chemin sur le support ; null = celui de l'image.</summary>
+    public string? Initrd { get; init; }
+
+    /// <summary>initrd supplémentaires, par chemin sur le support, chargés après le premier.</summary>
     public IReadOnlyList<string> Initrds { get; init; } = [];
 
     /// <summary>Entrée choisie sans intervention.</summary>

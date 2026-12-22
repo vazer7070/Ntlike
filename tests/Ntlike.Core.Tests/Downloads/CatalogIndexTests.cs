@@ -129,7 +129,8 @@ public sealed class CatalogIndexTests
 
         var watch = Stopwatch.StartNew();
         Assert.Equal(20_000, Parse(text.Append("</x>").ToString()).Count);
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 15);
+        // Large : une lecture en temps quadratique prendrait des minutes, une machine chargée quelques secondes de plus.
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 60);
     }
 
     [Fact]

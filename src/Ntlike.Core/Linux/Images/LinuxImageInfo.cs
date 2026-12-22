@@ -176,6 +176,12 @@ public sealed record LinuxImageInfo
     /// </summary>
     public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// Fichiers rangés à côté des menus isolinux et syslinux, par chemin (<c>isolinux/vesamenu.c32</c>) : un menu qui nomme un module
+    /// absent ne démarre pas.
+    /// </summary>
+    public IReadOnlyList<string> BootFiles { get; init; } = [];
+
     /// <summary>Vrai si l'image contient un système racine modifiable tout de suite ; sinon les étapes s'exécutent à la fin de l'installation.</summary>
     [JsonIgnore]
     public bool HasRoot => Kind is not (LinuxImageKind.DebianInstaller or LinuxImageKind.Anaconda or LinuxImageKind.SuseInstaller);

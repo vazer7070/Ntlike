@@ -5444,6 +5444,12 @@
                 "type": "string"
               }
             },
+            "removeKernelParameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "menuTimeout": {
               "type": [
                 "integer",

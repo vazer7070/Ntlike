@@ -134,6 +134,16 @@ modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge e
 | `RootMedia`, `DiskMedia` | archive, squashfs seul, distribution WSL ; disque | sur place |
 | `DebianInstallerMedia`, `AnacondaMedia`, `SuseMedia` | installeurs | charge à la fin de l'installation |
 
+**Menus de démarrage.** `LinuxBootMenus` lit et change les menus d'après `LinuxImageInfo.Texts` : GRUB (`grub.cfg`, `loopback.cfg`) et isolinux ou syslinux avec
+leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes changements, et le texte qui ne change pas reste au caractère près.
+`Read` donne les entrées, `Main` celle que suit un démarrage par le réseau, `Apply` les fichiers changés d'après `LinuxMediaContent` et `linux.media`.
+- Une entrée ajoutée (`LinuxBootEntry`) est une copie de l'entrée principale, placée en tête ; `Parameters`, `Without`, `Kernel`, `Initrd` et `Initrds` disent ce
+  qui change. Sans `IsDefault`, le choix d'origine reste celui de l'image.
+- Un paramètre du support s'écrit avant « --- », un paramètre du système installé après (images Casper et installeur Debian seulement) ; « clé=valeur » remplace la
+  même clé, sauf `console`, `ip` et les autres clés qui se répètent.
+- Une entrée par défaut dans un menu qui attendait sans fin démarre après 10 secondes.
+- Restent aux classes des supports : `md5sum.txt`, la copie d'un `grub.cfg` dans une image FAT (`images/efiboot.img`), les entrées de systemd-boot.
+
 `LinuxRootOutputs` ajoute à une cible ouverte les autres sorties : disque (VHDX, qcow2…), archive, distribution WSL, image FOG.
 
 ## 7. Premier démarrage

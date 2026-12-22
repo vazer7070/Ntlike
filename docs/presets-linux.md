@@ -373,8 +373,9 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | Propriété | Rôle |
 |---|---|
 | `kernelParameters` | Paramètres du noyau pour le support seulement (`nomodeset`). |
-| `menuTimeout` | Attente du menu en secondes ; null = inchangée, 0 = démarre aussitôt. |
-| `menuDefault` | Entrée choisie par défaut : titre ou numéro ; null = inchangée. |
+| `removeKernelParameters` | Paramètres retirés de ceux de l'image (`splash`) ; `*` accepté. |
+| `menuTimeout` | Attente du menu en secondes ; null = inchangée, 0 = démarre aussitôt, -1 = attend un choix. |
+| `menuDefault` | Entrée choisie par défaut : titre, ou numéro à partir de 1 ; null = inchangée. |
 | `removeEntries` | Entrées retirées du menu : titre, `*` accepté. |
 | `copy` | Fichiers et dossiers copiés sur le support. |
 | `copy[].source` | Fichier ou dossier de l'ordinateur. |
