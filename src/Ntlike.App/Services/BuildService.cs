@@ -1,5 +1,9 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -12,8 +16,23 @@ namespace Ntlike.App.Services;
 /// Pont entre la session de l'interface et le moteur : construit la demande (<see cref="BuildRequest"/>) et le plan
 /// d'après le preset, la source et les éditions choisies, puis l'exécute, l'exporte en script ou en donne un aperçu.
 /// </summary>
+/// <remarks>
+/// <para>Les secrets résolus pendant la planification sont retenus avec le plan (jamais au-delà) : ils sont masqués dans
+/// l'aperçu (<see cref="Render"/>), le journal et les messages de l'exécution (<see cref="ExecuteAsync"/>) et le script
+/// exporté (<see cref="ExportScript"/>).</para>
+/// <para>Un plan d'aperçu (<see cref="CreatePreviewPlan"/>) ne demande aucun mot de passe : les secrets « à saisir » y sont
+/// remplacés par un texte neutre. Il peut être affiché ou simulé, mais ni exécuté ni exporté avec ses contenus sensibles.</para>
+/// </remarks>
 public sealed class BuildService
 {
+    /// <summary>Texte neutre qui remplace un secret « à saisir » dans un plan d'aperçu.</summary>
+    public const string PreviewSecret = SecretMasker.Mask;
+
+    private const string DefaultWorkspaceRoot = @"C:\NTLike";
+
+    /// <summary>Origine des plans construits ici ; clé faible : rien n'est conservé après la libération du plan.</summary>
+    private static readonly ConditionalWeakTable<BuildPlan, PlanOrigin> Origins = new();
+
     private readonly ProjectSession _session;
     private readonly AppSettings _settings;
     private readonly IToolLocator _tools;
@@ -46,6 +65,19 @@ public sealed class BuildService
         _inputs = inputs ?? PhysicalPlanInputs.Instance;
     }
 
+    /// <summary>Outils externes utilisés par la planification, l'exécution et le script exporté.</summary>
+    public IToolLocator Tools => _tools;
+
+    /// <summary>Espace de travail des réglages.</summary>
+    public WorkspaceLayout Layout =>
+        new(string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? DefaultWorkspaceRoot : _settings.WorkspaceRoot);
+
+    /// <summary>Des mots de passe saisis pendant cette session sont gardés en mémoire pour ne pas être redemandés.</summary>
+    public bool HasPromptedSecrets => _secrets is IPromptedSecretCache { HasAnswers: true };
+
+    /// <summary>Oublie les mots de passe saisis : ils seront redemandés à la prochaine construction.</summary>
+    public void ForgetPromptedSecrets() => (_secrets as IPromptedSecretCache)?.Forget();
+
     /// <summary>
     /// Demande de construction d'après la session : source, éditions sélectionnées (sinon l'édition courante), éditions
     /// connues, espace de travail des réglages et dossier du preset (jeton <c>{preset}</c>).
@@ -66,7 +98,7 @@ public sealed class BuildService
         return new BuildRequest
         {
             SourcePath = source,
-            WorkspaceRoot = string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? @"C:\NTLike" : _settings.WorkspaceRoot,
+            WorkspaceRoot = Layout.Root,
             Indexes = indexes,
             KnownImages = _session.Editions.ToList(),
             PresetDirectory = _session.PresetPath is { Length: > 0 } presetPath ? WinPath.GetDirectoryName(presetPath) : null,
@@ -74,11 +106,101 @@ public sealed class BuildService
         };
     }
 
-    /// <summary>Construit le plan (pur : aucune modification du système). Les secrets « à saisir » sont demandés maintenant.</summary>
+    /// <summary>
+    /// Construit le plan à exécuter (pur : aucune modification du système). Les secrets « à saisir » sont demandés
+    /// maintenant, sur le thread appelant.
+    /// </summary>
+    /// <param name="request">Demande ; null = <see cref="CreateRequest"/>.</param>
+    /// <param name="validationContext">Contexte de validation ; null = catalogues intégrés et édition cible de la demande.</param>
     public BuildPlan CreatePlan(BuildRequest? request = null, PresetValidationContext? validationContext = null) =>
-        new PlanBuilder(_tools, _inputs).Build(_session.Preset, request ?? CreateRequest(), _secrets, validationContext);
+        Build(_session.Preset, request ?? CreateRequest(), validationContext, _secrets, isPreview: false);
 
-    /// <summary>Exécute un plan (ou le simule si <see cref="ExecutionOptions.WhatIf"/>).</summary>
+    /// <summary>
+    /// Construit le plan d'aperçu : comme <see cref="CreatePlan"/>, sans rien demander (les secrets « à saisir » valent
+    /// <see cref="PreviewSecret"/>). À utiliser pour la validation, l'aperçu et la simulation.
+    /// </summary>
+    public BuildPlan CreatePreviewPlan(BuildRequest? request = null, PresetValidationContext? validationContext = null) =>
+        Build(_session.Preset, request ?? CreateRequest(), validationContext, new PreviewSecretResolver(_secrets), isPreview: true);
+
+    /// <summary>
+    /// Construit un plan hors du thread de l'interface (les fichiers du preset sont lus, parfois sur le réseau), à partir
+    /// d'une copie du preset : l'utilisateur peut continuer à le modifier. Pour un plan à exécuter, les secrets « à saisir »
+    /// sont demandés sur le contexte appelant (thread de l'interface) avant la construction.
+    /// </summary>
+    /// <param name="request">Demande ; null = <see cref="CreateRequest"/>.</param>
+    /// <param name="preview">Plan d'aperçu (rien n'est demandé).</param>
+    /// <param name="cancellationToken">Abandonne l'attente du résultat.</param>
+    /// <exception cref="InvalidOperationException">Aucune source n'est choisie.</exception>
+    /// <exception cref="OperationCanceledException">Annulation, ou saisie d'un secret annulée par l'utilisateur.</exception>
+    public async Task<BuildPlan> CreatePlanAsync(BuildRequest? request = null, bool preview = false, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var effective = request ?? CreateRequest();
+        var preset = Snapshot(_session.Preset);
+
+        // Premier passage sans saisie : c'est l'aperçu, et il révèle les secrets à demander.
+        var probe = new PreviewSecretResolver(_secrets);
+        var plan = await Task.Run(() => Build(preset, effective, null, probe, isPreview: true), cancellationToken);
+        if (preview)
+        {
+            return plan;
+        }
+
+        var prompted = probe.Prompted;
+        if (prompted.Count == 0)
+        {
+            // Rien à saisir : les valeurs du premier passage sont les bonnes.
+            Origins.AddOrUpdate(plan, OriginOf(plan)! with { IsPreview = false });
+            return plan;
+        }
+
+        var answers = new Dictionary<(string Purpose, string? Label), string>();
+        foreach (var (secret, purpose) in prompted)
+        {
+            var answer = _secrets.Resolve(secret, purpose);
+            if (string.IsNullOrEmpty(answer))
+            {
+                throw new OperationCanceledException($"Saisie annulée : {secret.Data ?? purpose}.");
+            }
+
+            answers[(purpose, secret.Data)] = answer;
+        }
+
+        var resolver = new AnsweredSecretResolver(_secrets, answers);
+        return await Task.Run(() => Build(preset, effective, null, resolver, isPreview: false), cancellationToken);
+    }
+
+    /// <summary>
+    /// Plan autonome « Créer une ISO à partir d'un dossier de support » (options ISO du preset courant, aucun secret).
+    /// </summary>
+    /// <param name="mediaFolder">Dossier de support (racine d'une ISO extraite), modifié sur place si les fichiers de
+    /// démarrage 2023 doivent être mis en place.</param>
+    /// <param name="isoOutputPath">ISO à créer ; null = chemin du preset, sinon <c>{output}\&lt;preset&gt;.iso</c>.</param>
+    public Task<BuildPlan> CreateIsoPlanAsync(string mediaFolder, string? isoOutputPath = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(mediaFolder);
+        var preset = Snapshot(_session.Preset);
+        var images = _session.Editions.ToList();
+        var root = Layout.Root;
+        return Task.Run(() => MediaPlanner.BuildIsoPlan(preset, mediaFolder, isoOutputPath, root, _tools, _inputs, images), cancellationToken);
+    }
+
+    /// <summary>
+    /// Image d'installation que produira le plan (chemin, format, renumérotation des éditions), calculée sans effet de
+    /// bord ; null sans source.
+    /// </summary>
+    public FinalInstallImage? DescribeFinalInstallImage() =>
+        CreateContext() is { } context ? ImagePlanner.DescribeFinalInstallImage(context) : null;
+
+    /// <summary>Chemin de l'ISO que produira le plan (jetons développés) ou raison pour laquelle il n'est pas utilisable.</summary>
+    public IsoOutputResolution ResolveIsoOutput() =>
+        IsoOutputPath.Resolve(CreateContext() ?? CreateContext(new BuildRequest { SourcePath = Layout.MediaDirectory, WorkspaceRoot = Layout.Root }));
+
+    /// <summary>
+    /// Exécute un plan (ou le simule si <see cref="ExecutionOptions.WhatIf"/>). Les secrets résolus pour ce plan sont
+    /// masqués dans le journal, les messages et les notifications, en plus de ceux des options.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Plan d'aperçu exécuté sans <see cref="ExecutionOptions.WhatIf"/>.</exception>
     public Task<ExecutionResult> ExecuteAsync(
         BuildPlan plan,
         ExecutionOptions? options = null,
@@ -86,23 +208,197 @@ public sealed class BuildService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        options ??= new ExecutionOptions();
+        if (IsPreview(plan) && !options.WhatIf)
+        {
+            throw new InvalidOperationException("Ce plan est un aperçu (secrets non saisis) : reconstruisez-le avant de l'exécuter.");
+        }
+
+        var effective = With(options, (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)));
         var executor = new PlanExecutor(_runner, _fileSystem, _dism, _tools, _registry);
-        return executor.ExecuteAsync(plan, options, observer, cancellationToken);
+        return executor.ExecuteAsync(plan, effective, observer, cancellationToken);
     }
 
-    /// <summary>Script Windows PowerShell 5.1 autonome équivalent au plan.</summary>
+    /// <summary>
+    /// Script Windows PowerShell 5.1 autonome équivalent au plan : mêmes outils que l'exécution (dism.exe du système ou de
+    /// l'ADK) sauf <see cref="ScriptExportOptions.Tools"/> explicite, secrets résolus masqués dans les textes du script.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Contenus sensibles demandés pour un plan d'aperçu.</exception>
     public string ExportScript(BuildPlan plan, ScriptExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return new PowerShellScriptExporter().Export(plan, options);
+        return new PowerShellScriptExporter().Export(plan, CompleteOptions(plan, options));
     }
 
-    /// <summary>Aperçu texte du plan.</summary>
+    /// <summary>Écrit le script dans un fichier (UTF-8 avec BOM, requis par Windows PowerShell 5.1), dossier créé au besoin.</summary>
+    /// <inheritdoc cref="ExportScript"/>
+    public void ExportScriptToFile(BuildPlan plan, string path, ScriptExportOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        new PowerShellScriptExporter().ExportToFile(plan, path, CompleteOptions(plan, options));
+    }
+
+    /// <summary>Fichiers sensibles que le script exporté (sans leur contenu) demandera à son lancement.</summary>
+    public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan) =>
+        PowerShellScriptExporter.GetSensitiveParameters(plan);
+
+    /// <summary>
+    /// Écrit les contenus sensibles attendus par le paramètre <c>-SensitiveContentDirectory</c> du script. <b>Les mots de
+    /// passe y sont en clair</b> : à ne faire que sur un choix explicite de l'utilisateur, averti.
+    /// </summary>
+    /// <returns>Chemins des fichiers écrits.</returns>
+    /// <exception cref="InvalidOperationException">Plan d'aperçu : ses secrets ne sont pas les vrais.</exception>
+    public static IReadOnlyList<string> WriteSensitiveContentFiles(BuildPlan plan, string directory)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ThrowIfPreview(plan);
+        return PowerShellScriptExporter.WriteSensitiveContentFiles(plan, directory);
+    }
+
+    /// <summary>Aperçu texte du plan ; les secrets résolus pour ce plan sont masqués.</summary>
     public static string Render(BuildPlan plan, bool includeCommands = true)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return PlanTextRenderer.Render(plan, includeCommands);
+        return PlanTextRenderer.Render(plan, includeCommands, GetMasker(plan));
     }
+
+    /// <summary>Masqueur à utiliser pour tout texte tiré du plan (titres, actions, commandes).</summary>
+    public static SecretMasker GetMasker(BuildPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return OriginOf(plan) is { Secrets.Values: { Count: > 0 } values } ? new SecretMasker(values) : SecretMasker.Default;
+    }
+
+    /// <summary>Vrai si le plan est un aperçu dont les secrets « à saisir » n'ont pas été demandés.</summary>
+    public static bool IsPreview(BuildPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return OriginOf(plan) is { IsPreview: true };
+    }
+
+    private static PlanOrigin? OriginOf(BuildPlan plan) => Origins.TryGetValue(plan, out var origin) ? origin : null;
+
+    private static void ThrowIfPreview(BuildPlan plan)
+    {
+        if (IsPreview(plan))
+        {
+            throw new InvalidOperationException("Ce plan est un aperçu (secrets non saisis) : ses contenus sensibles ne peuvent pas être exportés.");
+        }
+    }
+
+    private static IReadOnlyList<string> MergeSecrets(BuildPlan plan, IReadOnlyList<string>? values) =>
+        (values ?? []).Concat(OriginOf(plan)?.Secrets.Values ?? []).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>Copie indépendante du preset (aller-retour par le format de fichier).</summary>
+    private static Preset Snapshot(Preset preset) => PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
+
+    /// <summary>
+    /// Copie des options avec des valeurs remplacées. Par réflexion, pour ne perdre aucune option que le moteur
+    /// ajouterait : ces classes n'ont que des propriétés <c>init</c> et pas de copie intégrée.
+    /// </summary>
+    private static T With<T>(T source, params (string Name, object? Value)[] changes)
+        where T : class, new()
+    {
+        var copy = new T();
+        foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property is { CanRead: true, CanWrite: true })
+            {
+                var change = Array.FindIndex(changes, c => c.Name == property.Name);
+                property.SetValue(copy, change >= 0 ? changes[change].Value : property.GetValue(source));
+            }
+        }
+
+        return copy;
+    }
+
+    private BuildPlan Build(Preset preset, BuildRequest request, PresetValidationContext? validationContext, ISecretResolver secrets, bool isPreview)
+    {
+        var recorder = new RecordingSecretResolver(secrets);
+        var plan = new PlanBuilder(_tools, _inputs)
+            .Build(preset, request, recorder, validationContext ?? PresetValidationContexts.FromCatalogs(request));
+        Origins.AddOrUpdate(plan, new PlanOrigin(recorder, isPreview));
+        return plan;
+    }
+
+    /// <summary>Contexte neuf pour la source de la session, ou null sans source.</summary>
+    internal PlanContext? CreateContext() =>
+        string.IsNullOrWhiteSpace(_session.SourcePath) ? null : CreateContext(CreateRequest());
+
+    /// <summary>
+    /// Contexte neuf pour interroger les planificateurs sans construire de plan : aucun secret n'y est résolu et aucun
+    /// fichier n'y est lu.
+    /// </summary>
+    internal PlanContext CreateContext(BuildRequest request) =>
+        new(_session.Preset, request, new WorkspaceLayout(request.WorkspaceRoot), SecretResolver.Basic, _tools);
+
+    private ScriptExportOptions CompleteOptions(BuildPlan plan, ScriptExportOptions? options)
+    {
+        options ??= new ScriptExportOptions();
+        if (options.IncludeSensitiveContent)
+        {
+            ThrowIfPreview(plan);
+        }
+
+        return With(
+            options,
+            (nameof(ScriptExportOptions.Tools), options.Tools ?? _tools),
+            (nameof(ScriptExportOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)));
+    }
+
+    /// <param name="Secrets">Valeurs résolues pendant la planification.</param>
+    /// <param name="IsPreview">Les secrets « à saisir » ont été remplacés par <see cref="PreviewSecret"/>.</param>
+    private sealed record PlanOrigin(RecordingSecretResolver Secrets, bool IsPreview);
+
+    /// <summary>Résolveur d'aperçu : ne demande rien et note les secrets « à saisir » rencontrés.</summary>
+    private sealed class PreviewSecretResolver(ISecretResolver inner) : ISecretResolver
+    {
+        private readonly List<(SecretValue Secret, string Purpose)> _prompted = new();
+
+        public IReadOnlyList<(SecretValue Secret, string Purpose)> Prompted => _prompted;
+
+        public string? Resolve(SecretValue? secret, string purpose)
+        {
+            if (secret is not { Storage: SecretStorage.Prompt })
+            {
+                return inner.Resolve(secret, purpose);
+            }
+
+            if (!_prompted.Any(p => p.Purpose == purpose && p.Secret.Data == secret.Data))
+            {
+                _prompted.Add((secret, purpose));
+            }
+
+            return PreviewSecret;
+        }
+    }
+
+    /// <summary>Résolveur d'un plan à exécuter : réponses déjà saisies, sans nouvelle question depuis un autre thread.</summary>
+    private sealed class AnsweredSecretResolver(ISecretResolver inner, IReadOnlyDictionary<(string Purpose, string? Label), string> answers)
+        : ISecretResolver
+    {
+        public string? Resolve(SecretValue? secret, string purpose)
+        {
+            if (secret is not { Storage: SecretStorage.Prompt })
+            {
+                return inner.Resolve(secret, purpose);
+            }
+
+            return answers.TryGetValue((purpose, secret.Data), out var answer)
+                ? answer
+                : throw new SecretResolutionException($"{purpose} : saisie non effectuée, relancez la construction.");
+        }
+    }
+}
+
+/// <summary>Mots de passe saisis pendant la session, gardés en mémoire pour ne pas être redemandés à chaque construction.</summary>
+public interface IPromptedSecretCache
+{
+    bool HasAnswers { get; }
+
+    /// <summary>Oublie les réponses : chaque secret sera redemandé.</summary>
+    void Forget();
 }
 
 /// <summary>Résolution des secrets pour l'interface : protecteurs disponibles et saisie masquée via <see cref="IDialogService"/>.</summary>
@@ -112,8 +408,63 @@ public static class UiSecretResolver
     {
         ArgumentNullException.ThrowIfNull(protectors);
         ArgumentNullException.ThrowIfNull(dialogs);
-        return new SecretResolver(
-            protectors.Where(p => p.IsAvailable),
-            prompt: label => dialogs.PromptSecret("Secret requis", label));
+        return new InteractiveSecretResolver(new SecretResolver(protectors.Where(p => p.IsAvailable)), dialogs);
+    }
+
+    /// <summary>
+    /// Saisie des secrets « à demander ». Contrairement au cache de <see cref="SecretResolver"/>, une saisie annulée ou vide
+    /// n'est pas retenue (le secret est redemandé) et les réponses peuvent être oubliées après une faute de frappe.
+    /// </summary>
+    private sealed class InteractiveSecretResolver(ISecretResolver stored, IDialogService dialogs) : ISecretResolver, IPromptedSecretCache
+    {
+        private readonly Dictionary<(string Purpose, string? Label), string> _answers = new();
+        private readonly object _sync = new();
+
+        public bool HasAnswers
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _answers.Count > 0;
+                }
+            }
+        }
+
+        public void Forget()
+        {
+            lock (_sync)
+            {
+                _answers.Clear();
+            }
+        }
+
+        public string? Resolve(SecretValue? secret, string purpose)
+        {
+            if (secret is not { Storage: SecretStorage.Prompt })
+            {
+                return stored.Resolve(secret, purpose);
+            }
+
+            var key = (purpose, secret.Data);
+            lock (_sync)
+            {
+                if (_answers.TryGetValue(key, out var known))
+                {
+                    return known;
+                }
+            }
+
+            var answer = dialogs.PromptSecret("Secret requis", string.IsNullOrWhiteSpace(secret.Data) ? purpose : secret.Data);
+            if (!string.IsNullOrEmpty(answer))
+            {
+                lock (_sync)
+                {
+                    _answers[key] = answer;
+                }
+            }
+
+            return answer;
+        }
     }
 }

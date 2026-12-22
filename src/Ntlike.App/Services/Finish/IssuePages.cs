@@ -1,0 +1,152 @@
+using Ntlike.Core.Validation;
+
+namespace Ntlike.App.Services.Finish;
+
+/// <summary>Page de l'interface : nom de type (navigation) et titre affiché dans la barre latérale.</summary>
+public sealed record IssuePage(string PageTypeName, string Title);
+
+/// <summary>
+/// Page où se corrige un problème de validation ou de planification : d'après la propriété du preset
+/// (<see cref="ValidationIssue.Path"/>), sinon d'après le domaine du code (<c>NTL-UPD-…</c> : mises à jour).
+/// </summary>
+public static class IssuePages
+{
+    public static readonly IssuePage Home = new("HomeViewModel", "Accueil");
+    public static readonly IssuePage Source = new("SourceViewModel", "Source");
+    public static readonly IssuePage Workspace = new("WorkspaceViewModel", "Espace de travail");
+    public static readonly IssuePage Apps = new("AppsViewModel", "Applications");
+    public static readonly IssuePage Capabilities = new("CapabilitiesViewModel", "Capacités");
+    public static readonly IssuePage Packages = new("PackagesViewModel", "Paquets");
+    public static readonly IssuePage Files = new("FilesViewModel", "Fichiers");
+    public static readonly IssuePage Updates = new("UpdatesViewModel", "Mises à jour");
+    public static readonly IssuePage Drivers = new("DriversViewModel", "Pilotes");
+    public static readonly IssuePage Features = new("FeaturesViewModel", "Fonctionnalités");
+    public static readonly IssuePage Additions = new("AdditionsViewModel", "Ajouts");
+    public static readonly IssuePage Software = new("SoftwareViewModel", "Logiciels");
+    public static readonly IssuePage Tweaks = new("TweaksViewModel", "Réglages");
+    public static readonly IssuePage Services = new("ServicesViewModel", "Services");
+    public static readonly IssuePage Registry = new("RegistryViewModel", "Registre");
+    public static readonly IssuePage Settings = new("SettingsViewModel", "Paramètres système");
+    public static readonly IssuePage Unattend = new("UnattendViewModel", "Fichier de réponses");
+    public static readonly IssuePage Domain = new("DomainViewModel", "Domaine");
+    public static readonly IssuePage PostSetup = new("PostSetupViewModel", "Post-installation");
+    public static readonly IssuePage Fog = new("FogViewModel", "FOG");
+    public static readonly IssuePage Wds = new("WdsViewModel", "WDS");
+    public static readonly IssuePage NetworkKit = new("NetworkKitViewModel", "Kit réseau");
+    public static readonly IssuePage BootImage = new("BootImageViewModel", "Images de démarrage");
+    public static readonly IssuePage Output = new("OutputViewModel", "Sortie");
+
+    /// <summary>Propriétés du preset, de la plus précise à la plus générale : la première qui correspond l'emporte.</summary>
+    private static readonly (string Path, IssuePage Page)[] ByPath =
+    [
+        ("components.removeAppx", Apps),
+        ("components.removeCapabilities", Capabilities),
+        ("components.removePackages", Packages),
+        ("components.unhidePackages", Packages),
+        ("components.removePaths", Files),
+        ("components.disableFeatures", Features),
+        ("components.removeFeaturePayload", Features),
+        ("components", Apps),
+        ("features.addAppx", Additions),
+        ("features.addCapabilities", Additions),
+        ("features.capabilitySource", Additions),
+        ("features", Features),
+        ("updates", Updates),
+        ("drivers", Drivers),
+        ("registry.tweaks", Tweaks),
+        ("registry", Registry),
+        ("services", Services),
+        ("settings", Settings),
+        ("unattend", Unattend),
+        ("domain", Domain),
+        ("postSetup.software", Software),
+        ("postSetup", PostSetup),
+        ("bootImage", BootImage),
+        ("output", Output),
+        ("deployment.fog", Fog),
+        ("deployment.wds", Wds),
+        ("deployment.network", NetworkKit),
+    ];
+
+    /// <summary>Domaines des codes, pour les problèmes sans propriété.</summary>
+    private static readonly Dictionary<string, IssuePage> ByDomain = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PRESET"] = Home,
+        ["MEDIA"] = Source,
+        ["DISM"] = Source,
+        ["COMP"] = Apps,
+        ["UPD"] = Updates,
+        ["DRV"] = Drivers,
+        ["REG"] = Registry,
+        ["SVC"] = Services,
+        ["FILE"] = Settings,
+        ["UNATT"] = Unattend,
+        ["DOM"] = Domain,
+        ["POST"] = PostSetup,
+        ["ISO"] = Output,
+        ["FOG"] = Fog,
+        ["WDS"] = Wds,
+        ["NET"] = NetworkKit,
+    };
+
+    /// <summary>Codes dont le domaine est partagé entre plusieurs pages et qui n'indiquent pas toujours de propriété.</summary>
+    private static readonly Dictionary<string, IssuePage> ByCode = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Image déjà montée, finalisation ignorée.
+        ["NTL-DISM-007"] = Workspace,
+
+        // Renumérotation, format et emplacement de l'image finale.
+        ["NTL-DISM-029"] = Output,
+        ["NTL-DISM-030"] = Output,
+        ["NTL-DISM-031"] = Output,
+        ["NTL-DISM-033"] = Output,
+    };
+
+    /// <summary>Page où corriger le problème, ou null s'il ne se corrige pas dans une page.</summary>
+    public static IssuePage? Find(ValidationIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        return FromPath(issue.Path) ?? FromCode(issue.Code);
+    }
+
+    /// <summary>Page qui édite une propriété du preset (<c>drivers.sources[0].path</c>, casse ignorée), ou null.</summary>
+    public static IssuePage? FromPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        foreach (var (prefix, page) in ByPath)
+        {
+            if (IsUnder(path, prefix))
+            {
+                return page;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Page du domaine d'un code (<c>NTL-DRV-101</c>), ou null.</summary>
+    public static IssuePage? FromCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        if (ByCode.TryGetValue(code, out var exact))
+        {
+            return exact;
+        }
+
+        var parts = code.Split('-');
+        return parts.Length >= 3 && ByDomain.TryGetValue(parts[1], out var page) ? page : null;
+    }
+
+    /// <summary>Vrai si <paramref name="path"/> est la propriété <paramref name="prefix"/> ou l'une de ses parties.</summary>
+    internal static bool IsUnder(string path, string prefix) =>
+        path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        && (path.Length == prefix.Length || path[prefix.Length] is '.' or '[');
+}
