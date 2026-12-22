@@ -3,8 +3,8 @@ using System.Windows;
 namespace Ntlike.Gui.Infrastructure;
 
 /// <summary>
-/// Texte d'exemple affiché dans un <c>TextBox</c> vide : <c>infra:Placeholder.Text="ex. PC-%SERIAL%"</c>.
-/// Le modèle de <c>TextBox</c> (<c>Themes/Inputs.xaml</c>) l'affiche ; il ne remplace pas un libellé.
+/// Texte d'exemple affiché dans un <c>TextBox</c> ou une liste modifiable vide : <c>infra:Placeholder.Text="ex. PC-%SERIAL%"</c>.
+/// Les modèles de <c>Themes/Inputs.xaml</c> l'affichent ; il ne remplace pas un libellé.
 /// </summary>
 public static class Placeholder
 {

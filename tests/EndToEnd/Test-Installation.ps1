@@ -208,12 +208,12 @@ try {
         $member = @($facts.Administrateurs | Where-Object { $_ -like "*\$($user.name)" }).Count -eq 1
         Confirm-That "Compte $($user.name) $(if ($user.isAdministrator) { 'administrateur' } else { 'standard' })" { $member -eq [bool]$user.isAdministrator }
     }
+    $build = [int]($facts.Version -split '\.')[2]
     $recovery = @(Get-RemovalBundles $options $build | Where-Object id -eq 'windows-re').Count -eq 0
     if ($recovery) { Confirm-That 'Partition de récupération active' { if ($facts.Recuperation -match 'Enabled|Activé') { $true } else { $facts.Recuperation } } }
     Confirm-Equal 'Bureau à distance autorisé' 0 $facts.BureauDistance
 
     Write-Section 'Retraits toujours effectifs'
-    $build = [int]($facts.Version -split '\.')[2]
     Confirm-Removed 'Applications absentes' $facts.Applications (Get-RemovalPatterns $options 'removeAppx' $build)
     Confirm-Removed 'Applications système absentes' $facts.ApplicationsSysteme (Get-RemovalPatterns $options 'removeSystemApps' $build)
     Confirm-Removed 'Tâches absentes' $facts.ToutesTaches (Get-RemovalPatterns $options 'removeTasks' $build) { ($_ -split '\|')[0] }

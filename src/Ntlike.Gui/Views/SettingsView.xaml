@@ -46,7 +46,7 @@
           <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" />
           <ComboBox Grid.Column="1" IsEditable="True" MaxDropDownHeight="340" TextSearch.TextPath="Value"
                     ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ChoiceTemplate}"
-                    Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" infra:ComboBoxWheel.PassThrough="True"
+                    Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Inchangé" infra:ComboBoxWheel.PassThrough="True"
                     ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Label}" />
           <TextBlock Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Text="{Binding Description, Converter={StaticResource FrenchSpacing}}"
                      Style="{StaticResource CaptionText}" Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />

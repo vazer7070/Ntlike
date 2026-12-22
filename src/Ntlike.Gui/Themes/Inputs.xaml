@@ -236,6 +236,15 @@
                 </Style>
               </ContentPresenter.Resources>
             </ContentPresenter>
+            <TextBlock x:Name="Hint"
+                       Text="{Binding Path=(infra:Placeholder.Text), RelativeSource={RelativeSource TemplatedParent}}"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       Margin="{TemplateBinding Padding}"
+                       Padding="2,0"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       IsHitTestVisible="False"
+                       Visibility="Collapsed" />
             <TextBox x:Name="PART_EditableTextBox"
                      Style="{StaticResource ComboBoxEditor}"
                      Margin="{TemplateBinding Padding}"
@@ -278,6 +287,13 @@
               <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
               <Setter TargetName="Selection" Property="Visibility" Value="Hidden" />
             </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsEditable" Value="True" />
+                <Condition Property="Text" Value="" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+            </MultiTrigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Toggle" Property="Background" Value="{StaticResource WindowBackgroundBrush}" />
               <Setter TargetName="Root" Property="Opacity" Value="0.6" />
