@@ -1,37 +1,57 @@
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Tests.ViewModels.Registry;
 
 public class ServicesViewModelTests
 {
-    private static ServiceRowViewModel Row(ServicesViewModel page, string name) =>
-        page.AllRows.Single(r => r.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase));
+    private static TestHost CreateHost(params ImageServiceInfo[] services)
+    {
+        var inventory = new FakeImageInventory();
+        inventory.Services.AddRange(services);
+        return new TestHost(s => s.AddSingleton<IImageInventory>(inventory));
+    }
 
-    private static void Choose(ServiceRowViewModel row, ServiceStartMode? mode) => row.SelectedMode = row.Modes.Single(m => m.Value == mode);
+    private static ServiceRow Row(ServicesViewModel page, string name) =>
+        page.AllRows.Single(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private static void Choose(ServiceRow row, ServiceStartMode? mode) => row.SelectedMode = row.Modes.Single(m => m.Value == mode);
 
     private static (string Name, ServiceStartMode Mode)[] Changes(TestHost host) =>
         host.Session.Preset.Services.Changes.Select(c => (c.Name, c.StartMode)).ToArray();
 
+    private static List<string> Removals(TestHost host) => host.Session.Preset.Services.Remove;
+
+    private static async Task<ServicesViewModel> ShowMountedAsync(TestHost host)
+    {
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        var page = host.Get<ServicesViewModel>();
+        await page.OnActivatedAsync();
+        return page;
+    }
+
+    // ----- Modes -----
+
     [Fact]
-    public void ThePageListsTheCatalogWithDefaultAndSuggestedModes()
+    public void WithoutImageThePageListsTheCatalog()
     {
         using var host = new TestHost();
         var page = host.Get<ServicesViewModel>();
+        page.Filter = ServiceFilter.All;
 
         Assert.Equal(ServiceCatalog.Default.Entries.Count, page.Rows.Count);
-        Assert.All(page.Rows, r => Assert.Equal("Inchangé", r.SelectedMode?.Label));
+        Assert.All(page.Rows, r => Assert.False(r.IsChosen));
         var telemetry = Row(page, "DiagTrack");
-        Assert.Contains("télémétrie", telemetry.Name);
-        Assert.Contains("Connected User Experiences", telemetry.TechnicalName);
-        Assert.Equal("Automatique", telemetry.DefaultLabel);
+        Assert.Contains("télémétrie", telemetry.DisplayName);
+        Assert.Equal("Automatique", telemetry.CurrentLabel);
         Assert.Equal("Désactivé", telemetry.SuggestedLabel);
-        Assert.Equal("Conserver", Row(page, "wuauserv").SuggestedLabel);
-        Assert.Equal("Inconnu", Row(page, "VSS").DefaultLabel);
-        Assert.Contains("Aucun service modifié", page.Summary);
         Assert.False(host.Session.IsDirty);
     }
 
@@ -45,18 +65,14 @@ public class ServicesViewModelTests
         Choose(row, ServiceStartMode.Disabled);
         Assert.Equal([("MapsBroker", ServiceStartMode.Disabled)], Changes(host));
         Assert.True(host.Session.IsDirty);
-        Assert.True(row.IsModified);
-        Assert.Contains("Start = 4", row.Effect);
-        Assert.Contains("1 service modifié", page.Summary);
+        Assert.Contains("1 modifiés", page.Summary);
 
         Choose(row, ServiceStartMode.AutomaticDelayed);
         Assert.Equal([("MapsBroker", ServiceStartMode.AutomaticDelayed)], Changes(host));
-        Assert.Contains("DelayedAutostart = 1", row.Effect);
 
         Choose(row, null);
         Assert.Empty(Changes(host));
-        Assert.False(row.IsModified);
-        Assert.Equal("Aucune modification.", row.Effect);
+        Assert.False(row.IsChosen);
         Assert.Empty(host.Dialogs.Messages);
     }
 
@@ -85,72 +101,61 @@ public class ServicesViewModelTests
         preset.Services.Changes.AddRange(
         [
             new ServiceChange { Name = " diagtrack ", StartMode = ServiceStartMode.Manual },
-            new ServiceChange { Name = "MonService", StartMode = ServiceStartMode.Automatic },
+            new ServiceChange { Name = "ContosoAgent", StartMode = ServiceStartMode.Automatic },
             new ServiceChange { Name = "DiagTrack", StartMode = ServiceStartMode.Disabled },
         ]);
+        preset.Services.Remove.Add("ContosoSync");
+        preset.Additions.Services.Add(new ServiceAddition { Name = "ContosoNew", CommandLine = @"C:\Contoso\new.exe" });
         host.Session.LoadPreset(preset, null);
 
         // Doublon : la dernière modification l'emporte, comme à la planification.
         var row = Row(page, "DiagTrack");
         Assert.Equal(ServiceStartMode.Disabled, row.Mode);
-        Assert.Contains("plusieurs fois", row.Warning);
-        Assert.Equal(2, page.ModifiedCount);
-        var custom = Row(page, "MonService");
-        Assert.True(custom.IsCustom);
-        Assert.Equal(ServiceRowViewModel.CustomCategory, custom.Category);
-        Assert.Contains(ServiceRowViewModel.CustomCategory, page.Categories);
+        Assert.NotNull(row.Warning);
+        Assert.Equal(ServiceStartMode.Automatic, Row(page, "ContosoAgent").Mode);
+        Assert.True(Row(page, "ContosoSync").IsRemoved);
+        Assert.Equal("ContosoNew", Assert.Single(page.Additions).Name);
         Assert.False(host.Session.IsDirty);
 
         // Un nouveau choix ne laisse qu'une seule entrée, à la place de la première.
         Choose(row, ServiceStartMode.Automatic);
-        Assert.Equal([("DiagTrack", ServiceStartMode.Automatic), ("MonService", ServiceStartMode.Automatic)], Changes(host));
+        Assert.Equal([("DiagTrack", ServiceStartMode.Automatic), ("ContosoAgent", ServiceStartMode.Automatic)], Changes(host));
         Assert.Null(row.Warning);
 
         host.Session.LoadPreset(new Preset(), null);
-        Assert.Equal(0, page.ModifiedCount);
-        Assert.DoesNotContain(page.AllRows, r => r.IsCustom);
-        Assert.DoesNotContain(ServiceRowViewModel.CustomCategory, page.Categories);
+        Assert.DoesNotContain(page.AllRows, r => r.IsChosen || r.Name.StartsWith("Contoso", StringComparison.Ordinal));
+        Assert.Empty(page.Additions);
     }
 
     [Fact]
-    public void SensitiveServicesNeedAConfirmation()
+    public void SensitiveServicesAreConfirmedOnlyOnRequest()
     {
         using var host = new TestHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = host.Get<ServicesViewModel>();
-        var row = Row(page, "UsoSvc");
+        var row = Row(page, "wuauserv");
         host.Dialogs.ConfirmAnswer = false;
         var notified = 0;
-        row.PropertyChanged += (_, e) => notified += e.PropertyName == nameof(row.SelectedMode) ? 1 : 0;
+        row.PropertyChanged += (_, _) => notified++;
 
         Choose(row, ServiceStartMode.Disabled);
+        row.IsRemoved = true;
         Assert.Empty(Changes(host));
-        Assert.Equal("Inchangé", row.SelectedMode?.Label);
-        Assert.True(notified > 0, "La liste déroulante doit revenir à l'ancien mode.");
+        Assert.Empty(Removals(host));
+        Assert.True(notified > 1, "Les choix affichés doivent revenir à leur état précédent.");
         Assert.False(host.Session.IsDirty);
-        Assert.Contains(host.Dialogs.Messages, m => m.Kind == "confirm" && m.Message.Contains("UsoSvc"));
+        Assert.Equal(2, host.Dialogs.Messages.Count(m => m.Kind == "confirm" && m.Message.Contains("wuauserv", StringComparison.Ordinal)));
 
-        host.Dialogs.ConfirmAnswer = true;
-        Choose(row, ServiceStartMode.Disabled);
-        Assert.Equal([("UsoSvc", ServiceStartMode.Disabled)], Changes(host));
-        Assert.Contains("Windows Update", row.Warning);
-    }
-
-    [Fact]
-    public void SafeChoicesAndDisabledConfirmationsDoNotAsk()
-    {
-        using var host = new TestHost();
-        var page = host.Get<ServicesViewModel>();
-
-        // Démarrage automatique, ou retour au mode par défaut : rien ne peut casser.
-        Choose(Row(page, "wuauserv"), ServiceStartMode.Automatic);
-        Choose(Row(page, "wuauserv"), ServiceStartMode.Manual);
-        Assert.Empty(host.Dialogs.Messages);
+        // Un autre mode ne casse rien : pas de question.
+        Choose(row, ServiceStartMode.Automatic);
+        Assert.Equal(2, host.Dialogs.Messages.Count);
 
         host.Session.Settings.ConfirmRiskyRemovals = false;
-        Choose(Row(page, "wuauserv"), ServiceStartMode.Disabled);
-        Assert.Empty(host.Dialogs.Messages);
+        Choose(row, ServiceStartMode.Disabled);
+        row.IsRemoved = true;
+        Assert.Equal(2, host.Dialogs.Messages.Count);
         Assert.Equal([("wuauserv", ServiceStartMode.Disabled)], Changes(host));
+        Assert.Equal(["wuauserv"], Removals(host));
     }
 
     [Fact]
@@ -158,16 +163,13 @@ public class ServicesViewModelTests
     {
         using var host = new TestHost();
         var page = host.Get<ServicesViewModel>();
-        Assert.False(page.HasTarget);
-        Assert.Equal("Désactivé", Row(page, "RemoteRegistry").DefaultLabel);
+        Assert.Equal("Désactivé", Row(page, "RemoteRegistry").CurrentLabel);
 
         host.Session.SelectedEdition = RegistryTestData.WindowsServer2022();
-        Assert.True(page.HasTarget);
-        Assert.Contains("Server 2022", page.TargetText);
-        Assert.Equal("Automatique", Row(page, "RemoteRegistry").DefaultLabel);
+        Assert.Equal("Automatique", Row(page, "RemoteRegistry").CurrentLabel);
 
         host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
-        Assert.Equal("Désactivé", Row(page, "RemoteRegistry").DefaultLabel);
+        Assert.Equal("Désactivé", Row(page, "RemoteRegistry").CurrentLabel);
     }
 
     [Fact]
@@ -180,81 +182,62 @@ public class ServicesViewModelTests
 
         page.ApplySuggestionsCommand.Execute(null);
 
-        var expected = ServiceCatalog.Default.Entries
-            .Where(e => e.SuggestedStartMode is not null && e.Risk == RiskLevel.Safe && !e.Tags.Contains("opt-in"))
-            .ToList();
         Assert.Equal(ServiceStartMode.Manual, Row(page, "DiagTrack").Mode);
-        Assert.Equal(expected.Count, page.ModifiedCount);
-        Assert.All(expected.Where(e => e.ServiceName != "DiagTrack"), e => Assert.Equal(e.SuggestedStartMode, Row(page, e.ServiceName).Mode));
+        Assert.Equal(ServiceStartMode.Disabled, Row(page, "MapsBroker").Mode);
+        Assert.All(page.AllRows.Where(r => r.IsChosen && r.Name != "DiagTrack"), r =>
+        {
+            Assert.Equal(RiskLevel.Safe, r.Risk);
+            Assert.Equal(r.Entry!.SuggestedStartMode, r.Mode);
+        });
         Assert.Null(Row(page, "WinDefend").Mode);
-        Assert.Null(Row(page, "WerSvc").Mode);
         Assert.False(page.ApplySuggestionsCommand.CanExecute(null));
-        Assert.Contains((expected.Count - 1).ToString(), page.StatusMessage);
         Assert.Empty(host.Dialogs.Messages);
     }
 
     [Fact]
-    public void ResetRemovesEveryChangeAfterConfirmation()
+    public void CommandsActOnTheWholeSelection()
     {
         using var host = new TestHost();
         var page = host.Get<ServicesViewModel>();
-        Assert.False(page.ResetAllCommand.CanExecute(null));
-        Choose(Row(page, "DiagTrack"), ServiceStartMode.Disabled);
-        Choose(Row(page, "MapsBroker"), ServiceStartMode.Disabled);
-        Assert.True(page.ResetAllCommand.CanExecute(null));
+        Assert.False(page.DisableCommand.CanExecute(null));
+        Assert.False(page.RemoveCommand.CanExecute(null));
+        page.Selection = [Row(page, "DiagTrack"), Row(page, "MapsBroker")];
+        Assert.False(page.ResetCommand.CanExecute(null));
 
-        host.Dialogs.ConfirmAnswer = false;
-        page.ResetAllCommand.Execute(null);
-        Assert.Equal(2, page.ModifiedCount);
+        page.DisableCommand.Execute(null);
+        page.RemoveCommand.Execute(null);
+        Assert.Equal([("DiagTrack", ServiceStartMode.Disabled), ("MapsBroker", ServiceStartMode.Disabled)], Changes(host));
+        Assert.Equal(["DiagTrack", "MapsBroker"], Removals(host));
 
-        host.Dialogs.ConfirmAnswer = true;
-        page.ResetAllCommand.Execute(null);
+        page.ResetCommand.Execute(null);
         Assert.Empty(Changes(host));
-        Assert.Equal(0, page.ModifiedCount);
-        Assert.False(page.ResetAllCommand.CanExecute(null));
+        Assert.Empty(Removals(host));
+        Assert.False(page.ResetCommand.CanExecute(null));
     }
 
     [Fact]
-    public void AServiceMissingFromTheCatalogCanBeAddedAndRemoved()
+    public void AnUnknownServiceIsAddedByItsName()
     {
         using var host = new TestHost();
         var page = host.Get<ServicesViewModel>();
-        page.ToggleAddCommand.Execute(null);
-        Assert.True(page.IsAdding);
         Assert.False(page.AddServiceCommand.CanExecute(null));
+        foreach (var refused in new[] { "diagtrack", @"HKLM\SYSTEM\Contoso", "Contoso*" })
+        {
+            page.SearchText = refused;
+            Assert.False(page.AddServiceCommand.CanExecute(null), refused);
+        }
 
-        page.SearchText = "xbox";
-        page.NewServiceName = "  ContosoAgent ";
-        page.NewServiceMode = page.NewServiceModes.Single(m => m.Value == ServiceStartMode.Manual);
-        Assert.Null(page.NewServiceError);
+        page.SearchText = " ContosoAgent ";
         page.AddServiceCommand.Execute(null);
 
-        Assert.Equal([("ContosoAgent", ServiceStartMode.Manual)], Changes(host));
-        Assert.False(page.IsAdding);
-        Assert.Equal("ContosoAgent", page.SelectedRow?.ServiceName);
-        Assert.Contains(page.SelectedRow!, page.Rows);
-        Assert.DoesNotContain(page.SelectedRow!.Modes, m => m.Value is null);
+        Assert.Equal([("ContosoAgent", ServiceStartMode.Disabled)], Changes(host));
+        Assert.Empty(page.SearchText);
+        Assert.Equal("ContosoAgent", page.SelectedRow?.Name);
 
-        page.RemoveServiceCommand.Execute(page.SelectedRow);
+        // Il reste dans la liste même sans modification, pour en choisir une autre.
+        Choose(page.SelectedRow!, null);
+        Assert.Contains(page.AllRows, r => r.Name == "ContosoAgent");
         Assert.Empty(Changes(host));
-        Assert.DoesNotContain(page.AllRows, r => r.IsCustom);
-        Assert.Same(page.Rows[^1], page.SelectedRow);
-
-        // Un service du catalogue ne se retire pas de la liste.
-        page.RemoveServiceCommand.Execute(Row(page, "DiagTrack"));
-        Assert.Equal(ServiceCatalog.Default.Entries.Count, page.AllRows.Count);
-    }
-
-    [Theory]
-    [InlineData(@"HKLM\SYSTEM\Themes", "Nom invalide")]
-    [InlineData("diagtrack", "figure dans le catalogue")]
-    public void InvalidOrKnownNamesAreExplained(string name, string message)
-    {
-        using var host = new TestHost();
-        var page = host.Get<ServicesViewModel>();
-        page.NewServiceName = name;
-        Assert.Contains(message, page.NewServiceError);
-        Assert.False(page.AddServiceCommand.CanExecute(null));
     }
 
     [Fact]
@@ -265,32 +248,13 @@ public class ServicesViewModelTests
         var preset = new Preset();
         preset.Services.Changes.AddRange([new ServiceChange { Name = string.Empty }, new ServiceChange { Name = @"a\b" }]);
         host.Session.LoadPreset(preset, null);
+        page.Filter = ServiceFilter.Chosen;
 
-        var unnamed = page.AllRows.Single(r => r.IsCustom && r.Name == "(sans nom)");
-        Assert.Contains("vide", unnamed.Warning);
-        Assert.Contains("invalide", unnamed.Effect);
-        var invalid = Row(page, @"a\b");
-        Assert.Contains("invalide", invalid.Warning);
-
-        page.RemoveServiceCommand.Execute(unnamed);
-        page.RemoveServiceCommand.Execute(invalid);
+        Assert.Equal(2, page.Rows.Count);
+        Assert.All(page.Rows, r => Assert.NotNull(r.Warning));
+        page.Selection = page.Rows.ToList();
+        page.ResetCommand.Execute(null);
         Assert.Empty(preset.Services.Changes);
-    }
-
-    [Fact]
-    public void DriversOfferBootAndSystemModes()
-    {
-        using var host = new TestHost();
-        var page = host.Get<ServicesViewModel>();
-        Assert.Contains(Row(page, "WdBoot").Modes, m => m.Value == ServiceStartMode.Boot);
-        Assert.DoesNotContain(Row(page, "DiagTrack").Modes, m => m.Value == ServiceStartMode.Boot);
-
-        var preset = new Preset();
-        preset.Services.Changes.Add(new ServiceChange { Name = "DiagTrack", StartMode = ServiceStartMode.Boot });
-        host.Session.LoadPreset(preset, null);
-        var row = Row(page, "DiagTrack");
-        Assert.Equal(ServiceStartMode.Boot, row.SelectedMode?.Value);
-        Assert.Contains("réservé aux pilotes", row.Warning);
     }
 
     [Fact]
@@ -298,17 +262,189 @@ public class ServicesViewModelTests
     {
         using var host = new TestHost();
         var page = host.Get<ServicesViewModel>();
-        host.Session.Settings.ConfirmRiskyRemovals = false;
         Choose(Row(page, "SessionEnv"), ServiceStartMode.Disabled);
-        Assert.DoesNotContain("Le Bureau à distance ne fonctionnera pas", Row(page, "SessionEnv").Warning);
+        var before = Row(page, "SessionEnv").Warning;
 
         host.Session.Preset.Registry.Tweaks.Add("remote.enable-rdp");
         page.OnActivatedAsync();
-        Assert.Contains("Le Bureau à distance ne fonctionnera pas", Row(page, "SessionEnv").Warning);
+        Assert.NotEqual(before, Row(page, "SessionEnv").Warning);
+    }
+
+    // ----- Suppressions -----
+
+    [Fact]
+    public void RemovalsAreWrittenByNameOrByPattern()
+    {
+        using var host = new TestHost();
+        var page = host.Get<ServicesViewModel>();
+        Row(page, "DiagTrack").IsRemoved = true;
+        Assert.Equal(["DiagTrack"], Removals(host));
+        Assert.Contains("DiagTrack", page.Patterns.Items);
+        Row(page, "DiagTrack").IsRemoved = false;
+        Assert.Empty(Removals(host));
+
+        page.Patterns.NewItem = "Xbl*";
+        page.Patterns.AddCommand.Execute(null);
+        Assert.Equal(["Xbl*"], Removals(host));
+        Assert.True(host.Session.IsDirty);
+        var row = Row(page, "XblAuthManager");
+        Assert.True(row.IsRemoved);
+        Assert.Contains("Xbl*", row.RemovalToolTip);
+        Assert.True(Row(page, "XblGameSave").IsRemoved);
+
+        // Conserver un service visé par un motif n'enlève pas les autres de la suppression.
+        row.IsRemoved = false;
+        Assert.Equal(["Xbl*", "!XblAuthManager"], Removals(host));
+        Assert.False(row.IsRemoved);
+        Assert.True(Row(page, "XblGameSave").IsRemoved);
+
+        row.IsRemoved = true;
+        Assert.Equal(["Xbl*"], Removals(host));
     }
 
     [Fact]
-    public void FiltersCombineTextCategoryAndModifiedOnly()
+    public void ALargeExceptionIsReducedToTheServicesItStillProtects()
+    {
+        using var host = new TestHost();
+        var page = host.Get<ServicesViewModel>();
+        Removals(host).AddRange(["Xbl*", "!Xbl*"]);
+        host.Session.LoadPreset(host.Session.Preset, null);
+        Assert.False(Row(page, "XblGameSave").IsRemoved);
+
+        Row(page, "XblGameSave").IsRemoved = true;
+
+        Assert.True(Row(page, "XblGameSave").IsRemoved);
+        Assert.False(Row(page, "XblAuthManager").IsRemoved);
+    }
+
+    // ----- Services de l'image -----
+
+    [Fact]
+    public async Task TheServicesOfTheImageAreShownWithTheirMode()
+    {
+        using var host = CreateHost(
+            new ImageServiceInfo("DiagTrack") { DisplayName = "Télémétrie", StartMode = ServiceStartMode.Manual, ImagePath = @"%SystemRoot%\System32\svchost.exe -k utcsvc" },
+            new ImageServiceInfo("ContosoAgent") { DisplayName = "Agent Contoso", StartMode = ServiceStartMode.Automatic, Account = "LocalSystem", ImagePath = @"C:\Contoso\agent.exe" },
+            new ImageServiceInfo("contosoflt") { StartMode = ServiceStartMode.Boot, IsDriver = true });
+        var page = await ShowMountedAsync(host);
+
+        Assert.Equal(["ContosoAgent", "DiagTrack"], page.Rows.Select(r => r.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Manuel", Row(page, "DiagTrack").CurrentLabel);
+        Assert.Contains("Mode d'origine : Automatique", Row(page, "DiagTrack").ToolTip);
+        var custom = Row(page, "ContosoAgent");
+        Assert.Equal("Agent Contoso", custom.DisplayName);
+        Assert.Contains("LocalSystem", custom.ToolTip);
+        Assert.Contains(@"C:\Contoso\agent.exe", custom.ToolTip);
+
+        page.Filter = ServiceFilter.Drivers;
+        Assert.Equal("contosoflt", Assert.Single(page.Rows).Name);
+        Assert.Equal(RiskLevel.Risky, page.Rows[0].Risk);
+        page.Filter = ServiceFilter.Missing;
+        Assert.Contains(Row(page, "MapsBroker"), page.Rows);
+        Assert.DoesNotContain(Row(page, "DiagTrack"), page.Rows);
+
+        // Les services de l'image disparaissent avec elle.
+        host.Session.Mounted = null;
+        Assert.DoesNotContain(page.AllRows, r => r.Name == "ContosoAgent");
+        Assert.False(host.Session.IsDirty);
+    }
+
+    [Fact]
+    public async Task ServicesThatWillNoLongerStartAreNamed()
+    {
+        using var host = CreateHost(
+            new ImageServiceInfo("ContosoBase") { StartMode = ServiceStartMode.Automatic },
+            new ImageServiceInfo("ContosoAgent") { StartMode = ServiceStartMode.Automatic, Dependencies = ["ContosoBase"] },
+            new ImageServiceInfo("ContosoOld") { StartMode = ServiceStartMode.Disabled, Dependencies = ["contosobase"] });
+        var page = await ShowMountedAsync(host);
+        var row = Row(page, "ContosoBase");
+        Assert.Contains("Requis par : ContosoAgent, ContosoOld", row.ToolTip);
+        Assert.Contains("Dépend de : ContosoBase", Row(page, "ContosoAgent").ToolTip);
+        Assert.Null(row.Warning);
+
+        row.IsRemoved = true;
+        Assert.Contains("ContosoAgent", row.Warning);
+        Assert.DoesNotContain("ContosoOld", row.Warning);
+
+        Choose(Row(page, "ContosoAgent"), ServiceStartMode.Disabled);
+        Assert.Null(row.Warning);
+    }
+
+    [Fact]
+    public async Task SuggestionsIgnoreWhatTheImageDoesNotNeed()
+    {
+        using var host = CreateHost(
+            new ImageServiceInfo("DiagTrack") { StartMode = ServiceStartMode.Automatic },
+            new ImageServiceInfo("MapsBroker") { StartMode = ServiceStartMode.Disabled });
+        var page = await ShowMountedAsync(host);
+
+        page.ApplySuggestionsCommand.Execute(null);
+
+        // MapsBroker est déjà désactivé dans l'image ; les autres services du catalogue n'y sont pas.
+        Assert.Equal([("DiagTrack", ServiceStartMode.Disabled)], Changes(host));
+    }
+
+    [Fact]
+    public async Task UnreadableServicesAreReportedAndTheCatalogStaysUsable()
+    {
+        var inventory = new FakeImageInventory { FailNext = new IOException("Ruche verrouillée.") };
+        using var host = new TestHost(s => s.AddSingleton<IImageInventory>(inventory));
+        var page = await ShowMountedAsync(host);
+
+        Assert.Contains("Ruche verrouillée", page.Error);
+        Assert.False(page.IsBusy);
+        Assert.Contains(Row(page, "DiagTrack"), page.Rows);
+        Assert.Empty(host.Dialogs.Messages);
+    }
+
+    // ----- Création -----
+
+    [Fact]
+    public void AServiceIsCreatedWithEveryField()
+    {
+        using var host = new TestHost();
+        var page = host.Get<ServicesViewModel>();
+        Assert.False(page.RemoveAdditionCommand.CanExecute(null));
+        page.AddAdditionCommand.Execute(null);
+        var row = page.SelectedAddition!;
+        Assert.Equal(IssueSeverity.Error, row.Issue?.Severity);
+
+        row.Name = "ContosoAgent";
+        row.DisplayName = "Agent Contoso";
+        row.Description = "Inventaire";
+        row.CommandLine = @"""C:\Program Files\Contoso\agent.exe"" -service";
+        row.StartMode = ServiceStartMode.AutomaticDelayed;
+        row.Account = ServiceAccount.NetworkService;
+        row.DependsOn = "Tcpip; Dnscache";
+        row.IsEnabled = false;
+
+        var written = Assert.Single(host.Session.Preset.Additions.Services);
+        Assert.Equal("ContosoAgent", written.Name);
+        Assert.Equal(("Agent Contoso", "Inventaire"), (written.DisplayName, written.Description));
+        Assert.Equal(@"""C:\Program Files\Contoso\agent.exe"" -service", written.CommandLine);
+        Assert.Equal((ServiceStartMode.AutomaticDelayed, ServiceAccount.NetworkService, false), (written.StartMode, written.Account, written.Enabled));
+        Assert.Equal(["Tcpip", "Dnscache"], written.DependsOn);
+        Assert.NotEqual(IssueSeverity.Error, row.Issue?.Severity);
+        Assert.True(host.Session.IsDirty);
+
+        page.DuplicateAdditionCommand.Execute(null);
+        Assert.NotSame(written, page.SelectedAddition!.Model);
+        page.SelectedAddition.Name = "ContosoSync";
+        page.SelectedAddition.DependsOn = string.Empty;
+        Assert.Equal(["ContosoAgent", "ContosoSync"], host.Session.Preset.Additions.Services.Select(s => s.Name));
+        Assert.Equal(2, written.DependsOn.Count);
+
+        page.RemoveAdditionCommand.Execute(null);
+        Assert.Same(row, page.SelectedAddition);
+        page.RemoveAdditionCommand.Execute(null);
+        Assert.Empty(host.Session.Preset.Additions.Services);
+        Assert.Null(page.SelectedAddition);
+    }
+
+    // ----- Recherche -----
+
+    [Fact]
+    public void FiltersCombineTextAndCategory()
     {
         using var host = new TestHost();
         var page = host.Get<ServicesViewModel>();
@@ -316,16 +452,15 @@ public class ServicesViewModelTests
         page.SearchText = "teletelemetrie";
         Assert.Empty(page.Rows);
         page.SearchText = "TELEMETRIE diagtrack";
-        Assert.Equal("DiagTrack", Assert.Single(page.Rows).ServiceName);
+        Assert.Equal("DiagTrack", Assert.Single(page.Rows).Name);
 
-        page.ClearFiltersCommand.Execute(null);
-        page.SelectedCategory = "Jeux (Xbox)";
-        Assert.All(page.Rows, r => Assert.Equal("Jeux (Xbox)", r.Category));
-        Assert.Contains("affiché", page.Summary);
+        page.SearchText = string.Empty;
+        page.SelectedCategory = Row(page, "XblGameSave").Category;
+        Assert.All(page.Rows, r => Assert.Equal(page.SelectedCategory, r.Category));
 
-        page.ShowModifiedOnly = true;
+        page.Filter = ServiceFilter.Chosen;
         Assert.Empty(page.Rows);
-        page.ClearFiltersCommand.Execute(null);
-        Assert.Equal(page.AllRows.Count, page.Rows.Count);
+        page.Filter = ServiceFilter.Suggested;
+        Assert.All(page.Rows, r => Assert.NotEmpty(r.SuggestedLabel));
     }
 }

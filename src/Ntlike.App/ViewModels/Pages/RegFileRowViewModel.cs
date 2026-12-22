@@ -95,7 +95,7 @@ public sealed partial class RegFileRowViewModel : ObservableObject
     internal void Apply(RegFileInspection inspection, IEnumerable<ValidationIssue> presetIssues)
     {
         Inspection = inspection;
-        _presetMessages = presetIssues.Select(i => new RegFileMessage(i.Severity, i.Message)).ToList();
+        _presetMessages = presetIssues.Select(i => new RegFileMessage(i.Severity, i.Message, i.Detail)).ToList();
         NeedsCheck = false;
         OnPropertyChanged(string.Empty);
     }

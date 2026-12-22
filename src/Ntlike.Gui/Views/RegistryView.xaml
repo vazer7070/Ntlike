@@ -4,26 +4,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
-    <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
-    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-      <Style.Triggers>
-        <Trigger Property="Name" Value="PART_FillerColumnHeader">
-          <Setter Property="Visibility" Value="Hidden" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <infra:CheckResultToGlyphConverter x:Key="SeverityToGlyph" />
-    <infra:FractionConverter x:Key="Fraction" />
-
-    <Style x:Key="TrimmedCell" TargetType="TextBlock">
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Registry/RegistryStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
 
     <!-- Remarque sur un fichier .reg (RegFileMessage). -->
     <DataTemplate x:Key="MessageTemplate">
-      <DockPanel Margin="0,0,0,4">
+      <DockPanel Margin="0,0,0,4" Background="Transparent" ToolTip="{Binding Detail}">
         <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}"
                    FontSize="13" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
         <TextBlock Text="{Binding Text, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
@@ -59,9 +47,9 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <DockPanel Margin="0,10,0,8">
-          <Button DockPanel.Dock="Right" Content="Convertir en opérations…" Margin="12,0,0,0"
+          <Button DockPanel.Dock="Right" Content="Convertir en opérations" Margin="12,0,0,0"
                   Command="{Binding DataContext.ConvertFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                  ToolTip="Remplace le fichier par ses opérations, modifiables une par une. Les clés refusées sont écartées." />
+                  ToolTip="Remplace le fichier par ses opérations, modifiables une par une" />
           <TextBlock Style="{StaticResource LabelText}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
             <Run Text="Contenu de" /> <Run Text="{Binding FileName, Mode=OneWay}" />
           </TextBlock>
@@ -84,7 +72,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="14"
-                             Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding Message}"
+                             Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding FullMessage}"
                              Visibility="{Binding Message, Converter={StaticResource NullToVisibility}}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
@@ -152,17 +140,17 @@
 
         <TextBlock Grid.Row="1" Text="Clé" VerticalAlignment="Center" Margin="0,6,0,0" />
         <TextBox x:Name="KeyBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,6,0,0" LostFocus="OnKeyLostFocus"
-                 Text="{Binding Key, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. HKLM\SOFTWARE\Policies\Contoso"
+                 Text="{Binding Key, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="HKLM\SOFTWARE\Policies\Contoso"
                  AutomationProperties.Name="Clé"
-                 ToolTip="Clé telle qu'elle apparaît sur un PC démarré : HKLM\SOFTWARE, HKLM\SYSTEM\CurrentControlSet, HKCU (profil par défaut), HKU\.DEFAULT ou HKCR. Le chemin copié de l'Éditeur du Registre est accepté." />
-        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding KeyError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,3,0,0"
+                 ToolTip="HKLM, HKCU (profil par défaut), HKU\.DEFAULT ou HKCR" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding KeyError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,3,0,0" ToolTip="{Binding ProblemDetail}"
                    Visibility="{Binding KeyError, Converter={StaticResource NullToVisibility}}" />
 
         <TextBlock Grid.Row="3" Text="Nom de la valeur" VerticalAlignment="Top" Margin="0,14,0,0"
                    Visibility="{Binding HasValueName, Converter={StaticResource BoolToVisibility}}" />
         <TextBox Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Top"
                  Text="{Binding ValueName, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="(par défaut)"
-                 AutomationProperties.Name="Nom de la valeur" ToolTip="Laissez vide pour la valeur par défaut de la clé."
+                 AutomationProperties.Name="Nom de la valeur"
                  Visibility="{Binding HasValueName, Converter={StaticResource BoolToVisibility}}" />
         <TextBlock Grid.Row="3" Grid.Column="2" Text="Donnée" VerticalAlignment="Top" Margin="16,14,12,0"
                    Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}" />
@@ -170,115 +158,42 @@
                  AcceptsReturn="{Binding IsMultiLine}"
                  Text="{Binding Data, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding DataExample}"
                  AutomationProperties.Name="Donnée" ToolTip="{Binding DataHint}"
-                 Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}" />
-        <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DataError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,3,0,0"
+                 Visibility="{Binding ShowsInput, Converter={StaticResource BoolToVisibility}}" />
+        <PasswordBox Grid.Row="3" Grid.Column="3" Margin="0,6,0,0" VerticalAlignment="Top" AutomationProperties.Name="Donnée masquée"
+                     infra:PasswordBoxAssistant.BoundPassword="{Binding Data, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding HidesInput, Converter={StaticResource BoolToVisibility}}" />
+        <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DataError, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,3,0,0" ToolTip="{Binding ProblemDetail}"
                    Visibility="{Binding DataError, Converter={StaticResource NullToVisibility}}" />
 
         <TextBlock Grid.Row="5" Text="Commentaire" VerticalAlignment="Center" Margin="0,6,0,0" />
         <DockPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,6,0,0">
-          <CheckBox DockPanel.Dock="Right" Content="Seulement si la clé existe" Margin="16,0,0,0" VerticalAlignment="Center"
-                    IsChecked="{Binding OnlyIfKeyExists}"
-                    ToolTip="N'applique l'opération que si la clé existe déjà dans l'image, pour ne pas créer de clé inutile (service ou composant absent de certaines éditions)." />
-          <TextBox Text="{Binding Comment, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="facultatif, repris dans le plan et les scripts"
+          <CheckBox DockPanel.Dock="Right" Content="Valeur sensible" Margin="16,0,0,0" VerticalAlignment="Center" IsChecked="{Binding Sensitive}"
+                    ToolTip="Masquée dans le journal et les scripts exportés, en clair dans le preset"
+                    Visibility="{Binding HasData, Converter={StaticResource BoolToVisibility}}" />
+          <CheckBox DockPanel.Dock="Right" Content="Seulement si la clé existe" Margin="16,0,0,0" VerticalAlignment="Center" IsChecked="{Binding OnlyIfKeyExists}" />
+          <TextBox Text="{Binding Comment, UpdateSourceTrigger=PropertyChanged}"
                    AutomationProperties.Name="Commentaire" />
         </DockPanel>
 
-        <TextBlock Grid.Row="6" Text="Destination" VerticalAlignment="Top" Margin="0,8,0,0" />
-        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
-          <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                     ToolTip="{Binding Preview.DestinationDetail}">
-            <Run Text="{Binding Preview.Destination, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Preview.DestinationSummary, Mode=OneWay}" />
-          </TextBlock>
-          <TextBlock Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Margin="0,2,0,0"
-                     Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
-        </StackPanel>
+        <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Margin="0,6,0,0" ToolTip="{Binding ProblemDetail}"
+                   Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                  <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
       </Grid>
     </DataTemplate>
+    </ResourceDictionary>
   </UserControl.Resources>
 
   <TabControl SelectedIndex="{Binding SelectedTab}">
-    <!-- ===== Fichiers .reg ===== -->
-    <TabItem Header="{Binding FilesHeader}">
-      <Grid>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-            <Button Content="Ajouter" Command="{Binding RegFiles.AddCommand}" />
-            <Button Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRegFilesCommand}" />
-          </StackPanel>
-          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Chemin d'un fichier .reg, ex. {preset}\regles.reg"
-                   AutomationProperties.Name="Chemin d'un fichier .reg"
-                   ToolTip="Chemin complet sur ce PC ou sur le réseau. {preset} désigne le dossier du preset, {workspace} l'espace de travail.">
-            <TextBox.InputBindings>
-              <KeyBinding Key="Enter" Command="{Binding RegFiles.AddCommand}" />
-            </TextBox.InputBindings>
-          </TextBox>
-        </DockPanel>
-        <TextBlock Grid.Row="1" Text="{Binding RegFiles.Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
-                   Visibility="{Binding RegFiles.Error, Converter={StaticResource NullToVisibility}}" />
-
-        <DockPanel Grid.Row="2" Margin="0,8,0,4">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Top"
-                      Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveFileUpCommand}" ToolTip="Appliquer plus tôt" AutomationProperties.Name="Monter">
-              <TextBlock Text="&#xE74A;" Style="{StaticResource IconText}" FontSize="14" />
-            </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveFileDownCommand}" ToolTip="Appliquer plus tard" AutomationProperties.Name="Descendre">
-              <TextBlock Text="&#xE74B;" Style="{StaticResource IconText}" FontSize="14" />
-            </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding RemoveFileCommand}" ToolTip="Retirer le fichier de la liste" AutomationProperties.Name="Retirer">
-              <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="14" />
-            </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding RefreshFilesCommand}" ToolTip="Relire et vérifier tous les fichiers" AutomationProperties.Name="Vérifier à nouveau">
-              <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
-            </Button>
-          </StackPanel>
-          <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center"
-                     Text="Appliqués dans l'ordre de la liste, après les réglages et avant les opérations personnalisées. HKEY_CURRENT_USER y désigne le profil par défaut des nouveaux utilisateurs." />
-        </DockPanel>
-
-        <ListBox Grid.Row="3" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" ItemTemplate="{StaticResource FileTemplate}"
-                 MaxHeight="{Binding ActualHeight, ElementName=Root, Converter={StaticResource Fraction}, ConverterParameter=0.24}"
-                 infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Fichiers .reg"
-                 Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
-          <ListBox.InputBindings>
-            <KeyBinding Key="Delete" Command="{Binding RemoveFileCommand}" />
-          </ListBox.InputBindings>
-        </ListBox>
-        <ContentControl Grid.Row="4" Content="{Binding SelectedFile}" ContentTemplate="{StaticResource FileDetailsTemplate}" Focusable="False"
-                        Visibility="{Binding HasSelectedFile, Converter={StaticResource BoolToVisibility}}" />
-
-        <Border Grid.Row="4" Style="{StaticResource CardBorder}" VerticalAlignment="Top" Margin="0,4,0,0"
-                Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-          <StackPanel>
-            <TextBlock Text="Aucun fichier .reg" Style="{StaticResource SectionTitleText}" />
-            <TextBlock TextWrapping="Wrap"
-                       Text="Sur un PC de référence, exportez une clé depuis l'Éditeur du Registre (Fichier, Exporter), puis ajoutez ici le fichier obtenu." />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
-                       Text="NTLike lit chaque fichier, signale les erreurs avec leur numéro de ligne et montre dans quelle ruche de l'image chaque clé sera écrite. Le fichier d'origine n'est jamais modifié." />
-          </StackPanel>
-        </Border>
-      </Grid>
-    </TabItem>
-
-    <!-- ===== Opérations personnalisées ===== -->
+    <!-- ===== Opérations ===== -->
     <TabItem Header="{Binding OperationsHeader}">
       <Grid>
         <Grid.RowDefinitions>
@@ -289,12 +204,9 @@
         </Grid.RowDefinitions>
 
         <DockPanel Margin="0,0,0,8" LastChildFill="False">
-          <Button DockPanel.Dock="Right" Content="Exporter…" Margin="8,0,0,0" Command="{Binding ExportOperationsCommand}"
-                  ToolTip="Écrit les opérations dans un fichier .reg, lisible par l'Éditeur du Registre" />
-          <Button DockPanel.Dock="Right" Content="Importer un .reg…" Command="{Binding ImportOperationsCommand}"
-                  ToolTip="Ajoute à la liste les opérations d'un fichier .reg" />
-          <Button Content="Ajouter" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding AddOperationCommand}" Click="OnAddOperationClick"
-                  ToolTip="Nouvelle opération, sur la même clé que celle sélectionnée" />
+          <Button DockPanel.Dock="Right" Content="Exporter…" Margin="8,0,0,0" Command="{Binding ExportOperationsCommand}" />
+          <Button DockPanel.Dock="Right" Content="Importer un .reg…" Command="{Binding ImportOperationsCommand}" />
+          <Button Content="Ajouter" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding AddOperationCommand}" Click="OnAddOperationClick" />
           <Button Style="{StaticResource ToolbarButton}" Command="{Binding DuplicateOperationCommand}" ToolTip="Dupliquer" AutomationProperties.Name="Dupliquer">
             <TextBlock Text="&#xE8C8;" Style="{StaticResource IconText}" FontSize="14" />
           </Button>
@@ -310,7 +222,7 @@
         </DockPanel>
 
         <DataGrid Grid.Row="1" ItemsSource="{Binding Operations}" SelectedItem="{Binding SelectedOperation}" IsReadOnly="True" SelectionMode="Single"
-                  CanUserSortColumns="False" infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Opérations personnalisées"
+                  CanUserSortColumns="False" infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Opérations"
                   Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}}">
           <DataGrid.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding RemoveOperationCommand}" />
@@ -320,7 +232,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="14"
-                             Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding Problem}"
+                             Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding ProblemText}"
                              Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
@@ -356,16 +268,8 @@
           </DataGrid.Columns>
         </DataGrid>
 
-        <Border Grid.Row="1" Style="{StaticResource CardBorder}" VerticalAlignment="Top"
-                Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-          <StackPanel>
-            <TextBlock Text="Aucune opération personnalisée" Style="{StaticResource SectionTitleText}" />
-            <TextBlock TextWrapping="Wrap"
-                       Text="Définissez ou supprimez des valeurs et des clés une par une, ou importez le contenu d'un fichier .reg pour le modifier ici." />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
-                       Text="Écrivez les clés comme sur un PC démarré : HKLM\SOFTWARE, HKLM\SYSTEM\CurrentControlSet, HKCU (profil par défaut des nouveaux utilisateurs), HKU\.DEFAULT (écran d'ouverture de session) ou HKCR. NTLike les traduit vers les ruches de l'image." />
-          </StackPanel>
-        </Border>
+        <TextBlock Grid.Row="1" Text="Aucune opération" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
 
         <DockPanel Grid.Row="2" Margin="0,6,0,0" Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}}">
           <Button DockPanel.Dock="Right" Content="Tout supprimer" Style="{StaticResource LinkButton}" Command="{Binding ClearOperationsCommand}" />
@@ -380,5 +284,155 @@
         </Border>
       </Grid>
     </TabItem>
+
+    <!-- ===== Image ===== -->
+    <TabItem Header="Image">
+      <Grid DataContext="{Binding Browser}">
+        <ContentControl Content="{Binding ImageStatus}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" VerticalAlignment="Top"
+                        Visibility="{Binding ImageStatus.IsMounted, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+        <Grid Visibility="{Binding ImageStatus.IsMounted, Converter={StaticResource BoolToVisibility}}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" MinWidth="140" />
+            <ColumnDefinition Width="8" />
+            <ColumnDefinition Width="3*" MinWidth="260" />
+          </Grid.ColumnDefinitions>
+          <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" Command="{Binding RefreshCommand}" ToolTip="Relire" AutomationProperties.Name="Relire">
+              <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+            <Button DockPanel.Dock="Right" Content="Aller" Margin="8,0,0,0" Command="{Binding GoCommand}" />
+            <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="HKLM\SOFTWARE\Microsoft" AutomationProperties.Name="Clé">
+              <TextBox.InputBindings>
+                <KeyBinding Key="Enter" Command="{Binding GoCommand}" />
+              </TextBox.InputBindings>
+            </TextBox>
+          </DockPanel>
+          <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource BusyLine}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Text="{Binding Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,2,0,6"
+                     Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+
+          <TreeView Grid.Row="3" ItemsSource="{Binding Nodes}" ItemContainerStyle="{StaticResource KeyTreeItem}" SelectedItemChanged="OnNodeSelected"
+                    Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" Padding="0,4"
+                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Clés">
+            <TreeView.ItemTemplate>
+              <HierarchicalDataTemplate ItemsSource="{Binding Children}" ItemContainerStyle="{StaticResource KeyTreeItem}">
+                <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" />
+              </HierarchicalDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+          <GridSplitter Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" AutomationProperties.Name="Largeur de l'arbre" />
+
+          <DataGrid x:Name="Values" Grid.Row="3" Grid.Column="2" ItemsSource="{Binding Values}" IsReadOnly="True" SelectionChanged="OnValuesSelected"
+                    MouseDoubleClick="OnValueDoubleClick" AutomationProperties.Name="Valeurs">
+            <DataGrid.InputBindings>
+              <KeyBinding Key="Enter" Command="{Binding EditValueCommand}" />
+              <KeyBinding Key="Delete" Command="{Binding DeleteValuesCommand}" />
+            </DataGrid.InputBindings>
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="Nom" Width="2*" MinWidth="90" SortMemberPath="Name">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" ToolTip="{Binding Name}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="Type" Width="106" Binding="{Binding TypeLabel, Mode=OneWay}" ElementStyle="{StaticResource MonoCell}" />
+              <DataGridTemplateColumn Header="Donnée" Width="2.5*" MinWidth="90" SortMemberPath="Data">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Data}" Style="{StaticResource TrimmedCell}" ToolTip="{Binding Data}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="Preset" Width="84" Binding="{Binding Change, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock Grid.Row="3" Grid.Column="2" Text="Aucune valeur" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Visibility="{Binding Values.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+
+          <DockPanel Grid.Row="4" Grid.ColumnSpan="3" Margin="0,8,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="Modifier dans l'image" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding EditValueCommand}" />
+            <Button DockPanel.Dock="Right" Content="Supprimer de l'image" Margin="8,0,0,0" Command="{Binding DeleteValuesCommand}" />
+            <Button DockPanel.Dock="Right" Content="Rétablir" Command="{Binding DiscardCommand}" />
+            <Button Content="Nouvelle valeur" Command="{Binding NewValueCommand}" />
+            <Button Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" Command="{Binding NewKeyCommand}" ToolTip="Nouvelle clé" AutomationProperties.Name="Nouvelle clé">
+              <TextBlock Text="&#xE8F4;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" Command="{Binding DeleteKeyCommand}" ToolTip="Supprimer la clé" AutomationProperties.Name="Supprimer la clé">
+              <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+            <TextBlock Text="Clé supprimée" Style="{StaticResource WarningText}" VerticalAlignment="Center" Margin="8,0,0,0"
+                       Visibility="{Binding IsKeyDeleted, Converter={StaticResource BoolToVisibility}}" />
+          </DockPanel>
+        </Grid>
+      </Grid>
+    </TabItem>
+
+    <!-- ===== Fichiers .reg ===== -->
+    <TabItem Header="{Binding FilesHeader}">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0"
+                      Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveFileUpCommand}" ToolTip="Appliquer plus tôt" AutomationProperties.Name="Monter">
+              <TextBlock Text="&#xE74A;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveFileDownCommand}" ToolTip="Appliquer plus tard" AutomationProperties.Name="Descendre">
+              <TextBlock Text="&#xE74B;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding RemoveFileCommand}" ToolTip="Retirer le fichier de la liste" AutomationProperties.Name="Retirer">
+              <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding RefreshFilesCommand}" ToolTip="Relire" AutomationProperties.Name="Relire">
+              <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
+            </Button>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+            <Button Content="Ajouter" Command="{Binding RegFiles.AddCommand}" />
+            <Button Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRegFilesCommand}" />
+          </StackPanel>
+          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\regles.reg"
+                   AutomationProperties.Name="Chemin d'un fichier .reg">
+            <TextBox.InputBindings>
+              <KeyBinding Key="Enter" Command="{Binding RegFiles.AddCommand}" />
+            </TextBox.InputBindings>
+          </TextBox>
+        </DockPanel>
+        <TextBlock Grid.Row="1" Text="{Binding RegFiles.Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
+                   Visibility="{Binding RegFiles.Error, Converter={StaticResource NullToVisibility}}" />
+
+        <ProgressBar Grid.Row="2" Margin="0,4" Style="{StaticResource BusyLine}" />
+
+        <ListBox Grid.Row="3" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" ItemTemplate="{StaticResource FileTemplate}"
+                 MaxHeight="{Binding ActualHeight, ElementName=Root, Converter={StaticResource Fraction}, ConverterParameter=0.24}"
+                 infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Fichiers .reg"
+                 Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
+          <ListBox.InputBindings>
+            <KeyBinding Key="Delete" Command="{Binding RemoveFileCommand}" />
+          </ListBox.InputBindings>
+        </ListBox>
+        <ContentControl Grid.Row="4" Content="{Binding SelectedFile}" ContentTemplate="{StaticResource FileDetailsTemplate}" Focusable="False"
+                        Visibility="{Binding HasSelectedFile, Converter={StaticResource BoolToVisibility}}" />
+
+        <TextBlock Grid.Row="4" Text="Aucun fichier" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
+    </TabItem>
+
   </TabControl>
 </UserControl>

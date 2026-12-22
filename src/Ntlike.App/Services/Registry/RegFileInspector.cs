@@ -9,7 +9,8 @@ namespace Ntlike.App.Services.Registry;
 /// <summary>Remarque sur un fichier .reg (erreur de syntaxe, avertissement, information).</summary>
 /// <param name="Severity">Gravité.</param>
 /// <param name="Text">Message français, avec le numéro de ligne s'il est connu.</param>
-public sealed record RegFileMessage(IssueSeverity Severity, string Text);
+/// <param name="Detail">Explication montrée au survol.</param>
+public sealed record RegFileMessage(IssueSeverity Severity, string Text, string? Detail = null);
 
 /// <summary>Résultat de l'examen d'un fichier .reg : lecture, analyse et traduction de chaque clé vers l'image.</summary>
 public sealed class RegFileInspection
@@ -69,7 +70,7 @@ public sealed class RegFileInspector
         if (PresetPathResolver.IsKnownAtRunTimeOnly(path))
         {
             return Task.FromResult(Unread(path, null, IssueSeverity.Warning,
-                "Emplacement créé pendant la construction : le fichier ne peut pas être vérifié maintenant, et il doit exister au moment de créer le plan."));
+                "Emplacement créé pendant la construction : non vérifiable maintenant."));
         }
 
         if (_paths.TryResolve(path) is not { } resolved)
@@ -108,7 +109,7 @@ public sealed class RegFileInspector
 
         if (text is null)
         {
-            return Unread(path, resolved, IssueSeverity.Error, $"Fichier introuvable : {resolved}");
+            return Unread(path, resolved, IssueSeverity.Error, "Fichier introuvable.");
         }
 
         var parsed = RegFileParser.Parse(text);
@@ -119,34 +120,32 @@ public sealed class RegFileInspector
         {
             messages.Add(new RegFileMessage(
                 IssueSeverity.Info,
-                "Texte non Unicode : lu en Windows-1252 (ANSI), comme le fait regedit. Un enregistrement en UTF-16 évite toute ambiguïté sur les accents."));
+                "Texte non Unicode : lu en Windows-1252."));
         }
 
         // Un fichier qui contient une erreur de syntaxe est ignoré en entier par la planification : ne rien laisser croire.
         List<RegistryOperationPreview> operations = [];
         if (parsed.HasErrors)
         {
-            messages.Add(new RegFileMessage(
-                IssueSeverity.Info,
-                "Ces erreurs bloquent la construction : corrigez le fichier, puis relancez la vérification."));
+            messages.Add(new RegFileMessage(IssueSeverity.Info, "Le fichier entier est ignoré tant qu'il contient une erreur."));
         }
         else
         {
             operations.AddRange(parsed.Operations.Select(o => RegistryOperationPreview.Create(o, forwardSlashIsSeparator: false)));
             if (operations.Count == 0)
             {
-                messages.Add(new RegFileMessage(IssueSeverity.Warning, "Aucune opération de registre dans ce fichier."));
+                messages.Add(new RegFileMessage(IssueSeverity.Warning, "Aucune opération."));
             }
 
             messages.AddRange(operations
                 .Where(o => o.Message is not null)
-                .Select(o => new RegFileMessage(o.Severity, o.Message!))
+                .Select(o => new RegFileMessage(o.Severity, o.Message!, o.Detail))
                 .Distinct());
             if (operations.Any(o => o.IsRefused))
             {
                 messages.Add(new RegFileMessage(
                     IssueSeverity.Info,
-                    "Une seule clé refusée suffit à bloquer la construction : corrigez le fichier, ou convertissez-le en opérations pour l'écarter."));
+                    "« Convertir » écarte les clés refusées, qui bloquent la construction."));
             }
         }
 

@@ -3,25 +3,27 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Registry;
 using Ntlike.Core.Validation;
 
-namespace Ntlike.App.ViewModels.Pages;
+namespace Ntlike.App.ViewModels.Registry;
 
 /// <summary>
-/// Paramètre international de la page « Paramètres système » (langue, format, clavier, fuseau horaire) : une valeur technique,
-/// choisie dans une liste ou saisie librement, sa traduction en clair et les problèmes signalés.
+/// Paramètre de la page « Paramètres système » : une valeur technique (langue, clavier, édition, durée…), choisie dans une liste ou
+/// saisie librement, sa traduction en clair et les problèmes signalés.
 /// </summary>
-public sealed partial class InternationalFieldViewModel : ObservableObject
+public sealed partial class ChoiceFieldViewModel : ObservableObject
 {
     private readonly Action<string?> _write;
     private readonly Func<string, string?> _describe;
     private readonly Func<string, InternationalChoice?>? _suggest;
     private string _value = string.Empty;
+    private bool _isChangingChoices;
 
+    /// <param name="hint">Infobulle, ou null.</param>
     /// <param name="write">Écrit la valeur dans le preset (null si le champ est vide) ; appelé à chaque modification de l'utilisateur.</param>
     /// <param name="describe">Traduit une valeur en clair, ou null si elle est inconnue.</param>
     /// <param name="suggest">Propose une valeur à la place d'une saisie inconnue (facultatif).</param>
-    internal InternationalFieldViewModel(
+    internal ChoiceFieldViewModel(
         string label,
-        string hint,
+        string? hint,
         IReadOnlyList<InternationalChoice> choices,
         Action<string?> write,
         Func<string, string?> describe,
@@ -29,7 +31,7 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
     {
         Label = label;
         Hint = hint;
-        Choices = choices;
+        _choices = choices;
         _write = write;
         _describe = describe;
         _suggest = suggest;
@@ -37,14 +39,10 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
 
     public string Label { get; }
 
-    /// <summary>Rôle du paramètre, affiché tant que le champ est vide (puis en infobulle).</summary>
-    public string Hint { get; }
+    public string? Hint { get; }
 
-    /// <summary>
-    /// Valeurs proposées. La liste ne change jamais : une liste déroulante modifiable efface sa saisie quand ses éléments
-    /// changent.
-    /// </summary>
-    public IReadOnlyList<InternationalChoice> Choices { get; }
+    [ObservableProperty]
+    private IReadOnlyList<InternationalChoice> _choices;
 
     /// <summary>Texte du champ. Le preset reçoit la valeur sans espaces autour, ou null si le champ est vide.</summary>
     public string Value
@@ -52,7 +50,7 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
         get => _value;
         set
         {
-            if (SetProperty(ref _value, value ?? string.Empty))
+            if (!_isChangingChoices && SetProperty(ref _value, value ?? string.Empty))
             {
                 Refresh();
                 _write(string.IsNullOrWhiteSpace(_value) ? null : _value.Trim());
@@ -60,8 +58,8 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
         }
     }
 
-    /// <summary>Traduction de la valeur, ou rôle du paramètre si le champ est vide.</summary>
-    public string? Description => string.IsNullOrWhiteSpace(_value) ? Hint : _describe(_value.Trim());
+    /// <summary>Traduction de la valeur, ou null.</summary>
+    public string? Description => string.IsNullOrWhiteSpace(_value) ? null : _describe(_value.Trim());
 
     /// <summary>Valeur proposée à la place d'une saisie inconnue (ex. « Paris »), ou null.</summary>
     public InternationalChoice? Suggestion { get; private set; }
@@ -92,6 +90,27 @@ public sealed partial class InternationalFieldViewModel : ObservableObject
         _value = value ?? string.Empty;
         OnPropertyChanged(nameof(Value));
         Refresh();
+    }
+
+    /// <summary>Remplace les valeurs proposées ; une liste déroulante modifiable efface alors son texte, qui n'est pas une saisie.</summary>
+    internal void SetChoices(IReadOnlyList<InternationalChoice> choices)
+    {
+        if (choices.SequenceEqual(Choices))
+        {
+            return;
+        }
+
+        _isChangingChoices = true;
+        try
+        {
+            Choices = choices;
+        }
+        finally
+        {
+            _isChangingChoices = false;
+        }
+
+        OnPropertyChanged(nameof(Value));
     }
 
     private void Refresh()

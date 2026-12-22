@@ -8,15 +8,6 @@ namespace Ntlike.App.Tests.Gui;
 /// </summary>
 public class XamlTextTests
 {
-    /// <summary>Vues antérieures à la règle, pas encore revues. Retirer une vue de la liste dès qu'elle est revue.</summary>
-    private static readonly HashSet<string> Pending = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "RegistryView.xaml",
-        "ServicesView.xaml",
-        "SettingsView.xaml",
-        "TweaksView.xaml",
-    };
-
     private static readonly Dictionary<string, int> Limits = new(StringComparer.Ordinal)
     {
         ["Text"] = 40,
@@ -30,18 +21,9 @@ public class XamlTextTests
     public void Views_hold_labels_not_explanations()
     {
         var problems = XamlInspector.XamlFiles(RepositoryPaths.GuiProject)
-            .Where(f => !Pending.Contains(Path.GetFileName(f)))
             .SelectMany(Problems)
             .ToList();
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
-    }
-
-    [Fact]
-    public void Pending_views_still_need_a_review()
-    {
-        var files = XamlInspector.XamlFiles(RepositoryPaths.GuiProject).ToLookup(f => Path.GetFileName(f)!, StringComparer.OrdinalIgnoreCase);
-        var done = Pending.Where(name => !files[name].SelectMany(Problems).Any()).ToList();
-        Assert.True(done.Count == 0, "À retirer de la liste d'attente : " + string.Join(", ", done));
     }
 
     private static IEnumerable<string> Problems(string file)

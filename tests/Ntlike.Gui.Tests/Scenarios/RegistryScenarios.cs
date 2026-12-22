@@ -17,29 +17,33 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
         {
             Load(host, dism, AddSettings);
             var tweaks = host.Get<TweaksViewModel>();
-            tweaks.Checklist.SelectedItem = tweaks.Checklist.Find("remote.enable-rdp");
+            tweaks.SelectedRow = tweaks.Find("remote.enable-rdp");
 
             var services = host.Get<ServicesViewModel>();
-            services.SelectedRow = services.AllRows.Single(r => r.ServiceName == "ContosoAgent");
+            services.SelectedRow = services.AllRows.Single(r => r.Name == "ContosoAgent");
 
             var registry = host.Get<RegistryViewModel>();
             registry.SelectedFile = registry.Files[1];
             registry.SelectedOperation = registry.Operations[2];
+            registry.Browser.Address = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+            registry.Browser.GoCommand.Execute(null);
         }),
         new("registre-erreurs", static (host, dism) =>
         {
             Load(host, dism, AddInvalidSettings);
             var tweaks = host.Get<TweaksViewModel>();
-            tweaks.Checklist.SelectedItem = tweaks.Checklist.Find("interne.fond-ecran");
+            tweaks.SelectedRow = tweaks.Find("interne.fond-ecran");
 
             var services = host.Get<ServicesViewModel>();
-            services.SelectedRow = services.AllRows.Single(r => r.ServiceName == "TermService");
-            services.ToggleAddCommand.Execute(null);
-            services.NewServiceName = @"HKLM\Themes";
+            services.SelectedRow = services.AllRows.Single(r => r.Name == "TermService");
+            services.Filter = ServiceFilter.Chosen;
+            services.SelectedAddition = services.Additions[1];
 
             var registry = host.Get<RegistryViewModel>();
             registry.SelectedFile = registry.Files[2];
             registry.SelectedOperation = registry.Operations[4];
+            registry.Browser.Address = @"HKLM\SOFTWARE\Absente";
+            registry.Browser.GoCommand.Execute(null);
         }),
     ];
 
@@ -117,7 +121,7 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
                 OnlyIfKeyExists = true,
             },
             RegistryOperation.DeleteKey(@"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce"),
-            new RegistryOperation { Key = @"HKLM\SAM\Domains", Name = "F", Type = RegistryValueType.DWord, Data = "douze" },
+            new RegistryOperation { Key = @"HKLM\HARDWARE\DESCRIPTION", Name = "F", Type = RegistryValueType.DWord, Data = "douze" },
             RegistryOperation.SetString(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultPassword", "secret"),
         ]);
 
@@ -134,14 +138,32 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
             </DefaultAssociations>
             """);
         Write(folder, "LayoutModification.json", """{ "pinnedList": [] }""");
-        Write(folder, "fond-ecran.jpg", "image");
-        Write(folder, @"outils\inventaire.ps1", "# inventaire");
-        Write(folder, @"$OEM$\$$\Web\Screen\accueil.jpg", "image");
-        Write(folder, @"$OEM$\$1\Contoso\lisezmoi.txt", "Contoso");
+        Write(folder, "atelier.pow", "mode");
         File.WriteAllBytes(Path.Combine(folder, "logo.bmp"), BitmapHeader(120, 120));
 
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+        preset.Unattend.ComputerName = "PC-{SERIAL:8}";
+        preset.Unattend.RegisteredOwner = "Atelier";
+        preset.Unattend.RegisteredOrganization = "Contoso";
+        preset.Additions.Power = new PowerOptions
+        {
+            Plan = PowerPlanKind.HighPerformance, PlanFile = @"{preset}\atelier.pow", DisplayTimeoutAc = 30, DisplayTimeoutDc = 5, SleepTimeoutAc = 0, SleepTimeoutDc = 90, Hibernate = false,
+        };
+        preset.Services.Remove.AddRange(["Fax", "XblAuth*", "!BITS"]);
+        preset.Additions.Services.AddRange(
+        [
+            new ServiceAddition
+            {
+                Name = "ContosoSuivi", DisplayName = "Suivi Contoso", Description = "Inventaire du poste", CommandLine = @"""C:\Program Files\Contoso\suivi.exe"" --service",
+                Account = ServiceAccount.LocalService, DependsOn = { "Tcpip", "Dnscache" },
+            },
+            new ServiceAddition { Name = "ContosoSauvegarde", CommandLine = @"C:\Contoso\sauvegarde.exe", StartMode = ServiceStartMode.Manual, Enabled = false },
+        ]);
         preset.Settings = new SystemSettingsOptions
         {
+            Edition = "Enterprise",
+            ProductKey = "NPPR9-FWDCX-D2C8J-H872K-2YT43",
             AllIntl = "fr-FR",
             UserLocale = "fr-CH",
             InputLocale = "040c:0000040c;0409:0000040c",
@@ -157,13 +179,6 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
                 SupportUrl = "https://support.contoso.example",
                 LogoPath = @"{preset}\logo.bmp",
             },
-            Files =
-            {
-                new FileCopy { Source = @"{preset}\fond-ecran.jpg", Destination = @"Windows\Web\Wallpaper\" },
-                new FileCopy { Source = @"{preset}\outils", Destination = @"ProgramData\Contoso\Outils" },
-                new FileCopy { Source = @"\\srv-deploiement\ntlike\essai.txt", Destination = @"Users\Public\Desktop\", Enabled = false },
-            },
-            OemFolder = @"{preset}\$OEM$",
         };
     }
 
@@ -171,9 +186,14 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
     {
         Write(folder, "associations.txt", "pdf = Contoso Reader");
         Write(folder, "fond-ecran.jpg", "image");
-        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
+        preset.Unattend.ComputerName = "poste atelier";
+        preset.Additions.Power = new PowerOptions { PlanFile = @"{preset}\absent.pow" };
+        preset.Additions.Services.AddRange([new ServiceAddition { Name = "Contoso", CommandLine = @"C:\Contoso\agent.exe" }, new ServiceAddition()]);
         preset.Settings = new SystemSettingsOptions
         {
+            Edition = "ServerStandard",
+            ProductKey = "ABCDE-12345",
             AllIntl = "français",
             UILanguage = "de-DE",
             SystemLocale = "fr-ZZ",
@@ -182,13 +202,6 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
             DefaultAppAssociations = @"{preset}\associations.txt",
             StartLayout = @"D:\Modeles\LayoutModification.xml",
             Oem = new OemInformation { Manufacturer = "Contoso", SupportUrl = "support.contoso.example", LogoPath = @"{preset}\fond-ecran.jpg" },
-            Files =
-            {
-                new FileCopy { Source = @"C:\Partages\partage-des-techniciens\images\fonds\fond-ecran-du-siege-social-2027.jpg", Destination = @"Windows\Web\Wallpaper\" },
-                new FileCopy { Source = @"{preset}\fond-ecran.jpg", Destination = @"Windows\System32\config\" },
-                new FileCopy { Source = @"{preset}\fond-ecran.jpg" },
-            },
-            OemFolder = @"{preset}\oem-absent",
         };
     }
 

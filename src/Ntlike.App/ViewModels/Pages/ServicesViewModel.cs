@@ -3,40 +3,64 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
+/// <summary>Services montrés par la page « Services ».</summary>
+public enum ServiceFilter
+{
+    /// <summary>Services, sans les pilotes ni ceux que l'image n'a pas.</summary>
+    Services,
+    Drivers,
+    Chosen,
+    Suggested,
+
+    /// <summary>Services du catalogue que l'image n'a pas.</summary>
+    Missing,
+    All,
+}
+
 /// <summary>
-/// Page « Services » : mode de démarrage des services Windows (catalogue et services ajoutés par leur nom).
-/// Écrit <c>services.changes</c> ; « Inchangé » retire la modification du preset.
+/// Page « Services » : services de l'image, du catalogue et du preset, à changer de mode ou à supprimer, et services à créer. Écrit
+/// <c>services.changes</c>, <c>services.remove</c> et <c>additions.services</c>.
 /// </summary>
 public sealed partial class ServicesViewModel : PageViewModel
 {
+    public const string AllCategories = "Toutes les catégories";
+
     /// <summary>Étiquette du catalogue pour une désactivation à n'envisager que sur demande : jamais proposée en lot.</summary>
     private const string OptInTag = "opt-in";
 
     private readonly IDialogService _dialogs;
-    private readonly IMessenger _messenger;
     private readonly PresetSectionValidator _validator;
     private readonly ServiceCatalog _catalog = ServiceCatalog.Default;
-    private readonly List<ServiceRowViewModel> _all = [];
+    private readonly LatestTask _reading = new();
+    private readonly List<ServiceRow> _all = [];
+    private readonly List<string> _added = [];
+    private IReadOnlyList<ImageServiceInfo> _image = [];
+    private bool _isActive;
 
     public ServicesViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, PresetSectionValidator validator)
         : base(session)
     {
         _dialogs = dialogs;
-        _messenger = messenger;
         _validator = validator;
+        ImageStatus = new ImageStatusViewModel(session, messenger);
+        Patterns = new StringListEditorViewModel(() => Session.Preset.Services.Remove, OnPatternsChanged) { EmptyText = "Aucun motif" };
         session.PresetReplaced += (_, _) => Reload();
         session.PropertyChanged += OnSessionPropertyChanged;
+        session.Contents.Invalidated += (_, _) => ReadImage();
         Reload();
     }
 
@@ -48,289 +72,246 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     public override int Order => 20;
 
-    /// <summary>Services affichés (après filtres).</summary>
-    public ObservableCollection<ServiceRowViewModel> Rows { get; } = [];
+    public static IReadOnlyList<Choice<ServiceFilter>> FilterChoices { get; } = Choices.ForEnum<ServiceFilter>(f => f switch
+    {
+        ServiceFilter.Services => "Services",
+        ServiceFilter.Drivers => "Pilotes",
+        ServiceFilter.Chosen => "Choisis",
+        ServiceFilter.Suggested => "Conseillés",
+        ServiceFilter.Missing => "Absents de l'image",
+        ServiceFilter.All => "Tous",
+        _ => null,
+    });
 
-    /// <summary>Tous les services.</summary>
-    public IReadOnlyList<ServiceRowViewModel> AllRows => _all;
+    public IReadOnlyList<Choice<ServiceFilter>> Filters => FilterChoices;
 
-    /// <summary>Catégories proposées par le filtre.</summary>
-    public ObservableCollection<string> Categories { get; } = [ChecklistViewModel.AllCategories];
+    public ImageStatusViewModel ImageStatus { get; }
 
     [ObservableProperty]
+    private int _selectedTab;
+
+    /// <summary>Services affichés.</summary>
+    public RowList<ServiceRow> Rows { get; } = [];
+
+    /// <summary>Tous les services.</summary>
+    public IReadOnlyList<ServiceRow> AllRows => _all;
+
+    public ObservableCollection<string> Categories { get; } = [AllCategories];
+
+    /// <summary>Recherche ; aussi le nom court d'un service à ajouter à la liste.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddServiceCommand))]
     private string _searchText = string.Empty;
 
     [ObservableProperty]
-    private string _selectedCategory = ChecklistViewModel.AllCategories;
-
-    /// <summary>N'affiche que les services modifiés par le preset.</summary>
-    [ObservableProperty]
-    private bool _showModifiedOnly;
+    private string? _selectedCategory = AllCategories;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(DetailsHeader))]
-    private ServiceRowViewModel? _selectedRow;
+    private ServiceFilter _filter = ServiceFilter.Services;
 
-    /// <summary>Formulaire d'ajout d'un service absent du catalogue affiché.</summary>
     [ObservableProperty]
-    private bool _isAdding;
+    private ServiceRow? _selectedRow;
 
-    /// <summary>Nom court du service à ajouter.</summary>
+    /// <summary>Lignes sélectionnées, fournies par la vue.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AddServiceCommand))]
-    [NotifyPropertyChangedFor(nameof(NewServiceError))]
-    private string _newServiceName = string.Empty;
+    [NotifyCanExecuteChangedFor(nameof(RemoveCommand), nameof(DisableCommand), nameof(ResetCommand))]
+    private IReadOnlyList<ServiceRow> _selection = [];
 
-    /// <summary>Mode du service à ajouter.</summary>
+    /// <summary>Services de l'image illisibles, ou null.</summary>
     [ObservableProperty]
-    private Choice<ServiceStartMode?>? _newServiceMode = ServiceRowViewModel.CustomModes.First(m => m.Value == ServiceStartMode.Disabled);
+    private string? _error;
 
-    /// <summary>Modes proposés pour un service ajouté.</summary>
-    public IReadOnlyList<Choice<ServiceStartMode?>> NewServiceModes => ServiceRowViewModel.CustomModes;
+    /// <summary>Motifs de <c>services.remove</c>.</summary>
+    public StringListEditorViewModel Patterns { get; }
 
-    public bool HasSelection => SelectedRow is not null;
+    /// <summary>Services à créer.</summary>
+    public ObservableCollection<ServiceAdditionRow> Additions { get; } = [];
 
-    /// <summary>En-tête du détail repliable (fenêtre étroite).</summary>
-    public string DetailsHeader => SelectedRow is null ? "Détail du service" : $"Détail : {SelectedRow.Name}";
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RemoveAdditionCommand), nameof(DuplicateAdditionCommand))]
+    private ServiceAdditionRow? _selectedAddition;
 
-    /// <summary>Vrai si une édition est choisie ou montée.</summary>
-    public bool HasTarget => TargetEdition.Of(Session) is not null;
-
-    /// <summary>Édition pour laquelle les modes par défaut sont affichés.</summary>
-    public string TargetText => TargetEdition.Describe(Session) is { } edition
-        ? $"Modes par défaut affichés pour {edition}."
-        : "Aucune édition choisie : les modes par défaut affichés sont ceux d'un poste Windows 10/11.";
-
-    public int ModifiedCount => _all.Count(r => r.IsModified);
-
-    /// <summary>Résumé affiché sous la liste.</summary>
-    public string Summary => (ModifiedCount switch
-        {
-            0 => "Aucun service modifié",
-            1 => "1 service modifié",
-            var n => $"{n} services modifiés",
-        })
-        + $" sur {_all.Count}"
-        + (Rows.Count == _all.Count ? string.Empty : $" — {Rows.Count} affiché(s)");
-
-    /// <summary>Erreur de saisie du nom à ajouter, ou null (rien n'est signalé tant que le champ est vide).</summary>
-    public string? NewServiceError
+    public string Summary
     {
         get
         {
-            var name = NewServiceName.Trim();
-            if (name.Length == 0)
-            {
-                return null;
-            }
-
-            if (!ServiceCatalog.IsValidServiceName(name))
-            {
-                return "Nom invalide : indiquez le nom court du service (nom de sa clé de registre), sans « \\ » ni « / ».";
-            }
-
-            return FindRow(name) switch
-            {
-                null => null,
-                { IsCustom: true } => $"« {name} » est déjà dans la liste.",
-                { } known => $"« {name} » figure dans le catalogue sous le nom « {known.Name} » : choisissez son mode dans la liste.",
-            };
+            var changed = _all.Count(r => r.Mode is not null);
+            var removed = _all.Count(r => r.IsRemoved);
+            return $"{Rows.Count} affichés, {changed} modifiés, {removed} supprimés";
         }
     }
+
+    /// <summary>Fin de la lecture de l'image en cours.</summary>
+    internal Task Reading => _reading.Completion;
 
     /// <summary>La validation dépend d'autres pages (Bureau à distance, par exemple) : elle est refaite à l'affichage.</summary>
     public override Task OnActivatedAsync()
     {
-        RefreshWarnings();
-        return Task.CompletedTask;
+        _isActive = true;
+        RefreshChoices();
+        ReadImage();
+        return Reading;
+    }
+
+    public override void OnDeactivated()
+    {
+        _isActive = false;
+        StopReading();
     }
 
     /// <summary>Relit le preset (chargement, nouveau preset).</summary>
     public void Reload()
     {
-        var selected = SelectedRow?.ServiceName;
-        _all.Clear();
-        foreach (var entry in _catalog.Entries)
-        {
-            _all.Add(new ServiceRowViewModel(entry.ServiceName, entry, PresetMode(entry.ServiceName), ChangeMode));
-        }
-
-        var custom = Changes
-            .Where(c => c is not null && _catalog.FindByServiceName(c.Name) is null)
-            .Select(c => (c.Name ?? string.Empty).Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in custom)
-        {
-            _all.Add(new ServiceRowViewModel(name, null, PresetMode(name), ChangeMode));
-        }
-
-        IsAdding = false;
-        NewServiceName = string.Empty;
         StatusMessage = null;
-        RefreshDefaults();
-        RefreshCategories();
-        RefreshWarnings();
-        Refilter();
-        SelectedRow = (selected is null ? null : FindRow(selected)) ?? Rows.FirstOrDefault();
-        RaiseCounts();
+        _added.Clear();
+        Patterns.NewItem = string.Empty;
+        Patterns.Reload();
+        BuildRows();
+        Additions.Clear();
+        foreach (var addition in PresetAdditions)
+        {
+            Additions.Add(new ServiceAdditionRow(addition, OnAdditionEdited));
+        }
+
+        SelectedAddition = Additions.FirstOrDefault();
+        ValidateAdditions();
     }
+
+    // ----- Services existants -----
 
     /// <summary>Applique les modes conseillés des services sans risque qui ne sont pas encore modifiés.</summary>
     [RelayCommand(CanExecute = nameof(CanApplySuggestions))]
     private void ApplySuggestions()
     {
-        var rows = Suggestions().ToList();
-        foreach (var row in rows)
+        foreach (var row in Suggestions().ToList())
         {
-            WriteMode(row.ServiceName, row.Entry!.SuggestedStartMode);
-            row.SetMode(row.Entry.SuggestedStartMode);
+            WriteMode(row.Name, row.Entry!.SuggestedStartMode);
         }
 
         AfterChange();
-        StatusMessage = rows.Count == 1
-            ? "1 service passe dans le mode conseillé."
-            : $"{rows.Count} services passent dans le mode conseillé.";
     }
 
     private bool CanApplySuggestions() => Suggestions().Any();
 
-    /// <summary>Retire toutes les modifications de services du preset.</summary>
-    [RelayCommand(CanExecute = nameof(CanResetAll))]
-    private void ResetAll()
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void Disable() => ChangeModes(Selection, ServiceStartMode.Disabled);
+
+    /// <summary>Supprime la sélection de l'image.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void Remove() => ChangeRemovals(Selection, true);
+
+    /// <summary>Retire du preset les choix faits sur la sélection.</summary>
+    [RelayCommand(CanExecute = nameof(CanReset))]
+    private void Reset()
     {
-        if (!_dialogs.Confirm("Services", $"Retirer les modifications de service du preset ({ModifiedCount}) ? Chaque service gardera le mode prévu par Windows."))
+        foreach (var row in Selection)
         {
-            return;
+            WriteMode(row.Name, null);
+            ServiceRemovals.Set(Session.Preset, row.Name, false, KnownNames);
         }
 
-        Changes.Clear();
-        Session.MarkDirty();
-        Reload();
-        StatusMessage = "Tous les services sont inchangés.";
+        AfterChange();
     }
 
-    private bool CanResetAll() => ModifiedCount > 0;
-
-    [RelayCommand]
-    private void ClearFilters()
-    {
-        SearchText = string.Empty;
-        SelectedCategory = ChecklistViewModel.AllCategories;
-        ShowModifiedOnly = false;
-    }
-
-    [RelayCommand]
-    private void ToggleAdd()
-    {
-        IsAdding = !IsAdding;
-        NewServiceName = string.Empty;
-    }
-
+    /// <summary>Ajoute à la liste un service que ni l'image ni le catalogue ne connaissent, désactivé.</summary>
     [RelayCommand(CanExecute = nameof(CanAddService))]
     private void AddService()
     {
-        var name = NewServiceName.Trim();
-        var mode = NewServiceMode?.Value ?? ServiceStartMode.Disabled;
-        WriteMode(name, mode);
-        var row = new ServiceRowViewModel(name, null, mode, ChangeMode);
-        _all.Add(row);
-        IsAdding = false;
-        NewServiceName = string.Empty;
-        RefreshCategories();
-        ClearFilters();
-        AfterChange();
-        Refilter();
-        SelectedRow = row;
+        var name = SearchText.Trim();
+        _added.Add(name);
+        WriteMode(name, ServiceStartMode.Disabled);
+        SearchText = string.Empty;
+        SelectedCategory = AllCategories;
+        BuildRows();
+        SelectedRow = Rows.FirstOrDefault(r => SameName(r.Name, name));
     }
 
-    private bool CanAddService() => !string.IsNullOrWhiteSpace(NewServiceName) && NewServiceError is null;
+    private bool CanAddService() => ServiceCatalog.IsValidServiceName(SearchText.Trim()) && !Wildcard.HasWildcards(SearchText) && !_all.Any(r => SameName(r.Name, SearchText));
 
-    /// <summary>Retire un service ajouté.</summary>
-    [RelayCommand]
-    private void RemoveService(ServiceRowViewModel? row)
+    private bool HasSelection() => Selection.Count > 0;
+
+    private bool CanReset() => Selection.Any(r => r.IsChosen);
+
+    private List<ServiceChange> Changes => Session.Preset.Services.Changes;
+
+    private List<string> KnownNames => _all.Select(r => r.Name).ToList();
+
+    private static bool SameName(string? a, string? b) => string.Equals((a ?? string.Empty).Trim(), (b ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<ServiceRow> Suggestions() =>
+        _all.Where(r => !r.IsChosen && r is { Entry: { SuggestedStartMode: { } mode, Risk: RiskLevel.Safe } entry } && r.CurrentMode != mode
+            && !entry.Tags.Contains(OptInTag) && (_image.Count == 0 || r.Image is not null));
+
+    private void ChangeModes(IReadOnlyList<ServiceRow> rows, ServiceStartMode? mode)
     {
-        if (row is not { IsCustom: true })
+        if (mode == ServiceStartMode.Disabled && !Confirm(rows, "Les désactiver ?"))
         {
             return;
         }
 
-        WriteMode(row.ServiceName, null);
-        var index = Rows.IndexOf(row);
-        _all.Remove(row);
-        Rows.Remove(row);
-        RefreshCategories();
-        AfterChange();
-        if (SelectedRow is null || SelectedRow == row)
+        foreach (var row in rows)
         {
-            SelectedRow = Rows.Count == 0 ? null : Rows[Math.Clamp(index, 0, Rows.Count - 1)];
-        }
-    }
-
-    [RelayCommand]
-    private void GoToSource() => _messenger.Send(new NavigateToPageNamedRequest(ImageStatusViewModel.SourcePageTypeName));
-
-    private List<ServiceChange> Changes => Session.Preset.Services.Changes;
-
-    private static bool SameName(string? a, string b) => string.Equals((a ?? string.Empty).Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Mode demandé par le preset : la dernière modification d'un même service l'emporte, comme à la planification.</summary>
-    private ServiceStartMode? PresetMode(string name) => Changes.LastOrDefault(c => c is not null && SameName(c.Name, name))?.StartMode;
-
-    private ServiceRowViewModel? FindRow(string name) => _all.FirstOrDefault(r => SameName(r.ServiceName, name));
-
-    private IEnumerable<ServiceRowViewModel> Suggestions() =>
-        _all.Where(r => !r.IsModified && r is { HasSuggestion: true, Risk: RiskLevel.Safe } && !r.Entry!.Tags.Contains(OptInTag));
-
-    /// <summary>Écrit le choix de l'utilisateur dans le preset ; faux s'il renonce à une modification risquée.</summary>
-    private bool ChangeMode(ServiceRowViewModel row, ServiceStartMode? mode)
-    {
-        if (!ConfirmRisky(row, mode))
-        {
-            return false;
+            WriteMode(row.Name, mode);
         }
 
-        WriteMode(row.ServiceName, mode);
-        row.SetMode(mode);
         AfterChange();
-        return true;
     }
 
-    private bool ConfirmRisky(ServiceRowViewModel row, ServiceStartMode? mode)
+    private void ChangeRemovals(IReadOnlyList<ServiceRow> rows, bool remove)
     {
-        if (row.Risk < RiskLevel.Risky || mode is not (ServiceStartMode.Disabled or ServiceStartMode.Manual) || mode == row.DefaultMode
-            || !Session.Settings.ConfirmRiskyRemovals)
+        if (remove && !Confirm(rows, "Les supprimer ?"))
+        {
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            ServiceRemovals.Set(Session.Preset, row.Name, remove, KnownNames);
+        }
+
+        AfterChange();
+    }
+
+    /// <summary>Confirmation des services risqués, si l'utilisateur l'a demandée dans les réglages de NTLike.</summary>
+    private bool Confirm(IReadOnlyList<ServiceRow> rows, string question)
+    {
+        var risky = rows.Where(r => r.Risk >= RiskLevel.Risky).ToList();
+        if (risky.Count == 0 || !Session.Settings.ConfirmRiskyRemovals
+            || _dialogs.Confirm("Services sensibles", string.Join('\n', risky.Select(r => $"{r.DisplayName} ({r.Name})")) + "\n\n" + question, isDanger: true))
         {
             return true;
         }
 
-        var consequence = string.Join(" ", new[] { row.Description, row.Notes }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        var question = mode == ServiceStartMode.Disabled
-            ? $"Désactiver le service « {row.Name} » ({row.ServiceName}) ?"
-            : $"Passer le service « {row.Name} » ({row.ServiceName}) en démarrage manuel ?";
-        return _dialogs.Confirm(
-            "Service sensible",
-            $"{question}\n\n{consequence}\n\nDes fonctions de Windows qui en dépendent peuvent cesser de fonctionner.",
-            isDanger: true);
+        foreach (var row in rows)
+        {
+            row.RaiseChoice();
+        }
+
+        return false;
     }
 
+    /// <summary>La dernière modification d'un même service l'emporte, comme à la planification.</summary>
     private void WriteMode(string name, ServiceStartMode? mode)
     {
         var index = Changes.FindIndex(c => c is not null && SameName(c.Name, name));
         Changes.RemoveAll(c => c is not null && SameName(c.Name, name));
         if (mode is { } value)
         {
-            var change = new ServiceChange { Name = name.Trim(), StartMode = value };
-            Changes.Insert(index < 0 ? Changes.Count : Math.Min(index, Changes.Count), change);
+            Changes.Insert(index < 0 ? Changes.Count : Math.Min(index, Changes.Count), new ServiceChange { Name = name.Trim(), StartMode = value });
         }
-
-        Session.MarkDirty();
     }
 
     private void AfterChange()
     {
-        StatusMessage = null;
-        RefreshWarnings();
-        RaiseCounts();
+        Session.MarkDirty();
+        Patterns.Reload();
+        RefreshChoices();
+    }
+
+    private void OnPatternsChanged()
+    {
+        Session.MarkDirty();
+        BuildRows();
     }
 
     private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -338,10 +319,34 @@ public sealed partial class ServicesViewModel : PageViewModel
         if (e.PropertyName is nameof(ProjectSession.SelectedEdition) or nameof(ProjectSession.Mounted))
         {
             RefreshDefaults();
-            RefreshWarnings();
-            OnPropertyChanged(nameof(HasTarget));
-            OnPropertyChanged(nameof(TargetText));
+            RefreshChoices();
         }
+    }
+
+    /// <summary>Réunit les services de l'image, du catalogue et du preset.</summary>
+    private void BuildRows()
+    {
+        var selected = SelectedRow?.Name;
+        var image = _image.DistinctBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
+        var dependents = _image.SelectMany(s => s.Dependencies.Select(d => (Required: d, s.Name)))
+            .ToLookup(p => p.Required, p => p.Name, StringComparer.OrdinalIgnoreCase);
+        var names = _image.Select(s => s.Name)
+            .Concat(_catalog.Entries.Select(e => e.ServiceName))
+            .Concat(Changes.Where(c => c is not null).Select(c => (c.Name ?? string.Empty).Trim()))
+            .Concat(ServiceRemovals.Names(Session.Preset))
+            .Concat(_added)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        _all.Clear();
+        _all.AddRange(names
+            .Select(n => new ServiceRow(n, _catalog.FindByServiceName(n), image.GetValueOrDefault(n), (r, m) => ChangeModes([r], m), (r, v) => ChangeRemovals([r], v))
+            {
+                Dependents = dependents[n].Order(StringComparer.OrdinalIgnoreCase).ToList(),
+            })
+            .OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase));
+        RefreshDefaults();
+        RefreshCategories();
+        RefreshChoices();
+        SelectedRow = Rows.FirstOrDefault(r => selected is not null && SameName(r.Name, selected)) ?? Rows.FirstOrDefault();
     }
 
     private void RefreshDefaults()
@@ -353,13 +358,59 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
     }
 
+    /// <summary>Aligne les lignes sur le preset.</summary>
+    private void RefreshChoices()
+    {
+        var modes = new Dictionary<string, ServiceStartMode>(StringComparer.OrdinalIgnoreCase);
+        foreach (var change in Changes.Where(c => c is not null))
+        {
+            modes[(change.Name ?? string.Empty).Trim()] = change.StartMode;
+        }
+
+        var warnings = ReadWarnings();
+        foreach (var row in _all)
+        {
+            row.Mode = modes.TryGetValue(row.Name.Trim(), out var mode) ? mode : null;
+            row.RemovalPattern = ServiceRemovals.Find(Session.Preset, row.Name);
+            var texts = warnings[row.Name.Trim()].Append(DependencyWarning(row)).OfType<string>().ToList();
+            row.Warning = texts.Count == 0 ? null : string.Join(Environment.NewLine, texts);
+        }
+
+        Refilter();
+        ApplySuggestionsCommand.NotifyCanExecuteChanged();
+        ResetCommand.NotifyCanExecuteChanged();
+        AddServiceCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Services encore présents qui ne démarreront plus.</summary>
+    private string? DependencyWarning(ServiceRow row)
+    {
+        if (row.Dependents.Count == 0 || !(row.IsRemoved || row.Mode == ServiceStartMode.Disabled))
+        {
+            return null;
+        }
+
+        var names = row.Dependents.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var broken = _all.Where(r => names.Contains(r.Name) && ServiceRemovals.Find(Session.Preset, r.Name) is null
+            && (Changes.LastOrDefault(c => SameName(c?.Name, r.Name))?.StartMode ?? r.CurrentMode) != ServiceStartMode.Disabled).Select(r => r.Name).ToList();
+        return broken.Count == 0 ? null
+            : $"Ne démarreront plus : {string.Join(", ", broken.Take(4))}" + (broken.Count > 4 ? $"… ({broken.Count})" : string.Empty);
+    }
+
+    private ILookup<string, string> ReadWarnings()
+    {
+        const string prefix = "services.changes[";
+        return _validator.Validate(prefix)
+            .Where(i => i.Severity >= IssueSeverity.Warning)
+            .Select(i => (Index: int.TryParse(i.Path![prefix.Length..].Split(']')[0], out var index) ? index : -1, Text: IssueNote.Of(i).FullText))
+            .Where(i => i.Index >= 0 && i.Index < Changes.Count)
+            .ToLookup(i => (Changes[i.Index]?.Name ?? string.Empty).Trim(), i => i.Text, StringComparer.OrdinalIgnoreCase);
+    }
+
     private void RefreshCategories()
     {
         var selected = SelectedCategory;
-        var categories = _all.Select(r => r.Category).Distinct(StringComparer.CurrentCultureIgnoreCase)
-            .Order(StringComparer.CurrentCultureIgnoreCase)
-            .Prepend(ChecklistViewModel.AllCategories)
-            .ToList();
+        var categories = _all.Select(r => r.Category).Distinct(StringComparer.CurrentCulture).Order(StringComparer.CurrentCultureIgnoreCase).Prepend(AllCategories).ToList();
         if (!categories.SequenceEqual(Categories))
         {
             Categories.Clear();
@@ -369,67 +420,147 @@ public sealed partial class ServicesViewModel : PageViewModel
             }
         }
 
-        SelectedCategory = Categories.Contains(selected) ? selected : ChecklistViewModel.AllCategories;
-    }
-
-    /// <summary>Rapporte à chaque ligne les problèmes signalés par le validateur de presets.</summary>
-    private void RefreshWarnings()
-    {
-        const string prefix = "services.changes[";
-        var messages = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var issue in _validator.Validate(prefix).Where(i => i.Severity >= IssueSeverity.Warning))
-        {
-            var end = issue.Path!.IndexOf(']', StringComparison.Ordinal);
-            if (end > prefix.Length && int.TryParse(issue.Path[prefix.Length..end], out var index) && index < Changes.Count)
-            {
-                var name = (Changes[index]?.Name ?? string.Empty).Trim();
-                if (!messages.TryGetValue(name, out var list))
-                {
-                    messages[name] = list = [];
-                }
-
-                list.Add(issue.Message);
-            }
-        }
-
-        foreach (var row in _all)
-        {
-            row.Warning = messages.TryGetValue(row.ServiceName.Trim(), out var list) ? string.Join(" ", list.Distinct()) : null;
-        }
+        SelectedCategory = selected is not null && Categories.Contains(selected) ? selected : AllCategories;
     }
 
     partial void OnSearchTextChanged(string value) => Refilter();
 
-    partial void OnSelectedCategoryChanged(string value) => Refilter();
+    partial void OnSelectedCategoryChanged(string? value) => Refilter();
 
-    partial void OnShowModifiedOnlyChanged(bool value) => Refilter();
+    partial void OnFilterChanged(ServiceFilter value) => Refilter();
 
     private void Refilter()
     {
         var terms = ChecklistViewModel.Fold(SearchText).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var category = SelectedCategory;
-        var visible = _all.Where(r =>
-                (string.IsNullOrEmpty(category) || category == ChecklistViewModel.AllCategories || r.Category == category)
-                && (!ShowModifiedOnly || r.IsModified)
-                && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal)))
-            .ToList();
-        if (!visible.SequenceEqual(Rows))
-        {
-            Rows.Clear();
-            foreach (var row in visible)
+        var hasImage = _image.Count > 0;
+        Rows.ReplaceAll(_all.Where(r =>
+            (SelectedCategory is null or AllCategories || r.Category == SelectedCategory)
+            && Filter switch
             {
-                Rows.Add(row);
+                ServiceFilter.Services => !r.IsDriver && (!hasImage || r.Image is not null || r.IsChosen),
+                ServiceFilter.Drivers => r.IsDriver && (!hasImage || r.Image is not null || r.IsChosen),
+                ServiceFilter.Chosen => r.IsChosen,
+                ServiceFilter.Suggested => r.Entry?.SuggestedStartMode is not null && (!hasImage || r.Image is not null),
+                ServiceFilter.Missing => hasImage && r.Image is null,
+                _ => true,
             }
+            && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))).ToList());
+        OnPropertyChanged(nameof(Summary));
+    }
+
+    private void ReadImage()
+    {
+        Error = null;
+        if (_isActive && Session.IsMounted)
+        {
+            _ = _reading.Start(ReadImageAsync);
+            return;
         }
 
-        OnPropertyChanged(nameof(Summary));
+        StopReading();
+        if (_image.Count > 0)
+        {
+            _image = [];
+            BuildRows();
+        }
     }
 
-    private void RaiseCounts()
+    private async Task ReadImageAsync(CancellationToken cancellationToken)
     {
-        OnPropertyChanged(nameof(ModifiedCount));
-        OnPropertyChanged(nameof(Summary));
-        ApplySuggestionsCommand.NotifyCanExecuteChanged();
-        ResetAllCommand.NotifyCanExecuteChanged();
+        IsBusy = true;
+        try
+        {
+            var services = await Session.Contents.GetServicesAsync(Session.Mounted!, cancellationToken: cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!services.SequenceEqual(_image))
+            {
+                _image = services;
+                BuildRows();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Error = $"Services de l'image illisibles : {ex.Message}";
+        }
+        finally
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsBusy = false;
+            }
+        }
     }
+
+    private void StopReading()
+    {
+        _reading.Cancel();
+        IsBusy = false;
+    }
+
+    // ----- Services à créer -----
+
+    [RelayCommand]
+    private void AddAddition() => InsertAddition(new ServiceAddition());
+
+    [RelayCommand(CanExecute = nameof(HasSelectedAddition))]
+    private void DuplicateAddition()
+    {
+        if (SelectedAddition is { } row)
+        {
+            InsertAddition(row.Copy());
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelectedAddition))]
+    private void RemoveAddition()
+    {
+        if (SelectedAddition is not { } row)
+        {
+            return;
+        }
+
+        var index = Additions.IndexOf(row);
+        PresetAdditions.Remove(row.Model);
+        Additions.Remove(row);
+        SelectedAddition = Additions.Count == 0 ? null : Additions[Math.Min(index, Additions.Count - 1)];
+        Session.MarkDirty();
+        ValidateAdditions();
+    }
+
+    private bool HasSelectedAddition() => SelectedAddition is not null;
+
+    private List<ServiceAddition> PresetAdditions => Session.Preset.Additions.Services;
+
+    private void InsertAddition(ServiceAddition addition)
+    {
+        var row = new ServiceAdditionRow(addition, OnAdditionEdited);
+        PresetAdditions.Add(addition);
+        Additions.Add(row);
+        SelectedAddition = row;
+        Session.MarkDirty();
+        ValidateAdditions();
+    }
+
+    private void OnAdditionEdited(ServiceAdditionRow row)
+    {
+        Session.MarkDirty();
+        ValidateAdditions();
+    }
+
+    private void ValidateAdditions()
+    {
+        const string prefix = "additions.services[";
+        var issues = _validator.Validate(prefix).ToLookup(i => i.Path![prefix.Length..].Split(']')[0], StringComparer.Ordinal);
+        for (var i = 0; i < Additions.Count; i++)
+        {
+            var row = Additions[i];
+            row.Issue = issues[i.ToString(System.Globalization.CultureInfo.InvariantCulture)].OrderByDescending(x => x.Severity).FirstOrDefault()
+                ?? Missing(row);
+        }
+    }
+
+    private static ValidationIssue? Missing(ServiceAdditionRow row) =>
+        !ServiceCatalog.IsValidServiceName(row.Name.Trim()) ? new ValidationIssue(IssueSeverity.Error, string.Empty, "Nom court à indiquer, sans « \\ » ni « / ».")
+        : string.IsNullOrWhiteSpace(row.CommandLine) ? new ValidationIssue(IssueSeverity.Error, string.Empty, "Commande à indiquer.")
+        : null;
 }
