@@ -222,6 +222,24 @@ public class ApplyViewModelTests
         Assert.Equal("Plus récent", page.Plan?.PresetName);
     }
 
+    [Fact]
+    public async Task PlanThatCannotBeBuilt_ShowsTheReason()
+    {
+        var inputs = new SwitchInputs();
+        using var host = Ready(services => services.AddSingleton<IPlanInputs>(inputs));
+        inputs.Failure = new IOException("Le partage réseau ne répond pas.");
+        var page = await OpenAsync(host);
+
+        Assert.Equal((ApplyReadiness.Blocked, "Le plan n'a pas pu être construit"), (page.Readiness, page.Headline));
+        Assert.Contains("partage réseau", page.HeadlineDetails, StringComparison.Ordinal);
+        Assert.False(page.SimulateCommand.CanExecute(null));
+        Assert.Single(host.Get<ActivityLog>().Entries, e => e.Level == LogLevel.Error);
+
+        inputs.Failure = null;
+        await page.RefreshCommand.ExecuteAsync(null);
+        Assert.True(page.SimulateCommand.CanExecute(null));
+    }
+
     // --------------------------------------------------------------------------------------------------------- Exécution
 
     [Fact]
@@ -405,6 +423,20 @@ public class ApplyViewModelTests
         Assert.True(host.Get<AppLifetime>().CanClose());
         await page.OnActivatedAsync();
         Assert.True(page.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RunStartedFromAnotherPage_IsShown()
+    {
+        using var host = Ready();
+        var page = await OpenAsync(host);
+        var iso = host.Workspace + @"\Output\support.iso";
+        host.Files.AddFile(iso);
+
+        await host.Get<PlanRunService>().RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions { Artifacts = [new RunArtifact("ISO", iso)] });
+
+        Assert.Equal(ApplyViewModel.RunTab, page.SelectedTab);
+        Assert.Equal((iso, true), (page.Artifacts[0].Path, page.Artifacts[0].Exists));
     }
 
     // ------------------------------------------------------------------------------------------------ Mots de passe saisis
@@ -758,6 +790,8 @@ public class ApplyViewModelTests
     {
         public bool AreFilesPresent { get; set; } = true;
 
+        public Exception? Failure { get; set; }
+
         public ManualResetEventSlim? Gate { get; init; }
 
         public bool IsAvailable
@@ -769,7 +803,7 @@ public class ApplyViewModelTests
             }
         }
 
-        public bool FileExists(string path) => AreFilesPresent;
+        public bool FileExists(string path) => Failure is null ? AreFilesPresent : throw Failure;
 
         public bool DirectoryExists(string path) => AreFilesPresent;
 

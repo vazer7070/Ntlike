@@ -480,7 +480,8 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <DockPanel ToolTip="{Binding StatusText}">
-                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource StepIcon}" Width="22" VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource StepIcon}" Width="22" VerticalAlignment="Top" Margin="0,2,0,0"
+                                 AutomationProperties.Name="{Binding StatusText}" />
                       <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" Margin="8,1,0,0" />
                       <StackPanel>
                         <TextBlock TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" /> <Run Text="{Binding Title, Mode=OneWay}" /></TextBlock>

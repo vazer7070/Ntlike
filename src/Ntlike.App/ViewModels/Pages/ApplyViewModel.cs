@@ -282,6 +282,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 { State: PlanRunState.Failed, ResumeStep: not null } => "Corrigez la cause, puis reprenez. Les étapes précédentes ne seront pas refaites.",
                 { State: PlanRunState.Cancelled, ResumeStep: not null } => "Les modifications en cours n'ont pas été enregistrées. Vous pouvez reprendre plus tard, tant que NTLike reste ouvert.",
                 { State: PlanRunState.CompletedWithErrors } => "Les autres étapes sont faites. Lisez les étapes en échec avant d'utiliser l'image.",
+                { State: PlanRunState.SucceededWithWarnings } => "Chaque avertissement est affiché sous son étape.",
                 _ => null,
             };
         }
@@ -408,7 +409,7 @@ public sealed partial class ApplyViewModel : PageViewModel
 
             if (_dialogs.Confirm(title, ConfirmationText(plan, isInPlace), isInPlace))
             {
-                await RunAsync(plan, new PlanRunOptions { ContinueOnError = ContinueOnError, Artifacts = artifacts });
+                await _runs.RunAsync(plan, new PlanRunOptions { ContinueOnError = ContinueOnError, Artifacts = artifacts });
             }
         });
     }
@@ -419,7 +420,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         if (Plan is { } plan)
         {
-            await RunAsync(plan, new PlanRunOptions { WhatIf = true, ContinueOnError = ContinueOnError });
+            await _runs.RunAsync(plan, new PlanRunOptions { WhatIf = true, ContinueOnError = ContinueOnError });
         }
     });
 
@@ -439,7 +440,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 + "Les étapes précédentes ne sont pas refaites. Le plan reste celui de la dernière exécution : les changements faits depuis dans le preset n'en font pas partie.";
             if (_dialogs.Confirm(title, message))
             {
-                await RunAsync(run.Plan, run.Options with { StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
+                await _runs.RunAsync(run.Plan, run.Options with { StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
             }
         });
     }
@@ -518,6 +519,11 @@ public sealed partial class ApplyViewModel : PageViewModel
                 return;
             }
 
+            if (_dialogs.SaveFile(title, "Script PowerShell (*.ps1)|*.ps1", FileName(".ps1"), _build.Layout.OutputDirectory) is not { Length: > 0 } path)
+            {
+                return;
+            }
+
             if (mode != SensitiveContentMode.AskAtLaunch)
             {
                 // Les contenus sensibles demandent les vrais mots de passe.
@@ -527,11 +533,6 @@ public sealed partial class ApplyViewModel : PageViewModel
                 }
 
                 HasPromptedSecrets = _build.HasPromptedSecrets;
-            }
-
-            if (_dialogs.SaveFile(title, "Script PowerShell (*.ps1)|*.ps1", FileName(".ps1"), _build.Layout.OutputDirectory) is not { Length: > 0 } path)
-            {
-                return;
             }
 
             var folder = mode == SensitiveContentMode.SeparateFolder ? Path.ChangeExtension(path, null) + "-secrets" : null;
@@ -693,12 +694,16 @@ public sealed partial class ApplyViewModel : PageViewModel
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             error = ex.Message;
-            _log.Error($"Le plan n'a pas pu être construit : {ex.Message}");
         }
 
         if (!ReferenceEquals(checking, _checking))
         {
             return;
+        }
+
+        if (error is not null)
+        {
+            _log.Error($"Le plan n'a pas pu être construit : {error}");
         }
 
         _planError = error;
@@ -720,7 +725,16 @@ public sealed partial class ApplyViewModel : PageViewModel
     private async Task ShowPlanAsync()
     {
         var (plan, showCommands) = (Plan, ShowCommands);
-        var rows = plan is null ? [] : await Task.Run(() => PlanOutline.Describe(plan, showCommands));
+        IReadOnlyList<PlanRow> rows = [];
+        try
+        {
+            rows = plan is null ? [] : await Task.Run(() => PlanOutline.Describe(plan, showCommands));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log.Error($"Le plan n'a pas pu être affiché : {ex.Message}");
+        }
+
         if (!ReferenceEquals(plan, Plan) || showCommands != ShowCommands)
         {
             return;
@@ -872,12 +886,6 @@ public sealed partial class ApplyViewModel : PageViewModel
         return true;
     }
 
-    private async Task RunAsync(BuildPlan plan, PlanRunOptions options)
-    {
-        SelectedTab = RunTab;
-        await _runs.RunAsync(plan, options);
-    }
-
     private async Task UnmountAsync()
     {
         if (Session.Mounted is not { } mounted)
@@ -977,6 +985,9 @@ public sealed partial class ApplyViewModel : PageViewModel
         {
             case nameof(PlanRunService.Current):
                 ObserveRun();
+
+                // Vrai aussi pour une exécution lancée depuis la page « Sortie ».
+                SelectedTab = RunTab;
                 break;
             case nameof(PlanRunService.IsRunning):
                 OnPropertyChanged(nameof(IsRunning));
