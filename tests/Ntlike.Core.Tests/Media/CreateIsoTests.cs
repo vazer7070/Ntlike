@@ -55,13 +55,20 @@ public class CreateIsoTests
     {
         var (context, steps) = Plan(IsoPreset());
 
-        Assert.Equal(new[] { "global:iso.bootfiles:001", "global:iso.create:002" }, steps.Select(s => s.Id));
+        Assert.Equal(new[] { "global:iso.bootfiles.verify:001", "global:iso.bootfiles:002", "global:iso.create:003" }, steps.Select(s => s.Id));
         Assert.All(steps, s => Assert.Equal(PlanPhase.Iso, s.Phase));
-        Assert.All(steps, s => Assert.True(s.IsLongRunning));
+        Assert.Equal(new[] { false, true, true }, steps.Select(s => s.IsLongRunning));
         Assert.Equal(new[] { MediaIssues.Uefi2023Auto }, context.Issues.Select(i => i.Code));
         Assert.Equal(IssueSeverity.Info, context.Issues[0].Severity);
 
-        var bootFiles = steps[0];
+        // La vérification est dans une étape à part : son échec ne déclenche pas le démontage sans enregistrement de la suivante.
+        Assert.Empty(steps[0].Finally);
+        var verify = Assert.IsType<PowerShellAction>(Assert.Single(steps[0].Actions));
+        Assert.False(verify.AllowFailure);
+        Assert.Equal(@"'C:\NTLike\Mount\Boot'", MediaTestData.Variable(verify.Script, "NtlBootMount"));
+        ScriptChecks.AssertPowerShell51(verify.Script);
+
+        var bootFiles = steps[1];
         var mount = Assert.Single(bootFiles.Actions.OfType<RunProcessAction>());
         Assert.Equal(BootWimMount.TrimEnd(), mount.FileName + " " + mount.Arguments);
         Assert.True(mount.AllowFailure);
@@ -92,7 +99,7 @@ public class CreateIsoTests
         Assert.Contains("Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlCandidate.Arguments", script, StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);
 
-        var directory = Assert.IsType<CreateDirectoryAction>(steps[1].Actions[0]);
+        var directory = Assert.IsType<CreateDirectoryAction>(steps[2].Actions[0]);
         Assert.Equal(@"C:\NTLike\Output", directory.Path);
     }
 
@@ -123,8 +130,8 @@ public class CreateIsoTests
         var issue = Assert.Single(context.Issues);
         Assert.Equal(MediaIssues.Uefi2023Forced, issue.Code);
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
-        Assert.False(steps[0].Actions.OfType<RunProcessAction>().Single().AllowFailure);
-        Assert.Equal("$true", MediaTestData.Variable(steps[0].Actions.OfType<PowerShellAction>().Single().Script, "NtlRequired"));
+        Assert.False(steps[1].Actions.OfType<RunProcessAction>().Single().AllowFailure);
+        Assert.Equal("$true", MediaTestData.Variable(steps[1].Actions.OfType<PowerShellAction>().Single().Script, "NtlRequired"));
         Assert.All(CandidateLines(CreateScript(steps)), c => Assert.Contains("Certificate = 'UefiCa2023'", c, StringComparison.Ordinal));
     }
 
@@ -173,7 +180,7 @@ public class CreateIsoTests
         var (context, steps) = Plan(IsoPreset(), request);
 
         Assert.Equal(new[] { MediaIssues.Arm64UefiOnly, MediaIssues.Uefi2023Auto }, context.Issues.Select(i => i.Code));
-        Assert.Equal("'bootaa64.efi'", MediaTestData.Variable(steps[0].Actions.OfType<PowerShellAction>().Single().Script, "NtlLoaderName"));
+        Assert.Equal("'bootaa64.efi'", MediaTestData.Variable(steps[1].Actions.OfType<PowerShellAction>().Single().Script, "NtlLoaderName"));
         var candidates = CandidateLines(CreateScript(steps));
         Assert.Equal(2, candidates.Count);
         Assert.All(candidates, c => Assert.Contains("BiosBootFile = $null", c, StringComparison.Ordinal));
@@ -335,7 +342,7 @@ public class CreateIsoTests
         var plan = MediaPlanner.BuildIsoPlan(preset, @"D:\Support\Win11", tools: FakeTools.WithAdk);
 
         Assert.Equal(
-            new[] { "global:workspace:001", "global:media.verify:002", "global:iso.bootfiles:003", "global:iso.create:004" },
+            new[] { "global:workspace:001", "global:media.verify:002", "global:iso.bootfiles.verify:003", "global:iso.bootfiles:004", "global:iso.create:005" },
             plan.Steps.Select(s => s.Id));
         Assert.Contains(plan.Issues, i => i.Code == MediaIssues.MediaFolderInPlace);
         Assert.False(plan.HasErrors);

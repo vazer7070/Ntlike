@@ -152,6 +152,7 @@ public static class MediaPlanner
         var steps = new List<PlanStep>();
         if (settings.Certificate != IsoBootCertificate.Pca2011)
         {
+            steps.Add(VerifyBootMountStep(context));
             steps.Add(BootFiles2023Step(context, mediaRoot, settings.Certificate == IsoBootCertificate.UefiCa2023));
         }
 
@@ -445,6 +446,29 @@ public static class MediaPlanner
                 + "être copié sur une clé USB FAT32. Activez le découpage de l'image (Output.SplitImage) pour une clé USB.",
                 "output.splitImage");
         }
+    }
+
+    /// <summary>
+    /// Vérification du dossier de montage de boot.wim, dans une étape à part : une autre image restée montée dans ce dossier
+    /// arrête le plan avant <see cref="BootFiles2023Step"/>, dont le démontage final perdrait les modifications de cette image.
+    /// </summary>
+    private static PlanStep VerifyBootMountStep(PlanContext context)
+    {
+        var mount = context.Layout.MountDirectoryFor(ImageTargetKind.BootWinPE);
+        return new PlanStep
+        {
+            Id = context.StepId("iso.bootfiles.verify"),
+            Title = $"Vérification du dossier de montage {mount}",
+            Phase = PlanPhase.Iso,
+            Actions =
+            [
+                MediaScripts.Create(
+                    $"Vérification de {mount} : aucune autre image ne doit y être montée",
+                    "vérification du dossier de montage de boot.wim",
+                    "VerifyBootMount.ps1",
+                    ("NtlBootMount", mount)),
+            ],
+        };
     }
 
     private static PlanStep BootFiles2023Step(PlanContext context, string mediaRoot, bool required)
