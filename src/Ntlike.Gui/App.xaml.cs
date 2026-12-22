@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -53,6 +54,7 @@ public partial class App : Application
         services.AddSingleton<IToolLocator>(provider => provider.GetRequiredService<WindowsToolLocator>());
         services.AddSingleton<IToolStatusProvider, WindowsToolStatusProvider>();
         services.AddSingleton<IPresetDialogs, WpfPresetDialogs>();
+        services.AddSingleton<IUsbKeyDialog, WpfUsbKeyDialog>();
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IHostEnvironment>(_ => new HostEnvironment(Elevation.IsElevated));

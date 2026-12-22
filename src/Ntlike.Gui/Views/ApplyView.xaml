@@ -396,6 +396,8 @@
                             Visibility="{Binding ResumeText, Converter={StaticResource NullToVisibility}}" />
                     <Button Content="Journal" Command="{Binding OpenLogCommand}" CommandParameter="{Binding Run.LogFile}" Margin="0,0,8,0"
                             Visibility="{Binding Run.LogFile, Converter={StaticResource NullToVisibility}}" />
+                    <Button Content="Clé USB…" Command="{Binding CreateUsbKeyCommand}" Margin="0,0,8,0"
+                            Visibility="{Binding UsbSource, Converter={StaticResource NullToVisibility}}" />
                     <Button Content="Dossier de sortie" Command="{Binding OpenOutputDirectoryCommand}"
                             Visibility="{Binding Artifacts.Count, Converter={StaticResource CountToVisibility}}" />
                   </WrapPanel>

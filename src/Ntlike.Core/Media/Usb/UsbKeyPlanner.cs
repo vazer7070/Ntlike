@@ -19,6 +19,9 @@ namespace Ntlike.Core.Media.Usb;
 /// </remarks>
 public static class UsbKeyPlanner
 {
+    /// <summary>Étape qui efface le disque : avant elle, rien n'y est écrit.</summary>
+    public const string EraseStepId = "usb:disk";
+
     /// <summary>Portée ouverte pendant la lecture de l'ISO.</summary>
     private const string Scope = "usb";
 
@@ -51,6 +54,13 @@ public static class UsbKeyPlanner
         plan.Issues.AddRange(Check(request, source, inputs));
         plan.Steps.AddRange(Steps(request, source, layout, tools, inputs));
         return plan;
+    }
+
+    /// <summary>Le plan crée une clé USB.</summary>
+    public static bool IsUsbPlan(BuildPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return plan.Steps.Any(s => s.Id == EraseStepId);
     }
 
     private static IEnumerable<ValidationIssue> Check(UsbKeyRequest request, string source, IPlanInputs inputs)
@@ -90,6 +100,13 @@ public static class UsbKeyPlanner
                 yield return TooSmall(request, size);
             }
 
+            yield break;
+        }
+
+        if (WinPath.IsUnder(request.WorkspaceRoot, source))
+        {
+            // Racine d'un disque, le plus souvent : inutile d'en lire tous les fichiers.
+            yield return Error(UsbIssues.SourceNotFound, "Ce dossier contient l'espace de travail : " + source);
             yield break;
         }
 
@@ -174,7 +191,7 @@ public static class UsbKeyPlanner
 
         yield return new PlanStep
         {
-            Id = "usb:disk",
+            Id = EraseStepId,
             Title = $"Effacement et formatage de {disk.Name} ({disk.SizeText})",
             Phase = PlanPhase.Media,
             Actions =

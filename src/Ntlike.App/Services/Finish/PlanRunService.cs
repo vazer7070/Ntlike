@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -262,7 +263,7 @@ public sealed partial class PlanRunService : ObservableObject
         if (!run.IsCancelling && !run.IsRollingBack
             && !_dialogs.Confirm(
                 "Fermer NTLike",
-                "Arrêter l'exécution et fermer NTLike ?\nL'image en cours sera démontée sans enregistrer.",
+                "Arrêter l'exécution et fermer NTLike ?\n" + (UsbKeyPlanner.IsUsbPlan(run.Plan) ? "La clé USB restera inachevée." : "L'image en cours sera démontée sans enregistrer."),
                 isDanger: true))
         {
             return false;

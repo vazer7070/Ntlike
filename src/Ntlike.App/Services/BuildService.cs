@@ -4,6 +4,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
+using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -187,6 +188,13 @@ public sealed class BuildService
         var images = _session.Editions.ToList();
         var root = Layout.Root;
         return Task.Run(() => MediaPlanner.BuildIsoPlan(preset, mediaFolder, isoOutputPath, root, _tools, _inputs, images), cancellationToken);
+    }
+
+    /// <summary>Plan « clé USB amorçable » ; la source est lue hors du thread de l'interface.</summary>
+    public Task<BuildPlan> CreateUsbPlanAsync(UsbKeyRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.Run(() => UsbKeyPlanner.BuildPlan(request, _tools, _inputs), cancellationToken);
     }
 
     /// <summary>

@@ -40,4 +40,7 @@ public sealed class LibraryRowViewModel
 
     /// <summary>L'image est un dossier de support : elle peut devenir une ISO.</summary>
     public bool CanCreateIso { get; }
+
+    /// <summary>Dossier de support ou ISO : l'image peut être mise sur une clé USB.</summary>
+    public bool CanCreateUsbKey => IsReady && (CanCreateIso || Path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
 }

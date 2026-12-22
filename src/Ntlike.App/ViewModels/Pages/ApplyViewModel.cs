@@ -8,11 +8,13 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
+using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -47,6 +49,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     private readonly BusyService _busy;
     private readonly ActivityLog _log;
     private readonly IMessenger _messenger;
+    private readonly IUsbKeyDialog _usbKey;
     private CancellationTokenSource? _checking;
     private PlanRun? _observedRun;
     private string? _planError;
@@ -65,7 +68,8 @@ public sealed partial class ApplyViewModel : PageViewModel
         IToolStatusProvider tools,
         BusyService busy,
         ActivityLog log,
-        IMessenger messenger)
+        IMessenger messenger,
+        IUsbKeyDialog? usbKey = null)
         : base(session)
     {
         _build = build;
@@ -80,6 +84,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         _busy = busy;
         _log = log;
         _messenger = messenger;
+        _usbKey = usbKey ?? new NoUsbKeyDialog();
         _summary = PresetSummary.Describe(session.Preset);
         session.PresetReplaced += (_, _) => OnPresetReplaced();
         runs.PropertyChanged += OnRunsChanged;
@@ -412,7 +417,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 return;
             }
 
-            var (artifacts, isInPlace) = DescribeOutput(request);
+            var (artifacts, isInPlace, media) = DescribeOutput(request);
             BuildPlan plan;
             using (_busy.Begin("Construction du plan…"))
             {
@@ -427,6 +432,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                     ContinueOnError = ContinueOnError,
                     AllowPlanWithErrors = plan.HasErrors,
                     Artifacts = artifacts,
+                    MediaFolder = media,
                 });
             }
             else
@@ -469,7 +475,7 @@ public sealed partial class ApplyViewModel : PageViewModel
             && (run.IsSimulation
                 || _dialogs.Confirm(
                     "Annuler l'exécution",
-                    "Annuler l'exécution ?\nLes modifications de l'image en cours seront perdues.",
+                    "Annuler l'exécution ?\n" + (UsbKeyPlanner.IsUsbPlan(run.Plan) ? "La clé USB restera inachevée." : "Les modifications de l'image en cours seront perdues."),
                     isDanger: true)))
         {
             _runs.Cancel();
@@ -585,6 +591,16 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     [RelayCommand]
     private void OpenOutputDirectory() => OpenFolder("Dossier de sortie", (Run?.Plan.Layout ?? _build.Layout).OutputDirectory);
+
+    /// <summary>ISO ou support que l'exécution a produit, à mettre sur une clé USB ; null s'il n'y en a pas.</summary>
+    public string? UsbSource => Run is { IsSimulation: false, State: PlanRunState.Succeeded or PlanRunState.SucceededWithWarnings } run
+        ? run.Options.MediaFolder is { } media && _files.DirectoryExists(media)
+            ? media
+            : run.Options.Artifacts.Select(a => a.Path).FirstOrDefault(p => p.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) && _files.FileExists(p))
+        : null;
+
+    [RelayCommand]
+    private void CreateUsbKey() => _usbKey.Show(UsbSource);
 
     [RelayCommand]
     private void OpenLogDirectory() => OpenFolder("Dossier des journaux", _build.Layout.LogDirectory);
@@ -804,7 +820,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     }
 
     /// <summary>Fichiers que l'exécution doit produire, et si la source elle-même est modifiée.</summary>
-    private (IReadOnlyList<RunArtifact> Artifacts, bool IsInPlace) DescribeOutput(BuildRequest request)
+    private (IReadOnlyList<RunArtifact> Artifacts, bool IsInPlace, string? MediaFolder) DescribeOutput(BuildRequest request)
     {
         var context = _build.CreateContext(request);
         var image = ImagePlanner.DescribeFinalInstallImage(context);
@@ -821,7 +837,7 @@ public sealed partial class ApplyViewModel : PageViewModel
 
         var isInPlace = WinPath.EqualsPath(image.WorkingImagePath, request.SourcePath)
             || (CanModifyMediaInPlace && !request.CopySourceToWorkspace);
-        return (artifacts, isInPlace);
+        return (artifacts, isInPlace, context.MediaRoot);
     }
 
     /// <summary>Fichier du disque virtuel, ou null si son chemin n'est pas utilisable (le plan le signale).</summary>
@@ -1073,6 +1089,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         OnPropertyChanged(nameof(ResultText));
         OnPropertyChanged(nameof(ResultWarning));
         OnPropertyChanged(nameof(ResumeText));
+        OnPropertyChanged(nameof(UsbSource));
         ResumeCommand.NotifyCanExecuteChanged();
         CancelRunCommand.NotifyCanExecuteChanged();
     }

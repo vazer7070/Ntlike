@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
@@ -115,6 +116,7 @@ public sealed partial class OutputViewModel : PageViewModel
     private readonly BusyService _busy;
     private readonly ActivityLog _log;
     private readonly IMessenger _messenger;
+    private readonly IUsbKeyDialog _usbKey;
     private OutputAnalysis _analysis;
     private string _splitSizeText = string.Empty;
     private string _diskSizeText = string.Empty;
@@ -133,7 +135,8 @@ public sealed partial class OutputViewModel : PageViewModel
         IFreeSpaceProbe space,
         BusyService busy,
         ActivityLog log,
-        IMessenger messenger)
+        IMessenger messenger,
+        IUsbKeyDialog? usbKey = null)
         : base(session)
     {
         _build = build;
@@ -147,6 +150,7 @@ public sealed partial class OutputViewModel : PageViewModel
         _busy = busy;
         _log = log;
         _messenger = messenger;
+        _usbKey = usbKey ?? new NoUsbKeyDialog();
         _analysis = analyzer.Analyze();
         session.PresetReplaced += (_, _) => Reload();
         session.Editions.CollectionChanged += OnSourceChanged;
@@ -575,6 +579,10 @@ public sealed partial class OutputViewModel : PageViewModel
             _messenger.Send(new NavigateToPageNamedRequest(pageTypeName));
         }
     }
+
+    /// <summary>Clé USB à partir du support de l'espace de travail, d'un autre dossier ou d'une ISO.</summary>
+    [RelayCommand]
+    private void CreateUsbKey() => _usbKey.Show(null);
 
     private bool CanCreateIsoFromFolder => !_runs.IsRunning;
 
