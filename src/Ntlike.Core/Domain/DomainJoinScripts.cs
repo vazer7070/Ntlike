@@ -10,9 +10,8 @@ namespace Ntlike.Core.Domain;
 /// <param name="Username">Compte de jonction tel qu'il est passé à <c>Add-Computer</c> (<c>DOMAINE\compte</c> ou UPN).</param>
 /// <param name="Password">Mot de passe du compte de jonction (secret).</param>
 /// <param name="OrganizationalUnit">Unité d'organisation (DN LDAP), facultative.</param>
-/// <param name="NameMode">Mode de nommage du fichier de réponses.</param>
-/// <param name="FixedName">Nom fixe (mode <see cref="ComputerNameMode.Fixed"/>).</param>
-/// <param name="NamePattern">Modèle de nom (mode <see cref="ComputerNameMode.Pattern"/>).</param>
+/// <param name="NameMode">Mode de nommage ; seuls <see cref="ComputerNameMode.Fixed"/> et <see cref="ComputerNameMode.Pattern"/> renomment le poste.</param>
+/// <param name="ComputerName">Nom fixe ou modèle, déjà vérifié ; null : le poste garde son nom (ou le renommage en attente).</param>
 /// <param name="RetryCount">Nombre de tentatives (découverte du contrôleur et jonction).</param>
 /// <param name="RetryDelaySeconds">Délai entre deux tentatives.</param>
 /// <param name="NetworkTimeoutSeconds">Attente maximale du réseau.</param>
@@ -24,8 +23,7 @@ internal sealed record PostSetupJoinSettings(
     string Password,
     string? OrganizationalUnit,
     ComputerNameMode NameMode,
-    string? FixedName,
-    string? NamePattern,
+    string? ComputerName,
     int RetryCount,
     int RetryDelaySeconds,
     int NetworkTimeoutSeconds,
@@ -55,7 +53,8 @@ internal static class DomainJoinScripts
         void Line(string text = "") => script.Append(text).Append("\r\n");
 
         Line("# Jonction au domaine après l'installation (NTLike, module Unattend et domaine).");
-        if (settings.NameMode == ComputerNameMode.Pattern)
+        var namePattern = settings.NameMode == ComputerNameMode.Pattern ? settings.ComputerName : null;
+        if (namePattern is not null)
         {
             foreach (var line in ComputerNamePatternScript.Definition.Split('\n'))
             {
@@ -106,24 +105,22 @@ internal static class DomainJoinScripts
         Line("    # Nom de l'ordinateur : un renommage en attente (ou le nom voulu) est appliqué par la jonction elle-même.");
         Line("    $ntlActiveName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName' -Name ComputerName).ComputerName");
         Line("    $ntlPendingName = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName' -Name ComputerName).ComputerName");
-        switch (settings.NameMode)
+        if (settings.NameMode == ComputerNameMode.Fixed && settings.ComputerName is { } fixedName)
         {
-            case ComputerNameMode.Fixed when !string.IsNullOrWhiteSpace(settings.FixedName):
-                Line($"    $ntlDesiredName = {q(settings.FixedName.Trim())}");
-                break;
-
-            case ComputerNameMode.Pattern when !string.IsNullOrWhiteSpace(settings.NamePattern):
-                Line("    if ($ntlPendingName -ne $ntlActiveName) {");
-                Line("        $ntlDesiredName = $ntlPendingName");
-                Line("    }");
-                Line("    else {");
-                Line($"        $ntlDesiredName = {ComputerNamePatternScript.Invocation(settings.NamePattern.Trim())}");
-                Line("    }");
-                break;
-
-            default:
-                Line("    $ntlDesiredName = $ntlPendingName");
-                break;
+            Line($"    $ntlDesiredName = {q(fixedName)}");
+        }
+        else if (namePattern is not null)
+        {
+            Line("    if ($ntlPendingName -ne $ntlActiveName) {");
+            Line("        $ntlDesiredName = $ntlPendingName");
+            Line("    }");
+            Line("    else {");
+            Line($"        $ntlDesiredName = {ComputerNamePatternScript.Invocation(namePattern)}");
+            Line("    }");
+        }
+        else
+        {
+            Line("    $ntlDesiredName = $ntlPendingName");
         }
 
         Line();

@@ -118,26 +118,9 @@ public static class DomainPlanner
     /// </summary>
     private static void PlanComputerNamePattern(PlanContext context, DomainJoinOptions domain)
     {
-        var unattend = context.Preset.Unattend;
-        if (!unattend.Enabled
-            || unattend.ComputerNameMode != ComputerNameMode.Pattern
-            || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
-            || domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup))
+        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup)
+            || ResolveComputerName(context) is not { Mode: ComputerNameMode.Pattern, Name: { } pattern })
         {
-            return;
-        }
-
-        // Même problème que le générateur (NTL-UNATT-010) : il n'est signalé qu'une fois.
-        var pattern = unattend.ComputerName?.Trim();
-        var error = UnattendValidation.CheckComputerNamePattern(pattern);
-        if (error is not null || pattern is null)
-        {
-            PlanIssues.AddOnce(
-                context,
-                IssueSeverity.Error,
-                UnattendIssueCodes.ComputerNameInvalid,
-                UnattendIssueText.InvalidComputerNamePattern(error ?? "le modèle de nom est vide"),
-                "unattend.computerName");
             return;
         }
 
@@ -149,6 +132,31 @@ public static class DomainPlanner
             Order = ComputerNameHookOrder,
         });
         context.Contributions.RebootRequired = true;
+    }
+
+    /// <summary>
+    /// Nom fixe ou modèle que la post-installation doit appliquer, vérifié par les règles communes
+    /// (<see cref="ComputerNameRules"/>). Sans nom (mode aléatoire ou saisi, nom invalide signalé par NTL-UNATT-010/011,
+    /// fichier de réponses désactivé ou personnalisé : ses réglages sont alors ignorés), le poste garde son nom.
+    /// </summary>
+    private static (ComputerNameMode Mode, string? Name) ResolveComputerName(PlanContext context)
+    {
+        var unattend = context.Preset.Unattend;
+        if (!unattend.Enabled
+            || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            || unattend.ComputerNameMode is not (ComputerNameMode.Fixed or ComputerNameMode.Pattern))
+        {
+            return (ComputerNameMode.Random, null);
+        }
+
+        // Même problème que le générateur : il n'est signalé qu'une fois.
+        if (ComputerNameOption.Check(unattend) is { } issue)
+        {
+            PlanIssues.AddOnce(context, issue);
+            return (ComputerNameMode.Random, null);
+        }
+
+        return (unattend.ComputerNameMode, unattend.ComputerName!.Trim());
     }
 
     private static void RequireAnswerFile(PlanContext context, string what)
@@ -335,15 +343,14 @@ public static class DomainPlanner
         var account = UnattendValidation.IsUserPrincipalName(username) || string.IsNullOrEmpty(credentialDomain)
             ? username
             : $"{credentialDomain}\\{username}";
-        var unattend = context.Preset.Unattend;
+        var computerName = ResolveComputerName(context);
         var settings = new PostSetupJoinSettings(
             domainName,
             account,
             password,
             ou,
-            unattend.ComputerNameMode,
-            unattend.ComputerName,
-            unattend.ComputerName,
+            computerName.Mode,
+            computerName.Name,
             DomainJoinValidator.EffectiveRetryCount(domain),
             DomainJoinValidator.EffectiveRetryDelaySeconds(domain),
             context.Preset.PostSetup.NetworkTimeoutSeconds > 0 ? context.Preset.PostSetup.NetworkTimeoutSeconds : 300,

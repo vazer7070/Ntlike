@@ -273,7 +273,9 @@ l'installation par `Get-NtlikeComputerNameFromPattern` (`ComputerNamePatternScri
   IP active), `{RANDOM[:n]}` (n caractères parmi `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 6 par défaut) ; `:n` garde les n
   derniers caractères (1 à 15) ; jetons insensibles à la casse ;
 - résultat en majuscules, réduit à `[A-Z0-9-]`, tronqué à 15 caractères, tirets de début et de fin retirés ; un nom
-  vide ou uniquement numérique est préfixé par `PC` ; une valeur matérielle illisible donne une chaîne vide.
+  vide ou uniquement numérique est préfixé par `PC` ; un nom d'un seul caractère ou réservé est préfixé par `PC-` (`BA`
+  donne `PC-BA`) : le nom calculé respecte toujours les règles du § 5 ; une valeur matérielle illisible donne une chaîne
+  vide.
 
 Qui renomme :
 
@@ -284,16 +286,31 @@ Qui renomme :
 | `Unattend`, `OfflineBlob`, `FogClient` | aucun (NTL-DOM-020 : renommer un membre du domaine exige des identifiants ; NTL-DOM-011 : nom du blob ; NTL-DOM-027 : FOG impose le nom) |
 
 Un modèle invalide est une erreur (NTL-UNATT-010) et aucun extrait n'est ajouté ; un fichier personnalisé ou
-`Unattend.Enabled = false` désactive le renommage.
+`Unattend.Enabled = false` désactive le renommage. Les mêmes règles valent pour l'extrait de jonction : un nom fixe ou un
+modèle invalide (NTL-UNATT-010, NTL-UNATT-011), ou ceux d'une section `unattend` désactivée ou remplacée par un fichier
+personnalisé, ne sont jamais passés à `Add-Computer -NewName` ; le poste est joint sous son nom actuel (ou en attente).
 
 ## 5. Nom de l'ordinateur
 
 | `ComputerNameMode` | `ComputerName` écrit |
 |---|---|
 | `Random` | `*` |
-| `Fixed` | le nom (1 à 15 caractères : lettres non accentuées, chiffres et tirets, ni tiret en tête ou en fin, pas uniquement des chiffres ; invalide ou absent : `*`, NTL-UNATT-010/011) |
+| `Fixed` | le nom (règles ci-dessous ; invalide ou absent : `*`, NTL-UNATT-010/011) |
 | `Prompt` | aucun (l'OOBE le demande ou Windows en génère un selon la version, NTL-UNATT-013) |
 | `Pattern` | `*`, puis renommage (§ 4.6) |
+
+Règles communes : `Ntlike.Core.Utilities.ComputerNameRules`, utilisées par `UnattendValidation.CheckComputerName`,
+`PresetValidator`, `DomainPlanner` et le script du § 4.6 (qui reprend la même liste de noms réservés). Elles suivent « Naming
+conventions in Active Directory for computers, domains, sites, and OUs » (Microsoft Learn), le nom NetBIOS d'un poste étant
+aussi son nom d'hôte DNS :
+
+- 2 à 15 caractères parmi `[A-Za-z0-9-]`, ni tiret en tête ou en fin, ni uniquement des chiffres ;
+- pas une des 66 chaînes SID de deux lettres du langage SDDL (« SID Strings », `BA`, `SY`, `DC`…), ni `GATEWAY`, `GW` ou
+  `TAC` (RFC 952), ni un mot réservé de Windows (19 mots sans espace : `SERVER`, `DOMAIN`, `USERS`…).
+
+`Problems` renvoie tous les problèmes (un code du validateur par règle), `Check` la raison en français. Un modèle
+(`CheckComputerNamePattern`) doit contenir au moins un jeton et prévoir 15 caractères au plus (texte fixe et longueurs des
+jetons ; un jeton sans longueur compte pour un caractère).
 
 ## 6. Catalogues
 

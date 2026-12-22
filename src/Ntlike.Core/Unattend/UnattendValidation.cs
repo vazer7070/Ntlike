@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Unattend;
 
@@ -10,7 +11,7 @@ namespace Ntlike.Core.Unattend;
 public static partial class UnattendValidation
 {
     /// <summary>Longueur maximale d'un nom d'ordinateur (NetBIOS).</summary>
-    public const int MaxComputerNameLength = 15;
+    public const int MaxComputerNameLength = ComputerNameRules.MaxLength;
 
     /// <summary>Longueur maximale d'un nom de compte local.</summary>
     public const int MaxAccountNameLength = 20;
@@ -31,40 +32,17 @@ public static partial class UnattendValidation
     /// <summary>Jetons reconnus dans un modèle de nom d'ordinateur (<c>{SERIAL:8}</c>, <c>{MAC:6}</c>, <c>{RANDOM:5}</c>).</summary>
     public static IReadOnlyList<string> ComputerNamePatternTokens { get; } = ["SERIAL", "MAC", "RANDOM"];
 
-    /// <summary>Nom d'ordinateur : 1 à 15 caractères, lettres, chiffres et tirets, pas de tiret en tête ou en fin, pas uniquement des chiffres.</summary>
-    public static string? CheckComputerName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return "le nom de l'ordinateur est vide";
-        }
-
-        if (name.Length > MaxComputerNameLength)
-        {
-            return $"le nom de l'ordinateur dépasse {MaxComputerNameLength} caractères";
-        }
-
-        if (!ComputerNameCharacters().IsMatch(name))
-        {
-            return "le nom de l'ordinateur ne peut contenir que des lettres non accentuées, des chiffres et des tirets";
-        }
-
-        if (name.StartsWith('-') || name.EndsWith('-'))
-        {
-            return "le nom de l'ordinateur ne peut pas commencer ni se terminer par un tiret";
-        }
-
-        if (name.All(char.IsAsciiDigit))
-        {
-            return "le nom de l'ordinateur ne peut pas être composé uniquement de chiffres";
-        }
-
-        return null;
-    }
+    /// <summary>
+    /// Nom d'ordinateur : 2 à 15 caractères, lettres non accentuées, chiffres et tirets, pas de tiret en tête ou en fin, pas
+    /// uniquement des chiffres, pas un nom réservé (règles communes : <see cref="ComputerNameRules"/>).
+    /// </summary>
+    public static string? CheckComputerName(string? name) => ComputerNameRules.Check(name);
 
     /// <summary>
     /// Modèle de nom d'ordinateur (<see cref="Presets.ComputerNameMode.Pattern"/>) : texte autorisé et jetons
-    /// <c>{SERIAL[:n]}</c>, <c>{MAC[:n]}</c>, <c>{RANDOM[:n]}</c> (n de 1 à 15).
+    /// <c>{SERIAL[:n]}</c>, <c>{MAC[:n]}</c>, <c>{RANDOM[:n]}</c> (n de 1 à 15), 15 caractères au plus au total (un jeton sans
+    /// longueur compte pour un caractère). Un résultat d'un seul caractère, numérique ou réservé est corrigé sur le poste
+    /// (<see cref="ComputerNamePatternScript"/>).
     /// </summary>
     public static string? CheckComputerNamePattern(string? pattern)
     {
@@ -79,30 +57,41 @@ public static partial class UnattendValidation
             return "le modèle contient un jeton inconnu (jetons reconnus : {SERIAL:n}, {MAC:n}, {RANDOM:n})";
         }
 
-        if (literal.Length > 0 && !ComputerNameCharacters().IsMatch(literal))
+        if (!literal.All(ComputerNameRules.IsAllowedCharacter))
         {
             return "le texte fixe du modèle ne peut contenir que des lettres non accentuées, des chiffres et des tirets";
         }
 
+        var minimumLength = literal.Length;
+        var tokens = 0;
         foreach (Match match in PatternToken().Matches(pattern))
         {
+            tokens++;
+            var length = 1;
             if (match.Groups[2].Success
-                && (!int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var length)
+                && (!int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out length)
                     || length < 1 || length > MaxComputerNameLength))
             {
                 return $"la longueur du jeton {match.Value} doit être comprise entre 1 et {MaxComputerNameLength}";
             }
+
+            minimumLength += length;
         }
 
-        if (!PatternToken().IsMatch(pattern))
+        if (tokens == 0)
         {
             return "le modèle ne contient aucun jeton : utilisez le mode « nom fixe »";
         }
 
-        return null;
+        return minimumLength > MaxComputerNameLength
+            ? $"le modèle prévoit {minimumLength} caractères, au-delà des {MaxComputerNameLength} autorisés (texte fixe et longueurs des jetons)"
+            : null;
     }
 
-    /// <summary>Longueur maximale d'un nom produit par le modèle (les jetons sans longueur comptent pour 15), avant troncature.</summary>
+    /// <summary>
+    /// Longueur maximale d'un nom produit par le modèle, avant troncature : un jeton <c>{SERIAL}</c> ou <c>{MAC}</c> sans longueur
+    /// compte pour 15, <c>{RANDOM}</c> pour <see cref="ComputerNamePatternScript.DefaultRandomLength"/>.
+    /// </summary>
     public static int ComputerNamePatternMaxLength(string pattern)
     {
         ArgumentNullException.ThrowIfNull(pattern);
@@ -111,7 +100,9 @@ public static partial class UnattendValidation
         {
             total += match.Groups[2].Success && int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n)
                 ? n
-                : match.Groups[1].Value.Equals("RANDOM", StringComparison.OrdinalIgnoreCase) ? 5 : MaxComputerNameLength;
+                : match.Groups[1].Value.Equals("RANDOM", StringComparison.OrdinalIgnoreCase)
+                    ? ComputerNamePatternScript.DefaultRandomLength
+                    : MaxComputerNameLength;
         }
 
         return total;
@@ -431,9 +422,6 @@ public static partial class UnattendValidation
 
         return result;
     }
-
-    [GeneratedRegex("^[A-Za-z0-9-]+$")]
-    private static partial Regex ComputerNameCharacters();
 
     [GeneratedRegex(@"\{(SERIAL|MAC|RANDOM)(?::(\d+))?\}", RegexOptions.IgnoreCase)]
     private static partial Regex PatternToken();

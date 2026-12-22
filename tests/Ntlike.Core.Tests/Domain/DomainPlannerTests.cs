@@ -133,6 +133,50 @@ public sealed class DomainPlannerTests
         Assert.Equal(mode == ComputerNameMode.Pattern, script.Contains("function Get-NtlikeComputerNameFromPattern", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(ComputerNameMode.Fixed, "SERVER", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Fixed, "DC", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Fixed, "PC_42", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Fixed, " ", "NTL-UNATT-011")]
+    [InlineData(ComputerNameMode.Pattern, "PC-{SERIE}", "NTL-UNATT-010")]
+    [InlineData(ComputerNameMode.Pattern, null, "NTL-UNATT-010")]
+    public void Post_setup_hook_never_joins_with_an_invalid_name(ComputerNameMode mode, string? name, string code)
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("$ntlDesiredName = $ntlPendingName", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Get-NtlikeComputerNameFromPattern", script, StringComparison.Ordinal);
+        Assert.Single(context.Issues, i => i.Code == code && i.Severity == IssueSeverity.Error && i.Path == "unattend.computerName");
+
+        // Le générateur du fichier de réponses signale le même problème : il n'apparaît qu'une fois dans le plan.
+        _ = UnattendPlanner.WriteMediaAnswerFile(context).ToList();
+        Assert.Single(context.Issues, i => i.Code == code);
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, @"D:\Reponses\unattend.xml")]
+    public void Post_setup_hook_ignores_the_name_of_an_unused_answer_file(bool enabled, string? customAnswerFile)
+    {
+        var context = TestContexts.Create(PresetWith(PostSetupJoin(), u =>
+        {
+            u.Enabled = enabled;
+            u.CustomAnswerFile = customAnswerFile;
+            u.ComputerNameMode = ComputerNameMode.Fixed;
+            u.ComputerName = "PC-0042";
+        }));
+
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+
+        Assert.DoesNotContain("PC-0042", script, StringComparison.Ordinal);
+        Assert.Contains("$ntlDesiredName = $ntlPendingName", script, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Post_setup_join_without_password_contributes_nothing()
     {

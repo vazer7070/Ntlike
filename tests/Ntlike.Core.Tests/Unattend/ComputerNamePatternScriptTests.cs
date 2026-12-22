@@ -1,8 +1,8 @@
-using System.Diagnostics;
-using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.Unattend;
 
@@ -42,6 +42,30 @@ public sealed class ComputerNamePatternScriptTests
         Assert.Null(UnattendValidation.CheckComputerName(name));
     }
 
+    [Fact]
+    public void Reserved_numeric_or_single_character_results_are_avoided()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        // Une fonction du même nom que la cmdlet est prioritaire : le numéro de série lu est celui du scénario.
+        var serials = ComputerNameRules.ReservedNameList.Split(' ').Concat(["x", "7", "0123456789012345", "---", "", "PC", "é", "a-", "Default string"]).ToList();
+        var script = ComputerNamePatternScript.Definition + "\n"
+            + "function Get-CimInstance { param($ClassName, $Filter, $ErrorAction) if ($ClassName -eq 'Win32_BIOS') { [pscustomobject]@{ SerialNumber = $script:serial } } }\n"
+            + $"foreach ($script:serial in {PowerShellLiteral.Array(serials)}) {{ Write-Output ('{{0}}={{1}}' -f $script:serial, ({ComputerNamePatternScript.Invocation("{SERIAL:15}")})) }}\n";
+
+        var run = PowerShellRunner.Run(script);
+
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        var names = run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => l.Split('=')).ToList();
+        Assert.Equal(serials.Count, names.Count);
+        Assert.All(names, n => Assert.Null(ComputerNameRules.Check(n[1])));
+        Assert.All(names.Take(serials.Count - 9), n => Assert.Equal(ComputerNameRules.SafePrefix + n[0], n[1]));
+        Assert.Equal(["PC-X", "PC7", "PC1234567890123", "PC", "PC", "PC", "PC", "PC-A", "DEFAULTSTRING"], names.TakeLast(9).Select(n => n[1]));
+    }
+
     /// <summary>Exécute la fonction avec pwsh (sans carte réseau ni BIOS interrogeables : valeurs vides) ; null si pwsh est absent.</summary>
     private static string? Run(string pattern)
     {
@@ -50,33 +74,8 @@ public sealed class ComputerNamePatternScriptTests
             return null;
         }
 
-        var directory = Directory.CreateTempSubdirectory("ntlike-name-");
-        try
-        {
-            var path = Path.Combine(directory.FullName, "name.ps1");
-            File.WriteAllText(path, ComputerNamePatternScript.Definition + "\n" + ComputerNamePatternScript.Invocation(pattern) + "\n", new UTF8Encoding(true));
-            var start = new ProcessStartInfo("pwsh", ["-NoProfile", "-NonInteractive", "-File", path])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                StandardOutputEncoding = Encoding.UTF8,
-            };
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(60_000))
-            {
-                process.Kill(entireProcessTree: true);
-                Assert.Fail("pwsh ne répond pas.");
-            }
-
-            Assert.True(process.ExitCode == 0, error.Result);
-            return output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? string.Empty;
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
+        var run = PowerShellRunner.Run(ComputerNamePatternScript.Definition + "\n" + ComputerNamePatternScript.Invocation(pattern) + "\n");
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? string.Empty;
     }
 }

@@ -7,7 +7,7 @@ public sealed class UnattendValidationTests
 {
     [Theory]
     [InlineData("PC-0001")]
-    [InlineData("a")]
+    [InlineData("a1")]
     [InlineData("ABCDEFGHIJKLMNO")]
     [InlineData("1PC")]
     [InlineData("W11-COMPTA-07")]
@@ -15,8 +15,11 @@ public sealed class UnattendValidationTests
 
     [Theory]
     [InlineData("")]
+    [InlineData("a")]
     [InlineData("ABCDEFGHIJKLMNOP")]
     [InlineData("12345")]
+    [InlineData("DC")]
+    [InlineData("domain")]
     [InlineData("-PC")]
     [InlineData("PC-")]
     [InlineData("PC_01")]
@@ -30,6 +33,10 @@ public sealed class UnattendValidationTests
     [InlineData("PC-{SERIAL:8}", null)]
     [InlineData("{MAC}", null)]
     [InlineData("LAB-{RANDOM:4}", null)]
+    [InlineData("COMPTA-{SERIAL:8}", null)]
+    [InlineData("SALLE-INFO-{SERIAL}", null)]
+    [InlineData("COMPTA-{SERIAL:9}", "prévoit 16 caractères")]
+    [InlineData("SALLE-INFORMATIQUE-{SERIAL}", "prévoit 20 caractères")]
     [InlineData("PC-0001", "aucun jeton")]
     [InlineData("PC-{SERIE}", "jeton inconnu")]
     [InlineData("PC_{SERIAL}", "texte fixe")]
@@ -49,6 +56,13 @@ public sealed class UnattendValidationTests
             Assert.Contains(expectedError, error, StringComparison.Ordinal);
         }
     }
+
+    [Theory]
+    [InlineData("PC-{SERIAL:8}", 11)]
+    [InlineData("PC-{SERIAL}", 18)]
+    [InlineData("PC-{RANDOM}", 9)]
+    [InlineData("{mac:6}-{random:3}", 10)]
+    public void Computer_name_pattern_lengths(string pattern, int expected) => Assert.Equal(expected, UnattendValidation.ComputerNamePatternMaxLength(pattern));
 
     [Theory]
     [InlineData("itadmin", true)]

@@ -422,9 +422,22 @@ n'affiche jamais la valeur d'un secret dans ses journaux ni dans les messages de
 Jetons d'un modèle : `{SERIAL:n}` (numéro de série), `{MAC:n}` (adresse MAC), `{RANDOM:n}` (caractères aléatoires), où
 `n` est le nombre de caractères retenus, de 1 à 15, par exemple `LAB-{MAC:6}` ou `WS-{RANDOM:5}`.
 
-Règles vérifiées : 15 caractères au plus (limite NetBIOS, modèle compris), lettres non accentuées, chiffres et tirets
-(pas de tiret initial ni final), pas uniquement des chiffres, pas le nom d'un compte local, et `*` seulement en mode
-`random`. Un nom fixe avec un déploiement en série (WDS, kit réseau) donnerait le même nom à tous les postes.
+Règles vérifiées (celles de Microsoft pour les noms NetBIOS et DNS, communes au preset, au fichier de réponses et à la
+jonction au domaine) :
+
+- 2 à 15 caractères (limite NetBIOS, modèle compris) ;
+- lettres non accentuées, chiffres et tirets seulement, sans tiret initial ni final ;
+- pas uniquement des chiffres ;
+- pas un nom réservé : les abréviations de deux lettres des comptes bien connus dans les descripteurs de sécurité de Windows
+  (`BA`, `SY`, `DC`, `PO`…, liste « SID Strings »), `GATEWAY`, `GW`, `TAC` (RFC 952) et les mots réservés de Windows
+  (`ANONYMOUS`, `BATCH`, `BUILTIN`, `DIALUP`, `DOMAIN`, `ENTERPRISE`, `INTERACTIVE`, `INTERNET`, `LOCAL`, `NETWORK`, `NULL`,
+  `PROXY`, `RESTRICTED`, `SELF`, `SERVER`, `SERVICE`, `SYSTEM`, `USERS`, `WORLD`) ;
+- pas le nom d'un compte local, et `*` seulement en mode `random`.
+
+Un nom calculé par un modèle est corrigé sur le poste s'il enfreint ces règles : tirets de début et de fin retirés, préfixe
+`PC` pour un nom vide ou numérique, préfixe `PC-` pour un nom d'un seul caractère ou réservé (`BA` devient `PC-BA`).
+
+Un nom fixe avec un déploiement en série (WDS, kit réseau) donnerait le même nom à tous les postes.
 
 ## Jonction au domaine
 
@@ -797,14 +810,14 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-111` | Information | Le disque indiqué sera entièrement effacé, sans confirmation. |
 | `NTL-UNATT-112` | Erreur | Disposition de disque invalide : numéro de disque négatif ou partition EFI de moins de 100 Mo. |
 | `NTL-UNATT-113` | Erreur | Nom d'ordinateur (mode `fixed`) ou modèle (mode `pattern`) manquant. |
-| `NTL-UNATT-114` | Erreur | Nom d'ordinateur (ou noms produits par le modèle) de plus de 15 caractères. |
+| `NTL-UNATT-114` | Erreur | Nom d'ordinateur (ou noms prévus par le modèle : texte fixe et longueurs des jetons) de plus de 15 caractères. |
 | `NTL-UNATT-115` | Erreur | Caractères interdits dans le nom d'ordinateur (espace, `. , ; : * ? " < > \| / \ @ # $ % ( ) + = [ ] { } ~ ^ ' ! &`, accent grave). |
 | `NTL-UNATT-116` | Erreur | Nom d'ordinateur composé uniquement de chiffres. |
 | `NTL-UNATT-117` | Erreur | `*` (nom aléatoire) en mode `fixed` ou `pattern` : choisissez le mode `random`. |
-| `NTL-UNATT-118` | Avertissement | Nom d'ordinateur non conforme au DNS (lettre accentuée, « _ », tiret initial ou final). |
+| `NTL-UNATT-118` | Erreur | Nom d'ordinateur non conforme au DNS (lettre accentuée, « _ », tiret initial ou final). |
 | `NTL-UNATT-119` | Avertissement | Nom indiqué alors que le mode `random` ou `prompt` l'ignore. |
 | `NTL-UNATT-120` | Erreur | Jeton inconnu dans le modèle de nom, ou longueur de jeton hors de 1 à 15. |
-| `NTL-UNATT-121` | Avertissement | Modèle de nom sans jeton : tous les postes porteront le même nom. |
+| `NTL-UNATT-121` | Erreur | Modèle de nom sans jeton : utilisez le mode `fixed` pour un nom fixe. |
 | `NTL-UNATT-122` | Erreur | Nom d'ordinateur identique au nom d'un compte local. |
 | `NTL-UNATT-123` | Erreur | Nom de compte local vide, de plus de 20 caractères, avec un caractère interdit ou un point final. |
 | `NTL-UNATT-124` | Erreur | Nom de compte réservé par Windows (Administrateur, Invité, System…). |
@@ -833,6 +846,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-147` | Avertissement | Fuseau horaire inconnu du catalogue des fuseaux. |
 | `NTL-UNATT-148` | Avertissement | Partition de récupération de moins de 500 Mo : probablement trop petite pour WinRE et ses mises à jour. |
 | `NTL-UNATT-149` | Avertissement | Nom d'ordinateur fixe avec un déploiement WDS (fichier de réponses associé) ou par le kit réseau : tous les postes porteraient le même nom. |
+| `NTL-UNATT-150` | Erreur | Nom d'ordinateur d'un seul caractère : un nom d'hôte DNS en compte au moins deux. |
+| `NTL-UNATT-151` | Erreur | Nom d'ordinateur réservé : abréviation SDDL de deux lettres (`BA`, `SY`, `DC`…), `GATEWAY`, `GW`, `TAC` ou mot réservé de Windows (`SERVER`, `DOMAIN`, `USERS`…). |
 
 ### Domaine
 
