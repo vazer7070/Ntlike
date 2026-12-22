@@ -42,6 +42,11 @@ public sealed class SecretLeakTests : IDisposable
         fog.OAuthClientId = "ntlike";
         fog.OAuthClientSecret = Secret("oauth");
         fog.AgentEnrollmentToken = Secret("inscription");
+        fog.Publish.Enabled = true;
+        fog.Publish.UploadSnapins = true;
+        fog.Publish.ActiveDirectoryDefaults = true;
+        fog.Publish.UserName = "ntlike";
+        fog.Publish.Password = Secret("interface-web");
         fog.Ssh.Enabled = true;
         fog.Ssh.UserName = "ntlike";
         fog.Ssh.HostKeyFingerprint = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
