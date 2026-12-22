@@ -3,6 +3,7 @@ using Ntlike.Core.Domain;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Deployment;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
@@ -256,6 +257,21 @@ public sealed class DomainPlannerTests
         Assert.False(hook.ContainsSecret);
         ScriptChecks.AssertPowerShell51(hook.PowerShell);
         Assert.Contains(@"@('CORP\Support')", hook.PowerShell, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Request_odj_uses_the_djoin_of_the_tool_locator()
+    {
+        const string djoin = @"C:\Windows\Sysnative\djoin.exe";
+        var inputs = new InMemoryPlanInputs().AddBytes(BlobFile, Encoding.Unicode.GetBytes(OfflineDomainBlobTests.SampleBlob + "\0"));
+        var context = TestContexts.Create(
+            PresetWith(OfflineJoin(OfflineBlobMethod.RequestOdj)),
+            tools: new FakeAdkTools { DjoinPath = djoin },
+            inputs: inputs);
+
+        var run = Assert.IsType<RunProcessAction>(Assert.Single(Assert.Single(DomainPlanner.ApplyOffline(context)).Actions));
+
+        Assert.Equal(djoin, run.FileName);
     }
 
     [Fact]

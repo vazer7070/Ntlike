@@ -60,7 +60,7 @@ ajoutés sans doublon (`PlanIssues.AddOnce`, égalité des `ValidationIssue`).
 | Fichier intégré | `unattend.embed` | `Unattend` | `WriteTextFileAction(<montage>\Windows\Panther\unattend.xml)`, UTF-8 sans BOM, `Sensitive` si secret |
 | Fichier du support | `unattend.media` | `Media` | `WriteTextFileAction(<support>\autounattend.xml)`, idem |
 | Fichier personnalisé | `unattend.embed-custom`, `unattend.media-custom` | `Unattend`, `Media` | `CreateDirectoryAction` + `CopyAction` |
-| Jonction hors ligne | `domain.requestodj` | `Domain` | `RunProcessAction("djoin.exe", "/requestodj /loadfile <blob> /windowspath <montage>\Windows")` |
+| Jonction hors ligne | `domain.requestodj` | `Domain` | `RunProcessAction(Tools.DjoinPath, "/requestodj /loadfile <blob> /windowspath <montage>\Windows")` |
 
 ## 3. Générateur
 
@@ -540,7 +540,6 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; la valeur `{SERIAL}`
   d'une machine virtuelle ou d'un BIOS mal renseigné peut être générique (même nom sur plusieurs postes).
 - Paramètres du client WDS sans effet sur Windows 11 (limite de Microsoft).
-- `djoin.exe` est appelé par son nom (outil du système hôte, pas d'entrée dans `IToolLocator`).
 
 ## 11. Tronc commun
 
@@ -555,7 +554,6 @@ Réglée depuis : index final d'une édition après `RemoveOtherEditions`, donn�
 Demandes d'évolution :
 
 - `CopyAction.Sensitive` (ou équivalent) pour copier un fichier personnalisé contenant des secrets sans le journaliser.
-- Une entrée `IToolLocator` pour `djoin.exe`.
 - Une validation commune de la longueur des commandes générées par les autres modules avant leur contribution (la limite
   de 259 caractères est appliquée ici, mais l'erreur arrive tard).
 - Module Post-installation : ne pas renommer le poste de son côté quand `Unattend.ComputerNameMode = Pattern` ;

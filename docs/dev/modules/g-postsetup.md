@@ -412,12 +412,12 @@ dossiers temporaires.
 
 ## 13. Demandes au socle
 
-- Confirmer la sémantique de `CopyAction` pour un dossier (`Recurse = true` : le contenu va dans `Destination`) et la
-  création du dossier parent.
-- Encodage utilisé par l'exécuteur pour `PowerShellAction` (texte non ASCII dans le script de conservation de
-  SetupComplete.cmd).
-- Entrée `icacls.exe` dans le localisateur d'outils (`IToolLocator`), comme `reg.exe`.
 - THIRD-PARTY-NOTICES : manifestes winget-pkgs (MIT) et liste d'applications de winutil (MIT) utilisés pour le catalogue.
 
-Réglée depuis : le module Unattend place `Contributions.FirstLogonCommands` après les commandes du preset, quel que soit
-leur ordre ; la commande NTLike (ordre 1000) est donc la dernière (`PostSetupIntegrationTests`).
+Réglées depuis :
+
+- le module Unattend place `Contributions.FirstLogonCommands` après les commandes du preset, quel que soit leur ordre ; la
+  commande NTLike (ordre 1000) est donc la dernière (`PostSetupIntegrationTests`) ;
+- l'exécuteur copie le contenu d'un dossier dans `CopyAction.Destination` et crée le dossier parent d'un fichier copié ;
+- il écrit les scripts de `PowerShellAction` en UTF-8 avec BOM : le texte accentué est bien lu par Windows PowerShell 5.1 ;
+- `icacls.exe` vient du localisateur d'outils (`IToolLocator.IcaclsPath`).

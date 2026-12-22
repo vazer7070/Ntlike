@@ -7,7 +7,10 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.Deployment;
 
-/// <summary>Outils simulés d'une installation par défaut de l'ADK et de son module WinPE.</summary>
+/// <summary>
+/// Outils simulés d'une installation par défaut de l'ADK et de son module WinPE ; djoin.exe et icacls.exe sont donnés par leur
+/// nom, sauf chemin choisi par le test.
+/// </summary>
 internal sealed class FakeAdkTools : IToolLocator
 {
     public const string AdkRoot = @"C:\Program Files (x86)\Windows Kits\10\Assessment and Deployment Kit";
@@ -29,6 +32,10 @@ internal sealed class FakeAdkTools : IToolLocator
     public string? OscdimgPath { get; init; } = OscdimgExe;
 
     public string? WinPEAddonPath { get; init; } = WinPERoot;
+
+    public string DjoinPath { get; init; } = "djoin.exe";
+
+    public string IcaclsPath { get; init; } = "icacls.exe";
 }
 
 /// <summary>Aides communes aux tests du module Déploiement.</summary>

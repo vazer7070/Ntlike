@@ -3,6 +3,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Tests.Deployment;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
@@ -208,6 +209,18 @@ public class PostSetupPlannerTests
         Assert.Contains("-ContinueOnError $true -Sensitive -ScriptBlock { Invoke-NtlikeScriptItem -Item $script:NtlikeScripts['01-licence'] }", postSetup);
         Assert.Contains("-Sensitive -RemoveScriptFile -ScriptFile (Join-Path $NtlikeRoot 'Scripts\\Secrets\\Hook-01-jonction-au-domaine.ps1')", postSetup);
         Assert.Contains("finally {\r\n    Remove-NtlikePath -Path (Join-Path $NtlikeRoot 'Scripts\\Secrets')\r\n}", postSetup);
+    }
+
+    [Fact]
+    public void Apply_UsesTheIcaclsOfTheToolLocator()
+    {
+        const string icaclsPath = @"C:\Windows\Sysnative\icacls.exe";
+        var context = TestContexts.Create(NewPreset(), tools: new FakeAdkTools { IcaclsPath = icaclsPath });
+        context.Contributions.SetupCompleteHooks.Add(Hook("Jonction au domaine", "Join-Test", PostSetupHookStage.AfterSoftware, secret: true));
+
+        var run = Assert.Single(Apply(context).ActionsOf<RunProcessAction>(), a => a.Arguments.Contains("/inheritance:r", StringComparison.Ordinal));
+
+        Assert.Equal(icaclsPath, run.FileName);
     }
 
     [Fact]

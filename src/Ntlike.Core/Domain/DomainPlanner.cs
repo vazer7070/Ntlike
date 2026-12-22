@@ -294,7 +294,7 @@ public static class DomainPlanner
                 Actions =
                 [
                     new RunProcessAction(
-                        "djoin.exe",
+                        context.Tools.DjoinPath,
                         $"/requestodj /loadfile {CommandLine.Quote(blob.Path)} /windowspath {CommandLine.Quote(windowsDirectory)}"),
                 ],
             },
