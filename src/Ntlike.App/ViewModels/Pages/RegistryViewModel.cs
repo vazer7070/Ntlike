@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -12,17 +14,19 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.ViewModels.Pages;
 
 /// <summary>
-/// Page « Registre » : fichiers .reg importés dans l'image et opérations de registre personnalisées. Chaque fichier est lu et
-/// vérifié comme à la planification, et la destination de chaque clé dans l'image est affichée.
+/// Page « Registre » : opérations de registre, explorateur des ruches de l'image et fichiers .reg, vérifiés comme à la planification.
 /// Écrit <c>registry.regFiles</c> et <c>registry.operations</c>.
 /// </summary>
 public sealed partial class RegistryViewModel : PageViewModel
 {
-    /// <summary>Onglet « Fichiers .reg ».</summary>
-    public const int FilesTab = 0;
+    /// <summary>Onglet « Opérations ».</summary>
+    public const int OperationsTab = 0;
 
-    /// <summary>Onglet « Opérations personnalisées ».</summary>
-    public const int OperationsTab = 1;
+    /// <summary>Onglet « Image ».</summary>
+    public const int ImageTab = 1;
+
+    /// <summary>Onglet « Fichiers .reg ».</summary>
+    public const int FilesTab = 2;
 
     private const string RegFilter = "Fichiers de registre (*.reg)|*.reg|Tous les fichiers (*.*)|*.*";
     private const int MaxListedLines = 8;
@@ -47,7 +51,9 @@ public sealed partial class RegistryViewModel : PageViewModel
         IFileSystem fileSystem,
         RegFileInspector inspector,
         PresetPathResolver paths,
-        PresetSectionValidator validator)
+        PresetSectionValidator validator,
+        ImageRegistryReader registry,
+        IMessenger messenger)
         : base(session)
     {
         _dialogs = dialogs;
@@ -57,6 +63,7 @@ public sealed partial class RegistryViewModel : PageViewModel
         _inspector = inspector;
         _paths = paths;
         _validator = validator;
+        Browser = new RegistryBrowserViewModel(session, messenger, registry, OpenOperation, DiscardOperations);
         RegFiles = new PathListEditorViewModel(() => Session.Preset.Registry.RegFiles, session.MarkDirty, dialogs, () => _paths.PresetDirectory)
         {
             AllowFolders = false,
@@ -79,6 +86,9 @@ public sealed partial class RegistryViewModel : PageViewModel
     /// <summary>Onglet affiché.</summary>
     [ObservableProperty]
     private int _selectedTab;
+
+    /// <summary>Explorateur des ruches de l'image.</summary>
+    public RegistryBrowserViewModel Browser { get; }
 
     /// <summary>Saisie des chemins de fichiers .reg (la page affiche elle-même la liste, dans <see cref="Files"/>).</summary>
     public PathListEditorViewModel RegFiles { get; }
@@ -112,7 +122,7 @@ public sealed partial class RegistryViewModel : PageViewModel
 
     public bool HasSelectedOperation => SelectedOperation is not null;
 
-    public string OperationsHeader => Operations.Count == 0 ? "Opérations personnalisées" : $"Opérations personnalisées ({Operations.Count})";
+    public string OperationsHeader => Operations.Count == 0 ? "Opérations" : $"Opérations ({Operations.Count})";
 
     /// <summary>Résumé des opérations, avec le nombre de celles à corriger.</summary>
     public string OperationsSummary
@@ -128,7 +138,7 @@ public sealed partial class RegistryViewModel : PageViewModel
             return Operations.Count(o => !o.IsValid) switch
             {
                 0 => text,
-                var n => $"{text}, dont {n} à corriger avant de construire l'image",
+                var n => $"{text}, dont {n} à corriger",
             };
         }
     }
@@ -139,14 +149,23 @@ public sealed partial class RegistryViewModel : PageViewModel
         _isActive = true;
         RefreshFiles();
         ValidateOperations();
-        return FilesCheck;
+        return SelectedTab == ImageTab ? Task.WhenAll(FilesCheck, Browser.ActivateAsync()) : FilesCheck;
     }
 
     public override void OnDeactivated()
     {
         _isActive = false;
         _checkCancellation?.Cancel();
+        Browser.Deactivate();
         SelectedOperation?.NormalizeKey();
+    }
+
+    partial void OnSelectedTabChanged(int value)
+    {
+        if (_isActive && value == ImageTab)
+        {
+            _ = Browser.ActivateAsync();
+        }
     }
 
     /// <summary>Relit le preset (chargement, nouveau preset).</summary>
@@ -228,13 +247,9 @@ public sealed partial class RegistryViewModel : PageViewModel
             return;
         }
 
-        // Tous les fichiers sont appliqués avant les opérations : celles d'un fichier suivi par d'autres changent donc de rang.
-        var isLast = Files.IndexOf(file) == Files.Count - 1;
-        var message = $"Remplacer « {file.FileName} » par ses {import.Operations.Count} opération(s) ?\n\n"
-            + "Elles seront enregistrées dans le preset et modifiables une par une. Le fichier est retiré de la liste, pas du disque."
-            + (isLast ? string.Empty : "\n\nElles seront appliquées après les fichiers .reg qui le suivent dans la liste.")
-            + DescribeSkipped(import);
-        if (!_dialogs.Confirm("Convertir en opérations", message))
+        // Le fichier quitte la liste : ce qui ne peut pas être repris serait perdu sans rien dire.
+        if (import.SkippedCount > 0
+            && !_dialogs.Confirm("Convertir en opérations", $"Remplacer « {file.FileName} » par ses {import.Operations.Count} opérations ?" + DescribeSkipped(import)))
         {
             return;
         }
@@ -416,7 +431,7 @@ public sealed partial class RegistryViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(HasOperations))]
     private void ClearOperations()
     {
-        if (_dialogs.Confirm("Opérations personnalisées", $"Supprimer les {Operations.Count} opération(s) de la liste ?"))
+        if (_dialogs.Confirm("Tout supprimer", $"Supprimer les {Operations.Count} opérations de la liste ?"))
         {
             SelectedOperation = null;
             PresetOperations.Clear();
@@ -454,7 +469,7 @@ public sealed partial class RegistryViewModel : PageViewModel
         var valid = Operations.Where(o => o.IsValid).Select(o => o.Operation).ToList();
         if (valid.Count == 0)
         {
-            _dialogs.ShowWarning("Export impossible", "Aucune opération valide à exporter : corrigez d'abord les erreurs signalées dans la liste.");
+            _dialogs.ShowWarning("Export impossible", "Aucune opération valide.");
             return;
         }
 
@@ -471,17 +486,22 @@ public sealed partial class RegistryViewModel : PageViewModel
         var remarks = new List<string>();
         if (Operations.Count > valid.Count)
         {
-            remarks.Add($"{Operations.Count - valid.Count} opération(s) en erreur n'ont pas été exportées.");
+            remarks.Add($"Non exportées, en erreur : {Operations.Count - valid.Count}.");
         }
 
         if (valid.Count(o => o.OnlyIfKeyExists) is > 0 and var conditional)
         {
-            remarks.Add($"{conditional} opération(s) limitées aux clés existantes sont écrites sans cette condition : le format .reg ne sait pas l'exprimer.");
+            remarks.Add($"Condition « si la clé existe » perdue : {conditional}.");
+        }
+
+        if (valid.Count(o => o is { Kind: RegistryOperationKind.SetValue, Sensitive: true }) is > 0 and var sensitive)
+        {
+            remarks.Add($"Valeurs sensibles écrites en clair : {sensitive}.");
         }
 
         if (remarks.Count > 0)
         {
-            _dialogs.ShowWarning("Export", string.Join("\n\n", remarks));
+            _dialogs.ShowWarning("Export", string.Join("\n", remarks));
         }
     });
 
@@ -504,6 +524,53 @@ public sealed partial class RegistryViewModel : PageViewModel
         {
             SelectedOperation = Operations[index];
         }
+    }
+
+    /// <summary>Inscrit une opération créée par l'explorateur ; elle remplace celle qui portait sur la même valeur ou la même clé.</summary>
+    private void OpenOperation(RegistryOperation operation, bool edit)
+    {
+        var existing = Operations.FirstOrDefault(o => ReferenceEquals(o.Operation, operation));
+        if (existing is null)
+        {
+            if (operation.Key.Contains('/', StringComparison.Ordinal))
+            {
+                _dialogs.ShowError("Registre", "« / » dans le nom de la clé : à écrire dans un fichier .reg.");
+                return;
+            }
+
+            operation.Key = RegistryTarget.Portable(operation.Key);
+
+            // Une création (« Nouvelle clé », « Nouvelle valeur ») n'a pas encore de nom : elle ne remplace rien.
+            var isDraft = operation.Key.EndsWith('\\') || operation is { Kind: RegistryOperationKind.SetValue, Name: null, Data: null, Sensitive: false };
+            var replaced = isDraft ? null : Operations.LastOrDefault(o => RegistryTarget.IsSame(o.Operation, operation));
+            var index = replaced is null ? Operations.Count : Operations.IndexOf(replaced);
+            if (replaced is not null)
+            {
+                PresetOperations.Remove(replaced.Operation);
+                Operations.RemoveAt(index);
+            }
+
+            InsertOperations(index, [operation]);
+            existing = Operations[index];
+        }
+
+        SelectedOperation = existing;
+        if (edit)
+        {
+            SelectedTab = OperationsTab;
+        }
+    }
+
+    private void DiscardOperations(IReadOnlyCollection<RegistryOperation> operations)
+    {
+        foreach (var row in Operations.Where(o => operations.Contains(o.Operation)).ToList())
+        {
+            PresetOperations.Remove(row.Operation);
+            Operations.Remove(row);
+        }
+
+        SelectedOperation ??= Operations.FirstOrDefault();
+        AfterOperationsChanged();
     }
 
     private void MoveOperation(int offset)
@@ -552,6 +619,7 @@ public sealed partial class RegistryViewModel : PageViewModel
         OnPropertyChanged(nameof(HasOperations));
         OnPropertyChanged(nameof(OperationsHeader));
         OnPropertyChanged(nameof(OperationsSummary));
+        Browser.RefreshChanges();
         ClearOperationsCommand.NotifyCanExecuteChanged();
         ExportOperationsCommand.NotifyCanExecuteChanged();
     }
@@ -576,7 +644,7 @@ public sealed partial class RegistryViewModel : PageViewModel
         {
             _dialogs.ShowError(
                 "Import impossible",
-                $"« {fileName} » ne contient aucune opération applicable à une image." + DescribeSkipped(import));
+                $"« {fileName} » : aucune opération à reprendre." + DescribeSkipped(import));
             return null;
         }
 

@@ -4,341 +4,183 @@
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
   <UserControl.Resources>
-    <infra:BindingProxy x:Key="Page" Data="{Binding}" />
-    <infra:OneBasedConverter x:Key="OneBased" />
-    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-      <Style.Triggers>
-        <Trigger Property="Name" Value="PART_FillerColumnHeader">
-          <Setter Property="Visibility" Value="Hidden" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Integrate/IntegrateStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </UserControl.Resources>
   <TabControl>
-
-    <!-- ===== Paquets ===== -->
     <TabItem Header="Paquets">
       <!-- La page remplit la fenêtre ; en dessous de la hauteur minimale, elle défile. -->
       <ScrollViewer x:Name="PackagesScroll" VerticalScrollBarVisibility="Auto" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
         <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=PackagesScroll}">
-          <DockPanel Margin="0,0,0,8">
-            <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" Command="{Binding RefreshCommand}"
-                    ToolTip="Relire les fichiers et les dossiers" AutomationProperties.Name="Relire les fichiers et les dossiers">
-              <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
-            </Button>
+          <DockPanel Margin="0,0,0,4">
+            <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
+                  Command="{Binding RefreshCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
             <WrapPanel>
-              <Button Content="Ajouter des fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Command="{Binding AddFilesCommand}"
-                      ToolTip="Fichiers .msu ou .cab du catalogue Microsoft Update" />
-              <Button Content="Ajouter un dossier…" Margin="0,0,8,4" Command="{Binding AddFolderCommand}"
-                      ToolTip="Tous les .msu et .cab du dossier seront intégrés, y compris ceux que vous y ajouterez plus tard" />
-              <StackPanel Orientation="Horizontal" Margin="0,0,8,4" Visibility="{Binding ManualOrder, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveUpCommand}" ToolTip="Intégrer plus tôt"
-                        AutomationProperties.Name="Intégrer plus tôt">
-                  <TextBlock Text="&#xE74A;" Style="{StaticResource IconText}" FontSize="14" />
-                </Button>
-                <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveDownCommand}" ToolTip="Intégrer plus tard"
-                        AutomationProperties.Name="Intégrer plus tard">
-                  <TextBlock Text="&#xE74B;" Style="{StaticResource IconText}" FontSize="14" />
-                </Button>
-                <Button Content="Ranger par type" Command="{Binding SortRecommendedCommand}"
-                        ToolTip="Range la liste dans l'ordre conseillé : pile de maintenance, langues, mise à jour cumulative, autres, .NET" />
-              </StackPanel>
-              <Button Content="Retirer" Margin="0,0,0,4" Command="{Binding RemoveCommand}" ToolTip="Retirer l'élément sélectionné de la liste (le fichier n'est pas supprimé)" />
+              <Button Content="Fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Command="{Binding AddFilesCommand}" />
+              <Button Content="Dossier…" Margin="0,0,8,4" Command="{Binding AddFolderCommand}" />
+              <Button Content="Retirer" Margin="0,0,16,4" Command="{Binding RemoveCommand}" />
+              <Button Content="&#xE74A;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="0,0,0,4" Command="{Binding MoveUpCommand}"
+                      ToolTip="Monter" AutomationProperties.Name="Monter" />
+              <Button Content="&#xE74B;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="0,0,4,4" Command="{Binding MoveDownCommand}"
+                      ToolTip="Descendre" AutomationProperties.Name="Descendre" />
+              <Button Content="Ranger par type" Margin="0,0,16,4" Command="{Binding SortRecommendedCommand}" />
+              <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,0,4" />
             </WrapPanel>
           </DockPanel>
+          <ContentControl Content="{Binding NewPackage}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
 
-          <Border Style="{StaticResource WarningBanner}" Margin="0,0,0,8"
-                  Visibility="{Binding HasForcedOrders, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Effacer ces ordres" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding ClearOrdersCommand}" />
-              <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"
-                         Text="Ce preset impose un ordre à certains paquets (colonne « Ordre ») : il l'emporte sur l'ordre automatique." />
-            </DockPanel>
-          </Border>
-
-          <Grid integrate:FillPanel.Fill="True" MinHeight="170">
+          <Grid integrate:FillPanel.Fill="True" MinHeight="150">
             <DataGrid ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" SelectionMode="Single" CanUserSortColumns="False"
-                      AutomationProperties.Name="Mises à jour à intégrer">
+                      RowStyle="{StaticResource FileRowStyle}" infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Mises à jour">
               <DataGrid.InputBindings>
                 <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
               </DataGrid.InputBindings>
-              <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
-                  <Setter Property="ToolTip" Value="{Binding Path.Text}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding Enabled}" Value="False">
-                      <Setter Property="Opacity" Value="0.55" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </DataGrid.RowStyle>
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="38" CanUserResize="False">
-                  <DataGridTemplateColumn.CellTemplate>
-                    <DataTemplate>
-                      <CheckBox HorizontalAlignment="Center" IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
-                                ToolTip="Intégrer ce paquet" AutomationProperties.Name="Intégrer ce paquet" />
-                    </DataTemplate>
-                  </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Paquet" Width="3*" MinWidth="170">
-                  <DataGridTemplateColumn.CellTemplate>
-                    <DataTemplate>
-                      <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding AttentionGlyph}" Style="{StaticResource IconText}" FontSize="14" Margin="6,0,2,0"
-                                   Foreground="{Binding AttentionSeverity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding AttentionText}"
-                                   Visibility="{Binding NeedsAttention, Converter={StaticResource BoolToVisibility}}" />
-                        <StackPanel>
-                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding Location}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                     Visibility="{Binding Location, Converter={StaticResource NullToVisibility}}" />
-                        </StackPanel>
-                      </DockPanel>
-                    </DataTemplate>
-                  </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Type" Width="2*" MinWidth="110" IsReadOnly="True" Binding="{Binding KindText, Mode=OneWay}">
-                  <DataGridTextColumn.ElementStyle>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                    </Style>
-                  </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="KB" Width="Auto" MinWidth="80" IsReadOnly="True" Binding="{Binding KbText, Mode=OneWay}" />
+                <DataGridTemplateColumn Width="38" CanUserResize="False" CellTemplate="{StaticResource FileEnabledCell}" />
+                <DataGridTemplateColumn Header="Paquet" Width="2.6*" MinWidth="160" CellTemplate="{StaticResource FileNameCell}" />
+                <DataGridTextColumn Header="KB" Width="Auto" MinWidth="78" IsReadOnly="True" Binding="{Binding KbText, Mode=OneWay}" />
+                <DataGridTextColumn Header="Type" Width="1.8*" MinWidth="110" IsReadOnly="True" Binding="{Binding KindText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
                 <DataGridTextColumn Header="Arch." Width="Auto" MinWidth="54" IsReadOnly="True" Binding="{Binding ArchitectureText, Mode=OneWay}" />
-                <DataGridTextColumn Header="Images" Width="1.6*" MinWidth="90" IsReadOnly="True" Binding="{Binding Targets.Summary, Mode=OneWay}">
-                  <DataGridTextColumn.ElementStyle>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                      <Setter Property="ToolTip" Value="{Binding Targets.Summary}" />
-                    </Style>
-                  </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="Ordre" Width="Auto" MinWidth="56" IsReadOnly="True" Binding="{Binding Order, Mode=OneWay}"
-                                    Visibility="{Binding Data.ShowOrders, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
+                <DataGridTextColumn Header="Images" Width="1.4*" MinWidth="90" IsReadOnly="True" Binding="{Binding Targets.Summary, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+                <DataGridTextColumn Header="Ordre" Width="58" IsReadOnly="True" Binding="{Binding Order, Mode=OneWay}" ElementStyle="{StaticResource ListRightCell}" />
               </DataGrid.Columns>
             </DataGrid>
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460" Margin="16,40,16,8" IsHitTestVisible="False"
-                        Visibility="{Binding Packages.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}">
-              <TextBlock Text="&#xE895;" Style="{StaticResource IconText}" FontSize="28" HorizontalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
-              <TextBlock Text="Aucune mise à jour" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,4" />
-              <TextBlock Style="{StaticResource CaptionText}" TextAlignment="Center"
-                         Text="Ajoutez les fichiers .msu ou .cab téléchargés depuis le catalogue Microsoft Update (catalog.update.microsoft.com), ou déposez-les ici." />
-            </StackPanel>
+            <TextBlock Text="Aucune mise à jour" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                       Visibility="{Binding Packages.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
           </Grid>
 
-          <StackPanel Margin="0,8,0,0">
-            <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                       Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}" />
-            <Border Style="{StaticResource CardBorder}" Margin="0" DataContext="{Binding SelectedPackage}"
-                    Visibility="{Binding Converter={StaticResource NullToVisibility}}">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="130" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <TextBlock Text="Emplacement" Margin="0,7,8,0" VerticalAlignment="Top" />
-                <ContentControl Grid.Column="1" Content="{Binding Path}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          <Border Style="{StaticResource CardBorder}" Padding="16,8,16,12" Margin="0,8,0,0" DataContext="{Binding SelectedPackage}"
+                  Visibility="{Binding Converter={StaticResource NullToVisibility}}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="110" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBlock Text="Emplacement" Style="{StaticResource FieldLabel}" />
+              <ContentControl Grid.Column="1" Content="{Binding Path}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
-                <TextBlock Grid.Row="1" Text="Type" Margin="0,15,8,0" VerticalAlignment="Top" />
-                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
-                  <ComboBox Width="340" HorizontalAlignment="Left" ItemsSource="{Binding KindChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                            SelectedValue="{Binding Kind}" AutomationProperties.Name="Type de mise à jour"
-                            ToolTip="À préciser seulement si la détection se trompe : le type détermine l'ordre et les images concernées" />
-                  <TextBlock Text="{Binding Detection}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
-                             Visibility="{Binding Detection, Converter={StaticResource NullToVisibility}}" />
+              <TextBlock Grid.Row="1" Text="Type" Style="{StaticResource FieldLabel}" Margin="0,16,12,0" />
+              <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
+                <ComboBox Width="270" Margin="0,0,24,0" ItemsSource="{Binding KindChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Kind}"
+                          infra:ComboBoxWheel.PassThrough="True" ToolTip="{Binding Detection}" AutomationProperties.Name="Type" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
+                  <TextBlock Text="Ordre" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBox Width="60" Text="{Binding OrderText, UpdateSourceTrigger=PropertyChanged, Delay=600}" AutomationProperties.Name="Ordre" />
+                  <TextBlock Text="{Binding OrderError}" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="8,0,0,0"
+                             Visibility="{Binding OrderError, Converter={StaticResource NullToVisibility}}" />
                 </StackPanel>
+                <CheckBox Content="Sous-dossiers" VerticalAlignment="Center" IsChecked="{Binding Recurse}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisibility}}" />
+              </WrapPanel>
 
-                <TextBlock Grid.Row="2" Text="Images ciblées" Margin="0,10,8,0" VerticalAlignment="Top" />
-                <ContentControl Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" Content="{Binding Targets}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              <TextBlock Grid.Row="2" Text="Images" Style="{StaticResource FieldLabel}" Margin="0,10,12,0" />
+              <ContentControl Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" Content="{Binding Targets}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
-                <WrapPanel Grid.Row="3" Grid.Column="1" Margin="0,6,0,0">
-                  <CheckBox Content="Parcourir les sous-dossiers" Margin="0,4,24,4" IsChecked="{Binding Recurse}"
-                            Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisibility}}" />
-                  <StackPanel Orientation="Horizontal" Visibility="{Binding Data.ShowOrders, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Ordre imposé" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBox Width="70" Text="{Binding OrderText, UpdateSourceTrigger=PropertyChanged, Delay=600}" AutomationProperties.Name="Ordre imposé"
-                             ToolTip="Facultatif : les plus petits nombres d'abord, puis les paquets sans nombre dans l'ordre de la liste" />
-                    <TextBlock Text="{Binding OrderError}" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="8,0,0,0"
-                               Visibility="{Binding OrderError, Converter={StaticResource NullToVisibility}}" />
-                  </StackPanel>
-                </WrapPanel>
+              <TextBlock Grid.Row="3" Text="Contenu" Style="{StaticResource FieldLabel}" Margin="0,9,12,0" Visibility="{Binding Files.Count, Converter={StaticResource CountToVisibility}}" />
+              <ScrollViewer Grid.Row="3" Grid.Column="1" MaxHeight="80" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto"
+                            Visibility="{Binding Files.Count, Converter={StaticResource CountToVisibility}}">
+                <ItemsControl ItemsSource="{Binding Files}" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,2,8,2" ToolTip="{Binding Path}">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Kind}" Style="{StaticResource CaptionText}" Margin="12,1,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
 
-                <TextBlock Grid.Row="4" Text="Contenu" Margin="0,9,8,0" VerticalAlignment="Top" Visibility="{Binding Files.Count, Converter={StaticResource CountToVisibility}}" />
-                <ScrollViewer Grid.Row="4" Grid.Column="1" MaxHeight="104" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto"
-                              Visibility="{Binding Files.Count, Converter={StaticResource CountToVisibility}}">
-                  <ItemsControl ItemsSource="{Binding Files}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Grid Margin="0,3,8,3" ToolTip="{Binding Path}">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                          </Grid.ColumnDefinitions>
-                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="1" Text="{Binding Kind}" Style="{StaticResource CaptionText}" Margin="12,1,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
+              <ContentControl Grid.Row="4" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                              Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
+            </Grid>
+          </Border>
 
-                <ContentControl Grid.Row="5" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
-                                Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
-              </Grid>
-            </Border>
+          <StackPanel Margin="0,8,0,0">
+            <WrapPanel>
+              <CheckBox Content="Ordre automatique" Margin="0,2,24,2" IsChecked="{Binding AutoOrder}" />
+              <CheckBox Content="Nettoyer le magasin WinSxS" Margin="0,2,24,2" IsChecked="{Binding StartComponentCleanup}" />
+              <CheckBox Content="Mises à jour définitives (/ResetBase)" Margin="0,2" IsChecked="{Binding ResetBase}" />
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Visibility="{Binding HasForcedOrders, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="Des ordres imposés l'emportent." Style="{StaticResource WarningText}" VerticalAlignment="Center" />
+              <Button Content="Effacer les ordres" Style="{StaticResource LinkButton}" Margin="8,0,0,0" Command="{Binding ClearOrdersCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding CleanupNotice}" Style="{StaticResource WarningText}" Visibility="{Binding CleanupNotice, Converter={StaticResource NullToVisibility}}" />
           </StackPanel>
         </integrate:FillPanel>
       </ScrollViewer>
     </TabItem>
 
-    <!-- ===== Ordre ===== -->
-    <TabItem Header="Ordre d'intégration">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="980" HorizontalAlignment="Left">
-          <Border Style="{StaticResource CardBorder}">
-            <StackPanel>
-              <TextBlock Text="Choix de l'ordre" Style="{StaticResource SectionTitleText}" />
-              <!-- Sans GroupName : il réunirait les boutons des vues encore en mémoire, qui se décocheraient entre elles. -->
-              <RadioButton IsChecked="{Binding AutoOrder}" Content="Automatique (recommandé)" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="26,0,0,10"
-                         Text="Ordre documenté par Microsoft pour chaque image, avec les points de contrôle de Windows 11 24H2 et une seconde application de la mise à jour cumulative quand elle est nécessaire." />
-              <RadioButton IsChecked="{Binding ManualOrder}" Content="Manuel : l'ordre de la liste des paquets" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="26,0,0,0"
-                         Text="Chaque paquet est ajouté tel quel, dans l'ordre de l'onglet « Paquets ». Placez vous-même les points de contrôle avant la mise à jour cumulative." />
-              <DockPanel Margin="26,10,0,0" Visibility="{Binding HasForcedOrders, Converter={StaticResource BoolToVisibility}}">
-                <Button DockPanel.Dock="Right" Content="Effacer ces ordres" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding ClearOrdersCommand}" />
-                <TextBlock Style="{StaticResource WarningText}" VerticalAlignment="Center"
-                           Text="Ce preset impose un ordre à certains paquets : il l'emporte sur l'ordre automatique." />
-              </DockPanel>
-            </StackPanel>
-          </Border>
-
-          <Border Style="{StaticResource CardBorder}" Visibility="{Binding OrderImages.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}">
-            <StackPanel>
-              <TextBlock Text="Ordre automatique" Style="{StaticResource SectionTitleText}" />
-              <ItemsControl ItemsSource="{Binding OrderRules}" AlternationCount="100" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <DockPanel Margin="0,3">
-                      <TextBlock DockPanel.Dock="Left" Width="24" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"
-                                 Text="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}, Converter={StaticResource OneBased}}" />
-                      <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                    </DockPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0" Text="Ajoutez des paquets pour voir ici les étapes prévues, image par image." />
-            </StackPanel>
-          </Border>
-
-          <ItemsControl ItemsSource="{Binding OrderImages}" Focusable="False">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Style="{StaticResource CardBorder}">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" />
-                    <Border Style="{StaticResource WarningBanner}" Margin="0,0,0,8" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
-                      <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Images de démarrage" Margin="12,0,0,0" VerticalAlignment="Center"
-                                Command="{Binding DataContext.GoToBootImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                ToolTip="Ouvrir la page « Images de démarrage » pour activer ce traitement" />
-                        <TextBlock Text="{Binding Notice}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+    <!-- Étapes prévues, image par image. -->
+    <TabItem Header="Ordre">
+      <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding OrderImages}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardBorder}" Padding="16,10">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" />
+                      <DockPanel Margin="0,0,0,4" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
+                        <Button DockPanel.Dock="Right" Content="Images de démarrage" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                                Command="{Binding DataContext.GoToBootImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        <TextBlock Text="{Binding Notice}" Style="{StaticResource WarningText}" VerticalAlignment="Center" />
                       </DockPanel>
-                    </Border>
-                    <TextBlock Text="Aucun paquet de la liste ne s'applique à cette image." Style="{StaticResource CaptionText}"
-                               Visibility="{Binding Steps.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
-                    <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                          <DockPanel Margin="0,4">
-                            <TextBlock x:Name="Number" DockPanel.Dock="Left" Width="24" Text="{Binding Number}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
-                            <StackPanel>
-                              <TextBlock x:Name="StepTitle" Text="{Binding Title}" TextWrapping="Wrap" />
-                              <ItemsControl ItemsSource="{Binding Details}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                  <DataTemplate>
-                                    <TextBlock Text="{Binding}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
-                                  </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                              </ItemsControl>
-                            </StackPanel>
-                          </DockPanel>
-                          <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsUpdate}" Value="False">
-                              <Setter TargetName="StepTitle" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                              <Setter TargetName="Number" Property="Foreground" Value="{StaticResource TextMutedBrush}" />
-                            </DataTrigger>
-                          </DataTemplate.Triggers>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-
-          <Border Style="{StaticResource CardBorder}" Visibility="{Binding Notes.Count, Converter={StaticResource CountToVisibility}}">
-            <StackPanel>
-              <TextBlock Text="Remarques" Style="{StaticResource SectionTitleText}" />
-              <ContentControl Content="{Binding Notes}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            </StackPanel>
-          </Border>
-
-          <Border Style="{StaticResource CardBorder}">
-            <StackPanel>
-              <TextBlock Text="Bon à savoir" Style="{StaticResource SectionTitleText}" />
-              <TextBlock Text="Points de contrôle (Windows 11 24H2 et Windows Server 2025)" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,10"
-                         Text="Une mise à jour cumulative peut exiger des mises à jour antérieures, dites « de point de contrôle ». Téléchargez tous les fichiers proposés par le catalogue pour le même numéro KB et ajoutez-les ici : NTLike transmet le plus récent à DISM, qui ajoute lui-même les précédents." />
-              <TextBlock Text="Mises à jour dynamiques" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,10"
-                         Text="La mise à jour Safe OS s'intègre à WinRE ; celle du programme d'installation (Setup) est décompressée dans le dossier « sources » du support. Le catalogue les propose sous le nom « Dynamic Update »." />
-              <TextBlock Text="WinRE et boot.wim" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0"
-                         Text="Ces images ne sont traitées que si la page « Images de démarrage » le demande, même si un paquet les cible." />
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-    </TabItem>
-
-    <!-- ===== Nettoyage ===== -->
-    <TabItem Header="Nettoyage">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="980" HorizontalAlignment="Left">
-          <Border Style="{StaticResource CardBorder}">
-            <StackPanel>
-              <TextBlock Text="Magasin de composants (WinSxS)" Style="{StaticResource SectionTitleText}" />
-              <CheckBox Content="Nettoyer le magasin après l'intégration" IsChecked="{Binding StartComponentCleanup}" />
-              <TextBlock Style="{StaticResource CaptionText}" Margin="26,0,0,12"
-                         Text="Supprime les fichiers remplacés par les mises à jour : l'image est plus petite. L'opération peut durer plusieurs dizaines de minutes." />
-              <WrapPanel>
-                <CheckBox Content="Rendre les mises à jour définitives (/ResetBase)" Margin="0,4,10,4" IsChecked="{Binding ResetBase}" IsEnabled="{Binding CanResetBase}" />
-                <Border Style="{StaticResource Badge}" Background="{StaticResource WarningBrush}">
-                  <TextBlock Text="Risqué" Foreground="White" FontSize="11" FontWeight="SemiBold" />
-                </Border>
-              </WrapPanel>
-              <TextBlock Style="{StaticResource CaptionText}" Margin="26,0,0,0"
-                         Text="L'image est encore plus petite, mais les mises à jour intégrées ne pourront plus être désinstallées, ni de l'image ni des postes installés avec elle." />
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource InfoBanner}">
-            <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}"
-                       Text="Le nettoyage libère de la place dans l'image montée ; le fichier WIM, lui, ne rétrécit qu'à la reconstruction de l'image, faite en fin de traitement (page « Sortie »)." />
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
+                      <TextBlock Text="Aucun paquet" Style="{StaticResource CaptionText}"
+                                 Visibility="{Binding Steps.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+                      <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <DockPanel Margin="0,3">
+                              <TextBlock x:Name="Number" DockPanel.Dock="Left" Width="24" Text="{Binding Number}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                              <StackPanel>
+                                <TextBlock x:Name="StepTitle" Text="{Binding Title}" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding Details}" Focusable="False">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <TextBlock Text="{Binding}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                              <DataTrigger Binding="{Binding IsUpdate}" Value="False">
+                                <Setter TargetName="StepTitle" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                <Setter TargetName="Number" Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                              </DataTrigger>
+                            </DataTemplate.Triggers>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ContentControl Content="{Binding Notes}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          </StackPanel>
+        </ScrollViewer>
+        <TextBlock Text="Aucune mise à jour" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding OrderImages.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
     </TabItem>
   </TabControl>
 </UserControl>

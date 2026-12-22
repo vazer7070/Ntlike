@@ -1,0 +1,117 @@
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Core.Deployment.Fog.Publishing;
+
+/// <summary>Publication sur le serveur FOG par l'API, réalisée par NTLike.</summary>
+public sealed record FogPublishAction : HostedAction
+{
+    private readonly FogPublishJob _job;
+
+    internal FogPublishAction(FogPublishJob job, IReadOnlyList<string> details)
+    {
+        _job = job;
+        Details = details;
+    }
+
+    public override string Summary => "Publier sur le serveur FOG " + _job.Preset.Deployment.Fog.ServerUrl;
+
+    public override IReadOnlyList<string> Details { get; }
+
+    public override string Command => "fog publish";
+
+    public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var connector = context.GetService<FogConnector>() ?? new FogConnector();
+        var fog = _job.Preset.Deployment.Fog;
+        var options = FogApiClientOptions.FromPreset(fog, _job.Secrets, context.Warn);
+        using var client = await connector.ConnectAsync(options, cancellationToken).ConfigureAwait(false);
+        using var publisher = new FogPublisher(
+            client,
+            _job.Preset,
+            _job.Inputs,
+            _job.Secrets,
+            token => connector.SignInAsync(fog.Publish, options, token));
+        var report = await publisher.PublishAsync(new Relay(context), cancellationToken).ConfigureAwait(false);
+        foreach (var item in report.Items.Where(i => i.Outcome != FogPublishOutcome.Failed))
+        {
+            foreach (var warning in item.Warnings)
+            {
+                context.Warn(item.Title + " : " + warning);
+            }
+        }
+
+        if (report.HasFailures)
+        {
+            throw new InvalidOperationException(
+                "Publication FOG incomplète : " + string.Join(" ; ", report.Items.Where(i => i.Outcome == FogPublishOutcome.Failed).Select(i => $"{i.Title} ({i.Error})")));
+        }
+    }
+
+    /// <summary>Transmet l'avancement au plan : une ligne par élément terminé.</summary>
+    private sealed class Relay(IHostedActionContext context) : IProgress<FogPublishProgress>
+    {
+        public void Report(FogPublishProgress value)
+        {
+            context.ReportProgress(value.Percent);
+            if (value.Finished is { } item)
+            {
+                context.Report(item.ToString());
+            }
+        }
+    }
+}
+
+/// <summary>Preset, fichiers et secrets d'une publication. N'est pas un enregistrement : rien n'en est affiché.</summary>
+internal sealed class FogPublishJob(Preset preset, FogPublishInputs inputs, ISecretResolver secrets)
+{
+    public Preset Preset { get; } = preset;
+
+    public FogPublishInputs Inputs { get; } = inputs;
+
+    public ISecretResolver Secrets { get; } = secrets;
+}
+
+/// <summary>Secrets résolus pendant la planification, gardés en mémoire pour l'exécution.</summary>
+internal sealed class FogResolvedSecrets : ISecretResolver
+{
+    private readonly Dictionary<(SecretStorage Storage, string? Protector, string? Data), string?> _values = [];
+
+    /// <summary>Résout les secrets que la publication emploiera ; un échec est signalé par <paramref name="context"/>.</summary>
+    public static FogResolvedSecrets Collect(PlanContext context)
+    {
+        var fog = context.Preset.Deployment.Fog;
+        var result = new FogResolvedSecrets();
+        result.Add(context, fog.ApiToken, "Jeton d'API FOG", "Deployment.Fog.ApiToken");
+        result.Add(context, fog.UserToken, "Jeton d'API de l'utilisateur FOG", "Deployment.Fog.UserToken");
+        result.Add(context, fog.OAuthClientSecret, "Secret du client OAuth FOG", "Deployment.Fog.OAuthClientSecret");
+        if (FogWebSession.HasAccount(fog.Publish))
+        {
+            result.Add(context, fog.Publish.Password, "Mot de passe du compte FOG", "Deployment.Fog.Publish.Password");
+        }
+
+        if (fog.Publish.ActiveDirectoryDefaults || (fog.Publish.GroupActiveDirectory && fog.Publish.Groups.Count > 0))
+        {
+            result.Add(context, context.Preset.Domain.Password, "Mot de passe de jonction au domaine", "Domain.Password");
+        }
+
+        return result;
+    }
+
+    public string? Resolve(SecretValue? secret, string purpose) =>
+        secret is null || secret.IsEmpty ? null
+        : _values.TryGetValue(Key(secret), out var value) ? value
+        : SecretResolver.Basic.Resolve(secret, purpose);
+
+    private static (SecretStorage Storage, string? Protector, string? Data) Key(SecretValue secret) => (secret.Storage, secret.Protector, secret.Data);
+
+    private void Add(PlanContext context, SecretValue? secret, string purpose, string path)
+    {
+        if (DeploymentSupport.HasSecret(secret) && DeploymentSupport.TryResolveSecret(context, secret, purpose, path, out var value))
+        {
+            _values[Key(secret!)] = value;
+        }
+    }
+}

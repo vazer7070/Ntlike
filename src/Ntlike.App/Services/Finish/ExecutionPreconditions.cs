@@ -28,6 +28,9 @@ public enum PreconditionAction
 
     /// <summary>Démonter l'image montée depuis l'interface.</summary>
     Unmount,
+
+    /// <summary>Relancer NTLike avec les droits d'administrateur.</summary>
+    RestartElevated,
 }
 
 /// <summary>Prérequis d'une exécution réelle, vérifié avant de lancer.</summary>
@@ -117,7 +120,7 @@ public sealed class ExecutionPreconditions
     {
         if (request is null)
         {
-            return new Precondition(PreconditionStatus.Missing, "Source", "Choisissez l'ISO, le dossier de support ou le fichier image à personnaliser.")
+            return new Precondition(PreconditionStatus.Missing, "Source", "À choisir")
             {
                 Action = PreconditionAction.OpenPage,
                 Page = IssuePages.Source,
@@ -140,7 +143,7 @@ public sealed class ExecutionPreconditions
         const string title = "Système";
         if (!_host.IsWindows)
         {
-            return new Precondition(PreconditionStatus.Missing, title, "La modification d'une image demande Windows (DISM). Sur ce système, seule la simulation est possible.");
+            return new Precondition(PreconditionStatus.Missing, title, "Windows est requis");
         }
 
         return _host.IsElevated
@@ -148,7 +151,10 @@ public sealed class ExecutionPreconditions
             : new Precondition(
                 PreconditionStatus.Missing,
                 title,
-                "Droits d'administrateur requis : fermez NTLike, puis relancez-le avec « Exécuter en tant qu'administrateur ».");
+                "Droits d'administrateur requis")
+            {
+                Action = PreconditionAction.RestartElevated,
+            };
     }
 
     private Precondition CheckDism(int? imageBuild)
@@ -157,7 +163,11 @@ public sealed class ExecutionPreconditions
         var path = _build.Tools.DismPath;
         if (WinPath.IsRooted(path) && !_files.FileExists(path))
         {
-            return new Precondition(PreconditionStatus.Missing, title, $"dism.exe est introuvable : {path}");
+            return new Precondition(PreconditionStatus.Missing, title, $"dism.exe introuvable : {path}")
+            {
+                Action = PreconditionAction.OpenPage,
+                Page = IssuePages.Workspace,
+            };
         }
 
         var version = _build.Tools.DismVersion;
@@ -166,7 +176,11 @@ public sealed class ExecutionPreconditions
             return new Precondition(
                 PreconditionStatus.Warning,
                 title,
-                $"Version {version.Build}, plus ancienne que l'image ({imageBuild}) : des opérations peuvent échouer. Installez l'ADK de cette version de Windows, NTLike utilisera son DISM.");
+                $"Version {version.Build}, plus ancienne que l'image ({imageBuild}) : installez l'ADK correspondant.")
+            {
+                Action = PreconditionAction.OpenPage,
+                Page = IssuePages.Workspace,
+            };
         }
 
         return new Precondition(PreconditionStatus.Ok, title, version is null ? path : $"Version {version}");
@@ -184,7 +198,7 @@ public sealed class ExecutionPreconditions
         var text = $"{FinishText.Gigabytes(free)} pour {root}";
         return free >= RecommendedFreeBytes
             ? new Precondition(PreconditionStatus.Ok, title, text)
-            : new Precondition(PreconditionStatus.Warning, title, $"{text} : {FinishText.Gigabytes(RecommendedFreeBytes)} sont conseillés pour extraire, monter et reconstruire l'image.")
+            : new Precondition(PreconditionStatus.Warning, title, $"{text}, {FinishText.Gigabytes(RecommendedFreeBytes)} conseillés")
             {
                 Action = PreconditionAction.OpenPage,
                 Page = IssuePages.Workspace,
@@ -209,7 +223,7 @@ public sealed class ExecutionPreconditions
                 new Precondition(
                     PreconditionStatus.Missing,
                     title,
-                    $"{mounted.DisplayName} est montée dans {mounted.MountDirectory} : démontez-la, l'exécution modifie la même image.")
+                    $"{mounted.DisplayName} doit être démontée")
                 {
                     Action = PreconditionAction.Unmount,
                 },
@@ -219,7 +233,7 @@ public sealed class ExecutionPreconditions
                 new Precondition(
                     PreconditionStatus.Ok,
                     title,
-                    $"{mounted.DisplayName} reste montée dans {mounted.MountDirectory} sans gêner l'exécution"),
+                    $"{mounted.DisplayName} reste montée"),
             ];
     }
 

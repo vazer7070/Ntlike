@@ -122,20 +122,21 @@ Les tableaux ci-dessous les décrivent.
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `removeBundles` | `[]` | Ensembles du catalogue retirés en entier : applications, paquets, fichiers, services, tâches et registre (`edge`, `onedrive`). |
+| `removeBundles` | `[]` | Ensembles du catalogue retirés en entier : applications, paquets, fichiers, services, tâches et registre (`edge`, `onedrive`) ; liste dans [Ensembles à retirer](#ensembles-à-retirer). |
 | `removeAppx` | `[]` | Applications provisionnées à supprimer ; motif comparé au nom affiché puis au nom du paquet (`Microsoft.BingWeather*`). |
-| `removeSystemApps` | `[]` | Applications système (`Windows\SystemApps`) à supprimer ; motif comparé au nom du dossier. |
+| `removeSystemApps` | `[]` | Applications système (`Windows\SystemApps`) à supprimer ; motif comparé au dossier, à la famille et au nom complet. |
 | `removeCapabilities` | `[]` | Capacités (fonctionnalités à la demande) à supprimer, par leur identité (`App.StepsRecorder~~~~*`). |
 | `disableFeatures` | `[]` | Fonctionnalités facultatives à désactiver (`SMB1Protocol`). |
 | `removeFeaturePayload` | `false` | Supprime aussi les fichiers des fonctionnalités désactivées : les réactiver demandera une source. |
-| `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité (avancé, risqué). |
-| `unhidePackages` | `false` | Rend supprimables les paquets masqués ou permanents (risque d'image qui n'accepte plus les mises à jour). |
-| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers dans le dernier élément seulement (`Windows\Web\Screen\img*.jpg`). Très risqué. |
+| `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité ; ceux que Windows masque ou dit permanents sont rendus supprimables. |
+| `unhidePackages` | `false` | Rend supprimables tous les paquets masqués ou permanents, pas seulement ceux de `removePackages`. |
+| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). |
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
 
-Un motif précédé de `!` désigne ce qui est conservé : `["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.
+Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
+`["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.
 
 ### `features` : fonctionnalités, capacités et applications à ajouter
 
@@ -181,7 +182,7 @@ de déploiement réseau reçoit aussi les pilotes (pas les mises à jour) qui vi
 | `registry.regFiles` | `[]` | Fichiers .reg à importer. Leurs clés « en ligne » sont traduites vers l'image ; `HKCU` désigne le profil par défaut des nouveaux utilisateurs. |
 | `registry.operations` | `[]` | Opérations personnalisées (tableau suivant). |
 | `services.changes` | `[]` | Services à modifier : `name` (nom court, par exemple `DiagTrack`) et `startMode` (`disabled` par défaut, `manual`, `automatic`, `automaticDelayed`, `boot`, `system`). |
-| `services.remove` | `[]` | Services à supprimer de l'image, par leur nom court. |
+| `services.remove` | `[]` | Services et pilotes à supprimer de l'image, par leur nom court ; motifs à jokers acceptés. |
 
 Une opération de registre (`registry.operations[]`) comprend :
 
@@ -204,8 +205,8 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `inputLocale` | Disposition de clavier : `040c:0000040c` (plusieurs séparées par `;`) ou `fr-FR`. |
 | `systemLocale`, `userLocale`, `uiLanguage` | Paramètres régionaux du système et de l'utilisateur, langue d'interface (le module linguistique doit être présent dans l'image). |
 | `timeZone` | Identifiant Windows du fuseau horaire (`Romance Standard Time` pour Paris ; liste : `tzutil /l`). |
-| `edition` | Édition vers laquelle l'image est convertie (`Professional`). |
-| `productKey` | Clé de produit écrite dans l'image. |
+| `edition` | Édition vers laquelle l'image est convertie (`Professional`) ; une évaluation de Windows Server l'est sur le poste, après l'installation. |
+| `productKey` | Clé de produit écrite dans l'image ; utilisée aussi pour convertir une évaluation (à défaut, clé KMS publique de l'édition). |
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
@@ -230,7 +231,9 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
 | `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
 
-Ce que Windows accepte hors ligne est écrit dans l'image ; le reste s'exécute pendant la post-installation, avant les logiciels.
+Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices et stratégies `Registry.pol` sont écrits dans l'image.
+Fichiers .pfx, Wi-Fi, tâches, imprimantes, alimentation et stratégies de sécurité (`GptTmpl.inf`, `audit.csv`) sont appliqués
+pendant la post-installation, avant les logiciels ; les fichiers qui contiennent un secret sont ensuite supprimés du poste.
 
 ### `commands` : commandes libres
 
@@ -242,11 +245,21 @@ Liste de commandes exécutées sur l'ordinateur de construction, sans contrôle 
 | `stage` | `beforeUnmount` | Moment : `beforeBuild`, `sourceReady`, `imageMounted`, `registryLoaded`, `beforeUnmount`, `winREMounted`, `winPEMounted`, `setupMounted`, `mediaReady` ou `afterBuild`. |
 | `kind` | `powerShell` | `powerShell`, `cmd` ou `dism` (une ligne d'arguments par appel, `/Image` ajouté pour une image montée). |
 | `path`, `content`, `arguments` | — | Script existant et ses arguments, ou contenu. |
+| `successExitCodes` | `[0]` | Codes de sortie d'un succès. |
 | `continueOnError`, `timeoutMinutes`, `enabled` | `false`, `0`, `true` | Poursuite en cas d'échec, délai maximal (`0` : illimité), activation. |
 
-Le contenu et les arguments acceptent `{mount}`, `{media}`, `{workspace}`, `{output}`, `{temp}` et `{preset}` ; les mêmes
-chemins sont fournis au script par les variables `NTLIKE_MOUNT`, `NTLIKE_MEDIA`, `NTLIKE_WORKSPACE`, `NTLIKE_OUTPUT`,
-`NTLIKE_TEMP` et `NTLIKE_PRESET`.
+Le contenu et les arguments acceptent `{mount}`, `{media}`, `{workspace}`, `{output}`, `{temp}`, `{preset}`, et pour une image
+montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournies au script :
+
+| Variable | Valeur |
+|---|---|
+| `NTLIKE_STAGE` | Moment (`ImageMounted`…). |
+| `NTLIKE_WORKSPACE`, `NTLIKE_TEMP`, `NTLIKE_OUTPUT`, `NTLIKE_MEDIA`, `NTLIKE_PRESET` | Dossiers de la construction. |
+| `NTLIKE_INSTALL_IMAGE` | Fichier install.wim traité. |
+| `NTLIKE_MOUNT`, `NTLIKE_IMAGE_FILE`, `NTLIKE_INDEX` | Image montée. |
+| `NTLIKE_EDITION`, `NTLIKE_EDITION_ID`, `NTLIKE_ARCHITECTURE`, `NTLIKE_BUILD` | Édition montée. |
+| `NTLIKE_HIVE_SOFTWARE`, `NTLIKE_HIVE_SYSTEM`, `NTLIKE_HIVE_DEFAULT`, `NTLIKE_HIVE_DEFAULTUSER` | `registryLoaded` : clés des ruches chargées (`HKLM\NTLIKE_SOFTWARE`…). |
+| `NTLIKE_CONTROLSET` | `registryLoaded` : jeu de contrôle actif (`ControlSet001`). |
 
 ### `unattend` : fichier de réponses
 
@@ -374,6 +387,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.clientServerAddress`, `fog.clientHttps`, `fog.clientTray` | —, `false`, `false` | Nom ou adresse IP du serveur pour le client (absent : celui de `serverUrl`), https même si `serverUrl` est en http, icône de notification (client historique). |
 | `fog.delayClientUntilSetupComplete` | `true` | Installe le client en dernier ; avec le kit de capture, désactive son service avant sysprep et le réactive au premier démarrage de chaque poste (évite un renommage ou une jonction prématurés). |
 | `fog.imageName`, `fog.imagePath`, `fog.osId`, `fog.imageTypeId`, `fog.partitionTypeId`, `fog.storageGroupId` | — | Définition de l'image dans FOG (nom de 40 caractères au plus, dossier, système, type d'image, type de partition, groupe de stockage). |
+| `fog.imageCompression` | — | Compression de la capture, de 0 à 22 ; — = réglage du serveur. |
 | `fog.generateCaptureKit` | `true` | Kit de capture : fichier de réponses de sysprep et script de préparation (client, tâche de capture par l'API, sysprep). |
 | `fog.generateIpxeMenu`, `fog.generateSnapins` | `false` | Entrée de menu iPXE qui démarre le kit réseau ; snapins FOG créés à partir des logiciels de post-installation. |
 | `fog.ipxeFilesBaseUrl` | `${boot-url}/ntlike` | Adresse du dossier qui publie les fichiers du kit (`BCD`, `boot.sdi`, `boot.wim`) ; par défaut, dossier `ntlike` à la racine web de FOG. |
@@ -382,13 +396,17 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
+| `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes. |
+| `fog.publish.groupActiveDirectory` | `false` | Donne aux hôtes de ces groupes la jonction au domaine de `domain`, faite par le client FOG. |
+| `fog.publish.userName`, `fog.publish.password` | — | Compte de l'interface web de FOG, pour ce que l'API ne permet pas : envoyer un WinPE et donner des groupes à un profil d'inscription. |
 | `fog.registration.enabled`, `fog.registration.slug`, `fog.registration.name` | `false`, `ntlike`, — | Profil d'inscription : un poste inconnu qui démarre par le réseau s'inscrit et se déploie sans intervention. |
-| `fog.registration.nameMask`, `fog.registration.nextNumber` | `PC-{SYSSERIAL}`, `1` | Nom des postes : `{SYSSERIAL}` (numéro de série) ou `***` (numéro à trois chiffres), et premier numéro. |
+| `fog.registration.nameMask`, `fog.registration.nextNumber` | `PC-{SYSSERIAL}`, `1` | Nom des postes : `{SYSSERIAL}` (numéro de série), `***` (numéro à trois chiffres) ou `MAC` ; premier numéro. Un nom avec `*` crée un profil d'inscription ; les autres emploient l'inscription rapide de FOG. |
 | `fog.registration.deployImmediately`, `fog.registration.addMenuEntry`, `fog.registration.defaultForUnknownHosts` | `true`, `true`, `false` | Déploie l'image après l'inscription ; entrée du menu PXE ; entrée choisie par défaut, sans aucune touche. |
-| `fog.registration.groups`, `fog.registration.productKey` | `[]`, — | Groupes rejoints et clé de produit enregistrée sur l'hôte. |
+| `fog.registration.groups` | `[]` | Groupes rejoints par le poste. |
+| `fog.registration.useFirmwareProductKey`, `fog.registration.productKey` | `false`, — | Enregistre sur l'hôte la clé de produit du firmware ; FOG n'accepte pas d'autre clé à l'inscription. |
 | `fog.menu.enabled`, `fog.menu.timeoutSeconds`, `fog.menu.defaultEntry` | `false`, —, — | Applique les réglages du menu PXE : durée d'affichage et entrée par défaut. |
 | `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu : un poste sans tâche démarre sur son disque. |
-| `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `refind_efi`, `exit`). |
+| `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `grub_first_hdd`, `grub_first_cdrom`, `grub_first_found_windows`, `refind_efi`, `exit`). |
 | `fog.capture.enabled`, `fog.capture.hostName`, `fog.capture.virtualSwitch` | `false`, `NTLIKE-CAPTURE`, — | Capture automatique dans une machine Hyper-V jetable, sans sysprep ; commutateur relié au réseau de FOG (absent : premier commutateur externe). |
 | `fog.capture.memoryMb`, `fog.capture.diskSizeGb`, `fog.capture.editionIndex` | `4096`, `40`, — | Mémoire et disque de la machine ; édition capturée dans l'image produite. |
 | `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Délai maximal ; suppression de la machine et de l'hôte à la fin. |
@@ -399,16 +417,18 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
 | `pxe.enabled`, `pxe.dhcpServers` | `false`, `windows, dnsmasqProxy` | Configurations DHCP écrites dans `{output}\PXE` : `windows`, `isc`, `kea`, `dnsmasqProxy` (sans toucher au serveur DHCP). |
 | `pxe.serverAddress`, `pxe.subnet`, `pxe.subnetMask` | —, —, `255.255.255.0` | Adresse IP du serveur TFTP (absente : serveur FOG) et étendue concernée. |
-| `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG). |
+| `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
+| `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
+| `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
 | `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |
-| `wds.attachUnattend` | `true` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il contient des mots de passe ou s'il est déjà intégré à l'image. |
+| `wds.attachUnattend`, `wds.attachUnattendSecrets` | `true`, `false` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il est déjà intégré à l'image ; s'il contient des mots de passe, seulement avec `attachUnattendSecrets`. |
 | `wds.importBootImage`, `wds.bootImagePath`, `wds.bootImageName` | `false`, —, — | Importe une image de démarrage : WinPE du kit de déploiement réseau par défaut, ou un autre fichier .wim. |
 | `wds.stagingPath` | `C:\NTLikeStaging` | Dossier local du serveur WDS où les images sont copiées avant l'import. |
 | `wds.configureClientUnattend`, `wds.includeBiosClients`, `wds.allowHandsFreeOverride` | `false` | Fichier de réponses client WDS (mode « mains libres »), associé aussi aux clients BIOS x64, et réactivation de ce mode sur le serveur : voir [WDS](#wds). |
-| `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Ignorés : NTLike n'écrit jamais d'identifiants dans le fichier de réponses client, lisible sans authentification ; le client WDS les demande. |
-| `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; pour un autre serveur, activez aussi `useRemoting`. |
+| `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Compte du client WDS, écrit dans son fichier de réponses seulement avec `allowHandsFreeOverride` ; sinon le client le demande. |
+| `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; un autre serveur est atteint par PowerShell à distance. |
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
 | `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
@@ -463,33 +483,89 @@ un preset ne dépend donc pas des numéros de version (`Microsoft.BingWeather*` 
 | `components.removeCapabilities` | Identité de la capacité | `App.StepsRecorder~~~~*`, `Browser.InternetExplorer*` |
 | `components.disableFeatures` | Nom de la fonctionnalité | `SMB1Protocol`, `MicrosoftWindowsPowerShellV2*` |
 | `components.removePackages` | Identité du paquet | `Microsoft-Windows-Hello-Face-Package*` |
+| `components.removeSystemApps` | Dossier, famille ou nom complet | `Microsoft.BioEnrollment*`, `ImmersiveControlPanel` |
+| `components.removePaths` | Chemin dans l'image | `Windows\Web\Screen\*`, `Windows\System32\OneDriveSetup.exe` |
+| `components.removeTasks`, `disableTasks` | Chemin de la tâche | `\Microsoft\Windows\Maps\*` |
+| `services.remove` | Nom du service ou du pilote | `DiagTrack`, `Xbl*` |
 | `drivers.removeDrivers` | Nom publié ou nom du fichier d'origine | `oem12.inf`, `prnms*.inf` |
+| `drivers.removeInboxDrivers` | Nom du .inf fourni avec Windows | `prnms*.inf`, `netwtw*.inf` |
 
 Les listes d'ajout (`features.enableFeatures`, `features.addCapabilities`) attendent des noms exacts.
 
-Pour éviter d'abîmer l'image, NTLike **refuse** :
+Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place dans la liste.
 
-- les motifs presque entièrement composés de jokers (`*`, `*.*`, `?*`) ;
-- les composants **protégés**, y compris par un motif plus large qui les engloberait (`Microsoft.Windows.*`, `*Store*`) :
-  - Microsoft Store (`Microsoft.WindowsStore`) et App Installer (`Microsoft.DesktopAppInstaller`, winget et paquets .msix) :
-    aucune réinstallation hors ligne n'est prise en charge et les applications intégrées ne seraient plus mises à jour ;
-  - frameworks : `Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.Framework.*`,
-    `Microsoft.NET.Native.Runtime.*`, `Microsoft.WindowsAppRuntime.*` ;
-  - applications système : `Microsoft.Windows.ShellExperienceHost`, `Microsoft.Windows.StartMenuExperienceHost`,
-    `Microsoft.Windows.CloudExperienceHost`, `Microsoft.AAD.BrokerPlugin`, `MicrosoftWindows.Client.CBS`,
-    `Microsoft.SecHealthUI` ;
-  - paquets de la pile de maintenance (`Package_for_ServicingStack*`) et de fondation
-    (`Microsoft-Windows-Foundation-Package~*`) ;
-- tout motif qui vise WebView2 ;
-- la source de winget (`Microsoft.Winget.Platform.Source`) et App Installer si des logiciels de la post-installation
-  utilisent winget ;
-- la suppression de fichiers hors de l'image, de dossiers indispensables (racine, `Windows`, `Windows\System32`,
-  `Windows\SysWOW64`, `Windows\WinSxS`, `Program Files`, `ProgramData`, `Users`…), de fichiers indispensables au démarrage
-  ou à la post-installation (`Windows\System32\cmd.exe`…) ou d'une grande partie du contenu d'un dossier système ; un joker
-  n'est accepté que dans le dernier élément du chemin.
+NTLike retire tout ce qui est demandé et **avertit** quand Windows en dépend :
 
-Il **avertit** avant de supprimer un composant dont dépendent d'autres fonctions : achats du Store, source de winget,
-Microsoft Edge, services avancés de .NET 4, mises à jour déjà intégrées (`Package_for_RollupFix`, `Package_for_KB…`).
+- motif presque entièrement composé de jokers (`*`, `*.*`, `?*`) ;
+- Microsoft Store, App Installer (winget), frameworks (`Microsoft.VCLibs.*`, `Microsoft.UI.Xaml.*`, `Microsoft.NET.Native.*`,
+  `Microsoft.WindowsAppRuntime.*`), applications système du menu Démarrer, de la barre des tâches, du premier démarrage et
+  des connexions, WebView2, pile de maintenance, paquet de fondation ;
+- services et pilotes sans lesquels Windows ne démarre pas, n'a plus de réseau, de clavier ou d'affichage ;
+- fichiers et dossiers indispensables (`Windows\System32`, `Windows\System32\cmd.exe`…).
+
+DISM peut refuser certains paquets : l'échec est signalé et la construction continue. Le journal indique, pour chaque liste, le
+nombre d'éléments retirés et les motifs sans correspondance.
+
+Seules les valeurs inutilisables sont des erreurs : caractères interdits, chemin hors de l'image (lecteur, réseau, `..`), nom
+court 8.3 ou chemin qui passe par un lien de compatibilité (`Documents and Settings`), dont la cible peut être un dossier de
+l'ordinateur.
+
+## Ensembles à retirer
+
+`components.removeBundles` accepte ces identifiants. Le contenu d'un ensemble absent de l'image est ignoré.
+
+| Identifiant | Ensemble | Conséquence |
+|---|---|---|
+| `edge` | Microsoft Edge | Plus de navigateur tant qu'un autre n'est pas installé. |
+| `webview2` | WebView2 | Widgets, Outlook, Teams et de nombreux logiciels ne fonctionnent plus. |
+| `edge-update` | Mise à jour d'Edge et de WebView2 | Edge et WebView2 ne reçoivent plus de correctifs de sécurité. |
+| `onedrive` | OneDrive | Les fichiers ne sont plus synchronisés avec le cloud. |
+| `teams` | Microsoft Teams | Teams n'est plus préinstallé ; il peut être réinstallé. |
+| `outlook` | Outlook, Courrier et Calendrier | Plus d'application de messagerie préinstallée. |
+| `phone-link` | Mobile connecté | Le téléphone n'est plus accessible depuis Windows. |
+| `cross-device` | Expérience multi-appareils | Plus de partage ni de reprise d'activité entre appareils. |
+| `copilot` | Copilot | Plus d'assistant Copilot dans Windows. |
+| `ai` | Recall et composants IA | Plus de Recall, de Click to Do ni de fonctions IA locales. |
+| `widgets` | Widgets | Plus d'actualités ni de météo dans la barre des tâches. |
+| `gaming` | Xbox et jeux | Plus de Game Bar ; les jeux du Xbox Game Pass ne démarrent plus. |
+| `media-apps` | Clipchamp et applications multimédias | Plus d'application pour lire ou monter des vidéos. |
+| `media-player` | Windows Media Player (ancien) | Certains logiciels de lecture vidéo ne fonctionnent plus. |
+| `codecs` | Codecs vidéo et image du Store | Les fichiers HEVC, AV1, VP9, HEIF, WebP et RAW ne s'ouvrent plus. |
+| `store` | Microsoft Store | Les applications du Store ne s'installent ni ne se mettent à jour. |
+| `app-installer` | Programme d'installation d'application (winget) | Winget et les fichiers .msix ne fonctionnent plus. |
+| `consumer-content` | Contenu suggéré et applications promotionnelles | Plus d'applications ni de publicités proposées par Windows. |
+| `cortana` | Cortana | Plus d'assistant vocal Cortana. |
+| `family` | Contrôle parental | Les comptes d'enfants ne sont plus surveillés. |
+| `defender` | Antivirus Microsoft Defender | Plus aucune protection antivirus sans un autre logiciel. |
+| `smartscreen` | SmartScreen | Les programmes et sites malveillants ne sont plus signalés. |
+| `security-center` | Sécurité Windows | Plus d'interface pour l'antivirus et le pare-feu, ni d'alerte. |
+| `telemetry` | Télémétrie et commentaires | Plus de données envoyées à Microsoft ; Intune et Autopatch en ont besoin. |
+| `error-reporting` | Rapports d'erreurs | Les plantages ne sont plus signalés à Microsoft. |
+| `windows-update` | Windows Update | Plus aucune mise à jour, de sécurité comprise. |
+| `delivery-optimization` | Optimisation de la distribution | Windows Update et le Store peuvent ne plus rien télécharger. |
+| `location` | Localisation | Les applications ne connaissent plus la position du PC. |
+| `maps` | Cartes | Plus d'application Cartes ni de cartes hors connexion. |
+| `biometrics` | Biométrie et Windows Hello | Plus de connexion par visage ni par empreinte digitale. |
+| `speech` | Reconnaissance et synthèse vocales | Le Narrateur et la dictée n'ont plus de voix ni de modèle. |
+| `handwriting-ocr` | Écriture manuscrite et reconnaissance de texte | Plus de saisie au stylet ni de texte extrait des images. |
+| `input-asia` | Saisie d'Asie de l'Est | Plus de saisie en chinois, en japonais ni en coréen. |
+| `printing` | Impression | Plus aucune imprimante, PDF compris. |
+| `fax-scan` | Télécopie et numérisation | Les scanners ne fonctionnent plus. |
+| `remote-desktop` | Bureau à distance | Plus de connexion à distance, depuis ce PC ni vers lui. |
+| `remote-assistance` | Assistance à distance et Assistance rapide | Un tiers ne peut plus prendre la main sur le PC. |
+| `hyper-v` | Hyper-V, Sandbox et conteneurs | Plus de machine virtuelle, de Sandbox ni de WSL 2 sur ce PC. |
+| `wsl` | Sous-système Linux | Plus de distribution Linux dans Windows. |
+| `internet-explorer` | Internet Explorer et mode IE | Les sites qui demandent le mode Internet Explorer ne s'ouvrent plus. |
+| `legacy` | WMIC, VBScript, PowerShell 2 et SMB 1 | Certains anciens scripts, installeurs et NAS ne fonctionnent plus. |
+| `backup` | Sauvegarde Windows et historique des fichiers | Plus de sauvegarde intégrée, locale ou dans le cloud. |
+| `system-restore` | Restauration du système | Plus de points de restauration. |
+| `windows-re` | Environnement de récupération (WinRE) | Plus de réparation du démarrage ni de réinitialisation du PC. |
+| `help` | Aide et astuces | Plus d'application d'aide ni de présentation de Windows. |
+| `wallpapers` | Fonds d'écran et thèmes | Seul le fond d'écran par défaut reste proposé. |
+| `demo-content` | Contenu de démonstration | Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D. |
+
+Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` ou un motif `!`
+est respecté.
 
 ## Secrets
 
@@ -522,6 +598,7 @@ Propriétés qui contiennent un secret :
 | `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
+| `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
 | `deployment.wds.clientPassword` | Mot de passe du client WDS (ignoré : jamais écrit dans un fichier). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
@@ -636,13 +713,13 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
 
 - Le mode « mains libres » (fichier de réponses client WDS) est désactivé par défaut depuis les mises à jour de sécurité
   d'avril 2026 (CVE-2026-0386). Le réactiver sur le serveur (`allowHandsFreeOverride`) rouvre la vulnérabilité : les
-  fichiers de réponses client du serveur redeviennent accessibles sans authentification. NTLike n'y écrit jamais
-  d'identifiants. Préférez le kit de déploiement réseau.
-- Le partage REMINST est lisible par tout utilisateur authentifié du domaine : évitez une image qui contient un mot de passe
-  (jonction après installation, fichier de réponses intégré). NTLike n'associe pas à l'image un fichier de réponses qui en
-  contient : les comptes ou la jonction qu'il décrit manqueraient alors sur les postes.
+  fichiers de réponses client du serveur redeviennent accessibles sans authentification, compte du client WDS compris.
+  Préférez le kit de déploiement réseau.
+- Le partage REMINST est lisible par tout utilisateur authentifié du domaine : l'image et le fichier de réponses importés
+  dans WDS y livrent leurs mots de passe (jonction, comptes). Un fichier de réponses qui en contient n'est associé à
+  l'image qu'avec `attachUnattendSecrets`.
 - WDS refuse le boot.wim du support de Windows 11 : démarrez les postes sur le WinPE du kit de déploiement réseau.
-- WDS n'importe ni les images ESD (compression `recovery`), ni les images découpées (`splitImage`).
+- WDS n'importe que des .wim : l'édition d'une image ESD ou découpée est d'abord exportée.
 
 ### Kit de déploiement réseau
 
@@ -656,6 +733,9 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
   aucun poste ne peut démarrer le kit par erreur.
 - `diskLayout` doit correspondre au mode de démarrage des postes ; sinon le kit s'arrête sans modifier le disque, sauf avec
   `autoDetectFirmware`.
+- Si l'image a plusieurs éditions traitées, le kit demande laquelle déployer (celle d'`imageIndex` par défaut), sauf sans
+  `confirmBeforeWipe`. Vos autres images s'ajoutent dans `Scripts\menu-local.txt` sur le partage, une par ligne :
+  `titre|fichier du partage|index|fichier de réponses`.
 
 ## Modèles fournis
 
@@ -890,19 +970,27 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-COMP-101` | Erreur | Entrée vide dans une liste de composants, de fonctionnalités, de capacités ou de fichiers. |
-| `NTL-COMP-102` | Erreur | Motif trop large (presque uniquement des jokers, par exemple `*`) dans une liste de suppression. |
+| `NTL-COMP-102` | Avertissement | Motif presque uniquement composé de jokers (`*`) : il retire presque tout. |
 | `NTL-COMP-103` | Avertissement | Entrée en double (casse ignorée) dans une liste. |
-| `NTL-COMP-104` | Erreur | Le motif désigne un composant protégé, à ne jamais supprimer : Microsoft Store, App Installer (winget), frameworks (`Microsoft.VCLibs.*`…), shell, menu Démarrer, OOBE, connexion Entra, Sécurité Windows, pile de maintenance, paquet de fondation (liste complète : [Motifs à jokers](#motifs-à-jokers)). |
+| `NTL-COMP-104` | Avertissement | Le motif retire un composant dont Windows dépend : Microsoft Store, App Installer, frameworks, shell, menu Démarrer, OOBE, connexion Entra, Sécurité Windows, pile de maintenance, paquet de fondation (voir [Motifs à jokers](#motifs-à-jokers)). |
 | `NTL-COMP-105` | Avertissement | Suppression ou désactivation d'un composant dont dépendent d'autres fonctions : achats du Store, source de winget, Microsoft Edge, services avancés de .NET 4, mises à jour intégrées. |
-| `NTL-COMP-106` | Erreur | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
+| `NTL-COMP-106` | Avertissement | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
 | `NTL-COMP-107` | Avertissement | Suppression de paquets du magasin de composants (`removePackages`) ou affichage des paquets masqués (`unhidePackages`) : l'image peut ne plus accepter les mises à jour. |
-| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : opération très risquée, sans contrôle des dépendances. |
-| `NTL-COMP-109` | Erreur | Fichier à supprimer refusé : lettre de lecteur, chemin réseau, « .. », nom court 8.3, joker ailleurs que dans le dernier élément, dossier ou fichier indispensable (racine, `Windows`, `Windows\System32`, `Windows\WinSxS`, `Program Files`, `Users`…) ou motif qui en désignerait une grande partie (`Windows\System32\*.dll`). |
-| `NTL-COMP-110` | Erreur | Fonctionnalité à la fois activée (`features.enableFeatures`) et désactivée (`components.disableFeatures`). |
-| `NTL-COMP-111` | Erreur | Capacité à la fois ajoutée (`features.addCapabilities`) et supprimée (`components.removeCapabilities`). |
+| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : une mise à jour de Windows peut les remettre. |
+| `NTL-COMP-109` | Avertissement | Fichier ou dossier à supprimer dont Windows ou NTLike a besoin (`Windows`, `Windows\System32`, `Program Files`, `Users`…), ou motif qui en désigne un (`Windows\System32\*.dll`). |
+| `NTL-COMP-110` | Avertissement | Fonctionnalité désactivée (`components.disableFeatures`) puis activée (`features.enableFeatures`). |
+| `NTL-COMP-111` | Avertissement | Capacité retirée (`components.removeCapabilities`) puis ajoutée (`features.addCapabilities`). |
 | `NTL-COMP-112` | Erreur | .NET Framework 3.5 (`NetFx3`) activé sans source (`features.featureSource`). |
 | `NTL-COMP-113` | Avertissement | `removeFeaturePayload` : les fichiers des fonctionnalités désactivées sont supprimés ; les réactiver demandera une source. |
-| `NTL-COMP-114` | Erreur | Le motif vise WebView2, utilisé par Windows et de nombreuses applications : il ne doit jamais être supprimé. |
+| `NTL-COMP-114` | Avertissement | Le motif retire WebView2, utilisé par Windows et de nombreuses applications. |
+| `NTL-COMP-115` | Erreur | Chemin à supprimer incorrect : lecteur, chemin réseau, `..`, caractère interdit, nom court 8.3 ou lien de compatibilité (`Documents and Settings`). |
+| `NTL-COMP-116` | Avertissement | Ensemble inconnu dans `removeBundles` : il est ignoré. |
+| `NTL-COMP-117` | Avertissement | Ensemble à risque élevé : conséquence de son retrait. |
+| `NTL-COMP-118` | Erreur | Nom ou motif impossible (caractère interdit) dans une liste d'applications système, de tâches, de services ou de pilotes de Windows. |
+| `NTL-COMP-119` | Avertissement | `trimComponentStore` : Windows n'acceptera plus ni mise à jour, ni fonctionnalité, ni langue. |
+| `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |
+| `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
+| `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
 
 ### Mises à jour
 
@@ -922,7 +1010,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DRV-102` | Avertissement | Source de pilotes visant une image qui ne sera pas traitée (voir `NTL-UPD-102` ; le kit de déploiement réseau reçoit aussi les pilotes de `bootWinPE`). |
 | `NTL-DRV-103` | Avertissement | `forceUnsigned` : pilotes non signés acceptés ; Windows 64 bits refusera de les charger (hors mode test). |
 | `NTL-DRV-104` | Erreur | Entrée vide dans la liste des pilotes à supprimer. |
-| `NTL-DRV-105` | Erreur | Motif de suppression de pilotes trop large (par exemple `*.inf`). |
+| `NTL-DRV-105` | Avertissement | Le motif retire tous les pilotes tiers (par exemple `*.inf`). |
+| `NTL-DRV-106` | Avertissement | Pilote de Windows à supprimer dont dépend le démarrage, le disque, le réseau, le clavier ou l'affichage. |
 
 ### Registre
 
@@ -934,11 +1023,14 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-REG-104` | Avertissement | Réglage indiqué plusieurs fois. |
 | `NTL-REG-105` | Avertissement | Fichier de registre : extension .reg attendue. |
 | `NTL-REG-106` | Erreur | Opération de registre sans clé. |
-| `NTL-REG-107` | Erreur | Clé inaccessible hors ligne : seules `HKLM\SOFTWARE`, `HKLM\SYSTEM`, `HKCU` (profil par défaut), `HKU\.DEFAULT` et `HKCR` sont modifiables. |
+| `NTL-REG-107` | Erreur | Clé absente de l'image : `HKLM\HARDWARE`, `HKCC`, profil d'un utilisateur ou racine inconnue. |
 | `NTL-REG-108` | Avertissement | Jeu de contrôle écrit en dur (`ControlSet001`) : utilisez `CurrentControlSet`, résolu lors de la construction (le jeu actif d'une image capturée peut différer). |
 | `NTL-REG-109` | Erreur | Donnée invalide pour le type de valeur (DWORD, QWORD ou binaire). |
 | `NTL-REG-110` | Avertissement | Réglage qui affaiblit la sécurité (`security.disable-uac`, `security.disable-smartscreen`). |
 | `NTL-REG-111` | Avertissement | `oobe.bypass-nro` n'est plus fiable à partir de la build 26200 : définissez un compte local dans le fichier de réponses. |
+| `NTL-REG-112` | Avertissement | Ruche protégée (`SAM`, `SECURITY`, `COMPONENTS`, `DRIVERS`, `ELAM`) : écrite quand même. |
+| `NTL-REG-113` | Avertissement | Suppression d'une clé essentielle de Windows : appliquée quand même. |
+| `NTL-REG-114` | Erreur | Suppression de la racine d'une ruche. |
 
 ### Services
 
@@ -961,10 +1053,62 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DISM-104` | Avertissement | Associations d'applications par défaut : fichier .xml attendu (exporté par `dism /Export-DefaultAppAssociations`). |
 | `NTL-DISM-105` | Avertissement | Langue inconnue du catalogue de langues. |
 | `NTL-DISM-106` | Avertissement | Fuseau horaire inconnu du catalogue des fuseaux. |
-| `NTL-FILE-102` | Erreur | Destination de copie vide, ou hors de l'image (lettre de lecteur, chemin réseau, « .. ») : chemin relatif à la racine de l'image attendu. |
+| `NTL-DISM-160` | Erreur | `settings.edition` : identifiant d'édition attendu (`Professional`, `ServerDatacenter`). |
+| `NTL-DISM-161` | Erreur | `settings.productKey` : 5 groupes de 5 caractères attendus. |
+| `NTL-FILE-102` | Erreur | Destination de copie vide, ou hors de l'image (lettre de lecteur, chemin réseau, « .. »), ou qui traverse un lien de compatibilité (`Documents and Settings`) : chemin relatif à la racine de l'image attendu. |
 | `NTL-FILE-103` | Avertissement | Disposition du menu Démarrer incompatible avec la version ciblée (.json pour Windows 11, .xml pour Windows 10). |
 | `NTL-FILE-104` | Avertissement | Adresse du support OEM : URL http(s) complète attendue. |
 | `NTL-FILE-105` | Avertissement | Logo OEM : image .bmp attendue (120 × 120 pixels). |
+| `NTL-FILE-106` | Avertissement | La copie remplace un élément nécessaire à Windows ou écrit par NTLike. |
+| `NTL-FILE-107` | Erreur | Copie sans image de destination (`targets` vide). |
+| `NTL-FILE-108` | Avertissement | Copie destinée à une image qui n'est pas traitée (WinRE, boot.wim). |
+
+### Ajouts à Windows
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-ADD-101` | Erreur | Certificat : fichier .cer, .crt, .pem, .p7b ou .pfx attendu. |
+| `NTL-ADD-102` | Avertissement | Certificat sans clé privée dans le magasin personnel. |
+| `NTL-ADD-110` | Erreur | Nom de réseau Wi-Fi vide ou de plus de 32 octets. |
+| `NTL-ADD-111` | Erreur | Clé Wi-Fi manquante. |
+| `NTL-ADD-112` | Avertissement | Clé ignorée : réseau Wi-Fi ouvert. |
+| `NTL-ADD-120` | Erreur | Fichier `hosts` : adresse IP invalide. |
+| `NTL-ADD-121` | Erreur | Fichier `hosts` : aucun nom, ou nom avec un espace ou `#`. |
+| `NTL-ADD-130` | Erreur | Règle de pare-feu sans nom, ou texte contenant une barre verticale. |
+| `NTL-ADD-131` | Erreur | Port invalide : `3389`, `5000-5010`, `RPC` ou `RPCEPMap` attendu. |
+| `NTL-ADD-132` | Erreur | Ports indiqués sans protocole TCP ou UDP. |
+| `NTL-ADD-133` | Erreur | Adresse distante invalide : adresse, sous-réseau, plage, `LocalSubnet`, `DNS`, `DHCP`, `WINS`, `DefaultGateway`, `Internet` ou `Intranet` attendu. |
+| `NTL-ADD-134` | Erreur | Règle de pare-feu sans profil réseau. |
+| `NTL-ADD-140` | Erreur | Nom de variable d'environnement vide ou contenant `=`. |
+| `NTL-ADD-141` | Erreur | Mode `append` sans valeur. |
+| `NTL-ADD-142` | Avertissement | Variable de Windows remplacée ou supprimée (`Path`, `ComSpec`…). |
+| `NTL-ADD-150` | Erreur | Nom de service ou de dépendance invalide. |
+| `NTL-ADD-151` | Erreur | Service sans ligne de commande. |
+| `NTL-ADD-152` | Avertissement | Programme du service : chemin avec espaces sans guillemets. |
+| `NTL-ADD-153` | Avertissement | Démarrage `boot` ou `system` d'un service qui n'est pas un pilote. |
+| `NTL-ADD-160` | Erreur | Nom de tâche planifiée invalide. |
+| `NTL-ADD-161` | Erreur | Tâche sans programme ni fichier XML. |
+| `NTL-ADD-162` | Erreur | Heure de tâche invalide : `HH:mm` attendu. |
+| `NTL-ADD-170` | Erreur | Nom de raccourci vide ou avec un caractère interdit. |
+| `NTL-ADD-171` | Erreur | Raccourci sans cible. |
+| `NTL-ADD-172` | Avertissement | Raccourci vers une adresse web : arguments et dossier ignorés. |
+| `NTL-ADD-180` | Erreur | Chemin de police vide. |
+| `NTL-ADD-190` | Erreur | Nom d'imprimante vide ou invalide. |
+| `NTL-ADD-191` | Erreur | Imprimante réseau sans adresse ou sans pilote. |
+| `NTL-ADD-200` | Erreur | Chemin de stratégie vide. |
+| `NTL-ADD-210` | Erreur | Durée d'alimentation négative ou trop grande. |
+| `NTL-ADD-220` | Erreur | Apparence : image .jpg, .png ou .bmp attendue. |
+
+### Commandes libres
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-CMD-101` | Erreur | Commande sans fichier ni contenu. |
+| `NTL-CMD-102` | Avertissement | Fichier et contenu indiqués : le contenu est exécuté. |
+| `NTL-CMD-103` | Erreur | `{mount}` utilisé à un moment où aucune image n'est montée. |
+| `NTL-CMD-104` | Avertissement | Moment jamais atteint avec ces réglages (WinRE ou boot.wim non traité). |
+| `NTL-CMD-105` | Erreur | Délai négatif. |
+| `NTL-CMD-106` | Avertissement | Aucun code de succès : `0` est utilisé. |
 
 ### Fichier de réponses
 
@@ -1021,6 +1165,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-149` | Avertissement | Nom d'ordinateur fixe avec un déploiement WDS (fichier de réponses associé), par le kit réseau ou d'une image capturée par FOG : tous les postes porteraient le même nom. |
 | `NTL-UNATT-150` | Erreur | Nom d'ordinateur d'un seul caractère : un nom d'hôte DNS en compte au moins deux. |
 | `NTL-UNATT-151` | Erreur | Nom d'ordinateur réservé : abréviation SDDL de deux lettres (`BA`, `SY`, `DC`…), `GATEWAY`, `GW`, `TAC` ou mot réservé de Windows (`SERVER`, `DOMAIN`, `USERS`…). |
+| `NTL-UNATT-152` | Erreur | Fragment invalide : XML mal formé, composant sans nom ou passe inconnue. |
+| `NTL-UNATT-153` | Avertissement | Fragment d'une passe de Windows PE alors que le fichier de réponses n'est pas écrit sur le support. |
 
 ### Domaine
 
@@ -1101,6 +1247,16 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-MEDIA-107` | Avertissement | Traitement de boot.wim activé (`bootImage.enabled`) sans index à traiter (`processWinPE`, `processSetup`). |
 | `NTL-MEDIA-108` | Avertissement | Contournement des exigences matérielles sans traitement du programme d'installation (boot.wim, index 2). |
 | `NTL-MEDIA-109` | Avertissement | Taille de découpage de 4096 Mo ou plus : les fichiers .swm ne tiennent pas sur une clé USB en FAT32. |
+| `NTL-MEDIA-120` | Erreur | Fichier du support sans source. |
+| `NTL-MEDIA-121` | Erreur | Destination invalide sur le support : chemin relatif à sa racine attendu. |
+| `NTL-MEDIA-122` | Avertissement | Fichier nécessaire à l'installation remplacé sur le support. |
+| `NTL-MEDIA-123` | Erreur | Chemin à retirer du support invalide, ou racine du support. |
+| `NTL-MEDIA-124` | Avertissement | Fichier nécessaire à l'installation retiré du support. |
+| `NTL-MEDIA-125` | Erreur | `media.setupProductKey` : 5 groupes de 5 caractères attendus. |
+| `NTL-VHD-101` | Erreur | Chemin du disque virtuel refusé par Windows. |
+| `NTL-VHD-102` | Erreur | Taille du disque virtuel hors limites : 1 à 65536 Go (.vhdx), 2040 Go au plus (.vhd). |
+| `NTL-VHD-103` | Avertissement | Disque virtuel de moins de 20 Go : Windows n'y tiendra sans doute pas. |
+| `NTL-VHD-104` | Erreur | Index de l'édition du disque virtuel inférieur à 1. |
 
 ### FOG
 
@@ -1132,24 +1288,76 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |
 | `NTL-FOG-127` | Erreur | Empreinte SHA-256 du client FOG ou de l'autorité de FOG invalide. |
 | `NTL-FOG-128` | Erreur | Menu iPXE : adresse des fichiers du kit ou nom de l'entrée invalide. |
+| `NTL-FOG-130` | Avertissement | Nom de l'hôte de la capture adapté : 15 caractères au plus, lettres sans accent, chiffres et tirets. |
+| `NTL-FOG-131` | Erreur | Mémoire de la machine de capture hors limites (32 Mo à 12 To). |
+| `NTL-FOG-132` | Avertissement | Moins de 1024 Mo de mémoire : FOG ne démarrera sans doute pas. |
+| `NTL-FOG-133` | Erreur | Taille du disque de capture hors limites (1 à 65536 Go). |
+| `NTL-FOG-134` | Avertissement | Disque de capture de moins de 20 Go : Windows n'y tiendra sans doute pas. |
+| `NTL-FOG-135` | Erreur | Index de l'édition capturée inférieur à 1. |
+| `NTL-FOG-136` | Erreur | Délai de la capture inférieur à 1 minute. |
+| `NTL-FOG-137` | Erreur | Pilotes par modèle : nom du modèle vide. |
+| `NTL-FOG-138` | Erreur | Pilotes par modèle : dossier des pilotes vide. |
+| `NTL-FOG-139` | Avertissement | Pilotes par modèle sans aucun modèle activé. |
+| `NTL-FOG-140` | Erreur | Dossier des pilotes sur le serveur FOG : chemin Linux absolu attendu, sans `..`. |
+| `NTL-FOG-141` | Erreur | Serveur SSH : nom ou adresse IP attendu. |
+| `NTL-FOG-142` | Erreur | Port SSH hors limites (1 à 65535). |
+| `NTL-FOG-143` | Avertissement | Compte SSH absent, ou sans mot de passe ni clé. |
+| `NTL-FOG-144` | Avertissement | Empreinte SSH du serveur FOG absente : rien n'est envoyé avant son enregistrement. |
+| `NTL-FOG-145` | Erreur | Empreinte SSH non valide (`SHA256:` et 43 caractères attendus). |
+| `NTL-FOG-201` | Erreur | Compression de l'image FOG hors de 0 à 22. |
+| `NTL-FOG-202` | Avertissement | Inscription des postes ou menu PXE sans `fog.publish.enabled` : ils ne sont appliqués qu'à la publication. |
+| `NTL-FOG-203` | Avertissement | Publication FOG sans jeton d'API ni client OAuth. |
+| `NTL-FOG-204` | Avertissement | Envoi de snapins sans logiciel de post-installation activé. |
+| `NTL-FOG-205` | Avertissement | Envoi du WinPE sans kit de déploiement réseau. |
+| `NTL-FOG-206` | Avertissement | Envoi du WinPE sans compte de l'interface web de FOG ; seule l'entrée de menu est créée, si `ipxeFilesBaseUrl` est renseigné. |
+| `NTL-FOG-207` | Avertissement | Compte de l'interface web de FOG incomplet. |
+| `NTL-FOG-208` | Erreur | Nom de groupe FOG vide ou de plus de 50 caractères. |
+| `NTL-FOG-209` | Avertissement | Réglages Active Directory de FOG demandés sans `domain.domain`. |
+| `NTL-FOG-210` | Avertissement | Réglages de groupe FOG sans groupe. |
+| `NTL-FOG-211` | Erreur | Identifiant du profil d'inscription : minuscules, chiffres et tirets, 64 au maximum. |
+| `NTL-FOG-212` | Erreur | Premier numéro négatif. |
+| `NTL-FOG-213` | Erreur | Modèle de nom des postes vide. |
+| `NTL-FOG-214` | Avertissement | Modèle de nom que Windows refuserait (plus de 15 caractères, caractère interdit ou chiffres seuls). |
+| `NTL-FOG-215` | Avertissement | Modèle de nom sans jeton (deuxième poste refusé), ou avec `{SYSSERIAL}` et `*` ensemble. |
+| `NTL-FOG-216` | Avertissement | Groupes d'un profil d'inscription sans compte de l'interface web de FOG. |
+| `NTL-FOG-217` | Avertissement | Plusieurs groupes sans numéro dans le nom : FOG n'accepte que le premier. |
+| `NTL-FOG-218` | Avertissement | Clé de produit d'inscription ignorée : FOG n'enregistre que celle du firmware. |
+| `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question. |
+| `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
+| `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
+| `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |
+
+### Démarrage réseau (PXE)
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-PXE-101` | Avertissement | Aucun serveur DHCP choisi : aucune configuration n'est écrite. |
+| `NTL-PXE-102` | Avertissement | Serveur PXE inconnu (ni `serverAddress`, ni serveur FOG) : aucune configuration n'est écrite. |
+| `NTL-PXE-103` | Erreur | Serveur PXE : adresse IPv4 ou nom attendu. |
+| `NTL-PXE-104` | Erreur | Adresse IPv4 attendue (étendue, plage, passerelle ou DNS). |
+| `NTL-PXE-105` | Erreur | Masque de sous-réseau non valide. |
+| `NTL-PXE-106` | Erreur | Plage d'adresses hors du réseau ou inversée. |
+| `NTL-PXE-107` | Erreur | Fichier de démarrage non représentable : 1 à 255 caractères, sans guillemet double. |
+| `NTL-PXE-108` | Erreur | Adresse du démarrage HTTP : http ou https attendu, sans paramètre. |
+| `NTL-PXE-109` | Avertissement | Plage d'adresses incomplète : ignorée. |
 
 ### WDS
 
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-WDS-101` | Erreur | Groupe d'images WDS vide ou invalide (1 à 64 caractères, sans `\ / : * ? " < > \|`). |
-| `NTL-WDS-102` | Avertissement | Mode « mains libres » : désactivé par défaut depuis les mises à jour d'avril 2026 (CVE-2026-0386), le fichier de réponses client ne sera pas utilisé. |
+| `NTL-WDS-102` | Avertissement | Fichier de réponses client sans `allowHandsFreeOverride` : WDS ne l'utilise pas depuis avril 2026 (CVE-2026-0386). |
 | `NTL-WDS-103` | Avertissement | Réactivation du mode « mains libres » sur le serveur : rouvre CVE-2026-0386 (fichiers de réponses client accessibles sans authentification). |
 | `NTL-WDS-104` | Avertissement | Réactivation du mode « mains libres » sans fichier de réponses client : sans effet. |
-| `NTL-WDS-105` | Avertissement | Identifiants du client WDS ignorés : ils ne sont jamais écrits dans le fichier de réponses client, lisible sans authentification. |
+| `NTL-WDS-105` | Avertissement | Compte du client WDS : demandé au démarrage ou, avec `allowHandsFreeOverride`, lisible sans authentification. |
 | `NTL-WDS-107` | Avertissement | `attachUnattend` alors que le fichier de réponses est désactivé. |
-| `NTL-WDS-108` | Erreur | Jonction par fichier de réponses avec `attachUnattend` : NTLike n'associe pas à l'image WDS un fichier qui contient le mot de passe de jonction (partage REMINST lisible par tout utilisateur du domaine), les postes ne seraient pas joints. |
-| `NTL-WDS-109` | Avertissement | Mots de passe de comptes dans le fichier de réponses : il n'est pas associé à l'image WDS (REMINST est lisible par tout utilisateur du domaine) ; intégrez-le à l'image ou créez les comptes par la post-installation. |
+| `NTL-WDS-108` | Avertissement | Mot de passe de jonction dans le fichier de réponses : fichier non associé à l'image, donc postes non joints, ou, avec `attachUnattendSecrets`, mot de passe lisible par tout compte du domaine (REMINST). |
+| `NTL-WDS-109` | Avertissement | Mots de passe des comptes dans le fichier de réponses : fichier non associé à l'image ou, avec `attachUnattendSecrets`, mots de passe lisibles par tout compte du domaine (REMINST). |
 | `NTL-WDS-110` | Avertissement | Secrets intégrés à l'image importée dans WDS (fichier de réponses, jonction après installation), lisibles sur REMINST. |
 | `NTL-WDS-111` | Avertissement | WDS refuse le boot.wim du support de Windows 11 : importez le WinPE du kit de déploiement réseau ou une autre image de démarrage (`bootImagePath`). |
-| `NTL-WDS-112` | Erreur | WDS n'importe ni les images ESD (compression `recovery`) ni les images découpées (.swm). |
-| `NTL-WDS-113` | Erreur | Exécution à distance sans serveur WDS. |
-| `NTL-WDS-114` | Erreur | Import (`runImport`) vers un serveur WDS sans `useRemoting`. |
+| `NTL-WDS-112` | Information | Image ESD ou découpée : l'édition importée dans WDS est d'abord exportée en .wim. |
+| `NTL-WDS-113` | Avertissement | `useRemoting` sans serveur WDS : sans effet. |
+| `NTL-WDS-114` | Avertissement | `runImport` vers un autre serveur sans `useRemoting` : l'import passe par PowerShell à distance (WinRM). |
 | `NTL-WDS-115` | Erreur | Serveur, dossier de transit, index, nom d'image ou image de démarrage WDS invalide. |
 
 ### Kit de déploiement réseau
@@ -1159,7 +1367,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-NET-101` | Erreur | Partage du kit : chemin réseau `\\serveur\partage` attendu (lettres sans accent, chiffres, espaces et `. - _ $`). |
 | `NTL-NET-102` | Avertissement | Partage par défaut (`\\serveur\…`) : indiquez le vôtre. |
 | `NTL-NET-103` | Avertissement | Aucun compte pour le partage : le nom d'utilisateur et le mot de passe seront demandés à chaque démarrage du kit. |
-| `NTL-NET-104` | Erreur | `embedSharePassword` sans compte ou sans mot de passe du partage. |
+| `NTL-NET-104` | Avertissement | `embedSharePassword` sans compte ou sans mot de passe du partage : ils sont demandés au démarrage du kit. |
 | `NTL-NET-105` | Avertissement | Le mot de passe du partage est intégré au kit WinPE (`embedSharePassword`) : compte dédié en lecture seule uniquement. |
 | `NTL-NET-106` | Avertissement | Compte du partage : `DOMAINE\compte` ou `SERVEUR\compte` attendu. |
 | `NTL-NET-107` | Erreur | Kit sans disposition de disque. |
@@ -1168,4 +1376,5 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-NET-110` | Erreur | Fichier image : extension .wim, .swm ou .esd attendue. |
 | `NTL-NET-111` | Information | Kit sans fichier de réponses : les postes s'arrêteront sur les écrans de l'OOBE. |
 | `NTL-NET-112` | Information | Le kit efface entièrement le disque indiqué du poste cible (après confirmation au clavier, sauf si `confirmBeforeWipe` est désactivé). |
-| `NTL-NET-113` | Erreur | Compte du partage, disposition de clavier, composant WinPE ou taille de partition refusé par le kit. |
+| `NTL-NET-113` | Erreur | Compte du partage, disposition de clavier, composant WinPE ou taille de partition (EFI et système : 100 Mo au moins) refusé par le kit. |
+| `NTL-NET-114` | Avertissement | Partition de récupération de moins de 500 Mo : Windows RE n'y tiendra sans doute pas. |

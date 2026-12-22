@@ -46,6 +46,10 @@ public sealed class SoftwareCatalogEntry : CatalogEntry
     /// <summary>Entrées du catalogue à installer avant celle-ci avec un installateur local (winget gère lui-même ses dépendances).</summary>
     public List<string> Requires { get; set; } = new();
 
+    /// <summary>Le paquet ne s'installe que pour un utilisateur : <see cref="SoftwareCatalog.CreateItem(string, SoftwareInstallMethod, string?)"/>
+    /// choisit la phase <see cref="PostSetupPhase.EveryUserFirstLogon"/>.</summary>
+    public bool PerUser { get; set; }
+
     /// <summary>Indique si la méthode est disponible pour cette entrée.</summary>
     public bool Supports(SoftwareInstallMethod method) => method switch
     {
@@ -94,6 +98,11 @@ public static class SoftwareCatalog
         }
 
         var item = new SoftwareItem { Name = entry.Name, CatalogId = entry.Id };
+        if (entry.PerUser)
+        {
+            item.Phase = PostSetupPhase.EveryUserFirstLogon;
+        }
+
         switch (method)
         {
             case SoftwareInstallMethod.Winget:

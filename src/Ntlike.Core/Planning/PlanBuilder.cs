@@ -88,6 +88,8 @@ public sealed class PlanBuilder
 
             context.BeginEdition(target);
             Add(ImagePlanner.Mount(context));
+            Add(ImagePlanner.SetEdition(context));
+            target = context.Target!;
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
@@ -112,6 +114,7 @@ public sealed class PlanBuilder
             Add(UnattendPlanner.EmbedInImage(context));
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
+            Add(SystemContentPlanner.Finish(context));
             Add(ImagePlanner.Unmount(context));
             context.EndEdition();
         }
@@ -149,6 +152,7 @@ public sealed class PlanBuilder
                 Add(UpdatePlanner.IntegrateUpdates(context));
                 Add(RegistryPlanner.ApplyBootImageRegistry(context));
                 Add(DeploymentPlanner.ApplyToBootImage(context));
+                Add(FilesPlanner.CopyFiles(context));
                 Add(BuildCommandPlanner.At(context, kind == ImageTargetKind.BootWinPE ? BuildStage.WinPEMounted : BuildStage.SetupMounted));
                 Add(ImagePlanner.Unmount(context));
                 context.EndEdition();
@@ -166,7 +170,9 @@ public sealed class PlanBuilder
         Add(DeploymentPlanner.CreateArtifacts(context));
         Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
-        plan.Issues.AddRange(context.Issues);
+        // Avis déjà donné par la validation du preset : même phrase, même propriété.
+        plan.PlanningIssues = context.Issues.ToList();
+        plan.Issues.AddRange(context.Issues.Where(i => !issues.Any(v => v.Message == i.Message && v.Path == i.Path)));
         EnsureUniqueIds(plan);
         return plan;
     }
@@ -211,6 +217,7 @@ public sealed class PlanBuilder
         add(ImagePlanner.Mount(context));
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
+        add(FilesPlanner.CopyFiles(context));
         add(BuildCommandPlanner.At(context, BuildStage.WinREMounted));
         add(ImagePlanner.Unmount(context));
         context.Target = install;

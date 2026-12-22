@@ -33,11 +33,11 @@ public sealed class SourceViewModelTests
         var page = bench.Host.Get<SourceViewModel>();
 
         Assert.Equal(("Source", NavGroup.Source, 10), (page.Title, page.Group, page.Order));
-        Assert.True(page.HasNoSource);
+        Assert.False(page.HasSource);
         Assert.False(page.LoadCommand.CanExecute(null));
         Assert.False(page.RefreshCommand.CanExecute(null));
         Assert.False(page.MountCommand.CanExecute(null));
-        Assert.True(page.ChooseIsoCommand.CanExecute(null));
+        Assert.True(page.ChooseFileCommand.CanExecute(null));
     }
 
     [Fact]
@@ -51,11 +51,10 @@ public sealed class SourceViewModelTests
         Assert.Equal(Media, page.PathInput);
         Assert.Equal([Media], page.RecentSources);
         Assert.Equal("Win11", page.SourceName);
-        Assert.Equal("Dossier de support", page.KindText);
+        Assert.Equal("Dossier", page.KindText);
         Assert.Equal(Media, page.MediaText);
         Assert.StartsWith(Wim + " — ", page.InstallImageText, StringComparison.Ordinal);
-        Assert.Contains("boot.wim", page.BootImageText);
-        Assert.Contains($"Source chargée : {Media} (3 éditions).", bench.LogText);
+        Assert.Contains($"Image ouverte : {Media} (3 éditions).", bench.LogText);
         Assert.Empty(page.Notices);
         Assert.False(page.Operation.IsRunning);
         Assert.False(bench.Host.Get<BusyService>().IsBusy);
@@ -63,6 +62,7 @@ public sealed class SourceViewModelTests
         var row = page.Editions[^1];
         Assert.Equal((6, "Windows 11 Professionnel", "Professional", "x64", "26100.1742", "fr-FR", "15,8 Go"),
             (row.Index, row.Name, row.EditionId, row.Architecture, row.Build, row.Languages, row.Size));
+        Assert.Equal(("24H2 (26100.1742)", "Windows 11 24H2"), (row.Version, row.ReleaseName));
         Assert.Same(row, page.SelectedEdition);
     }
 
@@ -74,10 +74,10 @@ public sealed class SourceViewModelTests
         bench.Dialogs.FilesToOpen.Enqueue(SourceTestBench.IsoFile);
         var page = bench.Host.Get<SourceViewModel>();
 
-        await page.ChooseIsoCommand.ExecuteAsync(null);
+        await page.ChooseFileCommand.ExecuteAsync(null);
 
         Assert.Equal(SourceTestBench.IsoFile, bench.Session.SourcePath);
-        Assert.Equal("Image disque (ISO) — 3 Mo", page.TotalSizeText);
+        Assert.Equal("ISO — 3 Mo", page.TotalSizeText);
         Assert.Equal(@"E:\ (CCCOMA_X64FRE_FR-FR_DV9)", page.MediaText);
         Assert.False(page.CanAllowChanges);
         Assert.Contains("ISO", page.ChangesHint);
@@ -94,16 +94,21 @@ public sealed class SourceViewModelTests
         Assert.Equal(Media, bench.Session.SourcePath);
 
         bench.Dialogs.FilesToOpen.Enqueue(Wim);
-        await page.ChooseImageCommand.ExecuteAsync(null);
+        await page.ChooseFileCommand.ExecuteAsync(null);
         Assert.Equal(Wim, bench.Session.SourcePath);
         Assert.Null(bench.Session.MediaRoot);
-        Assert.Equal("Image WIM seule", page.KindText);
-        Assert.StartsWith("Sans objet", page.BootImageText, StringComparison.Ordinal);
-        Assert.Contains(page.Notices, n => n.Severity == IssueSeverity.Info && n.Text.Contains(Media, StringComparison.Ordinal));
+        Assert.Equal("WIM", page.KindText);
+        Assert.Null(page.MediaText);
+        Assert.Empty(page.Notices);
+        Assert.Equal(Media, page.ContainingMedia);
 
         // Boîte de dialogue annulée : rien ne change.
-        await page.ChooseIsoCommand.ExecuteAsync(null);
+        await page.ChooseFileCommand.ExecuteAsync(null);
         Assert.Equal(Wim, bench.Session.SourcePath);
+
+        await page.OpenPathCommand.ExecuteAsync(page.ContainingMedia);
+        Assert.Equal(Media, bench.Session.SourcePath);
+        Assert.Null(page.ContainingMedia);
     }
 
     [Fact]
@@ -111,7 +116,7 @@ public sealed class SourceViewModelTests
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
-        Assert.Contains("« Windows 11 Professionnel »", page.SelectionText);
+        Assert.Equal("À traiter : Windows 11 Professionnel", page.SelectionText);
 
         page.Editions[2].IsChecked = true;
         page.Editions[0].IsChecked = true;
@@ -121,7 +126,7 @@ public sealed class SourceViewModelTests
 
         page.Editions[2].IsChecked = false;
         Assert.Equal([1], bench.Session.SelectedIndexes);
-        Assert.Contains("Une édition sera traitée : Windows 11 Famille.", page.SelectionText);
+        Assert.Contains("À traiter : Windows 11 Famille", page.SelectionText);
 
         page.CheckAllCommand.Execute(null);
         Assert.Equal([1, 5, 6], bench.Session.SelectedIndexes);
@@ -195,7 +200,7 @@ public sealed class SourceViewModelTests
         await page.SaveAndUnmountCommand.ExecuteAsync(null);
         await page.UnmountCommand.ExecuteAsync(null);
         Assert.Empty(bench.DismCalls("Unmount "));
-        Assert.Equal(["Enregistrer dans l'image d'origine", "Démonter sans enregistrer"], bench.Dialogs.Messages.Select(m => m.Title));
+        Assert.Equal(["Enregistrer et démonter", "Démonter"], bench.Dialogs.Messages.Select(m => m.Title));
         Assert.Contains(Wim, bench.Dialogs.Messages[0].Message);
 
         bench.Dialogs.ConfirmAnswer = true;
@@ -212,7 +217,7 @@ public sealed class SourceViewModelTests
         var page = await LoadedAsync(bench);
 
         Assert.False(page.CanAllowChanges);
-        Assert.Contains("préférence", page.ChangesHint);
+        Assert.Contains("lecture seule", page.ChangesHint);
         page.AllowChanges = true;
         await page.MountCommand.ExecuteAsync(null);
 
@@ -220,25 +225,26 @@ public sealed class SourceViewModelTests
     }
 
     [Fact]
-    public async Task EsdIsExportedAfterExplainingTheCost()
+    public async Task EsdIsExportedAndTheQuestionIsAskedOnlyWithoutSpace()
     {
         using var bench = new SourceTestBench().AddMedia(installName: "install.esd");
         var page = await LoadedAsync(bench);
-        Assert.Contains(page.Notices, n => n.Text.Contains("ESD", StringComparison.Ordinal));
+        Assert.Empty(page.Notices);
         Assert.False(page.CanAllowChanges);
 
+        bench.Drives.Add('C', freeGigabytes: 5);
         bench.Dialogs.ConfirmAnswer = false;
         await page.MountCommand.ExecuteAsync(null);
         Assert.Empty(bench.DismCalls("Run "));
         var question = Assert.Single(bench.Dialogs.Messages).Message;
-        Assert.Contains("install.esd ne peut pas être monté directement", question);
-        Assert.Contains(SourceTestBench.TemporaryDirectory + " (200 Go libres)", question);
-        Assert.Contains("Prévoyez jusqu'à 15,8 Go", question);
+        Assert.Contains("15,8 Go, 5 Go libres", question);
 
-        bench.Dialogs.ConfirmAnswer = true;
+        bench.Drives.Add('C');
+        bench.Dialogs.Messages.Clear();
         await page.MountCommand.ExecuteAsync(null);
+        Assert.Empty(bench.Dialogs.Messages);
         Assert.Single(bench.DismCalls("Run /Export-Image"));
-        Assert.Contains("WIM temporaire", page.MountedModeText);
+        Assert.Equal("Lecture seule", page.MountedModeText);
         Assert.True(page.Editions[^1].IsMounted);
         Assert.False(page.CanOfferMount);
     }
@@ -248,9 +254,10 @@ public sealed class SourceViewModelTests
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
+        page.AllowChanges = true;
         await page.MountCommand.ExecuteAsync(null);
         page.SelectedEdition = page.Editions[0];
-        Assert.Equal("Monter « Windows 11 Famille » à la place", page.MountButtonText);
+        Assert.Equal("Monter « Windows 11 Famille »", page.MountButtonText);
 
         bench.Dialogs.ConfirmAnswer = false;
         await page.MountCommand.ExecuteAsync(null);
@@ -269,6 +276,7 @@ public sealed class SourceViewModelTests
         const string Other = @"D:\Support\Win10";
         using var bench = new SourceTestBench().AddMedia().AddMedia(Other);
         var page = await LoadedAsync(bench);
+        page.AllowChanges = true;
         await page.MountCommand.ExecuteAsync(null);
 
         bench.Dialogs.ConfirmAnswer = false;
@@ -299,7 +307,7 @@ public sealed class SourceViewModelTests
 
         await page.CloseSourceCommand.ExecuteAsync(null);
 
-        Assert.True(page.HasNoSource);
+        Assert.False(page.HasSource);
         Assert.Empty(page.Editions);
         Assert.Equal(string.Empty, page.PathInput);
         Assert.Equal(1, bench.CountDismounts());
@@ -317,10 +325,10 @@ public sealed class SourceViewModelTests
         await page.LoadCommand.ExecuteAsync(null);
 
         var (kind, title, message) = Assert.Single(bench.Dialogs.Messages);
-        Assert.Equal(("error", "Charger la source"), (kind, title));
+        Assert.Equal(("error", "Ouvrir une image"), (kind, title));
         Assert.Contains("Données non valides.", message);
         Assert.Contains("Le fichier est incomplet ou endommagé.", message);
-        Assert.Contains("Charger la source :", bench.LogText);
+        Assert.Contains("Ouvrir une image :", bench.LogText);
         Assert.Equal(Media, bench.Session.SourcePath);
         Assert.False(page.Operation.IsRunning);
         Assert.True(page.LoadCommand.CanExecute(null));
@@ -337,7 +345,7 @@ public sealed class SourceViewModelTests
         var loading = page.LoadCommand.ExecuteAsync(null);
         Assert.True(page.Operation.IsRunning);
         Assert.True(bench.Host.Get<BusyService>().IsBusy);
-        Assert.False(page.ChooseIsoCommand.CanExecute(null));
+        Assert.False(page.ChooseFileCommand.CanExecute(null));
         Assert.False(page.MountCommand.CanExecute(null));
         Assert.True(page.Operation.CancelCommand.CanExecute(null));
 
@@ -348,7 +356,7 @@ public sealed class SourceViewModelTests
         Assert.False(page.Operation.IsRunning);
         Assert.Null(page.Operation.Text);
         Assert.Empty(bench.Dialogs.Messages);
-        Assert.Contains("Charger la source : opération annulée.", bench.LogText);
+        Assert.Contains("Ouvrir une image : opération annulée.", bench.LogText);
         Assert.Null(bench.Session.SourcePath);
         Assert.True(page.LoadCommand.CanExecute(null));
     }
@@ -381,10 +389,11 @@ public sealed class SourceViewModelTests
         using var bench = new SourceTestBench().AddMedia();
         bench.Machine.IsWindows = isWindows;
         bench.Machine.IsElevated = isElevated;
+        bench.Tools.Elevation = new ElevationReport(isElevated, true, string.Empty);
         var page = bench.Host.Get<SourceViewModel>();
 
         Assert.Contains(expected, page.HostWarning);
-        Assert.Equal(isWindows, page.NeedsElevation);
+        Assert.Equal(isWindows, page.CanRestartElevated);
         page.PathInput = Media;
         await page.LoadCommand.ExecuteAsync(null);
 
@@ -445,7 +454,7 @@ public sealed class SourceViewModelTests
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
-        IRelayCommand[] commands = [page.LoadCommand, page.ChooseIsoCommand, page.RefreshCommand, page.CloseSourceCommand, page.MountCommand];
+        IRelayCommand[] commands = [page.LoadCommand, page.ChooseFileCommand, page.RefreshCommand, page.CloseSourceCommand, page.MountCommand];
         Assert.All(commands, c => Assert.True(c.CanExecute(null)));
 
         var notified = 0;
@@ -512,22 +521,52 @@ public sealed class SourceViewModelTests
         bench.Session.Mounted = new MountedImageState(Wim, 1, Browse, ReadOnly: true, bench.Session.Editions[0]);
 
         Assert.Equal(Media, page.PathInput);
-        Assert.Equal("Dossier de support", page.KindText);
-        Assert.StartsWith("Présente", page.BootImageText, StringComparison.Ordinal);
+        Assert.Equal("Dossier", page.KindText);
         Assert.Equal(3, page.Editions.Count);
         Assert.True(page.Editions[0].IsMounted);
         Assert.Same(page.Editions[0], page.SelectedEdition);
     }
 
     [Fact]
-    public void WorkspaceButtonNavigates()
+    public void RestartsWithTheRightsItNeeds()
+    {
+        using var bench = new SourceTestBench();
+        bench.Session.MarkDirty();
+        var page = bench.Host.Get<SourceViewModel>();
+
+        bench.Dialogs.ConfirmAnswer = false;
+        page.RestartElevatedCommand.Execute(null);
+        Assert.Equal(0, bench.Tools.Restarts);
+
+        bench.Dialogs.ConfirmAnswer = true;
+        page.RestartElevatedCommand.Execute(null);
+        Assert.Equal(1, bench.Tools.Restarts);
+        Assert.False(bench.Session.IsDirty);
+    }
+
+    [Fact]
+    public void DownloadLeadsToItsPage()
     {
         using var bench = new SourceTestBench();
         var target = string.Empty;
         bench.Host.Messenger.Register<NavigateToPageNamedRequest>(this, (_, m) => target = m.PageTypeName);
 
-        bench.Host.Get<SourceViewModel>().GoToWorkspaceCommand.Execute(null);
+        bench.Host.Get<SourceViewModel>().DownloadCommand.Execute(null);
 
-        Assert.Equal(nameof(WorkspaceViewModel), target);
+        Assert.Equal("DownloadViewModel", target);
+    }
+
+    [Theory]
+    [InlineData("Server", "ServerStandard", 26100, "2025")]
+    [InlineData("Client", "Professional", 19045, "22H2")]
+    [InlineData("Client", "Professional", 99999, null)]
+    public void TheVersionIsNamed(string type, string edition, int build, string? expected)
+    {
+        var info = SourceTestBench.Edition(1, "A", edition, build: build);
+        info.InstallationType = type;
+        var row = new EditionRowViewModel(info, isChecked: false, (_, _) => { });
+
+        Assert.Equal(expected is null ? $"{build}.1742" : $"{expected} ({build}.1742)", row.Version);
+        Assert.Equal(expected is null, row.ReleaseName is null);
     }
 }

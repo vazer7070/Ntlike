@@ -9,10 +9,10 @@ public enum ApplyReadiness
     /// <summary>Le plan est en cours de construction.</summary>
     Checking,
 
-    /// <summary>Il manque une source ou un prérequis.</summary>
+    /// <summary>Il manque une source ou un prérequis : l'exécution est impossible.</summary>
     Incomplete,
 
-    /// <summary>Le plan contient des erreurs.</summary>
+    /// <summary>Le plan contient des erreurs : il ne s'exécute qu'après confirmation.</summary>
     Blocked,
 
     /// <summary>L'exécution est possible ; des avertissements restent à lire.</summary>
@@ -22,7 +22,8 @@ public enum ApplyReadiness
 }
 
 /// <summary>Problème du preset ou du plan, avec la page où le corriger.</summary>
-public sealed record IssueRow(IssueSeverity Severity, string Code, string Message, IssuePage? Page)
+/// <param name="Detail">Précision technique, à la demande.</param>
+public sealed record IssueRow(IssueSeverity Severity, string Code, string Message, string? Detail, IssuePage? Page)
 {
     /// <summary>Libellé du lien (« Ouvrir Registre »), ou null si aucune page ne correspond.</summary>
     public string? PageAction => Page is null ? null : $"Ouvrir {Page.Title}";
@@ -49,6 +50,7 @@ public sealed record PreconditionRow(Precondition Item)
     {
         { Status: PreconditionStatus.Ok } => null,
         { Action: PreconditionAction.Unmount } => "Démonter",
+        { Action: PreconditionAction.RestartElevated } => "Relancer en administrateur",
         { Action: PreconditionAction.OpenPage, Page: { } page } => $"Ouvrir {page.Title}",
         _ => null,
     };
@@ -58,7 +60,7 @@ public sealed record PreconditionRow(Precondition Item)
 /// <param name="Exists">Faux si le fichier n'est pas à l'endroit prévu.</param>
 public sealed record ArtifactRow(string Label, string Path, bool Exists)
 {
-    public string StatusText => Exists ? Label : $"{Label} : fichier introuvable";
+    public string StatusText => Exists ? Label : $"{Label} introuvable";
 }
 
 /// <summary>Où vont les contenus sensibles (mots de passe) d'un script exporté.</summary>
@@ -78,5 +80,4 @@ public enum SensitiveContentMode
 /// <param name="Path">Fichier .ps1.</param>
 /// <param name="LaunchCommand">Commande à saisir dans une console ouverte en administrateur.</param>
 /// <param name="SensitiveFolder">Dossier des contenus sensibles, s'il a été demandé.</param>
-/// <param name="Note">Ce qu'il faut savoir avant de le lancer, ou null.</param>
-public sealed record ExportedScript(string Path, string LaunchCommand, string? SensitiveFolder, string? Note);
+public sealed record ExportedScript(string Path, string LaunchCommand, string? SensitiveFolder);

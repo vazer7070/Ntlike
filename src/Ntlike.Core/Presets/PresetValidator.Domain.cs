@@ -183,7 +183,7 @@ public static partial class PresetValidator
 
             if (deployments.Count > 0)
             {
-                var reminst = WdsEnabled && Wds!.AttachUnattend && d.BlobMethod == OfflineBlobMethod.Unattend && GeneratedAnswerFile
+                var reminst = WdsEnabled && Wds is { AttachUnattend: true, AttachUnattendSecrets: true } && d.BlobMethod == OfflineBlobMethod.Unattend && GeneratedAnswerFile
                     ? " De plus, le fichier de réponses associé à l'image WDS, qui contiendrait le secret de ce compte ordinateur, est lisible "
                       + "sur le partage REMINST par tout utilisateur authentifié du domaine."
                     : string.Empty;

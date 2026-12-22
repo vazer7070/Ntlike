@@ -1,12 +1,260 @@
+using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Validation;
+
 namespace Ntlike.Core.Presets;
 
 public static partial class PresetValidator
 {
+    /// <summary>Longueur maximale du nom d'un groupe FOG.</summary>
+    private const int FogGroupNameLength = 50;
+
+    /// <summary>Méthodes de démarrage sur le disque connues de FOG.</summary>
+    internal static readonly string[] FogExitTypes =
+        ["sanboot", "grub", "grub_first_hdd", "grub_first_cdrom", "grub_first_found_windows", "refind_efi", "exit"];
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,63}$", RegexOptions.CultureInvariant)]
+    private static partial Regex FogProfileSlug();
+
+    [GeneratedRegex("^[A-Za-z0-9-]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsNameCharacters();
+
     private sealed partial class Checker
     {
         /// <summary>Publication, profil d'inscription et menu (<c>deployment.fog</c>).</summary>
         private void CheckFogAutomation()
         {
+            if (Fog is not { Enabled: true } f)
+            {
+                return;
+            }
+
+            if (f.ImageCompression is { } compression && compression is < 0 or > 22)
+            {
+                FogError("NTL-FOG-201", "deployment.fog.imageCompression", $"Compression FOG {Number(compression)} inconnue : de 0 à 22.");
+            }
+
+            var publish = f.Publish ?? new FogPublishOptions();
+            var registration = f.Registration is { Enabled: true } r ? r : null;
+            var menu = f.Menu is { Enabled: true } m ? m : null;
+            if (publish.Enabled)
+            {
+                CheckFogPublish(f, publish);
+            }
+            else if (registration is not null || menu is not null)
+            {
+                FogWarning(
+                    "NTL-FOG-202",
+                    "deployment.fog.publish.enabled",
+                    "Inscription des postes et menu PXE : appliqués seulement à la publication, qui est désactivée.");
+            }
+
+            if (registration is not null)
+            {
+                CheckFogRegistration(publish, registration);
+            }
+
+            if (menu is not null)
+            {
+                CheckFogMenu(f, menu, registration);
+            }
         }
+
+        private void CheckFogPublish(FogOptions f, FogPublishOptions publish)
+        {
+            if (!IsSet(f.ApiToken) && !IsSet(f.OAuthClientSecret))
+            {
+                FogWarning("NTL-FOG-203", "deployment.fog.apiToken", "Publication FOG sans jeton d'API.", "Le jeton se crée dans FOG : Administration > API > API Tokens.");
+            }
+
+            if (publish.UploadSnapins && !Items(P.PostSetup?.Software).Any(s => s.Item.Enabled))
+            {
+                FogWarning("NTL-FOG-204", "deployment.fog.publish.uploadSnapins", "Envoi de snapins sans logiciel de post-installation activé.");
+            }
+
+            if (publish.UploadWinPE)
+            {
+                if (!NetworkEnabled)
+                {
+                    FogWarning("NTL-FOG-205", "deployment.fog.publish.uploadWinPE", "Envoi du WinPE sans kit de déploiement réseau : il n'y a rien à envoyer.");
+                }
+
+                if (!FogWebSession.HasAccount(publish))
+                {
+                    FogWarning(
+                        "NTL-FOG-206",
+                        "deployment.fog.publish.userName",
+                        "L'envoi du WinPE demande un compte de l'interface web de FOG.",
+                        "L'API de FOG n'accepte pas ce fichier. Sans compte, seule l'entrée de menu est créée, si « ipxeFilesBaseUrl » est renseigné.");
+                }
+            }
+
+            if (Has(publish.UserName) != IsSet(publish.Password))
+            {
+                FogWarning(
+                    "NTL-FOG-207",
+                    Has(publish.UserName) ? "deployment.fog.publish.password" : "deployment.fog.publish.userName",
+                    "Compte de l'interface web de FOG incomplet : nom et mot de passe attendus.");
+            }
+
+            CheckFogGroups(publish.Groups, "deployment.fog.publish.groups");
+            var hasGroups = Items(publish.Groups).Any(g => Has(g.Item));
+            if ((publish.ActiveDirectoryDefaults || (publish.GroupActiveDirectory && hasGroups)) && !Has(P.Domain?.Domain))
+            {
+                FogWarning(
+                    "NTL-FOG-209",
+                    "domain.domain",
+                    "Réglages Active Directory de FOG demandés sans domaine.");
+            }
+
+            if (!hasGroups && (publish.GroupActiveDirectory || Has(publish.GroupKernelArguments)))
+            {
+                FogWarning("NTL-FOG-210", "deployment.fog.publish.groups", "Réglages de groupe FOG sans groupe : ils ne s'appliquent à aucun hôte.");
+            }
+        }
+
+        private void CheckFogGroups(List<string>? groups, string path)
+        {
+            foreach (var (index, name) in Items(groups))
+            {
+                if (!Has(name) || name.Trim().Length > FogGroupNameLength || name.Any(char.IsControl))
+                {
+                    FogError("NTL-FOG-208", $"{path}[{Number(index)}]", $"Groupe FOG {Show(name)} : nom de 1 à {Number(FogGroupNameLength)} caractères attendu.");
+                }
+            }
+        }
+
+        private void CheckFogRegistration(FogPublishOptions publish, FogRegistrationOptions r)
+        {
+            const string root = "deployment.fog.registration.";
+            if (!Has(r.Slug) || !FogProfileSlug().IsMatch(r.Slug.Trim()))
+            {
+                FogError("NTL-FOG-211", root + "slug", $"Identifiant de profil {Show(r.Slug)} : minuscules, chiffres et tirets, 64 au maximum.");
+            }
+
+            if (r.NextNumber < 0)
+            {
+                FogError("NTL-FOG-212", root + "nextNumber", $"Premier numéro {Number(r.NextNumber)} invalide : 0 ou plus.");
+            }
+
+            CheckFogNameMask(r.NameMask, root + "nameMask");
+            CheckFogGroups(r.Groups, root + "groups");
+            var groups = Items(r.Groups).Count(g => Has(g.Item));
+            if (Has(r.NameMask))
+            {
+                if (FogPublisher.UsesProfile(r))
+                {
+                    if (groups > 0 && !FogWebSession.HasAccount(publish))
+                    {
+                        FogWarning("NTL-FOG-216", root + "groups", "Les groupes d'un profil d'inscription demandent un compte de l'interface web de FOG.");
+                    }
+                }
+                else if (groups > 1)
+                {
+                    FogWarning(
+                        "NTL-FOG-217",
+                        root + "groups",
+                        "Sans numéro dans le nom, FOG n'inscrit les postes que dans un groupe : le premier.",
+                        "Un nom avec « * » passe par un profil d'inscription, qui accepte plusieurs groupes.");
+                }
+            }
+
+            if (Has(r.ProductKey))
+            {
+                FogWarning(
+                    "NTL-FOG-218",
+                    root + "productKey",
+                    "FOG n'enregistre à l'inscription que la clé du firmware : celle-ci est ignorée.",
+                    "Utilisez « useFirmwareProductKey », ou la clé du fichier de réponses.");
+            }
+
+            if (r.DefaultForUnknownHosts && r.DeployImmediately)
+            {
+                FogWarning(
+                    "NTL-FOG-219",
+                    root + "defaultForUnknownHosts",
+                    "Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question.");
+            }
+        }
+
+        /// <summary>Nom donné aux postes : FOG remplace par l'adresse MAC un nom qu'il refuse, et Windows garde alors ce nom.</summary>
+        private void CheckFogNameMask(string? mask, string path)
+        {
+            if (!Has(mask))
+            {
+                FogError("NTL-FOG-213", path, "Modèle de nom des postes vide.");
+                return;
+            }
+
+            const string serial = "{SYSSERIAL}";
+            var text = mask.Trim();
+            if (text.Equals("MAC", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var hasSerial = text.Contains(serial, StringComparison.Ordinal);
+            var hasNumber = text.Contains('*', StringComparison.Ordinal);
+            var fixedPart = text.Replace(serial, string.Empty, StringComparison.Ordinal);
+            var letters = fixedPart.Replace("*", string.Empty, StringComparison.Ordinal);
+            if (!WindowsNameCharacters().IsMatch(letters) || fixedPart.Length + (hasSerial ? 1 : 0) > FogHostNames.MaxLength
+                || (!hasSerial && letters.All(char.IsAsciiDigit)))
+            {
+                FogWarning(
+                    "NTL-FOG-214",
+                    path,
+                    $"Modèle de nom {Show(text)} : Windows refuserait ces noms.",
+                    "15 caractères au maximum : lettres, chiffres et tirets, mais pas seulement des chiffres. Jetons de FOG : {SYSSERIAL}, un « * » par chiffre, ou MAC seul.");
+            }
+
+            if (hasSerial && hasNumber)
+            {
+                FogWarning("NTL-FOG-215", path, "Numéro de série et numéro d'ordre dans le même nom : FOG ne remplit que le numéro d'ordre.");
+            }
+            else if (!hasSerial && !hasNumber)
+            {
+                FogWarning("NTL-FOG-215", path, $"Modèle de nom {Show(text)} sans jeton : FOG refusera le deuxième poste, de même nom.");
+            }
+        }
+
+        private void CheckFogMenu(FogOptions f, FogMenuOptions menu, FogRegistrationOptions? registration)
+        {
+            const string root = "deployment.fog.menu.";
+            foreach (var (value, name) in new[] { (menu.TimeoutSeconds, "timeoutSeconds"), (menu.HiddenTimeoutSeconds, "hiddenTimeoutSeconds") })
+            {
+                if (value < 0)
+                {
+                    FogError("NTL-FOG-220", root + name, $"Durée {Number(value.Value)} invalide : 0 seconde ou plus.");
+                }
+            }
+
+            foreach (var (value, name) in new[] { (menu.BiosExitType, "biosExitType"), (menu.EfiExitType, "efiExitType") })
+            {
+                if (Has(value) && !FogExitTypes.Contains(value.Trim(), StringComparer.Ordinal))
+                {
+                    FogError("NTL-FOG-221", root + name, $"Démarrage sur le disque {Show(value)} inconnu de FOG.", "Valeurs : " + string.Join(", ", FogExitTypes) + ".");
+                }
+            }
+
+            if (menu.NoMenu == true && (registration is not null || Has(menu.DefaultEntry) || f.Publish?.UploadWinPE == true))
+            {
+                FogWarning(
+                    "NTL-FOG-222",
+                    root + "noMenu",
+                    "Sans menu PXE, un poste démarre sur son disque : aucune entrée du menu ne sert.");
+            }
+        }
+
+        private static string? FogEntryProblem(FogOptions f) =>
+            new FogPxeMenuEntryDefinition { Name = f.IpxeMenuEntryName?.Trim() ?? string.Empty, Params = FogIpxe.WimbootScript() }.Validate() is { Count: > 0 } problems
+                ? problems[0]
+                : null;
+
+        private void FogError(string code, string path, string message, string? detail = null) =>
+            _issues.Add(new ValidationIssue(IssueSeverity.Error, code, message) { Path = path, Detail = detail });
+
+        private void FogWarning(string code, string path, string message, string? detail = null) =>
+            _issues.Add(new ValidationIssue(IssueSeverity.Warning, code, message) { Path = path, Detail = detail });
     }
 }

@@ -1238,6 +1238,15 @@
               "null"
             ]
           },
+          "successExitCodes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "default": [
+              0
+            ]
+          },
           "continueOnError": {
             "type": "boolean",
             "default": false
@@ -2522,6 +2531,12 @@
                 "null"
               ]
             },
+            "imageCompression": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "generateCaptureKit": {
               "type": "boolean",
               "default": true
@@ -2576,6 +2591,52 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "groupKernelArguments": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "groupActiveDirectory": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "userName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "password": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "storage": {
+                      "enum": [
+                        "plain",
+                        "protected",
+                        "environment",
+                        "prompt"
+                      ],
+                      "default": "plain"
+                    },
+                    "data": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "protector": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "additionalProperties": false
@@ -2622,6 +2683,10 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "useFirmwareProductKey": {
+                  "type": "boolean",
+                  "default": false
                 },
                 "productKey": {
                   "type": [
@@ -2885,6 +2950,10 @@
               "type": "boolean",
               "default": true
             },
+            "attachUnattendSecrets": {
+              "type": "boolean",
+              "default": false
+            },
             "importBootImage": {
               "type": "boolean",
               "default": false
@@ -3135,6 +3204,30 @@
               "type": "string",
               "default": "255.255.255.0"
             },
+            "rangeStart": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rangeEnd": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gateway": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dnsServers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "biosBootFile": {
               "type": "string",
               "default": "undionly.kkpxe"
@@ -3152,6 +3245,16 @@
               ]
             },
             "uefiArm64BootFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ipxeBootFile": {
+              "type": "string",
+              "default": "default.ipxe"
+            },
+            "httpBootUrl": {
               "type": [
                 "string",
                 "null"

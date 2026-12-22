@@ -42,15 +42,15 @@ public sealed class FogConnectionException : HttpRequestException
         var message = cause.HttpRequestError switch
         {
             HttpRequestError.NameResolutionError =>
-                $"Le serveur « {server.Host} » est introuvable : ce nom n'est pas résolu. Vérifiez l'adresse de FOG et le DNS.",
+                $"Le serveur « {server.Host} » est introuvable : vérifiez l'adresse et le DNS.",
             HttpRequestError.ConnectionError when socket == SocketError.ConnectionRefused =>
-                $"{endpoint} refuse la connexion : vérifiez l'adresse, le port et que le serveur web de FOG est démarré.",
+                $"{endpoint} refuse la connexion : vérifiez l'adresse, le port et le serveur web de FOG.",
             HttpRequestError.ConnectionError when socket is SocketError.TimedOut or SocketError.HostUnreachable or SocketError.NetworkUnreachable =>
                 $"{endpoint} ne répond pas : vérifiez l'adresse, le réseau et le pare-feu.",
             HttpRequestError.SecureConnectionError =>
-                $"Connexion chiffrée impossible avec {endpoint} : ce port n'est peut-être pas celui du HTTPS de FOG ({Innermost(cause).Message})",
+                $"Connexion chiffrée impossible avec {endpoint} : {Innermost(cause).Message}",
             HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded =>
-                $"{endpoint} n'a pas répondu comme un serveur web : vérifiez l'adresse, le port et le protocole (http ou https).",
+                $"{endpoint} n'a pas répondu comme un serveur web : vérifiez le port et http ou https.",
             _ => $"Connexion à {endpoint} impossible : {Innermost(cause).Message}",
         };
         return new(cause.HttpRequestError, message, cause);
@@ -58,21 +58,18 @@ public sealed class FogConnectionException : HttpRequestException
 
     /// <summary>Délai de réponse dépassé.</summary>
     internal static FogConnectionException FromTimeout(FogServerAddress server, TimeSpan timeout, Exception cause) =>
-        new(HttpRequestError.ConnectionError, $"{server.Host}:{server.WebRootUri.Port} n'a pas répondu en {timeout.TotalSeconds:0} s : vérifiez l'adresse, le réseau et la charge du serveur.", cause);
+        new(HttpRequestError.ConnectionError, $"{server.Host}:{server.WebRootUri.Port} n'a pas répondu en {timeout.TotalSeconds:0} s.", cause);
 
     private static string DescribeCertificate(FogServerAddress server, SslPolicyErrors errors, bool pinned)
     {
         if ((errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
         {
-            return $"Le certificat du serveur n'est pas établi pour « {server.Host} » : utilisez un nom qui y figure, ou renouvelez le certificat de FOG avec ce nom.";
+            return $"Le certificat du serveur n'est pas établi pour « {server.Host} ».";
         }
 
         return pinned
-            ? "Le certificat du serveur ne dépend pas de l'autorité épinglée (CaFingerprint) : connexion refusée. Si l'autorité de FOG a été "
-                + "recréée, vérifiez sa nouvelle empreinte dans FOG Configuration > Certificates, ligne Root."
-            : "Le certificat du serveur n'est pas reconnu par cet ordinateur. FOG utilise sa propre autorité de certification : épinglez son "
-                + "empreinte SHA-256 (CaFingerprint ; elle est affichée dans FOG Configuration > Certificates, ligne Root) ou installez cette "
-                + "autorité sur l'ordinateur.";
+            ? "Le certificat du serveur ne dépend pas de l'autorité épinglée : vérifiez son empreinte dans FOG."
+            : "Le certificat du serveur n'est pas reconnu : indiquez l'empreinte de l'autorité (FOG Configuration > Certificates).";
     }
 
     private static T? Find<T>(Exception? exception)

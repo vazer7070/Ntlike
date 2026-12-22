@@ -7,7 +7,7 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.Services.Source;
 
 /// <summary>Résumé de la vérification d'un preset.</summary>
-/// <param name="Errors">Nombre d'erreurs (l'application du plan est refusée).</param>
+/// <param name="Errors">Nombre d'erreurs.</param>
 /// <param name="Warnings">Nombre d'avertissements.</param>
 public sealed record PresetHealth(int Errors, int Warnings)
 {
@@ -92,7 +92,7 @@ public sealed class PresetDocumentService
 
     /// <summary>Faux si l'utilisateur refuse d'abandonner des modifications non enregistrées.</summary>
     public bool ConfirmDiscard() =>
-        !_session.IsDirty || _dialogs.Confirm("Modifications non enregistrées", "Le preset actuel a été modifié. Abandonner les modifications ?");
+        !_session.IsDirty || _dialogs.Confirm("Preset non enregistré", $"Abandonner les modifications de « {_session.Preset.Name} » ?");
 
     /// <summary>Remplace le preset courant par un preset vide.</summary>
     public void CreateEmpty()
@@ -164,7 +164,7 @@ public sealed class PresetDocumentService
         }
         catch (Exception ex) when (ex is PresetFormatException or IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or ArgumentException)
         {
-            _dialogs.ShowError("Ouvrir un preset", $"Impossible d'ouvrir le preset {path}.\n\n{ex.Message}");
+            _dialogs.ShowError("Ouvrir un preset", $"{path}\n{ex.Message}");
             return false;
         }
 
@@ -233,7 +233,7 @@ public sealed class PresetDocumentService
         };
         if (health.HasIssues && health != Health)
         {
-            _log.Warning($"Vérification du preset : {health.Text}. Détails sur la page « Appliquer ».");
+            _log.Warning($"Preset : {health.Text}.");
         }
 
         SetHealth(health);
@@ -248,16 +248,13 @@ public sealed class PresetDocumentService
         if (losesProperties)
         {
             reasons.Add(
-                "Ce fichier contient des propriétés que cette version de NTLike ne connaît pas ; elles seront perdues : "
-                + ListOf(_unknownProperties) + ".");
+                "Propriétés inconnues de cette version, qui seront perdues : " + ListOf(_unknownProperties) + ".");
         }
 
         var hasPlainSecrets = !_plainSecretsAccepted && PresetSecrets.HasPlainSecrets(preset);
         if (hasPlainSecrets)
         {
-            reasons.Add(
-                "Le preset contient des mots de passe ou des jetons en clair : toute personne qui peut lire le fichier les verra. "
-                + "Préférez un secret chiffré pour votre compte, demandé à la construction ou lu dans une variable d'environnement.");
+            reasons.Add("Le fichier contiendra des mots de passe ou des jetons en clair.");
         }
 
         if (reasons.Count > 0)
@@ -301,7 +298,7 @@ public sealed class PresetDocumentService
         return true;
     }
 
-    /// <summary>Conversion de format et problèmes de lecture : journal, puis une boîte de dialogue qui les résume.</summary>
+    /// <summary>Conversion de format et problèmes de lecture : journal, et une boîte de dialogue pour les problèmes.</summary>
     private void ReportLoad(LoadedPreset loaded)
     {
         var warnings = loaded.Issues.Where(i => i.Severity >= IssueSeverity.Warning).ToList();
@@ -318,37 +315,20 @@ public sealed class PresetDocumentService
             }
         }
 
-        var paragraphs = new List<string>();
         if (loaded.WasMigrated)
         {
-            // Le fichier n'est pas modifié : l'utilisateur garde la main sur l'enregistrement de la conversion.
+            // Le fichier n'est pas modifié : le preset reste « à enregistrer ».
             _session.MarkDirty();
-            paragraphs.Add(
-                $"Ce preset vient d'une version antérieure de NTLike : il a été converti du format {loaded.SourceSchemaVersion} au format {Preset.CurrentSchemaVersion}. "
-                + "Le fichier d'origine n'est pas modifié ; enregistrez le preset pour conserver la conversion.");
+            _log.Info($"Preset converti du format {loaded.SourceSchemaVersion} au format {Preset.CurrentSchemaVersion}, à enregistrer.");
         }
 
         if (warnings.Count > 0)
         {
             var listed = warnings.Take(MaxListedIssues).Select(i => "• " + i.Message);
             var more = warnings.Count > MaxListedIssues ? $"\n… et {warnings.Count - MaxListedIssues} autre(s), dans le journal." : string.Empty;
-            paragraphs.Add((warnings.Count == 1 ? "Un problème a été relevé" : $"{warnings.Count} problèmes ont été relevés")
-                + " pendant la lecture :\n" + string.Join('\n', listed) + more);
-        }
-
-        if (paragraphs.Count == 0)
-        {
-            return;
-        }
-
-        var message = string.Join("\n\n", paragraphs);
-        if (warnings.Count > 0)
-        {
-            _dialogs.ShowWarning("Preset ouvert avec des remarques", message);
-        }
-        else
-        {
-            _dialogs.ShowInfo("Preset converti", message);
+            _dialogs.ShowWarning(
+                "Preset ouvert",
+                (warnings.Count == 1 ? "1 problème de lecture :" : $"{warnings.Count} problèmes de lecture :") + "\n" + string.Join('\n', listed) + more);
         }
     }
 
@@ -388,7 +368,7 @@ public sealed class PresetDocumentService
 
     private static string DescribeFile(Preset preset, string? path)
     {
-        var lines = new List<string> { path is null ? "Pas encore enregistré." : $"Fichier : {path}" };
+        var lines = new List<string> { path ?? "Non enregistré" };
         var dates = new List<string>();
         if (preset.CreatedAt is { } created)
         {
@@ -403,7 +383,7 @@ public sealed class PresetDocumentService
         if (dates.Count > 0)
         {
             var text = string.Join(", ", dates);
-            lines.Add(char.ToUpper(text[0], French) + text[1..] + ".");
+            lines.Add(char.ToUpper(text[0], French) + text[1..]);
         }
 
         return string.Join('\n', lines);

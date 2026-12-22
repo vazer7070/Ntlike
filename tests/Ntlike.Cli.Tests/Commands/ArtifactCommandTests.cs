@@ -179,26 +179,43 @@ public sealed class ArtifactCommandTests : IDisposable
     }
 
     [Fact]
-    public void Wds_NeverWritesPasswords()
+    public void Wds_WritesPasswordsOnlyInTheImageAnswerFile()
     {
         var preset = WdsPreset();
         preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "admin", Password = SecretValue.FromPlain(TestPresets.AccountPassword) });
         preset.Deployment.Wds.ConfigureClientUnattend = true;
         preset.Deployment.Wds.ClientUsername = "wds";
         preset.Deployment.Wds.ClientPassword = SecretValue.FromPlain(TestPresets.JoinPassword);
+        preset.Deployment.Wds.AttachUnattendSecrets = true;
 
         var result = Run("wds", "scripts", preset);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("NTL-WDS-005", result.Output);
-        Assert.DoesNotContain("peut contenir des secrets", result.Output);
+        Assert.Contains("peut contenir des secrets", result.Output);
         Assert.True(File.Exists(OutputFile(DeploymentLayout.WdsClientUnattendFileName)));
-        Assert.All(Files(), f =>
+        Assert.Contains(UnattendPassword.Encode(TestPresets.AccountPassword), File.ReadAllText(OutputFile("NTLike-ImageUnattend.xml")));
+        Assert.All(Files().Where(f => !f.EndsWith("NTLike-ImageUnattend.xml", StringComparison.Ordinal)), f =>
         {
             var text = File.ReadAllText(f);
             Assert.All(TestPresets.Secrets, s => Assert.DoesNotContain(s, text));
             Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), text);
         });
+        AssertNoSecret(result);
+    }
+
+    [Fact]
+    public void Wds_LeavesOutAnAnswerFileWithPasswordsByDefault()
+    {
+        var preset = WdsPreset();
+        preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "admin", Password = SecretValue.FromPlain(TestPresets.AccountPassword) });
+
+        var result = Run("wds", "scripts", preset);
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("NTL-WDS-005", result.Output);
+        Assert.False(File.Exists(OutputFile("NTLike-ImageUnattend.xml")));
+        Assert.All(Files(), f => Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), File.ReadAllText(f)));
         AssertNoSecret(result);
     }
 

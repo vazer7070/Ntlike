@@ -154,6 +154,7 @@ public sealed partial class UnattendGenerator
                 throw new ArgumentOutOfRangeException(nameof(request), request.Scenario, "Scénario de fichier de réponses inconnu.");
         }
 
+        AddFragments(state);
         return state.Build();
     }
 }

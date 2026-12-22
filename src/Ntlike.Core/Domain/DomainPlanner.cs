@@ -166,10 +166,11 @@ public static class DomainPlanner
         {
             PlanIssues.AddOnce(
                 context,
-                IssueSeverity.Warning,
-                DomainIssueCodes.CustomAnswerFile,
-                $"{what} n'est pas ajoutée à un fichier de réponses personnalisé : celui-ci doit contenir lui-même la jonction (Microsoft-Windows-UnattendedJoin).",
-                "unattend.customAnswerFile");
+                new ValidationIssue(IssueSeverity.Warning, DomainIssueCodes.CustomAnswerFile, $"{what} : à écrire dans le fichier de réponses personnalisé.")
+                {
+                    Path = "unattend.customAnswerFile",
+                    Detail = "NTLike ne modifie pas ce fichier : ajoutez-y le composant Microsoft-Windows-UnattendedJoin.",
+                });
             return;
         }
 
@@ -177,11 +178,11 @@ public static class DomainPlanner
         {
             PlanIssues.AddOnce(
                 context,
-                IssueSeverity.Warning,
-                DomainIssueCodes.AnswerFileRequired,
-                $"{what} exige un fichier de réponses : activez Unattend avec EmbedInImage ou WriteToMedia, "
-                + "à moins que le déploiement (fichier sysprep de FOG) ne fournisse le sien.",
-                "unattend.enabled");
+                new ValidationIssue(IssueSeverity.Warning, DomainIssueCodes.AnswerFileRequired, $"{what} exige un fichier de réponses.")
+                {
+                    Path = "unattend.enabled",
+                    Detail = "Activez le fichier de réponses, dans l'image ou sur le support, sauf si le déploiement fournit le sien (FOG).",
+                });
         }
     }
 
@@ -224,7 +225,7 @@ public static class DomainPlanner
             context,
             IssueSeverity.Info,
             DomainIssueCodes.WorkgroupPostSetup,
-            $"Aucun fichier de réponses ne porte le groupe de travail « {workgroup} » : il est appliqué par la post-installation (Add-Computer, redémarrage).",
+            $"Groupe de travail « {workgroup} » : appliqué par la post-installation, avec un redémarrage.",
             "domain.workgroup");
     }
 
@@ -236,13 +237,7 @@ public static class DomainPlanner
             RequireAnswerFile(context, "La jonction hors ligne par le fichier de réponses");
             if (blob.State == DomainBlobState.Unchecked)
             {
-                PlanIssues.AddOnce(
-                    context,
-                    IssueSeverity.Error,
-                    DomainIssueCodes.BlobInputsUnavailable,
-                    $"Le blob de jonction ({blob.Path}) ne peut pas être lu pendant la planification : il ne peut pas être inséré dans le fichier de réponses. "
-                    + "Planifiez avec accès aux fichiers d'entrée ou choisissez la méthode RequestOdj (djoin sur l'image montée).",
-                    "domain.offlineBlobFile");
+                PlanIssues.AddOnce(context, DomainBlobInput.Unavailable(blob));
             }
 
             return [];
@@ -268,19 +263,20 @@ public static class DomainPlanner
         {
             PlanIssues.AddOnce(
                 context,
-                IssueSeverity.Warning,
-                DomainIssueCodes.BlobEncoding,
-                $"Le blob {blob.Path} n'est pas au format UTF-16 écrit par djoin /provision /savefile : djoin /requestodj /loadfile risque de le refuser.",
-                "domain.offlineBlobFile");
+                new ValidationIssue(IssueSeverity.Warning, DomainIssueCodes.BlobEncoding, "Le blob de jonction n'est pas en UTF-16 : djoin risque de le refuser.")
+                {
+                    Path = "domain.offlineBlobFile",
+                    Detail = $"Fichier : {blob.Path}. djoin /provision /savefile écrit en UTF-16.",
+                });
         }
 
         PlanIssues.AddOnce(
             context,
-            IssueSeverity.Info,
-            DomainIssueCodes.RequestOdj,
-            "Jonction hors ligne par djoin /requestodj sur l'image montée : le poste rejoint le domaine au premier démarrage. "
-            + "Le blob reste sur le poste de construction (il n'est pas copié dans l'image) ; djoin.exe doit être disponible (Windows 7 / Server 2008 R2 ou plus récent).",
-            "domain.blobMethod");
+            new ValidationIssue(IssueSeverity.Info, DomainIssueCodes.RequestOdj, "Jonction hors ligne par djoin : le poste rejoint le domaine au premier démarrage.")
+            {
+                Path = "domain.blobMethod",
+                Detail = "Le blob n'est pas copié dans l'image. djoin.exe doit être présent sur ce poste.",
+            });
 
         var windowsDirectory = context.InImage("Windows");
         var steps = new List<PlanStep>
@@ -376,7 +372,7 @@ public static class DomainPlanner
                 context,
                 IssueSeverity.Info,
                 DomainIssueCodes.RebootNotRequested,
-                "Jonction après l'installation sans redémarrage (RebootAfterJoin = false) : la jonction ne prend effet qu'au prochain redémarrage du poste.",
+                "Sans redémarrage après la jonction, elle ne prend effet qu'au prochain démarrage du poste.",
                 "domain.rebootAfterJoin");
         }
     }

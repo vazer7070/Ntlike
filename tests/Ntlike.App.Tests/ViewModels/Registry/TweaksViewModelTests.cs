@@ -1,10 +1,12 @@
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
-using Ntlike.App.ViewModels.Shared;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 
@@ -13,12 +15,22 @@ namespace Ntlike.App.Tests.ViewModels.Registry;
 public class TweaksViewModelTests
 {
     private const string Telemetry = "privacy.disable-telemetry";
+    private const string TelemetryKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection";
     private const string HideSearch = "shell.hide-taskbar-search";
     private const string SearchIcon = "shell.taskbar-search-icon";
     private const string ConsumerFeatures = "consumer.disable-consumer-features";
+    private const string ShowExtensions = "shell.show-file-extensions";
 
-    private static ChecklistItem Item(TweaksViewModel page, string id) =>
-        page.Checklist.Find(id) ?? throw new InvalidOperationException("Réglage absent de la liste : " + id);
+    private static TestHost CreateHost(FakeImageInventory inventory) => new(s => s.AddSingleton<IImageInventory>(inventory));
+
+    private static TweakRow Row(TweaksViewModel page, string id) =>
+        page.Find(id) ?? throw new InvalidOperationException("Réglage absent de la liste : " + id);
+
+    private static List<string> Tweaks(TestHost host) => host.Session.Preset.Registry.Tweaks;
+
+    private static List<RegistryOperation> Operations(TestHost host) => host.Session.Preset.Registry.Operations;
+
+    // ----- Choix -----
 
     [Fact]
     public void ThePageListsTheWholeCatalogWithoutTouchingThePreset()
@@ -26,28 +38,84 @@ public class TweaksViewModelTests
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
 
-        Assert.Equal(TweakCatalog.Default.Entries.Count, page.Checklist.TotalCount);
-        Assert.Equal(0, page.Checklist.CheckedCount);
-        Assert.True(page.Checklist.HasCategories);
-        Assert.All(page.Checklist.AllItems, i => Assert.False(string.IsNullOrWhiteSpace(i.Description)));
+        Assert.Equal(TweakCatalog.Default.Entries.Count, page.AllRows.Count);
+        Assert.Equal(page.AllRows.Count, page.Rows.Count);
+        Assert.All(page.AllRows, r => Assert.False(string.IsNullOrWhiteSpace(r.ToolTip)));
+        Assert.Equal(TweaksViewModel.AllCategories, page.Categories[0]);
+        Assert.True(page.Categories.Count > 5);
         Assert.False(host.Session.IsDirty);
-        Assert.Empty(host.Session.Preset.Registry.Tweaks);
+        Assert.Empty(Tweaks(host));
     }
 
     [Fact]
-    public void CheckingAndUncheckingWritesThePreset()
+    public void ApplyingAndRemovingWritesThePreset()
     {
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
 
-        Item(page, Telemetry).IsChecked = true;
-        Assert.Equal([Telemetry], host.Session.Preset.Registry.Tweaks);
+        Row(page, Telemetry).IsApplied = true;
+        Assert.Equal([Telemetry], Tweaks(host));
         Assert.True(host.Session.IsDirty);
+        Assert.Contains("1 à appliquer", page.Summary);
 
         host.Session.IsDirty = false;
-        Item(page, Telemetry).IsChecked = false;
-        Assert.Empty(host.Session.Preset.Registry.Tweaks);
+        Row(page, Telemetry).IsApplied = false;
+        Assert.Empty(Tweaks(host));
         Assert.True(host.Session.IsDirty);
+    }
+
+    [Fact]
+    public void ARevertedTweakBecomesOperationsThatRestoreWindows()
+    {
+        using var host = new TestHost();
+        var page = host.Get<TweaksViewModel>();
+        var row = Row(page, ShowExtensions);
+        Assert.True(row.CanRevert);
+        row.IsApplied = true;
+
+        row.IsReverted = true;
+
+        Assert.Empty(Tweaks(host));
+        var expected = row.Entry!.GetRevertOperations();
+        Assert.Equal(expected.Select(o => (o.Kind, o.Key, o.Name, o.Data)), Operations(host).Select(o => (o.Kind, o.Key, o.Name, o.Data)));
+        Assert.True(row is { IsReverted: true, IsApplied: false, IsChosen: true });
+        Assert.Contains("1 à désactiver", page.Summary);
+
+        // Le choix se relit dans un preset enregistré : il est reconnu à l'identifiant, pas à un état de la page.
+        host.Session.LoadPreset(host.Session.Preset, null);
+        Assert.True(Row(page, ShowExtensions).IsReverted);
+
+        Row(page, ShowExtensions).IsApplied = true;
+        Assert.Empty(Operations(host));
+        Assert.Equal([ShowExtensions], Tweaks(host));
+    }
+
+    [Fact]
+    public void CommandsActOnTheWholeSelection()
+    {
+        using var host = new TestHost();
+        var page = host.Get<TweaksViewModel>();
+        Assert.False(page.ApplyCommand.CanExecute(null));
+        Assert.False(page.RevertCommand.CanExecute(null));
+        page.Selection = [Row(page, Telemetry), Row(page, ShowExtensions)];
+        Assert.False(page.ResetCommand.CanExecute(null));
+
+        page.ApplyCommand.Execute(null);
+        Assert.Equal([Telemetry, ShowExtensions], Tweaks(host));
+        Assert.True(page.ResetCommand.CanExecute(null));
+
+        page.ToggleSelectionCommand.Execute(null);
+        Assert.Empty(Tweaks(host));
+        page.ToggleSelectionCommand.Execute(null);
+        Assert.Equal(2, Tweaks(host).Count);
+
+        page.RevertCommand.Execute(null);
+        Assert.Empty(Tweaks(host));
+        Assert.All(page.Selection, r => Assert.True(r.IsReverted));
+
+        page.ResetCommand.Execute(null);
+        Assert.Empty(Operations(host));
+        Assert.False(page.ResetCommand.CanExecute(null));
     }
 
     [Fact]
@@ -55,20 +123,19 @@ public class TweaksViewModelTests
     {
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
-        Item(page, Telemetry).IsChecked = true;
+        Row(page, Telemetry).IsApplied = true;
 
         var preset = new Preset();
         preset.Registry.Tweaks.AddRange([" Shell.Show-File-Extensions ", "ai.disable-copilot"]);
         host.Session.LoadPreset(preset, null);
 
-        Assert.False(Item(page, Telemetry).IsChecked);
-        Assert.True(Item(page, "shell.show-file-extensions").IsChecked);
-        Assert.True(Item(page, "ai.disable-copilot").IsChecked);
-        Assert.Equal(2, page.Checklist.CheckedCount);
+        Assert.False(Row(page, Telemetry).IsApplied);
+        Assert.True(Row(page, ShowExtensions).IsApplied);
+        Assert.True(Row(page, "ai.disable-copilot").IsApplied);
         Assert.False(host.Session.IsDirty);
 
-        // Décocher retire l'identifiant quelle que soit sa graphie.
-        Item(page, "shell.show-file-extensions").IsChecked = false;
+        // Le retrait ne dépend pas de la graphie de l'identifiant.
+        Row(page, ShowExtensions).IsApplied = false;
         Assert.Equal(["ai.disable-copilot"], preset.Registry.Tweaks);
     }
 
@@ -81,64 +148,18 @@ public class TweaksViewModelTests
         preset.Registry.Tweaks.AddRange(["privacy.typo", Telemetry]);
         host.Session.LoadPreset(preset, null);
 
-        var unknown = Item(page, "privacy.typo");
-        Assert.True(unknown.IsChecked);
-        Assert.True(unknown.IsAvailable);
-        Assert.Equal(TweaksViewModel.UnknownCategory, unknown.Category);
-        Assert.Contains("Inconnu", unknown.StatusNote);
+        var unknown = Row(page, "privacy.typo");
+        Assert.True(unknown.IsApplied);
+        Assert.False(unknown.CanRevert);
+        Assert.Contains(unknown, page.Rows);
+        Assert.Contains(unknown.Category, page.Categories);
+        Assert.NotNull(unknown.Warning);
+        page.SelectedRow = unknown;
+        Assert.Empty(page.Details!.Lines);
+        Assert.False(page.CopyToRegistryCommand.CanExecute(null));
 
-        page.Checklist.SelectedItem = unknown;
-        Assert.NotNull(page.Details);
-        Assert.NotEmpty(page.Details.Warnings);
-        Assert.Empty(page.Details.Sections);
-
-        unknown.IsChecked = false;
+        unknown.IsApplied = false;
         Assert.Equal([Telemetry], preset.Registry.Tweaks);
-    }
-
-    [Fact]
-    public void TweaksThatDoNotApplyToTheEditionAreGreyedWithTheReason()
-    {
-        using var host = new TestHost();
-        var page = host.Get<TweaksViewModel>();
-        Assert.False(page.HasTarget);
-        Assert.True(Item(page, ConsumerFeatures).IsAvailable);
-        Assert.Contains("Entreprise", Item(page, ConsumerFeatures).StatusNote);
-
-        host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
-
-        Assert.True(page.HasTarget);
-        Assert.Contains("build 26100", page.TargetText);
-        Assert.False(Item(page, ConsumerFeatures).IsAvailable);
-        Assert.Contains("Entreprise, Éducation", Item(page, ConsumerFeatures).StatusNote);
-        Assert.False(Item(page, "shell.disable-chat-icon").IsAvailable);
-        Assert.Contains("22000 à 22631", Item(page, "shell.disable-chat-icon").StatusNote);
-        Assert.True(Item(page, Telemetry).IsAvailable);
-        Assert.Null(Item(page, Telemetry).StatusNote);
-
-        // L'image montée l'emporte sur l'édition choisie.
-        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Enterprise(22631));
-        Assert.True(Item(page, ConsumerFeatures).IsAvailable);
-        Assert.True(Item(page, "shell.disable-chat-icon").IsAvailable);
-        Assert.Contains("build 22631", page.TargetText);
-    }
-
-    [Fact]
-    public void ACheckedTweakThatDoesNotApplyCanStillBeRemoved()
-    {
-        using var host = new TestHost();
-        var page = host.Get<TweaksViewModel>();
-        Item(page, ConsumerFeatures).IsChecked = true;
-        host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
-
-        var item = Item(page, ConsumerFeatures);
-        page.Checklist.SelectedItem = item;
-        Assert.False(item.IsAvailable);
-        Assert.NotNull(page.Details?.NotApplicableReason);
-        Assert.Contains(ConsumerFeatures, host.Session.Preset.Registry.Tweaks);
-
-        item.IsChecked = false;
-        Assert.Empty(host.Session.Preset.Registry.Tweaks);
     }
 
     [Fact]
@@ -147,154 +168,127 @@ public class TweaksViewModelTests
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
         host.Session.SelectedEdition = RegistryTestData.Windows11Pro(19045);
-        Item(page, "shell.show-hidden-files").IsChecked = true;
+        Row(page, ShowExtensions).IsReverted = true;
 
         page.RecommendedCommand.Execute(null);
 
-        var tweaks = host.Session.Preset.Registry.Tweaks;
-        Assert.Contains("shell.show-hidden-files", tweaks);
-        Assert.Contains(Telemetry, tweaks);
-        Assert.DoesNotContain("ai.disable-recall", tweaks); // Windows 11 24H2 et suivants.
-        var expected = TweakCatalog.Default.Recommended.Count(e => e.AppliesToBuild(19045));
-        Assert.Equal(expected + 1, tweaks.Count);
-        Assert.Contains("ne s'appliquent pas", page.StatusMessage);
+        Assert.True(Row(page, ShowExtensions).IsReverted);
+        Assert.Contains(Telemetry, Tweaks(host));
+        Assert.DoesNotContain("ai.disable-recall", Tweaks(host)); // Windows 11 24H2 et suivants.
+        Assert.All(Tweaks(host), id => Assert.True(Row(page, id) is { IsApplicable: true, Entry.Recommended: true }, id));
         Assert.False(page.RecommendedCommand.CanExecute(null));
 
-        Item(page, Telemetry).IsChecked = false;
+        Row(page, Telemetry).IsApplied = false;
         Assert.True(page.RecommendedCommand.CanExecute(null));
     }
 
-    [Theory]
-    [InlineData(HideSearch, SearchIcon)]
-    [InlineData(SearchIcon, HideSearch)]
-    public void ConflictingTweaksAreExplainedAndTheOtherCanBeUnchecked(string first, string second)
+    [Fact]
+    public void ConflictingTweaksAreAllowedWithAWarning()
     {
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
-        Item(page, first).IsChecked = true;
+        Row(page, HideSearch).IsApplied = true;
+        var before = Row(page, HideSearch).Warning;
 
-        Item(page, second).IsChecked = true;
+        Row(page, SearchIcon).IsApplied = true;
 
-        var question = Assert.Single(host.Dialogs.Messages);
-        Assert.Equal("confirm", question.Kind);
-        Assert.Contains(Item(page, first).Name, question.Message);
-        Assert.Equal([second], host.Session.Preset.Registry.Tweaks);
-        Assert.False(Item(page, first).IsChecked);
-        Assert.True(Item(page, second).IsChecked);
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Equal([HideSearch, SearchIcon], Tweaks(host));
+        Assert.Contains(Row(page, SearchIcon).Name, Row(page, HideSearch).Warning);
+        Assert.Contains(Row(page, HideSearch).Name, Row(page, SearchIcon).Warning);
+
+        Row(page, SearchIcon).IsApplied = false;
+        Assert.Equal(before, Row(page, HideSearch).Warning);
     }
 
     [Fact]
-    public void RefusingToReplaceAConflictingTweakKeepsTheFirstChoice()
-    {
-        using var host = new TestHost();
-        var page = host.Get<TweaksViewModel>();
-        Item(page, HideSearch).IsChecked = true;
-        host.Session.IsDirty = false;
-        host.Dialogs.ConfirmAnswer = false;
-
-        Item(page, SearchIcon).IsChecked = true;
-
-        Assert.Equal([HideSearch], host.Session.Preset.Registry.Tweaks);
-        Assert.True(Item(page, HideSearch).IsChecked);
-        Assert.False(Item(page, SearchIcon).IsChecked);
-        Assert.False(host.Session.IsDirty);
-    }
-
-    [Fact]
-    public void APresetWithConflictingTweaksShowsTheConflict()
-    {
-        using var host = new TestHost();
-        var page = host.Get<TweaksViewModel>();
-        var preset = new Preset();
-        preset.Registry.Tweaks.AddRange([HideSearch, SearchIcon]);
-        host.Session.LoadPreset(preset, null);
-
-        Assert.Contains("Incompatible", Item(page, HideSearch).StatusNote);
-        Assert.Contains("Incompatible", Item(page, SearchIcon).StatusNote);
-
-        Item(page, HideSearch).IsChecked = false;
-        Assert.Null(Item(page, SearchIcon).StatusNote);
-    }
-
-    [Fact]
-    public void RiskyTweaksNeedAConfirmationUnlessDisabled()
+    public void RiskyTweaksAreConfirmedOnlyOnRequest()
     {
         using var host = new TestHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = host.Get<TweaksViewModel>();
-        var uac = Item(page, "security.disable-uac");
+        var uac = Row(page, "security.disable-uac");
         host.Dialogs.ConfirmAnswer = false;
+        var notified = false;
+        uac.PropertyChanged += (_, _) => notified = true;
 
-        uac.IsChecked = true;
-        Assert.False(uac.IsChecked);
-        Assert.Empty(host.Session.Preset.Registry.Tweaks);
-        Assert.Single(host.Dialogs.Messages, m => m.Kind == "confirm" && m.Message.Contains(uac.Name));
+        uac.IsApplied = true;
+        Assert.False(uac.IsApplied);
+        Assert.True(notified, "La case doit revenir à son état précédent.");
+        Assert.Empty(Tweaks(host));
+        Assert.Contains(uac.Name, Assert.Single(host.Dialogs.Messages).Message);
 
         host.Session.Settings.ConfirmRiskyRemovals = false;
-        uac.IsChecked = true;
-        Assert.Equal(["security.disable-uac"], host.Session.Preset.Registry.Tweaks);
+        uac.IsApplied = true;
+        Assert.Equal(["security.disable-uac"], Tweaks(host));
         Assert.Single(host.Dialogs.Messages);
     }
 
+    // ----- Édition visée -----
+
     [Fact]
-    public void DetailsListExactlyWhatIsWritten()
+    public void TweaksThatDoNotApplyToTheEditionAreHiddenButStayAvailable()
+    {
+        using var host = new TestHost();
+        var page = host.Get<TweaksViewModel>();
+        Assert.True(Row(page, ConsumerFeatures).IsApplicable);
+
+        host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
+        Assert.False(Row(page, ConsumerFeatures).IsApplicable);
+        Assert.DoesNotContain(Row(page, ConsumerFeatures), page.Rows);
+        Assert.DoesNotContain(Row(page, "shell.disable-chat-icon"), page.Rows);
+        Assert.Contains(Row(page, Telemetry), page.Rows);
+
+        page.Filter = TweakFilter.All;
+        Assert.Contains(Row(page, ConsumerFeatures), page.Rows);
+        Assert.Contains("Entreprise", Row(page, ConsumerFeatures).Warning);
+        Assert.Contains("22631", Row(page, "shell.disable-chat-icon").Warning);
+
+        // Le choix reste libre : la même application sert à plusieurs éditions.
+        Row(page, ConsumerFeatures).IsApplied = true;
+        Assert.Contains(ConsumerFeatures, Tweaks(host));
+        page.Filter = TweakFilter.Applicable;
+        Assert.Contains(Row(page, ConsumerFeatures), page.Rows);
+
+        // L'image montée l'emporte sur l'édition choisie.
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Enterprise(22631));
+        Assert.True(Row(page, ConsumerFeatures).IsApplicable);
+        Assert.True(Row(page, "shell.disable-chat-icon").IsApplicable);
+    }
+
+    [Fact]
+    public void DetailsListWhatIsWrittenForTheEdition()
     {
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
         host.Session.SelectedEdition = RegistryTestData.Windows11Enterprise();
+        page.SelectedRow = Row(page, Telemetry);
 
-        page.Checklist.SelectedItem = Item(page, Telemetry);
-
-        var details = page.Details!;
-        Assert.Contains("télémétrie", details.Name);
-        Assert.Equal(RiskLevel.Safe, details.Risk);
-        Assert.Equal(2, details.Sections.Count);
-
-        // La variante de l'édition visée est présentée en premier.
-        Assert.Contains("édition visée", details.Sections[0].Title);
-        var line = Assert.Single(Assert.Single(details.Sections[0].Groups).Lines);
-        Assert.Equal(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", line.Key);
-        Assert.Equal("AllowTelemetry", line.ValueName);
-        Assert.Equal("REG_DWORD = 0", line.Effect);
-        Assert.Equal("Ruche SOFTWARE", line.Destination);
-        Assert.Equal("REG_DWORD = 1", details.Sections[1].Groups[0].Lines[0].Effect);
+        var line = Assert.Single(page.Details!.Lines);
+        Assert.Equal(TelemetryKey, line.Preview.Key);
+        Assert.Equal("AllowTelemetry", line.Preview.ValueName);
+        Assert.Equal("0", line.Data);
+        Assert.False(line.IsCustom);
 
         host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
-        Assert.Contains("édition visée", page.Details!.Sections[0].Title);
-        Assert.Equal("REG_DWORD = 1", page.Details.Sections[0].Groups[0].Lines[0].Effect);
+        Assert.Equal("1", Assert.Single(page.Details!.Lines).Data);
     }
 
     [Fact]
-    public void DetailsWithoutEditionPresentEveryVariantNeutrally()
-    {
-        using var host = new TestHost();
-        var page = host.Get<TweaksViewModel>();
-        page.Checklist.SelectedItem = Item(page, Telemetry);
-
-        Assert.Equal(2, page.Details!.Sections.Count);
-        Assert.All(page.Details.Sections, s => Assert.DoesNotContain("visée", s.Title));
-        Assert.Contains("n'est pas connue", page.Details.Sections[0].Note);
-    }
-
-    [Fact]
-    public void DetailsExplainFirstLogonOnlineAndProtectedParts()
+    public void DetailsShowOnlineAndFirstLogonParts()
     {
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
 
-        page.Checklist.SelectedItem = Item(page, "shell.classic-context-menu");
-        Assert.True(page.Details!.HasDeferredPart);
-        Assert.Contains(page.Details.Sections[0].Groups, g => g.IsDeferred && g.Destination.Contains("ouverture de session"));
+        page.SelectedRow = Row(page, "shell.classic-context-menu");
+        Assert.Contains(page.Details!.Lines, l => l.Preview.IsDeferred);
+        Assert.Null(page.Details.OnlineScript);
 
-        page.Checklist.SelectedItem = Item(page, "remote.enable-rdp");
+        page.SelectedRow = Row(page, "remote.enable-rdp");
         Assert.False(string.IsNullOrWhiteSpace(page.Details!.OnlineScript));
-        Assert.Contains("Professionnel", page.Details.Limits);
 
-        page.Checklist.SelectedItem = Item(page, "shell.hide-widgets-button");
-        Assert.Contains(page.Details!.Warnings, w => w.Contains("UCPD"));
-
-        page.Checklist.SelectedItem = Item(page, HideSearch);
-        Assert.Contains(page.Details!.Warnings, w => w.Contains("Incompatible"));
+        page.SelectedRow = Row(page, "shell.hide-widgets-button");
+        Assert.Contains(page.Details!.Warnings, w => w.Message.Contains("UCPD", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -303,32 +297,182 @@ public class TweaksViewModelTests
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
         host.Session.SelectedEdition = RegistryTestData.Windows11Pro(26200);
-
-        Assert.Contains("26200", Item(page, "oobe.bypass-nro").StatusNote);
-
-        // La mise en garde du catalogue et celle du validateur disent la même chose pour l'UAC : une seule est affichée.
-        page.Checklist.SelectedItem = Item(page, "security.disable-uac");
-        Assert.Single(page.Details!.Warnings);
+        var row = Row(page, "oobe.bypass-nro");
+        Assert.Contains("26200", row.Warning);
+        page.SelectedRow = row;
+        Assert.Contains(page.Details!.Warnings, w => !w.Message.Contains("26200", StringComparison.Ordinal) && w.Detail!.Contains("26200", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void TheButtonLeadsToTheSourcePage()
-    {
-        using var host = new TestHost();
-        string? target = null;
-        host.Messenger.Register<NavigateToPageNamedRequest>(this, (_, m) => target = m.PageTypeName);
-        host.Get<TweaksViewModel>().GoToSourceCommand.Execute(null);
-        Assert.Equal("SourceViewModel", target);
-    }
+    // ----- Valeurs -----
 
     [Fact]
-    public void SearchFindsATweakByRegistryValueName()
+    public void AValueCanBeCustomized()
     {
         using var host = new TestHost();
         var page = host.Get<TweaksViewModel>();
-        page.Checklist.SearchText = "allowtelemetry";
-        Assert.Contains(page.Checklist.Items, i => i.Id == Telemetry);
-        Assert.True(page.Checklist.Items.Count < 10);
+        host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
+        page.SelectedRow = Row(page, Telemetry);
+        var line = page.Details!.Lines[0];
+
+        line.Data = "3";
+
+        // Écrite après le réglage, elle l'emporte ; le réglage est appliqué du même coup.
+        Assert.Equal([Telemetry], Tweaks(host));
+        var operation = Assert.Single(Operations(host));
+        Assert.Equal((TelemetryKey, "AllowTelemetry", RegistryValueType.DWord, "3"), (operation.Key, operation.Name, operation.Type, operation.Data));
+        Assert.True(line.IsCustom);
+        Assert.True(page.SelectedRow!.IsApplied);
+
+        line.Data = "trois";
+        Assert.NotNull(line.Error);
+        Assert.Equal("3", operation.Data);
+
+        host.Session.LoadPreset(host.Session.Preset, null);
+        Assert.Equal("3", page.Details!.Lines[0].Data);
+
+        // La valeur du catalogue retire la personnalisation, le réglage reste.
+        page.Details.Lines[0].Data = "1";
+        Assert.Empty(Operations(host));
+        Assert.Equal([Telemetry], Tweaks(host));
+
+        page.Details.Lines[0].Data = "2";
+        page.SelectedRow!.IsApplied = false;
+        Assert.Empty(Operations(host));
+    }
+
+    [Fact]
+    public void ATweakCanBeCopiedToTheRegistryPage()
+    {
+        using var host = new TestHost();
+        string? destination = null;
+        host.Messenger.Register<NavigateToPageNamedRequest>(this, (_, m) => destination = m.PageTypeName);
+        var page = host.Get<TweaksViewModel>();
+        host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
+        page.SelectedRow = Row(page, Telemetry);
+        page.Details!.Lines[0].Data = "3";
+
+        page.CopyToRegistryCommand.Execute(null);
+
+        Assert.Empty(Tweaks(host));
+        var operation = Assert.Single(Operations(host));
+        Assert.Equal(("AllowTelemetry", "3"), (operation.Name, operation.Data));
+        Assert.False(Row(page, Telemetry).IsChosen);
+        Assert.Equal("RegistryViewModel", destination);
+
+        // La copie est indépendante du catalogue.
+        operation.Data = "0";
+        Assert.Equal("1", page.Details!.Lines[0].Operation.Data);
+
+        // La partie exécutée sur le poste n'a pas d'équivalent en opérations : elle n'est pas perdue.
+        page.SelectedRow = Row(page, "remote.enable-rdp");
+        page.CopyToRegistryCommand.Execute(null);
+        Assert.Equal(["remote.enable-rdp"], Tweaks(host));
+        Assert.True(Operations(host).Count > 1);
+    }
+
+    // ----- État dans l'image -----
+
+    [Fact]
+    public async Task TheStateInTheImageIsShown()
+    {
+        var inventory = new FakeImageInventory().AddKey(TelemetryKey, new OfflineRegistryValue("AllowTelemetry", RegistryValueType.DWord, "1"));
+        using var host = CreateHost(inventory);
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        var page = host.Get<TweaksViewModel>();
+        Assert.Empty(inventory.Calls);
+
+        await page.OnActivatedAsync();
+
+        Assert.True(page.HasImageState);
+        Assert.False(page.IsBusy);
+        Assert.Equal(TweakImageState.Applied, Row(page, Telemetry).ImageState);
+        Assert.Equal(TweakImageState.Absent, Row(page, HideSearch).ImageState);
+        Assert.Empty(Row(page, HideSearch).ImageLabel);
+        page.SelectedRow = Row(page, Telemetry);
+        Assert.Contains("1", page.Details!.Lines[0].ImageData);
+        page.Filter = TweakFilter.Applied;
+        Assert.Contains(Row(page, Telemetry), page.Rows);
+        Assert.DoesNotContain(Row(page, HideSearch), page.Rows);
+
+        // Une autre édition écrit une autre donnée : la même image est alors différente.
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Enterprise());
+        await page.Reading;
+        Assert.Equal(TweakImageState.Different, Row(page, Telemetry).ImageState);
+        page.Filter = TweakFilter.Different;
+        Assert.Contains(Row(page, Telemetry), page.Rows);
+
+        host.Session.Mounted = null;
+        await page.Reading;
+        Assert.False(page.HasImageState);
+        Assert.Equal(TweakImageState.Unknown, Row(page, Telemetry).ImageState);
+        Assert.False(host.Session.IsDirty);
+    }
+
+    [Fact]
+    public async Task AnUnreadableRegistryIsReportedAndThePageStaysUsable()
+    {
+        var inventory = new FakeImageInventory { FailNext = new IOException("Ruche verrouillée.") };
+        using var host = CreateHost(inventory);
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        var page = host.Get<TweaksViewModel>();
+        await page.OnActivatedAsync();
+
+        Assert.Contains("Ruche verrouillée", page.Error);
+        Assert.False(page.IsBusy);
+        Assert.Empty(host.Dialogs.Messages);
+        Row(page, Telemetry).IsApplied = true;
+        Assert.Equal([Telemetry], Tweaks(host));
+
+        await page.OnActivatedAsync();
+        Assert.Null(page.Error);
+    }
+
+    [Fact]
+    public async Task LeavingThePageStopsTheReading()
+    {
+        var inventory = new FakeImageInventory { Delay = TimeSpan.FromMinutes(5) };
+        using var host = CreateHost(inventory);
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        var page = host.Get<TweaksViewModel>();
+        var activation = page.OnActivatedAsync();
+        Assert.True(page.IsBusy);
+
+        page.OnDeactivated();
+        await activation;
+        Assert.False(page.IsBusy);
+        Assert.Single(inventory.Calls);
+        Assert.Null(page.Error);
+    }
+
+    // ----- Recherche -----
+
+    [Fact]
+    public void FiltersCombine()
+    {
+        using var host = new TestHost();
+        var page = host.Get<TweaksViewModel>();
+
+        page.SearchText = "allowtelemetry";
+        Assert.Contains(Row(page, Telemetry), page.Rows);
+        Assert.True(page.Rows.Count < 10);
+        page.SearchText = "TELEMETRIE allowtelemetry";
+        Assert.Contains(Row(page, Telemetry), page.Rows);
+
+        page.SelectedCategory = Row(page, HideSearch).Category;
+        Assert.DoesNotContain(Row(page, Telemetry), page.Rows);
+        page.SearchText = string.Empty;
+        Assert.All(page.Rows, r => Assert.Equal(page.SelectedCategory, r.Category));
+
+        page.SelectedCategory = TweaksViewModel.AllCategories;
+        page.SelectedRisk = page.Risks.Single(r => r.Value == RiskLevel.Risky);
+        Assert.NotEmpty(page.Rows);
+        Assert.All(page.Rows, r => Assert.Equal(RiskLevel.Risky, r.Risk));
+
+        page.SelectedRisk = page.Risks[0];
+        page.Filter = TweakFilter.Chosen;
+        Assert.Empty(page.Rows);
+        Row(page, Telemetry).IsApplied = true;
+        Assert.Equal([Row(page, Telemetry)], page.Rows);
     }
 }
 

@@ -34,6 +34,12 @@ public sealed class RegistryOperationPreview
     /// <summary>Raison du refus, ou remarque sur la clé ; null si tout va bien.</summary>
     public string? Message { get; }
 
+    /// <summary>Explication de <see cref="Message"/>, ou null.</summary>
+    public string? Detail => Translation.Issue is { } issue && string.Equals(Message, issue.Message, StringComparison.OrdinalIgnoreCase) ? issue.Detail : null;
+
+    /// <summary><see cref="Message"/> suivi de son explication, pour une infobulle.</summary>
+    public string? FullMessage => IssueNote.Join(Message, Detail);
+
     /// <summary>Gravité de <see cref="Message"/> (<see cref="IssueSeverity.Info"/> sans message).</summary>
     public IssueSeverity Severity { get; }
 
@@ -57,14 +63,9 @@ public sealed class RegistryOperationPreview
         : HidesData ? SecretMasker.Mask
         : FormatData(Operation.Type, Operation.Data);
 
-    /// <summary>
-    /// Le nom de la valeur évoque un secret (<c>DefaultPassword</c>…) : sa donnée est masquée, comme dans l'aperçu du plan.
-    /// Un nombre n'est jamais un secret (<c>NotifyPasswordReuse</c> est une option).
-    /// </summary>
+    /// <summary>La donnée est masquée : opération marquée sensible, ou nom de valeur qui évoque un secret.</summary>
     public bool HidesData => Operation.Kind == RegistryOperationKind.SetValue
-        && Operation.Type is not (RegistryValueType.DWord or RegistryValueType.QWord)
-        && !string.IsNullOrEmpty(Operation.Data)
-        && SecretMasker.IsSensitiveName(Operation.Name);
+        && (Operation.Sensitive || LooksSecret(Operation.Name, Operation.Type, Operation.Data));
 
     /// <summary>L'opération porte sur une valeur (et non sur la clé elle-même).</summary>
     public bool HasValue => Operation.Kind is RegistryOperationKind.SetValue or RegistryOperationKind.DeleteValue;
@@ -92,7 +93,7 @@ public sealed class RegistryOperationPreview
     public string DestinationSummary => Translation.Destination switch
     {
         RegistryKeyDestination.OfflineHive => Translation.OfflineKey ?? string.Empty,
-        RegistryKeyDestination.UserClassesAtFirstLogon => "script exécuté à la première ouverture de session de chaque utilisateur",
+        RegistryKeyDestination.UserClassesAtFirstLogon => "à la première ouverture de session",
         _ => string.Empty,
     };
 
@@ -121,12 +122,21 @@ public sealed class RegistryOperationPreview
             return new RegistryOperationPreview(
                 operation,
                 translation,
-                "Suppression refusée : cette clé est essentielle, l'image deviendrait inutilisable.",
-                IssueSeverity.Error);
+                translation.HiveRelativeKey is { Length: 0 }
+                    ? "La racine d'une ruche ne peut pas être supprimée."
+                    : "Clé essentielle : Windows ne démarrera probablement plus sans elle.",
+                translation.HiveRelativeKey is { Length: 0 } ? IssueSeverity.Error : IssueSeverity.Warning);
         }
 
         return new RegistryOperationPreview(operation, translation, translation.Issue?.Message, translation.Issue?.Severity ?? IssueSeverity.Info);
     }
+
+    /// <summary>
+    /// Le nom de la valeur évoque un secret (<c>DefaultPassword</c>…). Un nombre n'est jamais un secret
+    /// (<c>NotifyPasswordReuse</c> est une option).
+    /// </summary>
+    public static bool LooksSecret(string? name, RegistryValueType type, string? data) =>
+        type is not (RegistryValueType.DWord or RegistryValueType.QWord) && !string.IsNullOrEmpty(data) && SecretMasker.IsSensitiveName(name);
 
     /// <summary>Libellé d'une nature d'opération.</summary>
     public static string ActionLabel(RegistryOperationKind kind) => kind switch
@@ -167,14 +177,14 @@ public sealed class RegistryOperationPreview
         switch (translation.Destination)
         {
             case RegistryKeyDestination.UserClassesAtFirstLogon:
-                return "HKCU\\Software\\Classes n'existe pas encore dans l'image : un script l'applique à la première ouverture de session de chaque utilisateur.";
+                return "Écrit par un script à la première ouverture de session de chaque utilisateur.";
             case RegistryKeyDestination.OfflineHive when translation.Hive is { } hive:
                 var scope = hive switch
                 {
-                    OfflineHiveKind.DefaultUser => " Vaut pour les profils créés ensuite (nouveaux utilisateurs).",
-                    OfflineHiveKind.Default => " Vaut pour le compte SYSTEM et l'écran d'ouverture de session.",
+                    OfflineHiveKind.DefaultUser => " Profils créés ensuite.",
+                    OfflineHiveKind.Default => " Compte SYSTEM et écran d'ouverture de session.",
                     OfflineHiveKind.System when translation.OfflineKey?.Contains(OfflineHives.ControlSetToken, StringComparison.Ordinal) == true =>
-                        $" {OfflineHives.ControlSetToken} est remplacé par le jeu de contrôle actif de l'image.",
+                        $" {OfflineHives.ControlSetToken} : jeu de contrôle actif de l'image.",
                     _ => string.Empty,
                 };
                 return $"{translation.OfflineKey} (fichier {OfflineHives.RelativeHivePath(hive)} de l'image).{scope}";
@@ -229,48 +239,4 @@ public sealed class RegistryOperationPreview
 
     private static string Capitalize(string text) =>
         text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
-}
-
-/// <summary>Opérations consécutives d'une même clé, pour un affichage groupé.</summary>
-/// <param name="Key">Clé « en ligne » normalisée.</param>
-/// <param name="Destination">Destination en quelques mots.</param>
-/// <param name="DestinationDetail">Destination détaillée (infobulle).</param>
-/// <param name="IsDeferred">Appliquée à la première ouverture de session.</param>
-/// <param name="Lines">Opérations sur cette clé, dans l'ordre d'application.</param>
-public sealed record RegistryKeyGroup(
-    string Key,
-    string Destination,
-    string DestinationDetail,
-    bool IsDeferred,
-    IReadOnlyList<RegistryOperationPreview> Lines)
-{
-    /// <summary>Regroupe les opérations consécutives qui portent sur la même clé (l'ordre d'application est conservé).</summary>
-    public static IReadOnlyList<RegistryKeyGroup> Group(IEnumerable<RegistryOperation> operations)
-    {
-        ArgumentNullException.ThrowIfNull(operations);
-        var groups = new List<RegistryKeyGroup>();
-        var lines = new List<RegistryOperationPreview>();
-        foreach (var preview in operations.Select(o => RegistryOperationPreview.Create(o)))
-        {
-            if (lines.Count > 0 && !lines[0].Key.Equals(preview.Key, StringComparison.OrdinalIgnoreCase))
-            {
-                Flush();
-            }
-
-            lines.Add(preview);
-        }
-
-        Flush();
-        return groups;
-
-        void Flush()
-        {
-            if (lines.Count > 0)
-            {
-                var first = lines[0];
-                groups.Add(new RegistryKeyGroup(first.Key, first.Destination, first.DestinationDetail, first.IsDeferred, lines.ToList()));
-                lines.Clear();
-            }
-        }
-    }
 }

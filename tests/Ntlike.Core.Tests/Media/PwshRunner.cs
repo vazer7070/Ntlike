@@ -47,6 +47,12 @@ public static class PwshRunner
                 WorkingDirectory = workingDirectory ?? directory.FullName,
             };
             start.Environment["NO_COLOR"] = "1";
+            if (executable is not null)
+            {
+                // Hérités de pwsh, les modules de PowerShell 7 empêcheraient Windows PowerShell de charger les siens.
+                start.Environment.Remove("PSModulePath");
+            }
+
             foreach (var (name, value) in environment ?? new Dictionary<string, string>())
             {
                 start.Environment[name] = value;

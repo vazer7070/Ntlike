@@ -133,11 +133,11 @@ internal static class DeploymentSupport
         }
 
         var expected = final.Editions.Where(e => processed.Contains(e.SourceIndex)).Select(Describe).ToList();
-        var hint = expected.Count == 0 ? string.Empty : $" Éditions traitées, par index dans l'image produite : {string.Join(", ", expected)}.";
+        var detail = expected.Count == 0 ? null : $"Éditions traitées, par index dans l'image produite : {string.Join(", ", expected)}.";
         var problem = edition is null && (final.EditionsComplete || !final.KeepsAllEditions)
-            ? "ne correspond à aucune édition de l'image produite"
-            : "désigne une édition que ce preset ne traite pas" + (edition?.Name is { } name ? $" ({name})" : string.Empty) + " : elle serait déployée sans personnalisation";
-        IssueOnce(context, IssueSeverity.Warning, issueCode, $"{path} = {index} {problem}.{hint}", path);
+            ? "n'existe pas dans l'image produite"
+            : "n'est pas traitée par ce preset";
+        context.Report(IssueSeverity.Warning, issueCode, $"L'édition d'index {ScriptText.Int(index)} {problem}.", path, detail);
     }
 
     /// <summary>Édition de l'image produite : index final et nom s'il est connu, ex. <c>2 (Windows 11 Pro)</c>.</summary>

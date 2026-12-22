@@ -1,38 +1,51 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.ViewModels.Registry;
+using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
-using Ntlike.Core.Utilities;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
 /// <summary>
-/// Page « Paramètres système » : langue, formats régionaux, clavier et fuseau horaire, applications par défaut, menu Démarrer,
-/// informations du fabricant et fichiers à copier dans l'image. Écrit la section <c>settings</c> du preset.
+/// Page « Paramètres système » : nom de l'ordinateur et propriétaire (section <c>unattend</c>), édition et clé de produit, langue,
+/// clavier et fuseau horaire, applications par défaut, menu Démarrer et informations du fabricant (section <c>settings</c>),
+/// alimentation (<c>additions.power</c>). Les fichiers à copier sont sur la page « Fichiers ».
 /// </summary>
 public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwner
 {
-    /// <summary>Commande à lancer sur un poste de référence pour produire le fichier d'associations.</summary>
-    public const string ExportAssociationsCommand = @"dism /Online /Export-DefaultAppAssociations:C:\associations.xml";
-
     private const string Prefix = "settings.";
-    private const string FilesPrefix = "settings.files[";
+    private const string PowerPrefix = "additions.power.";
+    private const string UnattendPrefix = "unattend.computerName";
+
+    /// <summary>Durée la plus longue que <c>powercfg</c> convertit en secondes.</summary>
+    private const int MaxMinutes = 71_582_788;
+
+    private static readonly InternationalChoice[] DurationChoices =
+    [
+        new("0", "Jamais"), new("5", "5 min"), new("10", "10 min"), new("15", "15 min"), new("30", "30 min"), new("60", "1 h"), new("120", "2 h"), new("240", "4 h"),
+    ];
 
     private readonly IDialogService _dialogs;
-    private readonly IClipboardService _clipboard;
     private readonly IMessenger _messenger;
     private readonly PresetPathResolver _paths;
     private readonly PresetSectionValidator _validator;
     private readonly SystemSettingsInspector _inspector;
-    private readonly Dictionary<InternationalFieldViewModel, string> _internationalPaths;
+    private readonly EditionChoices _editions;
+    private readonly Dictionary<ChoiceFieldViewModel, string> _fieldPaths;
     private readonly Dictionary<SettingPathViewModel, string> _inputPaths;
+    private readonly LatestTask _readingEditions = new();
     private readonly Lock _checksLock = new();
+    private IReadOnlyList<string>? _targetEditions;
     private bool _isActive;
     private bool _isLoading;
     private int _pendingChecks;
@@ -40,101 +53,103 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     public SettingsViewModel(
         ProjectSession session,
         IDialogService dialogs,
-        IClipboardService clipboard,
         IMessenger messenger,
         PresetPathResolver paths,
         PresetSectionValidator validator,
-        SystemSettingsInspector inspector)
+        SystemSettingsInspector inspector,
+        EditionChoices editions)
         : base(session)
     {
         _dialogs = dialogs;
-        _clipboard = clipboard;
         _messenger = messenger;
         _paths = paths;
         _validator = validator;
         _inspector = inspector;
+        _editions = editions;
 
+        Edition = Field("Nouvelle édition", null, EditionChoices.Editions(null), (s, v) =>
+        {
+            s.Edition = v;
+            RefreshEditionChoices();
+        }, EditionChoices.DescribeEdition);
+        ProductKey = Field("Clé de produit", null, EditionChoices.Keys(null, null, null), (s, v) => s.ProductKey = v, EditionChoices.DescribeKey);
         AllIntl = Field(
             "Tout en une fois",
-            "Langue d'interface, formats, clavier et programmes non Unicode. Les lignes suivantes, si elles sont remplies, priment.",
+            "Langue d'interface, formats, clavier et programmes non Unicode",
             InternationalChoices.DisplayLanguages,
             (s, v) => s.AllIntl = v,
             InternationalChoices.DescribeLocale);
-        UILanguage = Field(
-            "Langue d'interface",
-            "Menus et messages de Windows. La langue doit être présente dans l'image.",
-            InternationalChoices.DisplayLanguages,
-            (s, v) => s.UILanguage = v,
-            InternationalChoices.DescribeLocale);
-        UserLocale = Field(
-            "Formats régionaux",
-            "Dates, nombres et monnaie des nouveaux comptes.",
-            InternationalChoices.Regions,
-            (s, v) => s.UserLocale = v,
-            InternationalChoices.DescribeLocale);
-        SystemLocale = Field(
-            "Programmes non Unicode",
-            "Langue du système pour les anciennes applications (accents).",
-            InternationalChoices.Regions,
-            (s, v) => s.SystemLocale = v,
-            InternationalChoices.DescribeLocale);
+        UILanguage = Field("Langue d'interface", null, InternationalChoices.DisplayLanguages, (s, v) => s.UILanguage = v, InternationalChoices.DescribeLocale);
+        UserLocale = Field("Formats régionaux", null, InternationalChoices.Regions, (s, v) => s.UserLocale = v, InternationalChoices.DescribeLocale);
+        SystemLocale = Field("Programmes non Unicode", null, InternationalChoices.Regions, (s, v) => s.SystemLocale = v, InternationalChoices.DescribeLocale);
         InputLocale = Field(
             "Clavier",
-            "Langue:clavier, par exemple 040c:0000040c pour le français AZERTY, ou un nom de langue (fr-FR). Plusieurs valeurs : séparez-les par « ; ».",
+            "Langue:clavier (040c:0000040c) ou langue (fr-FR) ; plusieurs valeurs séparées par « ; »",
             InternationalChoices.Keyboards,
             (s, v) => s.InputLocale = v,
             InternationalChoices.DescribeInputLocale);
         TimeZone = Field(
             "Fuseau horaire",
-            "Identifiant Windows : Romance Standard Time pour Paris, Bruxelles et Madrid. Saisissez une ville pour le trouver.",
+            "Identifiant Windows, ou une ville",
             InternationalChoices.TimeZones,
             (s, v) => s.TimeZone = v,
             InternationalChoices.DescribeTimeZone,
             InternationalChoices.SuggestTimeZone);
-        _internationalPaths = new()
+        DisplayTimeoutAc = Duration("Écran, sur secteur", (p, m) => p.DisplayTimeoutAc = m);
+        DisplayTimeoutDc = Duration("Écran, sur batterie", (p, m) => p.DisplayTimeoutDc = m);
+        SleepTimeoutAc = Duration("Veille, sur secteur", (p, m) => p.SleepTimeoutAc = m);
+        SleepTimeoutDc = Duration("Veille, sur batterie", (p, m) => p.SleepTimeoutDc = m);
+        _fieldPaths = new()
         {
+            [Edition] = Prefix + "edition",
+            [ProductKey] = Prefix + "productKey",
             [AllIntl] = Prefix + "allIntl",
             [UILanguage] = Prefix + "uiLanguage",
             [UserLocale] = Prefix + "userLocale",
             [SystemLocale] = Prefix + "systemLocale",
             [InputLocale] = Prefix + "inputLocale",
             [TimeZone] = Prefix + "timeZone",
+            [DisplayTimeoutAc] = PowerPrefix + "displayTimeoutAc",
+            [DisplayTimeoutDc] = PowerPrefix + "displayTimeoutDc",
+            [SleepTimeoutAc] = PowerPrefix + "sleepTimeoutAc",
+            [SleepTimeoutDc] = PowerPrefix + "sleepTimeoutDc",
         };
 
         DefaultAppAssociations = Input(
-            "Associations d'applications par défaut",
-            @"ex. {preset}\associations.xml",
-            "Export d'associations (*.xml)|*.xml|Tous les fichiers (*.*)|*.*",
-            (s, v) => s.DefaultAppAssociations = v,
+            "Associations de fichiers",
+            @"{preset}\associations.xml",
+            "Associations (*.xml)|*.xml|Tous les fichiers (*.*)|*.*",
+            v => Settings.DefaultAppAssociations = v,
             _inspector.CheckAssociationsAsync);
         StartLayout = Input(
-            "Disposition du menu Démarrer",
-            @"ex. {preset}\LayoutModification.json",
+            "Menu Démarrer",
+            @"{preset}\LayoutModification.json",
             "Disposition du menu Démarrer (*.json;*.xml)|*.json;*.xml|Tous les fichiers (*.*)|*.*",
-            (s, v) => s.StartLayout = v,
+            v => Settings.StartLayout = v,
             _inspector.CheckStartLayoutAsync);
-        OemFolder = Input(
-            "Dossier $OEM$",
-            @"ex. {preset}\$OEM$",
-            filter: null,
-            (s, v) => s.OemFolder = v,
-            _inspector.CheckOemFolderAsync);
         OemLogo = Input(
-            "Logo du fabricant",
-            @"ex. {preset}\logo.bmp",
+            "Logo",
+            @"{preset}\logo.bmp",
             "Images BMP (*.bmp)|*.bmp|Tous les fichiers (*.*)|*.*",
-            (_, v) => WriteOem(o => o.LogoPath = v),
+            v => WriteOem(o => o.LogoPath = v),
             _inspector.CheckOemLogoAsync);
+        PowerPlanFile = Input(
+            "Mode exporté",
+            @"{preset}\mode.pow",
+            "Modes de gestion de l'alimentation (*.pow)|*.pow|Tous les fichiers (*.*)|*.*",
+            v => WritePower(p => p.PlanFile = v),
+            _inspector.CheckFileAsync);
         _inputPaths = new()
         {
             [DefaultAppAssociations] = Prefix + "defaultAppAssociations",
             [StartLayout] = Prefix + "startLayout",
-            [OemFolder] = Prefix + "oemFolder",
             [OemLogo] = Prefix + "oem.logoPath",
+            [PowerPlanFile] = PowerPrefix + "planFile",
         };
 
         session.PresetReplaced += (_, _) => Reload();
         session.PropertyChanged += OnSessionPropertyChanged;
+        session.Contents.Invalidated += (_, _) => ReadEditions();
         Reload();
     }
 
@@ -146,32 +161,75 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     public override int Order => 40;
 
+    // ----- Ordinateur -----
+
+    public static IReadOnlyList<Choice<ComputerNameMode>> NameModeChoices { get; } = Choices.ForEnum<ComputerNameMode>(m => m switch
+    {
+        ComputerNameMode.Random => "Aléatoire",
+        ComputerNameMode.Fixed => "Fixe",
+        ComputerNameMode.Prompt => "Demandé à l'installation",
+        ComputerNameMode.Pattern => "Modèle",
+        _ => null,
+    });
+
+    public IReadOnlyList<Choice<ComputerNameMode>> NameModes => NameModeChoices;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasComputerName), nameof(ComputerNameExample))]
+    private ComputerNameMode _nameMode;
+
+    [ObservableProperty]
+    private string _computerName = string.Empty;
+
+    /// <summary>Le mode choisi demande un nom ou un modèle.</summary>
+    public bool HasComputerName => NameMode is ComputerNameMode.Fixed or ComputerNameMode.Pattern;
+
+    public string ComputerNameExample => NameMode == ComputerNameMode.Pattern ? "PC-{SERIAL:8}, LAB-{MAC:6}, WS-{RANDOM:5}" : "PC-ACCUEIL";
+
+    [ObservableProperty]
+    private ValidationIssue? _computerNameIssue;
+
+    [ObservableProperty]
+    private string _owner = string.Empty;
+
+    [ObservableProperty]
+    private string _organization = string.Empty;
+
+    /// <summary>Le nom et le propriétaire ne sont pas appliqués : le fichier de réponses qui les porte est désactivé.</summary>
+    public bool NeedsAnswerFile => !HasAnswerFile && (NameMode != ComputerNameMode.Random || Owner.Length > 0 || Organization.Length > 0);
+
+    // ----- Édition -----
+
+    public ChoiceFieldViewModel Edition { get; }
+
+    public ChoiceFieldViewModel ProductKey { get; }
+
+    /// <summary>Édition de l'image, ou null.</summary>
+    public string? CurrentEdition => TargetEdition.Of(Session)?.EditionId is { Length: > 0 } id ? $"Image : {id}" : null;
+
     // ----- Langue, région et fuseau horaire -----
 
     /// <summary><c>dism /Set-AllIntl</c>.</summary>
-    public InternationalFieldViewModel AllIntl { get; }
+    public ChoiceFieldViewModel AllIntl { get; }
 
-    public InternationalFieldViewModel UILanguage { get; }
+    public ChoiceFieldViewModel UILanguage { get; }
 
-    public InternationalFieldViewModel UserLocale { get; }
+    public ChoiceFieldViewModel UserLocale { get; }
 
-    public InternationalFieldViewModel SystemLocale { get; }
+    public ChoiceFieldViewModel SystemLocale { get; }
 
-    public InternationalFieldViewModel InputLocale { get; }
+    public ChoiceFieldViewModel InputLocale { get; }
 
-    public InternationalFieldViewModel TimeZone { get; }
+    public ChoiceFieldViewModel TimeZone { get; }
 
-    /// <summary>Langues installées dans l'édition visée, ou explication si elles ne sont pas connues.</summary>
-    public string LanguagesText => TargetEdition.Of(Session) switch
-    {
-        null => "Aucune édition choisie : la présence de la langue d'interface dans l'image n'est pas vérifiée.",
-        { Languages.Count: > 0 } edition =>
-            $"Langues présentes dans {TargetName} : {string.Join(", ", edition.Languages.Select(l => InternationalChoices.DescribeLocale(l) is { } name ? $"{name} [{l}]" : l))}.",
-        _ => $"Langues de {TargetName} inconnues : la présence de la langue d'interface n'est pas vérifiée.",
-    };
+    /// <summary>Langues installées dans l'édition visée, ou null si elles ne sont pas connues.</summary>
+    public string? LanguagesText => TargetEdition.Of(Session) is { Languages.Count: > 0 } edition ? $"Image : {string.Join(", ", edition.Languages)}" : null;
 
-    /// <summary>Le preset produit un fichier de réponses, dont les paramètres internationaux priment pendant l'installation.</summary>
+    /// <summary>Le preset produit un fichier de réponses.</summary>
     public bool HasAnswerFile => Session.Preset.Unattend is { Enabled: true };
+
+    /// <summary>Des paramètres de cette page sont remplacés par ceux du fichier de réponses pendant l'installation.</summary>
+    public bool IsOverridden => HasAnswerFile && new[] { AllIntl, UILanguage, UserLocale, SystemLocale, InputLocale, TimeZone }.Any(f => f.Value.Length > 0);
 
     // ----- Applications par défaut et menu Démarrer -----
 
@@ -179,8 +237,39 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     public SettingPathViewModel StartLayout { get; }
 
-    /// <summary>Commande d'export affichée dans la page (voir <see cref="CopyExportCommandCommand"/>).</summary>
-    public string ExportCommandText => ExportAssociationsCommand;
+    // ----- Alimentation -----
+
+    public static IReadOnlyList<Choice<PowerPlanKind>> PowerPlanChoices { get; } = Choices.ForEnum<PowerPlanKind>(p => p switch
+    {
+        PowerPlanKind.Keep => "Inchangé",
+        PowerPlanKind.Balanced => "Utilisation normale",
+        PowerPlanKind.HighPerformance => "Performances élevées",
+        PowerPlanKind.PowerSaver => "Économies d'énergie",
+        PowerPlanKind.Ultimate => "Performances optimales",
+        _ => null,
+    });
+
+    public static IReadOnlyList<Choice<bool?>> HibernateChoices { get; } = [new(null, "Inchangée"), new(true, "Activée"), new(false, "Désactivée")];
+
+    public IReadOnlyList<Choice<PowerPlanKind>> PowerPlans => PowerPlanChoices;
+
+    public IReadOnlyList<Choice<bool?>> HibernateModes => HibernateChoices;
+
+    [ObservableProperty]
+    private PowerPlanKind _powerPlan;
+
+    public SettingPathViewModel PowerPlanFile { get; }
+
+    public ChoiceFieldViewModel DisplayTimeoutAc { get; }
+
+    public ChoiceFieldViewModel DisplayTimeoutDc { get; }
+
+    public ChoiceFieldViewModel SleepTimeoutAc { get; }
+
+    public ChoiceFieldViewModel SleepTimeoutDc { get; }
+
+    [ObservableProperty]
+    private Choice<bool?>? _hibernate = HibernateChoices[0];
 
     // ----- Informations du fabricant -----
 
@@ -205,16 +294,6 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     public SettingPathViewModel OemLogo { get; }
 
-    public bool HasOemInformation => Session.Preset.Settings.Oem is not null;
-
-    // ----- Fichiers à copier -----
-
-    public ObservableCollection<FileCopyViewModel> Files { get; } = [];
-
-    public bool HasFiles => Files.Count > 0;
-
-    public SettingPathViewModel OemFolder { get; }
-
     // ----- Ensemble de la page -----
 
     /// <summary>Paramètres en erreur, qui bloqueraient la construction, ou null.</summary>
@@ -222,16 +301,16 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     {
         get
         {
-            var labels = _internationalPaths.Keys.Where(f => f.HasError).Select(f => f.Label)
+            var labels = _fieldPaths.Keys.Where(f => f.HasError).Select(f => f.Label)
                 .Concat(Inputs.Where(i => i.HasError).Select(i => i.Label))
-                .Distinct()
+                .Concat(ComputerNameIssue is { Severity: IssueSeverity.Error } && HasAnswerFile ? ["Nom de l'ordinateur"] : [])
                 .ToList();
-            return labels.Count == 0 ? null : $"À corriger avant de construire l'image : {string.Join(", ", labels.Select(l => char.ToLowerInvariant(l[0]) + l[1..]))}.";
+            return labels.Count == 0 ? null : $"À corriger : {string.Join(" ; ", labels)}";
         }
     }
 
-    /// <summary>Contrôles en cours, ou terminés.</summary>
-    internal Task Checks => Task.WhenAll(Inputs.Select(i => i.Completion));
+    /// <summary>Contrôles et lecture des éditions en cours, ou terminés.</summary>
+    internal Task Checks => Task.WhenAll(Inputs.Select(i => i.Completion).Append(_readingEditions.Completion));
 
     /// <summary>Pause avant de contrôler une saisie : les fichiers ne sont pas relus à chaque touche.</summary>
     internal TimeSpan CheckDelay { get; set; } = TimeSpan.FromMilliseconds(400);
@@ -240,15 +319,17 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     public override Task OnActivatedAsync()
     {
         _isActive = true;
-        OnPropertyChanged(nameof(HasAnswerFile));
+        LoadComputer();
         Validate();
         StartChecks();
+        ReadEditions();
         return Checks;
     }
 
     public override void OnDeactivated()
     {
         _isActive = false;
+        _readingEditions.Cancel();
         foreach (var input in Inputs)
         {
             input.StopCheck();
@@ -259,39 +340,23 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     public void Reload()
     {
         var settings = Settings;
-        _isLoading = true;
-        try
+        Edition.Load(settings.Edition);
+        ProductKey.Load(settings.ProductKey);
+        AllIntl.Load(settings.AllIntl);
+        UILanguage.Load(settings.UILanguage);
+        UserLocale.Load(settings.UserLocale);
+        SystemLocale.Load(settings.SystemLocale);
+        InputLocale.Load(settings.InputLocale);
+        TimeZone.Load(settings.TimeZone);
+        DefaultAppAssociations.Load(settings.DefaultAppAssociations);
+        StartLayout.Load(settings.StartLayout);
+        LoadComputer();
+        Loading(() =>
         {
-            AllIntl.Load(settings.AllIntl);
-            UILanguage.Load(settings.UILanguage);
-            UserLocale.Load(settings.UserLocale);
-            SystemLocale.Load(settings.SystemLocale);
-            InputLocale.Load(settings.InputLocale);
-            TimeZone.Load(settings.TimeZone);
-            DefaultAppAssociations.Load(settings.DefaultAppAssociations);
-            StartLayout.Load(settings.StartLayout);
-            OemFolder.Load(settings.OemFolder);
             LoadOem(settings.Oem);
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-
-        foreach (var file in Files)
-        {
-            file.StopCheck();
-        }
-
-        Files.Clear();
-        foreach (var copy in settings.Files.Where(f => f is not null))
-        {
-            Files.Add(CreateCopy(copy));
-        }
-
-        StatusMessage = null;
-        OnPropertyChanged(nameof(HasFiles));
-        OnPropertyChanged(nameof(HasAnswerFile));
+            LoadPower(Session.Preset.Additions.Power);
+        });
+        RefreshEditionChoices();
         Validate();
         StartChecks();
     }
@@ -299,86 +364,57 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     [RelayCommand]
     private void GoToAnswerFile() => _messenger.Send(new NavigateToPageNamedRequest("UnattendViewModel"));
 
+    /// <summary>Active le fichier de réponses, qui porte le nom de l'ordinateur et le propriétaire.</summary>
     [RelayCommand]
-    private void CopyExportCommand()
+    private void EnableAnswerFile()
     {
-        _clipboard.SetText(ExportAssociationsCommand);
-        StatusMessage = "Commande copiée.";
+        Session.Preset.Unattend.Enabled = true;
+        AfterEdit();
     }
 
-    /// <summary>Efface toutes les informations du fabricant.</summary>
-    [RelayCommand(CanExecute = nameof(HasOemInformation))]
-    private void ClearOem()
+    // ----- Éditions possibles -----
+
+    /// <summary>Demande à DISM les éditions vers lesquelles l'image montée peut être convertie.</summary>
+    private void ReadEditions()
     {
-        Settings.Oem = null;
-        _isLoading = true;
+        _targetEditions = null;
+        if (_isActive && Session.IsMounted)
+        {
+            _ = _readingEditions.Start(ReadEditionsAsync);
+        }
+        else
+        {
+            _readingEditions.Cancel();
+            RefreshEditionChoices();
+        }
+    }
+
+    private async Task ReadEditionsAsync(CancellationToken cancellationToken)
+    {
         try
         {
-            LoadOem(null);
+            var targets = await _editions.ReadTargetsAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _targetEditions = targets;
+            RefreshEditionChoices();
+            Validate();
         }
-        finally
+        catch (Exception ex) when (ex is DismException or IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
-            _isLoading = false;
+            // Sans la réponse de DISM, la liste reste celle du catalogue.
+            RefreshEditionChoices();
         }
-
-        AfterEdit();
-        StartCheck(OemLogo, TimeSpan.Zero);
     }
 
-    // ----- Fichiers à copier : commandes -----
-
-    /// <summary>Choisit un ou plusieurs fichiers à copier.</summary>
-    [RelayCommand]
-    private void AddFiles() =>
-        AddCopies(_dialogs.OpenFiles("Fichiers à copier dans l'image", "Tous les fichiers (*.*)|*.*", _paths.PresetDirectory));
-
-    /// <summary>Choisit un dossier à copier.</summary>
-    [RelayCommand]
-    private void AddFolder()
+    private void RefreshEditionChoices()
     {
-        if (_dialogs.OpenFolder("Dossier à copier dans l'image", _paths.PresetDirectory) is { } folder)
-        {
-            AddCopies([folder]);
-        }
+        var target = TargetEdition.Of(Session);
+        Edition.SetChoices(_targetEditions is { } targets
+            ? [.. targets.Select(t => new InternationalChoice(t, EditionChoices.DescribeEdition(t) ?? string.Empty))]
+            : EditionChoices.Editions(target?.IsServer));
+        ProductKey.SetChoices(EditionChoices.Keys(target?.IsServer, Clean(Edition.Value) ?? target?.EditionId, target?.Build));
+        OnPropertyChanged(nameof(CurrentEdition));
     }
-
-    [RelayCommand]
-    private void RemoveFile(FileCopyViewModel? file)
-    {
-        if (file is null || !Files.Remove(file))
-        {
-            return;
-        }
-
-        file.StopCheck();
-        Settings.Files.Remove(file.Copy);
-        OnPropertyChanged(nameof(HasFiles));
-        AfterEdit();
-    }
-
-    private void AddCopies(IReadOnlyList<string> sources)
-    {
-        if (sources.Count == 0)
-        {
-            return;
-        }
-
-        // Une série de fichiers va le plus souvent au même endroit : le dossier de la copie précédente est repris.
-        var folder = Files.LastOrDefault()?.Copy.Destination is { } last && last.TrimEnd().EndsWith(WinPath.Separator) ? last : string.Empty;
-        foreach (var source in sources)
-        {
-            var copy = new FileCopy { Source = _paths.ToPortablePath(source), Destination = folder };
-            Settings.Files.Add(copy);
-            var row = CreateCopy(copy);
-            Files.Add(row);
-            StartCheck(row, TimeSpan.Zero);
-        }
-
-        OnPropertyChanged(nameof(HasFiles));
-        AfterEdit();
-    }
-
-    private FileCopyViewModel CreateCopy(FileCopy copy) => new(this, copy, Session, _dialogs, _paths, _inspector);
 
     // ----- Contrôles -----
 
@@ -406,11 +442,9 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         }
     }
 
-    private IEnumerable<CheckedInput> Inputs => [DefaultAppAssociations, StartLayout, OemLogo, .. Files, OemFolder];
+    private IEnumerable<CheckedInput> Inputs => [DefaultAppAssociations, StartLayout, PowerPlanFile, OemLogo];
 
     private SystemSettingsOptions Settings => Session.Preset.Settings;
-
-    private string TargetName => TargetEdition.Describe(Session) ?? "l'édition visée";
 
     private void StartChecks()
     {
@@ -436,13 +470,10 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
             return;
         }
 
-        // La langue installée, la build (menu Démarrer) et le dossier de montage (destinations) dépendent de l'édition.
+        // La langue installée, la build (menu Démarrer) et les éditions possibles dépendent de l'édition visée.
         OnPropertyChanged(nameof(LanguagesText));
-        foreach (var file in Files)
-        {
-            file.NotifyImageChanged();
-        }
-
+        ReadEditions();
+        RefreshEditionChoices();
         Validate();
         StartChecks();
     }
@@ -450,19 +481,16 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     private void AfterEdit()
     {
         Session.MarkDirty();
-        StatusMessage = null;
         Validate();
     }
 
     /// <summary>Recalcule les messages de tous les champs d'après la validation du preset.</summary>
     private void Validate()
     {
-        var issues = _validator.Validate(Prefix).ToLookup(i => i.Path!, StringComparer.Ordinal);
-        foreach (var (field, path) in _internationalPaths)
+        var issues = _validator.Validate(Prefix).Concat(_validator.Validate(PowerPrefix)).ToLookup(i => i.Path!, StringComparer.Ordinal);
+        foreach (var (field, path) in _fieldPaths)
         {
-            field.Messages = field == AllIntl || field == UILanguage
-                ? [.. issues[path], .. _inspector.CheckInstalledLanguage(PresetPathResolver.Clean(field.Value))]
-                : [.. issues[path]];
+            field.Messages = [.. issues[path], .. OwnIssues(field, issues[path].Any())];
         }
 
         foreach (var (input, path) in _inputPaths)
@@ -470,23 +498,56 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
             input.SetPresetIssues([.. issues[path]]);
         }
 
-        foreach (var file in Files)
+        ComputerNameIssue = _validator.Validate(UnattendPrefix).OrderByDescending(i => i.Severity).FirstOrDefault();
+        SupportUrlProblem = issues[Prefix + "oem.supportUrl"].FirstOrDefault()?.Message;
+        OnPropertyChanged(nameof(HasAnswerFile));
+        OnPropertyChanged(nameof(NeedsAnswerFile));
+        OnPropertyChanged(nameof(IsOverridden));
+        OnPropertyChanged(nameof(ProblemsText));
+    }
+
+    /// <summary>Remarques qui dépendent de l'image, et formes que le preset ne sait pas garder.</summary>
+    private IEnumerable<ValidationIssue> OwnIssues(ChoiceFieldViewModel field, bool isReported)
+    {
+        var value = Clean(field.Value);
+        if (value is null)
         {
-            var path = $"{FilesPrefix}{Settings.Files.IndexOf(file.Copy)}]";
-            file.SetPresetIssues([.. issues.Where(g => g.Key.StartsWith(path, StringComparison.Ordinal)).SelectMany(g => g)]);
+            return [];
         }
 
-        SupportUrlProblem = issues[Prefix + "oem.supportUrl"].FirstOrDefault()?.Message;
-        OnPropertyChanged(nameof(HasOemInformation));
-        OnPropertyChanged(nameof(ProblemsText));
-        ClearOemCommand.NotifyCanExecuteChanged();
+        if (field == AllIntl || field == UILanguage)
+        {
+            return _inspector.CheckInstalledLanguage(value);
+        }
+
+        if (field == ProductKey && !isReported && UnattendValidation.CheckProductKey(value) is not null)
+        {
+            return [Issue(IssueSeverity.Error, "Forme attendue : XXXXX-XXXXX-XXXXX-XXXXX-XXXXX.")];
+        }
+
+        if (field == Edition && !isReported && !value.All(char.IsAsciiLetterOrDigit))
+        {
+            return [Issue(IssueSeverity.Error, "Identifiant attendu, par exemple Professional.")];
+        }
+
+        if (field == Edition && _targetEditions is { } targets
+            && !targets.Append(TargetEdition.Of(Session)?.EditionId).Contains(value, StringComparer.OrdinalIgnoreCase))
+        {
+            return [Issue(IssueSeverity.Warning, "DISM ne propose pas cette édition pour l'image montée.")];
+        }
+
+        return _fieldPaths[field].StartsWith(PowerPrefix, StringComparison.Ordinal) && ParseMinutes(value) is null
+            ? [Issue(IssueSeverity.Error, "Nombre de minutes attendu.")]
+            : [];
     }
+
+    private static ValidationIssue Issue(IssueSeverity severity, string message) => new(severity, string.Empty, message);
 
     // ----- Écriture du preset -----
 
-    private InternationalFieldViewModel Field(
+    private ChoiceFieldViewModel Field(
         string label,
-        string hint,
+        string? hint,
         IReadOnlyList<InternationalChoice> choices,
         Action<SystemSettingsOptions, string?> write,
         Func<string, string?> describe,
@@ -497,13 +558,49 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
             AfterEdit();
         }, describe, suggest);
 
+    /// <summary>Une saisie qui n'est pas un nombre de minutes n'est pas écrite : le preset n'a pas de forme pour elle.</summary>
+    private ChoiceFieldViewModel Duration(string label, Action<PowerOptions, int?> write) =>
+        new(label, "Minutes ; 0 : jamais ; vide : inchangé", DurationChoices, value => WritePower(p => write(p, ParseMinutes(value))), DescribeMinutes);
+
     private SettingPathViewModel Input(
         string label,
         string example,
         string? filter,
-        Action<SystemSettingsOptions, string?> write,
+        Action<string?> write,
         Func<string, CancellationToken, Task<SettingCheck>> check) =>
-        new(this, label, example, filter, _dialogs, _paths, value => write(Settings, value), check);
+        new(this, label, example, filter, _dialogs, _paths, write, check);
+
+    partial void OnNameModeChanged(ComputerNameMode value) => WriteUnattend(u => u.ComputerNameMode = value);
+
+    partial void OnComputerNameChanged(string value) => WriteUnattend(u => u.ComputerName = Clean(value));
+
+    partial void OnOwnerChanged(string value) => WriteUnattend(u => u.RegisteredOwner = Clean(value));
+
+    partial void OnOrganizationChanged(string value) => WriteUnattend(u => u.RegisteredOrganization = Clean(value));
+
+    private void WriteUnattend(Action<UnattendOptions> write)
+    {
+        if (!_isLoading)
+        {
+            write(Session.Preset.Unattend);
+            AfterEdit();
+        }
+    }
+
+    partial void OnPowerPlanChanged(PowerPlanKind value) => WritePower(p => p.Plan = value);
+
+    partial void OnHibernateChanged(Choice<bool?>? value) => WritePower(p => p.Hibernate = value?.Value);
+
+    private void WritePower(Action<PowerOptions> write)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        write(Session.Preset.Additions.Power ??= new PowerOptions());
+        AfterEdit();
+    }
 
     partial void OnManufacturerChanged(string value) => WriteOem(o => o.Manufacturer = Clean(value));
 
@@ -530,6 +627,30 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         AfterEdit();
     }
 
+    // ----- Lecture du preset -----
+
+    private void LoadComputer() => Loading(() =>
+    {
+        var unattend = Session.Preset.Unattend;
+        NameMode = unattend.ComputerNameMode;
+        ComputerName = unattend.ComputerName ?? string.Empty;
+        Owner = unattend.RegisteredOwner ?? string.Empty;
+        Organization = unattend.RegisteredOrganization ?? string.Empty;
+    });
+
+    private void LoadPower(PowerOptions? power)
+    {
+        PowerPlan = power?.Plan ?? PowerPlanKind.Keep;
+        PowerPlanFile.Load(power?.PlanFile);
+        DisplayTimeoutAc.Load(Text(power?.DisplayTimeoutAc));
+        DisplayTimeoutDc.Load(Text(power?.DisplayTimeoutDc));
+        SleepTimeoutAc.Load(Text(power?.SleepTimeoutAc));
+        SleepTimeoutDc.Load(Text(power?.SleepTimeoutDc));
+        Hibernate = HibernateChoices.First(c => c.Value == power?.Hibernate);
+
+        static string? Text(int? minutes) => minutes?.ToString(CultureInfo.InvariantCulture);
+    }
+
     private void LoadOem(OemInformation? oem)
     {
         Manufacturer = oem?.Manufacturer ?? string.Empty;
@@ -539,6 +660,30 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         SupportUrl = oem?.SupportUrl ?? string.Empty;
         OemLogo.Load(oem?.LogoPath);
     }
+
+    private void Loading(Action load)
+    {
+        _isLoading = true;
+        try
+        {
+            load();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static int? ParseMinutes(string? text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) && minutes <= MaxMinutes ? minutes : null;
+
+    private static string? DescribeMinutes(string text) => ParseMinutes(text) switch
+    {
+        null => null,
+        0 => "Jamais",
+        < 60 and var m => $"{m} min",
+        var m => m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min",
+    };
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }

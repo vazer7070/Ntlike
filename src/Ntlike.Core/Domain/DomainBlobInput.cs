@@ -44,6 +44,16 @@ internal sealed record DomainBlobRead(DomainBlobState State, string? Path, Offli
 /// </summary>
 internal static class DomainBlobInput
 {
+    /// <summary>Blob à insérer dans le fichier de réponses, mais fichiers d'entrée inaccessibles pendant la planification.</summary>
+    public static ValidationIssue Unavailable(DomainBlobRead blob) => new(
+        IssueSeverity.Error,
+        DomainIssueCodes.BlobInputsUnavailable,
+        "Le blob de jonction ne peut pas être lu : il n'est pas inséré dans le fichier de réponses.")
+    {
+        Path = "domain.offlineBlobFile",
+        Detail = $"Fichier : {blob.Path}. Planifiez avec accès à ce fichier ou choisissez la jonction par djoin sur l'image montée.",
+    };
+
     public static DomainBlobRead Read(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -77,7 +87,7 @@ internal static class DomainBlobInput
                 context,
                 IssueSeverity.Error,
                 DomainIssueCodes.BlobInvalid,
-                $"Fichier de jonction hors ligne trop volumineux ({path}) : un blob djoin fait quelques kilo-octets.",
+                $"Fichier de jonction hors ligne trop volumineux : {path}.",
                 "domain.offlineBlobFile");
             return new DomainBlobRead(DomainBlobState.Invalid, path, null);
         }

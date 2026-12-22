@@ -1,0 +1,141 @@
+using System.Windows;
+using System.Windows.Controls;
+using Ntlike.App.Services;
+using Ntlike.App.Services.Downloads;
+using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Imaging;
+using Ntlike.Gui.Tests.Infrastructure;
+
+namespace Ntlike.Gui.Tests.Scenarios;
+
+/// <summary>États de la page « Télécharger » que les scénarios communs ne montrent pas ; aucun octet n'est transféré.</summary>
+internal sealed class DownloadsScenarios : IGuiScenarioSource
+{
+    public IEnumerable<GuiScenario> Scenarios { get; } =
+    [
+        // Un téléchargement par état.
+        new("telechargements", static (host, _) => FillQueue(host.Get<DownloadQueue>(), OpenLibrary(host))),
+
+        // Dossier de support, fichier à préparer et ISO copiée à la main.
+        new("images-presentes", static (host, _) => FillLibrary(OpenLibrary(host))),
+
+        // Aucun catalogue ne répond, et la version choisie n'en a pas : page officielle à ouvrir.
+        new("telechargement-indisponible", static (host, _) =>
+        {
+            var catalogs = (FakeDownloadCatalogs)host.Get<IDownloadCatalogs>();
+            catalogs.Images.RemoveAll(i => i.Family == WindowsFamily.Windows11);
+        }),
+    ];
+
+    private static ImageLibrary OpenLibrary(TestHost host)
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-gui-").FullName;
+        host.Get<AppLifetime>().AddShutdownTask("Images d'essai", _ =>
+        {
+            Directory.Delete(folder, recursive: true);
+            return Task.CompletedTask;
+        });
+        host.Get<AppSettings>().ImagesFolder = folder;
+        host.Get<DownloadViewModel>().Choice.PreferredLanguage = "fr-FR";
+        return new ImageLibrary(folder);
+    }
+
+    private static DownloadableImage Image(string id, string version = "26H2", string build = "26300.1234", string language = "fr-FR") =>
+        FakeDownloadCatalogs.Image(version, build, language, DownloadEditionFamily.Consumer) with { Id = id };
+
+    private static void FillQueue(DownloadQueue queue, ImageLibrary library)
+    {
+        const long size = 7_086_696_038;
+        Add(library.Add(Image("a"))).Report(new DownloadProgress(DownloadStage.Download, 3_113_851_290, size, 54_525_952, TimeSpan.FromSeconds(73)));
+
+        var business = Image("b") with { EditionFamily = DownloadEditionFamily.Business, EditionLabel = "Entreprise, Professionnel, Éducation" };
+        Add(library.Add(business)).Report(new DownloadProgress(DownloadStage.Prepare, 0, null) { StagePercent = 62.4 });
+
+        Add(library.Add(Image("c", "24H2", "26100.4349"))).Report(new DownloadProgress(DownloadStage.Verify, 6_000_000_000, size));
+
+        var paused = Add(library.Add(@"\\srv-images.contoso.local\iso\fr-fr_windows_11_business_editions_version_25h2_updated_dec_2026_x64_dvd_2f3a9c1e.iso"));
+        paused.State = DownloadItemState.Paused;
+        paused.Percent = 12;
+        paused.ProgressText = "812 Mo sur 6,6 Go";
+
+        var failed = Add(library.Add("https://intranet.contoso.local/images/serveur-2025.iso"));
+        failed.State = DownloadItemState.Failed;
+        failed.Message = "Fichier introuvable sur le serveur : l'adresse a changé.";
+
+        DownloadItem Add(LibraryEntry entry)
+        {
+            var item = new DownloadItem(library, library.Describe(entry), DownloadItemState.Waiting);
+            queue.Items.Add(item);
+            return item;
+        }
+    }
+
+    private static void FillLibrary(ImageLibrary library)
+    {
+        Write(Path.Combine(library.MediaPath(library.Add(Image("d", language: "en-US"))), "sources", "install.wim"), 6);
+        Write(library.FilePath(library.Add(Image("e", "24H2", "26100.4349", "de-DE"))), 4);
+        Write(Path.Combine(library.Folder, "Win10_22H2_French_x64v1.iso"), 5);
+    }
+
+    private static void Write(string path, int megabytes)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var file = File.Create(path);
+        file.SetLength(megabytes * 1024L * 1024);
+    }
+}
+
+public class DownloadPageTests
+{
+    /// <summary>Les vraies listes déroulantes suivent le choix fait dans l'une d'elles, sans jamais perdre leur sélection.</summary>
+    [Fact]
+    public void DropDownListsFollowEachOther()
+    {
+        var (steps, errors) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get(GuiScenario.Empty), new Size(1320, 860));
+            var page = session.Host.Get<DownloadViewModel>();
+            page.Choice.PreferredLanguage = "fr-FR";
+            session.Host.Main.SelectedPage = page;
+            WpfHost.PumpWhile(() => page.IsBusy || page.Choice.Image is null, TimeSpan.FromSeconds(5));
+            WpfHost.Pump(TimeSpan.FromMilliseconds(150));
+
+            var window = Application.Current.Windows.OfType<MainWindow>().Single();
+            var boxes = LayoutAudit.VisibleElements(window).OfType<ComboBox>().ToList();
+            var texts = new List<string> { Texts() };
+            Select(1, 2);
+            Select(2, 0);
+            Select(1, 1);
+            Select(1, 0);
+            Select(0, 1);
+            Select(0, 0);
+            return (texts, session.TakeExceptions());
+
+            void Select(int box, int index)
+            {
+                boxes[box].SelectedIndex = index;
+                WpfHost.PumpWhile(() => page.IsBusy, TimeSpan.FromSeconds(5));
+                WpfHost.Pump(TimeSpan.FromMilliseconds(100));
+                texts.Add(Texts());
+            }
+
+            string Texts() => string.Join(" | ", boxes.Select(b => b.SelectedItem?.ToString() ?? "-"));
+        });
+
+        const string editions = "Famille, Professionnel, Éducation";
+        Assert.Empty(errors);
+        Assert.Equal(
+            [
+                $"Windows 11 | 26H2 | Français (France) | x64 | {editions}",
+                $"Windows 11 | 24H2 | Français (France) | x64 | {editions}",
+                $"Windows 11 | 24H2 | Allemand (Allemagne) | x64 | {editions}",
+                "Windows 11 | 25H2 (indisponible) | - | - | -",
+                $"Windows 11 | 26H2 | Allemand (Allemagne) | x64 | {editions}",
+                $"Windows 10 | 22H2 | Français (France) | x64 | {editions}",
+                $"Windows 11 | 26H2 | Allemand (Allemagne) | x64 | {editions}",
+            ],
+            steps);
+    }
+}

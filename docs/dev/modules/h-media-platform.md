@@ -53,6 +53,11 @@ Une source vide produit NTL-MEDIA-009 (Erreur).
 - **Tous** retirent ensuite l'attribut lecture seule des fichiers du support et vérifient la présence de l'image
   d'installation (`Test-NtlikeMedia`).
 
+### Contenu du support (`MediaContentPlanner`)
+
+`media.*` : fichiers copiés, puis retraits, `sources\ei.cfg` et `sources\PID.txt`, avant l'ISO, la copie en dossier et les kits
+(`ActionsFor(context, dossier)` pour le kit réseau). Codes `NTL-MEDIA-020` à `025` ; `NTL-MEDIA-120` à `125` pour le preset.
+
 ## 2. Création de l'ISO : `MediaPlanner.CreateIso(context)`
 
 Appelée après la mise à jour de `boot.wim` et l'écriture du fichier de réponses.
@@ -179,6 +184,13 @@ BuildPlan BuildIsoPlan(Preset preset, string mediaFolder, string? isoOutputPath 
 
 Ce plan contient l'espace de travail, la vérification du dossier (modifié sur place), puis les étapes ISO selon
 `preset.Output`. Il sert à la commande CLI et au bouton GUI qui recréent un ISO à partir d'un dossier déjà préparé.
+
+### Disque virtuel : `VirtualDiskPlanner.Create`
+
+`output.virtualDisk` crée un .vhdx (ou .vhd) démarrable en UEFI à partir de l'image produite, après l'ISO. `CreateVirtualDisk.ps1` :
+diskpart crée et partitionne (GPT : EFI, MSR, Windows, récupération), `dism /Apply-Image`, fichier de réponses dans `Panther` s'il
+n'est pas déjà dans l'image, `bcdboot`, `reagentc`. Le disque est écrit sous un nom provisoire et renommé une fois complet ;
+`RemoveVirtualDisk.ps1` retire un disque incomplet. La capture FOG utilise le même code (`CreateDisk`).
 
 ## 3. Scripts générés
 

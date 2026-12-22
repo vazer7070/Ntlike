@@ -1,12 +1,14 @@
 using Ntlike.Core.Imaging;
-using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Services.Source;
 
-/// <summary>Remarque sur la source chargée (information, avertissement ou erreur), affichée sur la page « Source ».</summary>
-public sealed record SourceNotice(IssueSeverity Severity, string Text);
+/// <summary>Problème de la source ou de l'espace de travail, en une ligne.</summary>
+/// <param name="Severity">Gravité.</param>
+/// <param name="Text">Phrase affichée.</param>
+/// <param name="Detail">Complément montré en infobulle, ou null.</param>
+public sealed record SourceNotice(IssueSeverity Severity, string Text, string? Detail = null);
 
 /// <summary>Éléments connus de la source, tels que les contrôles de <see cref="SourceDiagnostics"/> en ont besoin.</summary>
 public sealed record SourceDiagnosticsInput
@@ -15,26 +17,20 @@ public sealed record SourceDiagnosticsInput
 
     public string? InstallImagePath { get; init; }
 
-    /// <summary>Nature du fichier d'installation (WIM, ESD ou SWM).</summary>
-    public SourceKind InstallKind { get; init; } = SourceKind.Wim;
-
     /// <summary>Racine du support, ou null pour une image choisie seule.</summary>
     public string? MediaRoot { get; init; }
 
     /// <summary>Présence de <c>sources\boot.wim</c> ; null si elle n'a pas été vérifiée.</summary>
     public bool? HasBootWim { get; init; }
 
-    /// <summary>Support complet auquel appartient l'image choisie seule, ou null.</summary>
-    public string? ContainingMedia { get; init; }
-
     /// <summary>Version du dism.exe utilisé, ou null si elle est inconnue.</summary>
     public Version? DismVersion { get; init; }
 }
 
-/// <summary>Contrôles de cohérence d'une source : compression, architecture, builds et version de DISM.</summary>
+/// <summary>Contrôles de cohérence d'une source : architecture, builds et version de DISM.</summary>
 public static class SourceDiagnostics
 {
-    /// <summary>Remarques, des plus graves aux simples informations.</summary>
+    /// <summary>Problèmes, des plus graves aux moins graves.</summary>
     public static IReadOnlyList<SourceNotice> Analyze(SourceDiagnosticsInput source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -51,7 +47,7 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                "Cette image est un environnement de démarrage (Windows PE), pas une image d'installation : choisissez install.wim, install.esd ou le support complet."));
+                "Image de démarrage (Windows PE), pas une image d'installation."));
         }
 
         var unread = editions.Count - detailed.Count;
@@ -59,8 +55,8 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                $"Architecture, build et langues non lues pour {Count(unread, "édition")} : cliquez sur « Actualiser » pour les relire. "
-                + "Sans elles, NTLike ne peut pas vérifier que les mises à jour et les pilotes conviennent."));
+                $"Détails non lus pour {Count(unread, "édition")} : actualisez.",
+                "Architecture, build et langues : elles servent à vérifier les mises à jour et les pilotes."));
         }
 
         AddArchitectureNotices(detailed, notices);
@@ -70,31 +66,7 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                "Le support ne contient pas sources\\boot.wim : un ISO produit à partir de cette source ne pourra pas démarrer un poste."));
-        }
-
-        var fileName = source.InstallImagePath is { Length: > 0 } path ? WinPath.GetFileName(path) : "L'image";
-        switch (source.InstallKind)
-        {
-            case SourceKind.Esd:
-                notices.Add(new SourceNotice(
-                    IssueSeverity.Info,
-                    $"{fileName} utilise la compression ESD, qui ne peut pas être montée. Pour explorer une édition, NTLike l'exporte d'abord dans un WIM temporaire ; "
-                    + "lors de l'application, l'image est convertie automatiquement."));
-                break;
-            case SourceKind.Swm:
-                notices.Add(new SourceNotice(
-                    IssueSeverity.Info,
-                    $"{fileName} est une image découpée, qui ne peut pas être montée. Pour explorer une édition, NTLike l'exporte d'abord dans un WIM temporaire ; "
-                    + "lors de l'application, les fichiers sont réunis automatiquement."));
-                break;
-        }
-
-        if (source is { MediaRoot: null, ContainingMedia: { } media })
-        {
-            notices.Add(new SourceNotice(
-                IssueSeverity.Info,
-                $"Ce fichier fait partie d'un support complet. Choisissez plutôt le dossier {media} si vous voulez aussi personnaliser boot.wim ou créer un ISO."));
+                "sources\\boot.wim absent : l'ISO produit ne démarrera pas."));
         }
 
         return notices.OrderByDescending(n => n.Severity).ToList();
@@ -123,7 +95,7 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                $"Architecture inconnue pour {Count(unknown, "édition")} : NTLike la traitera comme une image x64. Vérifiez vos pilotes et vos mises à jour."));
+                $"Architecture inconnue pour {Count(unknown, "édition")} : x64 supposé."));
         }
 
         var architectures = detailed.Select(e => e.Architecture).Where(a => a != ImageArchitecture.Unknown).Distinct().ToList();
@@ -131,7 +103,8 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                $"L'image mélange plusieurs architectures ({string.Join(", ", architectures.Select(ArchitectureText))}) : traitez les éditions d'une seule architecture à la fois."));
+                $"Plusieurs architectures : {string.Join(", ", architectures.Select(ArchitectureText))}.",
+                "Les pilotes et les mises à jour ne conviennent qu'à une architecture : traitez-les séparément."));
         }
     }
 
@@ -142,7 +115,8 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                $"Les éditions n'ont pas toutes la même build ({string.Join(", ", builds)}) : une mise à jour intégrée doit convenir à toutes les éditions traitées ensemble."));
+                $"Plusieurs builds : {string.Join(", ", builds)}.",
+                "Une mise à jour intégrée doit convenir à toutes les éditions traitées ensemble."));
         }
 
         if (builds.Count == 0)
@@ -154,15 +128,15 @@ public static class SourceDiagnostics
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                $"Windows antérieur à Windows 10 (build {builds[^1]}) : les catalogues de NTLike visent Windows 10, Windows 11 et Windows Server 2016 ou ultérieur."));
+                $"Windows antérieur à Windows 10 (build {builds[^1]}) : catalogues de NTLike incomplets."));
         }
 
         if (IsNewerThanDism(builds[^1], source.DismVersion))
         {
             notices.Add(new SourceNotice(
                 IssueSeverity.Warning,
-                $"L'image (build {builds[^1]}) est plus récente que DISM ({source.DismVersion}) : Microsoft exige un DISM au moins aussi récent pour modifier une image. "
-                + "Installez l'ADK correspondant (page « Espace de travail »)."));
+                $"Image (build {builds[^1]}) plus récente que DISM ({source.DismVersion}) : installez l'ADK correspondant.",
+                "Microsoft exige un DISM au moins aussi récent que l'image à modifier."));
         }
     }
 

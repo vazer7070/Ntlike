@@ -18,6 +18,9 @@ public sealed record DismErrorEntry(uint Code, string? SymbolicName, string Expl
     /// <summary>Code de réussite (3010 : redémarrage requis ; 1641 : redémarrage lancé).</summary>
     public bool IsSuccess { get; init; }
 
+    /// <summary>Cause documentée propre à <c>/Apply-Image</c>, ajoutée à l'explication de l'échec ; null sans objet.</summary>
+    public string? ApplyImageNote { get; init; }
+
     /// <summary>Code Win32 (affiché en décimal par DISM, ex. <c>Error: 87</c>).</summary>
     public bool IsWin32 => Code <= 0xFFFF;
 
@@ -41,7 +44,7 @@ public sealed record DismErrorEntry(uint Code, string? SymbolicName, string Expl
 /// </summary>
 /// <remarks>
 /// Les noms symboliques marqués null et certaines significations ne sont pas confirmés par une source Microsoft
-/// (voir docs/dev/modules/a-dism-images.md) ; les explications le signalent.
+/// (voir docs/dev/modules/a-dism-images.md).
 /// </remarks>
 public static class DismErrors
 {
@@ -67,7 +70,7 @@ public static class DismErrors
         // ----- Maintenance (CBS) -----
         new(0x800F081F, "CBS_E_SOURCE_MISSING",
             "Les fichiers sources de la fonctionnalité ou de la capacité sont introuvables.",
-            @"Indiquez une source correspondant exactement à la build de l'image (/Source:<support>\sources\sxs pour NetFx3, dossier LanguagesAndOptionalFeatures du support « Languages and Optional Features » pour les capacités) avec /LimitAccess."),
+            @"Indiquez une source de la même build : sources\sxs pour NetFx3, « Languages and Optional Features » pour les capacités."),
         new(0x800F0906, "CBS_E_DOWNLOAD_FAILURE",
             "Les fichiers sources n'ont pas pu être téléchargés (Windows Update inaccessible).",
             "Utilisez une source locale (/Source) avec /LimitAccess."),
@@ -76,30 +79,30 @@ public static class DismErrors
             "Configurez la stratégie d'installation des composants facultatifs ou fournissez une source locale (/Source)."),
         new(0x800F0922, "CBS_E_INSTALLERS_FAILED",
             "Un programme d'installation avancé ou une étape de maintenance a échoué.",
-            @"Consultez d'abord le journal DISM (/LogPath), puis CBS.log (<montage>\Windows\Logs\CBS) ; vérifiez que la mise à jour correspond à l'édition, à l'architecture et à la build de l'image."),
+            @"Vérifiez l'édition, l'architecture et la build de la mise à jour, puis le journal DISM et CBS.log de l'image."),
         new(0x800F0954, "CBS_E_NO_OPTIONAL_CONTENT_FOUND_ON_UPDATE_SERVERS",
             "Contenu facultatif introuvable sur le serveur de mises à jour (WSUS).",
-            "Fournissez le dépôt de fonctionnalités à la demande correspondant à la build (/Source) avec /LimitAccess."),
+            "Fournissez le support « Languages and Optional Features » de la même build."),
         new(0x800F0950, null,
-            "Échec de l'ajout d'une capacité ou de l'activation d'une fonctionnalité (nom symbolique non vérifié).",
+            "Échec de l'ajout d'une capacité ou de l'activation d'une fonctionnalité.",
             "Utilisez une source locale correspondant à la build (/Source) avec /LimitAccess."),
         new(0x800F0838, null,
-            "Mise à jour cumulative appliquée sans la mise à jour de point de contrôle (checkpoint) qu'elle exige (nom symbolique non vérifié).",
-            "Placez la mise à jour cible et ses mises à jour cumulatives de point de contrôle, et rien d'autre, dans le même dossier, ou installez d'abord le point de contrôle."),
+            "La mise à jour cumulative exige d'abord une mise à jour de point de contrôle (checkpoint).",
+            "Placez la mise à jour et ses points de contrôle seuls dans un même dossier, ou installez d'abord le point de contrôle."),
         new(0x800F0823, "CBS_E_NEW_SERVICING_STACK_REQUIRED",
             "Le paquet exige une pile de maintenance plus récente.",
-            "Ajoutez d'abord la mise à jour de la pile de maintenance (SSU) ou la mise à jour cumulative combinée, puis réessayez."),
+            "Ajoutez d'abord la pile de maintenance (SSU) ou la mise à jour cumulative combinée."),
         new(0x800F0985, "PSFX_E_APPLY_REVERSE_DELTA_FAILED",
             "Un delta inverse de mise à jour (PSF) n'a pas pu être appliqué.",
             "Partez d'un support de base propre ou plus récent."),
         new(0x800F0806, null,
-            "Des opérations sont en attente dans l'image, par exemple après l'activation hors ligne de NetFx3 (nom symbolique non vérifié).",
-            "Exécutez le nettoyage des composants avant d'activer NetFx3, ou annulez les actions en attente (/Cleanup-Image /RevertPendingActions)."),
+            "Des opérations sont en attente dans l'image.",
+            "Nettoyez les composants avant d'activer NetFx3, ou annulez les actions en attente (/RevertPendingActions)."),
         new(0x800F082F, null,
-            "Erreur signalée lors d'une maintenance en attente ou interrompue (signification non vérifiée).",
-            "Traitez-la comme des opérations en attente (/Cleanup-Image /RevertPendingActions) et consultez le journal DISM."),
+            "Erreur signalée lors d'une maintenance en attente ou interrompue.",
+            "Annulez les actions en attente (/Cleanup-Image /RevertPendingActions) et consultez le journal DISM."),
         new(0x800F0820, null,
-            "Opération annulée (signification non vérifiée).",
+            "Opération annulée.",
             "Relancez l'opération sans l'interrompre."),
         new(0x800F0805, "CBS_E_INVALID_PACKAGE",
             "Le paquet n'est pas un paquet Windows valide.",
@@ -162,7 +165,7 @@ public static class DismErrors
             "Intégrez d'abord les mises à jour prérequises ou réparez le magasin de composants."),
         new(15602, "ERROR_INSTALL_INVALID_PACKAGE",
             "Les données du paquet d'application ne sont pas valides.",
-            "Paquet Appx/MSIX endommagé ou non signé, ou dépendances incomplètes : téléchargez-le de nouveau et fournissez toutes ses dépendances."),
+            "Téléchargez de nouveau le paquet, signé, avec toutes ses dépendances."),
 
         // ----- API DISM -----
         new(0xC0040001, "DISMAPI_E_DISMAPI_NOT_INITIALIZED",
@@ -173,7 +176,7 @@ public static class DismErrors
             "Fermez les programmes qui utilisent le dossier de montage, puis réessayez ou exécutez /Cleanup-Mountpoints."),
         new(0xC004000A, "DISMAPI_E_OPEN_HANDLES_UNABLE_TO_UNMOUNT_IMAGE_PATH",
             "Des fichiers ouverts empêchent le démontage de l'image.",
-            "Fermez l'Explorateur, les invites de commandes et l'antivirus qui accèdent au dossier de montage, puis réessayez."),
+            "Fermez les programmes ouverts dans le dossier de montage (Explorateur, consoles, antivirus), puis réessayez."),
         new(0xC004000B, "DISMAPI_E_OPEN_HANDLES_UNABLE_TO_MOUNT_IMAGE_PATH",
             "Des fichiers ouverts empêchent le montage de l'image.",
             "Fermez les programmes qui accèdent au dossier de montage ou au fichier image, puis réessayez."),
@@ -186,23 +189,23 @@ public static class DismErrors
 
         // ----- Montage (WIMGAPI / DISM) -----
         new(0xC1420117, null,
-            "Le dossier n'a pas pu être entièrement démonté : des applications ont encore des fichiers ouverts dans le dossier de montage.",
-            "Fermez l'Explorateur, les invites de commandes et l'antivirus qui accèdent au dossier, puis réessayez ; à défaut, /Unmount-Image /Discard puis /Cleanup-Mountpoints."),
+            "Démontage incomplet : des fichiers du dossier de montage sont encore ouverts.",
+            "Fermez les programmes ouverts dans ce dossier ; à défaut, /Unmount-Image /Discard puis /Cleanup-Mountpoints."),
         new(0xC1420115, null,
-            "Échec d'une opération de montage (signification non vérifiée).",
-            "Consultez le journal DISM ; vérifiez les montages avec /Get-MountedImageInfo, exécutez /Cleanup-Mountpoints puis réessayez."),
+            "Échec d'une opération de montage.",
+            "Vérifiez les montages (/Get-MountedImageInfo), exécutez /Cleanup-Mountpoints, puis réessayez."),
         new(0xC1420127, null,
-            "Échec d'une opération de montage (signification non vérifiée ; il peut s'agir d'une image déjà montée).",
-            "Consultez le journal DISM ; vérifiez les montages avec /Get-MountedImageInfo et démontez au besoin l'autre montage."),
+            "Échec d'une opération de montage, peut-être d'une image déjà montée.",
+            "Vérifiez les montages (/Get-MountedImageInfo) et démontez l'autre image."),
         new(0xC142011C, null,
-            "Échec d'une opération de montage (signification non vérifiée).",
-            "Consultez le journal DISM ; vérifiez les montages avec /Get-MountedImageInfo, exécutez /Cleanup-Mountpoints puis réessayez."),
+            "Échec d'une opération de montage.",
+            "Vérifiez les montages (/Get-MountedImageInfo), exécutez /Cleanup-Mountpoints, puis réessayez."),
         new(0xC1420121, null,
-            "Échec du montage du fichier WIM (signification exacte non vérifiée).",
-            "Vérifiez que le fichier existe et n'est pas en lecture seule, et que le dossier de montage est vide, local et NTFS."),
+            "Échec du montage du fichier WIM.",
+            "Vérifiez que le fichier existe, sans lecture seule, et que le dossier de montage est vide, local et NTFS."),
         new(0xC1510111, null,
-            "Échec du montage en écriture (signification non vérifiée ; il s'agit souvent d'un fichier WIM en lecture seule).",
-            "Consultez le journal DISM ; retirez l'attribut lecture seule du fichier (copie depuis un ISO) ou montez l'image avec /ReadOnly."),
+            "Échec du montage en écriture, souvent à cause d'un fichier WIM en lecture seule.",
+            "Retirez l'attribut lecture seule du fichier ou montez l'image avec /ReadOnly."),
         new(0xC1510114, "DISMAPI_E_NEEDS_REMOUNT",
             "L'image doit être remontée avant toute opération de maintenance.",
             "Exécutez /Remount-Image sur le dossier de montage."),
@@ -213,31 +216,37 @@ public static class DismErrors
             "Vérifiez le chemin (entre guillemets s'il contient des espaces) et la présence du fichier ou du paquet."),
         new(3, "ERROR_PATH_NOT_FOUND",
             "Le chemin d'accès spécifié est introuvable.",
-            "Vérifiez que les dossiers de montage, de travail et de destination existent ; recherchez « , error » dans le journal DISM, puis dans CBS.log."),
+            "Vérifiez que les dossiers de montage, de travail et de destination existent."),
         new(5, "ERROR_ACCESS_DENIED",
             "Accès refusé.",
-            "Exécutez NTLike en tant qu'administrateur ; vérifiez l'antivirus et les droits. Cas de /Apply-Image pour une image Windows 10 1607 capturée après l'installation du paquet Ubuntu (WSL) : capturez l'image sans ce paquet et installez-le après l'application de l'image (KB3179598)."),
+            "Exécutez NTLike en tant qu'administrateur ; vérifiez l'antivirus et les droits.")
+        {
+            ApplyImageNote = "Image Windows 10 1607 avec le paquet Ubuntu (WSL) : capturez-la sans ce paquet (KB3179598).",
+        },
         new(11, "ERROR_BAD_FORMAT",
             "Tentative de charger un programme au format incorrect.",
-            "Utilisez le dism.exe 64 bits (ou celui de l'ADK) et des paquets de la même architecture que l'image ; pour l'export d'un ESD avec /Compress:max, essayez une autre compression (/Compress:fast)."),
+            "Utilisez un dism.exe 64 bits et des paquets de l'architecture de l'image ; pour exporter un ESD, essayez /Compress:fast."),
         new(13, "ERROR_INVALID_DATA",
             "Les données ne sont pas valides.",
             "Paquet ou image endommagé : téléchargez-le de nouveau."),
         new(50, "ERROR_NOT_SUPPORTED",
             "La requête n'est pas prise en charge.",
-            "Fonctionnalité parente désactivée (ajoutez /All) ou option non prise en charge pour ce type d'image."),
+            "Ajoutez /All si une fonctionnalité parente est désactivée ; sinon l'option ne convient pas à ce type d'image."),
         new(87, "ERROR_INVALID_PARAMETER",
             "Le paramètre est incorrect.",
-            "Option inconnue, mal orthographiée, ou non prise en charge par cette cible ou par ce DISM. Avec /Apply-Image, un DISM de Windows 8.1 ou antérieur ne sait pas appliquer une image Windows 10 contenant des fichiers compressés par Compact OS, avec ou sans /Compact (KB3082581). Utilisez un dism.exe au moins aussi récent que l'image (celui de l'ADK, avec son pilote Wofadk.sys)."),
+            "Utilisez un dism.exe au moins aussi récent que l'image (ADK) ; sinon, l'option est inconnue ou mal écrite.")
+        {
+            ApplyImageNote = "Un DISM de Windows 8.1 n'applique pas une image compressée par Compact OS (KB3082581).",
+        },
         new(112, "ERROR_DISK_FULL",
             "Espace disque insuffisant.",
             "Libérez de l'espace ; placez l'espace de travail et /ScratchDir sur un grand volume local."),
         new(126, "ERROR_MOD_NOT_FOUND",
             "Le module spécifié est introuvable.",
-            "Échec connu et sans conséquence lors de l'ajout de la mise à jour cumulative combinée à WinRE ou WinPE ; ailleurs, vérifiez l'installation de DISM."),
+            "Sans conséquence pour une mise à jour cumulative de WinRE ou WinPE ; ailleurs, vérifiez l'installation de DISM."),
         new(183, "ERROR_ALREADY_EXISTS",
             "Impossible de créer un fichier qui existe déjà.",
-            "Destination déjà présente (dossier de montage réutilisé, fichier d'export existant) : videz-la ou choisissez-en une autre."),
+            "Videz la destination (dossier de montage, fichier d'export) ou choisissez-en une autre."),
         new(740, "ERROR_ELEVATION_REQUIRED",
             "L'opération requiert une élévation.",
             "Exécutez NTLike en tant qu'administrateur."),
@@ -246,16 +255,16 @@ public static class DismErrors
             "Image WIM/ESD ou support endommagé : vérifiez-le avec /CheckIntegrity et recopiez la source."),
         new(1450, "ERROR_NO_SYSTEM_RESOURCES",
             "Ressources système insuffisantes pour terminer l'opération.",
-            "Mémoire insuffisante pendant un montage volumineux : fermez des applications et évitez les traitements parallèles."),
+            "Fermez des applications et évitez les traitements en parallèle."),
         new(1726, "RPC_S_CALL_FAILED",
-            "L'appel de procédure distante a échoué (le processus DismHost.exe s'est probablement arrêté).",
+            "Le processus DismHost.exe s'est probablement arrêté.",
             "Réessayez ; vérifiez l'antivirus et consultez le journal DISM."),
         new(3017, "ERROR_FAIL_REBOOT_REQUIRED",
             "L'opération a échoué ; un redémarrage est nécessaire pour annuler les modifications.",
             "En ligne : redémarrez ; hors ligne : /Cleanup-Image /RevertPendingActions."),
         new(4350, "ERROR_FILE_OFFLINE",
             "Ce fichier n'est actuellement pas disponible sur cet ordinateur.",
-            "Le montage optimisé (/Optimize) n'est pas pris en charge par cet hôte : montez l'image sans /Optimize."),
+            "Montez l'image sans /Optimize."),
     ];
 
     private static readonly Dictionary<uint, DismErrorEntry> ByCode = Entries.ToDictionary(e => Normalize(e.Code));
@@ -341,6 +350,11 @@ public static class DismErrors
             ? entry.FullText
             : "Code d'erreur absent du catalogue NTLike : consultez le journal DISM"
               + (string.IsNullOrWhiteSpace(logPath) ? "." : $" ({logPath}).");
+        if (entry?.ApplyImageNote is { } note && string.Equals(operation, "/Apply-Image", StringComparison.OrdinalIgnoreCase))
+        {
+            explanation += " " + note;
+        }
+
         return new DismException(message, exitCode, codeText, output, explanation);
     }
 

@@ -103,7 +103,7 @@ public static partial class FogHostNames
 
         return IsValid(name)
             ? null
-            : $"Le nom d'hôte FOG « {name} » contient des caractères non autorisés (lettres, chiffres et _!@#$%^()-'{{}}.~ uniquement).";
+            : $"Le nom d'hôte FOG « {name} » contient des caractères refusés.";
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_!@#$%^()\-'{}.~]{1,15}$", RegexOptions.CultureInvariant)]

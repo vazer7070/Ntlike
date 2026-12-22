@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -100,8 +101,8 @@ public class WdsPlannerTests
     }
 
     [Theory]
-    [InlineData(3, false, "désigne une édition que ce preset ne traite pas")]
-    [InlineData(3, true, "ne correspond à aucune édition de l'image produite")]
+    [InlineData(3, false, "n'est pas traitée par ce preset")]
+    [InlineData(3, true, "n'existe pas dans l'image produite")]
     public void InstallImageIndex_OutsideTheProcessedEditions_IsReported(int configured, bool removeOthers, string reason)
     {
         var context = Deploy.Global(
@@ -129,7 +130,7 @@ public class WdsPlannerTests
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void InstallImage_MustBeAWim(bool split, bool recovery)
+    public void InstallImage_NotAWim_IsExportedFirst(bool split, bool recovery)
     {
         var context = Deploy.Global(WdsPreset(preset: p =>
         {
@@ -139,8 +140,19 @@ public class WdsPlannerTests
 
         var steps = Plan(context);
 
-        Assert.False(steps.WritesOutputFile(InstallScript));
-        Assert.Contains("NTL-WDS-009", context.Codes(IssueSeverity.Error));
+        PlanAssert.WellFormed(steps);
+        var export = Assert.Single(steps.CommandLines(), c => c.Contains("/Export-Image", StringComparison.Ordinal));
+        Assert.Contains(split ? "/SourceImageFile:\"C:\\NTLike\\Media\\sources\\install.swm\"" : "/SourceImageFile:\"C:\\NTLike\\Media\\sources\\install.esd\"", export, StringComparison.Ordinal);
+        Assert.Equal(split, export.Contains("/SWMFile:\"C:\\NTLike\\Media\\sources\\install*.swm\"", StringComparison.Ordinal));
+        var destination = Regex.Match(export, "/DestinationImageFile:\"([^\"]+)\"").Groups[1].Value;
+        Assert.StartsWith(@"C:\NTLike\Output\WDS\", destination, StringComparison.Ordinal);
+        Assert.EndsWith(".wim", destination, StringComparison.Ordinal);
+        Assert.Contains(steps.ActionsOf<DeletePathAction>(), a => a.Path == destination);
+        var script = steps.OutputFile(InstallScript).Content;
+        Assert.Contains("[string]$ImagePath = '" + destination + "',", script, StringComparison.Ordinal);
+        Assert.Contains("[int]$SourceIndex = 1,", script, StringComparison.Ordinal);
+        Assert.Contains("NTL-WDS-009", context.Codes(IssueSeverity.Info));
+        Assert.Empty(context.Codes(IssueSeverity.Error));
     }
 
     [Fact]
@@ -156,7 +168,7 @@ public class WdsPlannerTests
     }
 
     [Fact]
-    public void ImageAnswerFile_WithPasswords_IsNeverAttached()
+    public void ImageAnswerFile_WithPasswords_IsNotAttachedUnlessAsked()
     {
         var context = Deploy.Global(WdsPreset(preset: p =>
         {
@@ -167,9 +179,28 @@ public class WdsPlannerTests
         var steps = Plan(context);
 
         Assert.False(steps.WritesOutputFile(ImageUnattend));
-        Assert.Contains("[string]$UnattendFile = '',", steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
-        Assert.Contains("NTL-WDS-005", context.Codes(IssueSeverity.Warning));
+        Assert.DoesNotContain("NTLike-ImageUnattend.xml", steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
+        Assert.Contains("non associé", Assert.Single(context.Issues, i => i.Code == "NTL-WDS-005").Message, StringComparison.Ordinal);
         Assert.DoesNotContain(steps.ActionsOf<WriteTextFileAction>(), a => a.Content.Contains("P@ssw0rd!", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ImageAnswerFile_WithPasswords_IsAttachedOnRequestWithAWarning()
+    {
+        var context = Deploy.Global(WdsPreset(preset: p =>
+        {
+            p.Unattend.Enabled = true;
+            p.Unattend.AdministratorPassword = SecretValue.FromPlain("P@ssw0rd!");
+            p.Deployment.Wds.AttachUnattendSecrets = true;
+        }));
+
+        var steps = Plan(context);
+
+        Assert.True(steps.OutputFile(ImageUnattend).Sensitive);
+        Assert.Contains("[string]$UnattendFile = 'C:\\NTLike\\Output\\WDS\\NTLike-ImageUnattend.xml',", steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
+        Assert.Contains("NTL-WDS-005", context.Codes(IssueSeverity.Warning));
+        Assert.DoesNotContain(steps.ActionsOf<WriteTextFileAction>().Where(a => !a.Sensitive), a => a.Content.Contains("P@ssw0rd!", StringComparison.Ordinal));
+        Assert.DoesNotContain(context.Issues, i => (i.Message + i.Detail).Contains("P@ssw0rd!", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -236,14 +267,15 @@ public class WdsPlannerTests
     }
 
     [Fact]
-    public void BootImage_WithoutAnySource_IsAnError()
+    public void BootImage_WithoutAnySource_IsSkippedWithAWarning()
     {
         var context = Deploy.Global(WdsPreset(w => w.ImportBootImage = true), TestContexts.WimRequest());
 
         var steps = Plan(context);
 
         Assert.False(steps.WritesOutputFile(BootScript));
-        Assert.Contains("NTL-WDS-011", context.Codes(IssueSeverity.Error));
+        Assert.True(steps.WritesOutputFile(InstallScript));
+        Assert.Contains("NTL-WDS-011", context.Codes(IssueSeverity.Warning));
     }
 
     [Theory]
@@ -281,6 +313,30 @@ public class WdsPlannerTests
     }
 
     [Fact]
+    public void ClientAnswerFile_HoldsTheAccount_OnlyWithTheOverride()
+    {
+        var context = Deploy.Global(WdsPreset(w =>
+        {
+            w.ConfigureClientUnattend = true;
+            w.AllowHandsFreeOverride = true;
+            w.ClientDomain = "CORP";
+            w.ClientUsername = "svc-wds";
+            w.ClientPassword = SecretValue.FromPlain("Wds-Secret-42");
+        }));
+
+        var steps = Plan(context);
+
+        var xml = steps.OutputFile(ClientXml);
+        Assert.True(xml.Sensitive);
+        Assert.Contains("<Username>svc-wds</Username>", xml.Content, StringComparison.Ordinal);
+        Assert.Contains("<Password>Wds-Secret-42</Password>", xml.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain(steps.ActionsOf<WriteTextFileAction>().Where(a => !a.Sensitive), a => a.Content.Contains("Wds-Secret-42", StringComparison.Ordinal));
+        Assert.Contains("if (-not $true) { throw $message }", steps.OutputFile(ClientScript).Content, StringComparison.Ordinal);
+        Assert.Contains("NTL-WDS-004", context.Codes(IssueSeverity.Warning));
+        Deploy.AssertPowerShell51(("client", steps.OutputFile(ClientScript).Content));
+    }
+
+    [Fact]
     public void ClientAnswerFile_SelectsTheImage_WithoutCredentials_AndNeverEnablesHandsFree()
     {
         var context = Deploy.Global(WdsPreset(w =>
@@ -309,7 +365,7 @@ public class WdsPlannerTests
         Assert.All(RegistryWrites, w => Assert.DoesNotContain(w, script, StringComparison.OrdinalIgnoreCase));
 
         Assert.Contains("NTL-WDS-004", context.Codes(IssueSeverity.Warning));
-        Assert.Contains("NTL-WDS-012", context.Codes(IssueSeverity.Info));
+        Assert.Contains("if (-not $false) { throw $message }", script, StringComparison.Ordinal);
         Assert.Contains("NTL-WDS-013", context.Codes(IssueSeverity.Warning));
     }
 
@@ -473,7 +529,7 @@ public class WdsPlannerTests
     }
 
     [Fact]
-    public void RemoteServer_WithoutRemoting_CannotBeRunByNtlike()
+    public void RemoteServer_WithoutRemoting_IsRunThroughRemoting()
     {
         var context = Deploy.Global(WdsPreset(w =>
         {
@@ -481,8 +537,11 @@ public class WdsPlannerTests
             w.RunImport = true;
         }));
 
-        Assert.Empty(Plan(context));
-        Assert.Contains("NTL-WDS-007", context.Codes(IssueSeverity.Error));
+        var steps = Plan(context);
+
+        Assert.Contains("wds01", Assert.Single(steps.Named("wds-run").ActionsOf<PowerShellAction>()).Script + steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
+        Assert.Contains("$UseRemoting", steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
+        Assert.Contains("NTL-WDS-007", context.Codes(IssueSeverity.Warning));
     }
 
     [Theory]

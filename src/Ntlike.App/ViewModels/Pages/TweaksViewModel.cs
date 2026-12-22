@@ -1,46 +1,63 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
+/// <summary>Réglages montrés par la page « Réglages ».</summary>
+public enum TweakFilter
+{
+    /// <summary>Valables pour la build et l'édition visées, et ceux du preset.</summary>
+    Applicable,
+    All,
+    Chosen,
+    Recommended,
+    Applied,
+    Different,
+}
+
 /// <summary>
-/// Page « Réglages » : catalogue des réglages de registre prêts à l'emploi, avec leur applicabilité à l'édition visée, les
-/// incompatibilités et le détail exact de ce qui sera écrit. Écrit les identifiants dans <c>registry.tweaks</c>.
+/// Page « Réglages » : réglages de registre du catalogue, à appliquer ou à désactiver, avec leur état dans l'image et leurs valeurs
+/// modifiables. Écrit <c>registry.tweaks</c>, et <c>registry.operations</c> pour les réglages désactivés ou personnalisés.
 /// </summary>
 public sealed partial class TweaksViewModel : PageViewModel
 {
-    /// <summary>Catégorie des identifiants du preset absents du catalogue.</summary>
-    public const string UnknownCategory = "Inconnus du catalogue";
+    public const string AllCategories = "Toutes les catégories";
 
     private readonly IDialogService _dialogs;
     private readonly IMessenger _messenger;
     private readonly PresetSectionValidator _validator;
+    private readonly ImageRegistryReader _registry;
     private readonly TweakCatalog _catalog = TweakCatalog.Default;
+    private readonly LatestTask _reading = new();
+    private readonly List<TweakRow> _all = [];
+    private Dictionary<string, OfflineRegistryKey?> _imageKeys = new(StringComparer.OrdinalIgnoreCase);
+    private ILookup<string, IssueNote> _warnings = Enumerable.Empty<IssueNote>().ToLookup(n => n.Message);
+    private bool _isActive;
 
-    /// <summary>Avertissements propres à l'édition visée (ex. réglage peu fiable sur cette build), par identifiant.</summary>
-    private Dictionary<string, List<string>> _targetWarnings = new(StringComparer.OrdinalIgnoreCase);
-
-    public TweaksViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, PresetSectionValidator validator)
+    public TweaksViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, PresetSectionValidator validator, ImageRegistryReader registry)
         : base(session)
     {
         _dialogs = dialogs;
         _messenger = messenger;
         _validator = validator;
-        Checklist = new ChecklistViewModel(ConfirmRisky) { EmptyText = "Aucun réglage dans le catalogue." };
-        Checklist.ItemChanged += OnItemChanged;
-        Checklist.PropertyChanged += OnChecklistPropertyChanged;
+        _registry = registry;
         session.PresetReplaced += (_, _) => Reload();
         session.PropertyChanged += OnSessionPropertyChanged;
+        session.Contents.Invalidated += (_, _) => ReadImage();
         Reload();
     }
 
@@ -52,426 +69,467 @@ public sealed partial class TweaksViewModel : PageViewModel
 
     public override int Order => 10;
 
-    /// <summary>Liste filtrable des réglages.</summary>
-    public ChecklistViewModel Checklist { get; }
+    public static IReadOnlyList<Choice<TweakFilter>> FilterChoices { get; } = Choices.ForEnum<TweakFilter>(f => f switch
+    {
+        TweakFilter.Applicable => "Applicables",
+        TweakFilter.All => "Tous",
+        TweakFilter.Chosen => "Choisis",
+        TweakFilter.Recommended => "Recommandés",
+        TweakFilter.Applied => "Déjà appliqués",
+        TweakFilter.Different => "Différents dans l'image",
+        _ => null,
+    });
+
+    public static IReadOnlyList<Choice<RiskLevel?>> RiskChoices { get; } =
+    [
+        new(null, "Tous les risques"),
+        new(RiskLevel.Safe, "Sûr"),
+        new(RiskLevel.Caution, "Prudence"),
+        new(RiskLevel.Risky, "Risqué"),
+        new(RiskLevel.Dangerous, "Dangereux"),
+    ];
+
+    public IReadOnlyList<Choice<TweakFilter>> Filters => FilterChoices;
+
+    public IReadOnlyList<Choice<RiskLevel?>> Risks => RiskChoices;
+
+    /// <summary>Réglages affichés.</summary>
+    public RowList<TweakRow> Rows { get; } = [];
+
+    /// <summary>Tous les réglages, identifiants inconnus du preset compris.</summary>
+    public IReadOnlyList<TweakRow> AllRows => _all;
+
+    public ObservableCollection<string> Categories { get; } = [AllCategories];
+
+    [ObservableProperty]
+    private string _searchText = string.Empty;
+
+    [ObservableProperty]
+    private string? _selectedCategory = AllCategories;
+
+    [ObservableProperty]
+    private Choice<RiskLevel?>? _selectedRisk = RiskChoices[0];
+
+    [ObservableProperty]
+    private TweakFilter _filter = TweakFilter.Applicable;
+
+    [ObservableProperty]
+    private TweakRow? _selectedRow;
+
+    /// <summary>Lignes sélectionnées, fournies par la vue.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplyCommand), nameof(RevertCommand), nameof(ResetCommand))]
+    private IReadOnlyList<TweakRow> _selection = [];
 
     /// <summary>Détail du réglage sélectionné, ou null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDetails), nameof(DetailsHeader))]
+    [NotifyPropertyChangedFor(nameof(DetailsHeader))]
+    [NotifyCanExecuteChangedFor(nameof(CopyToRegistryCommand))]
     private TweakDetails? _details;
 
-    public bool HasDetails => Details is not null;
+    /// <summary>Titre du détail repliable (fenêtre étroite).</summary>
+    public string DetailsHeader => Details?.Row.Name ?? "Détail";
 
-    /// <summary>En-tête du détail repliable (fenêtre étroite).</summary>
-    public string DetailsHeader => Details is null ? "Détail du réglage" : $"Détail : {Details.Name}";
+    /// <summary>Registre de l'image illisible, ou null.</summary>
+    [ObservableProperty]
+    private string? _error;
 
-    /// <summary>Vrai si une édition est choisie ou montée : les limites de build et d'édition sont vérifiées.</summary>
-    public bool HasTarget => TargetEdition.Of(Session) is not null;
+    /// <summary>L'état dans l'image est connu.</summary>
+    [ObservableProperty]
+    private bool _hasImageState;
 
-    /// <summary>Édition pour laquelle les réglages sont vérifiés, ou explication s'il n'y en a pas.</summary>
-    public string TargetText => TargetEdition.Describe(Session) is { } edition
-        ? $"Réglages vérifiés pour {edition}. Ceux qui ne s'y appliquent pas sont grisés."
-        : "Aucune édition choisie : les limites de build et d'édition sont indiquées, mais pas vérifiées.";
+    public string Summary
+    {
+        get
+        {
+            var applied = _all.Count(r => r.IsApplied);
+            var reverted = _all.Count(r => r.IsReverted);
+            return $"{Rows.Count} affichés, {applied} à appliquer" + (reverted == 0 ? string.Empty : $", {reverted} à désactiver");
+        }
+    }
+
+    /// <summary>Fin de la lecture de l'image en cours.</summary>
+    internal Task Reading => _reading.Completion;
+
+    public override Task OnActivatedAsync()
+    {
+        _isActive = true;
+        RefreshChoices();
+        ReadImage();
+        return Reading;
+    }
+
+    public override void OnDeactivated()
+    {
+        _isActive = false;
+        StopReading();
+    }
 
     /// <summary>Relit le preset (chargement, nouveau preset).</summary>
     public void Reload()
     {
-        var selectedId = Checklist.SelectedItem?.Id;
-        _targetWarnings = ReadTargetWarnings();
-        var tweaks = PresetTweaks;
-        var items = _catalog.Entries.Select(CreateItem).ToList();
-        items.AddRange(tweaks
+        var selected = SelectedRow?.Id;
+        _all.Clear();
+        _all.AddRange(_catalog.Entries.Select(e => new TweakRow(e.Id, e, Choose)));
+        _all.AddRange(Tweaks
             .Where(id => !string.IsNullOrWhiteSpace(id) && !_catalog.Contains(id))
             .Select(id => id.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(CreateUnknownItem));
-        Checklist.SetItems(items);
-        var selected = tweaks.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Checklist.SetChecked(i => selected.Contains(i.Id));
-        StatusMessage = null;
-        RefreshNotes();
-
-        // Un réglage est toujours sélectionné : le détail montre d'emblée ce que la page fait.
-        Checklist.SelectedItem = (selectedId is null ? null : Checklist.Find(selectedId)) ?? Checklist.AllItems.FirstOrDefault();
-        UpdateDetails();
-        RecommendedCommand.NotifyCanExecuteChanged();
+            .Select(id => new TweakRow(id, null, Choose)));
+        _warnings = ReadWarnings();
+        RefreshCategories();
+        RefreshChoices();
+        RefreshStates();
+        SelectedRow = (selected is null ? null : Find(selected)) is { } row && Rows.Contains(row) ? row : Rows.FirstOrDefault();
     }
 
-    /// <summary>Coche les réglages recommandés qui s'appliquent à l'édition visée.</summary>
+    public TweakRow? Find(string id) => _all.FirstOrDefault(r => TweakChoices.SameId(id, r.Id));
+
+    /// <summary>Applique les réglages recommandés pour l'édition visée.</summary>
     [RelayCommand(CanExecute = nameof(CanSelectRecommended))]
-    private void Recommended()
+    private void Recommended() => ChooseAll(MissingRecommended().ToList(), TweakChoice.Apply);
+
+    private bool CanSelectRecommended() => MissingRecommended().Any();
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void Apply() => ChooseAll(Selection, TweakChoice.Apply);
+
+    [RelayCommand(CanExecute = nameof(CanRevert))]
+    private void Revert() => ChooseAll(Selection.Where(r => r.CanRevert).ToList(), TweakChoice.Revert);
+
+    /// <summary>Retire la sélection du preset.</summary>
+    [RelayCommand(CanExecute = nameof(CanReset))]
+    private void Reset() => ChooseAll(Selection, TweakChoice.None);
+
+    /// <summary>Barre d'espace : applique la sélection, ou la retire si elle est déjà appliquée.</summary>
+    [RelayCommand]
+    private void ToggleSelection() => ChooseAll(Selection, Selection.All(r => r.IsApplied) ? TweakChoice.None : TweakChoice.Apply);
+
+    /// <summary>Copie les opérations du réglage dans la page « Registre », où elles s'appliquent à toutes les éditions.</summary>
+    [RelayCommand(CanExecute = nameof(CanCopyToRegistry))]
+    private void CopyToRegistry()
     {
-        var recommended = _catalog.Recommended.Select(e => Checklist.Find(e.Id)).OfType<ChecklistItem>().ToList();
-        var missing = recommended.Where(i => i.IsAvailable && !i.IsChecked).ToList();
-        foreach (var item in missing)
+        if (SelectedRow is not { Entry: { } entry } row)
         {
-            item.IsChecked = true;
+            return;
         }
 
-        var added = missing.Count(i => i.IsChecked);
-        var skipped = recommended.Count(i => !i.IsAvailable);
-        StatusMessage = (added switch
-        {
-            0 => "Aucun réglage ajouté.",
-            1 => "1 réglage recommandé ajouté.",
-            _ => $"{added} réglages recommandés ajoutés.",
-        }) + (skipped switch
-        {
-            0 => string.Empty,
-            1 => " 1 autre ne s'applique pas à l'édition visée.",
-            _ => $" {skipped} autres ne s'appliquent pas à l'édition visée.",
-        });
+        // Le script du réglage n'a pas d'équivalent dans la page « Registre » : un réglage qui en a un reste appliqué.
+        var operations = TweakChoices.ToOperations(entry, Details!.Lines.Select(l => l.ToOperation()));
+        TweakChoices.Set(Session.Preset, row.Id, entry, TweakChoice.None);
+        TweakChoices.Set(Session.Preset, row.Id, entry, entry.HasOnlinePart ? TweakChoice.Apply : TweakChoice.None);
+        Session.Preset.Registry.Operations.AddRange(operations);
+        AfterChange();
+        _messenger.Send(new NavigateToPageNamedRequest(nameof(RegistryViewModel)));
     }
 
-    private bool CanSelectRecommended() =>
-        _catalog.Recommended.Any(e => Checklist.Find(e.Id) is { IsAvailable: true, IsChecked: false });
+    private bool CanCopyToRegistry() => Details is { Lines.Count: > 0 };
 
-    [RelayCommand]
-    private void GoToSource() => _messenger.Send(new NavigateToPageNamedRequest(ImageStatusViewModel.SourcePageTypeName));
+    private bool HasSelection() => Selection.Count > 0;
 
-    private List<string> PresetTweaks => Session.Preset.Registry.Tweaks;
+    private bool CanRevert() => Selection.Any(r => r.CanRevert);
 
-    private bool IsInPreset(string id) => PresetTweaks.Any(t => string.Equals(t?.Trim(), id, StringComparison.OrdinalIgnoreCase));
+    private bool CanReset() => Selection.Any(r => r.IsChosen);
+
+    private List<string> Tweaks => Session.Preset.Registry.Tweaks;
+
+    private IEnumerable<TweakRow> MissingRecommended() => _all.Where(r => r is { Entry.Recommended: true, IsApplicable: true, IsChosen: false });
+
+    private void Choose(TweakRow row, TweakChoice choice) => ChooseAll([row], choice);
+
+    private void ChooseAll(IReadOnlyList<TweakRow> rows, TweakChoice choice)
+    {
+        var risky = rows.Where(r => r.Risk >= RiskLevel.Risky && !r.IsApplied).ToList();
+        if (choice == TweakChoice.Apply && risky.Count > 0 && Session.Settings.ConfirmRiskyRemovals
+            && !_dialogs.Confirm("Réglages risqués", string.Join('\n', risky.Select(r => r.Name)) + "\n\nLes appliquer ?", isDanger: true))
+        {
+            foreach (var row in rows)
+            {
+                row.RaiseChoice();
+            }
+
+            return;
+        }
+
+        var changed = false;
+        foreach (var row in rows)
+        {
+            changed |= TweakChoices.Set(Session.Preset, row.Id, row.Entry, choice);
+        }
+
+        if (changed)
+        {
+            AfterChange();
+        }
+    }
+
+    private void AfterChange()
+    {
+        Session.MarkDirty();
+        RefreshChoices();
+    }
 
     private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ProjectSession.SelectedEdition) or nameof(ProjectSession.Mounted))
         {
-            _targetWarnings = ReadTargetWarnings();
-            RefreshNotes();
-            UpdateDetails();
-            OnPropertyChanged(nameof(HasTarget));
-            OnPropertyChanged(nameof(TargetText));
-            RecommendedCommand.NotifyCanExecuteChanged();
+            _warnings = ReadWarnings();
+            RefreshChoices();
+            RefreshStates();
         }
     }
 
-    private void OnChecklistPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    partial void OnSelectedRowChanged(TweakRow? value) => RefreshDetails();
+
+    partial void OnSearchTextChanged(string value) => Refilter();
+
+    partial void OnSelectedCategoryChanged(string? value) => Refilter();
+
+    partial void OnSelectedRiskChanged(Choice<RiskLevel?>? value) => Refilter();
+
+    partial void OnFilterChanged(TweakFilter value) => Refilter();
+
+    /// <summary>Aligne les lignes sur le preset et l'édition visée.</summary>
+    private void RefreshChoices()
     {
-        if (e.PropertyName == nameof(ChecklistViewModel.SelectedItem))
+        var target = TargetEdition.Of(Session);
+        foreach (var row in _all)
         {
-            UpdateDetails();
-        }
-    }
-
-    private void OnItemChanged(object? sender, ChecklistItemChangedEventArgs e)
-    {
-        if (e.IsChecked)
-        {
-            if (IsInPreset(e.Item.Id))
+            row.Choice = TweakChoices.Get(Session.Preset, row.Id);
+            if (row.Entry is { } entry)
             {
-                return;
+                var resolution = entry.Resolve(target?.Build, target);
+                row.IsApplicable = resolution.IsApplicable;
+                row.Operations = resolution.IsApplicable ? resolution.Operations : entry.Operations;
             }
-
-            if (!ResolveConflicts(e.Item))
-            {
-                e.Item.IsChecked = false;
-                return;
-            }
-
-            PresetTweaks.Add(e.Item.Id);
         }
-        else if (PresetTweaks.RemoveAll(t => string.Equals(t?.Trim(), e.Item.Id, StringComparison.OrdinalIgnoreCase)) == 0)
+
+        foreach (var row in _all)
         {
-            return;
+            row.Warning = WarningsOf(row).FirstOrDefault()?.FullText;
         }
 
-        Session.MarkDirty();
-        StatusMessage = null;
-        RefreshNotes();
-        UpdateDetails();
+        Refilter();
+        RefreshDetails();
+        ResetCommand.NotifyCanExecuteChanged();
         RecommendedCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>
-    /// Deux réglages incompatibles écrivent la même valeur : propose de décocher l'autre. Faux si l'utilisateur préfère garder
-    /// le réglage déjà choisi.
-    /// </summary>
-    private bool ResolveConflicts(ChecklistItem item)
+    /// <summary>Mises en garde, de la plus gênante à la moins gênante. Rien n'est dit d'un réglage non choisi qui ne s'applique pas.</summary>
+    private IEnumerable<IssueNote> WarningsOf(TweakRow row)
     {
-        var others = ConflictsOf(item.Id).Where(o => IsInPreset(o.Id)).ToList();
-        if (others.Count == 0)
+        if (row.Entry is not { } entry)
         {
-            return true;
+            yield return new IssueNote("Inconnu du catalogue.");
+            yield break;
         }
 
-        var names = string.Join(" et ", others.Select(o => $"« {o.Name} »"));
-        if (!_dialogs.Confirm(
-                "Réglages incompatibles",
-                $"« {item.Name} » et {names} modifient la même valeur de registre : appliqués ensemble, le dernier l'emporterait.\n\n" +
-                $"Décocher {names} et garder « {item.Name} » ?"))
+        if (!row.IsApplicable)
         {
-            return false;
+            yield return new IssueNote(row.IsApplied ? $"Ignoré : {LimitsOf(entry)}." : $"Prévu pour : {LimitsOf(entry)}.");
         }
 
-        foreach (var other in others)
+        if (row.IsApplied)
         {
-            if (Checklist.Find(other.Id) is { } otherItem)
+            foreach (var other in ConflictsOf(entry).Where(o => o.IsApplied))
             {
-                otherItem.IsChecked = false;
+                yield return new IssueNote($"Incompatible avec « {other.Name} » : le dernier appliqué l'emporte.");
             }
-        }
-
-        return true;
-    }
-
-    /// <summary>Réglages déclarés incompatibles avec un réglage, dans un sens ou dans l'autre.</summary>
-    private IEnumerable<TweakEntry> ConflictsOf(string id)
-    {
-        var entry = _catalog.Find(id);
-        return entry is null
-            ? []
-            : _catalog.Entries.Where(o => !ReferenceEquals(o, entry)
-                && (entry.Conflicts.Contains(o.Id, StringComparer.OrdinalIgnoreCase) || o.Conflicts.Contains(entry.Id, StringComparer.OrdinalIgnoreCase)));
-    }
-
-    private bool ConfirmRisky(IReadOnlyList<ChecklistItem> items)
-    {
-        if (!Session.Settings.ConfirmRiskyRemovals)
-        {
-            return true;
-        }
-
-        var lines = items.Select(i => $"• {i.Name} — {i.Description}");
-        return _dialogs.Confirm(
-            items.Count == 1 ? "Réglage risqué" : "Réglages risqués",
-            string.Join("\n", lines) + "\n\n" +
-            (items.Count == 1
-                ? "Ce réglage affaiblit la sécurité ou la stabilité du système. L'ajouter quand même ?"
-                : "Ces réglages affaiblissent la sécurité ou la stabilité du système. Les ajouter quand même ?"),
-            isDanger: true);
-    }
-
-    private static ChecklistItem CreateItem(TweakEntry entry) => new(entry.Id, entry.Name)
-    {
-        Description = entry.Description,
-        Category = entry.Category,
-        Risk = entry.Risk,
-        Notes = CatalogText.WithoutReferences(entry.Notes),
-        Tag = entry,
-        Keywords = [.. entry.Tags, .. entry.AllOperations().SelectMany(o => new[] { o.Key, o.Name ?? string.Empty }).Distinct(StringComparer.OrdinalIgnoreCase)],
-    };
-
-    private static ChecklistItem CreateUnknownItem(string id) => new(id, id)
-    {
-        Category = UnknownCategory,
-        Risk = RiskLevel.Caution,
-        Description = "Ce réglage figure dans le preset, mais pas dans le catalogue de cette version de NTLike.",
-    };
-
-    /// <summary>Met à jour l'applicabilité et la remarque affichée sous le nom de chaque réglage.</summary>
-    private void RefreshNotes()
-    {
-        var target = TargetEdition.Of(Session);
-        foreach (var item in Checklist.AllItems)
-        {
-            if (item.Tag is not TweakEntry entry)
-            {
-                item.StatusNote = "Inconnu du catalogue : la création du plan échouera tant qu'il est coché.";
-                continue;
-            }
-
-            var resolution = entry.Resolve(target?.Build, target);
-            item.IsAvailable = resolution.IsApplicable;
-            item.StatusNote = NotApplicableReason(resolution)
-                ?? ActiveConflict(item)
-                ?? _targetWarnings.GetValueOrDefault(entry.Id)?.FirstOrDefault()
-                ?? (target is null || resolution.EditionUnknown ? LimitsOf(entry) : null);
-        }
-    }
-
-    private string? ActiveConflict(ChecklistItem item)
-    {
-        if (!item.IsChecked)
-        {
-            return null;
-        }
-
-        var other = ConflictsOf(item.Id).FirstOrDefault(o => IsInPreset(o.Id));
-        return other is null ? null : $"Incompatible avec « {other.Name} », également coché.";
-    }
-
-    private string? NotApplicableReason(TweakResolution resolution) => resolution.Applicability switch
-    {
-        TweakApplicability.BuildNotSupported =>
-            $"Ne s'applique pas à la build {TargetEdition.Of(Session)?.Build} ({TargetEdition.BuildRange(resolution.Entry.MinBuild, resolution.Entry.MaxBuild)}).",
-        TweakApplicability.EditionNotSupported =>
-            $"Ne s'applique pas à l'édition visée (réservé à : {TargetEdition.EditionList(resolution.Entry.Editions)}).",
-        _ => null,
-    };
-
-    /// <summary>Limites de build et d'édition d'un réglage, ou null s'il s'applique partout.</summary>
-    private static string? LimitsOf(TweakEntry entry)
-    {
-        var parts = new List<string>();
-        if (TargetEdition.BuildRange(entry.MinBuild, entry.MaxBuild) is { } builds)
-        {
-            parts.Add(builds);
-        }
-
-        if (entry.Editions.Count > 0)
-        {
-            parts.Add((entry.Editions.Count == 1 ? "édition " : "éditions ") + TargetEdition.EditionList(entry.Editions));
-        }
-
-        return parts.Count == 0 ? null : "Seulement : " + string.Join(" ; ", parts) + ".";
-    }
-
-    /// <summary>
-    /// Avertissements du validateur de presets pour chaque réglage du catalogue et l'édition visée : les règles restent dans
-    /// Ntlike.Core, et l'utilisateur les voit avant même de cocher.
-    /// </summary>
-    private Dictionary<string, List<string>> ReadTargetWarnings()
-    {
-        var preset = new Preset();
-        preset.Registry.Tweaks.AddRange(_catalog.Entries.Select(e => e.Id));
-        const string prefix = "registry.tweaks[";
-        var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var issue in _validator.Validate(preset, prefix).Where(i => i.Severity >= IssueSeverity.Warning))
-        {
-            var end = issue.Path!.IndexOf(']', StringComparison.Ordinal);
-            if (end > prefix.Length && int.TryParse(issue.Path[prefix.Length..end], out var index) && index < preset.Registry.Tweaks.Count)
-            {
-                var id = preset.Registry.Tweaks[index];
-                if (!result.TryGetValue(id, out var messages))
-                {
-                    result[id] = messages = [];
-                }
-
-                messages.Add(issue.Message);
-            }
-        }
-
-        return result;
-    }
-
-    private void UpdateDetails() =>
-        Details = Checklist.SelectedItem is { } item ? CreateDetails(item) : null;
-
-    private TweakDetails CreateDetails(ChecklistItem item)
-    {
-        if (item.Tag is not TweakEntry entry)
-        {
-            return new TweakDetails
-            {
-                Item = item,
-                Warnings = ["Vérifiez l'orthographe de l'identifiant dans le preset, ou décochez ce réglage pour le retirer."],
-            };
-        }
-
-        var target = TargetEdition.Of(Session);
-        var resolution = entry.Resolve(target?.Build, target);
-        var warnings = new List<string>();
-        if (!string.IsNullOrWhiteSpace(entry.ApplyWarning))
-        {
-            warnings.Add(entry.ApplyWarning.Trim());
-        }
-
-        // Le validateur répète la mise en garde de quelques réglages du catalogue : ne pas l'afficher deux fois.
-        if (_targetWarnings.TryGetValue(entry.Id, out var messages) && (warnings.Count == 0 || entry.Risk < RiskLevel.Risky))
-        {
-            warnings.AddRange(messages);
         }
 
         if (entry.UcpdProtected)
         {
-            warnings.Add("Valeur protégée par Windows (UCPD) : NTLike l'écrit directement dans la ruche hors ligne, mais le script PowerShell exporté n'y parvient pas sur un ordinateur récent.");
+            yield return new IssueNote("Valeur protégée par UCPD : l'écriture peut échouer depuis un poste en 24H2 ou plus récent.");
         }
 
-        warnings.AddRange(ConflictsOf(entry.Id).Select(o => $"Incompatible avec « {o.Name} » : un seul des deux peut être appliqué."));
-
-        return new TweakDetails
+        foreach (var warning in _warnings[entry.Id])
         {
-            Item = item,
-            Entry = entry,
-            NotApplicableReason = NotApplicableReason(resolution),
-            Limits = LimitsOf(entry),
-            Warnings = warnings,
-            Sections = CreateSections(entry, resolution, target is not null),
-            OnlineScript = entry.HasOnlinePart ? entry.SetupCompleteScript!.Trim() : null,
-        };
+            yield return warning;
+        }
     }
 
-    private static List<TweakDetailsSection> CreateSections(TweakEntry entry, TweakResolution resolution, bool hasTarget)
+    private IEnumerable<TweakRow> ConflictsOf(TweakEntry entry) =>
+        _all.Where(o => o.Entry is { } other && !ReferenceEquals(other, entry)
+            && (entry.Conflicts.Contains(other.Id, StringComparer.OrdinalIgnoreCase) || other.Conflicts.Contains(entry.Id, StringComparer.OrdinalIgnoreCase)));
+
+    private static string LimitsOf(TweakEntry entry)
     {
-        if (entry.Variants.Count == 0)
-        {
-            return [new TweakDetailsSection("Écrit dans l'image", null, RegistryKeyGroup.Group(entry.Operations))];
-        }
-
-        // Variantes par édition : celle de l'édition visée d'abord, puis les autres pour information.
-        var covered = TargetEdition.EditionList(entry.Variants.SelectMany(v => v.Editions).Distinct(StringComparer.OrdinalIgnoreCase));
-        var known = hasTarget && resolution.IsApplicable && !resolution.EditionUnknown;
-        var sections = new List<TweakDetailsSection>();
-        var fallback = new TweakDetailsSection(
-            known && resolution.Variant is null ? "Écrit dans l'image (édition visée)" : $"Autres éditions que {covered}",
-            known ? null : "Appliqué aussi quand l'édition n'est pas connue.",
-            RegistryKeyGroup.Group(entry.Operations));
-        sections.Add(fallback);
-        foreach (var variant in entry.Variants)
-        {
-            var isTarget = known && ReferenceEquals(variant, resolution.Variant);
-            var section = new TweakDetailsSection(
-                isTarget ? $"Écrit dans l'image (édition visée : {TargetEdition.EditionList(variant.Editions)})" : $"Éditions {TargetEdition.EditionList(variant.Editions)}",
-                string.IsNullOrWhiteSpace(variant.Notes) ? null : variant.Notes.Trim(),
-                RegistryKeyGroup.Group(variant.Operations));
-            if (isTarget)
-            {
-                sections.Insert(0, section);
-            }
-            else
-            {
-                sections.Add(section);
-            }
-        }
-
-        return sections;
+        var editions = entry.Editions.Count == 0 ? null : TargetEdition.EditionList(entry.Editions);
+        return string.Join(", ", new[] { TargetEdition.BuildRange(entry.MinBuild, entry.MaxBuild), editions }.OfType<string>());
     }
-}
 
-/// <summary>Partie du détail d'un réglage : opérations écrites pour certaines éditions.</summary>
-/// <param name="Title">Titre français.</param>
-/// <param name="Note">Remarque, ou null.</param>
-/// <param name="Groups">Opérations regroupées par clé.</param>
-public sealed record TweakDetailsSection(string Title, string? Note, IReadOnlyList<RegistryKeyGroup> Groups);
+    /// <summary>
+    /// Avertissements du validateur de presets pour chaque réglage du catalogue et l'édition visée : les règles restent dans
+    /// Ntlike.Core, et l'utilisateur les voit avant même de choisir.
+    /// </summary>
+    private ILookup<string, IssueNote> ReadWarnings()
+    {
+        var preset = new Preset();
+        preset.Registry.Tweaks.AddRange(_catalog.Entries.Select(e => e.Id));
+        const string prefix = "registry.tweaks[";
+        var target = TargetEdition.Of(Session);
+        return _validator.Validate(preset, prefix)
+            .Where(i => i.Severity >= IssueSeverity.Warning)
+            .Select(i => (Index: int.TryParse(i.Path![prefix.Length..].Split(']')[0], out var index) ? index : -1, Note: IssueNote.Of(i)))
+            .Where(i => i.Index >= 0 && i.Index < preset.Registry.Tweaks.Count)
+            .Select(i => (Entry: _catalog.Entries[i.Index], i.Note))
+            .Where(i => i.Entry.Resolve(target?.Build, target).IsApplicable)
+            .ToLookup(i => i.Entry.Id, i => i.Note, StringComparer.OrdinalIgnoreCase);
+    }
 
-/// <summary>Détail d'un réglage : ce qu'il fait, ses limites et ce qui sera écrit exactement.</summary>
-public sealed class TweakDetails
-{
-    /// <summary>Ligne correspondante de la liste.</summary>
-    public required ChecklistItem Item { get; init; }
+    private void RefreshCategories()
+    {
+        var selected = SelectedCategory;
+        Categories.Clear();
+        foreach (var category in _all.Select(r => r.Category).Distinct(StringComparer.CurrentCulture).Order(StringComparer.CurrentCultureIgnoreCase).Prepend(AllCategories))
+        {
+            Categories.Add(category);
+        }
 
-    /// <summary>Entrée du catalogue ; null pour un identifiant inconnu.</summary>
-    public TweakEntry? Entry { get; init; }
+        SelectedCategory = selected is not null && Categories.Contains(selected) ? selected : AllCategories;
+    }
 
-    public string Name => Item.Name;
+    private void Refilter()
+    {
+        var terms = ChecklistViewModel.Fold(SearchText).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Rows.ReplaceAll(_all.Where(r =>
+            (SelectedCategory is null or AllCategories || r.Category == SelectedCategory)
+            && (SelectedRisk?.Value is not { } risk || r.Risk == risk)
+            && Filter switch
+            {
+                TweakFilter.Applicable => r.IsApplicable || r.IsChosen,
+                TweakFilter.Chosen => r.IsChosen,
+                TweakFilter.Recommended => r.Entry?.Recommended == true,
+                TweakFilter.Applied => r.ImageState == TweakImageState.Applied,
+                TweakFilter.Different => r.ImageState is TweakImageState.Different or TweakImageState.Partial,
+                _ => true,
+            }
+            && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))).ToList());
+        OnPropertyChanged(nameof(Summary));
+    }
 
-    public string Id => Item.Id;
+    private void RefreshDetails()
+    {
+        if (SelectedRow is not { } row)
+        {
+            Details = null;
+            return;
+        }
 
-    public string? Description => Item.Description;
+        var warnings = WarningsOf(row).ToList();
+        if (warnings.Count == 0 && !string.IsNullOrWhiteSpace(row.Entry?.ApplyWarning))
+        {
+            warnings.Add(new IssueNote(row.Entry.ApplyWarning.Trim()));
+        }
 
-    public string? Category => Item.Category;
+        Details = new TweakDetails
+        {
+            Row = row,
+            Warnings = warnings,
+            Lines = row.Operations.Select(o => new TweakValueLine(o, TweakChoices.FindValue(Session.Preset, o)?.Data, WriteValue)).ToList(),
+            OnlineScript = row.Entry is { HasOnlinePart: true } entry ? entry.SetupCompleteScript!.Trim() : null,
+        };
+        ShowImageData();
+    }
 
-    public RiskLevel Risk => Item.Risk;
+    /// <summary>Personnaliser une valeur applique le réglage.</summary>
+    private void WriteValue(TweakValueLine line, string? data)
+    {
+        if (SelectedRow is not { Entry: { } entry } row)
+        {
+            return;
+        }
 
-    /// <summary>Remarques techniques du catalogue.</summary>
-    public string? Notes => Item.Notes;
+        // Le détail n'est pas reconstruit : la saisie est en cours dans un de ses champs.
+        TweakChoices.Set(Session.Preset, row.Id, entry, TweakChoice.Apply);
+        TweakChoices.SetValue(Session.Preset, entry, line.Operation, data);
+        Session.MarkDirty();
+        row.Choice = TweakChoice.Apply;
+        ResetCommand.NotifyCanExecuteChanged();
+        RecommendedCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(Summary));
+    }
 
-    /// <summary>Raison pour laquelle le réglage ne s'applique pas à l'édition visée, ou null.</summary>
-    public string? NotApplicableReason { get; init; }
+    // ----- État dans l'image -----
 
-    /// <summary>Limites de build et d'édition, ou null.</summary>
-    public string? Limits { get; init; }
+    private void ReadImage()
+    {
+        _imageKeys = new(StringComparer.OrdinalIgnoreCase);
+        Error = null;
+        if (_isActive && Session.IsMounted)
+        {
+            _ = _reading.Start(ReadImageAsync);
+        }
+        else
+        {
+            StopReading();
+            RefreshStates();
+        }
+    }
 
-    /// <summary>Mises en garde.</summary>
-    public IReadOnlyList<string> Warnings { get; init; } = [];
+    private async Task ReadImageAsync(CancellationToken cancellationToken)
+    {
+        IsBusy = true;
+        try
+        {
+            var keys = _all.SelectMany(r => r.Entry?.AllOperations() ?? []).Where(RegistryComparison.CanCompare).Select(o => o.Key)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var read = await ReadKeysAsync(keys, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _imageKeys = read;
+            RefreshStates();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Error = $"Registre de l'image illisible : {ex.Message}";
+        }
+        finally
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsBusy = false;
+            }
+        }
+    }
 
-    /// <summary>Opérations de registre, par édition.</summary>
-    public IReadOnlyList<TweakDetailsSection> Sections { get; init; } = [];
+    private async Task<Dictionary<string, OfflineRegistryKey?>> ReadKeysAsync(IEnumerable<string> keys, CancellationToken cancellationToken)
+    {
+        var read = new Dictionary<string, OfflineRegistryKey?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in keys)
+        {
+            read[key] = await _registry.ReadAsync(key, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
 
-    /// <summary>Script exécuté sur le poste installé, ou null.</summary>
-    public string? OnlineScript { get; init; }
+        return read;
+    }
 
-    /// <summary>Une partie des valeurs est écrite à la première ouverture de session de chaque utilisateur.</summary>
-    public bool HasDeferredPart => Entry?.UserClasses == true;
+    private void StopReading()
+    {
+        _reading.Cancel();
+        IsBusy = false;
+    }
+
+    private void RefreshStates()
+    {
+        HasImageState = _imageKeys.Count > 0;
+        foreach (var row in _all)
+        {
+            var operations = row.Operations.Where(o => _imageKeys.ContainsKey(o.Key)).ToList();
+            row.ImageState = RegistryComparison.Compare(operations, k => _imageKeys[k]);
+        }
+
+        Refilter();
+        ShowImageData();
+    }
+
+    private void ShowImageData()
+    {
+        foreach (var line in Details?.Lines ?? [])
+        {
+            if (_imageKeys.TryGetValue(line.Operation.Key, out var key))
+            {
+                line.SetImage(key);
+            }
+        }
+    }
 }

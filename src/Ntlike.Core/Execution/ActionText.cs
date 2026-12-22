@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Components;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
@@ -95,7 +96,7 @@ internal static class ActionText
             case DismPatternAction dynamic:
                 lines.Add($"Image : {dynamic.ImagePath}");
                 lines.Add($"Motifs : {Patterns(dynamic.Patterns)}");
-                lines.Add(DismPatternMatcher.NormalizePatterns(dynamic.Patterns).Count == 0
+                lines.Add(RemovalPatterns.Parse(dynamic.Patterns).IsEmpty
                     ? "Aucun motif : l'action sera ignorée (avertissement)."
                     : "Résolution à l'exécution : une commande DISM par élément trouvé"
                       + (dynamic.ContinueOnItemError ? " (un échec n'arrête pas les suivants)." : " (le premier échec arrête l'action)."));
@@ -167,6 +168,11 @@ internal static class ActionText
         var list = DismPatternMatcher.NormalizePatterns(patterns);
         return list.Count == 0 ? "(aucun motif)" : string.Join(", ", list);
     }
+
+    /// <summary>Bilan d'un retrait par motifs, ex. « 12 éléments retirés, 1 en échec. ».</summary>
+    public static string RemovalResult(DismPatternAction action, int removed, int failures) =>
+        (action is DisableFeaturesAction ? Count(removed, "élément désactivé", "éléments désactivés") : Count(removed, "élément retiré", "éléments retirés"))
+        + (failures > 0 ? $", {failures.ToString(CultureInfo.InvariantCulture)} en échec." : ".");
 
     /// <summary>« 1 opération », « 3 opérations ».</summary>
     public static string Count(int count, string singular, string plural) =>

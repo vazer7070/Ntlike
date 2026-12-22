@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -67,7 +68,8 @@ public sealed partial class MainViewModel : ObservableObject
         ImageBrowseService browse,
         IHostEnvironment host,
         IClipboardService clipboard,
-        IMessenger messenger)
+        IMessenger messenger,
+        IEnumerable<IBackgroundActivity> activities)
     {
         Session = session;
         Log = log;
@@ -76,6 +78,7 @@ public sealed partial class MainViewModel : ObservableObject
         _browse = browse;
         _host = host;
         _clipboard = clipboard;
+        Activities = activities.ToList();
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
         Pages = new ObservableCollection<PageViewModel>(ordered);
@@ -106,6 +109,14 @@ public sealed partial class MainViewModel : ObservableObject
             }
         });
         messenger.Register<MainViewModel, NavigateToPageNamedRequest>(this, static (r, m) => r.GoTo(m.PageTypeName));
+        messenger.Register<MainViewModel, OpenSourceRequest>(this, static (r, m) =>
+        {
+            if (r.Pages.OfType<SourceViewModel>().FirstOrDefault() is { } page)
+            {
+                r.SelectedPage = page;
+                page.OpenPathCommand.Execute(m.Path);
+            }
+        });
     }
 
     public ProjectSession Session { get; }
@@ -117,6 +128,9 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<PageViewModel> Pages { get; }
 
     public ObservableCollection<NavGroupViewModel> Groups { get; }
+
+    /// <summary>Activités montrées dans la barre d'état tant qu'elles sont actives (téléchargements…).</summary>
+    public IReadOnlyList<IBackgroundActivity> Activities { get; }
 
     [ObservableProperty]
     private PageViewModel? _selectedPage;
@@ -146,8 +160,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Nom du preset, actualisé quand ses propriétés changent.</summary>
     public string PresetName => Session.Preset.Name;
 
-    /// <summary>Fichier du preset et rappel de l'action, pour l'infobulle du nom.</summary>
-    public string PresetToolTip => $"{Session.PresetPath ?? "Preset pas encore enregistré"}\nModifier le nom, la description et l'auteur";
+    /// <summary>Fichier du preset, pour l'infobulle du nom.</summary>
+    public string PresetToolTip => Session.PresetPath ?? "Non enregistré";
 
     /// <summary>Source et éditions à traiter, pour la barre d'état.</summary>
     public string SourceText
@@ -177,18 +191,13 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (Session.SourcePath is not { Length: > 0 } source)
             {
-                return "Choisir la source sur la page « Source »";
+                return "Choisir une image";
             }
 
             var editions = EditionsToProcess();
-            return editions.Count == 0 ? source : $"{source}\nÀ traiter : {string.Join(", ", editions)}";
+            return editions.Count == 0 ? source : $"{source}\n{string.Join(", ", editions)}";
         }
     }
-
-    /// <summary>Édition montée pour consultation, pour la barre d'état ; null si aucune image n'est montée.</summary>
-    public string? MountedText => Session.Mounted is { } mounted
-        ? $"Montée : {mounted.DisplayName}{(mounted.ReadOnly ? string.Empty : " (modifiable)")}"
-        : null;
 
     /// <summary>Vrai si la page qui détaille les problèmes du preset existe.</summary>
     public bool CanShowIssues => Pages.Any(p => p.GetType().Name == IssuesPage);
@@ -308,6 +317,16 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ShowWorkspace() => GoTo(WorkspacePage);
 
+    /// <summary>Ouvre la page d'une activité de la barre d'état.</summary>
+    [RelayCommand]
+    private void ShowActivity(IBackgroundActivity? activity)
+    {
+        if (activity is not null)
+        {
+            GoTo(activity.PageTypeName);
+        }
+    }
+
     [RelayCommand]
     private void ToggleLog() => IsLogVisible = !IsLogVisible;
 
@@ -356,9 +375,7 @@ public sealed partial class MainViewModel : ObservableObject
             var isSingle = health.Errors + health.Warnings == 1;
             NoticeSeverity = health.Errors > 0 ? IssueSeverity.Error : IssueSeverity.Warning;
             NoticeDetails = isSingle ? null : health.Details;
-            NoticeText = $"Vérification du preset : {health.Text}."
-                + (isSingle ? $" {health.Details}" : string.Empty)
-                + (health.Errors > 0 ? " Une erreur empêche l'application du preset." : string.Empty);
+            NoticeText = isSingle ? health.Details : $"Preset : {health.Text}";
         }
     }
 
@@ -369,8 +386,8 @@ public sealed partial class MainViewModel : ObservableObject
         LeftoversText = count switch
         {
             0 => null,
-            1 => "1 montage à nettoyer",
-            _ => $"{count} montages à nettoyer",
+            1 => "1 ancien montage",
+            _ => $"{count} anciens montages",
         };
     }
 
@@ -388,9 +405,6 @@ public sealed partial class MainViewModel : ObservableObject
             case nameof(ProjectSession.SourcePath):
             case nameof(ProjectSession.SelectedEdition):
                 RefreshSource();
-                break;
-            case nameof(ProjectSession.Mounted):
-                OnPropertyChanged(nameof(MountedText));
                 break;
         }
     }

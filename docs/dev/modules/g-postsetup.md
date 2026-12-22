@@ -141,6 +141,12 @@ bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le
 créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible Windows
 PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
 
+### Extraits du module Ajouts
+
+`Templates/Additions/Hooks/*.ps1` : certificats (10), Wi-Fi (20), stratégies de sécurité (30), tâches (40) et alimentation (60) au
+stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSoftware`. Chacun vide son dossier de
+`Setup\NTLike\Additions`. Conversion d'une évaluation de Windows Server : stade `Final`, ordre 900.
+
 ## 4. Logiciels
 
 | `SoftwareKind` | Exécution sur le poste |
@@ -181,13 +187,15 @@ PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
 
 ### Catalogue (`software.json`, `SoftwareCatalog`)
 
-16 entrées : `7-zip`, `git`, `keepassxc`, `powershell-7`, `putty`, `vlc`, `firefox`, `firefox-esr`, `google-chrome`,
-`notepad-plus-plus`, `libreoffice`, `adobe-acrobat-reader`, `vcredist-2015-x64`, `vcredist-2015-x86`,
-`dotnet-desktop-runtime-8`, `dotnet-desktop-runtime-10`. Chaque entrée donne les identifiants winget et Chocolatey, la page
-d'accueil (https) et, seulement quand elle est vérifiée, la recette d'installateur (`InstallerKind`, `SilentArguments`,
-`SuccessExitCodes`). `Requires` liste les dépendances du catalogue (ex. KeePassXC → redistribuable Visual C++),
-`MinBuild` (hérité de `CatalogEntry`, comme `Notes`) la build minimale. Les identifiants et recettes proviennent des
-manifestes winget-pkgs et de la liste d'applications de winutil (licences MIT).
+168 entrées en 13 catégories. Chaque entrée donne les identifiants winget et Chocolatey, la page d'accueil (https) et,
+seulement quand elle est vérifiée, la recette d'installateur (`InstallerKind`, `SilentArguments`, `SuccessExitCodes`).
+`Requires` liste les dépendances du catalogue (ex. KeePassXC → redistribuable Visual C++), `MinBuild` la build minimale.
+`PerUser` : paquet installable par utilisateur seulement (Spotify, Discord…) ; `CreateItem` choisit alors la phase
+`EveryUserFirstLogon`.
+
+Sources : identifiants winget et recettes, manifestes de `microsoft/winget-pkgs` (22/12/2026) ; identifiants Chocolatey,
+dépôts des mainteneurs (`chocolatey-community` et autres), winutil ou pages du dépôt communautaire. Un identifiant
+non retrouvé n'est pas écrit.
 
 ## 5. Fichiers de réponses : suppression
 

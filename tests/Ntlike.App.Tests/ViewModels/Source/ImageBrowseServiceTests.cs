@@ -235,7 +235,7 @@ public sealed class ImageBrowseServiceTests
     {
         using var bench = new SourceTestBench().AddIso();
         await bench.Host.Get<SourceInspector>().LoadAsync(SourceTestBench.IsoFile);
-        await bench.Host.Get<ImageBrowseService>().MountAsync(Request(@"E:\sources\install.wim"));
+        await bench.Host.Get<ImageBrowseService>().MountAsync(Request(@"E:\sources\install.wim", readOnly: false));
         var lifetime = bench.Host.Get<AppLifetime>();
         var order = new List<string>();
         bench.Session.PropertyChanged += (_, e) =>
@@ -255,18 +255,17 @@ public sealed class ImageBrowseServiceTests
         Assert.Equal(["démonté, éjections : 0"], order);
         Assert.Equal(1, bench.CountDismounts());
         Assert.Contains($"Unmount {Browse} commit=False", bench.Dism.Calls);
-        Assert.All(bench.Dialogs.Messages, m => Assert.Contains("Windows 11 Professionnel", m.Message));
+        Assert.All(bench.Dialogs.Messages, m => Assert.Contains("seront perdues", m.Message));
     }
 
     [Fact]
-    public async Task ClosingWarnsAboutLostChangesInReadWrite()
+    public async Task ClosingWithAReadOnlyImageAsksNothing()
     {
         using var bench = new SourceTestBench().AddMedia();
-        await bench.Host.Get<ImageBrowseService>().MountAsync(Request(readOnly: false));
+        await bench.Host.Get<ImageBrowseService>().MountAsync(Request());
 
-        bench.Host.Get<AppLifetime>().CanClose();
-
-        Assert.Contains("seront perdues", Assert.Single(bench.Dialogs.Messages).Message);
+        Assert.True(bench.Host.Get<AppLifetime>().CanClose());
+        Assert.Empty(bench.Dialogs.Messages);
     }
 
     [Fact]

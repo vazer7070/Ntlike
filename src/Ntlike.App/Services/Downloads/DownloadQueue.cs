@@ -1,0 +1,334 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.Services.Source;
+using Ntlike.Core.Downloads;
+
+namespace Ntlike.App.Services.Downloads;
+
+/// <summary>Téléchargement en cours, pour la barre d'état.</summary>
+public interface IDownloadStatus : INotifyPropertyChanged
+{
+    /// <summary>Un téléchargement ou une préparation est en cours.</summary>
+    bool IsActive { get; }
+
+    /// <summary>Image en cours (ex. « Windows 11 25H2 ») ; null sinon.</summary>
+    string? Name { get; }
+
+    /// <summary>Pourcentage (0 à 100) ; null s'il est inconnu ou si rien n'est en cours.</summary>
+    double? Percent { get; }
+
+    /// <summary>Texte prêt à afficher (ex. « Windows 11 25H2 · 43 % ») ; null si rien n'est en cours.</summary>
+    string? Text { get; }
+
+    /// <summary>Téléchargements en attente, en pause ou en échec.</summary>
+    int PendingCount { get; }
+}
+
+/// <summary>
+/// File des téléchargements : un seul à la fois, indépendante des pages, mise en pause à la fermeture et retrouvée au démarrage
+/// suivant. Ses membres s'appellent sur le fil de l'interface.
+/// </summary>
+public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
+{
+    private readonly ImageDownloader _downloader;
+    private readonly AppSettings _settings;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ActivityLog _log;
+    private readonly IHostEnvironment _host;
+    private readonly ISleepBlocker _sleep;
+
+    private DownloadItem? _current;
+    private CancellationTokenSource? _cancellation;
+    private Task _running = Task.CompletedTask;
+    private bool _abandonCurrent;
+    private bool _isClosing;
+
+    [ObservableProperty]
+    private bool _isActive;
+
+    [ObservableProperty]
+    private string? _name;
+
+    [ObservableProperty]
+    private double? _percent;
+
+    [ObservableProperty]
+    private string? _text;
+
+    [ObservableProperty]
+    private int _pendingCount;
+
+    public DownloadQueue(
+        ImageDownloader downloader,
+        AppSettings settings,
+        IUiDispatcher dispatcher,
+        ActivityLog log,
+        IHostEnvironment host,
+        ISleepBlocker sleep,
+        AppLifetime lifetime)
+    {
+        ArgumentNullException.ThrowIfNull(lifetime);
+        _downloader = downloader ?? throw new ArgumentNullException(nameof(downloader));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _log = log ?? throw new ArgumentNullException(nameof(log));
+        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _sleep = sleep ?? throw new ArgumentNullException(nameof(sleep));
+        lifetime.AddShutdownTask("Téléchargements", CloseAsync);
+    }
+
+    /// <summary>L'image d'un téléchargement est prête, ou la bibliothèque a changé.</summary>
+    public event EventHandler? LibraryChanged;
+
+    /// <summary>Téléchargements en cours, en attente, en pause ou en échec.</summary>
+    public ObservableCollection<DownloadItem> Items { get; } = new();
+
+    /// <summary>Dossier des images.</summary>
+    public string Folder => string.IsNullOrWhiteSpace(_settings.ImagesFolder)
+        ? Path.Combine(string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? new AppSettings().WorkspaceRoot : _settings.WorkspaceRoot, "Images")
+        : _settings.ImagesFolder;
+
+    /// <summary>Bibliothèque du dossier actuel.</summary>
+    public ImageLibrary Library => new(Folder);
+
+    /// <summary>Raison qui empêche la préparation d'un fichier <c>.esd</c> sur ce poste ; null si elle est possible.</summary>
+    public string? PreparationBlocker =>
+        !_host.IsWindows ? "La préparation demande Windows."
+        : !_host.IsElevated ? "La préparation demande de relancer NTLike en administrateur."
+        : null;
+
+    /// <summary>Télécharge une image du catalogue.</summary>
+    /// <exception cref="DownloadException">Image inutilisable ou dossier inaccessible.</exception>
+    public DownloadItem Add(DownloadableImage image) => Enqueue(Library, library => library.Add(image));
+
+    /// <summary>Télécharge ou copie une adresse personnelle.</summary>
+    /// <exception cref="DownloadException">Adresse refusée ou dossier inaccessible.</exception>
+    public DownloadItem Add(string address, string? sha256, bool allowInsecure) =>
+        Enqueue(Library, library => library.Add(address, sha256, allowInsecure));
+
+    /// <summary>Prépare un fichier <c>.esd</c> déjà téléchargé.</summary>
+    public DownloadItem Prepare(LibraryEntry entry) => Enqueue(Library, _ => entry);
+
+    /// <summary>Propose de nouveau, en pause, les téléchargements inachevés du dossier.</summary>
+    public async Task RestoreAsync()
+    {
+        var library = Library;
+        var items = await Task.Run(library.List).ConfigureAwait(false);
+        await _dispatcher.InvokeAsync(() =>
+        {
+            foreach (var item in items.Where(i => i is { State: LibraryState.Incomplete, Entry: not null }).Reverse())
+            {
+                if (Find(item.Entry!) is null)
+                {
+                    Items.Add(new DownloadItem(library, item, DownloadItemState.Paused));
+                }
+            }
+
+            UpdateStatus();
+        }).ConfigureAwait(false);
+    }
+
+    public void Pause(DownloadItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!item.CanPause)
+        {
+            return;
+        }
+
+        if (item == _current)
+        {
+            _cancellation?.Cancel();
+        }
+        else
+        {
+            item.State = DownloadItemState.Paused;
+            UpdateStatus();
+        }
+    }
+
+    public void Resume(DownloadItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.CanResume && Items.Contains(item))
+        {
+            item.Message = null;
+            item.State = DownloadItemState.Waiting;
+            Pump();
+        }
+    }
+
+    /// <summary>Abandonne : ce qui est reçu est supprimé ; un fichier complet reste dans la bibliothèque.</summary>
+    public void Cancel(DownloadItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item == _current)
+        {
+            _abandonCurrent = true;
+            _cancellation?.Cancel();
+        }
+        else if (Items.Contains(item))
+        {
+            Abandon(item);
+            UpdateStatus();
+        }
+    }
+
+    /// <summary>Attend que plus rien ne soit en cours.</summary>
+    public async Task WhenIdleAsync()
+    {
+        while (_current is not null)
+        {
+            await _running.ConfigureAwait(true);
+        }
+    }
+
+    private DownloadItem? Find(LibraryEntry entry) =>
+        Items.FirstOrDefault(i => string.Equals(i.Entry.Name, entry.Name, StringComparison.OrdinalIgnoreCase) && i.Library.Folder == Folder);
+
+    private DownloadItem Enqueue(ImageLibrary library, Func<ImageLibrary, LibraryEntry> add)
+    {
+        var entry = add(library);
+        if (Find(entry) is { } existing)
+        {
+            Resume(existing);
+            return existing;
+        }
+
+        var item = new DownloadItem(library, library.Describe(entry), DownloadItemState.Waiting);
+        Items.Add(item);
+        Pump();
+        return item;
+    }
+
+    private void Pump()
+    {
+        if (_current is null && !_isClosing && Items.FirstOrDefault(i => i.State == DownloadItemState.Waiting) is { } next)
+        {
+            _current = next;
+            _abandonCurrent = false;
+
+            // Pas de Dispose : une annulation tardive reste sans effet, et la source n'a pas de minuterie.
+            _cancellation = new CancellationTokenSource();
+            next.State = DownloadItemState.Downloading;
+            _running = RunAsync(next, _cancellation.Token);
+        }
+
+        UpdateStatus();
+    }
+
+    private async Task RunAsync(DownloadItem item, CancellationToken cancellationToken)
+    {
+        var library = item.Library;
+        var options = new ImageDownloaderOptions { KeepEsd = _settings.KeepDownloadedEsd, PreparationBlocker = () => PreparationBlocker };
+        var progress = new ImmediateProgress<DownloadProgress>(p => _dispatcher.Post(() =>
+        {
+            if (item == _current)
+            {
+                item.Report(p);
+                UpdateStatus();
+            }
+        }));
+        LibraryItem? result = null;
+        Exception? error = null;
+        using (_sleep.Begin())
+        {
+            try
+            {
+                var entry = library.Find(item.Entry.Name) ?? item.Entry;
+                result = await Task.Run(() => _downloader.RunAsync(library, entry, options, progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = ex;
+            }
+        }
+
+        var isReceived = result is null && library.Describe(library.Find(item.Entry.Name) ?? item.Entry).State == LibraryState.ToPrepare;
+        await _dispatcher.InvokeAsync(() => Finish(item, result, error, isReceived)).ConfigureAwait(false);
+    }
+
+    /// <param name="item">Téléchargement terminé.</param>
+    /// <param name="result">Image obtenue.</param>
+    /// <param name="error">Échec ou interruption.</param>
+    /// <param name="isReceived">Le fichier est complet : seule sa préparation a été interrompue, il rejoint la bibliothèque.</param>
+    private void Finish(DownloadItem item, LibraryItem? result, Exception? error, bool isReceived)
+    {
+        _current = null;
+        _cancellation = null;
+        if (error is null)
+        {
+            item.Percent = 100;
+            item.State = DownloadItemState.Done;
+            Items.Remove(item);
+            if (result?.State == LibraryState.ToPrepare)
+            {
+                _log.Warning($"{item.Title} : fichier téléchargé. {PreparationBlocker}");
+            }
+            else
+            {
+                _log.Success($"Image prête : {item.Title}.");
+            }
+        }
+        else if (error is OperationCanceledException)
+        {
+            if (_abandonCurrent || isReceived)
+            {
+                Abandon(item, delete: _abandonCurrent);
+            }
+            else
+            {
+                item.State = DownloadItemState.Paused;
+            }
+        }
+        else
+        {
+            item.State = DownloadItemState.Failed;
+            item.Message = error is DownloadException || SourceErrors.IsExpected(error) ? error.Message : "Erreur inattendue : " + error.Message;
+            _log.Error($"{item.Title} : {item.Message}");
+        }
+
+        LibraryChanged?.Invoke(this, EventArgs.Empty);
+        Pump();
+    }
+
+    private void Abandon(DownloadItem item, bool delete = true)
+    {
+        var library = item.Library;
+        Items.Remove(item);
+        var state = library.Describe(library.Find(item.Entry.Name) ?? item.Entry);
+        if (delete && state.State == LibraryState.Incomplete)
+        {
+            try
+            {
+                library.Delete(state);
+            }
+            catch (DownloadException ex)
+            {
+                _log.Error($"{item.Title} : {ex.Message}");
+            }
+        }
+    }
+
+    private void UpdateStatus()
+    {
+        IsActive = _current is not null;
+        Name = _current?.Title;
+        Percent = _current?.Percent;
+        Text = _current is null ? null : _current.Percent is null ? _current.Title : $"{_current.Title} · {_current.PercentText}";
+        PendingCount = Items.Count - (_current is null ? 0 : 1);
+    }
+
+    private async Task CloseAsync(CancellationToken cancellationToken)
+    {
+        _isClosing = true;
+        if (_current is null)
+        {
+            return;
+        }
+
+        _cancellation?.Cancel();
+        await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

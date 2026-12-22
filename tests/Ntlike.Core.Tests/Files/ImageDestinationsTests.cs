@@ -47,7 +47,7 @@ public class ImageDestinationsTests
     public void Absolute_destinations_are_refused_without_a_mount_directory()
     {
         Assert.Null(ImageDestinations.TryNormalize(@"C:\NTLike\Mount\Install\Windows", null, out var error));
-        Assert.Contains("hors de l'image montée", error);
+        Assert.Contains("chemin absolu", error);
     }
 
     [Theory]

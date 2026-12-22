@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -17,17 +16,8 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
-/// <summary>Filtre de la liste des fonctionnalités.</summary>
-public enum FeatureFilter
-{
-    All,
-    Changed,
-    On,
-    Off,
-}
-
 /// <summary>
-/// Fonctionnalités facultatives de Windows : pour chacune, laisser, activer (<c>features.enableFeatures</c>) ou désactiver
+/// Fonctionnalités facultatives de Windows (image montée ou catalogue) : à activer (<c>features.enableFeatures</c>), à désactiver
 /// (<c>components.disableFeatures</c>) ; dossier source et options.
 /// </summary>
 public sealed partial class FeaturesViewModel : PageViewModel
@@ -39,11 +29,9 @@ public sealed partial class FeaturesViewModel : PageViewModel
     private readonly IPlanInputs _inputs;
     private readonly ActivityLog _log;
     private readonly LatestTask _sourceCheck = new();
-    private readonly Dictionary<string, FeatureItem> _parents = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ContentRow> _parents = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<FeatureInfo>? _imageFeatures;
-    private List<FeatureItem> _all = [];
     private IReadOnlyList<IssueLine> _sourceFindings = [];
-    private string? _replacedPattern;
     private bool _isActive;
 
     public FeaturesViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, BusyService busy, ActivityLog log)
@@ -52,6 +40,18 @@ public sealed partial class FeaturesViewModel : PageViewModel
         _dialogs = dialogs;
         _inputs = inputs;
         _log = log;
+        List = new ContentListViewModel(Apply, "Toutes les catégories")
+        {
+            Filters =
+            [
+                new(ContentFilter.All, "Toutes"),
+                new(ContentFilter.Changed, "Modifiées"),
+                new(ContentFilter.Present, "Activées"),
+                new(ContentFilter.Absent, "Désactivées"),
+                new(ContentFilter.Attention, "À vérifier"),
+            ],
+            EmptyText = "Aucune fonctionnalité",
+        };
         Image = new ImageReadingViewModel(
             session,
             messenger,
@@ -85,13 +85,11 @@ public sealed partial class FeaturesViewModel : PageViewModel
         };
         EnableNames = new StringListEditorViewModel(() => session.Preset.Features.EnableFeatures, ListsEdited, ValidateName)
         {
-            Hint = "Noms techniques exacts, sans joker. Exemple : TelnetClient.",
-            EmptyText = "Aucune fonctionnalité à activer.",
+            EmptyText = "Aucun nom",
         };
-        DisablePatterns = new StringListEditorViewModel(() => session.Preset.Components.DisableFeatures, ListsEdited, ValidatePattern)
+        DisablePatterns = new StringListEditorViewModel(() => session.Preset.Components.DisableFeatures, ListsEdited, PatternEditing.Validate)
         {
-            Hint = "Noms techniques ; * remplace une suite de caractères. Exemple : MicrosoftWindowsPowerShellV2*.",
-            EmptyText = "Aucune fonctionnalité à désactiver.",
+            EmptyText = "Aucun motif",
         };
         Load();
         session.PresetReplaced += (_, _) =>
@@ -108,7 +106,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
                     CheckSourceIfActive();
                     break;
                 case nameof(ProjectSession.SelectedEdition):
-                    BuildItems();
+                    BuildRows();
                     break;
                 case nameof(ProjectSession.Mounted) when _isActive:
                     Image.LoadAsync();
@@ -141,36 +139,20 @@ public sealed partial class FeaturesViewModel : PageViewModel
     /// <summary>Lecture de l'image montée.</summary>
     public ImageReadingViewModel Image { get; }
 
-    /// <summary>Fonctionnalités affichées (après filtres).</summary>
-    public ObservableCollection<FeatureItem> Features { get; } = new();
+    /// <summary>Fonctionnalités de l'image montée ou du catalogue, et noms du preset qui n'y sont pas.</summary>
+    public ContentListViewModel List { get; }
 
-    [ObservableProperty]
-    private FeatureItem? _selectedFeature;
-
-    public IReadOnlyList<Choice<FeatureFilter>> Filters { get; } =
-    [
-        new(FeatureFilter.All, "Toutes"),
-        new(FeatureFilter.Changed, "Modifiées par le preset"),
-        new(FeatureFilter.On, "Activées dans Windows"),
-        new(FeatureFilter.Off, "Désactivées dans Windows"),
-    ];
-
-    [ObservableProperty]
-    private FeatureFilter _filter = FeatureFilter.All;
-
-    [ObservableProperty]
-    private string _searchText = string.Empty;
-
-    /// <summary>Titre de la colonne d'état.</summary>
-    public string StateHeader => _imageFeatures is null ? "État habituel" : "Dans l'image";
-
-    /// <summary>Ce que fait le preset, en une phrase.</summary>
+    /// <summary>« 134 fonctionnalités, 2 à activer, 3 à désactiver ».</summary>
     [ObservableProperty]
     private string _summary = string.Empty;
 
-    /// <summary>Remarque sur les motifs, ou null.</summary>
+    /// <summary>Motifs sans effet, ou null.</summary>
     [ObservableProperty]
     private string? _notice;
+
+    /// <summary>Affiche le dossier source et les options.</summary>
+    [ObservableProperty]
+    private bool _showsOptions;
 
     /// <summary>Dossier des fichiers des fonctionnalités.</summary>
     public PathFieldViewModel Source { get; }
@@ -222,7 +204,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
 
             if (value && Session.Settings.ConfirmRiskyRemovals && !_dialogs.Confirm(
                     "Retirer les fichiers des fonctionnalités",
-                    "Les fonctionnalités désactivées ne pourront plus être réactivées sur les postes sans une source d'installation. Retirer leurs fichiers ?",
+                    "Les réactiver demandera une source d'installation. Continuer ?",
                     isDanger: true))
             {
                 OnPropertyChanged();
@@ -254,19 +236,14 @@ public sealed partial class FeaturesViewModel : PageViewModel
     [RelayCommand]
     private void UseDefaultSource() => Source.Text = FeatureOptionsDefaults.FeatureSource;
 
-    partial void OnFilterChanged(FeatureFilter value) => ApplyFilter();
-
-    partial void OnSearchTextChanged(string value) => ApplyFilter();
-
     private void Load()
     {
-        _replacedPattern = null;
         Source.Reload();
         EnableNames.Reload();
         DisablePatterns.Reload();
         OnPropertyChanged(nameof(LimitAccess));
         OnPropertyChanged(nameof(RemoveFeaturePayload));
-        BuildItems();
+        BuildRows();
     }
 
     private void ShowImage(IReadOnlyList<FeatureInfo>? features)
@@ -277,95 +254,107 @@ public sealed partial class FeaturesViewModel : PageViewModel
         }
 
         _imageFeatures = features;
-        OnPropertyChanged(nameof(StateHeader));
-        BuildItems();
+        BuildRows();
     }
 
-    /// <summary>Recrée la liste (image montée ou catalogue, puis noms du preset qui n'y sont pas), en conservant la sélection.</summary>
-    private void BuildItems()
+    /// <summary>Recrée la liste : image montée ou catalogue, puis noms du preset qui n'y sont pas.</summary>
+    private void BuildRows()
     {
-        var items = _imageFeatures is { } features
-            ? features.Select(f => FeatureItem.FromImage(f, Choose)).ToList()
-            : FeatureCatalog.Default.ForBuild(Build).Select(e => FeatureItem.FromCatalog(e, Choose)).ToList();
-        foreach (var name in Options.EnableFeatures.Concat(Components.DisableFeatures)
+        var rows = _imageFeatures is { } features
+            ? features.Select(f => CreateRow([f.Name], CatalogMatcher.FindEntry(f), f.State, StateLabel(f.State) ?? f.RawState ?? "Inconnu")).ToList()
+            : FeatureCatalog.Default.ForBuild(Build).Select(e => CreateRow(e.NamePatterns, e, UsualState(e), StateLabel(UsualState(e)) ?? "Selon l'édition")).ToList();
+        foreach (var name in Options.EnableFeatures.Concat(Components.DisableFeatures.Select(PatternEditing.Bare))
                      .Where(n => !string.IsNullOrWhiteSpace(n) && !Wildcard.HasWildcards(n))
                      .Select(n => n.Trim())
                      .Distinct(StringComparer.OrdinalIgnoreCase)
-                     .Where(n => !items.Any(i => i.IsNamed(n)))
+                     .Where(n => !rows.Any(r => IsNamed(r, n)))
                      .ToList())
         {
-            items.Add(FeatureItem.Missing(name, _imageFeatures is not null, Choose));
+            rows.Add(CreateRow([name], CatalogMatcher.FindFeature(name), null, _imageFeatures is null ? "Non répertoriée" : "Absente"));
+        }
+
+        _parents.Clear();
+        foreach (var row in rows)
+        {
+            foreach (var child in EntryOf(row)?.Children ?? [])
+            {
+                _parents[child] = row;
+            }
         }
 
         // Les fonctionnalités décrites d'abord : ce sont les plus utilisées, et les autres n'ont qu'un nom technique.
-        _all = items.OrderBy(i => i.Entry is null).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        _parents.Clear();
-        foreach (var item in _all.Where(i => i.Entry is not null))
-        {
-            foreach (var child in item.Entry!.Children)
-            {
-                _parents[child] = item;
-            }
-        }
-
-        RefreshChoices();
-        ApplyFilter();
+        SetChoices(rows);
+        List.SetRows(rows.OrderBy(r => EntryOf(r) is null).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
+        RefreshSummary();
     }
 
-    private void ApplyFilter()
-    {
-        var terms = ChecklistViewModel.Fold(SearchText).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var visible = _all.Where(i => Filter switch
-            {
-                FeatureFilter.Changed => i.IsChanged,
-                FeatureFilter.On => i.IsOn,
-                FeatureFilter.Off => i.IsOff,
-                _ => true,
-            })
-            .Where(i => terms.Length == 0 || terms.All(ChecklistViewModel.Fold(string.Join(' ', i.Name, string.Join(' ', i.Names), i.Description, i.Entry?.Category)).Contains))
-            .ToList();
-        var selected = SelectedFeature?.TechnicalName;
-        if (!visible.SequenceEqual(Features))
+    private static ContentRow CreateRow(IReadOnlyList<string> names, FeatureCatalogEntry? entry, FeatureState? state, string stateText) =>
+        new(names, entry?.Name ?? names[0])
         {
-            Features.Clear();
-            foreach (var item in visible)
-            {
-                Features.Add(item);
-            }
-        }
+            Caption = entry is null ? null : names[0],
+            Group = entry?.Category ?? "Autres",
+            State = stateText,
+            IsPresent = state is FeatureState.Enabled or FeatureState.EnablePending,
+            Description = string.Join(Environment.NewLine, new[] { entry?.Description, IntegrationText.CatalogNote(entry?.Notes) }.OfType<string>()),
+            Tag = new FeatureTag(entry, state),
+        };
 
-        SelectedFeature = visible.FirstOrDefault(i => i.TechnicalName.Equals(selected, StringComparison.OrdinalIgnoreCase)) ?? visible.FirstOrDefault();
-    }
+    /// <param name="State">État dans l'image, ou état habituel ; null s'il est inconnu.</param>
+    private sealed record FeatureTag(FeatureCatalogEntry? Entry, FeatureState? State);
 
-    /// <summary>Applique un choix de l'utilisateur au preset : une fonctionnalité n'est jamais à la fois activée et désactivée.</summary>
-    private void Choose(FeatureItem item, FeatureChoice choice)
+    private static FeatureCatalogEntry? EntryOf(ContentRow row) => ((FeatureTag)row.Tag!).Entry;
+
+    private static FeatureState? StateOf(ContentRow row) => ((FeatureTag)row.Tag!).State;
+
+    private static bool IsNamed(ContentRow row, string? name) => !string.IsNullOrWhiteSpace(name) && row.Names.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    private static FeatureState? UsualState(FeatureCatalogEntry entry) => entry.DefaultState switch
     {
-        SelectedFeature = item;
-        if (!Confirm(item, choice))
+        FeatureDefaultState.Enabled => FeatureState.Enabled,
+        FeatureDefaultState.Disabled => FeatureState.Disabled,
+        FeatureDefaultState.DisabledWithPayloadRemoved => FeatureState.DisabledWithPayloadRemoved,
+        _ => null,
+    };
+
+    private static string? StateLabel(FeatureState? state) => state switch
+    {
+        FeatureState.Enabled => "Activée",
+        FeatureState.Disabled => "Désactivée",
+        FeatureState.DisabledWithPayloadRemoved => "Sans fichiers",
+        FeatureState.EnablePending => "Activation en attente",
+        FeatureState.DisablePending => "Désactivation en attente",
+        _ => null,
+    };
+
+    /// <summary>Écrit un choix : une fonctionnalité n'est jamais à la fois activée et désactivée.</summary>
+    private void Apply(IReadOnlyList<ContentRow> rows, RowAction action)
+    {
+        if (!Confirm(rows, action))
         {
             return;
         }
 
-        IReadOnlyList<string> replaced = [];
-        if (choice != FeatureChoice.Enable)
+        foreach (var row in rows)
         {
-            Options.EnableFeatures.RemoveAll(item.IsNamed);
-        }
-        else if (!Options.EnableFeatures.Any(item.IsNamed))
-        {
-            Options.EnableFeatures.Add(item.TechnicalName);
+            if (action != RowAction.Add)
+            {
+                Options.EnableFeatures.RemoveAll(n => IsNamed(row, n));
+            }
+            else if (!Options.EnableFeatures.Any(n => IsNamed(row, n)))
+            {
+                Options.EnableFeatures.Add(row.Id);
+            }
+
+            if (action != RowAction.Remove)
+            {
+                PatternEditing.Exclude(Components.DisableFeatures, row.Names, row.Names.Count);
+            }
+            else
+            {
+                PatternEditing.Include(Components.DisableFeatures, row.Names, List.AllRows.Select(r => r.Names), row.Names.Count);
+            }
         }
 
-        if (choice != FeatureChoice.Disable)
-        {
-            replaced = PatternEditing.Exclude(Components.DisableFeatures, item, _all, i => i.Names);
-        }
-        else if (item.FindPattern(Components.DisableFeatures) is null)
-        {
-            Components.DisableFeatures.AddRange(item.Names);
-        }
-
-        _replacedPattern = replaced.Count == 0 ? null : string.Join(", ", replaced);
         Session.MarkDirty();
         EnableNames.Reload();
         DisablePatterns.Reload();
@@ -373,33 +362,32 @@ public sealed partial class FeaturesViewModel : PageViewModel
         CheckSource(CheckDelay);
     }
 
-    private bool Confirm(FeatureItem item, FeatureChoice choice)
+    private bool Confirm(IReadOnlyList<ContentRow> rows, RowAction action)
     {
-        if (!Session.Settings.ConfirmRiskyRemovals)
-        {
-            return true;
-        }
-
-        return choice switch
-        {
-            FeatureChoice.Disable when item.Risk >= RiskLevel.Risky => _dialogs.Confirm(
-                "Désactiver une fonctionnalité",
-                $"{item.Name}\n\n{item.Notes ?? item.Description}\n\nLa désactiver quand même ?",
-                isDanger: true),
-            FeatureChoice.Enable when item.IsObsolete => _dialogs.Confirm(
-                "Activer une fonctionnalité obsolète",
-                $"{item.Name}\n\nCette fonctionnalité est obsolète et affaiblit la sécurité des ordinateurs. L'activer quand même ?",
-                isDanger: true),
-            _ => true,
-        };
+        var risky = !Session.Settings.ConfirmRiskyRemovals ? []
+            : rows.Where(r => action switch
+                {
+                    RowAction.Remove => r.IsRemoved != true && EntryOf(r) is { } entry && (entry.Risk >= RiskLevel.Risky || entry.Protected),
+                    RowAction.Add => r.IsAdded != true && IsObsolete(r),
+                    _ => false,
+                })
+                .Select(r => r.Name)
+                .ToList();
+        return risky.Count == 0
+            || _dialogs.Confirm(
+                action == RowAction.Remove ? "Désactiver des fonctionnalités" : "Activer des fonctionnalités",
+                $"{IntegrationText.Join(risky)}\n\n{(action == RowAction.Remove ? "Windows ou des logiciels peuvent en avoir besoin." : "Fonctionnalité obsolète et peu sûre.")} Continuer ?",
+                isDanger: true);
     }
+
+    /// <summary>L'activer affaiblit la sécurité de l'image.</summary>
+    private static bool IsObsolete(ContentRow row) => EntryOf(row)?.Tags.Contains("obsolete", StringComparer.OrdinalIgnoreCase) == true;
 
     /// <summary>Une des deux listes de noms a été modifiée directement.</summary>
     private void ListsEdited()
     {
-        _replacedPattern = null;
         Session.MarkDirty();
-        BuildItems();
+        BuildRows();
         CheckSource(CheckDelay);
     }
 
@@ -409,119 +397,73 @@ public sealed partial class FeaturesViewModel : PageViewModel
         CheckSource(CheckDelay);
     }
 
-    /// <summary>Relit les choix du preset et leurs conséquences.</summary>
+    /// <summary>Relit les choix du preset.</summary>
     private void RefreshChoices()
     {
-        foreach (var item in _all)
+        SetChoices(List.AllRows);
+        List.Refresh();
+        RefreshSummary();
+    }
+
+    private void SetChoices(IReadOnlyList<ContentRow> rows)
+    {
+        foreach (var row in rows)
         {
-            var isEnabled = Options.EnableFeatures.Any(item.IsNamed);
-            var pattern = item.FindPattern(Components.DisableFeatures);
-            item.ShowChoice((isEnabled, pattern) switch
+            var isEnabled = Options.EnableFeatures.Any(n => IsNamed(row, n));
+            var hit = PatternEditing.Find(Components.DisableFeatures, row.Names);
+            (row.Choice, row.ChoiceText) = (isEnabled, hit.State) switch
             {
-                (true, null) => FeatureChoice.Enable,
-                (true, _) => null,
-                (false, null) => FeatureChoice.Unchanged,
-                _ => FeatureChoice.Disable,
-            });
+                (true, PatternState.Matched) => (RowChoice.Conflict, "Activée et désactivée"),
+                (true, _) => (RowChoice.Added, "À activer"),
+                (false, PatternState.Matched) => (RowChoice.Removed, "À désactiver"),
+                (false, PatternState.Kept) => (RowChoice.Kept, "Conservée"),
+                _ => (RowChoice.None, (string?)null),
+            };
+            row.ChoiceDetail = hit.Pattern;
         }
 
-        // Les remarques dépendent aussi des choix des autres lignes (fonctionnalité parente).
-        foreach (var item in _all)
+        // Une fonctionnalité dépend aussi du choix fait pour celle qui la contient.
+        foreach (var row in rows)
         {
-            item.ShowIssues(Describe(item));
-        }
+            var parent = row.Names.Select(n => _parents.GetValueOrDefault(n)).FirstOrDefault(p => p is { Choice: RowChoice.Removed } && p != row);
+            if (row.Choice == RowChoice.None && parent is not null)
+            {
+                row.ChoiceText = $"Avec {parent.Name}";
+            }
 
-        var on = _all.Count(i => i.Choice == FeatureChoice.Enable);
-        var off = _all.Count(i => i.Choice == FeatureChoice.Disable);
-        Summary = (on, off) switch
-        {
-            (0, 0) => "Le preset ne modifie aucune fonctionnalité.",
-            _ => $"{IntegrationText.Count(on, "fonctionnalité")} à activer, {IntegrationText.Count(off, "fonctionnalité")} à désactiver.",
-        };
-        var unmatched = Components.DisableFeatures.Where(p => !string.IsNullOrWhiteSpace(p) && !_all.Any(i => i.FindPattern([p]) is not null)).ToList();
-        Notice = _replacedPattern is not null ? $"Motif remplacé par les noms des autres fonctionnalités qu'il désignait : {_replacedPattern}."
-            : unmatched.Count == 0 ? null
-            : _imageFeatures is null ? $"Motifs sans correspondance dans le catalogue : {IntegrationText.Join(unmatched)}."
-            : $"Motifs sans effet sur l'image montée : {IntegrationText.Join(unmatched)}.";
+            row.Warning = Describe(row, parent);
+        }
+    }
+
+    private void RefreshSummary()
+    {
+        var rows = List.AllRows;
+        var (on, off) = (rows.Count(r => r.IsAdded == true), rows.Count(r => r.IsRemoved == true));
+        Summary = IntegrationText.Count(rows.Count, "fonctionnalité")
+            + (on > 0 ? $", {on} à activer" : string.Empty)
+            + (off > 0 ? $", {off} à désactiver" : string.Empty);
+        Notice = PatternEditing.Unmatched(Components.DisableFeatures, rows.Select(r => r.Names).ToList()) is { Count: > 0 } unmatched
+            ? $"Sans effet : {IntegrationText.Join(unmatched)}"
+            : null;
         ListIssues.Set(ValidateLists());
     }
 
-    private IEnumerable<IssueLine> Describe(FeatureItem item)
+    /// <summary>Problème ou risque du choix, ou null.</summary>
+    private string? Describe(ContentRow row, ContentRow? disabledParent)
     {
-        var pattern = item.FindPattern(Components.DisableFeatures);
-        var parent = item.Names.Select(n => _parents.GetValueOrDefault(n)).FirstOrDefault(p => p is not null && p != item);
-        switch (item.Choice)
+        var entry = EntryOf(row);
+        return row.Choice switch
         {
-            case null:
-                yield return new IssueLine(IssueSeverity.Error, $"À la fois activée et désactivée (motif {pattern}) : choisissez l'une des deux actions.");
-                break;
-            case FeatureChoice.Enable:
-                if (item.Entry is { } entry && !entry.AppliesToBuild(Build))
-                {
-                    yield return item.IsNamed("NetFx3")
-                        ? new IssueLine(
-                            IssueSeverity.Warning,
-                            $"À partir de la build {ComponentPlanner.NetFx3LastFeatureBuild + 1}, .NET Framework 3.5 n'est plus une fonctionnalité facultative (à confirmer) : installez-le après le déploiement.")
-                        : new IssueLine(IssueSeverity.Warning, $"Cette fonctionnalité n'existe pas dans la build {Build} : l'activation échouera.");
-                }
-                else if (item.IsMissing && _imageFeatures is not null)
-                {
-                    yield return new IssueLine(IssueSeverity.Warning, "Elle n'existe pas dans l'image montée : l'activation échouera. Vérifiez son nom et l'édition.");
-                }
-
-                if (_imageFeatures is not null && item.IsOn)
-                {
-                    yield return new IssueLine(IssueSeverity.Info, "Déjà activée dans l'image : rien ne changera.");
-                }
-
-                if (item.State == FeatureState.DisabledWithPayloadRemoved)
-                {
-                    yield return new IssueLine(IssueSeverity.Info, "Ses fichiers ne sont pas dans l'image : ils seront pris dans le dossier source (onglet « Source et options »).");
-                }
-
-                if (item.IsNamed("NetFx3"))
-                {
-                    foreach (var finding in _sourceFindings.Where(f => f.Severity >= IssueSeverity.Warning))
-                    {
-                        yield return finding;
-                    }
-                }
-
-                if (parent?.Choice == FeatureChoice.Disable)
-                {
-                    yield return new IssueLine(IssueSeverity.Warning, $"Elle fait partie de « {parent.Name} », que le preset désactive : l'activer réactivera les deux.");
-                }
-
-                break;
-            case FeatureChoice.Disable:
-                if (Wildcard.HasWildcards(pattern!))
-                {
-                    yield return new IssueLine(IssueSeverity.Info, $"Désignée par le motif {pattern}.");
-                }
-
-                if (!item.CanDisable)
-                {
-                    yield return new IssueLine(IssueSeverity.Error, "Windows a besoin de ce composant : il ne peut pas être désactivé.");
-                }
-
-                if (_imageFeatures is not null && !item.IsOn)
-                {
-                    yield return new IssueLine(
-                        IssueSeverity.Info,
-                        item.IsMissing ? "Elle n'existe pas dans l'image montée : rien ne changera."
-                        : item.State == FeatureState.Disabled && RemoveFeaturePayload ? "Déjà désactivée dans l'image : seuls ses fichiers seront retirés."
-                        : "Déjà désactivée dans l'image : rien ne changera.");
-                }
-
-                break;
-            default:
-                if (parent?.Choice == FeatureChoice.Disable)
-                {
-                    yield return new IssueLine(IssueSeverity.Info, $"Désactivée avec « {parent.Name} », dont elle fait partie.");
-                }
-
-                break;
-        }
+            RowChoice.Conflict => "À la fois activée et désactivée : décochez l'une des deux cases.",
+            RowChoice.Added when _imageFeatures is null && entry is not null && !entry.AppliesToBuild(Build) => $"N'existe pas dans la build {Build}.",
+            RowChoice.Added when _imageFeatures is not null && StateOf(row) is null => "Absente de l'image : l'activation échouera.",
+            RowChoice.Added when IsNamed(row, "NetFx3") && _sourceFindings.FirstOrDefault(f => f.Severity >= IssueSeverity.Warning) is { } finding => finding.Message,
+            RowChoice.Added when disabledParent is not null => $"« {disabledParent.Name} », qui la contient, est désactivée.",
+            RowChoice.Added when IsObsolete(row) => "Obsolète et peu sûre.",
+            RowChoice.Removed when entry is { Protected: true } or { CanDisable: false } => "Windows a besoin de cette fonctionnalité.",
+            RowChoice.Removed when entry?.Risk >= RiskLevel.Risky => "Windows ou des logiciels peuvent en avoir besoin.",
+            _ => null,
+        };
     }
 
     /// <summary>Validation du moteur, limitée aux deux listes de noms.</summary>
@@ -536,17 +478,11 @@ public sealed partial class FeaturesViewModel : PageViewModel
             .Where(i => i.Path?.StartsWith("features.enableFeatures", StringComparison.Ordinal) == true || i.Path?.StartsWith("components.disableFeatures", StringComparison.Ordinal) == true)
             .Select(IssueLine.From)
             .Concat(Options.EnableFeatures.Where(n => !string.IsNullOrWhiteSpace(n) && Wildcard.HasWildcards(n))
-                .Select(n => new IssueLine(IssueSeverity.Error, $"« {n.Trim()} » : les jokers ne sont pas acceptés pour une fonctionnalité à activer.")));
+                .Select(n => new IssueLine(IssueSeverity.Error, $"« {n.Trim()} » : nom exact attendu pour une activation.")));
     }
 
     private static string? ValidateName(string value) =>
-        Wildcard.HasWildcards(value) ? "Indiquez le nom exact : les jokers ne sont pas acceptés pour une activation."
-        : value.Any(char.IsWhiteSpace) ? "Indiquez le nom technique, sans espace (ex. TelnetClient)."
-        : null;
-
-    private static string? ValidatePattern(string value) =>
-        value.Any(char.IsWhiteSpace) ? "Indiquez le nom technique, sans espace (ex. TelnetClient)."
-        : PatternEditing.FirstError(new Preset { Components = new ComponentOptions { DisableFeatures = { value } } }, "components.disableFeatures");
+        Wildcard.HasWildcards(value) ? "nom exact attendu, sans joker." : PatternEditing.Validate(value);
 
     private void CheckSourceIfActive()
     {
@@ -576,11 +512,11 @@ public sealed partial class FeaturesViewModel : PageViewModel
             var needsNetFx3 = ComponentPlanner.EnablesNetFx3(Session.Preset);
             var state = await Task.Run(() => SourceFolder.Inspect(text, paths, hasSource, _inputs, needsNetFx3 ? NetFx3Package : null), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            ShowSourceFindings(SourceFinding(state, needsNetFx3) is { } finding ? [finding] : []);
+            ShowSourceFindings(SourceFinding(state, needsNetFx3, Options.EnableFeatures.Count > 0) is { } finding ? [finding] : []);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            ShowSourceFindings([new IssueLine(IssueSeverity.Warning, $"Le dossier source n'a pas pu être vérifié : {ex.Message}")]);
+            ShowSourceFindings([new IssueLine(IssueSeverity.Warning, $"Dossier source non vérifié : {ex.Message}")]);
             _log.Warning($"Vérification du dossier source des fonctionnalités impossible : {ex.Message}");
         }
     });
@@ -589,24 +525,19 @@ public sealed partial class FeaturesViewModel : PageViewModel
     {
         _sourceFindings = findings;
         SourceIssues.Set(findings);
+        ShowsOptions |= SourceIssues.Highest >= IssueSeverity.Warning;
         RefreshChoices();
     }
 
-    private static IssueLine? SourceFinding(SourceFolderState state, bool needsNetFx3)
+    private static IssueLine? SourceFinding(SourceFolderState state, bool needsNetFx3, bool isUsed)
     {
-        var severity = needsNetFx3 ? IssueSeverity.Error : IssueSeverity.Warning;
+        var severity = needsNetFx3 ? IssueSeverity.Error : isUsed ? IssueSeverity.Warning : IssueSeverity.Info;
         return state switch
         {
-            SourceFolderState.Empty when needsNetFx3 => new(severity, "Le dossier source est vide : .NET Framework 3.5 ne peut pas être activé sans ses fichiers."),
-            SourceFolderState.Empty => new(IssueSeverity.Info, "Sans dossier source, seules les fonctionnalités dont les fichiers sont dans l'image peuvent être activées."),
-            SourceFolderState.MediaNotOpen => new(IssueSeverity.Info, "Aucun support n'est ouvert : le dossier source sera vérifié plus tard."),
-            SourceFolderState.NoMedia => new(
-                severity,
-                @"La source choisie est un fichier image seul, sans support : indiquez le dossier sources\sxs d'un support de la même version de Windows."),
-            SourceFolderState.Missing => new(severity, "Dossier source introuvable sur cet ordinateur."),
-            SourceFolderState.WithoutPackages => new(
-                IssueSeverity.Warning,
-                @"Le dossier source ne contient pas le paquet de .NET Framework 3.5 (microsoft-windows-netfx3-ondemand-package….cab) : choisissez le dossier sources\sxs d'un support de la même version de Windows."),
+            SourceFolderState.Empty when needsNetFx3 => new(severity, "Dossier source nécessaire à .NET Framework 3.5."),
+            SourceFolderState.NoMedia => new(severity, "La source n'est pas un support complet : indiquez le dossier sources\\sxs."),
+            SourceFolderState.Missing => new(severity, "Dossier source introuvable."),
+            SourceFolderState.WithoutPackages => new(IssueSeverity.Warning, "Paquet de .NET Framework 3.5 absent du dossier source."),
             _ => null,
         };
     }

@@ -1,0 +1,123 @@
+<UserControl x:Class="Ntlike.Gui.Views.Remove.FileCopyListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <!-- Fichiers copiés dans l'image (DataContext : FileCopyListViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="RemoveStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- Fiche d'une copie (FileCopyRow). -->
+      <DataTemplate x:Key="CopyTemplate">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid.Resources>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+              <Setter Property="VerticalAlignment" Value="Center" />
+              <Setter Property="Margin" Value="0,0,16,0" />
+            </Style>
+          </Grid.Resources>
+          <TextBlock Text="Source" />
+          <TextBox Grid.Column="1" Margin="0,3" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\fichiers\fond.jpg"
+                   AutomationProperties.Name="Source" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,3,0,3">
+            <Button Content="Fichier…" Command="{Binding BrowseFileCommand}" />
+            <Button Content="Dossier…" Margin="8,0,0,0" Command="{Binding BrowseFolderCommand}" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" Text="Destination" />
+          <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,3" IsEditable="True" TextSearch.TextPath="Value" ItemsSource="{Binding Destinations}"
+                    Text="{Binding Destination, UpdateSourceTrigger=PropertyChanged}" infra:ComboBoxWheel.PassThrough="True"
+                    ToolTip="Terminée par « \ » : dossier qui reçoit la source" AutomationProperties.Name="Destination">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel>
+                  <TextBlock Text="{Binding Value}" />
+                  <TextBlock Text="{Binding Label}" Style="{StaticResource CaptionText}" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Grid.Row="1" Grid.Column="2" Content="Dans l'image…" Margin="8,3,0,3" Command="{Binding BrowseDestinationCommand}" />
+          <TextBlock Grid.Row="2" Text="Images" />
+          <ContentControl Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,3" Content="{Binding Targets}"
+                          ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        </Grid>
+      </DataTemplate>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,8">
+      <Button DockPanel.Dock="Right" Content="&#xE74B;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="4,0,0,0"
+              Command="{Binding MoveDownCommand}" ToolTip="Descendre" AutomationProperties.Name="Descendre" />
+      <Button DockPanel.Dock="Right" Content="&#xE74A;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
+              Command="{Binding MoveUpCommand}" ToolTip="Monter" AutomationProperties.Name="Monter" />
+      <WrapPanel>
+        <Button Content="Fichiers…" Margin="0,0,8,0" Command="{Binding AddFilesCommand}" />
+        <Button Content="Dossier…" Margin="0,0,8,0" Command="{Binding AddFolderCommand}" />
+        <Button Content="Ajouter" Margin="0,0,8,0" Command="{Binding AddEmptyCommand}" />
+        <Button Content="Dupliquer" Margin="0,0,8,0" Command="{Binding DuplicateCommand}" />
+        <Button Content="Supprimer" Command="{Binding RemoveCommand}" />
+      </WrapPanel>
+    </DockPanel>
+    <DataGrid Grid.Row="1" MinHeight="90" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True"
+              CanUserSortColumns="False" infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Fichiers à copier">
+      <DataGrid.InputBindings>
+        <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
+      </DataGrid.InputBindings>
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding IsEnabled}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Source}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="Source" Width="2*" Binding="{Binding Source, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+        <DataGridTextColumn Header="Destination" Width="2*" Binding="{Binding Destination, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+        <DataGridTextColumn Header="Images" Width="150" Binding="{Binding TargetText, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+        <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ContentControl Content="{Binding Issue}" ContentTemplate="{StaticResource IssueIcon}" Focusable="False"
+                              Visibility="{Binding Issue, Converter={StaticResource NullToVisibility}}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+    <TextBlock Grid.Row="1" Text="Aucune copie" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+               Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="16,10" Margin="0,8,0,0"
+            Visibility="{Binding Selected, Converter={StaticResource NullToVisibility}}">
+      <StackPanel>
+        <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource CopyTemplate}" Focusable="False" />
+        <TextBlock Text="{Binding Selected.Issue.Message, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" Margin="0,6,0,0"
+                   Visibility="{Binding Selected.Issue, Converter={StaticResource NullToVisibility}}" />
+      </StackPanel>
+    </Border>
+    <DockPanel Grid.Row="3" Margin="0,8,0,0">
+      <TextBlock Text="Dossier $OEM$" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,16,0" />
+      <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseOemFolderCommand}" />
+      <ContentControl DockPanel.Dock="Right" Content="{Binding OemFolderIssue}" ContentTemplate="{StaticResource IssueIcon}" Focusable="False"
+                      VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding OemFolderIssue, Converter={StaticResource NullToVisibility}}" />
+      <TextBox Text="{Binding OemFolder, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\$OEM$" AutomationProperties.Name="Dossier $OEM$" />
+    </DockPanel>
+  </Grid>
+</UserControl>

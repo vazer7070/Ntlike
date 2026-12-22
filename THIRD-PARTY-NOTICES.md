@@ -11,6 +11,9 @@ commune à la plupart d'entre eux, figure à la fin de ce document.
 | [Windows Presentation Foundation](https://github.com/dotnet/wpf) (interface graphique) | 10.0 | MIT | Copyright (c) .NET Foundation and Contributors |
 | [Microsoft.Extensions.DependencyInjection](https://github.com/dotnet/dotnet) | 10.0.16 | MIT | © Microsoft Corporation |
 | [System.Security.Cryptography.ProtectedData](https://github.com/dotnet/dotnet) | 10.0.16 | MIT | © Microsoft Corporation |
+| [SSH.NET](https://github.com/sshnet/SSH.NET) (dépôt des pilotes sur le serveur FOG) | 2026.0.1 | MIT | Copyright © Renci 2010-2026 |
+| [Bouncy Castle](https://github.com/bcgit/bc-csharp) (cryptographie de SSH.NET) | 2.7.0 | MIT | Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. |
+| [Microsoft.Extensions.Logging.Abstractions](https://github.com/dotnet/dotnet) (dépendance de SSH.NET) | 8.0.3 | MIT | © Microsoft Corporation |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | MIT | Copyright © .NET Foundation and Contributors |
 | [Spectre.Console](https://github.com/spectreconsole/spectre.console) | 0.57.2 | MIT | Copyright (c) 2020 Patrik Svensson, Phil Scott, Nils Andresen |
 | [Spectre.Console.Cli](https://github.com/spectreconsole/spectre.console.cli) | 0.57.2 | MIT | Copyright (c) 2020 Patrik Svensson, Phil Scott, Nils Andresen |
@@ -28,6 +31,7 @@ et dans [celui de WPF](https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTIC
 | [Windows Desktop Optimization Tool](https://github.com/The-Virtual-Desktop-Team/Windows-Desktop-Optimization-Tool) | Un motif de nom de paquet (`packages.json`) | MIT | Copyright (c) 2025 The Virtual Desktop Team |
 | [winutil](https://github.com/ChrisTitusTech/winutil) | Identifiants winget et Chocolatey (`software.json`), recoupement des listes d'applications | MIT | Copyright (c) 2022 CT Tech Group LLC |
 | [winget-pkgs](https://github.com/microsoft/winget-pkgs) | Identifiants, paramètres silencieux et codes de retour d'installateurs (`software.json`) | MIT | Copyright (c) Microsoft Corporation |
+| [dockur/windows](https://github.com/dockur/windows) | Adresses, tailles et empreintes d'ISO publiées par Microsoft (`downloads.json`) | MIT | Auteurs de dockur/windows |
 
 ## 3. Informations publiées par Microsoft
 

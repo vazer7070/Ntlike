@@ -198,7 +198,7 @@ public class DismServiceTests
 
         var ex = await Assert.ThrowsAsync<DismException>(() => service.RunAsync("/Image:C:\\M /Get-Packages"));
 
-        Assert.Contains("a dépassé le délai maximal (5:00)", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("interrompu après 5:00 (délai maximal)", ex.Message, StringComparison.Ordinal);
         Assert.Equal(TimeSpan.FromMinutes(5), runner.Requests[0].Timeout);
         Assert.Null(ex.ErrorCode);
     }

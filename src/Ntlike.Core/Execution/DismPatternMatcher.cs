@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -13,7 +14,7 @@ public sealed record DismPatternMatch(string Name, string DisplayName, string Pa
 
 /// <summary>
 /// Résolution des actions DISM dynamiques (<see cref="DismPatternAction"/>) contre le contenu réel de l'image : motifs à
-/// jokers (<c>*</c>, <c>?</c>) insensibles à la casse, espaces de début et de fin ignorés. Utilisé par l'exécuteur et par
+/// jokers (<c>*</c>, <c>?</c>) insensibles à la casse, <c>!</c> pour conserver (<see cref="RemovalPatterns"/>). Utilisé par l'exécuteur et par
 /// les interfaces (aperçu de ce qui sera supprimé).
 /// </summary>
 /// <remarks>
@@ -30,13 +31,8 @@ public sealed record DismPatternMatch(string Name, string DisplayName, string Pa
 /// </remarks>
 public static class DismPatternMatcher
 {
-    /// <summary>Motifs utilisables (non vides, sans espaces de bord).</summary>
-    public static IReadOnlyList<string> NormalizePatterns(IEnumerable<string>? patterns) =>
-        (patterns ?? [])
-            .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Select(p => p.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+    /// <summary>Motifs utilisables (non vides, sans espaces de bord ni doublon), <c>!</c> compris.</summary>
+    public static IReadOnlyList<string> NormalizePatterns(IEnumerable<string>? patterns) => RemovalPatterns.Normalize(patterns);
 
     public static IReadOnlyList<DismPatternMatch> Match(RemoveProvisionedAppxAction action, IEnumerable<AppxPackageInfo> packages)
     {
@@ -98,13 +94,13 @@ public static class DismPatternMatcher
             d => [d.PublishedName, d.OriginalFileName, d.OriginalFileName is null ? null : WinPath.GetFileName(d.OriginalFileName)]);
     }
 
-    /// <summary>Motifs de l'action qui ne retiennent aucun élément.</summary>
+    /// <summary>Motifs de retrait de l'action qui ne retiennent aucun élément (les motifs <c>!</c> n'en font pas partie).</summary>
     public static IReadOnlyList<string> UnmatchedPatterns(DismPatternAction action, IReadOnlyList<DismPatternMatch> matches)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(matches);
         var used = new HashSet<string>(matches.Select(m => m.Pattern), StringComparer.OrdinalIgnoreCase);
-        return NormalizePatterns(action.Patterns).Where(p => !used.Contains(p)).ToList();
+        return RemovalPatterns.Parse(action.Patterns).Remove.Where(p => !used.Contains(p)).ToList();
     }
 
     /// <summary>Libellé français du type d'élément (pluriel), ex. « applications provisionnées ».</summary>
@@ -165,19 +161,17 @@ public static class DismPatternMatcher
         Func<T, string> displayName,
         Func<T, string?[]> keys)
     {
-        var patterns = NormalizePatterns(rawPatterns);
+        var patterns = RemovalPatterns.Parse(rawPatterns);
         var result = new List<DismPatternMatch>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (patterns.Count == 0)
+        if (patterns.IsEmpty)
         {
             return result;
         }
 
         foreach (var item in items)
         {
-            var candidates = keys(item);
-            var pattern = patterns.FirstOrDefault(p => candidates.Any(k => Wildcard.IsMatch(k, p)));
-            if (pattern is null)
+            if (patterns.Match(keys(item)) is not { } pattern)
             {
                 continue;
             }

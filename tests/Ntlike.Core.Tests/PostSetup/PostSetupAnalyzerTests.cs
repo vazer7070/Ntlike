@@ -79,6 +79,11 @@ public class PostSetupAnalyzerTests
         Assert.Equal(severity, issue.Severity);
         Assert.False(string.IsNullOrWhiteSpace(issue.Message));
         Assert.Matches(@"^NTL-POST-\d{3}$", issue.Code);
+        Assert.All(issues, i =>
+        {
+            Assert.InRange(i.Message.Length, 1, 120);
+            Assert.DoesNotContain('\n', i.Message);
+        });
     }
 
     [Fact]
@@ -268,8 +273,8 @@ public class PostSetupAnalyzerTests
         var issue = Assert.Single(Scenario("cle-oem"), i => i.Code == PostSetupIssueCodes.OemKeySkipsSetupComplete);
 
         Assert.Contains("canal OEM", issue.Message);
-        Assert.Contains("Les clés de vente au détail, MAK et KMS clientes (GVLK) ne sont pas concernées", issue.Message);
-        Assert.Contains("will not run SetupComplete.cmd", issue.Message);
+        Assert.Contains("clé de vente, MAK ou KMS cliente (GVLK)", issue.Detail);
+        Assert.Contains("will not run SetupComplete.cmd", issue.Detail);
     }
 
     [Fact]
@@ -277,9 +282,9 @@ public class PostSetupAnalyzerTests
     {
         var issue = Assert.Single(Scenario("nettoyage-autologon"), i => i.Code == PostSetupIssueCodes.AnswerFileCleanupDeferred);
 
-        Assert.Contains("ouverture de session automatique (AutoLogon)", issue.Message);
-        Assert.Contains($"au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures", issue.Message);
-        Assert.Contains(PostSetupPaths.DeferredTaskFullName, issue.Message);
+        Assert.Contains("AutoLogon", issue.Message);
+        Assert.Contains($"au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures", issue.Detail);
+        Assert.Contains(PostSetupPaths.DeferredTaskFullName, issue.Detail);
     }
 
     /// <summary>Problèmes de l'aperçu pour un scénario nommé.</summary>

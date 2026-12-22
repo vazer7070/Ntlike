@@ -255,6 +255,22 @@ public sealed class ProcessRunnerTests
         Assert.Equal([directory.FullName, "valeur é"], lines);
     }
 
+    [Theory]
+    [InlineData(
+        @"C:\Users\essai\Documents\PowerShell\Modules;C:\Program Files\PowerShell\Modules;c:\program files\powershell\7\Modules\;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules",
+        @"C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules")]
+    [InlineData(@"D:\Scripts\PowerShell\Modules; C:\Outils\pwsh\Modules", @"D:\Scripts\PowerShell\Modules")]
+    [InlineData(@"C:\Program Files\PowerShell\7\Modules;", null)]
+    public void Modules_of_PowerShell_7_are_not_passed_to_programs(string value, string? expected)
+    {
+        string[] core =
+        [
+            @"c:\program files\powershell\7\Modules\Microsoft.PowerShell.Security", @"C:\Program Files\PowerShell\7\Modules\Microsoft.PowerShell.Security",
+            @"C:\Outils\pwsh\Modules\Microsoft.PowerShell.Security", @"C:\Windows\system32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Security",
+        ];
+        Assert.Equal(expected, ModulePath.WithoutPowerShell7(value, @"C:\Users\essai\Documents", @"C:\Program Files", core.Contains));
+    }
+
     [Fact]
     public async Task Timeout_kills_the_whole_process_tree()
     {

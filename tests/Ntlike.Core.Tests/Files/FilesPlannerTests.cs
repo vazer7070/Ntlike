@@ -111,6 +111,8 @@ public class FilesPlannerTests
     [InlineData(@"Windows\..\..\x", "sort de la racine")]
     [InlineData(@"C:\Windows\x.txt", "hors de l'image montée")]
     [InlineData(@"\\serveur\partage\x", "chemin réseau")]
+    [InlineData(@"Documents and Settings\Default", "Users\\Default")]
+    [InlineData(@"ProgramData\Bureau\a.txt", "Users\\Public\\Desktop")]
     [InlineData(@".\", "la racine de l'image")]
     [InlineData(@"Windows\a?b", "invalide")]
     [InlineData(@"Windows\dossier.\x", "point ou l'espace final")]
@@ -120,7 +122,7 @@ public class FilesPlannerTests
 
         Assert.Empty(FilesPlanner.CopyFiles(context));
         var issue = AssertIssue(context, RegistryIssueCodes.FileDestinationInvalid, IssueSeverity.Error, "settings.files[0]", reason);
-        Assert.Contains("a.txt", issue.Message);
+        Assert.Contains("Copie de a.txt", issue.Message);
     }
 
     [Theory]
@@ -134,22 +136,69 @@ public class FilesPlannerTests
     [InlineData(@"Users\Default\NTUSER.DAT")]
     [InlineData(@"Windows\System32\ntoskrnl.exe")]
     [InlineData(@"Windows\System32\winload.efi")]
-    public void Critical_destinations_are_refused(string destination)
+    public void Critical_destinations_are_copied_with_a_warning(string destination)
     {
         var context = Install(Copies(new FileCopy { Source = @"D:\a.bin", Destination = destination }), inputs: new InMemoryPlanInputs().AddBytes(@"D:\a.bin", [1]));
 
-        Assert.Empty(FilesPlanner.CopyFiles(context));
-        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Error, "settings.files[0]", "emplacement critique");
+        var step = Assert.Single(FilesPlanner.CopyFiles(context));
+        Assert.Single(step.Actions.OfType<CopyAction>());
+        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Warning, "settings.files[0]", "Emplacement critique");
     }
 
     [Fact]
-    public void Folder_whose_content_would_replace_critical_files_is_refused()
+    public void Folder_whose_content_replaces_critical_files_is_copied_with_a_warning()
     {
         var inputs = new InMemoryPlanInputs().AddBytes(@"D:\Kit\System32\drivers\x.sys", [1]).AddBytes(@"D:\Kit\System32\config\SAM", [2]);
         var context = Install(Copies(new FileCopy { Source = @"D:\Kit", Destination = "Windows" }), inputs: inputs);
 
+        Assert.Single(FilesPlanner.CopyFiles(context));
+        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Warning, "settings.files[0]", @"Windows\System32\config\SAM");
+    }
+
+    [Fact]
+    public void Folder_whose_content_leaves_the_image_through_a_link_is_an_error()
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\Kit\Application Data\Contoso\a.ini", [1]);
+        var context = Install(Copies(new FileCopy { Source = @"D:\Kit", Destination = "ProgramData" }), inputs: inputs);
+
         Assert.Empty(FilesPlanner.CopyFiles(context));
-        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Error, "settings.files[0]", @"Windows\System32\config\SAM");
+        AssertIssue(context, RegistryIssueCodes.FileDestinationInvalid, IssueSeverity.Error, "settings.files[0]", @"ProgramData\Contoso\a.ini");
+    }
+
+    [Theory]
+    [InlineData(ImageTargetKind.WinRE, ImageTargets.WinRE)]
+    [InlineData(ImageTargetKind.BootWinPE, ImageTargets.BootWinPE)]
+    [InlineData(ImageTargetKind.BootSetup, ImageTargets.BootSetup)]
+    public void Files_are_copied_into_the_targeted_images_only(ImageTargetKind kind, ImageTargets targets)
+    {
+        var preset = Copies(
+            new FileCopy { Source = @"D:\a.exe", Destination = @"Tools\", Targets = targets },
+            new FileCopy { Source = @"D:\b.exe", Destination = @"Tools\" });
+        preset.Settings.OemFolder = @"D:\Oem";
+        var context = TestContexts.Create(preset, kind: kind, inputs: new InMemoryPlanInputs().AddBytes(@"D:\a.exe", [1]).AddBytes(@"D:\b.exe", [1]));
+
+        var step = Assert.Single(FilesPlanner.CopyFiles(context));
+
+        Assert.EndsWith(@"\Tools\a.exe", Assert.Single(step.Actions.OfType<CopyAction>()).Destination, StringComparison.Ordinal);
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
+    public void Copies_into_windows_make_protected_files_writable_first()
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\l'hôte.exe", [1]).AddBytes(@"D:\b.txt", [1]);
+        var context = Install(
+            Copies(
+                new FileCopy { Source = @"D:\b.txt", Destination = @"Outils\b.txt" },
+                new FileCopy { Source = @"D:\l'hôte.exe", Destination = @"Windows\System32\notepad.exe" }),
+            inputs: inputs);
+
+        var step = Assert.Single(FilesPlanner.CopyFiles(context));
+
+        var script = Assert.IsType<PowerShellAction>(step.Actions[0]).Script;
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains(@"Source = 'D:\l''hôte.exe'; Destination = '" + Mount + @"\Windows\System32\notepad.exe'", script);
+        Assert.DoesNotContain("b.txt", script);
     }
 
     [Fact]
@@ -236,14 +285,19 @@ public class FilesPlannerTests
         var step = Assert.Single(steps);
         Assert.StartsWith("install#1:oem-folder:", step.Id);
         Assert.Equal(PlanPhase.Files, step.Phase);
-        Assert.Equal([@"copy D:\Oem\$OEM$\$$ -> " + Mount + @"\Windows", @"copy D:\Oem\$OEM$\$1 -> " + Mount], Describe(step));
+        Assert.Equal(
+            [
+                @"copy D:\Oem\$OEM$\$$ -> " + Mount + @"\Windows",
+                @"copy D:\Oem\$OEM$\$1 -> " + Mount,
+                @"copy D:\Oem\$OEM$\$Progs -> " + Mount + @"\Program Files",
+            ],
+            Describe(step));
         var unsupported = context.WithCode(RegistryIssueCodes.OemFolderUnsupportedItem);
-        Assert.Equal(3, unsupported.Count);
+        Assert.Equal(2, unsupported.Count);
         Assert.All(unsupported, w => Assert.Equal(IssueSeverity.Warning, w.Severity));
-        Assert.Contains(unsupported, w => w.Message.Contains("« $Progs »", StringComparison.Ordinal));
         Assert.Contains(unsupported, w => w.Message.Contains("« textmode »", StringComparison.Ordinal));
         Assert.Contains(unsupported, w => w.Message.Contains("« lisezmoi.txt »", StringComparison.Ordinal));
-        Assert.Equal(3, context.Issues.Count);
+        Assert.Equal(2, context.Issues.Count);
     }
 
     [Fact]
@@ -258,7 +312,7 @@ public class FilesPlannerTests
     }
 
     [Fact]
-    public void Oem_folder_with_critical_content_is_refused()
+    public void Oem_folder_with_critical_content_is_copied_with_a_warning()
     {
         var inputs = new InMemoryPlanInputs()
             .AddBytes(@"D:\Oem\$OEM$\$$\System32\config\SOFTWARE", [1])
@@ -267,19 +321,18 @@ public class FilesPlannerTests
 
         var step = Assert.Single(FilesPlanner.CopyFiles(context));
 
-        Assert.Equal([@"copy D:\Oem\$OEM$\$1 -> " + Mount], Describe(step));
-        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Error, "settings.oemFolder", @"Windows\System32\config\SOFTWARE");
+        Assert.Equal([@"copy D:\Oem\$OEM$\$$ -> " + Mount + @"\Windows", @"copy D:\Oem\$OEM$\$1 -> " + Mount], Describe(step));
+        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Warning, "settings.oemFolder", @"Windows\System32\config\SOFTWARE");
     }
 
     [Fact]
-    public void Oem_folder_with_only_critical_content_reports_no_extra_warning()
+    public void Oem_folder_that_leaves_the_image_through_a_link_is_an_error()
     {
-        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\Oem\$OEM$\$1\Users\Default\NTUSER.DAT", [1]);
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\Oem\$OEM$\$1\Documents and Settings\Default\a.txt", [1]);
         var context = Install(new Preset { Name = "Test", Settings = new SystemSettingsOptions { OemFolder = @"D:\Oem\$OEM$" } }, inputs: inputs);
 
         Assert.Empty(FilesPlanner.CopyFiles(context));
-        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Error, "settings.oemFolder");
-        Assert.False(context.HasCode(RegistryIssueCodes.OemFolderEmpty));
+        AssertIssue(context, RegistryIssueCodes.FileDestinationInvalid, IssueSeverity.Error, "settings.oemFolder", @"Users\Default\a.txt");
     }
 
     [Fact]
@@ -298,7 +351,7 @@ public class FilesPlannerTests
         var missing = Install(new Preset { Name = "Test", Settings = new SystemSettingsOptions { OemFolder = @"D:\Absent" } }, inputs: new InMemoryPlanInputs());
         var empty = Install(
             new Preset { Name = "Test", Settings = new SystemSettingsOptions { OemFolder = @"D:\Oem\$OEM$" } },
-            inputs: new InMemoryPlanInputs().AddBytes(@"D:\Oem\$OEM$\$Docs\a.txt", [1]));
+            inputs: new InMemoryPlanInputs().AddBytes(@"D:\Oem\$OEM$\C\a.txt", [1]));
 
         Assert.Empty(FilesPlanner.CopyFiles(missing));
         Assert.Empty(FilesPlanner.CopyFiles(empty));
@@ -459,7 +512,7 @@ public class FilesPlannerTests
 
     private static Preset Logo(string path) => new() { Name = "Test", Settings = new SystemSettingsOptions { Oem = new OemInformation { LogoPath = path } } };
 
-    private static List<string> Describe(PlanStep step) => step.Actions.Select(a => a switch
+    private static List<string> Describe(PlanStep step) => step.Actions.Where(a => a is not PowerShellAction { Description: "Autoriser le remplacement des fichiers protégés de Windows" }).Select(a => a switch
     {
         CreateDirectoryAction d => "mkdir " + d.Path,
         CopyAction c => $"copy {c.Source} -> {c.Destination}",
@@ -493,9 +546,10 @@ public class FilesPlannerTests
         Assert.Equal(path, issue.Path);
         if (fragment is not null)
         {
-            Assert.Contains(fragment, issue.Message);
+            Assert.Contains(fragment, issue.Message + " " + issue.Detail, StringComparison.OrdinalIgnoreCase);
         }
 
+        Assert.InRange(issue.Message.Length, 1, 120);
         return issue;
     }
 }

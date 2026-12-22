@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Dépôt des pilotes et des scripts sur le serveur FOG (SFTP). -->
+    <PackageReference Include="SSH.NET" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Ntlike.Core.Tests" />
   </ItemGroup>
 

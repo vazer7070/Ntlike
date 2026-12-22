@@ -122,6 +122,8 @@ public static class DomainJoinValidator
         var issues = new List<ValidationIssue>();
         void Add(IssueSeverity severity, string code, string message, string? path) =>
             issues.Add(new ValidationIssue(severity, code, message) { Path = path });
+        void Explain(IssueSeverity severity, string code, string message, string detail, string? path) =>
+            issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
 
         var nameMode = unattend?.ComputerNameMode ?? ComputerNameMode.Random;
         switch (domain.Mode)
@@ -132,7 +134,7 @@ public static class DomainJoinValidator
             case DomainJoinMode.Workgroup:
                 if (UnattendValidation.CheckWorkgroupName(domain.Workgroup) is { } workgroupError)
                 {
-                    Add(IssueSeverity.Error, DomainIssueCodes.WorkgroupInvalid, $"Groupe de travail invalide : {workgroupError}.", "domain.workgroup");
+                    Explain(IssueSeverity.Error, DomainIssueCodes.WorkgroupInvalid, "Le nom du groupe de travail est invalide.", Sentence(workgroupError), "domain.workgroup");
                 }
 
                 if (!string.IsNullOrWhiteSpace(domain.Domain) || !string.IsNullOrWhiteSpace(domain.Username) || domain.Password is not null
@@ -144,33 +146,33 @@ public static class DomainJoinValidator
                 break;
 
             case DomainJoinMode.Unattend:
-                ValidateDomainAndOu(domain, Add);
+                ValidateDomainAndOu(domain, issues);
                 if (domain.UnsecureJoin)
                 {
                     Add(
                         IssueSeverity.Info,
                         DomainIssueCodes.UnsecureJoin,
-                        "Jonction sans identifiants (UnsecureJoin) : le compte ordinateur doit être pré-créé dans l'annuaire pour ce nom d'ordinateur.",
+                        "Jonction sans identifiants : le compte de cet ordinateur doit déjà exister dans l'annuaire.",
                         "domain.unsecureJoin");
                 }
                 else
                 {
-                    ValidateCredentials(domain, Add);
-                    Add(
+                    ValidateCredentials(domain, issues);
+                    Explain(
                         IssueSeverity.Warning,
                         DomainIssueCodes.CredentialsInAnswerFile,
-                        "Jonction par le fichier de réponses : le mot de passe du compte de jonction y figure en clair (il n'est jamais masqué). "
-                        + "Utilisez un compte limité à la jonction ; le programme d'installation l'efface de sa copie et le nettoyage de post-installation supprime les fichiers de réponses.",
+                        "Le mot de passe du compte de jonction est en clair dans le fichier de réponses.",
+                        "Utilisez un compte limité à la jonction. Windows l'efface de sa copie et la post-installation supprime les fichiers de réponses.",
                         "domain.password");
                 }
 
                 if (nameMode == ComputerNameMode.Pattern)
                 {
-                    Add(
+                    Explain(
                         IssueSeverity.Warning,
                         DomainIssueCodes.PatternWithUnattendJoin,
-                        "Modèle de nom avec une jonction par le fichier de réponses : l'ordinateur rejoint le domaine sous un nom aléatoire et n'est pas renommé "
-                        + "ensuite (renommer un membre du domaine exige des identifiants du domaine). Préférez un nom fixe ou la jonction après l'installation (PostSetup).",
+                        "L'ordinateur rejoint le domaine sous un nom aléatoire : le modèle de nom n'est pas appliqué.",
+                        "Renommer un membre du domaine exige des identifiants du domaine : préférez un nom fixe ou la jonction après l'installation.",
                         "unattend.computerNameMode");
                 }
 
@@ -179,71 +181,75 @@ public static class DomainJoinValidator
             case DomainJoinMode.OfflineBlob:
                 if (string.IsNullOrWhiteSpace(domain.OfflineBlobFile))
                 {
-                    Add(
+                    Explain(
                         IssueSeverity.Error,
                         DomainIssueCodes.BlobFileNotConfigured,
-                        "Jonction hors ligne : aucun fichier de blob n'est indiqué (fichier produit par djoin /provision /savefile).",
+                        "Jonction hors ligne : indiquez le fichier de blob.",
+                        "Il est créé par djoin /provision /savefile sur une machine du domaine.",
                         "domain.offlineBlobFile");
                 }
 
                 if (!string.IsNullOrWhiteSpace(domain.OrganizationalUnit))
                 {
-                    Add(
+                    Explain(
                         IssueSeverity.Warning,
                         DomainIssueCodes.OrganizationalUnitIgnored,
-                        "Jonction hors ligne : l'unité d'organisation est ignorée ; elle se choisit à la création du blob (djoin /provision /machineou).",
+                        "Jonction hors ligne : l'unité d'organisation est ignorée.",
+                        "Elle se choisit à la création du blob (djoin /provision /machineou).",
                         "domain.organizationalUnit");
                 }
 
                 Add(
                     IssueSeverity.Warning,
                     DomainIssueCodes.BlobSingleMachine,
-                    "Un blob de jonction hors ligne correspond à un seul compte ordinateur : l'image ou le support produit ne convient qu'à un seul poste.",
+                    "Un blob correspond à un seul compte ordinateur : l'image produite ne convient qu'à un poste.",
                     "domain.offlineBlobFile");
                 if (nameMode != ComputerNameMode.Fixed)
                 {
-                    Add(
+                    Explain(
                         IssueSeverity.Warning,
                         DomainIssueCodes.BlobComputerName,
-                        "Jonction hors ligne : le compte ordinateur est celui du blob (djoin /provision /machine) ; indiquez ce nom en mode « nom fixe ».",
+                        "Jonction hors ligne : le nom de l'ordinateur doit être celui du blob, en nom fixe.",
+                        "Ce nom est celui donné à djoin /provision /machine.",
                         "unattend.computerNameMode");
                 }
 
                 break;
 
             case DomainJoinMode.PostSetup:
-                ValidateDomainAndOu(domain, Add);
-                ValidateCredentials(domain, Add);
+                ValidateDomainAndOu(domain, issues);
+                ValidateCredentials(domain, issues);
                 if (domain.RetryCount < 1 || domain.RetryCount > 100)
                 {
-                    Add(IssueSeverity.Warning, DomainIssueCodes.RetrySettings, "Le nombre de tentatives de jonction doit être compris entre 1 et 100 : la valeur est ramenée dans cet intervalle.", "domain.retryCount");
+                    Add(IssueSeverity.Warning, DomainIssueCodes.RetrySettings, "Tentatives de jonction : la valeur est ramenée entre 1 et 100.", "domain.retryCount");
                 }
 
                 if (domain.RetryDelaySeconds < 0 || domain.RetryDelaySeconds > 3600)
                 {
-                    Add(IssueSeverity.Warning, DomainIssueCodes.RetrySettings, "Le délai entre deux tentatives doit être compris entre 0 et 3600 secondes : la valeur est ramenée dans cet intervalle.", "domain.retryDelaySeconds");
+                    Add(IssueSeverity.Warning, DomainIssueCodes.RetrySettings, "Délai entre deux tentatives : la valeur est ramenée entre 0 et 3600 secondes.", "domain.retryDelaySeconds");
                 }
 
-                Add(
+                Explain(
                     IssueSeverity.Info,
                     DomainIssueCodes.PostSetupJoin,
-                    "Jonction après l'installation (SetupComplete) : le mot de passe du compte de jonction est inscrit dans le script de post-installation, "
-                    + "marqué sensible et supprimé du poste à la fin de la post-installation. Le contrôleur de domaine doit être joignable.",
+                    "Le mot de passe du compte de jonction est placé dans la post-installation, puis supprimé du poste.",
+                    "Le contrôleur de domaine doit être joignable pendant SetupComplete.",
                     "domain.password");
                 break;
 
             case DomainJoinMode.FogClient:
-                Add(
+                Explain(
                     IssueSeverity.Info,
                     DomainIssueCodes.FogClient,
-                    "Jonction déléguée au client FOG : renseignez les paramètres Active Directory de l'hôte dans FOG ; aucun identifiant n'est placé dans l'image.",
+                    "Jonction par le client FOG : renseignez Active Directory sur l'hôte dans FOG.",
+                    "Aucun identifiant n'est placé dans l'image.",
                     "domain.mode");
                 if (!string.IsNullOrWhiteSpace(domain.Username) || domain.Password is not null)
                 {
                     Add(
                         IssueSeverity.Warning,
                         DomainIssueCodes.FogCredentialsIgnored,
-                        "Jonction par le client FOG : le compte et le mot de passe du preset sont ignorés (FOG utilise les paramètres AD de l'hôte).",
+                        "Jonction par le client FOG : le compte et le mot de passe du preset sont ignorés.",
                         "domain.username");
                 }
 
@@ -252,7 +258,7 @@ public static class DomainJoinValidator
                     Add(
                         IssueSeverity.Info,
                         DomainIssueCodes.FogComputerName,
-                        "Jonction par le client FOG : FOG impose le nom de l'hôte ; un nom aléatoire (*) suffit dans le fichier de réponses.",
+                        "Jonction par le client FOG : FOG impose le nom de l'hôte, un nom aléatoire suffit.",
                         "unattend.computerNameMode");
                 }
 
@@ -267,20 +273,22 @@ public static class DomainJoinValidator
                 {
                     if (DomainAccountName.TryParse(domain.LocalAdministrators[i], domain.Domain ?? "DOMAINE") is null)
                     {
-                        Add(
+                        Explain(
                             IssueSeverity.Warning,
                             DomainIssueCodes.LocalAdministratorInvalid,
-                            $"Administrateur local du domaine ignoré : « {domain.LocalAdministrators[i]} » n'a pas la forme DOMAINE\\Nom, nom@domaine ou Nom.",
+                            $"Administrateur local invalide, ignoré : « {domain.LocalAdministrators[i]} ».",
+                            "Formes acceptées : DOMAINE\\Nom, nom@domaine ou Nom.",
                             $"domain.localAdministrators[{i}]");
                     }
                 }
             }
             else
             {
-                Add(
+                Explain(
                     IssueSeverity.Warning,
                     DomainIssueCodes.LocalAdministratorsIgnored,
-                    "Les administrateurs locaux du domaine ne sont ajoutés qu'avec une jonction Unattend, hors ligne ou après l'installation.",
+                    "Sans jonction faite par NTLike, les administrateurs locaux du domaine ne sont pas ajoutés.",
+                    "Ils le sont avec une jonction par le fichier de réponses, hors ligne ou après l'installation.",
                     "domain.localAdministrators");
             }
         }
@@ -298,15 +306,21 @@ public static class DomainJoinValidator
     public static string? CredentialDomain(DomainJoinOptions domain) =>
         string.IsNullOrWhiteSpace(domain.CredentialDomain) ? domain.Domain?.Trim() : domain.CredentialDomain.Trim();
 
-    private static void ValidateDomainAndOu(DomainJoinOptions domain, Action<IssueSeverity, string, string, string?> add)
+    /// <summary>Explication d'un contrôle (<see cref="UnattendValidation"/>) écrite comme une phrase.</summary>
+    private static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..] + ".";
+
+    private static void ValidateDomainAndOu(DomainJoinOptions domain, List<ValidationIssue> issues)
     {
+        void Add(IssueSeverity severity, string code, string message, string? path, string? detail = null) =>
+            issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+
         if (string.IsNullOrWhiteSpace(domain.Domain))
         {
-            add(IssueSeverity.Error, DomainIssueCodes.DomainMissing, "Jonction au domaine : le nom DNS du domaine est obligatoire.", "domain.domain");
+            Add(IssueSeverity.Error, DomainIssueCodes.DomainMissing, "Jonction au domaine : le nom DNS du domaine est obligatoire.", "domain.domain");
         }
         else if (UnattendValidation.CheckDomainName(domain.Domain.Trim()) is { } domainError)
         {
-            add(IssueSeverity.Error, DomainIssueCodes.DomainInvalid, $"Domaine invalide : {domainError}.", "domain.domain");
+            Add(IssueSeverity.Error, DomainIssueCodes.DomainInvalid, "Le domaine n'est pas un nom DNS valide.", "domain.domain", Sentence(domainError));
         }
 
         if (string.IsNullOrWhiteSpace(domain.OrganizationalUnit))
@@ -317,40 +331,43 @@ public static class DomainJoinValidator
         var ou = domain.OrganizationalUnit.Trim();
         if (UnattendValidation.CheckOrganizationalUnit(ou) is { } ouError)
         {
-            add(IssueSeverity.Error, DomainIssueCodes.OrganizationalUnitInvalid, $"Unité d'organisation invalide : {ouError}.", "domain.organizationalUnit");
+            Add(IssueSeverity.Error, DomainIssueCodes.OrganizationalUnitInvalid, "Le chemin de l'unité d'organisation est invalide.", "domain.organizationalUnit", Sentence(ouError));
         }
         else if (!string.IsNullOrWhiteSpace(domain.Domain)
             && UnattendValidation.DomainFromDistinguishedName(ou) is { } ouDomain
             && !string.Equals(ouDomain, domain.Domain.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            add(
+            Add(
                 IssueSeverity.Warning,
                 DomainIssueCodes.OrganizationalUnitDomainMismatch,
-                $"L'unité d'organisation désigne le domaine « {ouDomain} », différent du domaine joint « {domain.Domain.Trim()} ».",
+                $"L'unité d'organisation est dans « {ouDomain} », pas dans le domaine joint « {domain.Domain.Trim()} ».",
                 "domain.organizationalUnit");
         }
     }
 
-    private static void ValidateCredentials(DomainJoinOptions domain, Action<IssueSeverity, string, string, string?> add)
+    private static void ValidateCredentials(DomainJoinOptions domain, List<ValidationIssue> issues)
     {
+        void Add(IssueSeverity severity, string code, string message, string? path, string? detail = null) =>
+            issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+
         if (string.IsNullOrWhiteSpace(domain.Username))
         {
-            add(IssueSeverity.Error, DomainIssueCodes.UsernameMissing, "Jonction au domaine : le compte de jonction est obligatoire.", "domain.username");
+            Add(IssueSeverity.Error, DomainIssueCodes.UsernameMissing, "Jonction au domaine : le compte de jonction est obligatoire.", "domain.username");
         }
         else if (UnattendValidation.CheckJoinUsername(domain.Username) is { } userError)
         {
-            add(IssueSeverity.Error, DomainIssueCodes.UsernameInvalid, $"Compte de jonction invalide : {userError}.", "domain.username");
+            Add(IssueSeverity.Error, DomainIssueCodes.UsernameInvalid, "Le nom du compte de jonction est invalide.", "domain.username", Sentence(userError));
         }
 
         if (domain.Password is null || domain.Password.IsEmpty)
         {
-            add(IssueSeverity.Error, DomainIssueCodes.PasswordMissing, "Jonction au domaine : le mot de passe du compte de jonction est obligatoire.", "domain.password");
+            Add(IssueSeverity.Error, DomainIssueCodes.PasswordMissing, "Jonction au domaine : le mot de passe du compte de jonction est obligatoire.", "domain.password");
         }
 
         if (!string.IsNullOrWhiteSpace(domain.CredentialDomain)
             && UnattendValidation.CheckDomainName(domain.CredentialDomain.Trim()) is not null)
         {
-            add(
+            Add(
                 IssueSeverity.Error,
                 DomainIssueCodes.CredentialDomainInvalid,
                 "Domaine du compte de jonction invalide : indiquez un nom NetBIOS (CORP) ou DNS (corp.contoso.local).",

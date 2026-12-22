@@ -77,6 +77,9 @@ public sealed record PlanRunOptions
     /// <summary>Continue après une étape en échec.</summary>
     public bool ContinueOnError { get; init; }
 
+    /// <summary>Exécute le plan malgré ses erreurs.</summary>
+    public bool AllowPlanWithErrors { get; init; }
+
     /// <summary>Étape de reprise ; null = depuis le début.</summary>
     public string? StartAtStepId { get; init; }
 
@@ -156,6 +159,7 @@ public sealed partial class PlanRun : ObservableObject
 
     private readonly SecretMasker _masker;
     private readonly Dictionary<PlanStep, RunStep> _byStep = new(ReferenceEqualityComparer.Instance);
+    private int _startedActions;
 
     public PlanRun(BuildPlan plan, PlanRunOptions options, DateTimeOffset startedAt, string? logFile = null)
     {
@@ -213,13 +217,13 @@ public sealed partial class PlanRun : ObservableObject
     [ObservableProperty]
     private double? _actionProgress;
 
-    /// <summary>Progression de l'ensemble : part des étapes terminées (0 à 100).</summary>
+    /// <summary>Progression de l'ensemble (0 à 100) : étapes terminées, puis avancement de l'étape en cours. Ne recule jamais.</summary>
     [ObservableProperty]
     private double _overallProgress;
 
     /// <summary>L'action en cours (montage, démontage…) ne doit pas être interrompue.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanCancel))]
+    [NotifyPropertyChangedFor(nameof(StateText))]
     private bool _isUninterruptible;
 
     /// <summary>L'annulation est demandée : elle prend effet dès que possible.</summary>
@@ -238,7 +242,9 @@ public sealed partial class PlanRun : ObservableObject
     [ObservableProperty]
     private string? _error;
 
+    /// <summary>Temps écoulé, tenu à jour chaque seconde ; durée totale une fois l'exécution terminée.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DurationText))]
     private TimeSpan _duration;
 
     /// <summary>Étape à laquelle reprendre après un échec ou une annulation, null si la reprise n'est pas possible.</summary>
@@ -250,17 +256,20 @@ public sealed partial class PlanRun : ObservableObject
 
     public bool IsRunning => State == PlanRunState.Running;
 
-    public bool CanCancel => IsRunning && !IsCancelling && !IsUninterruptible && !IsRollingBack;
+    public string DurationText => Duration.TotalSeconds < 1 && IsRunning ? "0 s" : FinishText.Duration(Duration);
+
+    /// <summary>L'annulation peut être demandée ; pendant un montage, elle prend effet à la fin de l'opération.</summary>
+    public bool CanCancel => IsRunning && !IsCancelling && !IsRollingBack;
 
     public string PositionText => CurrentStep is { } step ? $"Étape {step.Number} sur {Steps.Count}" : string.Empty;
 
     public string StateText => State switch
     {
         PlanRunState.Running when IsRollingBack => "Retour arrière en cours",
-        PlanRunState.Running when IsCancelling => "Annulation en cours",
+        PlanRunState.Running when IsCancelling => IsUninterruptible ? "Annulation après cette opération" : "Annulation en cours",
         PlanRunState.Running => IsSimulation ? "Simulation en cours" : "Exécution en cours",
         PlanRunState.Succeeded => IsSimulation ? "Simulation réussie" : "Exécution réussie",
-        PlanRunState.SucceededWithWarnings => IsSimulation ? "Simulation terminée avec des avertissements" : "Exécution réussie avec des avertissements",
+        PlanRunState.SucceededWithWarnings => IsSimulation ? "Simulation réussie" : "Exécution réussie",
         PlanRunState.CompletedWithErrors => "Exécution terminée avec des erreurs",
         PlanRunState.Cancelled => IsSimulation ? "Simulation annulée" : "Exécution annulée",
         _ => IsSimulation ? "Échec de la simulation" : "Échec de l'exécution",
@@ -279,6 +288,7 @@ public sealed partial class PlanRun : ObservableObject
         ActionProgress = null;
         IsUninterruptible = false;
         IsRollingBack = false;
+        _startedActions = 0;
         Append(RunLineKind.Step, $"Étape {row.Number}/{Steps.Count} : {row.Title}");
     }
 
@@ -291,6 +301,8 @@ public sealed partial class PlanRun : ObservableObject
 
         // Une action d'une étape déjà terminée appartient au retour arrière de la portée que cette étape a ouverte.
         IsRollingBack = _byStep.TryGetValue(step, out var row) && row.Status is not (RunStepStatus.Running or RunStepStatus.Pending);
+        _startedActions++;
+        UpdateOverallProgress();
         if (!IsSimulation)
         {
             Append(RunLineKind.Command, CurrentAction);
@@ -303,7 +315,11 @@ public sealed partial class PlanRun : ObservableObject
         Append(line.StartsWith("> ", StringComparison.Ordinal) ? RunLineKind.Command : RunLineKind.Output, line);
     }
 
-    public void OnProgress(double percent) => ActionProgress = Math.Clamp(percent, 0, 100);
+    public void OnProgress(double percent)
+    {
+        ActionProgress = Math.Clamp(percent, 0, 100);
+        UpdateOverallProgress();
+    }
 
     public void OnWarning(string message)
     {
@@ -339,7 +355,7 @@ public sealed partial class PlanRun : ObservableObject
         }
 
         IsUninterruptible = false;
-        OverallProgress = 100.0 * Steps.Count(s => s.Status is not (RunStepStatus.Pending or RunStepStatus.Running or RunStepStatus.NotRun)) / Steps.Count;
+        UpdateOverallProgress();
     }
 
     /// <summary>Termine l'exécution avec le résultat du moteur.</summary>
@@ -372,6 +388,18 @@ public sealed partial class PlanRun : ObservableObject
     /// <summary>L'action ne doit jamais être interrompue une fois lancée : l'image resterait à moitié montée.</summary>
     internal static bool IsUninterruptibleAction(PlanAction action) =>
         action is RunProcessAction { Arguments: { Length: > 0 } arguments } && DismService.IsUninterruptible(arguments);
+
+    private void UpdateOverallProgress()
+    {
+        var done = (double)Steps.Count(s => s.Status is not (RunStepStatus.Pending or RunStepStatus.Running or RunStepStatus.NotRun));
+        if (CurrentStep is { IsRunning: true } current)
+        {
+            var actions = Math.Max(1, current.Step.Actions.Count + current.Step.Finally.Count);
+            done += Math.Clamp((Math.Max(0, _startedActions - 1) + ((ActionProgress ?? 0) / 100)) / actions, 0, 1);
+        }
+
+        OverallProgress = Math.Max(OverallProgress, Math.Min(100, 100 * done / Steps.Count));
+    }
 
     private void End(PlanRunState state, TimeSpan duration, string? error)
     {

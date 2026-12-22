@@ -310,8 +310,8 @@ public class NetworkKitPlannerTests
         Assert.Contains("NTL-NET-020", context.Codes(IssueSeverity.Warning));
         var deploy = steps.OutputFile(Share + @"\Scripts\deploy.cmd").Content;
         Assert.Contains("set \"NTL_IMAGE=%NTL_SRC%\\Images\\install.swm\"", deploy, StringComparison.Ordinal);
-        Assert.Contains("set \"NTL_SWM=%NTL_SRC%\\Images\\install*.swm\"", deploy, StringComparison.Ordinal);
-        Assert.Contains("dism /Apply-Image /ImageFile:\"%NTL_IMAGE%\" /SWMFile:\"%NTL_SWM%\" /Index:%NTL_INDEX% /ApplyDir:W:\\", deploy, StringComparison.Ordinal);
+        Assert.Contains("set \"NTL_SWM=%%~dpnF*.swm\"", deploy, StringComparison.Ordinal);
+        Assert.Contains("/LogPath:\"%NTL_WORK%\\dism-apply.log\" /SWMFile:\"%NTL_SWM%\"\r\n", deploy, StringComparison.Ordinal);
 
         var stage = Assert.Single(Assert.Single(steps.Named("net-stage-image")).Actions.OfType<PowerShellAction>());
         Assert.Contains("$ntlSource = 'C:\\NTLike\\Media\\sources'", stage.Script, StringComparison.Ordinal);
@@ -340,7 +340,7 @@ public class NetworkKitPlannerTests
         var steps = Plan(context);
 
         Assert.True(steps.WritesOutputFile(Share + @"\Unattend\unattend.xml"));
-        Assert.Contains("copy /y \"%NTL_SRC%\\Unattend\\unattend.xml\" W:\\Windows\\Panther\\unattend.xml", steps.OutputFile(Share + @"\Scripts\deploy.cmd").Content, StringComparison.Ordinal);
+        Assert.Contains("copy /y \"%NTL_UNATTEND%\" W:\\Windows\\Panther\\unattend.xml", steps.OutputFile(Share + @"\Scripts\deploy.cmd").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -461,7 +461,7 @@ public class NetworkKitPlannerTests
     [Theory]
     [InlineData(true, false, "NTL-NET-003")]
     [InlineData(false, true, "NTL-NET-003")]
-    public void EmbeddedPassword_RequiresAnAccountAndAPassword(bool withUser, bool withPassword, string code)
+    public void EmbeddedPassword_WithoutAccountOrPassword_IsAskedAtStartup(bool withUser, bool withPassword, string code)
     {
         var context = Deploy.Global(KitPreset(n =>
         {
@@ -470,8 +470,31 @@ public class NetworkKitPlannerTests
             n.SharePassword = withPassword ? SecretValue.FromPlain("secret") : null;
         }));
 
-        Assert.Empty(Plan(context));
-        Assert.Contains(code, context.Codes(IssueSeverity.Error));
+        var steps = Plan(context);
+
+        Assert.DoesNotContain(steps.ActionsOf<WriteTextFileAction>(), f => f.Content.Contains("secret", StringComparison.Ordinal) && f.Path.EndsWith("startnet.cmd", StringComparison.Ordinal));
+        Assert.True(steps.WritesOutputFile(@"NetworkKit\WinPE\startnet.cmd"));
+        Assert.Contains(code, context.Codes(IssueSeverity.Warning));
+    }
+
+    [Theory]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    public void Menu_ProposesTheEditionsOfTheImage_ThePresetOneFirst(bool confirm, int entries)
+    {
+        var context = Deploy.Global(KitPreset(n =>
+        {
+            n.ConfirmBeforeWipe = confirm;
+            n.ImageIndex = 2;
+        }), TestContexts.IsoRequest(1, 2, 3));
+
+        var menu = Plan(context).OutputFile(Share + @"\Scripts\menu.txt");
+
+        Assert.Equal(TextFileEncoding.Ascii, menu.Encoding);
+        var lines = menu.Content.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Where(l => l[0] != ';').ToList();
+        Assert.Equal(entries, lines.Count);
+        Assert.EndsWith(@"|Images\install.wim|2", lines[0], StringComparison.Ordinal);
+        Assert.Equal(lines.Count, lines.Distinct().Count());
     }
 
     [Fact]
@@ -678,7 +701,7 @@ public class NetworkKitPlannerTests
             {
                 p.Unattend.EfiPartitionSizeMb = partition == "efi" ? 50 : 300;
                 p.Unattend.SystemPartitionSizeMb = partition == "system" ? 50 : 500;
-                p.Unattend.RecoveryPartitionSizeMb = partition == "recovery" ? 100 : 1024;
+                p.Unattend.RecoveryPartitionSizeMb = partition == "recovery" ? 4 : 1024;
             }));
 
         Assert.Equal(stops, Plan(context).Count == 0);
@@ -687,10 +710,10 @@ public class NetworkKitPlannerTests
 
     [Theory]
     [InlineData(2, false, null)]
-    [InlineData(1, false, "désigne une édition que ce preset ne traite pas (Windows 11 Famille) : elle serait déployée sans personnalisation. Éditions traitées, par index dans l'image produite : 2 (Windows 11 Pro).")]
-    [InlineData(3, false, "ne correspond à aucune édition de l'image produite")]
+    [InlineData(1, false, "n'est pas traitée par ce preset. Éditions traitées, par index dans l'image produite : 2 (Windows 11 Pro).")]
+    [InlineData(3, false, "n'existe pas dans l'image produite")]
     [InlineData(1, true, null)]
-    [InlineData(2, true, "ne correspond à aucune édition de l'image produite. Éditions traitées, par index dans l'image produite : 1 (Windows 11 Pro).")]
+    [InlineData(2, true, "n'existe pas dans l'image produite. Éditions traitées, par index dans l'image produite : 1 (Windows 11 Pro).")]
     public void ImageIndex_IsCheckedAgainstTheProducedImage(int index, bool removeOthers, string? problem)
     {
         var home = TestContexts.Windows11Pro(index: 1);
@@ -711,7 +734,7 @@ public class NetworkKitPlannerTests
         {
             var issue = Assert.Single(context.Issues, i => i.Code == "NTL-NET-021");
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
-            Assert.Contains(problem, issue.Message, StringComparison.Ordinal);
+            Assert.Contains(problem, issue.Message + " " + issue.Detail, StringComparison.Ordinal);
         }
     }
 

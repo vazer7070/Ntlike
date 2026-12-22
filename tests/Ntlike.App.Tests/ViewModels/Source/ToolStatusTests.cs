@@ -31,7 +31,7 @@ public sealed class ToolStatusTests
         var report = provider.GetTools();
 
         Assert.Equal(["DISM", "Windows PowerShell", "oscdimg", "Module WinPE"], report.Items.Select(i => i.Name));
-        Assert.Equal("Version 10.0.26100.1742", report.Items[0].Summary);
+        Assert.Equal("10.0.26100.1742", report.Items[0].Summary);
         Assert.Equal(ToolAvailability.Available, report.Items[2].Availability);
         Assert.Equal(@"C:\ADK\oscdimg.exe", report.Items[2].Path);
         Assert.Equal(ToolAvailability.Optional, report.Items[3].Availability);
@@ -74,7 +74,7 @@ public sealed class ToolStatusTests
         var elevated = new LocatorToolStatusProvider(new Tools(), new FakeHostEnvironment());
         var limited = new LocatorToolStatusProvider(new Tools(), new FakeHostEnvironment { IsElevated = false });
 
-        Assert.Contains("droits d'administrateur", elevated.GetElevation().Description, StringComparison.Ordinal);
+        Assert.Equal("Administrateur", elevated.GetElevation().Description);
         Assert.True(elevated.GetElevation().IsElevated);
         Assert.Contains("administrateur", limited.GetElevation().Description, StringComparison.Ordinal);
         Assert.Contains("Exécuter en tant qu'administrateur", Assert.Throws<InvalidOperationException>(() => limited.RestartElevated()).Message, StringComparison.Ordinal);

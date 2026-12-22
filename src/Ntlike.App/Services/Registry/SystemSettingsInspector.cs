@@ -32,6 +32,7 @@ public sealed partial class SystemSettingsInspector
     {
         ["NTL-DISM-014"] = "NTL-DISM-104",
         [RegistryIssueCodes.FileDestinationInvalid] = "NTL-FILE-102",
+        [RegistryIssueCodes.FileDestinationCritical] = "NTL-FILE-106",
         [RegistryIssueCodes.StartLayoutInvalid] = "NTL-FILE-103",
         [RegistryIssueCodes.StartLayoutMismatch] = "NTL-FILE-103",
         [RegistryIssueCodes.OemLogoFormat] = "NTL-FILE-105",
@@ -73,8 +74,8 @@ public sealed partial class SystemSettingsInspector
             return count switch
             {
                 0 => null,
-                1 => "1 association, appliquée aux comptes créés après l'installation.",
-                _ => $"{count} associations, appliquées aux comptes créés après l'installation.",
+                1 => "1 association.",
+                _ => $"{count} associations.",
             };
         }, cancellationToken);
 
@@ -88,27 +89,20 @@ public sealed partial class SystemSettingsInspector
         CheckAsync(path, p => new SystemSettingsOptions { Oem = new OemInformation { LogoPath = p } }, FilesPlanner.CopyFiles, (context, copies) =>
             $"Copié vers {InImage(context, copies[0])}.{Unverified(path)}", cancellationToken);
 
-    /// <summary>Contrôle le dossier <c>$OEM$</c>.</summary>
-    public Task<SettingCheck> CheckOemFolderAsync(string? path, CancellationToken cancellationToken = default) =>
-        CheckAsync(path, p => new SystemSettingsOptions { OemFolder = p }, FilesPlanner.CopyFiles, (context, copies) =>
-        {
-            var targets = copies.Select(c => WinPath.GetFileName(c.Source) + (InImage(context, c) is { Length: > 0 } folder
-                ? $" dans le dossier {folder}"
-                : " à la racine du lecteur système"));
-            return $"Fusionné dans l'image : {string.Join(", ", targets)}.";
-        }, cancellationToken);
-
-    /// <summary>Contrôle une copie de fichier ou de dossier.</summary>
-    public Task<SettingCheck> CheckCopyAsync(string source, string destination, CancellationToken cancellationToken = default)
+    /// <summary>Vérifie qu'un fichier existe, sans regarder son contenu.</summary>
+    public Task<SettingCheck> CheckFileAsync(string? path, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        var settings = new SystemSettingsOptions { Files = { new FileCopy { Source = source, Destination = destination } } };
-        return PlanAsync(settings, FilesPlanner.CopyFiles, (context, copies) =>
+        if (string.IsNullOrWhiteSpace(path) || PresetPathResolver.IsKnownAtRunTimeOnly(path))
         {
-            var target = InImage(context, copies[0]);
-            return (_inputs.DirectoryExists(copies[0].Source) ? $"Contenu copié dans le dossier {target}." : $"Copié vers {target}.") + Unverified(source);
-        }, cancellationToken);
+            return Task.FromResult(SettingCheck.None);
+        }
+
+        var resolved = _paths.TryResolve(path);
+        return Task.Run(
+            () => resolved is not null && _inputs.FileExists(resolved)
+                ? SettingCheck.None
+                : new SettingCheck([new ValidationIssue(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, "Fichier introuvable.")], null),
+            cancellationToken);
     }
 
     /// <summary>
@@ -204,7 +198,7 @@ public sealed partial class SystemSettingsInspector
 
     /// <summary>Précision pour une source créée pendant la construction (support extrait, dossier temporaire…).</summary>
     private static string Unverified(string? source) =>
-        PresetPathResolver.IsKnownAtRunTimeOnly(source) ? " La source sera vérifiée pendant la construction." : string.Empty;
+        PresetPathResolver.IsKnownAtRunTimeOnly(source) ? " Source vérifiée pendant la construction." : string.Empty;
 
     /// <summary>Destination relative à la racine de l'image (vide pour la racine).</summary>
     private static string InImage(PlanContext context, CopyAction copy)

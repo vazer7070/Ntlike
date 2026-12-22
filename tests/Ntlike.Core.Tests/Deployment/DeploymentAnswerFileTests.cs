@@ -34,6 +34,7 @@ public sealed class DeploymentAnswerFileTests
         p.Deployment.Network.PublishToShare = true;
         p.Deployment.Wds.Enabled = true;
         p.Deployment.Wds.ConfigureClientUnattend = true;
+        p.Deployment.Wds.AttachUnattendSecrets = true;
         p.Unattend.Enabled = true;
         configure?.Invoke(p);
     });
@@ -53,7 +54,7 @@ public sealed class DeploymentAnswerFileTests
     // ----- Fichier personnalisé -----
 
     [Fact]
-    public void CustomFile_WithAMachinePassword_IsCopiedAsSensitive_AndNeverGivenToWds()
+    public void CustomFile_WithAMachinePassword_IsCopiedAsSensitive_AndGivenToWdsWithAWarning()
     {
         var context = Deploy.Global(AllArtifacts(p => p.Unattend.CustomAnswerFile = CustomFile), inputs: Custom("<MachinePassword>x</MachinePassword>"));
 
@@ -62,12 +63,32 @@ public sealed class DeploymentAnswerFileTests
         Assert.True(CopyTo(steps, FogFile).Sensitive);
         Assert.True(CopyTo(steps, ShareFile).Sensitive);
         Assert.True(PublishedShare(steps).Sensitive);
-        Assert.DoesNotContain(steps.ActionsOf<CopyAction>(), c => c.Destination.EndsWith("NTLike-ImageUnattend.xml", StringComparison.Ordinal));
+        Assert.True(CopyTo(steps, WdsImageFile).Sensitive);
         Assert.Contains("NTL-WDS-005", context.Codes(IssueSeverity.Warning));
         Assert.All(
             context.Issues.Where(i => i.Code is "NTL-FOG-021" or "NTL-NET-011"),
-            i => Assert.Contains(" contient des mots de passe ou des identifiants :", i.Message, StringComparison.Ordinal));
+            i => Assert.Contains(" contient des mots de passe ou des identifiants", i.Message, StringComparison.Ordinal));
         Assert.Equal(2, context.Issues.Count(i => i.Code is "NTL-FOG-021" or "NTL-NET-011"));
+    }
+
+    [Theory]
+    [InlineData("<MachinePassword>x</MachinePassword>")]
+    [InlineData(null)]
+    public void CustomFile_ThatMayHoldPasswords_IsNotGivenToWdsWithoutTheChoice(string? element)
+    {
+        var context = Deploy.Global(
+            AllArtifacts(p =>
+            {
+                p.Unattend.CustomAnswerFile = CustomFile;
+                p.Deployment.Wds.AttachUnattendSecrets = false;
+            }),
+            inputs: element is null ? null : Custom(element));
+
+        var steps = Plan(context);
+
+        Assert.DoesNotContain(steps.ActionsOf<CopyAction>(), c => c.Destination == Deploy.Output + "\\" + WdsImageFile);
+        Assert.Contains("non associé", Assert.Single(context.Issues, i => i.Code == "NTL-WDS-005").Message, StringComparison.Ordinal);
+        Assert.True(CopyTo(steps, FogFile).Sensitive);
     }
 
     [Fact]
@@ -112,7 +133,7 @@ public sealed class DeploymentAnswerFileTests
 
         Assert.False(steps.OutputFile(WdsClientFile).Sensitive);
         Assert.Contains("NTL-UNATT-076", context.Codes(IssueSeverity.Warning));
-        Assert.Contains("contient une clé de produit non publiée", Assert.Single(context.Issues, i => i.Code == "NTL-WDS-019").Message, StringComparison.Ordinal);
+        Assert.Contains("clé de produit", Assert.Single(context.Issues, i => i.Code == "NTL-WDS-019").Message, StringComparison.Ordinal);
         Assert.DoesNotContain("NTL-WDS-005", context.Codes());
         Assert.DoesNotContain(context.Issues, i => i.Message.Contains(UnpublishedKey, StringComparison.Ordinal));
         Assert.Contains("contient une clé de produit non publiée", steps.OutputFile(@"FOG\CaptureKit\README.md").Content, StringComparison.Ordinal);
@@ -171,7 +192,7 @@ public sealed class DeploymentAnswerFileTests
         var steps = Plan(context);
 
         var holders = steps.ActionsOf<WriteTextFileAction>().Where(f => f.Content.Contains(OfflineDomainBlobTests.SampleBlob, StringComparison.Ordinal)).ToList();
-        Assert.Equal(new[] { FogFile, ShareFile }.Select(f => Deploy.Output + "\\" + f).Order(), holders.Select(f => f.Path).Order());
+        Assert.Equal(new[] { FogFile, ShareFile, WdsImageFile }.Select(f => Deploy.Output + "\\" + f).Order(), holders.Select(f => f.Path).Order());
         Assert.All(holders, f => Assert.True(f.Sensitive));
         Assert.Contains("NTL-WDS-005", context.Codes(IssueSeverity.Warning));
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);

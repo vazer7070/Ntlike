@@ -10,14 +10,14 @@ namespace Ntlike.Core.Components;
 internal static class PlanningSupport
 {
     /// <summary>Ajoute un problème s'il n'a pas déjà été signalé (même gravité, code, message et chemin) : évite les doublons entre éditions.</summary>
-    public static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null)
+    public static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null, string? detail = null)
     {
         if (context.Issues.Any(i => i.Severity == severity && i.Code == code && i.Message == message && i.Path == path))
         {
             return;
         }
 
-        context.AddIssue(severity, code, message, path);
+        context.Issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
     }
 
     /// <summary>Ajoute des problèmes calculés à l'avance, sans doublon.</summary>
@@ -25,7 +25,7 @@ internal static class PlanningSupport
     {
         foreach (var issue in issues)
         {
-            AddIssueOnce(context, issue.Severity, issue.Code, issue.Message, issue.Path);
+            AddIssueOnce(context, issue.Severity, issue.Code, issue.Message, issue.Path, issue.Detail);
         }
     }
 
@@ -124,8 +124,22 @@ internal static class PlanningSupport
         return string.Join(", ", list.Take(max)) + $" … et {rest} autre{(rest > 1 ? "s" : string.Empty)}";
     }
 
+    /// <summary>Précision des messages sur un chemin <c>{media}</c> sans support.</summary>
+    public const string NoMedia = "« {media} » n'existe que si la source a un support (ISO ou dossier).";
+
+    /// <summary>Précision des messages sur un dossier vide à son premier niveau.</summary>
+    public const string NotRecursive = "Les sous-dossiers ne sont pas parcourus (« recurse »).";
+
+    private const int ShortLength = 44;
+
     /// <summary>Texte entre guillemets français.</summary>
     public static string Quote(string? value) => $"« {value} »";
+
+    /// <summary>Texte entre guillemets, dont la fin est coupée pour tenir dans une phrase.</summary>
+    public static string QuoteShort(string value) => Quote(value.Length <= ShortLength ? value : value[..(ShortLength - 1)] + "…");
+
+    /// <summary>Chemin entre guillemets, dont le début est coupé pour tenir dans une phrase.</summary>
+    public static string QuotePath(string value) => Quote(value.Length <= ShortLength ? value : "…" + value[^(ShortLength - 1)..]);
 
     /// <summary>
     /// Littéral PowerShell entre apostrophes. PowerShell ferme aussi une chaîne avec une apostrophe typographique

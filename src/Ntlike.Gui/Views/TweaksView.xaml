@@ -4,179 +4,184 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
-    <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
-    <infra:WidthToVisibilityConverter x:Key="WidthToVisibility" />
-    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes de la liste occupent toute la largeur. -->
-    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-      <Style.Triggers>
-        <Trigger Property="Name" Value="PART_FillerColumnHeader">
-          <Setter Property="Visibility" Value="Hidden" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Registry/RegistryStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <!-- Les colonnes d'une grille ne font pas partie de l'arbre visuel : ces relais leur donnent la page et sa largeur. -->
+      <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
+      <infra:BindingProxy x:Key="Page" Data="{Binding}" />
 
-    <!-- Opérations sur une même clé (RegistryKeyGroup). -->
-    <DataTemplate x:Key="KeyGroupTemplate">
-      <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
-              CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+      <!-- Opération d'un réglage (TweakValueLine). -->
+      <DataTemplate x:Key="LineTemplate">
+        <StackPanel Margin="0,0,0,10">
+          <TextBlock Text="{Binding Preview.Key}" Style="{StaticResource MonoText}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
+                     ToolTip="{Binding Preview.DestinationDetail}" />
+          <TextBlock Text="{Binding Preview.Effect}" TextWrapping="Wrap" Margin="0,2,0,0"
+                     Visibility="{Binding Preview.HasValue, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+          <Grid Margin="0,2,0,0" Visibility="{Binding Preview.HasValue, Converter={StaticResource BoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="110" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Preview.ValueName}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Preview.TypeLabel}" />
+            <TextBox Grid.Column="1" Text="{Binding Data, UpdateSourceTrigger=PropertyChanged, Delay=250}" AcceptsReturn="{Binding IsMultiLine}" MaxHeight="74"
+                     AutomationProperties.Name="{Binding Preview.ValueName}" Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}">
+              <TextBox.Style>
+                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCustom}" Value="True">
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBox.Style>
+            </TextBox>
+            <TextBlock Grid.Column="1" Text="{Binding Preview.Effect}" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+          </Grid>
+          <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+          <TextBlock Text="{Binding ImageData, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" FontSize="11"
+                     Visibility="{Binding ImageData, Converter={StaticResource NullToVisibility}}" />
+        </StackPanel>
+      </DataTemplate>
+
+      <!-- Réglage sélectionné (TweakDetails). -->
+      <DataTemplate x:Key="DetailsTemplate">
         <StackPanel>
-          <TextBlock Text="{Binding Key}" Style="{StaticResource MonoText}" TextWrapping="Wrap" ToolTip="{Binding DestinationDetail}" />
-          <TextBlock Text="{Binding Destination}" Style="{StaticResource CaptionText}" FontSize="11" Margin="0,1,0,4"
-                     ToolTip="{Binding DestinationDetail}" />
-          <ItemsControl ItemsSource="{Binding Lines}">
+          <TextBlock Text="{Binding Row.Description, Converter={StaticResource FrenchSpacing}}" TextWrapping="Wrap" Margin="0,0,0,10"
+                     Visibility="{Binding Row.Description, Converter={StaticResource NullToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding Warnings}" Focusable="False" Visibility="{Binding Warnings.Count, Converter={StaticResource CountToVisibility}}" Margin="0,0,0,6">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <WrapPanel Margin="0,3,0,0">
-                  <TextBlock Text="{Binding ValueName}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"
-                             Visibility="{Binding HasValue, Converter={StaticResource BoolToVisibility}}" />
-                  <TextBlock Text="{Binding Effect}" Style="{StaticResource MonoText}" TextWrapping="Wrap" VerticalAlignment="Center"
-                             Foreground="{StaticResource TextSecondaryBrush}" />
-                </WrapPanel>
+                <DockPanel Margin="0,0,0,4" Background="Transparent" ToolTip="{Binding Detail}">
+                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource WarningGlyph}" VerticalAlignment="Top" Margin="0,1,8,0" />
+                  <TextBlock Text="{Binding Message, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" />
+                </DockPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource LineTemplate}" Focusable="False" />
+          <Expander Header="Script sur le poste installé" Margin="0,0,0,8" Visibility="{Binding OnlineScript, Converter={StaticResource NullToVisibility}}">
+            <TextBox Text="{Binding OnlineScript, Mode=OneWay}" Style="{StaticResource CodeTextBox}" IsReadOnly="True" MaxHeight="220"
+                     AutomationProperties.Name="Script sur le poste installé" />
+          </Expander>
+          <Button Content="Copier dans Registre" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" ToolTip="Remplace le réglage par ses opérations, modifiables une par une"
+                  Visibility="{Binding Lines.Count, Converter={StaticResource CountToVisibility}}"
+                  Command="{Binding DataContext.CopyToRegistryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
         </StackPanel>
-      </Border>
-    </DataTemplate>
-
-    <!-- Détail du réglage sélectionné (TweakDetails). -->
-    <DataTemplate x:Key="DetailsTemplate">
-      <StackPanel>
-        <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" />
-        <WrapPanel Margin="0,0,0,8">
-          <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" Margin="0,0,8,0" />
-          <TextBlock Text="{Binding Category}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
-        </WrapPanel>
-        <CheckBox Content="Appliquer ce réglage" Margin="0,0,0,8" IsChecked="{Binding Item.IsChecked}">
-          <CheckBox.Style>
-            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-              <Style.Triggers>
-                <!-- Un réglage inapplicable ne peut plus être coché, mais il reste possible de le retirer. -->
-                <MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding Item.IsAvailable}" Value="False" />
-                    <Condition Binding="{Binding Item.IsChecked}" Value="False" />
-                  </MultiDataTrigger.Conditions>
-                  <Setter Property="IsEnabled" Value="False" />
-                </MultiDataTrigger>
-              </Style.Triggers>
-            </Style>
-          </CheckBox.Style>
-        </CheckBox>
-        <TextBlock Text="{Binding NotApplicableReason, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,0,0,8"
-                   Visibility="{Binding NotApplicableReason, Converter={StaticResource NullToVisibility}}" />
-        <TextBlock Text="{Binding Description, Converter={StaticResource FrenchSpacing}}" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
-        <ItemsControl ItemsSource="{Binding Warnings}" Visibility="{Binding Warnings.Count, Converter={StaticResource CountToVisibility}}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Style="{StaticResource WarningBanner}" Padding="10,6" Margin="0,0,0,8">
-                <TextBlock Text="{Binding Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" />
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Text="{Binding Limits, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                   Visibility="{Binding Limits, Converter={StaticResource NullToVisibility}}" />
-        <TextBlock Text="{Binding Notes, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                   Visibility="{Binding Notes, Converter={StaticResource NullToVisibility}}" />
-
-        <ItemsControl ItemsSource="{Binding Sections}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <StackPanel>
-                <TextBlock Text="{Binding Title}" Style="{StaticResource LabelText}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Note, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,0,0,4"
-                           Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}" />
-                <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource KeyGroupTemplate}" />
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-
-        <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                   Visibility="{Binding HasDeferredPart, Converter={StaticResource BoolToVisibility}}"
-                   Text="Les clés HKCU\Software\Classes n'existent pas encore dans l'image : un script les écrit à la première ouverture de session de chaque utilisateur." />
-
-        <StackPanel Visibility="{Binding OnlineScript, Converter={StaticResource NullToVisibility}}">
-          <TextBlock Text="Exécuté sur le poste installé" Style="{StaticResource LabelText}" />
-          <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,4"
-                     Text="Cette partie ne peut pas être faite hors ligne : le script de post-installation l'exécute à la fin de l'installation." />
-          <TextBox Text="{Binding OnlineScript, Mode=OneWay}" Style="{StaticResource CodeTextBox}" IsReadOnly="True" MaxHeight="180" Margin="0,0,0,8"
-                   AutomationProperties.Name="Script exécuté sur le poste installé" />
-        </StackPanel>
-
-        <TextBlock Text="{Binding Id, StringFormat=Identifiant : {0}}" Style="{StaticResource CaptionText}" FontSize="11" />
-      </StackPanel>
-    </DataTemplate>
+      </DataTemplate>
+    </ResourceDictionary>
   </UserControl.Resources>
 
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
 
-    <!-- Édition visée et sélection rapide -->
-    <Grid Margin="0,0,0,12">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <Border Style="{StaticResource InfoBanner}" Margin="0">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Choisir une édition" Style="{StaticResource LinkButton}" Margin="12,0,0,0" VerticalAlignment="Center"
-                  Command="{Binding GoToSourceCommand}"
-                  Visibility="{Binding HasTarget, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-          <TextBlock DockPanel.Dock="Left" Text="&#xE958;" Style="{StaticResource IconText}" Margin="0,0,10,0" Foreground="{StaticResource AccentBrush}" />
-          <TextBlock Text="{Binding TargetText, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-        </DockPanel>
-      </Border>
-      <Button Grid.Column="1" Content="Cocher les réglages recommandés" Margin="12,0,0,0" VerticalAlignment="Center"
-              Command="{Binding RecommendedCommand}"
-              ToolTip="Coche la sélection recommandée (confidentialité, suggestions, Copilot, Recall, widgets…), limitée à ce qui s'applique à l'édition visée. Vos autres choix sont conservés." />
-    </Grid>
+    <TextBlock Grid.ColumnSpan="2" Text="{Binding Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,0,0,6"
+               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
 
-    <TextBlock Grid.Row="1" Text="{Binding StatusMessage, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,-4,0,8"
-               Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
+    <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,6">
+      <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
+      <ComboBox DockPanel.Dock="Right" Width="135" Margin="8,0,0,0" ItemsSource="{Binding Risks}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedRisk}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Risque" />
+      <ComboBox DockPanel.Dock="Right" Width="180" Margin="8,0,0,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Catégorie" />
+      <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+    </DockPanel>
+    <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource BusyLine}" />
 
-    <Grid Grid.Row="2">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <ContentControl Content="{Binding Checklist}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    <DataGrid x:Name="Tweaks" Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
+              infra:SelectionScroll.IsEnabled="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Réglages">
+      <DataGrid.InputBindings>
+        <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
+        <KeyBinding Key="Delete" Command="{Binding ResetCommand}" />
+      </DataGrid.InputBindings>
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Header="Appliquer" Width="78" CanUserResize="False" SortMemberPath="IsApplied">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding IsApplied}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="Désactiver" Width="84" CanUserResize="False" SortMemberPath="IsReverted">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding IsReverted}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}"
+                        Visibility="{Binding CanRevert, Converter={StaticResource BoolToVisibility}}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="Nom" Width="3*" MinWidth="180" SortMemberPath="Name">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <DockPanel ToolTip="{Binding ToolTip}" Background="Transparent">
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource WarningGlyph}" Margin="6,0,2,0" ToolTip="{Binding Warning}"
+                           Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}" />
+                <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+              </DockPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="Catégorie" Width="1.3*" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
+                            Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=1150}" />
+        <DataGridTextColumn Header="Dans l'image" Width="104" Binding="{Binding ImageLabel, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
+                            Visibility="{Binding Data.HasImageState, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
+        <DataGridTemplateColumn Header="Risque" Width="88" SortMemberPath="Risk">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+    <TextBlock Grid.Row="3" Text="Aucun réglage" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+               Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
 
-      <!-- Fenêtre large : détail à droite de la liste. -->
-      <Border Grid.Column="1" Width="340" Margin="16,0,0,0" Padding="16,16,4,16" Style="{StaticResource CardBorder}"
-              Visibility="{Binding ActualWidth, ElementName=Root, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}">
-        <Grid>
-          <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,12,0"
-                     Text="Sélectionnez un réglage pour voir son effet et les valeurs de registre qui seront écrites dans l'image."
-                     Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}">
-            <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Margin="0,0,12,0" Focusable="False" />
-          </ScrollViewer>
-        </Grid>
-      </Border>
-    </Grid>
+    <!-- Fenêtre large : détail à droite de la liste. -->
+    <Border Grid.Row="3" Grid.Column="1" Width="310" Margin="16,0,0,0" Padding="16,14,4,14" Style="{StaticResource CardBorder}"
+            Visibility="{Binding ActualWidth, ElementName=Root, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,12,0" Visibility="{Binding Details, Converter={StaticResource NullToVisibility}}">
+          <TextBlock Text="{Binding DetailsHeader}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Focusable="False" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <DockPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,8,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Recommandés" Command="{Binding RecommendedCommand}" ToolTip="Applique les réglages recommandés" />
+        <Button Content="Rétablir" Margin="8,0,0,0" Command="{Binding ResetCommand}" />
+        <Button Content="Désactiver" Margin="8,0,0,0" Command="{Binding RevertCommand}" />
+        <Button Content="Appliquer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding ApplyCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
 
     <!-- Fenêtre étroite : détail repliable sous la liste. -->
-    <Expander Grid.Row="3" Margin="0,8,0,0"
+    <Expander Grid.Row="5" Grid.ColumnSpan="2" Margin="0,8,0,0"
               Visibility="{Binding ActualWidth, ElementName=Root, Converter={StaticResource WidthToVisibility}, ConverterParameter=-900}">
       <Expander.Header>
         <TextBlock Text="{Binding DetailsHeader}" TextTrimming="CharacterEllipsis" />
       </Expander.Header>
-      <Grid>
-        <TextBlock Style="{StaticResource CaptionText}"
-                   Text="Sélectionnez un réglage pour voir son effet et les valeurs de registre qui seront écrites dans l'image."
-                   Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="132" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}">
-          <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Margin="0,0,12,0" Focusable="False" />
-        </ScrollViewer>
-      </Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="190">
+        <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Margin="0,0,12,0" Focusable="False"
+                        Visibility="{Binding Details, Converter={StaticResource NullToVisibility}}" />
+      </ScrollViewer>
     </Expander>
   </Grid>
 </UserControl>

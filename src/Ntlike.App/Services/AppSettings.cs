@@ -52,6 +52,12 @@ public sealed class AppSettings
             RecentSources.RemoveRange(10, RecentSources.Count - 10);
         }
     }
+
+    /// <summary>Dossier des images téléchargées ; null = <c>Images</c> dans l'espace de travail.</summary>
+    public string? ImagesFolder { get; set; }
+
+    /// <summary>Garde le fichier <c>.esd</c> téléchargé après la préparation du support.</summary>
+    public bool KeepDownloadedEsd { get; set; }
 }
 
 public interface IAppSettingsStore

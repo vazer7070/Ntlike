@@ -68,20 +68,20 @@ internal static class FogClientPlanner
         var overrideHost = string.IsNullOrWhiteSpace(fog.ClientServerAddress) ? null : fog.ClientServerAddress.Trim();
         if (overrideHost is not null && (overrideHost.Contains("://", StringComparison.Ordinal) || overrideHost.Any(c => c is '/' or '\\' or '"' || char.IsWhiteSpace(c))))
         {
-            Error("NTL-FOG-002", $"Adresse du serveur pour le client FOG invalide : « {overrideHost} » (nom d'hôte ou adresse IP attendu, sans schéma ni chemin).", "Deployment.Fog.ClientServerAddress");
+            Error("NTL-FOG-002", $"Adresse du client FOG invalide : « {overrideHost} » (nom d'hôte ou adresse IP seul attendu).", "Deployment.Fog.ClientServerAddress");
             return null;
         }
 
         if (!FogServerAddress.TryParse(fog.ServerUrl, out var server, overrideHost))
         {
-            Error("NTL-FOG-001", $"URL du serveur FOG invalide : « {fog.ServerUrl} ».", "Deployment.Fog.ServerUrl");
+            Error("NTL-FOG-001", $"Adresse du serveur FOG invalide : « {fog.ServerUrl} ».", "Deployment.Fog.ServerUrl");
             return null;
         }
 
         var useHttps = server.IsHttps || fog.ClientHttps;
         if (!useHttps)
         {
-            Warning("NTL-FOG-014", "Le client FOG communiquera en HTTP (non chiffré) : préférez https:// pour ServerUrl ou activez ClientHttps.", "Deployment.Fog.ServerUrl");
+            Warning("NTL-FOG-014", "Le client FOG communiquera en http, non chiffré.", "Deployment.Fog.ServerUrl");
         }
 
         // Source du MSI.
@@ -104,20 +104,20 @@ internal static class FogClientPlanner
             downloadUrl = fog.ClientDownloadUrl.Trim();
             if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
             {
-                Error("NTL-FOG-005", $"URL de téléchargement du client FOG invalide : « {downloadUrl} ».", "Deployment.Fog.ClientDownloadUrl");
+                Error("NTL-FOG-005", $"Adresse de téléchargement du client FOG invalide : « {downloadUrl} ».", "Deployment.Fog.ClientDownloadUrl");
             }
             else if (uri.Scheme == Uri.UriSchemeHttp && string.IsNullOrWhiteSpace(fog.ClientMsiSha256))
             {
-                Error("NTL-FOG-005", "Téléchargement du client FOG en HTTP sans empreinte : renseignez ClientMsiSha256 ou utilisez HTTPS.", "Deployment.Fog.ClientMsiSha256");
+                Error("NTL-FOG-005", "Client FOG téléchargé en http : utilisez https ou indiquez l'empreinte du MSI.", "Deployment.Fog.ClientMsiSha256");
             }
             else if (string.IsNullOrWhiteSpace(fog.ClientMsiSha256))
             {
-                Warning("NTL-FOG-006", "Le MSI du client FOG téléchargé ne sera pas vérifié : renseignez ClientMsiSha256.", "Deployment.Fog.ClientMsiSha256");
+                Warning("NTL-FOG-006", "Client FOG téléchargé sans vérification : son empreinte n'est pas indiquée.", "Deployment.Fog.ClientMsiSha256");
             }
         }
         else
         {
-            Error("NTL-FOG-003", "Installation du client FOG demandée sans source : renseignez ClientMsiPath (MSI local) ou ClientDownloadUrl.", "Deployment.Fog.ClientMsiPath");
+            Error("NTL-FOG-003", "Client FOG à installer sans paquet : indiquez le fichier MSI ou son adresse.", "Deployment.Fog.ClientMsiPath");
         }
 
         string? expectedHash = null;
@@ -126,7 +126,7 @@ internal static class FogClientPlanner
             expectedHash = NormalizeSha256(fog.ClientMsiSha256);
             if (expectedHash is null)
             {
-                Error("NTL-FOG-007", "Empreinte SHA-256 du MSI du client FOG invalide (64 caractères hexadécimaux attendus).", "Deployment.Fog.ClientMsiSha256");
+                Error("NTL-FOG-007", "Empreinte du client FOG invalide : 64 caractères hexadécimaux attendus (SHA-256).", "Deployment.Fog.ClientMsiSha256");
             }
         }
 
@@ -142,7 +142,7 @@ internal static class FogClientPlanner
                 fingerprint = fog.CaFingerprint.Trim();
                 if (!FogCertificatePinning.TryNormalizeFingerprint(fingerprint, out _) || !ScriptText.IsBatchSafe(fingerprint))
                 {
-                    Error("NTL-FOG-008", "Empreinte SHA-256 de l'autorité de FOG (CaFingerprint) invalide.", "Deployment.Fog.CaFingerprint");
+                    Error("NTL-FOG-008", "Empreinte de l'autorité de FOG invalide : 64 caractères hexadécimaux attendus (SHA-256).", "Deployment.Fog.CaFingerprint");
                 }
             }
 
@@ -157,7 +157,7 @@ internal static class FogClientPlanner
 
             if (fingerprint is null && caSource is null)
             {
-                Warning("NTL-FOG-010", "Agent FOG sans CaFingerprint ni CaCertificatePath : l'autorité du serveur n'est pas vérifiée à l'installation (renseignez l'empreinte de la ligne Root de FOG Configuration > Certificates).", "Deployment.Fog.CaFingerprint");
+                Warning("NTL-FOG-010", "Agent FOG sans empreinte ni certificat de l'autorité : le serveur n'est pas vérifié à l'installation.", "Deployment.Fog.CaFingerprint");
             }
 
             if (DeploymentSupport.HasSecret(fog.AgentEnrollmentToken))
@@ -169,28 +169,28 @@ internal static class FogClientPlanner
                 }
                 else if (string.IsNullOrWhiteSpace(resolved) || !resolved.Trim().All(c => c is > ' ' and <= '~' && c is not '"' and not '\''))
                 {
-                    Error("NTL-FOG-011", "Jeton d'inscription de l'agent FOG vide ou invalide (caractères ASCII imprimables, sans espace ni guillemet, attendus).", tokenPath);
+                    Error("NTL-FOG-011", "Jeton d'inscription de l'agent FOG vide ou invalide : ni espace, ni guillemet, ni accent.", tokenPath);
                 }
                 else
                 {
                     token = resolved.Trim();
-                    Info("NTL-FOG-015", "Le jeton d'inscription de l'agent FOG est intégré au script de post-installation (fichier sensible, supprimé en fin d'installation) : préférez un jeton à durée et à nombre d'usages limités.", tokenPath);
+                    Info("NTL-FOG-015", "Le jeton d'inscription de l'agent FOG est écrit dans l'image, puis supprimé à la fin de l'installation.", tokenPath);
                 }
             }
 
             switch (target.Architecture)
             {
                 case Imaging.ImageArchitecture.X86:
-                    Error("NTL-FOG-012", "L'agent FOG est un MSI x64 : il ne s'installe pas sur une édition 32 bits (utilisez le client historique).", "Deployment.Fog.ClientKind");
+                    Error("NTL-FOG-012", "L'agent FOG ne s'installe pas sur une édition 32 bits : choisissez le client historique.", "Deployment.Fog.ClientKind");
                     break;
                 case Imaging.ImageArchitecture.Arm64:
-                    Warning("NTL-FOG-012", "L'agent FOG est un MSI x64 : sur ARM64, il s'exécutera en émulation (non vérifié).", "Deployment.Fog.ClientKind");
+                    Warning("NTL-FOG-012", "Agent FOG x64 sur ARM64 : exécution en émulation, non vérifiée.", "Deployment.Fog.ClientKind");
                     break;
             }
         }
         else if (!string.IsNullOrWhiteSpace(fog.CaFingerprint) || !string.IsNullOrWhiteSpace(fog.CaCertificatePath) || DeploymentSupport.HasSecret(fog.AgentEnrollmentToken))
         {
-            Info("NTL-FOG-013", "CaFingerprint, CaCertificatePath et AgentEnrollmentToken ne concernent que l'agent FOG : ignorés pour le client historique (qui télécharge l'autorité de FOG à l'installation).", "Deployment.Fog.ClientKind");
+            Info("NTL-FOG-013", "Autorité et jeton d'inscription ne concernent que l'agent FOG : ignorés pour le client historique.", "Deployment.Fog.ClientKind");
         }
 
         if (failed)

@@ -260,6 +260,324 @@
       "notes": "Réf. R16. Prive l'utilisateur d'un moyen de retrouver un appareil perdu."
     },
     {
+      "id": "privacy.disable-clipboard-sync",
+      "name": "Désactiver la synchronisation du presse-papiers",
+      "description": "Le presse-papiers ne passe plus d'un appareil à l'autre.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "AllowCrossDeviceClipboard",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "privacy.disable-clipboard-history",
+      "name": "Désactiver l'historique du presse-papiers",
+      "description": "Win+V ne conserve plus les éléments copiés.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "AllowClipboardHistory",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "privacy.disable-error-reporting",
+      "name": "Désactiver les rapports d'erreurs",
+      "description": "Windows n'envoie plus de rapport à Microsoft après un plantage.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting",
+          "name": "Disabled",
+          "data": "1"
+        }
+      ],
+      "source": "ErrorReporting.admx"
+    },
+    {
+      "id": "privacy.disable-ceip",
+      "name": "Refuser le programme d'amélioration du produit",
+      "description": "Windows ne participe plus au programme d'amélioration de l'expérience.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\SQMClient\\Windows",
+          "name": "CEIPEnable",
+          "data": "0"
+        }
+      ],
+      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
+    },
+    {
+      "id": "privacy.limit-diagnostic-collection",
+      "name": "Limiter les journaux et vidages envoyés",
+      "description": "Aucun journal de diagnostic ni vidage complet n'est joint aux données envoyées.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "minBuild": 19041,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "LimitDiagnosticLogCollection",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "LimitDumpCollection",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "privacy.disable-onesettings-downloads",
+      "name": "Bloquer le téléchargement de OneSettings",
+      "description": "Windows ne récupère plus la configuration de diagnostic auprès de OneSettings.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "minBuild": 19041,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "DisableOneSettingsDownloads",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "privacy.disable-settings-sync",
+      "name": "Désactiver la synchronisation des paramètres",
+      "description": "Les paramètres ne sont plus copiés d'un appareil à l'autre avec le compte.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\SettingSync",
+          "name": "DisableSettingSync",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\SettingSync",
+          "name": "DisableSettingSyncUserOverride",
+          "data": "1"
+        }
+      ],
+      "source": "SettingSync.admx"
+    },
+    {
+      "id": "privacy.disable-handwriting-reports",
+      "name": "Ne pas envoyer les données d'écriture manuscrite",
+      "description": "Ni les échantillons ni les erreurs de reconnaissance ne partent chez Microsoft.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\TabletPC",
+          "name": "PreventHandwritingDataSharing",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\HandwritingErrorReports",
+          "name": "PreventHandwritingErrorReports",
+          "data": "1"
+        }
+      ],
+      "source": "ShapeCollector.admx, InkWatson.admx"
+    },
+    {
+      "id": "privacy.disable-linguistic-data",
+      "name": "Ne pas envoyer les données de saisie",
+      "description": "Désactive l'amélioration de l'écriture et de la saisie.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\TextInput",
+          "name": "AllowLinguisticDataCollection",
+          "data": "0"
+        }
+      ],
+      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
+    },
+    {
+      "id": "privacy.disable-voice-activation",
+      "name": "Bloquer l'activation vocale des applications",
+      "description": "Aucune application n'écoute de mot clé, même écran verrouillé.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "minBuild": 18362,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+          "name": "LetAppsActivateWithVoice",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+          "name": "LetAppsActivateWithVoiceAboveLock",
+          "data": "2"
+        }
+      ],
+      "source": "stigviewer.com, winaero.com"
+    },
+    {
+      "id": "privacy.disable-background-apps",
+      "name": "Empêcher les applications du Store de tourner en arrière-plan",
+      "description": "Leurs notifications et leur synchronisation s'arrêtent avec elles.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+          "name": "LetAppsRunInBackground",
+          "data": "2"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "privacy.disable-camera",
+      "name": "Interdire la caméra",
+      "description": "Aucune application n'accède à la caméra.",
+      "category": "Confidentialité",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Camera",
+          "name": "AllowCamera",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "privacy.disable-lockscreen-camera",
+      "name": "Retirer la caméra et le diaporama de l'écran de verrouillage",
+      "description": "Rien ne s'ouvre sans ouverture de session.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization",
+          "name": "NoLockScreenCamera",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization",
+          "name": "NoLockScreenSlideshow",
+          "data": "1"
+        }
+      ],
+      "source": "ControlPanelDisplay.admx"
+    },
+    {
+      "id": "privacy.disable-maps-updates",
+      "name": "Ne pas mettre à jour les cartes hors connexion",
+      "description": "Aucun téléchargement automatique de cartes.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Maps",
+          "name": "AutoDownloadAndUpdateMapData",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Maps",
+          "name": "AllowUntriggeredNetworkTrafficOnSettingsPage",
+          "data": "0"
+        }
+      ],
+      "source": "WinMaps.admx"
+    },
+    {
+      "id": "privacy.disable-message-sync",
+      "name": "Désactiver la synchronisation des SMS",
+      "description": "Les messages ne sont plus sauvegardés dans le cloud.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Messaging",
+          "name": "AllowMessageSync",
+          "data": "0"
+        }
+      ],
+      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
+    },
+    {
+      "id": "privacy.disable-font-providers",
+      "name": "Désactiver les polices en ligne",
+      "description": "Windows ne télécharge plus de polices à la demande.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "EnableFontProviders",
+          "data": "0"
+        }
+      ],
+      "source": "GroupPolicy.admx"
+    },
+    {
+      "id": "privacy.disable-phone-linking",
+      "name": "Bloquer l'association avec un téléphone",
+      "description": "Lien avec Windows et la reprise de tâches entre appareils ne fonctionnent plus.",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "EnableMmx",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "privacy.disable-inventory-collector",
+      "name": "Désactiver le collecteur d'inventaire",
+      "description": "La liste des applications et des pilotes n'est plus envoyée à Microsoft.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "DisableInventory",
+          "data": "1"
+        }
+      ],
+      "source": "AppCompat.admx"
+    },
+    {
+      "id": "privacy.disable-steps-recorder",
+      "name": "Désactiver l'Enregistreur d'actions",
+      "description": "L'outil psr.exe ne peut plus enregistrer l'écran.",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "DisableUAR",
+          "data": "1"
+        }
+      ],
+      "source": "AppCompat.admx"
+    },
+    {
       "id": "consumer.disable-content-delivery",
       "name": "Désactiver les suggestions et applications installées automatiquement",
       "description": "Désactive le gestionnaire de contenu (Content Delivery Manager) : applications suggérées et installées en silence, conseils, suggestions du menu Démarrer, de l'écran de verrouillage et des Paramètres.",
@@ -600,6 +918,7 @@
           "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\DevHomeUpdate"
         }
       ],
+      "irreversible": true,
       "notes": "Réf. R36. Clés présentes à partir de Windows 11 23H2 ; leur absence n'est pas une erreur."
     },
     {
@@ -791,13 +1110,97 @@
           "onlyIfKeyExists": true
         }
       ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\WSAIFabricSvc",
+          "name": "Start",
+          "data": "2",
+          "onlyIfKeyExists": true
+        }
+      ],
       "notes": "Réf. R49. Windows 11 24H2 et suivants ; appliqué seulement si le service existe. L'effet d'une désactivation complète (4) est inconnu."
+    },
+    {
+      "id": "ai.disable-settings-agent",
+      "name": "Désactiver l'agent des Paramètres",
+      "description": "La recherche par IA disparaît des Paramètres.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "minBuild": 26100,
+      "editions": [
+        "Enterprise",
+        "Education"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "DisableSettingsAgent",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "ai.block-app-generative-ai",
+      "name": "Interdire l'IA générative aux applications",
+      "description": "Les applications n'accèdent plus aux modèles de Windows.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "minBuild": 26100,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+          "name": "LetAppsAccessGenerativeAI",
+          "data": "2"
+        }
+      ],
+      "source": "Winhance, elevenforum.com"
+    },
+    {
+      "id": "ai.disable-edge-ai",
+      "name": "Désactiver l'IA d'Edge",
+      "description": "Retire la barre latérale Copilot, les suggestions d'écriture et les modèles locaux d'Edge.",
+      "category": "Intelligence artificielle",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "HubsSidebarEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ComposeInlineEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "GenAILocalFoundationalModelSettings",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "CopilotPageContext",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "EdgeEntraCopilotPageContext",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "NewTabPageBingChatEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "Win11Debloat, Winhance, learn.microsoft.com"
     },
     {
       "id": "shell.disable-widgets",
       "name": "Désactiver les widgets",
       "description": "Désactive les widgets de Windows 11 (stratégie) et les actualités et centres d'intérêt de Windows 10.",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "recommended": true,
       "operations": [
@@ -818,7 +1221,7 @@
       "id": "shell.hide-widgets-button",
       "name": "Masquer le bouton Widgets",
       "description": "Masque le bouton Widgets de la barre des tâches (préférence utilisateur).",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "minBuild": 22000,
       "operations": [
@@ -835,7 +1238,7 @@
       "id": "shell.taskbar-align-left",
       "name": "Aligner la barre des tâches à gauche",
       "description": "Aligne les icônes de la barre des tâches de Windows 11 à gauche (centrées par défaut).",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "minBuild": 22000,
       "operations": [
@@ -851,7 +1254,7 @@
       "id": "shell.hide-task-view",
       "name": "Masquer le bouton Affichage des tâches",
       "description": "Masque le bouton Affichage des tâches de la barre des tâches.",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "operations": [
         {
@@ -863,72 +1266,10 @@
       "notes": "Réf. R58."
     },
     {
-      "id": "shell.show-file-extensions",
-      "name": "Afficher les extensions de fichiers",
-      "description": "Affiche les extensions des types de fichiers connus dans l'Explorateur.",
-      "category": "Interface",
-      "risk": "safe",
-      "recommended": true,
-      "operations": [
-        {
-          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-          "name": "HideFileExt",
-          "data": "0"
-        }
-      ],
-      "notes": "Réf. R59."
-    },
-    {
-      "id": "shell.show-hidden-files",
-      "name": "Afficher les fichiers cachés",
-      "description": "Affiche les fichiers et dossiers cachés dans l'Explorateur.",
-      "category": "Interface",
-      "risk": "safe",
-      "operations": [
-        {
-          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-          "name": "Hidden",
-          "data": "1"
-        }
-      ],
-      "notes": "Réf. R59."
-    },
-    {
-      "id": "shell.show-protected-system-files",
-      "name": "Afficher les fichiers protégés du système",
-      "description": "Affiche les fichiers protégés du système d'exploitation dans l'Explorateur.",
-      "category": "Interface",
-      "risk": "caution",
-      "operations": [
-        {
-          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-          "name": "ShowSuperHidden",
-          "data": "1"
-        }
-      ],
-      "notes": "Réf. R59. Facilite la suppression accidentelle de fichiers système."
-    },
-    {
-      "id": "shell.classic-context-menu",
-      "name": "Menu contextuel classique",
-      "description": "Rétablit le menu contextuel complet de l'Explorateur (sans « Afficher plus d'options »).",
-      "category": "Interface",
-      "risk": "safe",
-      "minBuild": 22000,
-      "operations": [
-        {
-          "key": "HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
-          "type": "string",
-          "data": ""
-        }
-      ],
-      "notes": "Réf. R61. Windows 11. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
-    },
-    {
       "id": "shell.disable-chat-icon",
       "name": "Masquer l'icône Conversation (Teams)",
       "description": "Désactive l'icône Conversation de la barre des tâches de Windows 11 (stratégie et préférence utilisateur).",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "minBuild": 22000,
       "maxBuild": 22631,
@@ -950,7 +1291,7 @@
       "id": "shell.hide-meet-now",
       "name": "Masquer Conversation instantanée (Meet Now)",
       "description": "Masque l'icône Conversation instantanée de la zone de notification de Windows 10.",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "maxBuild": 19045,
       "operations": [
@@ -966,7 +1307,7 @@
       "id": "shell.enable-end-task",
       "name": "Activer « Fin de tâche » dans la barre des tâches",
       "description": "Ajoute la commande « Fin de tâche » au menu contextuel des applications de la barre des tâches.",
-      "category": "Interface",
+      "category": "Barre des tâches et menu Démarrer",
       "risk": "safe",
       "minBuild": 22631,
       "operations": [
@@ -979,10 +1320,221 @@
       "notes": "Réf. R60. Windows 11 22631 et suivants."
     },
     {
+      "id": "shell.taskbar-never-combine",
+      "name": "Ne pas regrouper les boutons de la barre des tâches",
+      "description": "Chaque fenêtre garde son bouton et son titre.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarGlomLevel",
+          "data": "2"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "MMTaskbarGlomLevel",
+          "data": "2"
+        }
+      ],
+      "source": "Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.taskbar-clock-seconds",
+      "name": "Afficher les secondes dans l'horloge",
+      "description": "L'heure de la barre des tâches affiche les secondes.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowSecondsInSystemClock",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.taskbar-all-tray-icons",
+      "name": "Afficher toutes les icônes de notification",
+      "description": "Aucune icône n'est repliée dans la zone de notification.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "maxBuild": 19045,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "EnableAutoTray",
+          "data": "0"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.taskbar-hide-people",
+      "name": "Masquer Contacts dans la barre des tâches",
+      "description": "Retire le bouton Contacts.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "maxBuild": 19045,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\People",
+          "name": "PeopleBand",
+          "data": "0"
+        }
+      ],
+      "source": "winaero.com, tenforums.com"
+    },
+    {
+      "id": "shell.taskbar-no-store-pin",
+      "name": "Ne pas épingler le Store à la barre des tâches",
+      "description": "Le Store reste dans le menu Démarrer.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "NoPinningStoreToTaskbar",
+          "data": "1"
+        }
+      ],
+      "source": "Taskbar.admx"
+    },
+    {
+      "id": "shell.start-hide-recently-added",
+      "name": "Masquer « Récemment ajoutées » dans le menu Démarrer",
+      "description": "Les nouvelles applications n'y sont plus mises en avant.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "HideRecentlyAddedApps",
+          "data": "1"
+        }
+      ],
+      "source": "winaero.com, tenforums.com"
+    },
+    {
+      "id": "shell.start-hide-recent-documents",
+      "name": "Ne pas afficher les documents récents",
+      "description": "Ni dans le menu Démarrer, ni dans les listes de raccourcis.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_TrackDocs",
+          "data": "0"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.start-more-pins",
+      "name": "Plus d'éléments épinglés dans le menu Démarrer",
+      "description": "Réduit la zone des recommandations.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Start_Layout",
+          "data": "1"
+        }
+      ],
+      "source": "Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.disable-notification-center",
+      "name": "Désactiver le centre de notifications",
+      "description": "Le volet des notifications ne s'ouvre plus.",
+      "category": "Barre des tâches et menu Démarrer",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "DisableNotificationCenter",
+          "data": "1"
+        }
+      ],
+      "source": "Taskbar.admx"
+    },
+    {
+      "id": "shell.show-file-extensions",
+      "name": "Afficher les extensions de fichiers",
+      "description": "Affiche les extensions des types de fichiers connus dans l'Explorateur.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "HideFileExt",
+          "data": "0"
+        }
+      ],
+      "notes": "Réf. R59."
+    },
+    {
+      "id": "shell.show-hidden-files",
+      "name": "Afficher les fichiers cachés",
+      "description": "Affiche les fichiers et dossiers cachés dans l'Explorateur.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Hidden",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R59."
+    },
+    {
+      "id": "shell.show-protected-system-files",
+      "name": "Afficher les fichiers protégés du système",
+      "description": "Affiche les fichiers protégés du système d'exploitation dans l'Explorateur.",
+      "category": "Explorateur",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ShowSuperHidden",
+          "data": "1"
+        }
+      ],
+      "notes": "Réf. R59. Facilite la suppression accidentelle de fichiers système."
+    },
+    {
+      "id": "shell.classic-context-menu",
+      "name": "Menu contextuel classique",
+      "description": "Rétablit le menu contextuel complet de l'Explorateur (sans « Afficher plus d'options »).",
+      "category": "Explorateur",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
+          "type": "string",
+          "data": ""
+        }
+      ],
+      "revert": [
+        {
+          "kind": "deleteKey",
+          "key": "HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
+        }
+      ],
+      "notes": "Réf. R61. Windows 11. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
+    },
+    {
       "id": "shell.hide-onedrive-navigation",
       "name": "Masquer OneDrive dans le volet de navigation",
       "description": "Retire OneDrive du volet de navigation de l'Explorateur.",
-      "category": "Interface",
+      "category": "Explorateur",
       "risk": "safe",
       "operations": [
         {
@@ -992,6 +1544,194 @@
         }
       ],
       "notes": "Réf. R62. Clé de UsrClass.dat : appliquée à la première ouverture de session de chaque utilisateur."
+    },
+    {
+      "id": "shell.explorer-this-pc",
+      "name": "Ouvrir l'Explorateur sur Ce PC",
+      "description": "Au lieu d'Accueil ou d'Accès rapide.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "LaunchTo",
+          "data": "1"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.explorer-expand-folder",
+      "name": "Développer l'arborescence jusqu'au dossier ouvert",
+      "description": "Le volet de navigation suit le dossier affiché.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "NavPaneExpandToCurrentFolder",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.explorer-hide-recent",
+      "name": "Masquer les fichiers et dossiers récents de l'Explorateur",
+      "description": "L'accueil n'affiche que les éléments épinglés.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "ShowRecent",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "ShowFrequent",
+          "data": "0"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.explorer-full-path",
+      "name": "Afficher le chemin complet dans le titre",
+      "description": "La fenêtre porte le chemin du dossier au lieu de son nom.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState",
+          "name": "FullPath",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.explorer-separate-process",
+      "name": "Ouvrir chaque fenêtre de l'Explorateur dans son processus",
+      "description": "Un plantage ne ferme plus toutes les fenêtres.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "SeparateProcess",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.explorer-compact-view",
+      "name": "Affichage compact de l'Explorateur",
+      "description": "Réduit l'espace entre les fichiers.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "UseCompactMode",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.explorer-hide-gallery",
+      "name": "Masquer Galerie dans le volet de navigation",
+      "description": "Retire l'entrée Galerie de l'Explorateur.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "minBuild": 22621,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Classes\\CLSID\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}",
+          "name": "System.IsPinnedToNameSpaceTree",
+          "data": "0"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.explorer-hide-home",
+      "name": "Masquer Accueil dans le volet de navigation",
+      "description": "Retire l'entrée Accueil de l'Explorateur.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}",
+          "name": "System.IsPinnedToNameSpaceTree",
+          "data": "0"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.explorer-copy-details",
+      "name": "Détails des copies toujours visibles",
+      "description": "La fenêtre de copie s'ouvre avec le débit et les fichiers en cours.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\OperationStatusManager",
+          "name": "EnthusiastMode",
+          "data": "1"
+        }
+      ],
+      "source": "winaero.com, thewindowsclub.com"
+    },
+    {
+      "id": "shell.no-network-thumbnail-cache",
+      "name": "Ne pas créer de Thumbs.db sur le réseau",
+      "description": "Évite les dossiers partagés verrouillés par le cache des miniatures.",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "DisableThumbsDBOnNetworkFolders",
+          "data": "1"
+        }
+      ],
+      "source": "Thumbnails.admx"
+    },
+    {
+      "id": "shell.no-store-open-with",
+      "name": "Ne pas proposer le Store pour ouvrir un fichier",
+      "description": "Retire « Rechercher une application dans le Microsoft Store ».",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "NoUseStoreOpenWith",
+          "data": "1"
+        }
+      ],
+      "source": "winaero.com"
+    },
+    {
+      "id": "shell.no-new-app-alert",
+      "name": "Ne pas signaler les nouvelles applications par défaut",
+      "description": "Supprime la notification « Vous avez de nouvelles applications… ».",
+      "category": "Explorateur",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "NoNewAppAlert",
+          "data": "1"
+        }
+      ],
+      "source": "WindowsExplorer.admx"
     },
     {
       "id": "shell.disable-lock-screen",
@@ -1061,6 +1801,347 @@
         }
       ],
       "notes": "Réf. R105. Windows 11, lorsque l'application Bloc-notes du Store est supprimée."
+    },
+    {
+      "id": "shell.dark-theme",
+      "name": "Thème sombre",
+      "description": "Windows et les applications s'affichent en sombre.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "AppsUseLightTheme",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "SystemUsesLightTheme",
+          "data": "0"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.disable-transparency",
+      "name": "Désactiver la transparence",
+      "description": "Barre des tâches et menu Démarrer opaques.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "EnableTransparency",
+          "data": "0"
+        }
+      ],
+      "source": "Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.wallpaper-full-quality",
+      "name": "Ne pas compresser le fond d'écran",
+      "description": "L'image garde sa qualité d'origine.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "JPEGImportQuality",
+          "data": "100"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.desktop-this-pc",
+      "name": "Icône Ce PC sur le Bureau",
+      "description": "Affiche Ce PC sur le Bureau.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel",
+          "name": "{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
+          "data": "0"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.hide-spotlight-icon",
+      "name": "Masquer « En savoir plus sur cette image »",
+      "description": "Retire du Bureau l'icône de Windows à la une.",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel",
+          "name": "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}",
+          "data": "1"
+        }
+      ],
+      "source": "Win11Debloat, elevenforum.com"
+    },
+    {
+      "id": "shell.no-lockscreen-notifications",
+      "name": "Pas de notifications sur l'écran de verrouillage",
+      "description": "Leur contenu reste caché tant que la session est verrouillée.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
+          "name": "NoToastApplicationNotificationOnLockScreen",
+          "data": "1"
+        }
+      ],
+      "source": "WPN.admx"
+    },
+    {
+      "id": "shell.disable-aero-shake",
+      "name": "Désactiver la réduction des fenêtres par secousse",
+      "description": "Secouer une fenêtre ne réduit plus les autres.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "DisallowShaking",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "shell.disable-snap-layouts",
+      "name": "Masquer les dispositions d'ancrage",
+      "description": "Elles n'apparaissent plus au survol du bouton Agrandir.",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22000,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "EnableSnapAssistFlyout",
+          "data": "0"
+        }
+      ],
+      "source": "Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.disable-snap-assist",
+      "name": "Ne rien proposer à côté d'une fenêtre ancrée",
+      "description": "L'ancrage ne suggère plus d'autres fenêtres.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "SnapAssist",
+          "data": "0"
+        }
+      ],
+      "source": "Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.alt-tab-windows-only",
+      "name": "Alt+Tab sans les onglets d'Edge",
+      "description": "Seules les fenêtres ouvertes sont listées.",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 19042,
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "MultiTaskingAltTabFilter",
+          "data": "3"
+        }
+      ],
+      "source": "Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.disable-edge-swipe",
+      "name": "Désactiver le balayage depuis les bords",
+      "description": "Utile sur les bornes et les écrans tactiles.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\EdgeUI",
+          "name": "AllowEdgeSwipe",
+          "data": "0"
+        }
+      ],
+      "source": "EdgeUI.admx"
+    },
+    {
+      "id": "shell.numlock-at-startup",
+      "name": "Verrouillage numérique activé au démarrage",
+      "description": "Dès l'écran d'ouverture de session.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKU\\.DEFAULT\\Control Panel\\Keyboard",
+          "name": "InitialKeyboardIndicators",
+          "type": "string",
+          "data": "2147483650"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Keyboard",
+          "name": "InitialKeyboardIndicators",
+          "type": "string",
+          "data": "2"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKU\\.DEFAULT\\Control Panel\\Keyboard",
+          "name": "InitialKeyboardIndicators",
+          "type": "string",
+          "data": "2147483648"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Keyboard",
+          "name": "InitialKeyboardIndicators",
+          "type": "string",
+          "data": "2147483648"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.disable-accessibility-shortcuts",
+      "name": "Désactiver les raccourcis des touches rémanentes",
+      "description": "Appuyer cinq fois sur Maj n'ouvre plus de fenêtre.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\StickyKeys",
+          "name": "Flags",
+          "type": "string",
+          "data": "506"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\ToggleKeys",
+          "name": "Flags",
+          "type": "string",
+          "data": "58"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\Keyboard Response",
+          "name": "Flags",
+          "type": "string",
+          "data": "122"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\StickyKeys",
+          "name": "Flags",
+          "type": "string",
+          "data": "510"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\ToggleKeys",
+          "name": "Flags",
+          "type": "string",
+          "data": "62"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\Keyboard Response",
+          "name": "Flags",
+          "type": "string",
+          "data": "126"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "shell.print-screen-classic",
+      "name": "Impr. écran copie l'écran",
+      "description": "La touche n'ouvre plus l'Outil Capture d'écran.",
+      "category": "Interface",
+      "risk": "safe",
+      "minBuild": 22621,
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\Keyboard",
+          "name": "PrintScreenKeyForSnippingEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "winaero.com, thewindowsclub.com"
+    },
+    {
+      "id": "shell.verbose-status",
+      "name": "Messages détaillés au démarrage et à l'arrêt",
+      "description": "Affiche l'étape en cours au lieu de « Veuillez patienter ».",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "VerboseStatus",
+          "data": "1"
+        }
+      ],
+      "source": "Logon.admx"
+    },
+    {
+      "id": "shell.disable-animations",
+      "name": "Désactiver les animations",
+      "description": "Fenêtres et barre des tâches réagissent sans transition.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\Desktop\\WindowMetrics",
+          "name": "MinAnimate",
+          "type": "string",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarAnimations",
+          "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Control Panel\\Desktop\\WindowMetrics",
+          "name": "MinAnimate",
+          "type": "string",
+          "data": "1"
+        }
+      ],
+      "source": "WinUtil, Winhance, Virtual Desktop Optimization Tool"
+    },
+    {
+      "id": "shell.fast-menus",
+      "name": "Ouvrir les sous-menus sans délai",
+      "description": "Le délai passe de 400 ms à 0.",
+      "category": "Interface",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "MenuShowDelay",
+          "type": "string",
+          "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "MenuShowDelay",
+          "type": "string",
+          "data": "400"
+        }
+      ],
+      "source": "WinUtil, Winhance, dockur/windows"
     },
     {
       "id": "shell.disable-web-search",
@@ -1200,6 +2281,14 @@
           "kind": "deleteValue",
           "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
           "name": "OneDriveSetup"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+          "name": "OneDriveSetup",
+          "type": "string",
+          "data": "C:\\Windows\\System32\\OneDriveSetup.exe /thfirstsetup"
         }
       ],
       "notes": "Réf. R63. Windows 10 et 11. Pour retirer OneDrive complètement, supprimez aussi Windows\\System32\\OneDriveSetup.exe, Windows\\SysWOW64\\OneDriveSetup.exe et le raccourci OneDrive.lnk du profil par défaut (suppression de fichiers des composants)."
@@ -1352,6 +2441,204 @@
       "notes": "Réf. R74 (clé obligatoire ; la variante …\\Edge\\Recommended reste modifiable par l'utilisateur)."
     },
     {
+      "id": "edge.disable-password-manager",
+      "name": "Désactiver le gestionnaire de mots de passe d'Edge",
+      "description": "Edge ne propose plus d'enregistrer les mots de passe.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PasswordManagerEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.disable-autofill",
+      "name": "Désactiver le remplissage automatique d'Edge",
+      "description": "Adresses et cartes bancaires ne sont plus enregistrées.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "AutofillAddressEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "AutofillCreditCardEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.disable-sync",
+      "name": "Désactiver la synchronisation d'Edge",
+      "description": "Favoris et historique restent sur le poste.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "SyncDisabled",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.disable-sign-in",
+      "name": "Interdire la connexion à Edge",
+      "description": "Aucun compte ne peut être ajouté au navigateur.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "BrowserSignin",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.do-not-track",
+      "name": "Envoyer « Ne pas me suivre »",
+      "description": "Edge ajoute l'en-tête DNT aux requêtes.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ConfigureDoNotTrack",
+          "data": "1"
+        }
+      ],
+      "source": "WinUtil"
+    },
+    {
+      "id": "edge.block-third-party-cookies",
+      "name": "Bloquer les cookies tiers dans Edge",
+      "description": "Certains sites peuvent demander une nouvelle connexion.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "BlockThirdPartyCookies",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.disable-collections",
+      "name": "Désactiver les collections d'Edge",
+      "description": "Retire le bouton Collections.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "EdgeCollectionsEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "WinUtil"
+    },
+    {
+      "id": "edge.disable-inprivate",
+      "name": "Interdire la navigation InPrivate",
+      "description": "Le mode InPrivate n'est plus proposé.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "InPrivateModeAvailability",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.disable-guest-mode",
+      "name": "Interdire le mode invité d'Edge",
+      "description": "Seuls les profils existants s'ouvrent.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "BrowserGuestModeEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.enforce-smartscreen",
+      "name": "Interdire de passer outre SmartScreen dans Edge",
+      "description": "Les sites et fichiers signalés restent bloqués.",
+      "category": "Microsoft Edge",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "SmartScreenEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PreventSmartScreenPromptOverride",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PreventSmartScreenPromptOverrideForFiles",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "security.disable-smartscreen"
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.ie-mode",
+      "name": "Activer le mode Internet Explorer",
+      "description": "Edge peut ouvrir les sites qui exigent Internet Explorer.",
+      "category": "Microsoft Edge",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "InternetExplorerIntegrationLevel",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "edge.disable-updates",
+      "name": "Bloquer les mises à jour d'Edge",
+      "description": "Edge ne reçoit plus de correctifs de sécurité.",
+      "category": "Microsoft Edge",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate",
+          "name": "UpdateDefault",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
       "id": "system.prevent-device-encryption",
       "name": "Empêcher le chiffrement automatique de l'appareil",
       "description": "Empêche BitLocker de chiffrer automatiquement le disque système à l'installation.",
@@ -1380,6 +2667,13 @@
           "data": "1"
         }
       ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+          "name": "LongPathsEnabled",
+          "data": "0"
+        }
+      ],
       "notes": "Réf. R77."
     },
     {
@@ -1395,6 +2689,13 @@
           "data": "1"
         }
       ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+          "name": "NtfsDisable8dot3NameCreation",
+          "data": "2"
+        }
+      ],
       "notes": "Réf. R78. Ne concerne que les fichiers créés ensuite ; d'anciens programmes peuvent dépendre des noms courts."
     },
     {
@@ -1408,6 +2709,13 @@
           "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
           "name": "HiberbootEnabled",
           "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
+          "name": "HiberbootEnabled",
+          "data": "1"
         }
       ],
       "notes": "Réf. R79."
@@ -1442,6 +2750,13 @@
           "data": "0"
         }
       ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\ReserveManager",
+          "name": "ShippedWithReserves",
+          "data": "1"
+        }
+      ],
       "notes": "Réf. R89. Windows 10 1903 et suivants. DISM /Set-ReservedStorageState ne fonctionne qu'en ligne : non utilisé ici."
     },
     {
@@ -1460,6 +2775,13 @@
           "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Installer",
           "name": "DisableCoInstallers",
           "data": "1"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Metadata",
+          "name": "PreventDeviceMetadataFromNetwork",
+          "data": "0"
         }
       ],
       "notes": "Réf. R82. Certains périphériques perdent leurs utilitaires de configuration."
@@ -1541,6 +2863,175 @@
       "notes": "Réf. R103 (partie mises à niveau). Lu uniquement lors d'une mise à niveau sur place, dans le registre du système mis à niveau ; configuration non prise en charge par Microsoft. Pour l'installation depuis le support, utiliser bootImage.bypassHardwareRequirements (LabConfig dans boot.wim)."
     },
     {
+      "id": "system.utc-clock",
+      "name": "Horloge du BIOS en temps universel",
+      "description": "Évite le décalage d'heure avec un double amorçage Linux.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation",
+          "name": "RealTimeIsUniversal",
+          "data": "1"
+        }
+      ],
+      "source": "WinUtil"
+    },
+    {
+      "id": "system.crash-details",
+      "name": "Afficher les paramètres d'arrêt sur l'écran bleu",
+      "description": "Ajoute les codes d'erreur au message.",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+          "name": "DisplayParameters",
+          "data": "1"
+        }
+      ],
+      "source": "WinUtil, Winhance"
+    },
+    {
+      "id": "system.crash-no-reboot",
+      "name": "Ne pas redémarrer après un écran bleu",
+      "description": "Le message reste affiché.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+          "name": "AutoReboot",
+          "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+          "name": "AutoReboot",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "system.crash-minidump",
+      "name": "Vidage mémoire réduit",
+      "description": "Écrit un fichier de 256 Ko au lieu d'un vidage automatique.",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+          "name": "CrashDumpEnabled",
+          "data": "3"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+          "name": "CrashDumpEnabled",
+          "data": "7"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "system.registry-backup",
+      "name": "Sauvegarder le registre dans RegBack",
+      "description": "Rétablit la copie périodique abandonnée par Windows 10 1803.",
+      "category": "Système",
+      "risk": "safe",
+      "minBuild": 17134,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Configuration Manager",
+          "name": "EnablePeriodicBackup",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "system.developer-mode",
+      "name": "Activer le mode développeur",
+      "description": "Autorise les applications non signées et les liens symboliques sans élévation.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock",
+          "name": "AllowDevelopmentWithoutDevLicense",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "system.allow-sideloading",
+      "name": "Autoriser les applications hors du Store",
+      "description": "Les paquets signés par une autorité approuvée s'installent librement.",
+      "category": "Système",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Appx",
+          "name": "AllowAllTrustedApps",
+          "data": "1"
+        }
+      ],
+      "source": "AppxPackageManager.admx"
+    },
+    {
+      "id": "system.enable-sudo",
+      "name": "Activer sudo",
+      "description": "Exécute la commande dans la console en cours.",
+      "category": "Système",
+      "risk": "caution",
+      "minBuild": 26100,
+      "editions": [
+        "Client"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo",
+          "name": "Enabled",
+          "data": "3"
+        }
+      ],
+      "source": "winaero.com, geekrewind.com"
+    },
+    {
+      "id": "system.disable-automatic-maintenance",
+      "name": "Désactiver la maintenance automatique",
+      "description": "Défragmentation, analyses et diagnostics planifiés ne se lancent plus.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\Maintenance",
+          "name": "MaintenanceDisabled",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "system.block-user-app-packages",
+      "name": "Réserver l'installation des paquets d'applications aux administrateurs",
+      "description": "Un utilisateur standard ne peut plus installer de paquet MSIX.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Appx",
+          "name": "BlockNonAdminUserInstall",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
       "id": "update.exclude-drivers",
       "name": "Exclure les pilotes de Windows Update",
       "description": "Windows Update ne propose plus de pilotes avec les mises à jour qualité.",
@@ -1572,6 +3063,10 @@
           "name": "AUOptions",
           "data": "4"
         }
+      ],
+      "conflicts": [
+        "update.disable-automatic",
+        "update.notify-only"
       ],
       "notes": "Réf. R84. AUOptions=4 : téléchargement automatique et installation planifiée."
     },
@@ -1658,6 +3153,223 @@
       "notes": "Réf. R93."
     },
     {
+      "id": "update.disable-automatic",
+      "name": "Désactiver les mises à jour automatiques",
+      "description": "Les mises à jour ne s'installent plus que sur demande.",
+      "category": "Windows Update",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "NoAutoUpdate",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "update.disable-auto-reboot",
+        "update.notify-only"
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.notify-only",
+      "name": "Prévenir avant de télécharger",
+      "description": "Windows signale les mises à jour sans les télécharger.",
+      "category": "Windows Update",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "NoAutoUpdate",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "AUOptions",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "update.disable-auto-reboot",
+        "update.disable-automatic"
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.defer-feature-updates",
+      "name": "Reporter d'un an les nouvelles versions de Windows",
+      "description": "Délai de 365 jours après leur sortie.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "editions": [
+        "Professional",
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "DeferFeatureUpdates",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "DeferFeatureUpdatesPeriodInDays",
+          "data": "365"
+        }
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.defer-quality-updates",
+      "name": "Reporter d'une semaine les mises à jour mensuelles",
+      "description": "Délai de 7 jours après leur sortie.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "editions": [
+        "Professional",
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "DeferQualityUpdates",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "DeferQualityUpdatesPeriodInDays",
+          "data": "7"
+        }
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.disable-preview-builds",
+      "name": "Interdire les versions Insider",
+      "description": "Le poste ne peut plus rejoindre le programme Windows Insider.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "editions": [
+        "Professional",
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ManagePreviewBuildsPolicyValue",
+          "data": "1"
+        }
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.microsoft-products",
+      "name": "Mettre à jour les autres produits Microsoft",
+      "description": "Windows Update prend aussi en charge Office et les autres logiciels Microsoft.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "AllowMUUpdateService",
+          "data": "1"
+        }
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.hide-notifications",
+      "name": "Masquer les notifications de mise à jour",
+      "description": "Y compris les avertissements de redémarrage.",
+      "category": "Windows Update",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "SetUpdateNotificationLevel",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "UpdateNotificationLevel",
+          "data": "2"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "update.block-user-access",
+      "name": "Retirer Windows Update des Paramètres",
+      "description": "L'utilisateur ne peut plus chercher ni suspendre les mises à jour.",
+      "category": "Windows Update",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "SetDisableUXWUAccess",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "SetDisablePauseUXAccess",
+          "data": "1"
+        }
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.block-internet-locations",
+      "name": "Ne contacter que le serveur WSUS",
+      "description": "Aucun recours aux serveurs publics de Windows Update.",
+      "category": "Windows Update",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "DoNotConnectToWindowsUpdateInternetLocations",
+          "data": "1"
+        }
+      ],
+      "notes": "Sans serveur WSUS configuré, plus aucune mise à jour n'arrive ; le Store peut cesser de fonctionner.",
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.no-wake",
+      "name": "Ne pas sortir de veille pour les mises à jour",
+      "description": "Windows Update ne réveille plus le poste.",
+      "category": "Windows Update",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "AUPowerManagement",
+          "data": "0"
+        }
+      ],
+      "source": "WindowsUpdate.admx"
+    },
+    {
+      "id": "update.disable-store-auto-update",
+      "name": "Désactiver la mise à jour automatique des applications du Store",
+      "description": "Les applications se mettent à jour à la demande.",
+      "category": "Windows Update",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\WindowsStore",
+          "name": "AutoDownload",
+          "data": "2"
+        }
+      ],
+      "source": "WindowsStore.admx"
+    },
+    {
       "id": "oobe.bypass-nro",
       "name": "Autoriser l'installation sans réseau (BypassNRO)",
       "description": "Permet de terminer l'OOBE sans connexion réseau et avec un compte local.",
@@ -1705,6 +3417,21 @@
       "notes": "Réf. R69."
     },
     {
+      "id": "oobe.disable-voice",
+      "name": "Première configuration sans voix",
+      "description": "Cortana et le Narrateur ne parlent plus pendant l'OOBE.",
+      "category": "Installation (OOBE)",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE",
+          "name": "DisableVoice",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
       "id": "remote.enable-rdp",
       "name": "Activer le Bureau à distance",
       "description": "Autorise les connexions Bureau à distance et active les règles de pare-feu correspondantes après l'installation.",
@@ -1723,8 +3450,130 @@
           "data": "0"
         }
       ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+          "name": "fDenyTSConnections",
+          "data": "1"
+        }
+      ],
       "setupCompleteScript": "Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\netsh.exe') -ArgumentList 'advfirewall firewall set rule group=\"@FirewallAPI.dll,-28752\" new enable=Yes' | Out-Null\nWrite-NtlikeLog -Message 'Règles du pare-feu « Bureau à distance » activées.'\n",
       "notes": "Réf. R101. Professionnel, Entreprise, Éducation et Server (Famille ne fournit pas de serveur Bureau à distance). Le groupe de règles est désigné par son identifiant indépendant de la langue (@FirewallAPI.dll,-28752)."
+    },
+    {
+      "id": "remote.disable-remote-assistance",
+      "name": "Désactiver l'Assistance à distance",
+      "description": "Personne ne peut être invité à prendre la main.",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "fAllowToGetHelp",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "fAllowUnsolicited",
+          "data": "0"
+        }
+      ],
+      "source": "RemoteAssistance.admx"
+    },
+    {
+      "id": "remote.rdp-strong-encryption",
+      "name": "Bureau à distance : TLS et chiffrement fort",
+      "description": "Refuse les anciens clients.",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "SecurityLayer",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "MinEncryptionLevel",
+          "data": "3"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "UserAuthentication",
+          "data": "1"
+        }
+      ],
+      "source": "TerminalServer.admx"
+    },
+    {
+      "id": "remote.rdp-no-drive-redirection",
+      "name": "Bureau à distance : pas de redirection des lecteurs",
+      "description": "Aucune copie de fichiers par les lecteurs du client.",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "fDisableCdm",
+          "data": "1"
+        }
+      ],
+      "source": "TerminalServer.admx"
+    },
+    {
+      "id": "remote.rdp-prompt-password",
+      "name": "Bureau à distance : toujours demander le mot de passe",
+      "description": "Le mot de passe enregistré dans le client ne suffit plus.",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "fPromptForPassword",
+          "data": "1"
+        }
+      ],
+      "source": "TerminalServer.admx"
+    },
+    {
+      "id": "remote.enable-winrm",
+      "name": "Activer WinRM",
+      "description": "Le poste accepte la gestion à distance PowerShell.",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\WinRM",
+          "name": "Start",
+          "data": "2",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\WinRM",
+          "name": "Start",
+          "data": "3",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "setupCompleteScript": "Enable-PSRemoting -SkipNetworkProfileCheck -Force | Out-Null\nWrite-NtlikeLog -Message 'WinRM activé.'\n",
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "remote.allow-local-admin",
+      "name": "Administration à distance avec un compte local",
+      "description": "Le compte garde ses droits d'administrateur par le réseau.",
+      "category": "Accès à distance",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "LocalAccountTokenFilterPolicy",
+          "data": "1"
+        }
+      ],
+      "source": "SecGuide.admx"
     },
     {
       "id": "security.disable-wpbt",
@@ -1770,6 +3619,7 @@
           "data": "0"
         }
       ],
+      "irreversible": true,
       "notes": "Réf. R97. Windows 11 22H2 et suivants. Le réactiver nécessiterait une réinitialisation de Windows (non vérifié)."
     },
     {
@@ -1854,6 +3704,10 @@
           "data": "0"
         }
       ],
+      "conflicts": [
+        "edge.enforce-smartscreen",
+        "security.enforce-smartscreen"
+      ],
       "notes": "Réf. R98. Supprime une protection importante contre les logiciels malveillants et l'hameçonnage."
     },
     {
@@ -1868,6 +3722,16 @@
           "name": "EnableLUA",
           "data": "0"
         }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableLUA",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "security.uac-always-notify"
       ],
       "applyWarning": "UAC désactivé : tout programme lancé par un administrateur obtient les droits complets, et les applications UWP (Store) risquent de ne plus démarrer.",
       "notes": "Réf. R95. Dangereux pour la sécurité ; les applications UWP ne démarreraient plus."
@@ -1900,7 +3764,921 @@
           "data": "0"
         }
       ],
+      "conflicts": [
+        "security.credential-guard",
+        "security.memory-integrity"
+      ],
       "notes": "Réf. R100. Supprime des protections du noyau contre les logiciels malveillants."
+    },
+    {
+      "id": "security.disable-autorun",
+      "name": "Désactiver l'exécution automatique",
+      "description": "Sur tous les lecteurs, clés USB comprises.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "NoDriveTypeAutoRun",
+          "data": "255"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "NoAutorun",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "name": "NoAutoplayfornonVolume",
+          "data": "1"
+        }
+      ],
+      "source": "AutoPlay.admx"
+    },
+    {
+      "id": "security.lsa-protection",
+      "name": "Protéger LSASS",
+      "description": "Bloque la lecture des identifiants en mémoire.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "minBuild": 22621,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "name": "RunAsPPL",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "security.lsa-protection-uefi"
+      ],
+      "notes": "Sans verrou UEFI. Un module d'authentification non signé par Microsoft ne se charge plus.",
+      "source": "SecGuide.admx"
+    },
+    {
+      "id": "security.lsa-protection-uefi",
+      "name": "Protéger LSASS (verrou UEFI)",
+      "description": "Bloque la lecture des identifiants en mémoire.",
+      "category": "Sécurité",
+      "risk": "risky",
+      "maxBuild": 22000,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "name": "RunAsPPL",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "security.lsa-protection"
+      ],
+      "notes": "Avec Secure Boot, le réglage est aussi inscrit dans le micrologiciel : effacer la valeur ne suffit plus à le retirer.",
+      "source": "SecGuide.admx"
+    },
+    {
+      "id": "security.credential-guard",
+      "name": "Activer Credential Guard",
+      "description": "Isole les secrets de connexion par la virtualisation, sans verrou UEFI.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "editions": [
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceGuard",
+          "name": "EnableVirtualizationBasedSecurity",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceGuard",
+          "name": "RequirePlatformSecurityFeatures",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceGuard",
+          "name": "LsaCfgFlags",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "security.disable-vbs-hvci"
+      ],
+      "notes": "Incompatible avec la délégation Kerberos non contrainte, NTLMv1 et MS-CHAPv2.",
+      "source": "DeviceGuard.admx"
+    },
+    {
+      "id": "security.memory-integrity",
+      "name": "Activer l'intégrité de la mémoire",
+      "description": "Protège le noyau par la virtualisation, sans verrou UEFI.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceGuard",
+          "name": "EnableVirtualizationBasedSecurity",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceGuard",
+          "name": "RequirePlatformSecurityFeatures",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceGuard",
+          "name": "HypervisorEnforcedCodeIntegrity",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "security.disable-vbs-hvci"
+      ],
+      "notes": "Un pilote incompatible ne se charge plus.",
+      "source": "DeviceGuard.admx"
+    },
+    {
+      "id": "security.disable-llmnr",
+      "name": "Désactiver LLMNR",
+      "description": "Supprime une cible courante du vol d'identifiants sur le réseau local.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient",
+          "name": "EnableMulticast",
+          "data": "0"
+        }
+      ],
+      "source": "DnsClient.admx"
+    },
+    {
+      "id": "security.disable-netbios-broadcast",
+      "name": "Désactiver les diffusions NetBIOS",
+      "description": "Les noms NetBIOS ne sont plus résolus par diffusion.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters",
+          "name": "NodeType",
+          "data": "2"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.disable-mdns",
+      "name": "Désactiver mDNS",
+      "description": "Les imprimantes et écrans annoncés par mDNS ne sont plus découverts.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters",
+          "name": "EnableMDNS",
+          "data": "0"
+        }
+      ],
+      "source": "techcommunity.microsoft.com, woshub.com"
+    },
+    {
+      "id": "security.disable-wpad",
+      "name": "Désactiver la détection automatique de proxy",
+      "description": "WinHTTP ne cherche plus de serveur WPAD.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\WinHttp",
+          "name": "DisableWpad",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.smb-signing-client",
+      "name": "Exiger la signature SMB du serveur",
+      "description": "Le poste refuse un partage non signé.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters",
+          "name": "RequireSecuritySignature",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.smb-signing-server",
+      "name": "Exiger la signature SMB des clients",
+      "description": "Les partages du poste refusent un client qui ne signe pas.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters",
+          "name": "RequireSecuritySignature",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.disable-smb1",
+      "name": "Désactiver SMB 1",
+      "description": "Côté serveur et côté client.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters",
+          "name": "SMB1",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\mrxsmb10",
+          "name": "Start",
+          "data": "4",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\mrxsmb10",
+          "name": "Start",
+          "data": "2",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.block-smb-guest",
+      "name": "Refuser l'accès invité aux partages",
+      "description": "Un partage sans authentification n'est plus accessible.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\LanmanWorkstation",
+          "name": "AllowInsecureGuestAuth",
+          "data": "0"
+        }
+      ],
+      "conflicts": [
+        "network.allow-smb-guest"
+      ],
+      "source": "LanmanWorkstation.admx"
+    },
+    {
+      "id": "security.ntlmv2-only",
+      "name": "N'accepter que NTLMv2",
+      "description": "Refuse LM et NTLMv1.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "name": "LmCompatibilityLevel",
+          "data": "5"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.ntlm-128-bit",
+      "name": "NTLM : chiffrement 128 bits exigé",
+      "description": "Sessions NTLMv2 128 bits, pour le client et le serveur.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "NTLMMinClientSec",
+          "data": "537395200"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "NTLMMinServerSec",
+          "data": "537395200"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "NTLMMinClientSec",
+          "data": "536870912"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "NTLMMinServerSec",
+          "data": "536870912"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.audit-ntlm",
+      "name": "Auditer NTLM",
+      "description": "Journalise les usages de NTLM sans les bloquer.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "RestrictSendingNTLMTraffic",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "AuditReceivingNTLMTraffic",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "security.block-ntlm-outbound"
+      ],
+      "source": "learn.microsoft.com, techcommunity.microsoft.com"
+    },
+    {
+      "id": "security.block-ntlm-outbound",
+      "name": "Bloquer NTLM sortant",
+      "description": "Seul Kerberos sert à joindre les serveurs.",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "RestrictSendingNTLMTraffic",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "security.audit-ntlm"
+      ],
+      "source": "learn.microsoft.com, techcommunity.microsoft.com"
+    },
+    {
+      "id": "security.restrict-anonymous",
+      "name": "Interdire l'énumération anonyme",
+      "description": "Comptes et partages ne sont plus listés sans authentification.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "name": "RestrictAnonymous",
+          "data": "1"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "name": "RestrictAnonymous",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.disable-old-tls",
+      "name": "Désactiver TLS 1.0 et 1.1",
+      "description": "Les anciens serveurs et logiciels ne se connectent plus.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Client",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Client",
+          "name": "DisabledByDefault",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Server",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Server",
+          "name": "DisabledByDefault",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Client",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Client",
+          "name": "DisabledByDefault",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Server",
+          "name": "Enabled",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Server",
+          "name": "DisabledByDefault",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.dotnet-strong-crypto",
+      "name": ".NET Framework : TLS du système",
+      "description": "Les anciens programmes .NET utilisent TLS 1.2 ou 1.3.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\.NETFramework\\v4.0.30319",
+          "name": "SchUseStrongCrypto",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\.NETFramework\\v4.0.30319",
+          "name": "SystemDefaultTlsVersions",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\.NETFramework\\v4.0.30319",
+          "name": "SchUseStrongCrypto",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\.NETFramework\\v4.0.30319",
+          "name": "SystemDefaultTlsVersions",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.uac-always-notify",
+      "name": "UAC : toujours avertir",
+      "description": "Confirmation sur le Bureau sécurisé à chaque élévation.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableLUA",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "ConsentPromptBehaviorAdmin",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "PromptOnSecureDesktop",
+          "data": "1"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableLUA",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "ConsentPromptBehaviorAdmin",
+          "data": "5"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "PromptOnSecureDesktop",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "security.disable-uac"
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.uac-deny-standard-users",
+      "name": "UAC : refuser l'élévation aux utilisateurs standard",
+      "description": "Aucun identifiant d'administrateur n'est demandé.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "ConsentPromptBehaviorUser",
+          "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "ConsentPromptBehaviorUser",
+          "data": "3"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.uac-builtin-admin",
+      "name": "UAC pour le compte Administrateur intégré",
+      "description": "Ses programmes demandent aussi l'élévation.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "FilterAdministratorToken",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.defender-pua",
+      "name": "Defender : bloquer les applications indésirables",
+      "description": "Barres d'outils, publiciels et installeurs groupés.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender",
+          "name": "PUAProtection",
+          "data": "1"
+        }
+      ],
+      "source": "stigviewer.com"
+    },
+    {
+      "id": "security.defender-cloud-block",
+      "name": "Defender : blocage dans le cloud élevé",
+      "description": "Bloque davantage de fichiers inconnus.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\MpEngine",
+          "name": "MpCloudBlockLevel",
+          "data": "2"
+        }
+      ],
+      "source": "learn.microsoft.com, stigviewer.com"
+    },
+    {
+      "id": "security.defender-network-protection",
+      "name": "Defender : protection réseau",
+      "description": "Bloque les domaines malveillants pour tous les programmes.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\Network Protection",
+          "name": "EnableNetworkProtection",
+          "data": "1"
+        }
+      ],
+      "source": "stigviewer.com"
+    },
+    {
+      "id": "security.defender-controlled-folders",
+      "name": "Defender : dossiers protégés contre les rançongiciels",
+      "description": "Un programme inconnu ne peut plus modifier les documents.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\Controlled Folder Access",
+          "name": "EnableControlledFolderAccess",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.defender-attack-surface",
+      "name": "Defender : réduction de la surface d'attaque",
+      "description": "Protège LSASS, bloque les pilotes vulnérables et la persistance par WMI.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\ASR",
+          "name": "ExploitGuard_ASR_Rules",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\ASR\\Rules",
+          "name": "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2",
+          "type": "string",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\ASR\\Rules",
+          "name": "56a863a9-875e-4185-98a7-b882c64b5ce5",
+          "type": "string",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\ASR\\Rules",
+          "name": "e6db77e5-3df2-4cf1-b95a-636979351e5b",
+          "type": "string",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com, stigviewer.com"
+    },
+    {
+      "id": "security.enforce-smartscreen",
+      "name": "SmartScreen : blocage sans contournement",
+      "description": "L'utilisateur ne peut plus ignorer l'avertissement.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "EnableSmartScreen",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "ShellSmartScreenLevel",
+          "type": "string",
+          "data": "Block"
+        }
+      ],
+      "conflicts": [
+        "security.disable-smartscreen"
+      ],
+      "source": "WindowsExplorer.admx"
+    },
+    {
+      "id": "security.bitlocker-xts-aes256",
+      "name": "BitLocker : XTS-AES 256 bits",
+      "description": "Pour les disques du système et de données chiffrés ensuite.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "EncryptionMethodWithXtsOs",
+          "data": "7"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "EncryptionMethodWithXtsFdv",
+          "data": "7"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "EncryptionMethodWithXtsRdv",
+          "data": "4"
+        }
+      ],
+      "source": "VolumeEncryption.admx"
+    },
+    {
+      "id": "security.bitlocker-startup-pin",
+      "name": "BitLocker : code PIN au démarrage autorisé",
+      "description": "Le code PIN, la clé et l'absence de TPM sont acceptés.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "UseAdvancedStartup",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "EnableBDEWithNoTPM",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "UseTPM",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "UseTPMPIN",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "UseTPMKey",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "UseTPMKeyPIN",
+          "data": "2"
+        }
+      ],
+      "source": "VolumeEncryption.admx"
+    },
+    {
+      "id": "security.bitlocker-backup-ad",
+      "name": "BitLocker : clé enregistrée dans l'annuaire",
+      "description": "Le chiffrement attend que la clé de récupération soit dans Active Directory ou Entra ID.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSRecovery",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSManageDRA",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSRecoveryPassword",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSRecoveryKey",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSHideRecoveryPage",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSActiveDirectoryBackup",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSActiveDirectoryInfoToStore",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE",
+          "name": "OSRequireActiveDirectoryBackup",
+          "data": "1"
+        }
+      ],
+      "source": "VolumeEncryption.admx"
+    },
+    {
+      "id": "security.disable-usb-storage",
+      "name": "Bloquer les clés et disques USB",
+      "description": "Le pilote de stockage USB ne démarre plus.",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR",
+          "name": "Start",
+          "data": "4",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR",
+          "name": "Start",
+          "data": "3",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "security.removable-read-only",
+      "name": "Disques amovibles en lecture seule",
+      "description": "Rien ne peut être copié vers une clé USB.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\RemovableStorageDevices\\{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}",
+          "name": "Deny_Write",
+          "data": "1"
+        }
+      ],
+      "source": "RemovableStorage.admx"
+    },
+    {
+      "id": "security.powershell-logging",
+      "name": "Journaliser les scripts PowerShell",
+      "description": "Le contenu exécuté est écrit dans le journal PowerShell/Operational.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell\\ScriptBlockLogging",
+          "name": "EnableScriptBlockLogging",
+          "data": "1"
+        }
+      ],
+      "notes": "Un mot de passe écrit dans un script apparaît dans le journal.",
+      "source": "PowerShellExecutionPolicy.admx"
+    },
+    {
+      "id": "security.audit-command-line",
+      "name": "Journaliser la ligne de commande des processus",
+      "description": "Ajoutée à l'événement 4688.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit",
+          "name": "ProcessCreationIncludeCmdLine_Enabled",
+          "data": "1"
+        }
+      ],
+      "notes": "L'audit de création des processus doit être activé. Un mot de passe passé en argument apparaît dans le journal.",
+      "source": "AuditSettings.admx"
+    },
+    {
+      "id": "security.larger-event-logs",
+      "name": "Agrandir les journaux d'événements",
+      "description": "Sécurité 192 Mo, Application et Système 32 Mo.",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\EventLog\\Security",
+          "name": "MaxSize",
+          "data": "196608"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\EventLog\\Application",
+          "name": "MaxSize",
+          "data": "32768"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\EventLog\\System",
+          "name": "MaxSize",
+          "data": "32768"
+        }
+      ],
+      "source": "EventLog.admx"
+    },
+    {
+      "id": "security.disable-script-host",
+      "name": "Désactiver Windows Script Host",
+      "description": "Les fichiers .vbs et .js ne s'exécutent plus.",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows Script Host\\Settings",
+          "name": "Enabled",
+          "data": "0"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "security.block-remote-print-spooler",
+      "name": "Spouleur fermé au réseau",
+      "description": "Le poste ne partage plus d'imprimante.",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers",
+          "name": "RegisterSpoolerRemoteRpcEndPoint",
+          "data": "2"
+        }
+      ],
+      "source": "Printing2.admx"
+    },
+    {
+      "id": "security.allow-user-printer-drivers",
+      "name": "Pilotes d'imprimante installables par les utilisateurs",
+      "description": "Annule la restriction de 2021 (PrintNightmare).",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint",
+          "name": "RestrictDriverInstallationToAdministrators",
+          "data": "0"
+        }
+      ],
+      "source": "support.microsoft.com"
     },
     {
       "id": "gaming.disable-game-dvr",
@@ -1926,6 +4704,713 @@
         }
       ],
       "notes": "Réf. R91."
+    },
+    {
+      "id": "gaming.gpu-scheduling",
+      "name": "Planification du processeur graphique par le matériel",
+      "description": "Prise en compte si le pilote la gère.",
+      "category": "Jeux",
+      "risk": "caution",
+      "minBuild": 19041,
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+          "name": "HwSchMode",
+          "data": "2"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "gaming.disable-mouse-acceleration",
+      "name": "Désactiver l'accélération de la souris",
+      "description": "Le pointeur suit exactement le déplacement.",
+      "category": "Jeux",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseSpeed",
+          "type": "string",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseThreshold1",
+          "type": "string",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseThreshold2",
+          "type": "string",
+          "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseSpeed",
+          "type": "string",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseThreshold1",
+          "type": "string",
+          "data": "6"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseThreshold2",
+          "type": "string",
+          "data": "10"
+        }
+      ],
+      "source": "WinUtil, Win11Debloat, Winhance"
+    },
+    {
+      "id": "gaming.disable-gamebar-button",
+      "name": "Bouton Xbox sans Game Bar",
+      "description": "La manette n'ouvre plus la Game Bar.",
+      "category": "Jeux",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\GameBar",
+          "name": "UseNexusForGameBarEnabled",
+          "data": "0"
+        }
+      ],
+      "source": "Win11Debloat, Winhance, Virtual Desktop Optimization Tool"
+    },
+    {
+      "id": "store.disable",
+      "name": "Désactiver le Store",
+      "description": "L'application Store ne s'ouvre plus ; les applications installées fonctionnent.",
+      "category": "Microsoft Store",
+      "risk": "caution",
+      "editions": [
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\WindowsStore",
+          "name": "RemoveWindowsStore",
+          "data": "1"
+        }
+      ],
+      "source": "WindowsStore.admx"
+    },
+    {
+      "id": "store.private-only",
+      "name": "Limiter le Store au magasin de l'entreprise",
+      "description": "Le catalogue public n'est plus affiché.",
+      "category": "Microsoft Store",
+      "risk": "caution",
+      "editions": [
+        "Enterprise",
+        "Education",
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\WindowsStore",
+          "name": "RequirePrivateStoreOnly",
+          "data": "1"
+        }
+      ],
+      "source": "WindowsStore.admx"
+    },
+    {
+      "id": "power.high-performance",
+      "name": "Mode d'alimentation Performances élevées",
+      "description": "Imposé à tous les utilisateurs ; consommation plus forte.",
+      "category": "Énergie et performances",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings",
+          "name": "ActivePowerScheme",
+          "type": "string",
+          "data": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+        }
+      ],
+      "source": "Power.admx"
+    },
+    {
+      "id": "power.no-sleep-on-ac",
+      "name": "Pas de veille sur secteur",
+      "description": "Le poste reste joignable quand il est branché.",
+      "category": "Énergie et performances",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\29F6C1DB-86DA-48C5-9FDB-F2B67B1F44DA",
+          "name": "ACSettingIndex",
+          "data": "0"
+        }
+      ],
+      "source": "Power.admx"
+    },
+    {
+      "id": "power.no-display-off-on-ac",
+      "name": "Écran toujours allumé sur secteur",
+      "description": "L'écran ne s'éteint plus tant que le poste est branché.",
+      "category": "Énergie et performances",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\3C0BC021-C8A8-4E07-A973-6B14CBCB2B7E",
+          "name": "ACSettingIndex",
+          "data": "0"
+        }
+      ],
+      "source": "Power.admx"
+    },
+    {
+      "id": "power.no-network-in-standby",
+      "name": "Couper le réseau en veille moderne",
+      "description": "Réduit la consommation et les réveils des portables en veille.",
+      "category": "Énergie et performances",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\f15576e8-98b7-4186-b944-eafa664402d9",
+          "name": "ACSettingIndex",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\f15576e8-98b7-4186-b944-eafa664402d9",
+          "name": "DCSettingIndex",
+          "data": "0"
+        }
+      ],
+      "source": "Power.admx"
+    },
+    {
+      "id": "power.password-on-wake",
+      "name": "Exiger le mot de passe au réveil",
+      "description": "Sur batterie comme sur secteur.",
+      "category": "Énergie et performances",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\0e796bdb-100d-47d6-a2d5-f7d2daa51f51",
+          "name": "ACSettingIndex",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\0e796bdb-100d-47d6-a2d5-f7d2daa51f51",
+          "name": "DCSettingIndex",
+          "data": "1"
+        }
+      ],
+      "source": "Power.admx"
+    },
+    {
+      "id": "power.disable-throttling",
+      "name": "Désactiver la limitation de puissance",
+      "description": "Les programmes en arrière-plan ne sont plus ralentis.",
+      "category": "Énergie et performances",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling",
+          "name": "PowerThrottlingOff",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "logon.hide-last-user",
+      "name": "Ne pas afficher le dernier utilisateur",
+      "description": "Le nom doit être saisi à chaque ouverture de session.",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "DontDisplayLastUserName",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "logon.require-ctrl-alt-del",
+      "name": "Exiger Ctrl+Alt+Suppr",
+      "description": "Avant toute ouverture de session.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "DisableCAD",
+          "data": "0"
+        }
+      ],
+      "conflicts": [
+        "server.no-ctrl-alt-del"
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "logon.lock-after-15-minutes",
+      "name": "Verrouiller après 15 minutes d'inactivité",
+      "description": "S'applique à tous les utilisateurs.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "InactivityTimeoutSecs",
+          "data": "900"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "logon.hide-network-selection",
+      "name": "Retirer le choix du réseau de l'écran d'ouverture de session",
+      "description": "Le réseau ne peut plus être changé avant la connexion.",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "DontDisplayNetworkSelectionUI",
+          "data": "1"
+        }
+      ],
+      "source": "Logon.admx"
+    },
+    {
+      "id": "logon.disable-password-reveal",
+      "name": "Retirer le bouton qui affiche le mot de passe",
+      "description": "L'icône en forme d'œil disparaît.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CredUI",
+          "name": "DisablePasswordReveal",
+          "data": "1"
+        }
+      ],
+      "source": "CredUI.admx"
+    },
+    {
+      "id": "logon.disable-hello-for-business",
+      "name": "Désactiver Windows Hello Entreprise",
+      "description": "Aucun code PIN n'est demandé sur un poste joint à un domaine ou à Entra ID.",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\PassportForWork",
+          "name": "Enabled",
+          "data": "0"
+        }
+      ],
+      "source": "Passport.admx"
+    },
+    {
+      "id": "logon.block-microsoft-accounts",
+      "name": "Bloquer les comptes Microsoft",
+      "description": "Seuls les comptes locaux, de domaine ou d'entreprise ouvrent une session.",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "NoConnectedUser",
+          "data": "3"
+        }
+      ],
+      "source": "tenforums.com, majorgeeks.com"
+    },
+    {
+      "id": "logon.disable-fast-user-switching",
+      "name": "Désactiver le changement rapide d'utilisateur",
+      "description": "Une session doit être fermée avant d'en ouvrir une autre.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "HideFastUserSwitching",
+          "data": "1"
+        }
+      ],
+      "source": "Logon.admx"
+    },
+    {
+      "id": "logon.wait-for-network",
+      "name": "Attendre le réseau à l'ouverture de session",
+      "description": "Stratégies et scripts de domaine s'appliquent dès la première session.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+          "name": "SyncForegroundPolicy",
+          "data": "1"
+        }
+      ],
+      "source": "Logon.admx"
+    },
+    {
+      "id": "logon.disable-startup-sound",
+      "name": "Désactiver le son de démarrage",
+      "description": "Windows démarre en silence.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI\\BootAnimation",
+          "name": "DisableStartupSound",
+          "data": "1"
+        }
+      ],
+      "source": "Winhance"
+    },
+    {
+      "id": "logon.disable-blur",
+      "name": "Fond d'ouverture de session net",
+      "description": "Retire le flou derrière la saisie du mot de passe.",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "minBuild": 18362,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "name": "DisableAcrylicBackgroundOnLogon",
+          "data": "1"
+        }
+      ],
+      "source": "WinUtil, Winhance, Virtual Desktop Optimization Tool"
+    },
+    {
+      "id": "logon.no-cached-credentials",
+      "name": "Ne pas conserver les identifiants de domaine",
+      "description": "Impossible d'ouvrir une session de domaine hors du réseau.",
+      "category": "Ouverture de session",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+          "name": "CachedLogonsCount",
+          "type": "string",
+          "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+          "name": "CachedLogonsCount",
+          "type": "string",
+          "data": "10"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "network.prefer-ipv4",
+      "name": "Préférer IPv4 à IPv6",
+      "description": "IPv6 reste actif mais sert en second.",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters",
+          "name": "DisabledComponents",
+          "data": "32"
+        }
+      ],
+      "conflicts": [
+        "network.disable-ipv6"
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "network.disable-ipv6",
+      "name": "Désactiver IPv6",
+      "description": "Sur toutes les cartes et tous les tunnels.",
+      "category": "Réseau",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters",
+          "name": "DisabledComponents",
+          "data": "255"
+        }
+      ],
+      "conflicts": [
+        "network.prefer-ipv4"
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "network.no-location-prompt",
+      "name": "Ne pas demander le type de réseau",
+      "description": "Un nouveau réseau est public sans que la question soit posée.",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {
+          "kind": "createKey",
+          "key": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Network\\NewNetworkWindowOff"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "network.disable-connectivity-probe",
+      "name": "Désactiver le test de connexion à Internet",
+      "description": "Windows ne contacte plus msftconnecttest.com.",
+      "category": "Réseau",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\NetworkConnectivityStatusIndicator",
+          "name": "NoActiveProbe",
+          "data": "1"
+        }
+      ],
+      "notes": "L'icône réseau peut indiquer « Pas d'Internet » et certains logiciels se croire hors connexion.",
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "network.disable-connection-sharing",
+      "name": "Interdire le partage de connexion",
+      "description": "Le poste ne peut plus servir de point d'accès.",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Network Connections",
+          "name": "NC_ShowSharedAccessUI",
+          "data": "0"
+        }
+      ],
+      "source": "NetworkConnections.admx"
+    },
+    {
+      "id": "network.mapped-drives-elevated",
+      "name": "Lecteurs réseau visibles des programmes élevés",
+      "description": "Les lecteurs connectés sans élévation y apparaissent aussi.",
+      "category": "Réseau",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableLinkedConnections",
+          "data": "1"
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "network.enable-doh",
+      "name": "Autoriser le DNS sur HTTPS",
+      "description": "Chiffre les requêtes quand le serveur DNS le permet.",
+      "category": "Réseau",
+      "risk": "safe",
+      "minBuild": 20348,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient",
+          "name": "DoHPolicy",
+          "data": "2"
+        }
+      ],
+      "source": "learn.microsoft.com, tenable.com"
+    },
+    {
+      "id": "network.disable-wifi-sense",
+      "name": "Ne pas rejoindre les réseaux Wi-Fi suggérés",
+      "description": "Aucune connexion automatique à un point d'accès ouvert.",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\WcmSvc\\wifinetworkmanager\\config",
+          "name": "AutoConnectAllowedOEM",
+          "data": "0"
+        }
+      ],
+      "source": "wlansvc.admx"
+    },
+    {
+      "id": "network.allow-smb-guest",
+      "name": "Autoriser l'accès invité aux partages",
+      "description": "Pour les NAS qui n'ont pas de compte.",
+      "category": "Réseau",
+      "risk": "risky",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\LanmanWorkstation",
+          "name": "AllowInsecureGuestAuth",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "security.block-smb-guest"
+      ],
+      "source": "LanmanWorkstation.admx"
+    },
+    {
+      "id": "server.disable-server-manager",
+      "name": "Ne pas ouvrir le Gestionnaire de serveur",
+      "description": "À l'ouverture de session.",
+      "category": "Windows Server",
+      "risk": "safe",
+      "editions": [
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Server\\ServerManager",
+          "name": "DoNotOpenAtLogon",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\ServerManager",
+          "name": "DoNotOpenServerManagerAtLogon",
+          "data": "1"
+        }
+      ],
+      "source": "ServerManager.admx"
+    },
+    {
+      "id": "server.disable-ie-esc",
+      "name": "Désactiver la sécurité renforcée d'Internet Explorer",
+      "description": "Pour les administrateurs et les utilisateurs.",
+      "category": "Windows Server",
+      "risk": "caution",
+      "editions": [
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Active Setup\\Installed Components\\{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}",
+          "name": "IsInstalled",
+          "data": "0",
+          "onlyIfKeyExists": true
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Active Setup\\Installed Components\\{A509B1A8-37EF-4b3f-8CFC-4F3A74704073}",
+          "name": "IsInstalled",
+          "data": "0",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Active Setup\\Installed Components\\{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}",
+          "name": "IsInstalled",
+          "data": "1",
+          "onlyIfKeyExists": true
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Active Setup\\Installed Components\\{A509B1A8-37EF-4b3f-8CFC-4F3A74704073}",
+          "name": "IsInstalled",
+          "data": "1",
+          "onlyIfKeyExists": true
+        }
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "server.disable-shutdown-tracker",
+      "name": "Ne pas demander le motif d'arrêt",
+      "description": "L'arrêt et le redémarrage se font sans justification.",
+      "category": "Windows Server",
+      "risk": "safe",
+      "editions": [
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Reliability",
+          "name": "ShutdownReasonOn",
+          "data": "0"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Reliability",
+          "name": "ShutdownReasonUI",
+          "data": "0"
+        }
+      ],
+      "source": "Reliability.admx"
+    },
+    {
+      "id": "server.no-ctrl-alt-del",
+      "name": "Ouvrir une session sans Ctrl+Alt+Suppr",
+      "description": "Pratique pour les machines virtuelles.",
+      "category": "Windows Server",
+      "risk": "caution",
+      "editions": [
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "DisableCAD",
+          "data": "1"
+        }
+      ],
+      "conflicts": [
+        "logon.require-ctrl-alt-del"
+      ],
+      "source": "learn.microsoft.com"
+    },
+    {
+      "id": "server.shutdown-without-logon",
+      "name": "Autoriser l'arrêt sans ouvrir de session",
+      "description": "Le bouton d'arrêt apparaît sur l'écran d'ouverture de session.",
+      "category": "Windows Server",
+      "risk": "caution",
+      "editions": [
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "ShutdownWithoutLogon",
+          "data": "1"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "ShutdownWithoutLogon",
+          "data": "0"
+        }
+      ],
+      "source": "learn.microsoft.com, stigviewer.com"
+    },
+    {
+      "id": "server.rdp-multiple-sessions",
+      "name": "Bureau à distance : plusieurs sessions par utilisateur",
+      "description": "Un même compte peut ouvrir plusieurs sessions.",
+      "category": "Windows Server",
+      "risk": "safe",
+      "editions": [
+        "Server"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "fSingleSessionPerUser",
+          "data": "0"
+        }
+      ],
+      "source": "TerminalServer.admx"
     }
   ]
 }

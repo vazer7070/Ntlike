@@ -321,13 +321,7 @@ public static class UnattendPlanner
         var read = DomainBlobInput.Read(context);
         if (read.State == DomainBlobState.Unchecked)
         {
-            PlanIssues.AddOnce(
-                context,
-                IssueSeverity.Error,
-                DomainIssueCodes.BlobInputsUnavailable,
-                $"Le blob de jonction ({read.Path}) ne peut pas être lu pendant la planification : il ne peut pas être inséré dans le fichier de réponses. "
-                + "Planifiez avec accès aux fichiers d'entrée ou choisissez la méthode RequestOdj (djoin sur l'image montée).",
-                "domain.offlineBlobFile");
+            PlanIssues.AddOnce(context, DomainBlobInput.Unavailable(read));
         }
 
         // Toute autre raison d'absence est déjà signalée (fichier non indiqué, introuvable ou invalide).
@@ -377,7 +371,7 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Error,
                     UnattendIssueCodes.CustomFileInvalid,
-                    $"Fichier de réponses personnalisé invalide ({source}) : {error}.",
+                    $"Fichier de réponses personnalisé invalide : {error}.",
                     "unattend.customAnswerFile");
                 return [];
             }
@@ -464,7 +458,7 @@ public static class UnattendPlanner
         var root = document.Root;
         if (root is null || root.Name != UnattendXml.Ns + "unattend")
         {
-            return $"la racine doit être l'élément « unattend » de l'espace de noms {UnattendXml.Ns.NamespaceName}";
+            return "la racine n'est pas un élément « unattend » de Windows";
         }
 
         hasWindowsPE = root.Elements(UnattendXml.Ns + "settings")

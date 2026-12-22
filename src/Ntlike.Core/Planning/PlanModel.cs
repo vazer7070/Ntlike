@@ -103,6 +103,9 @@ public sealed class BuildPlan
     /// <summary>Problèmes de validation et avertissements de planification.</summary>
     public List<ValidationIssue> Issues { get; init; } = new();
 
+    /// <summary>Avis de la planification seule, avant le retrait de ceux que la validation a déjà donnés.</summary>
+    internal IReadOnlyList<ValidationIssue> PlanningIssues { get; set; } = [];
+
     public bool HasErrors => Issues.Any(i => i.Severity == IssueSeverity.Error);
 
     public IEnumerable<PlanAction> AllActions => Steps.SelectMany(s => s.Actions.Concat(s.Finally));

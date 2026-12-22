@@ -33,6 +33,6 @@ public static class DriverIssueCodes
     /// <summary>Fichier qui n'est pas un .inf (erreur).</summary>
     public const string NotAnInf = "NTL-DRV-009";
 
-    /// <summary>Motif de suppression sans partie fixe (erreur).</summary>
+    /// <summary>Motif qui retire tous les pilotes tiers (avertissement).</summary>
     public const string RemovePatternTooBroad = "NTL-DRV-010";
 }

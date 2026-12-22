@@ -28,6 +28,9 @@ public sealed class FakeDismService : IDismService
 
     public List<DriverInfo> Drivers { get; } = new();
 
+    /// <summary>Texte affiché par les commandes de <see cref="RunAsync"/>.</summary>
+    public string RunOutput { get; set; } = string.Empty;
+
     /// <summary>Appels reçus, sous la forme « Méthode argument... ».</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
@@ -95,7 +98,7 @@ public sealed class FakeDismService : IDismService
 
     public Task<DismRunResult> RunAsync(string arguments, IProgress<double>? progress = null, IProgress<string>? output = null,
         CancellationToken cancellationToken = default) =>
-        Run($"Run {arguments}", cancellationToken, () => new DismRunResult(0, string.Empty));
+        Run($"Run {arguments}", cancellationToken, () => new DismRunResult(0, RunOutput));
 
     private async Task<T> Run<T>(string call, CancellationToken cancellationToken, Func<T> result)
     {

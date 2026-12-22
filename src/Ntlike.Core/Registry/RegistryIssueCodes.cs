@@ -9,7 +9,7 @@ public static class RegistryIssueCodes
     /// <summary>Clé de registre invalide ou racine inconnue (erreur).</summary>
     public const string InvalidKey = "NTL-REG-001";
 
-    /// <summary>Ruche ou racine non modifiable hors ligne : SAM, SECURITY, HARDWARE, HKCC, COMPONENTS… (erreur).</summary>
+    /// <summary>Ruche ou racine absente d'une image : HARDWARE, HKCC, BCD, profil d'un utilisateur… (erreur).</summary>
     public const string UnsupportedHive = "NTL-REG-002";
 
     /// <summary>Jeu de contrôle explicite <c>ControlSet00N</c> : conservé, <c>CurrentControlSet</c> est conseillé (information).</summary>
@@ -20,6 +20,12 @@ public static class RegistryIssueCodes
 
     /// <summary>Opération ou donnée de valeur invalide (erreur).</summary>
     public const string InvalidOperation = "NTL-REG-005";
+
+    /// <summary>Écriture dans une ruche gérée par Windows : SAM, SECURITY, COMPONENTS, DRIVERS, ELAM (avertissement).</summary>
+    public const string ProtectedHive = "NTL-REG-006";
+
+    /// <summary>Suppression d'une clé essentielle de la ruche (avertissement).</summary>
+    public const string EssentialKeyDeleted = "NTL-REG-007";
 
     /// <summary>Réglage inconnu du catalogue (erreur).</summary>
     public const string UnknownTweak = "NTL-REG-010";
@@ -99,10 +105,10 @@ public static class RegistryIssueCodes
     /// <summary>Source de copie vide (erreur).</summary>
     public const string FileSourceMissing = "NTL-FILE-001";
 
-    /// <summary>Destination de copie invalide : vide, absolue hors de l'image ou sortant de la racine (erreur).</summary>
+    /// <summary>Destination de copie invalide : vide, absolue hors de l'image, hors de la racine ou à travers un lien de compatibilité (erreur).</summary>
     public const string FileDestinationInvalid = "NTL-FILE-002";
 
-    /// <summary>Destination critique de l'image (ruches, magasin de composants…) (erreur).</summary>
+    /// <summary>Destination critique de l'image (ruches, magasin de composants…) (avertissement).</summary>
     public const string FileDestinationCritical = "NTL-FILE-003";
 
     /// <summary>Fichier ou dossier source introuvable (erreur).</summary>

@@ -1,87 +1,121 @@
-using Ntlike.Core.Planning;
-using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
-using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Services.Integrate;
 
-/// <summary>Modification d'une liste de noms et de motifs à jokers du preset depuis une liste d'éléments connus.</summary>
-internal static class PatternEditing
+/// <summary>Effet d'une liste de motifs sur un élément.</summary>
+internal enum PatternState
 {
-    /// <summary>
-    /// Fait en sorte qu'aucun motif ne vise plus <paramref name="item"/> : ses noms exacts sont retirés ; un motif à jokers
-    /// est remplacé par les noms des autres éléments qu'il visait, pour ne changer que l'élément demandé.
-    /// </summary>
-    /// <param name="patterns">Liste du preset, modifiée sur place.</param>
-    /// <param name="all">Éléments connus (contenu de l'image ou catalogue).</param>
-    /// <param name="names">Noms d'un élément reconnus par les motifs ; le premier est celui qui est écrit dans le preset.</param>
-    /// <returns>Motifs à jokers remplacés.</returns>
-    public static IReadOnlyList<string> Exclude<T>(List<string> patterns, T item, IEnumerable<T> all, Func<T, IReadOnlyList<string>> names)
-        where T : class
-    {
-        var excluded = names(item);
-        patterns.RemoveAll(p => !string.IsNullOrWhiteSpace(p) && !Wildcard.HasWildcards(p) && excluded.Contains(p.Trim(), StringComparer.OrdinalIgnoreCase));
-        var replaced = patterns.Where(p => !string.IsNullOrWhiteSpace(p) && excluded.Any(n => Wildcard.IsMatch(n, p.Trim()))).ToList();
-        if (replaced.Count == 0)
-        {
-            return [];
-        }
+    /// <summary>Aucun motif ne le désigne.</summary>
+    None,
 
-        var others = all
-            .Where(other => !ReferenceEquals(other, item))
-            .Select(names)
-            .Where(n => !n.Intersect(excluded, StringComparer.OrdinalIgnoreCase).Any() && replaced.Any(p => n.Any(name => Wildcard.IsMatch(name, p.Trim()))))
-            .Select(n => n[0])
-            .ToList();
-        patterns.RemoveAll(replaced.Contains);
-        foreach (var name in others.Where(name => !patterns.Contains(name, StringComparer.OrdinalIgnoreCase)))
-        {
-            patterns.Add(name);
-        }
+    /// <summary>Un motif le désigne.</summary>
+    Matched,
 
-        return replaced;
-    }
-
-    /// <summary>
-    /// Contrôle une valeur avec le validateur du moteur : première erreur signalée pour <paramref name="propertyPath"/>
-    /// (vocabulaire de l'interface), ou null.
-    /// </summary>
-    /// <param name="preset">Preset provisoire qui ne contient que la valeur à contrôler.</param>
-    public static string? FirstError(Preset preset, string propertyPath) =>
-        PresetValidator.Validate(preset, PresetValidationContexts.FromCatalogs())
-            .Where(i => i.Severity == IssueSeverity.Error && i.Path?.StartsWith(propertyPath, StringComparison.OrdinalIgnoreCase) == true)
-            .Select(i => IntegrationText.ForInterface(i.Message))
-            .FirstOrDefault();
+    /// <summary>Un motif précédé de <c>!</c> le conserve.</summary>
+    Kept,
 }
 
+/// <param name="Pattern">Motif qui décide, tel qu'il est écrit dans le preset ; null si aucun.</param>
+internal readonly record struct PatternHit(PatternState State, string? Pattern);
+
 /// <summary>
-/// Regroupe des demandes rapprochées (cases cochées en série) en un seul appel, au retour du fil de l'interface à sa file
-/// d'attente. Sans contexte de synchronisation, l'appel est immédiat.
+/// Liste de noms et de motifs du preset, modifiée depuis une liste d'éléments : <c>*</c> et <c>?</c> remplacent des caractères,
+/// et un motif précédé de <c>!</c> conserve ce qu'il désigne, quelle que soit sa place.
 /// </summary>
-internal sealed class DeferredAction(Action action)
+internal static class PatternEditing
 {
-    private bool _isPending;
+    private const char KeepPrefix = '!';
 
-    public void Request()
+    public static bool IsKeep(string? pattern) => pattern?.Trim() is [KeepPrefix, ..];
+
+    /// <summary>Motif sans son <c>!</c>.</summary>
+    public static string Bare(string? pattern)
     {
-        if (SynchronizationContext.Current is not { } context)
-        {
-            action();
-            return;
-        }
-
-        if (_isPending)
-        {
-            return;
-        }
-
-        _isPending = true;
-        context.Post(
-            _ =>
-            {
-                _isPending = false;
-                action();
-            },
-            null);
+        var text = pattern?.Trim() ?? string.Empty;
+        return text is [KeepPrefix, ..] ? text[1..].Trim() : text;
     }
+
+    /// <param name="names">Noms de l'élément reconnus par les motifs.</param>
+    public static PatternHit Find(IEnumerable<string> patterns, IReadOnlyList<string> names)
+    {
+        string? removal = null;
+        foreach (var pattern in patterns.Where(p => Designates(p, names)))
+        {
+            if (IsKeep(pattern))
+            {
+                return new PatternHit(PatternState.Kept, pattern.Trim());
+            }
+
+            removal ??= pattern.Trim();
+        }
+
+        return new PatternHit(removal is null ? PatternState.None : PatternState.Matched, removal);
+    }
+
+    /// <summary>Vrai si le motif (avec ou sans <c>!</c>) désigne l'un des noms.</summary>
+    public static bool Designates(string? pattern, IReadOnlyList<string> names)
+    {
+        var bare = Bare(pattern);
+        return bare.Length > 0 && names.Any(n => Wildcard.IsMatch(n, bare));
+    }
+
+    /// <summary>Fait en sorte que l'élément soit désigné, sans changer l'effet de la liste sur les autres.</summary>
+    /// <param name="patterns">Liste du preset, modifiée sur place.</param>
+    /// <param name="names">Noms de l'élément ; le premier est celui qui est écrit.</param>
+    /// <param name="others">Noms des autres éléments connus.</param>
+    /// <param name="written">Nombre de noms écrits : plus d'un si la ligne réunit plusieurs éléments de Windows (une fonctionnalité par architecture).</param>
+    public static void Include(List<string> patterns, IReadOnlyList<string> names, IEnumerable<IReadOnlyList<string>> others, int written = 1)
+    {
+        var keeping = patterns.Where(p => IsKeep(p) && Designates(p, names)).ToList();
+        if (keeping.Count > 0)
+        {
+            // Un motif qui conserve aussi d'autres éléments est remplacé par leurs noms.
+            var broad = keeping.Where(p => Wildcard.HasWildcards(Bare(p))).ToList();
+            var stillKept = broad.Count == 0
+                ? []
+                : others.Where(o => !o.Intersect(names, StringComparer.OrdinalIgnoreCase).Any()
+                        && broad.Any(p => Designates(p, o))
+                        && patterns.Any(p => !IsKeep(p) && Designates(p, o)))
+                    .Select(o => KeepPrefix + o[0])
+                    .ToList();
+            patterns.RemoveAll(keeping.Contains);
+            patterns.AddRange(stillKept.Where(p => !patterns.Contains(p, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        foreach (var name in names.Take(written))
+        {
+            if (Find(patterns, written > 1 ? [name] : names).State != PatternState.Matched)
+            {
+                patterns.Add(name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fait en sorte que l'élément ne soit plus désigné : son nom est retiré de la liste et, si un motif à jokers le désigne
+    /// encore, <c>!nom</c> est ajouté.
+    /// </summary>
+    /// <param name="written">Comme pour <see cref="Include"/>.</param>
+    public static void Exclude(List<string> patterns, IReadOnlyList<string> names, int written = 1)
+    {
+        patterns.RemoveAll(p => !IsKeep(p) && names.Contains(Bare(p), StringComparer.OrdinalIgnoreCase));
+        foreach (var name in names.Take(written))
+        {
+            if (Find(patterns, written > 1 ? [name] : names).State == PatternState.Matched)
+            {
+                patterns.Add(KeepPrefix + name);
+            }
+        }
+    }
+
+    /// <summary>Motifs qui ne désignent aucun des éléments.</summary>
+    public static IReadOnlyList<string> Unmatched(IEnumerable<string> patterns, IReadOnlyCollection<IReadOnlyList<string>> items) =>
+        patterns.Where(p => Bare(p).Length > 0 && !items.Any(names => Designates(p, names))).Select(p => p.Trim()).ToList();
+
+    /// <summary>Contrôle d'un motif saisi : message d'erreur, ou null. Un motif large est accepté.</summary>
+    public static string? Validate(string value) =>
+        Bare(value).Length == 0 ? "motif vide."
+        : value.Any(char.IsControl) ? "caractère de contrôle interdit."
+        : value.Contains('"') ? "guillemets interdits."
+        : null;
 }

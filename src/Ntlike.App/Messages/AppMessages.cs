@@ -15,3 +15,9 @@ public sealed record NavigateToPageNamedRequest(string PageTypeName);
 
 /// <summary>Notification : le contenu de l'image montée a changé (après une opération), les listes doivent être relues.</summary>
 public sealed record ImageContentsChanged;
+
+/// <summary>
+/// Demande d'ouverture d'une image Windows (ISO, dossier de support, WIM, ESD, SWM) comme source du projet : la page « Source »
+/// est affichée et charge l'image. Gérée par MainViewModel.
+/// </summary>
+public sealed record OpenSourceRequest(string Path);

@@ -1,0 +1,81 @@
+<UserControl x:Class="Ntlike.Gui.Views.PostSetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
+  <TabControl SelectedIndex="{Binding SelectedTab}">
+    <TabItem Header="Scripts">
+      <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+          <Button Content="Nouveau script" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding NewScriptCommand}" />
+          <Button Content="Fichiers…" Command="{Binding BrowseFilesCommand}" ToolTip="Scripts .ps1, .cmd, .bat et fichiers .reg" />
+        </StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" MinWidth="250" MaxWidth="460" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="3*" />
+          </Grid.ColumnDefinitions>
+          <post:StagedListView DataContext="{Binding List}" />
+          <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ContentControl Content="{Binding List.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+          </ScrollViewer>
+        </Grid>
+      </DockPanel>
+    </TabItem>
+    <TabItem Header="Options">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Margin="0,4,12,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="640" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <CheckBox Content="Attendre le réseau" Margin="0,4" IsChecked="{Binding WaitForNetwork}"
+                      ToolTip="Avant les éléments téléchargés : winget, Chocolatey, adresses" />
+            <post:TextFieldView DataContext="{Binding NetworkTimeout}" />
+            <CheckBox Content="Redémarrer à la fin" Margin="0,14,0,4" IsChecked="{Binding RebootWhenDone}" />
+            <CheckBox Content="Supprimer les fichiers de réponses du poste" Margin="0,4" IsChecked="{Binding CleanupAnswerFiles}"
+                      ToolTip="Ils contiennent les mots de passe de l'installation" />
+            <CheckBox Content="Supprimer les installateurs du poste" Margin="0,4" IsChecked="{Binding DeletePayloadWhenDone}" />
+            <CheckBox Content="winget par le module Microsoft.WinGet.Client" Margin="0,4" IsChecked="{Binding WingetUseClientModule}"
+                      ToolTip="Méthode officielle sous le compte SYSTEM ; le module est téléchargé depuis PowerShell Gallery" />
+            <post:TextFieldView DataContext="{Binding LogDirectory}" />
+            <post:TextFieldView DataContext="{Binding ChocolateyUrl}" />
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Aperçu">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*" MinWidth="230" MaxWidth="340" />
+          <ColumnDefinition Width="12" />
+          <ColumnDefinition Width="5*" />
+        </Grid.ColumnDefinitions>
+        <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Background="{StaticResource SurfaceBrush}">
+          <Grid>
+            <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" Background="Transparent" BorderThickness="0" Padding="0,4"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Fichiers produits">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="Aucun fichier" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                       Visibility="{Binding HasNoFile, Converter={StaticResource BoolToVisibility}}" />
+          </Grid>
+        </Border>
+        <DockPanel Grid.Column="2">
+          <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewError}" Style="{StaticResource ErrorText}" Margin="0,0,0,8"
+                     Visibility="{Binding PreviewError, Converter={StaticResource NullToVisibility}}" />
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding SelectedFile, Converter={StaticResource NullToVisibility}}">
+            <Button DockPanel.Dock="Right" Content="Copier" Margin="8,0,0,0" Command="{Binding CopyFileCommand}" />
+            <TextBlock Text="{Binding SelectedFile.Details}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBox Style="{StaticResource CodeTextBox}" IsReadOnly="True" Text="{Binding SelectedFile.Content, Mode=OneWay}" AutomationProperties.Name="Contenu"
+                   Visibility="{Binding SelectedFile, Converter={StaticResource NullToVisibility}}" />
+        </DockPanel>
+      </Grid>
+    </TabItem>
+  </TabControl>
+</UserControl>

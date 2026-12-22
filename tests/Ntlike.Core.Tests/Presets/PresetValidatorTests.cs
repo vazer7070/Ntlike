@@ -147,6 +147,7 @@ public class PresetValidatorTests
         preset.Domain.Mode = DomainJoinMode.OfflineBlob;
         preset.Domain.OfflineBlobFile = @"{preset}\Domaine\PC-0042.txt";
         preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.AttachUnattendSecrets = true;
 
         var issues = PresetValidator.Validate(preset);
 

@@ -22,6 +22,7 @@ namespace Ntlike.Core.Execution;
 /// les tubes ouverts est attendu au plus <see cref="OutputDrainTimeout"/>).</item>
 /// <item>Décodage : sous Windows, page de code OEM du système (celle des consoles, utilisée par dism.exe et reg.exe),
 /// obtenue par <c>GetOEMCP</c> et <see cref="CodePagesEncodingProvider"/> ; ailleurs, UTF-8.</item>
+/// <item>Les dossiers de modules de PowerShell 7 sont retirés de <c>PSModulePath</c> (<see cref="ModulePath"/>).</item>
 /// <item>L'entrée standard est fermée immédiatement : un programme qui attend une saisie reçoit une fin de fichier.</item>
 /// <item>Délai dépassé ou annulation : toute l'arborescence de processus est terminée. Le délai donne un résultat
 /// <see cref="ProcessResult.TimedOut"/> (code -1) ; l'annulation lève <see cref="OperationCanceledException"/>.</item>
@@ -82,6 +83,7 @@ public sealed class ProcessRunner : IProcessRunner
             startInfo.WorkingDirectory = request.WorkingDirectory;
         }
 
+        ModulePath.Clean(startInfo.Environment);
         if (request.Environment is { } environment)
         {
             foreach (var (name, value) in environment)

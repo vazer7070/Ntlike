@@ -1,0 +1,69 @@
+<UserControl x:Class="Ntlike.Gui.Views.PostSetup.SoftwareItemView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Propriétés d'un logiciel (DataContext : SoftwareItemViewModel). -->
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding NameField}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="3*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="Type" Style="{StaticResource LabelText}" />
+        <ComboBox ItemsSource="{Binding Kinds}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Kind}"
+                  infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Type" />
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+        <TextBlock Text="Phase" Style="{StaticResource LabelText}" />
+        <ComboBox ItemsSource="{Binding Phases}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Phase}"
+                  infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Phase" />
+        <post:FieldIssueLine DataContext="{Binding StageIssue}" />
+      </StackPanel>
+    </Grid>
+    <post:TextFieldView DataContext="{Binding Source}" />
+    <TextBlock Text="{Binding InstallerText}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
+               Visibility="{Binding InstallerText, Converter={StaticResource NullToVisibility}}" />
+    <DockPanel Margin="0,4,0,0" Visibility="{Binding ProductCode, Converter={StaticResource NullToVisibility}}">
+      <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" Command="{Binding CopyProductCodeCommand}"
+              ToolTip="Copier" AutomationProperties.Name="Copier le code de produit">
+        <TextBlock Text="&#xE8C8;" Style="{StaticResource IconText}" FontSize="14" />
+      </Button>
+      <TextBlock Text="Code de produit" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBox Text="{Binding ProductCode, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Code de produit" />
+    </DockPanel>
+    <CheckBox Content="Copier tout le dossier" Margin="0,10,0,0" IsChecked="{Binding CopyWholeFolder}"
+              Visibility="{Binding LocalSource, Converter={StaticResource BoolToVisibility}}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView Grid.Column="0" DataContext="{Binding PackageId}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Version}" />
+    </Grid>
+    <post:TextFieldView DataContext="{Binding Arguments}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView Grid.Column="0" DataContext="{Binding SuccessExitCodes}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Timeout}" />
+    </Grid>
+    <CheckBox Content="Continuer en cas d'échec" Margin="0,10,0,0" IsChecked="{Binding ContinueOnError}" />
+    <Expander Header="Avancé" Margin="0,12,0,0">
+      <StackPanel Margin="0,0,0,4">
+        <post:TextFieldView DataContext="{Binding Sha256}" />
+        <post:TextFieldView DataContext="{Binding CatalogId}" />
+      </StackPanel>
+    </Expander>
+  </StackPanel>
+</UserControl>

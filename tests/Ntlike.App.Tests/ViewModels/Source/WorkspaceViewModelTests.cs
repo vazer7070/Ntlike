@@ -50,7 +50,7 @@ public sealed class WorkspaceViewModelTests
         Assert.Null(page.HostWarning);
         Assert.False(page.ConfirmRiskyRemovals);
         Assert.False(page.ReadOnlyBrowse);
-        Assert.Equal("Aucun montage à nettoyer.", page.LeftoversText);
+        Assert.Equal("Aucun montage", page.LeftoversText);
     }
 
     // ----- Dossier de travail -----
@@ -288,7 +288,7 @@ public sealed class WorkspaceViewModelTests
         var page = await ActivatedAsync(bench);
 
         Assert.Equal(7, page.Leftovers.Count);
-        Assert.StartsWith("7 montages", page.LeftoversText, StringComparison.Ordinal);
+        Assert.Empty(page.LeftoversText);
         var rows = page.Leftovers.ToDictionary(r => r.Mount.MountDirectory);
 
         Assert.Equal((true, false, IssueSeverity.Info), Describe(rows[Browse]));
@@ -296,13 +296,13 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal((true, false, IssueSeverity.Warning), Describe(rows[Browse + "2"]));
         Assert.Equal((false, true, IssueSeverity.Warning), Describe(rows[PlanMount]));
         Assert.Equal((false, false, IssueSeverity.Error), Describe(rows[@"C:\NTLike\Mount\WinRE"]));
-        Assert.Equal("Nettoyer…", rows[@"C:\NTLike\Mount\WinRE"].DiscardText);
+        Assert.Equal("Nettoyer", rows[@"C:\NTLike\Mount\WinRE"].DiscardText);
         Assert.Equal((false, false, IssueSeverity.Warning), Describe(rows[@"D:\MDT\Montage"]));
         Assert.Contains("autre outil", rows[@"D:\MDT\Montage"].OriginText, StringComparison.Ordinal);
         Assert.Null(rows[PlanMount].OriginText);
         Assert.Equal((false, false, IssueSeverity.Warning), Describe(rows[@"C:\NTLike\Mount\Boot"]));
         Assert.Equal((false, false, IssueSeverity.Warning), Describe(rows[@"C:\NTLike\Mount\Kit"]));
-        Assert.Equal(("Dossier de montage abandonné", "Supprimer le dossier…"), (rows[@"C:\NTLike\Mount\Kit"].Title, rows[@"C:\NTLike\Mount\Kit"].DiscardText));
+        Assert.Equal(("Dossier abandonné", "Supprimer"), (rows[@"C:\NTLike\Mount\Kit"].Title, rows[@"C:\NTLike\Mount\Kit"].DiscardText));
         Assert.All(page.Leftovers, r => Assert.False(string.IsNullOrWhiteSpace(r.StatusText)));
 
         static (bool, bool, IssueSeverity) Describe(LeftoverRowViewModel row) => (row.CanResume, row.CanRemount, row.Severity);
@@ -323,7 +323,7 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal((Browse, 6, true), (bench.Session.Mounted!.MountDirectory, bench.Session.Mounted.Index, bench.Session.Mounted.ReadOnly));
         Assert.Equal("Windows 11 Professionnel", bench.Session.Mounted.DisplayName);
         Assert.Empty(page.Leftovers);
-        Assert.Equal("Aucun montage à nettoyer.", page.LeftoversText);
+        Assert.Equal("Aucun montage", page.LeftoversText);
         Assert.Contains("de nouveau l'image consultée", bench.LogText);
         Assert.Empty(bench.Dialogs.Messages);
     }
@@ -407,7 +407,7 @@ public sealed class WorkspaceViewModelTests
         Assert.False(bench.Files.DirectoryExists(Browse));
         Assert.Contains("CleanupMountpoints", bench.Dism.Calls);
         Assert.Empty(page.Leftovers);
-        Assert.Contains("tout son contenu", bench.Dialogs.Messages[0].Message, StringComparison.Ordinal);
+        Assert.Contains("et son contenu", bench.Dialogs.Messages[0].Message, StringComparison.Ordinal);
     }
 
     [Fact]

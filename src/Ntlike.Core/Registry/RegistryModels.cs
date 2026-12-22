@@ -119,6 +119,9 @@ public enum OfflineHiveKind
     Components,
 
     Drivers,
+
+    /// <summary><c>Windows\System32\config\ELAM</c> → HKLM\ELAM (pilotes anti-programme malveillant).</summary>
+    Elam,
 }
 
 /// <summary>Emplacements et noms de montage des ruches hors ligne.</summary>
@@ -166,6 +169,7 @@ public static class OfflineHives
         OfflineHiveKind.Security => @"Windows\System32\config\SECURITY",
         OfflineHiveKind.Components => @"Windows\System32\config\COMPONENTS",
         OfflineHiveKind.Drivers => @"Windows\System32\config\DRIVERS",
+        OfflineHiveKind.Elam => @"Windows\System32\config\ELAM",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

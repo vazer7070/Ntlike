@@ -44,7 +44,7 @@ public abstract class IntegrationItem : ObservableObject
     public virtual string Name =>
         WinPath.GetFileName(ModelPath) is { Length: > 0 } name ? IntegrationText.WithoutHash(name)
         : ModelPath.Length > 0 ? ModelPath
-        : "(chemin à indiquer)";
+        : "(sans chemin)";
 
     /// <summary>Dossier parent, pour distinguer deux éléments de même nom.</summary>
     public string? Location => WinPath.GetDirectoryName(ModelPath);

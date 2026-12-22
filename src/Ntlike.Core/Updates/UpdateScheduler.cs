@@ -164,7 +164,7 @@ internal static class UpdateScheduler
             var optionPath = $"updates.packages[{i}]";
             if (string.IsNullOrWhiteSpace(package.Path))
             {
-                issues.Add(Issue(IssueSeverity.Error, UpdateIssueCodes.PathEmpty, "Paquet de mise à jour sans chemin (« path »).", optionPath + ".path"));
+                issues.Add(Issue(IssueSeverity.Error, UpdateIssueCodes.PathEmpty, "Mise à jour sans chemin.", optionPath + ".path"));
                 continue;
             }
 
@@ -174,8 +174,9 @@ internal static class UpdateScheduler
                 issues.Add(Issue(
                     IssueSeverity.Error,
                     UpdateIssueCodes.NotFound,
-                    $"Paquet de mise à jour {PlanningSupport.Quote(package.Path.Trim())} : « {{media}} » n'existe pas pour une source sans support.",
-                    optionPath + ".path"));
+                    $"Mise à jour {PlanningSupport.QuotePath(package.Path.Trim())} introuvable.",
+                    optionPath + ".path",
+                    PlanningSupport.NoMedia));
                 continue;
             }
 
@@ -193,8 +194,9 @@ internal static class UpdateScheduler
                     issues.Add(Issue(
                         IssueSeverity.Error,
                         UpdateIssueCodes.UnsupportedExtension,
-                        $"Mise à jour dynamique du programme d'installation {PlanningSupport.Quote(file.FileName)} : un fichier .cab est attendu (il est développé par expand.exe dans « sources » du support).",
-                        optionPath));
+                        $"{PlanningSupport.QuoteShort(file.FileName)} : un fichier .cab est attendu.",
+                        optionPath,
+                        "Une mise à jour du programme d'installation est développée dans « sources » du support."));
                     continue;
                 }
 
@@ -203,9 +205,9 @@ internal static class UpdateScheduler
                     issues.Add(Issue(
                         IssueSeverity.Warning,
                         UpdateIssueCodes.UnknownKind,
-                        $"Type du paquet {PlanningSupport.Quote(file.FileName)} non reconnu : il est intégré après la mise à jour cumulative. "
-                            + "Précisez « kind » (ServicingStack, SafeOS, SetupDynamicUpdate, LanguagePack…) s'il doit être traité autrement.",
-                        optionPath));
+                        $"{PlanningSupport.QuoteShort(file.FileName)} : type inconnu, intégré après la mise à jour cumulative.",
+                        optionPath,
+                        "Pour le traiter autrement, précisez « kind » : ServicingStack, SafeOS, SetupDynamicUpdate, LanguagePack…"));
                 }
 
                 result.Add(file);
@@ -228,7 +230,7 @@ internal static class UpdateScheduler
                     issues.Add(Issue(
                         IssueSeverity.Error,
                         UpdateIssueCodes.UnsupportedExtension,
-                        $"Paquet de mise à jour {PlanningSupport.Quote(path)} : extension « {extension} » non prise en charge (.msu ou .cab attendu).",
+                        $"{PlanningSupport.QuotePath(path)} n'est ni un .msu, ni un .cab.",
                         optionPath + ".path"));
                     return [];
                 }
@@ -244,9 +246,9 @@ internal static class UpdateScheduler
                     issues.Add(Issue(
                         IssueSeverity.Warning,
                         UpdateIssueCodes.EmptyFolder,
-                        $"Dossier de mises à jour {PlanningSupport.Quote(path)} : aucun fichier .msu ou .cab"
-                            + (package.Recurse ? "." : " (sous-dossiers non parcourus : « recurse » est désactivé)."),
-                        optionPath + ".path"));
+                        $"Aucune mise à jour dans {PlanningSupport.QuotePath(path)}.",
+                        optionPath + ".path",
+                        package.Recurse ? null : PlanningSupport.NotRecursive));
                     return [];
                 }
 
@@ -256,7 +258,7 @@ internal static class UpdateScheduler
             issues.Add(Issue(
                 IssueSeverity.Error,
                 UpdateIssueCodes.NotFound,
-                $"Paquet de mise à jour {PlanningSupport.Quote(path)} introuvable sur l'ordinateur de construction.",
+                $"Mise à jour {PlanningSupport.QuotePath(path)} introuvable.",
                 optionPath + ".path"));
             return [];
         }
@@ -271,17 +273,17 @@ internal static class UpdateScheduler
             issues.Add(Issue(
                 IssueSeverity.Warning,
                 UpdateIssueCodes.UnsupportedExtension,
-                $"Paquet de mise à jour {PlanningSupport.Quote(path)} : extension « {extension} » inattendue (.msu ou .cab attendu) ; le chemin est traité comme un dossier.",
+                $"{PlanningSupport.QuotePath(path)} n'est ni un .msu, ni un .cab : traité comme un dossier.",
                 optionPath + ".path"));
         }
 
         issues.Add(Issue(
             IssueSeverity.Info,
             UpdateIssueCodes.FolderAddedAsIs,
-            $"Dossier de mises à jour {PlanningSupport.Quote(path)} non parcouru à la planification : il est passé tel quel à DISM, qui intègre dans son propre ordre "
-                + "les .msu et .cab de sa racine et, seulement s'il en contient, ceux de ses sous-dossiers ; l'ordre automatique, la procédure des points de contrôle "
-                + "et l'option « recurse » ne s'appliquent pas à son contenu.",
-            optionPath + ".path"));
+            $"Le dossier {PlanningSupport.QuotePath(path)} est passé tel quel à DISM.",
+            optionPath + ".path",
+            "DISM intègre dans son propre ordre les .msu et .cab de sa racine et, s'il y en a, ceux de ses sous-dossiers. "
+                + "L'ordre automatique, les points de contrôle et « recurse » ne s'y appliquent pas."));
         return [UpdateClassifier.ClassifyFolder(path, package.Kind)];
     }
 
@@ -313,9 +315,9 @@ internal static class UpdateScheduler
                     issues.Add(Issue(
                         IssueSeverity.Warning,
                         UpdateIssueCodes.NotApplicable,
-                        $"{Capitalize(UpdateClassifier.KindLabel(file.Kind))} {PlanningSupport.Quote(file.FileName)} : ne s'applique à aucune des images ciblées, "
-                            + $"il ne sera jamais intégré. {Hint(file.Kind)}",
-                        $"updates.packages[{file.PresetIndex}].targets"));
+                        $"{PlanningSupport.QuoteShort(file.FileName)} ne s'applique à aucune image ciblée.",
+                        $"updates.packages[{file.PresetIndex}].targets",
+                        $"{Capitalize(UpdateClassifier.KindLabel(file.Kind))}. {Hint(file.Kind)}"));
                 }
 
                 continue;
@@ -335,9 +337,9 @@ internal static class UpdateScheduler
             issues.Add(Issue(
                 IssueSeverity.Info,
                 UpdateIssueCodes.NotApplicable,
-                $"{image} : {Count(skipped.Count, "paquet non applicable", "paquets non applicables")} ignoré{(skipped.Count > 1 ? "s" : string.Empty)} "
-                    + $"({PlanningSupport.FormatList(skipped.Select(f => $"{f.FileName} : {UpdateClassifier.KindLabel(f.Kind)}"))}).",
-                "updates.packages"));
+                $"{image} : {Count(skipped.Count, "mise à jour non applicable, ignorée", "mises à jour non applicables, ignorées")}.",
+                "updates.packages",
+                string.Join("\n", skipped.Select(f => $"{f.FileName} : {UpdateClassifier.KindLabel(f.Kind)}"))));
         }
 
         return applicable;
@@ -350,8 +352,8 @@ internal static class UpdateScheduler
     private static ValidationIssue ArchitectureIssue(UpdateFileInfo file, ImageArchitecture architecture, string image) => Issue(
         IssueSeverity.Warning,
         UpdateIssueCodes.ArchitectureMismatch,
-        $"Paquet {PlanningSupport.Quote(file.FileName)} ({PlanningSupport.ArchitectureLabel(file.Architecture)}) ignoré pour {image} "
-            + $"({PlanningSupport.ArchitectureLabel(architecture)}) : architecture différente.",
+        $"{PlanningSupport.QuoteShort(file.FileName)} ({PlanningSupport.ArchitectureLabel(file.Architecture)}) ignoré pour {image} "
+            + $"({PlanningSupport.ArchitectureLabel(architecture)}).",
         $"updates.packages[{file.PresetIndex}]");
 
     private static string Hint(UpdateKind kind) => kind switch
@@ -435,8 +437,7 @@ internal static class UpdateScheduler
             schedule.Issues.Add(Issue(
                 IssueSeverity.Info,
                 UpdateIssueCodes.CapabilitiesBeforeCumulative,
-                "Les capacités (« features.addCapabilities ») sont ajoutées avant la mise à jour cumulative, comme les fonctionnalités à la demande : "
-                    + "la mise à jour cumulative les actualise ensuite.",
+                "Les capacités sont ajoutées avant la mise à jour cumulative, qui les actualise.",
                 "features.addCapabilities"));
         }
 
@@ -445,7 +446,7 @@ internal static class UpdateScheduler
             schedule.Issues.Add(Issue(
                 IssueSeverity.Info,
                 UpdateIssueCodes.DotNetDeferred,
-                "Les mises à jour .NET Framework sont intégrées après l'activation de .NET Framework 3.5 (NetFx3), qu'elles doivent aussi mettre à jour.",
+                "Les mises à jour .NET sont intégrées après l'activation de .NET Framework 3.5.",
                 "updates.packages"));
         }
 
@@ -460,9 +461,9 @@ internal static class UpdateScheduler
                 schedule.Issues.Add(Issue(
                     IssueSeverity.Info,
                     UpdateIssueCodes.EarlyCleanup,
-                    "Le nettoyage du magasin de composants est effectué après les mises à jour et avant l'activation des fonctionnalités et capacités : "
-                        + "leurs opérations en attente le feraient échouer (0x800F0806).",
-                    "updates.startComponentCleanup"));
+                    "Le magasin de composants est nettoyé avant l'ajout des fonctionnalités et capacités.",
+                    "updates.startComponentCleanup",
+                    "Leurs opérations en attente feraient échouer le nettoyage (0x800F0806)."));
             }
 
             if (options.ResetBase)
@@ -470,7 +471,7 @@ internal static class UpdateScheduler
                 schedule.Issues.Add(Issue(
                     IssueSeverity.Warning,
                     UpdateIssueCodes.ResetBase,
-                    "/ResetBase : les mises à jour intégrées ne pourront plus être désinstallées de l'image ni des postes installés avec elle.",
+                    "Les mises à jour intégrées ne pourront plus être désinstallées.",
                     "updates.resetBase"));
             }
         }
@@ -491,11 +492,11 @@ internal static class UpdateScheduler
             schedule.Issues.Add(Issue(
                 IssueSeverity.Info,
                 UpdateIssueCodes.WinRECumulative,
-                $"WinRE : la mise à jour cumulative {target.Display} n'est ajoutée que pour sa pile de maintenance ; l'échec 0x8007007E de sa partie cumulative, "
-                    + "non applicable à WinRE, est toléré" + (ignored.Count > 0 ? $" et les autres mises à jour cumulatives ({PlanningSupport.FormatList(ignored.Select(f => f.FileName))}) sont ignorées" : string.Empty)
-                    + (isolated is null ? string.Empty : $". Le paquet est ajouté depuis {PlanningSupport.Quote(isolated)}, où il est seul : DISM y chercherait des points de contrôle, qui ne s'appliquent pas à WinRE")
-                    + ". La mise à jour dynamique Safe OS actualise WinRE.",
-                "updates.packages"));
+                $"WinRE ne reçoit que la pile de maintenance de {PlanningSupport.QuoteShort(target.Display)}.",
+                "updates.packages",
+                "Sa partie cumulative ne s'applique pas à WinRE : l'échec 0x8007007E est toléré. La mise à jour dynamique Safe OS actualise WinRE."
+                    + (ignored.Count > 0 ? $"\nIgnorées : {PlanningSupport.FormatList(ignored.Select(f => f.FileName))}." : string.Empty)
+                    + (isolated is null ? string.Empty : $"\nLe paquet est ajouté depuis {PlanningSupport.Quote(isolated)}, où il est seul : DISM chercherait à côté de lui des points de contrôle.")));
         }
 
         if (manual)
@@ -833,9 +834,9 @@ internal static class UpdateScheduler
                 issues.Add(Issue(
                     IssueSeverity.Warning,
                     UpdateIssueCodes.MultipleCumulative,
-                    $"{Count(ascending.Count, "mise à jour cumulative", "mises à jour cumulatives")} pour la build {build}, antérieure à Windows 11 24H2 (sans points de contrôle) : "
-                        + "elles sont ajoutées une à une par ordre croissant de KB ; seule la plus récente est en principe nécessaire.",
-                    "updates.packages"));
+                    $"{ascending.Count} mises à jour cumulatives : en principe, seule la plus récente est nécessaire.",
+                    "updates.packages",
+                    $"La build {build}, antérieure à Windows 11 24H2, n'a pas de points de contrôle : elles sont ajoutées par ordre croissant de KB."));
             }
 
             return new CumulativePlan(target, ascending, Procedure: false, StagingDirectory: null);
@@ -856,9 +857,11 @@ internal static class UpdateScheduler
         issues.Add(Issue(
             IssueSeverity.Info,
             UpdateIssueCodes.CheckpointStaging,
-            $"{target.Display}" + (ascending.Count > 1 ? $" et {Count(ascending.Count - 1, "point de contrôle", "points de contrôle")}" : string.Empty)
-                + $" sont copiés dans {PlanningSupport.Quote(staging)} : le dossier du paquet cible ne doit contenir que lui et ses points de contrôle (procédure Windows 11 24H2).",
-            "updates.packages"));
+            $"{PlanningSupport.QuoteShort(target.Display)} est copiée dans un dossier à part.",
+            "updates.packages",
+            $"{PlanningSupport.Quote(staging)} ne doit contenir qu'elle"
+                + (ascending.Count > 1 ? $" et {Count(ascending.Count - 1, "point de contrôle", "points de contrôle")}" : string.Empty)
+                + " (procédure Windows 11 24H2)."));
         return new CumulativePlan(target, ascending, Procedure: true, StagingDirectory: staging);
     }
 
@@ -880,9 +883,10 @@ internal static class UpdateScheduler
             issues.Add(Issue(
                 IssueSeverity.Warning,
                 UpdateIssueCodes.AmbiguousTarget,
-                $"Mise à jour cumulative cible ambiguë ({PlanningSupport.FormatList(pool.Select(f => f.FileName))}) : {PlanningSupport.Quote(target.FileName)} est retenue "
-                    + "(numéro KB le plus élevé, puis dernière déclarée). Indiquez « kind » = Checkpoint pour les points de contrôle.",
-                "updates.packages"));
+                $"Plusieurs mises à jour cumulatives : {PlanningSupport.QuoteShort(target.FileName)} est la cible.",
+                "updates.packages",
+                $"Parmi {PlanningSupport.FormatList(pool.Select(f => f.FileName))}, elle a le numéro KB le plus élevé ou est déclarée en dernier. "
+                    + "Indiquez « kind » = Checkpoint pour les points de contrôle."));
         }
 
         return target;
@@ -949,8 +953,9 @@ internal static class UpdateScheduler
             schedule.Issues.Add(Issue(
                 IssueSeverity.Warning,
                 UpdateIssueCodes.SetupUpdateWithoutMedia,
-                $"Mise à jour dynamique du programme d'installation ignorée ({PlanningSupport.FormatList(setupUpdates.Select(f => f.FileName))}) : la source n'a pas de support (dossier « sources »).",
-                "updates.packages"));
+                "Mise à jour du programme d'installation ignorée : la source n'a pas de support.",
+                "updates.packages",
+                PlanningSupport.FormatList(setupUpdates.Select(f => f.FileName))));
             return;
         }
 
@@ -959,10 +964,10 @@ internal static class UpdateScheduler
             schedule.Issues.Add(Issue(
                 IssueSeverity.Warning,
                 UpdateIssueCodes.SetupUpdateWithoutBootImage,
-                "La mise à jour dynamique du programme d'installation peut remplacer setup.exe et setuphost.exe dans « sources » du support, alors que boot.wim (index 2) n'est pas traité : "
-                    + "si ces fichiers ne sont plus les mêmes que dans boot.wim, l'installation lancée depuis le support peut échouer. "
-                    + "Activez « bootImage.enabled » et « bootImage.processSetup » (ils sont alors repris de boot.wim) et ajoutez de préférence la mise à jour cumulative à boot.wim.",
-                context.Preset.BootImage is { Enabled: true } ? "bootImage.processSetup" : "bootImage.enabled"));
+                "L'installation depuis le support peut échouer si boot.wim n'est pas traité lui aussi.",
+                context.Preset.BootImage is { Enabled: true } ? "bootImage.processSetup" : "bootImage.enabled",
+                "La mise à jour peut remplacer setup.exe et setuphost.exe dans « sources » : ils doivent rester les mêmes que dans boot.wim. "
+                    + "Activez « bootImage.enabled » et « bootImage.processSetup », et ajoutez de préférence la mise à jour cumulative à boot.wim."));
         }
 
         schedule.Operations.Add(new UpdateOperation
@@ -989,9 +994,9 @@ internal static class UpdateScheduler
     private static ValidationIssue ReapplyIssue(UpdateFileInfo cumulative) => Issue(
         IssueSeverity.Info,
         UpdateIssueCodes.CumulativeReapplied,
-        $"La mise à jour cumulative {cumulative.Display} est appliquée une seconde fois après l'activation de .NET Framework 3.5 (NetFx3) : "
-            + "la charge utile de NetFx3 provient du support d'origine et ses composants sont ainsi mis à niveau.",
-        "features.enableFeatures");
+        $"{PlanningSupport.QuoteShort(cumulative.Display)} est appliquée une seconde fois, après .NET Framework 3.5.",
+        "features.enableFeatures",
+        "Elle met à niveau ses composants, qui viennent du support d'origine.");
 
     private static bool IsCumulative(UpdateKind kind) => kind is UpdateKind.Cumulative or UpdateKind.Checkpoint;
 
@@ -1058,6 +1063,6 @@ internal static class UpdateScheduler
 
     private static string Capitalize(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 
-    private static ValidationIssue Issue(IssueSeverity severity, string code, string message, string? path) =>
-        new(severity, code, message) { Path = path };
+    private static ValidationIssue Issue(IssueSeverity severity, string code, string message, string? path, string? detail = null) =>
+        new(severity, code, message) { Path = path, Detail = detail };
 }

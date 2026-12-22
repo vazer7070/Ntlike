@@ -1,0 +1,33 @@
+<UserControl x:Class="Ntlike.Gui.Views.CommandsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
+  <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+      <Button Content="Nouvelle commande" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding NewCommandCommand}" />
+      <Button Content="Fichiers…" Margin="0,0,8,0" Command="{Binding BrowseFilesCommand}" ToolTip="Scripts .ps1, .cmd, .bat et fichiers .reg" />
+      <Button Content="Essayer" Command="{Binding TestCommand}" ToolTip="{Binding TestToolTip}" ToolTipService.ShowOnDisabled="True" />
+    </StackPanel>
+    <DockPanel DockPanel.Dock="Bottom" Height="140" Margin="0,8,0,0" Visibility="{Binding HasOutput, Converter={StaticResource BoolToVisibility}}">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" Command="{Binding CloseOutputCommand}" ToolTip="Fermer" AutomationProperties.Name="Fermer">
+          <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
+        </Button>
+        <Button DockPanel.Dock="Right" Content="Arrêter" Command="{Binding StopCommand}" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}" />
+        <TextBlock Text="{Binding TestResult}" VerticalAlignment="Center" />
+      </DockPanel>
+      <ListBox Style="{StaticResource ConsoleList}" ItemsSource="{Binding Output}" AutomationProperties.Name="Sortie de l'essai" />
+    </DockPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2*" MinWidth="250" MaxWidth="460" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="3*" />
+      </Grid.ColumnDefinitions>
+      <post:StagedListView DataContext="{Binding List}" />
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ContentControl Content="{Binding List.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

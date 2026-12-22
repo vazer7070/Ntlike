@@ -1,58 +1,89 @@
 <UserControl x:Class="Ntlike.Gui.Views.Integrate.CapabilityAdditionsView"
+             x:Name="Root"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
   <!-- Capacités à ajouter (DataContext : CapabilityAdditionsViewModel). -->
   <UserControl.Resources>
-    <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-      <Style.Triggers>
-        <Trigger Property="Name" Value="PART_FillerColumnHeader">
-          <Setter Property="Visibility" Value="Hidden" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="IntegrateStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
+      <infra:BindingProxy x:Key="Page" Data="{Binding}" />
+    </ResourceDictionary>
   </UserControl.Resources>
-  <ScrollViewer x:Name="CapabilitiesScroll" VerticalScrollBarVisibility="Auto">
-    <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=CapabilitiesScroll}">
+  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto">
+    <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=Scroll}">
       <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      <DockPanel Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
+                  Command="{Binding Image.RefreshCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
+        <ComboBox DockPanel.Dock="Left" Width="130" Margin="0,0,8,0" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Language}"
+                  infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Langue" />
+        <ContentControl Content="{Binding List}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </DockPanel>
+      <ProgressBar DataContext="{Binding Image}" Style="{StaticResource LoadingLine}" />
 
-      <WrapPanel Margin="0,0,0,8">
-        <TextBlock Text="Composants linguistiques proposés pour" VerticalAlignment="Center" Margin="0,0,10,0" />
-        <ComboBox Width="260" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Language}"
-                  AutomationProperties.Name="Langue des composants linguistiques"
-                  ToolTip="Écriture manuscrite, voix, reconnaissance vocale ou optique : la liste n'affiche que les composants de cette langue" />
-      </WrapPanel>
+      <Grid integrate:FillPanel.Fill="True" MinHeight="200">
+        <DataGrid ItemsSource="{Binding List.Rows}" infra:ContentGrid.List="{Binding List}" RowStyle="{StaticResource ContentRowStyle}" IsReadOnly="True"
+                  AutomationProperties.Name="Capacités">
+          <DataGrid.InputBindings>
+            <KeyBinding Key="Delete" Command="{Binding List.ResetCommand}" />
+            <KeyBinding Key="Space" Command="{Binding List.ToggleAddCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="Capacité" Width="2*" MinWidth="160" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
+            <DataGridTextColumn Header="État" Width="80" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
+                                Visibility="{Binding Data.Image.HasImage, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
+            <DataGridTemplateColumn Header="Ajouter" Width="72" CanUserResize="False" SortMemberPath="IsAdded" CellTemplate="{StaticResource ContentAddCell}" />
+            <DataGridTextColumn Header="Identité" Width="2*" MinWidth="100" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=750}" />
+            <DataGridTextColumn Header="Catégorie" Width="1.1*" MinWidth="90" Binding="{Binding Group, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
+                                Visibility="{Binding Data.List.IsGrouped, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+            <DataGridTemplateColumn Header="Choix" Width="1.1*" MinWidth="100" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="{Binding List.EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding List.Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
 
-      <ContentControl integrate:FillPanel.Fill="True" MinHeight="260" Margin="0,0,0,12" Content="{Binding Checklist}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      <StackPanel>
+        <TextBlock Text="{Binding List.SelectedWarning}" Style="{StaticResource WarningText}" Margin="0,6,0,0"
+                   Visibility="{Binding List.SelectedWarning, Converter={StaticResource NullToVisibility}}" />
+        <DockPanel Margin="0,8,0,8">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="Ne pas ajouter" Command="{Binding List.ResetCommand}" />
+            <Button Content="Ajouter" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding List.AddCommand}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </StackPanel>
 
-      <Border Style="{StaticResource CardBorder}" Margin="0">
-        <Grid>
+      <Expander Header="Source et identités" IsExpanded="{Binding ShowsOptions}">
+        <Grid Margin="0,8,0,0">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="24" />
+            <ColumnDefinition Width="Auto" MinWidth="110" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <StackPanel>
-            <TextBlock Text="Dossier source" Style="{StaticResource SectionTitleText}" />
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Text="Dossier source" Style="{StaticResource FieldLabel}" />
+          <StackPanel Grid.Column="1">
             <ContentControl Content="{Binding Source}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <ContentControl Margin="0,4,0,0" Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
-                            Visibility="{Binding SourceIssues.Count, Converter={StaticResource CountToVisibility}}" />
-            <Button Content="Choisir ce dossier" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="22,0,0,0" Command="{Binding UseSuggestedSourceCommand}"
-                    ToolTip="{Binding SuggestedSource}" Visibility="{Binding SuggestedSource, Converter={StaticResource NullToVisibility}}" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,8,0,0"
-                       Text="Le support d'installation ne contient pas ces fichiers. Microsoft les fournit dans l'image ISO « Languages and Optional Features » : prenez celle de la même version de Windows, montez-la et choisissez son dossier LanguagesAndOptionalFeatures." />
-            <CheckBox Content="Ne pas utiliser Windows Update (/LimitAccess)" Margin="0,10,0,0" IsChecked="{Binding LimitAccess}"
-                      ToolTip="Recommandé : les fichiers sont pris uniquement dans le dossier source. Ce réglage vaut aussi pour la page « Fonctionnalités »." />
+            <ContentControl Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <Button Content="{Binding SuggestedSource}" ContentStringFormat="Choisir {0}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"
+                    Command="{Binding UseSuggestedSourceCommand}" Visibility="{Binding SuggestedSource, Converter={StaticResource NullToVisibility}}" />
           </StackPanel>
-          <StackPanel Grid.Column="2">
-            <TextBlock Text="Capacités à ajouter" Style="{StaticResource SectionTitleText}" />
-            <ContentControl Content="{Binding Identities}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <ContentControl Margin="0,6,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
-                            Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
-          </StackPanel>
+          <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Content="Ne pas utiliser Windows Update (/LimitAccess)" Margin="0,8,0,0" IsChecked="{Binding LimitAccess}" />
+          <TextBlock Grid.Row="2" Text="Identités" Style="{StaticResource FieldLabel}" Margin="0,18,12,0" />
+          <ContentControl Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" Content="{Binding Identities}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
         </Grid>
-      </Border>
+      </Expander>
     </integrate:FillPanel>
   </ScrollViewer>
 </UserControl>

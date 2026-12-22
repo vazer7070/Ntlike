@@ -144,6 +144,10 @@ public static partial class PresetValidator
         private void Add(IssueSeverity severity, string code, string? path, string message) =>
             _issues.Add(new ValidationIssue(severity, code, message) { Path = path });
 
+        /// <summary>Problème avec un détail, montré à la demande.</summary>
+        private void Report(IssueSeverity severity, string code, string path, string message, string? detail = null) =>
+            _issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+
         private void Error(string code, string? path, string message) => Add(IssueSeverity.Error, code, path, message);
 
         private void Warning(string code, string? path, string message) => Add(IssueSeverity.Warning, code, path, message);

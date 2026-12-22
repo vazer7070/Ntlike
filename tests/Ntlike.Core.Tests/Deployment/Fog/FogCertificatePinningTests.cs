@@ -152,7 +152,7 @@ public sealed class FogCertificatePinningTests : IDisposable
         var error = await Assert.ThrowsAsync<FogCertificateException>(() => FogApiClient.DownloadPinnedCaAsync(address, FogCertificatePinning.ComputeFingerprint(_otherCa), server));
 
         Assert.Equal(_ca.Thumbprint, root.Thumbprint);
-        Assert.Contains("ne correspond pas", error.Message, StringComparison.Ordinal);
+        Assert.Contains("n'a pas l'empreinte attendue", error.Message, StringComparison.Ordinal);
         Assert.Equal("https://fog.example.test/fog/management/other/ca.cert.der", server.Requests[0].Uri.ToString());
         Assert.Null(server.Requests[0].Header("Authorization"));
     }

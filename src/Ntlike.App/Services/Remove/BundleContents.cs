@@ -1,0 +1,68 @@
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
+
+namespace Ntlike.App.Services.Remove;
+
+/// <summary>Ligne du contenu d'un ensemble.</summary>
+/// <param name="List">Liste du preset où un motif <c>!</c> conserve l'élément ; null s'il ne se conserve pas séparément.</param>
+public sealed record BundleLine(string Type, string Text, Func<List<string>>? List)
+{
+    public bool IsKept => List?.Invoke().Any(IsOwnKeep) == true;
+
+    public void SetKept(bool kept)
+    {
+        if (List?.Invoke() is not { } list)
+        {
+            return;
+        }
+
+        if (!kept)
+        {
+            list.RemoveAll(IsOwnKeep);
+        }
+        else if (!IsKept)
+        {
+            list.Add(RemovalPatterns.ToKeep(Text));
+        }
+    }
+
+    private bool IsOwnKeep(string pattern) =>
+        RemovalPatterns.IsKeep(pattern) && string.Equals(RemovalPatterns.Bare(pattern), Text, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Contenu d'un ensemble, dans l'ordre d'intérêt : applications, fichiers, tâches, services, registre.</summary>
+public static class BundleContents
+{
+    public static IReadOnlyList<BundleLine> Describe(RemovalBundle bundle, Func<Preset> preset, BundleCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var lines = new List<BundleLine>();
+        lines.AddRange(bundle.Requires.Select(id => new BundleLine("Ensemble", catalog.Find(id)?.Name ?? id, null)));
+        foreach (var group in new[] { ComponentGroup.Appx, ComponentGroup.SystemApp, ComponentGroup.Capability, ComponentGroup.Feature, ComponentGroup.Package })
+        {
+            Add(ComponentGroups.Label(group), ComponentGroups.ListOf(bundle, group), () => ComponentGroups.ListOf(preset(), group));
+        }
+
+        Add("Fichier", bundle.RemovePaths, () => preset().Components.RemovePaths);
+        Add("Tâche", bundle.RemoveTasks, () => preset().Components.RemoveTasks);
+        Add("Tâche désactivée", bundle.DisableTasks, () => preset().Components.DisableTasks);
+        Add("Service", bundle.RemoveServices, () => preset().Services.Remove);
+        Add("Service désactivé", bundle.DisableServices, null);
+        lines.AddRange(bundle.Registry.Select(o => new BundleLine("Registre", Describe(o), null)));
+        return lines;
+
+        void Add(string type, IEnumerable<string> patterns, Func<List<string>>? list) =>
+            lines.AddRange(patterns.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => RemovalPatterns.IsKeep(p)
+                ? new BundleLine("Conservé", RemovalPatterns.Bare(p), null)
+                : new BundleLine(type, p.Trim(), list)));
+    }
+
+    private static string Describe(RegistryOperation operation) =>
+        operation.Kind is RegistryOperationKind.DeleteKey or RegistryOperationKind.CreateKey
+            ? operation.Key
+            : $@"{operation.Key} : {(string.IsNullOrEmpty(operation.Name) ? "(par défaut)" : operation.Name)}";
+}

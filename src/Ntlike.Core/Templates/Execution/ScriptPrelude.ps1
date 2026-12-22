@@ -329,6 +329,10 @@ function Receive-NtlProcessLine {
         return
     }
     $text = $Line.TrimEnd()
+    if ($text.StartsWith('AVERTISSEMENT : ', [System.StringComparison]::Ordinal)) {
+        Add-NtlWarning -Message $text.Substring(16)
+        return
+    }
     $Run['Tail'].Add($text)
     if ($Run['Tail'].Count -gt 3) {
         $Run['Tail'].RemoveAt(0)
@@ -1548,10 +1552,62 @@ function Get-NtlItemValue {
     return [string]$value
 }
 
+# ----- Motifs de retrait ---------------------------------------------------
+
 function ConvertTo-NtlLikePattern {
     param([string]$Pattern)
     return $Pattern.Replace('`', '``').Replace('[', '`[').Replace(']', '`]')
 }
+
+# Motifs d'une liste (* et ?, insensibles à la casse). Précédé de !, un motif
+# conserve ce qu'il désigne, quelle que soit sa place dans la liste.
+function New-NtlPatternSet {
+    param([AllowEmptyCollection()][AllowEmptyString()][string[]]$Patterns = @())
+    $set = @{ Remove = @(); Keep = @(); Used = @{} }
+    foreach ($pattern in $Patterns) {
+        if ([string]::IsNullOrWhiteSpace($pattern)) {
+            continue
+        }
+        $text = $pattern.Trim()
+        $list = 'Remove'
+        if ($text[0] -eq '!') {
+            $text = $text.Substring(1).Trim()
+            $list = 'Keep'
+        }
+        if ($text -and $set[$list] -notcontains $text) {
+            $set[$list] += $text
+        }
+    }
+    return $set
+}
+
+# Premier motif de la liste qui désigne l'un de ces noms, ou $null.
+function Select-NtlPattern {
+    param([AllowEmptyCollection()][string[]]$Patterns, [AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$Names)
+    foreach ($pattern in $Patterns) {
+        $like = ConvertTo-NtlLikePattern -Pattern $pattern
+        foreach ($name in $Names) {
+            if ($name -and $name -like $like) {
+                return $pattern
+            }
+        }
+    }
+    return $null
+}
+
+# Premier motif qui retire l'élément portant l'un de ces noms, ou $null s'il
+# n'est désigné par aucun motif ou s'il est conservé.
+function Find-NtlPattern {
+    param([Parameter(Mandatory = $true)][hashtable]$Set, [AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$Names)
+    $pattern = Select-NtlPattern -Patterns $Set['Remove'] -Names $Names
+    if ($null -eq $pattern -or $null -ne (Select-NtlPattern -Patterns $Set['Keep'] -Names $Names)) {
+        return $null
+    }
+    $Set['Used'][$pattern] = $true
+    return $pattern
+}
+
+# ----- Fin des motifs ------------------------------------------------------
 
 # Liste les éléments de l'image, retient ceux qui correspondent aux motifs
 # (* et ?, insensibles à la casse) et lance une commande DISM par élément.
@@ -1568,12 +1624,12 @@ function Invoke-NtlDismPatternRemoval {
         [switch]$IncludeDisabled,
         [switch]$ContinueOnItemError
     )
-    $wanted = @($Patterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
-    if ($wanted.Count -eq 0) {
+    $wanted = New-NtlPatternSet -Patterns $Patterns
+    if ($wanted['Remove'].Count -eq 0) {
         Add-NtlWarning -Message ($Description + ' : aucun motif indiqué, action ignorée.')
         return
     }
-    $patternText = $wanted -join ', '
+    $patternText = (@($wanted['Remove']) + @($wanted['Keep'] | ForEach-Object { '!' + $_ })) -join ', '
     Write-NtlLog -Message ('Lecture des ' + $Label + ' de l''image ' + $Image + ' (motifs : ' + $patternText + ').')
     try {
         Invoke-NtlProcess -FileName $script:NtlDism -Arguments $ListArguments -Description ('Lister les ' + $Label) -Quiet
@@ -1587,7 +1643,6 @@ function Invoke-NtlDismPatternRemoval {
     $items = ConvertFrom-NtlDismList -Lines $script:NtlLastOutput
     $selected = New-Object System.Collections.ArrayList
     $seen = @{}
-    $used = @{}
     foreach ($item in $items) {
         $name = ''
         $display = ''
@@ -1634,24 +1689,10 @@ function Invoke-NtlDismPatternRemoval {
         if ([string]::IsNullOrWhiteSpace($name)) {
             continue
         }
-        $matched = $null
-        foreach ($pattern in $wanted) {
-            $like = ConvertTo-NtlLikePattern -Pattern $pattern
-            foreach ($candidate in $candidates) {
-                if ($candidate -and $candidate -like $like) {
-                    $matched = $pattern
-                    break
-                }
-            }
-            if ($null -ne $matched) {
-                break
-            }
-        }
-        if ($null -eq $matched -or $seen.ContainsKey($name)) {
+        if ($seen.ContainsKey($name) -or $null -eq (Find-NtlPattern -Set $wanted -Names $candidates)) {
             continue
         }
         $seen[$name] = $true
-        $used[$matched] = $true
         if (-not $display) {
             $display = $name
         }
@@ -1661,7 +1702,7 @@ function Invoke-NtlDismPatternRemoval {
         Add-NtlWarning -Message ('Aucun élément ne correspond aux motifs « ' + $patternText + ' » parmi les ' + $Label + ' de l''image ' + $Image + '.')
         return
     }
-    $unmatched = @($wanted | Where-Object { -not $used.ContainsKey($_) })
+    $unmatched = @($wanted['Remove'] | Where-Object { -not $wanted['Used'].ContainsKey($_) })
     if ($unmatched.Count -gt 0) {
         Write-NtlLog -Message ('Motifs sans correspondance : ' + ($unmatched -join ', ') + '.')
     }
@@ -1683,7 +1724,12 @@ function Invoke-NtlDismPatternRemoval {
             Add-NtlWarning -Message (Get-NtlErrorText $_)
         }
     }
-    Write-NtlLog -Message ($Description + ' : ' + ($selected.Count - $failures) + '/' + $selected.Count + ' réussi(s).') -NoConsole
+    $verb = $(if ($Kind -eq 'Feature') { 'désactivé' } else { 'retiré' })
+    $result = Format-NtlCount -Count ($selected.Count - $failures) -Singular ('élément ' + $verb) -Plural ('éléments ' + $verb + 's')
+    if ($failures -gt 0) {
+        $result += ', ' + $failures + ' en échec'
+    }
+    Write-NtlLog -Message ($result + '.')
 }
 
 # ----- Étapes, portées et retours arrière ----------------------------------

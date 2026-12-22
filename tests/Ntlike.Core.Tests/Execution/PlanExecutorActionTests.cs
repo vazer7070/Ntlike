@@ -184,6 +184,19 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
+    public async Task PowerShell_warning_lines_become_step_warnings()
+    {
+        _runner.On("-File", FakeProcessRunner.Exit(0, "3 éléments retirés.\nAVERTISSEMENT : Le service Contoso dépend de Spooler."));
+
+        var result = await Execute(new PowerShellAction("exit 0"));
+
+        Assert.True(result.Success);
+        Assert.Equal(["Le service Contoso dépend de Spooler."], Assert.Single(result.Steps).Warnings);
+        Assert.Contains("3 éléments retirés.", _observer.Outputs);
+        Assert.DoesNotContain(_observer.Outputs, o => o.Contains("Contoso", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Failed_PowerShell_script_is_kept_for_diagnosis()
     {
         _runner.On("-File", FakeProcessRunner.Exit(1, error: "Erreur du script"));

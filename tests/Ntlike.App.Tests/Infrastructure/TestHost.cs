@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Downloads;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -26,6 +27,9 @@ public sealed class TestHost : IDisposable
 
         // Les réglages ne doivent pas toucher %APPDATA% pendant les tests.
         services.AddSingleton<IAppSettingsStore, InMemoryAppSettingsStore>();
+
+        // Aucun accès au réseau pendant les tests.
+        services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
 
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);

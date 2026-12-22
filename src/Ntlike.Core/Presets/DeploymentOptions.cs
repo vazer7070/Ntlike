@@ -140,6 +140,9 @@ public sealed class FogOptions
     /// <summary>Groupe de stockage de l'image ; null = choix du serveur.</summary>
     public int? StorageGroupId { get; set; }
 
+    /// <summary>Compression de l'image, de 0 à 22 ; null = choix du serveur.</summary>
+    public int? ImageCompression { get; set; }
+
     // ----- Artefacts générés -----
 
     /// <summary>Kit de capture : unattend de sysprep, script de préparation (client, tâche de capture via l'API, sysprep).</summary>
@@ -243,6 +246,12 @@ public sealed class WdsOptions
     /// <summary>Associe le fichier de réponses (specialize/oobeSystem) à l'image d'installation.</summary>
     public bool AttachUnattend { get; set; } = true;
 
+    /// <summary>
+    /// Associe le fichier de réponses même s'il contient des mots de passe : WDS le place sous REMINST, lisible par tout utilisateur
+    /// du domaine. Sans ce choix, un fichier qui en contient n'est pas associé.
+    /// </summary>
+    public bool AttachUnattendSecrets { get; set; }
+
     /// <summary>Génère (et, avec <see cref="RunImport"/>, exécute) le script d'import de l'image de démarrage (WinPE du kit réseau par défaut).</summary>
     public bool ImportBootImage { get; set; }
 
@@ -259,15 +268,15 @@ public sealed class WdsOptions
     public bool AllowHandsFreeOverride { get; set; }
 
     /// <summary>
-    /// Domaine du compte WDS. Jamais écrit dans le fichier de réponses du client WDS (lisible sans authentification,
-    /// CVE-2026-0386) : le client WDS demande les identifiants.
+    /// Domaine du compte WDS. Écrit dans le fichier de réponses du client WDS (lisible sans authentification, CVE-2026-0386)
+    /// seulement avec <see cref="AllowHandsFreeOverride"/> ; sinon le client WDS demande les identifiants.
     /// </summary>
     public string? ClientDomain { get; set; }
 
-    /// <summary>Compte WDS ; jamais écrit dans un fichier (voir <see cref="ClientDomain"/>).</summary>
+    /// <summary>Compte WDS (voir <see cref="ClientDomain"/>).</summary>
     public string? ClientUsername { get; set; }
 
-    /// <summary>Mot de passe du compte WDS ; jamais écrit dans un fichier (voir <see cref="ClientDomain"/>).</summary>
+    /// <summary>Mot de passe du compte WDS (voir <see cref="ClientDomain"/>).</summary>
     public SecretValue? ClientPassword { get; set; }
 
     /// <summary>Exécute l'import depuis NTLike ; sinon seul le script est généré.</summary>

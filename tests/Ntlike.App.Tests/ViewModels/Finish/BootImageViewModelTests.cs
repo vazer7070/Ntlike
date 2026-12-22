@@ -19,9 +19,8 @@ public class BootImageViewModelTests
         Assert.Equal("Images de démarrage", page.Title);
         Assert.Equal(NavGroup.Finish, page.Group);
         Assert.Equal(10, page.Order);
-        Assert.Equal(5, page.BypassValues.Count);
-        Assert.Contains("BypassTPMCheck = 1", page.BypassValues);
-        Assert.EndsWith("LabConfig", page.BypassKey, StringComparison.Ordinal);
+        Assert.Contains("LabConfig\n", page.BypassDetail, StringComparison.Ordinal);
+        Assert.Contains("BypassTPMCheck = 1", page.BypassDetail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -30,26 +29,28 @@ public class BootImageViewModelTests
         using var host = new TestHost();
         var page = host.Get<BootImageViewModel>();
         var options = host.Session.Preset.BootImage;
-        Assert.False(page.ProcessBootImage);
-        Assert.True(page.ProcessWinPE);
-        Assert.True(page.ProcessSetup);
+        var (setup, winPE, winRE) = (page.Targets[0], page.Targets[1], page.Targets[2]);
+        Assert.All(page.Targets, t => Assert.False(t.IsProcessed));
 
-        page.ProcessBootImage = true;
-        Assert.True(options.Enabled);
+        // Choisir un index n'ajoute pas l'autre.
+        setup.IsProcessed = true;
+        Assert.True(options is { Enabled: true, ProcessSetup: true, ProcessWinPE: false });
         Assert.True(host.Session.IsDirty);
 
         host.Session.IsDirty = false;
-        page.ProcessBootImage = true;
+        setup.IsProcessed = true;
         Assert.False(host.Session.IsDirty);
 
-        page.ProcessWinPE = false;
-        page.ProcessSetup = false;
-        page.ServiceWinRE = true;
-        Assert.False(options.ProcessWinPE);
-        Assert.False(options.ProcessSetup);
-        Assert.True(options.ServiceWinRE);
+        winPE.IsProcessed = true;
+        winRE.IsProcessed = true;
+        Assert.True(options is { Enabled: true, ProcessSetup: true, ProcessWinPE: true, ServiceWinRE: true });
         Assert.True(host.Session.IsDirty);
-        Assert.True(page.HasNoIndex);
+
+        setup.IsProcessed = false;
+        Assert.True(options is { Enabled: true, ProcessSetup: false, ProcessWinPE: true });
+        winPE.IsProcessed = false;
+        winRE.IsProcessed = false;
+        Assert.True(options is { Enabled: false, ServiceWinRE: false });
     }
 
     [Fact]
@@ -65,14 +66,12 @@ public class BootImageViewModelTests
         host.Session.LoadPreset(preset, null);
 
         Assert.Contains(string.Empty, changed);
-        Assert.True(page.ProcessBootImage);
-        Assert.True(page.ServiceWinRE);
         Assert.True(page.BypassHardwareRequirements);
         Assert.False(host.Session.IsDirty);
         Assert.All(page.Targets, t => Assert.Equal((1, true), (t.DriverSources, t.IsProcessed)));
 
         // L'ancien preset n'est plus modifié.
-        page.ProcessWinPE = false;
+        page.Targets[1].IsProcessed = false;
         Assert.False(preset.BootImage.ProcessWinPE);
     }
 
@@ -91,7 +90,7 @@ public class BootImageViewModelTests
         Assert.False(host.Session.Preset.BootImage.BypassHardwareRequirements);
         Assert.False(host.Session.IsDirty);
         Assert.Contains(nameof(BootImageViewModel.BypassHardwareRequirements), changed);
-        Assert.Contains("Microsoft ne prend pas en charge", Assert.Single(host.Dialogs.Messages).Message);
+        Assert.Contains("Microsoft", Assert.Single(host.Dialogs.Messages).Message);
 
         host.Dialogs.ConfirmAnswer = true;
         page.BypassHardwareRequirements = true;
@@ -146,17 +145,17 @@ public class BootImageViewModelTests
         Assert.Equal((2, 0), (setup.DriverSources, setup.Updates));
         Assert.Equal((1, 1), (winPE.DriverSources, winPE.Updates));
         Assert.Equal((0, 1, 2), (winRE.DriverSources, winRE.DriverRemovals, winRE.Updates));
-        Assert.Equal(("2 sources", "Aucune"), (setup.DriversText, setup.UpdatesText));
+        Assert.Equal(("2 sources", "Aucune mise à jour"), (setup.DriversText, setup.UpdatesText));
         Assert.Equal(("1 retrait", "2 mises à jour"), (winRE.DriversText, winRE.UpdatesText));
         Assert.All(page.Targets, t => Assert.True(t.IsIgnored));
-        Assert.Equal("Non traitée : éléments ignorés", setup.StatusText);
 
-        page.ProcessCommand.Execute(winRE);
-        page.ProcessCommand.Execute(setup);
-        page.ProcessCommand.Execute(winPE);
+        foreach (var target in page.Targets)
+        {
+            target.IsProcessed = true;
+        }
 
         Assert.True(preset.BootImage is { Enabled: true, ProcessSetup: true, ProcessWinPE: true, ServiceWinRE: true });
-        Assert.All(page.Targets, t => Assert.Equal("Traitée", t.StatusText));
+        Assert.All(page.Targets, t => Assert.False(t.IsIgnored));
         Assert.True(host.Session.IsDirty);
     }
 
@@ -170,17 +169,17 @@ public class BootImageViewModelTests
     {
         using var host = new TestHost();
         var page = host.Get<BootImageViewModel>();
-        page.ProcessBootImage = true;
+        page.Targets[0].IsProcessed = true;
 
         host.Session.SourcePath = source;
 
         Assert.Equal(unavailable, page.IsBootImageUnavailable);
-        page.ProcessBootImage = false;
+        page.Targets[0].IsProcessed = false;
         Assert.False(page.IsBootImageUnavailable);
     }
 
     [Fact]
-    public void Links_OpenTheOtherPages_AndNotesFollowThem()
+    public void Links_OpenTheOtherPages()
     {
         using var host = new TestHost();
         var page = host.Get<BootImageViewModel>();
@@ -191,14 +190,5 @@ public class BootImageViewModelTests
         page.GoToCommand.Execute("UpdatesViewModel");
         page.GoToCommand.Execute(null);
         Assert.Equal(["DriversViewModel", "UpdatesViewModel"], visited);
-
-        Assert.Contains("est reconstruit", page.RebuildText);
-        host.Session.Preset.Output.RebuildImage = false;
-        Assert.Contains("ne sera pas reconstruit", page.RebuildText);
-
-        host.Session.Preset.Unattend.BypassHardwareRequirements = true;
-        Assert.False(page.IsBypassedByAnswerFile);
-        host.Session.Preset.Unattend.Enabled = true;
-        Assert.True(page.IsBypassedByAnswerFile);
     }
 }

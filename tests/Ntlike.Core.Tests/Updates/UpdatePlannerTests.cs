@@ -229,9 +229,9 @@ public class UpdatePlannerTests
         Assert.Equal(-2147024770, UpdatePlanner.CombinedPackageModuleNotFound);
         Assert.Equal(FailurePolicy.Continue, steps[0].OnFailure);
         Assert.Equal([AddPackage(@"D:\Updates\SafeOS\windows11.0-kb5050575-x64_aaaa.cab", "WinRE")], new[] { steps[1] }.DismArguments());
-        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Message.Contains(Checkpoint, StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Detail!.Contains(Checkpoint, StringComparison.Ordinal));
         Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info && i.Message.StartsWith("WinRE", StringComparison.Ordinal));
-        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Message.Contains(isolated, StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.WinRECumulative && i.Detail!.Contains(isolated, StringComparison.Ordinal));
         Assert.Empty(UpdatePlanner.Cleanup(context));
     }
 
@@ -609,7 +609,7 @@ public class UpdatePlannerTests
         Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.NotFound, Severity: IssueSeverity.Error, Path: "updates.packages[1].path" });
         Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.UnsupportedExtension, Severity: IssueSeverity.Error, Path: "updates.packages[2].path" });
         Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.EmptyFolder, Severity: IssueSeverity.Warning, Path: "updates.packages[3].path" });
-        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.NotFound, Path: "updates.packages[4].path" } && i.Message.Contains("{media}", StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.NotFound, Path: "updates.packages[4].path" } && i.Detail!.Contains("{media}", StringComparison.Ordinal));
         Assert.Contains(context.Issues, i => i is { Code: UpdateIssueCodes.UnsupportedExtension, Path: "updates.packages[5]" });
         Assert.DoesNotContain(context.Issues, i => i.Path is not null && i.Path.StartsWith("updates.packages[6]", StringComparison.Ordinal));
     }
@@ -632,7 +632,7 @@ public class UpdatePlannerTests
 
         Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
         var warning = Assert.Single(context.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Warning);
-        Assert.Contains("WinRE", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("WinRE", warning.Detail, StringComparison.Ordinal);
         Assert.Equal("updates.packages[0].targets", warning.Path);
     }
 

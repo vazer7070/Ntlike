@@ -1,161 +1,72 @@
 <UserControl x:Class="Ntlike.Gui.Views.BootImageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <UserControl.Resources>
-    <!-- Explication d'une option : estompée avec elle quand l'option parente est désactivée. -->
-    <Style x:Key="OptionCaption" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-      <Setter Property="Margin" Value="26,0,0,6" />
-      <Style.Triggers>
-        <Trigger Property="IsEnabled" Value="False">
-          <Setter Property="Opacity" Value="0.5" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-  </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <Grid>
+    <Grid Margin="0,0,8,0">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition MaxWidth="980" />
+        <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <StackPanel>
         <Border Style="{StaticResource WarningBanner}" Visibility="{Binding IsBootImageUnavailable, Converter={StaticResource BoolToVisibility}}">
-          <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}"
-                     Text="La source choisie est un fichier image, sans boot.wim : les réglages de boot.wim ne s'appliqueront qu'avec une ISO ou un dossier de support complet." />
+          <TextBlock Text="La source ne contient pas boot.wim." />
         </Border>
 
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
-            <TextBlock Text="Démarrage du support (boot.wim)" Style="{StaticResource SectionTitleText}" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                       Text="boot.wim démarre l'ordinateur depuis l'ISO, la clé USB ou le réseau. Traitez-le pour y ajouter les pilotes de stockage et de réseau dont l'installation a besoin." />
-            <CheckBox IsChecked="{Binding ProcessBootImage}" Content="Traiter boot.wim" FontWeight="SemiBold" />
-            <StackPanel Margin="26,4,0,0" IsEnabled="{Binding ProcessBootImage}">
-              <CheckBox IsChecked="{Binding ProcessSetup}" Content="Index 2 : programme d'installation" />
-              <TextBlock Style="{StaticResource OptionCaption}"
-                         Text="Démarré par défaut depuis le support et par WDS. C'est lui qui doit voir le disque et la carte réseau." />
-              <CheckBox IsChecked="{Binding ProcessWinPE}" Content="Index 1 : Windows PE" />
-              <TextBlock Style="{StaticResource OptionCaption}" Margin="26,0,0,0"
-                         Text="Environnement Windows PE nu, utilisé par les outils de déploiement. Il sert aussi de base au kit réseau quand l'ADK n'est pas installé." />
-            </StackPanel>
-            <TextBlock Style="{StaticResource WarningText}" Margin="0,8,0,0"
-                       Text="Aucun index n'est choisi : boot.wim ne sera pas modifié."
-                       Visibility="{Binding HasNoIndex, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding RebuildText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
-                       Visibility="{Binding ProcessBootImage, Converter={StaticResource BoolToVisibility}}" />
-          </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBorder}">
-          <StackPanel>
-            <TextBlock Text="Récupération (Windows RE)" Style="{StaticResource SectionTitleText}" />
-            <CheckBox IsChecked="{Binding ServiceWinRE}" Content="Traiter Windows RE dans chaque édition" FontWeight="SemiBold" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="26,0,0,0"
-                       Text="Ajoute les pilotes et les mises à jour à Winre.wim, l'environnement qui répare et réinitialise l'ordinateur. Utile si le disque exige un pilote, par exemple Intel RST ou VMD. Compte un montage de plus par édition." />
-          </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBorder}">
-          <StackPanel>
-            <DockPanel Margin="0,0,0,8">
-              <ContentControl DockPanel.Dock="Right" Content="{Binding BypassRisk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" Focusable="False" VerticalAlignment="Center" />
-              <TextBlock Text="Exigences matérielles de Windows 11" Style="{StaticResource SectionTitleText}" Margin="0" />
-            </DockPanel>
-            <CheckBox IsChecked="{Binding BypassHardwareRequirements}" FontWeight="SemiBold"
-                      Content="Contourner les vérifications du programme d'installation" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="26,0,0,0"
-                       Text="Installe Windows 11 sans TPM 2.0, démarrage sécurisé, mémoire, stockage ou processeur conformes. Microsoft ne prend pas en charge cette configuration et peut ne plus lui fournir de mises à jour." />
-            <Border Style="{StaticResource WarningBanner}" Margin="26,10,0,0" Visibility="{Binding IsBypassIgnored, Converter={StaticResource BoolToVisibility}}">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Traiter l'index 2" Command="{Binding ProcessSetupImageCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"
-                           Text="Sans effet pour l'instant : le contournement s'écrit dans l'index 2 de boot.wim, qui n'est pas traité." />
-              </DockPanel>
-            </Border>
-            <TextBlock Style="{StaticResource CaptionText}" Margin="26,8,0,0"
-                       Text="Le fichier de réponses demande déjà ce contournement : l'un des deux suffit."
-                       Visibility="{Binding IsBypassedByAnswerFile, Converter={StaticResource BoolToVisibility}}" />
-            <Expander Header="Limites et valeurs écrites" Margin="0,8,0,0">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CaptionText}"
-                           Text="Depuis la version 24H2, un processeur sans POPCNT ni SSE4.2 ne démarre pas, même avec cette option. Elle ne vaut que pour une installation démarrée depuis le support : pour une mise à niveau depuis Windows, utilisez le réglage correspondant de la page Réglages." />
-                <TextBlock Text="Valeurs ajoutées au registre de l'index 2 :" Style="{StaticResource CaptionText}" Margin="0,8,0,4" />
-                <TextBlock Text="{Binding BypassKey}" Style="{StaticResource MonoText}" TextWrapping="Wrap" />
-                <ItemsControl ItemsSource="{Binding BypassValues}" Margin="16,2,0,0" Focusable="False">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <TextBlock Text="{Binding}" Style="{StaticResource MonoText}" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Expander>
-          </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBorder}">
-          <StackPanel>
-            <TextBlock Text="Ce que le preset ajoute à ces images" Style="{StaticResource SectionTitleText}" />
-            <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
-                       Text="Chaque source de pilotes et chaque mise à jour choisit les images qu'elle vise, sur sa propre page." />
-            <Grid Margin="0,0,0,4">
+            <Grid>
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="170" />
-                <ColumnDefinition Width="130" />
-                <ColumnDefinition Width="130" />
-                <ColumnDefinition Width="210" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="150" />
               </Grid.ColumnDefinitions>
-              <TextBlock Text="Image" FontWeight="SemiBold" />
-              <TextBlock Grid.Column="1" Text="Pilotes" FontWeight="SemiBold" />
-              <TextBlock Grid.Column="2" Text="Mises à jour" FontWeight="SemiBold" />
-              <TextBlock Grid.Column="3" Text="Traitement" FontWeight="SemiBold" />
+              <TextBlock Text="Images à traiter" Style="{StaticResource SectionTitleText}" Margin="0" />
+              <TextBlock Grid.Column="1" Text="Pilotes" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
+              <TextBlock Grid.Column="2" Text="Mises à jour" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
             </Grid>
             <ItemsControl ItemsSource="{Binding Targets}" Focusable="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                  <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,10" Margin="0,2,0,0">
                     <Grid>
                       <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="170" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="210" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="28" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="150" />
                       </Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,8,0">
-                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Location}" Style="{StaticResource CaptionText}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding DriversText}" TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Text="{Binding UpdatesText}" TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center" />
-                      <DockPanel Grid.Column="3" VerticalAlignment="Center">
-                        <Button DockPanel.Dock="Right" Content="Traiter" Margin="8,0,0,0" VerticalAlignment="Center"
-                                Command="{Binding DataContext.ProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding}"
-                                Visibility="{Binding IsIgnored, Converter={StaticResource BoolToVisibility}}" />
-                        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" VerticalAlignment="Center">
-                          <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                              <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                              <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsProcessed}" Value="True">
-                                  <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsIgnored}" Value="True">
-                                  <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                </DataTrigger>
-                              </Style.Triggers>
-                            </Style>
-                          </TextBlock.Style>
-                        </TextBlock>
-                      </DockPanel>
+                      <CheckBox IsChecked="{Binding IsProcessed}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}">
+                        <StackPanel>
+                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Location}" Style="{StaticResource CaptionText}" />
+                        </StackPanel>
+                      </CheckBox>
+                      <TextBlock Grid.Column="1" Text="&#xE7BA;" Style="{StaticResource IconText}" Foreground="{StaticResource WarningBrush}" ToolTip="Image non traitée : éléments ignorés"
+                                 AutomationProperties.Name="Éléments ignorés" Visibility="{Binding IsIgnored, Converter={StaticResource BoolToVisibility}}" />
+                      <Button Grid.Column="2" Content="{Binding DriversText}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                              Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="DriversViewModel" />
+                      <Button Grid.Column="3" Content="{Binding UpdatesText}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                              Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="UpdatesViewModel" />
                     </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-              <Button Content="Ouvrir Pilotes" Command="{Binding GoToCommand}" CommandParameter="DriversViewModel" Margin="0,0,8,0" />
-              <Button Content="Ouvrir Mises à jour" Command="{Binding GoToCommand}" CommandParameter="UpdatesViewModel" />
-            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Windows 11" Style="{StaticResource SectionTitleText}" />
+            <DockPanel>
+              <ContentControl DockPanel.Dock="Right" Content="{Binding BypassRisk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" Focusable="False" VerticalAlignment="Center" />
+              <CheckBox IsChecked="{Binding BypassHardwareRequirements}" Content="Contourner les exigences matérielles" ToolTip="{Binding BypassDetail}" HorizontalAlignment="Left" />
+            </DockPanel>
+            <Border Style="{StaticResource WarningBanner}" Margin="0,12,0,0" Visibility="{Binding IsBypassIgnored, Converter={StaticResource BoolToVisibility}}">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Traiter" Command="{Binding ProcessSetupImageCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <TextBlock Text="Programme d'installation non traité" VerticalAlignment="Center" />
+              </DockPanel>
+            </Border>
           </StackPanel>
         </Border>
       </StackPanel>

@@ -54,7 +54,7 @@ public class UpdatesViewModelTests
         Assert.False(item.IsFolder);
         Assert.True(item.Targets.WinRE);
         Assert.True(page.AutoOrder);
-        Assert.Contains("dont 1 désactivé", page.Summary, StringComparison.Ordinal);
+        Assert.Contains("1 désactivé", page.Summary, StringComparison.Ordinal);
         Assert.False(host.Session.IsDirty);
         Assert.False(page.IsBusy);
     });
@@ -123,7 +123,6 @@ public class UpdatesViewModelTests
         Assert.Equal("Dossier (3 paquets)", item.KindText);
         Assert.Equal(3, item.Files.Count);
         Assert.Contains(item.Files, f => f.Name == "windows11.0-kb5048667-x64.msu" && f.Kind == "Mise à jour cumulative");
-        Assert.StartsWith("3 paquets : ", item.Detection, StringComparison.Ordinal);
 
         item.Recurse = false;
         await page.Analysis;
@@ -166,21 +165,20 @@ public class UpdatesViewModelTests
     }
 
     [Fact]
-    public void ReorderingIsOnlyAvailableInManualOrder()
+    public void ReorderingSwitchesToTheManualOrder()
     {
         using var host = new IntegrateHost();
         var page = Open(host, new UpdatePackage { Path = Checkpoint }, new UpdatePackage { Path = Cumulative });
         page.SelectedPackage = page.Packages[1];
 
-        Assert.False(page.MoveUpCommand.CanExecute(null));
-        Assert.False(page.SortRecommendedCommand.CanExecute(null));
-
-        page.ManualOrder = true;
-        Assert.False(host.Session.Preset.Updates.AutoOrder);
+        Assert.True(page.AutoOrder);
+        Assert.True(page.SortRecommendedCommand.CanExecute(null));
         Assert.True(page.MoveUpCommand.CanExecute(null));
         Assert.False(page.MoveDownCommand.CanExecute(null));
 
         page.MoveUpCommand.Execute(null);
+        Assert.False(host.Session.Preset.Updates.AutoOrder);
+        Assert.False(page.AutoOrder);
         Assert.Equal([Cumulative, Checkpoint], PresetPaths(host));
         Assert.Equal(Cumulative, page.SelectedPackage?.Model.Path);
         Assert.All(host.Session.Preset.Updates.Packages, p => Assert.Null(p.Order));
@@ -194,7 +192,6 @@ public class UpdatesViewModelTests
         using var host = new IntegrateHost();
         var page = Open(host, new UpdatePackage { Path = Checkpoint }, new UpdatePackage { Path = Cumulative, Order = 5 }, new UpdatePackage { Path = DotNet, Order = 1 });
         Assert.True(page.HasForcedOrders);
-        Assert.True(page.ShowOrders);
 
         page.ManualOrder = true;
         Assert.False(page.HasForcedOrders);
@@ -264,7 +261,7 @@ public class UpdatesViewModelTests
 
         Assert.Equal(2, page.OrderImages.Count);
         var install = page.OrderImages[0];
-        Assert.Equal("Image d'installation (Windows 11 Professionnel)", install.Title);
+        Assert.Equal("Installation (Windows 11 Professionnel)", install.Title);
         Assert.Null(install.Notice);
         Assert.Equal(Enumerable.Range(1, install.Steps.Count), install.Steps.Select(s => s.Number));
         var titles = install.Steps.Select(s => s.Title).ToList();
@@ -281,7 +278,7 @@ public class UpdatesViewModelTests
 
         var recovery = page.OrderImages[1];
         Assert.Contains("WinRE", recovery.Title, StringComparison.Ordinal);
-        Assert.Contains("ne seront pas exécutées", recovery.Notice, StringComparison.Ordinal);
+        Assert.Contains("WinRE est désactivé", recovery.Notice, StringComparison.Ordinal);
         Assert.Contains(recovery.Steps, s => s.Title.Contains("KB5048779", StringComparison.Ordinal) || s.Details.Any(d => d.Contains("KB5048779", StringComparison.Ordinal)));
 
         host.Session.Preset.BootImage.ServiceWinRE = true;
@@ -324,7 +321,7 @@ public class UpdatesViewModelTests
         Assert.False(model.Enabled);
         Assert.True(host.Session.IsDirty);
         Assert.Equal(11, item.KindChoices.Count);
-        Assert.Equal("Détection automatique", item.KindChoices[0].Label);
+        Assert.Equal("Automatique", item.KindChoices[0].Label);
     });
 
     [Fact]
@@ -341,7 +338,7 @@ public class UpdatesViewModelTests
         Assert.Contains(page.Packages[1].Issues.Items, i => i.Severity >= IssueSeverity.Warning);
         Assert.DoesNotContain("kind", page.Packages[1].Issues.Text, StringComparison.Ordinal);
         var missing = Assert.Single(page.Packages[2].Issues.Items);
-        Assert.Contains("introuvable", missing.Message, StringComparison.Ordinal);
+        Assert.Contains("introuvable", missing.Message.ToLowerInvariant(), StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Info, missing.Severity);
         Assert.False(page.Packages[2].NeedsAttention);
     });
@@ -352,7 +349,7 @@ public class UpdatesViewModelTests
         using var host = new IntegrateHost().WithFiles(@"D:\Presets\MAJ\windows11.0-kb5048667-x64.msu");
         var page = Open(host, new UpdatePackage { Path = @"{media}\MAJ\absent.msu" });
         await page.OnActivatedAsync();
-        Assert.Contains(page.Packages[0].Issues.Items, i => i.Severity == IssueSeverity.Info && i.Message.Contains("support", StringComparison.Ordinal));
+        Assert.Contains(page.Packages[0].Issues.Items, i => i.Severity == IssueSeverity.Info && i.Message.StartsWith("Support non ouvert", StringComparison.Ordinal));
 
         page.AddPaths([@"D:\Presets\MAJ\windows11.0-kb5048667-x64.msu"]);
         var item = page.SelectedPackage!;
@@ -373,31 +370,30 @@ public class UpdatesViewModelTests
         item.Path.Text = string.Empty;
         await page.Analysis;
         Assert.Equal(string.Empty, item.Model.Path);
-        Assert.Equal("(chemin à indiquer)", item.Name);
+        Assert.Equal("(sans chemin)", item.Name);
         Assert.Equal(item.Path.Error, item.AttentionText);
         Assert.Equal(IssueSeverity.Error, item.AttentionSeverity);
     });
 
     [Fact]
-    public void ResetBaseNeedsCleanupAndAConfirmation()
+    public void ResetBaseChecksTheCleanupItNeeds()
     {
         using var host = new IntegrateHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = Open(host);
-        Assert.False(page.CanResetBase);
-
-        page.StartComponentCleanup = true;
-        Assert.True(page.CanResetBase);
 
         host.Dialogs.ConfirmAnswer = false;
         page.ResetBase = true;
         Assert.False(page.ResetBase);
         Assert.False(host.Session.Preset.Updates.ResetBase);
-        Assert.Contains("désinstallées", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.False(page.StartComponentCleanup);
+        Assert.Single(host.Dialogs.Messages);
 
         host.Dialogs.ConfirmAnswer = true;
         page.ResetBase = true;
         Assert.True(host.Session.Preset.Updates.ResetBase);
+        Assert.True(host.Session.Preset.Updates.StartComponentCleanup);
+        Assert.Null(page.CleanupNotice);
 
         page.StartComponentCleanup = false;
         Assert.False(host.Session.Preset.Updates.ResetBase);
@@ -405,26 +401,43 @@ public class UpdatesViewModelTests
 
         host.Dialogs.Messages.Clear();
         host.Session.Settings.ConfirmRiskyRemovals = false;
-        page.StartComponentCleanup = true;
         page.ResetBase = true;
         Assert.True(host.Session.Preset.Updates.ResetBase);
         Assert.Empty(host.Dialogs.Messages);
     }
 
     [Fact]
-    public void AnInconsistentPresetCanBeCorrected()
+    public void ResetBaseWithoutCleanupIsReported()
     {
         using var host = new IntegrateHost();
         var page = Open(host);
         host.Session.LoadPreset(new Preset { Updates = new UpdateOptions { ResetBase = true } }, null);
 
         Assert.True(page.ResetBase);
-        Assert.True(page.CanResetBase);
-        page.ResetBase = false;
+        Assert.False(page.StartComponentCleanup);
+        Assert.NotNull(page.CleanupNotice);
+        Assert.False(host.Session.IsDirty);
 
-        Assert.False(page.CanResetBase);
+        page.StartComponentCleanup = true;
+        Assert.True(page.ResetBase);
+        Assert.Null(page.CleanupNotice);
         Assert.Empty(host.Dialogs.Messages);
     }
+
+    [Fact]
+    public void AnyPathCanBeTyped() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+
+        page.NewPackage.Text = "D:\\Pas encore là\\a.msu\r\n{preset}\\MAJ";
+        page.NewPackage.AddCommand.Execute(null);
+
+        Assert.Equal([@"D:\Pas encore là\a.msu", @"{preset}\MAJ"], PresetPaths(host));
+        Assert.True(host.Session.IsDirty);
+        Assert.Empty(host.Dialogs.Messages);
+        await page.Analysis;
+    });
 
     [Fact]
     public void AReplacedPresetIsReloaded() => UiThread.Run(async () =>

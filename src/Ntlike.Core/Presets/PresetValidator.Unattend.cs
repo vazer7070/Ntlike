@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Presets;
@@ -46,14 +47,14 @@ public static partial class PresetValidator
             if (!u.Enabled)
             {
                 if (u.LocalAccounts?.Count > 0 || u.AutoLogon?.Enabled == true || u.FirstLogonCommands?.Count > 0
-                    || u.SpecializeCommands?.Count > 0 || u.WinPECommands?.Count > 0 || u.AdministratorPassword is not null
+                    || u.SpecializeCommands?.Count > 0 || u.Fragments?.Count > 0 || u.WinPECommands?.Count > 0 || u.AdministratorPassword is not null
                     || u.ComputerNameMode != ComputerNameMode.Random || u.DiskLayout != DiskLayoutKind.None)
                 {
-                    Info(
+                    InfoDetailed(
                         "NTL-UNATT-102",
                         "unattend.enabled",
-                        "Le fichier de réponses est désactivé : les comptes, commandes, disposition de disque et nom d'ordinateur définis "
-                        + "dans « unattend » seront ignorés.");
+                        "Fichier de réponses désactivé : les réglages d'installation définis sont ignorés.",
+                        "Comptes, commandes, disposition de disque, nom d'ordinateur et fragments.");
                 }
 
                 return;
@@ -61,23 +62,23 @@ public static partial class PresetValidator
 
             if (!AnswerFileProduced)
             {
-                Warning(
+                WarningDetailed(
                     "NTL-UNATT-101",
                     "unattend",
-                    "Le fichier de réponses n'est utilisé nulle part : activez « writeToMedia » (support d'installation) ou « embedInImage » "
-                    + "(image), ou un déploiement qui l'utilise (WDS, kit réseau, kit de capture FOG).");
+                    "Le fichier de réponses n'est utilisé nulle part.",
+                    "Activez writeToMedia (support), embedInImage (image) ou un déploiement qui l'utilise (WDS, kit réseau, capture FOG).");
             }
 
             if (UsesCustomAnswerFile)
             {
-                Info(
+                InfoDetailed(
                     "NTL-UNATT-103",
                     "unattend.customAnswerFile",
-                    "Fichier de réponses personnalisé utilisé tel quel : les autres réglages d'« unattend », la jonction au domaine et les "
-                    + "commandes ajoutées par NTLike n'y sont pas injectés.");
+                    "Fichier de réponses personnalisé utilisé tel quel.",
+                    "Les autres réglages d'unattend, la jonction au domaine et les commandes ajoutées par NTLike n'y figurent pas.");
                 if (!WinPath.GetExtension(u.CustomAnswerFile!.Trim()).Equals(".xml", StringComparison.OrdinalIgnoreCase))
                 {
-                    Warning("NTL-UNATT-145", "unattend.customAnswerFile", "Fichier de réponses personnalisé : fichier .xml attendu.");
+                    WarningDetailed("NTL-UNATT-145", "unattend.customAnswerFile", "Fichier de réponses personnalisé : fichier .xml attendu.");
                 }
 
                 return;
@@ -91,95 +92,119 @@ public static partial class PresetValidator
 
             if (Has(u.ProductKey) && !ProductKeyFormat().IsMatch(u.ProductKey.Trim()))
             {
-                Error("NTL-UNATT-107", "unattend.productKey", "Clé de produit invalide : 25 caractères en 5 groupes (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX).");
+                ErrorDetailed("NTL-UNATT-107", "unattend.productKey", "Clé de produit invalide : XXXXX-XXXXX-XXXXX-XXXXX-XXXXX attendu.");
             }
 
             if (u.EditionIndex is { } editionIndex && editionIndex < 1)
             {
-                Error("NTL-UNATT-109", "unattend.editionIndex", $"Index d'édition {Number(editionIndex)} invalide : 1 ou plus attendu.");
+                ErrorDetailed("NTL-UNATT-109", "unattend.editionIndex", $"Index d'édition {Number(editionIndex)} invalide : 1 ou plus attendu.");
             }
 
             if (u.EditionIndex is not null && Has(u.EditionName))
             {
-                Warning("NTL-UNATT-108", "unattend.editionName", "Index et nom d'édition sont tous deux indiqués : un seul critère suffit (l'index est prioritaire).");
+                WarningDetailed("NTL-UNATT-108", "unattend.editionName", "Index et nom d'édition indiqués : l'index est utilisé.");
             }
 
             CheckDisk(u);
+            CheckFragments(u);
             CheckComputerName(u);
             CheckAccounts(u);
             CheckCommands(u);
 
             if (u.BypassNetworkRequirement && Build >= 26200 && Items(u.LocalAccounts).All(a => !Has(a.Item.Name)))
             {
-                Warning(
+                WarningDetailed(
                     "NTL-UNATT-134",
                     "unattend.bypassNetworkRequirement",
-                    $"Le contournement de la connexion réseau (BypassNRO) n'est plus fiable à partir de la build 26200 (cible : {Number(Build.Value)}) : "
-                    + "définissez un compte local dans « unattend.localAccounts ».");
+                    "BypassNRO n'est plus fiable sur cette version de Windows : définissez un compte local.",
+                    $"Build {Number(Build.Value)} ; non fiable depuis la 26200.");
             }
 
             if (HasUnattendPasswords)
             {
                 if (u.HidePasswords)
                 {
-                    Info(
+                    InfoDetailed(
                         "NTL-UNATT-135",
                         "unattend.hidePasswords",
-                        "Les mots de passe des comptes sont encodés (base64) dans le fichier de réponses : c'est un masquage, pas un chiffrement. "
-                        + "Protégez le fichier et laissez le nettoyage après installation activé.");
+                        "Mots de passe masqués, pas chiffrés, dans le fichier de réponses.",
+                        "Protégez le fichier et laissez le nettoyage après installation activé.");
                 }
                 else
                 {
-                    Warning("NTL-UNATT-136", "unattend.hidePasswords", "Les mots de passe des comptes seront écrits en clair dans le fichier de réponses.");
+                    WarningDetailed("NTL-UNATT-136", "unattend.hidePasswords", "Mots de passe écrits en clair dans le fichier de réponses.");
                 }
 
                 if (P.PostSetup?.CleanupAnswerFiles == false)
                 {
-                    Warning(
+                    WarningDetailed(
                         "NTL-UNATT-137",
                         "postSetup.cleanupAnswerFiles",
-                        "Le fichier de réponses contient des mots de passe mais ne sera pas supprimé après l'installation (copies dans Windows\\Panther).");
+                        "Les mots de passe du fichier de réponses resteront sur le poste.",
+                        "Le nettoyage de Windows\\Panther après l'installation est désactivé.");
                 }
             }
 
             if (u.DisableUac)
             {
-                Warning("NTL-UNATT-140", "unattend.disableUac", "Désactiver le contrôle de compte d'utilisateur est déconseillé : tout programme s'exécute avec les droits administrateur.");
+                WarningDetailed("NTL-UNATT-140", "unattend.disableUac", "Sans contrôle de compte, tout programme obtient les droits administrateur.");
             }
 
             if (u.CopyProfile)
             {
-                Info(
+                InfoDetailed(
                     "NTL-UNATT-143",
                     "unattend.copyProfile",
-                    "CopyProfile copie le profil de l'administrateur personnalisé en mode audit vers le profil par défaut : utile seulement pour "
-                    + "une image de référence préparée en mode audit puis capturée.");
+                    "CopyProfile ne sert qu'à une image préparée en mode audit puis capturée.");
             }
 
             if (Context.TargetIsServer == true && !IsSet(u.AdministratorPassword))
             {
-                Warning(
+                WarningDetailed(
                     "NTL-UNATT-144",
                     "unattend.administratorPassword",
-                    "Windows Server : sans mot de passe de l'administrateur dans le fichier de réponses, l'installation s'arrêtera pour le demander.");
+                    "Windows Server demandera le mot de passe de l'administrateur pendant l'installation.");
             }
 
             var windowsPeSettings = u.DiskLayout != DiskLayoutKind.None || u.BypassHardwareRequirements || u.DisableDynamicUpdate
                 || u.WinPEDriverPaths?.Count > 0 || u.WinPECommands?.Count > 0;
             if (windowsPeSettings && !u.WriteToMedia)
             {
-                Warning(
+                WarningDetailed(
                     "NTL-UNATT-142",
                     "unattend.writeToMedia",
-                    "Disposition de disque, contournement matériel, pilotes et commandes de Windows PE ne s'appliquent que depuis "
-                    + "l'autounattend.xml du support : activez « writeToMedia » ou retirez ces réglages.");
+                    "Réglages de Windows PE sans effet : le fichier de réponses n'est pas écrit sur le support.",
+                    "Disposition de disque, contournement matériel, pilotes et commandes de Windows PE demandent writeToMedia.");
             }
 
             foreach (var (i, driverPath) in Items(u.WinPEDriverPaths))
             {
                 if (!Has(driverPath))
                 {
-                    Error("NTL-PRESET-026", Index("unattend.winPEDriverPaths", i), "Chemin vide dans la liste des pilotes de Windows PE.");
+                    ErrorDetailed("NTL-PRESET-026", Index("unattend.winPEDriverPaths", i), "Chemin vide dans la liste des pilotes de Windows PE.");
+                }
+            }
+        }
+
+        private void CheckFragments(UnattendOptions u)
+        {
+            var windowsPeRead = u.WriteToMedia || (WdsEnabled && Wds!.AttachUnattend) || NetworkEnabled;
+            foreach (var (i, fragment) in Items(u.Fragments))
+            {
+                if (!fragment.Enabled)
+                {
+                    continue;
+                }
+
+                var path = Index("unattend.fragments", i);
+                var name = Brief(Has(fragment.Name) ? fragment.Name : $"Fragment {Number(i + 1)}", 30);
+                if (UnattendFragments.Parse(fragment, out var error, out var detail) is not { } components)
+                {
+                    ErrorDetailed("NTL-UNATT-152", path + ".xml", $"{name} : {error}.", detail);
+                }
+                else if (!windowsPeRead && components.All(c => c.Pass is "windowsPE" or "offlineServicing"))
+                {
+                    WarningDetailed("NTL-UNATT-153", path + ".pass", $"{name} sans effet : cette passe n'est lue que depuis le support.");
                 }
             }
         }
@@ -193,42 +218,42 @@ public static partial class PresetValidator
 
             if (u.DiskId < 0)
             {
-                Error("NTL-UNATT-112", "unattend.diskId", $"Numéro de disque {Number(u.DiskId)} invalide : 0 ou plus attendu.");
+                ErrorDetailed("NTL-UNATT-112", "unattend.diskId", $"Numéro de disque {Number(u.DiskId)} invalide : 0 ou plus attendu.");
             }
 
             if (u.WipeDisk)
             {
-                Info("NTL-UNATT-111", "unattend.wipeDisk", $"Le disque {Number(u.DiskId)} sera entièrement effacé pendant l'installation, sans confirmation.");
+                InfoDetailed("NTL-UNATT-111", "unattend.wipeDisk", $"Le disque {Number(u.DiskId)} sera effacé sans confirmation.");
             }
             else
             {
-                Warning(
+                WarningDetailed(
                     "NTL-UNATT-110",
                     "unattend.wipeDisk",
-                    "Disposition de disque sans effacement : la création des partitions échouera si le disque en contient déjà.");
+                    "Sans effacement, l'installation échoue si le disque a déjà des partitions.");
             }
 
             if (u.DiskLayout is (DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery) && u.EfiPartitionSizeMb < 100)
             {
-                Error("NTL-UNATT-112", "unattend.efiPartitionSizeMb", $"Partition système EFI de {Number(u.EfiPartitionSizeMb)} Mo : 100 Mo au minimum (260 Mo pour les disques 4K natifs).");
+                ErrorDetailed("NTL-UNATT-112", "unattend.efiPartitionSizeMb", $"Partition EFI de {Number(u.EfiPartitionSizeMb)} Mo : 100 Mo au minimum (260 Mo sur un disque 4K natif).");
             }
 
             if (u.DiskLayout is (DiskLayoutKind.BiosMbr or DiskLayoutKind.BiosMbrWithRecovery) && u.SystemPartitionSizeMb < 100)
             {
-                Error("NTL-UNATT-112", "unattend.systemPartitionSizeMb", $"Partition système (BIOS) de {Number(u.SystemPartitionSizeMb)} Mo : 100 Mo au minimum.");
+                ErrorDetailed("NTL-UNATT-112", "unattend.systemPartitionSizeMb", $"Partition système (BIOS) de {Number(u.SystemPartitionSizeMb)} Mo : 100 Mo au minimum.");
             }
 
             var recovery = u.DiskLayout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
             if (recovery && u.RecoveryPartitionSizeMb < 1)
             {
-                Error("NTL-UNATT-112", "unattend.recoveryPartitionSizeMb", $"Taille de la partition de récupération invalide ({Number(u.RecoveryPartitionSizeMb)} Mo).");
+                ErrorDetailed("NTL-UNATT-112", "unattend.recoveryPartitionSizeMb", $"Taille de la partition de récupération invalide ({Number(u.RecoveryPartitionSizeMb)} Mo).");
             }
             else if (recovery && u.RecoveryPartitionSizeMb < 500)
             {
-                Warning(
+                WarningDetailed(
                     "NTL-UNATT-148",
                     "unattend.recoveryPartitionSizeMb",
-                    $"Partition de récupération de {Number(u.RecoveryPartitionSizeMb)} Mo : probablement trop petite pour WinRE et ses mises à jour (1024 Mo par défaut).");
+                    $"Partition de récupération de {Number(u.RecoveryPartitionSizeMb)} Mo : trop petite pour WinRE et ses mises à jour.");
             }
         }
 
@@ -238,10 +263,10 @@ public static partial class PresetValidator
             var name = u.ComputerName?.Trim();
             if (name == "*" && u.ComputerNameMode is ComputerNameMode.Fixed or ComputerNameMode.Pattern)
             {
-                Error(
+                ErrorDetailed(
                     "NTL-UNATT-117",
                     path,
-                    $"« * » demande un nom aléatoire : choisissez le mode « random » plutôt que « {CamelCase(u.ComputerNameMode.ToString())} ».");
+                    "« * » demande un nom aléatoire : choisissez le mode « random ».");
                 return;
             }
 
@@ -252,7 +277,7 @@ public static partial class PresetValidator
                     if (Has(name) && (name != "*" || u.ComputerNameMode == ComputerNameMode.Prompt))
                     {
                         var mode = u.ComputerNameMode == ComputerNameMode.Random ? "nom aléatoire" : "nom demandé pendant l'installation";
-                        Warning("NTL-UNATT-119", path, $"Le nom {Show(name)} est ignoré en mode « {CamelCase(u.ComputerNameMode.ToString())} » ({mode}).");
+                        WarningDetailed("NTL-UNATT-119", path, $"Nom {Brief(name)} ignoré : {mode}.");
                     }
 
                     break;
@@ -260,7 +285,7 @@ public static partial class PresetValidator
                 case ComputerNameMode.Fixed:
                     if (!Has(name))
                     {
-                        Error("NTL-UNATT-113", path, "Nom d'ordinateur manquant (mode « fixed »).");
+                        ErrorDetailed("NTL-UNATT-113", path, "Nom d'ordinateur manquant (mode « fixed »).");
                     }
                     else
                     {
@@ -271,18 +296,18 @@ public static partial class PresetValidator
                             : default;
                         if (serial.Deployment is not null)
                         {
-                            Warning(
+                            WarningDetailed(
                                 "NTL-UNATT-149",
                                 path,
-                                $"Nom d'ordinateur fixe {Show(name)} avec {serial.Deployment} : tous les postes installés porteront ce nom "
-                                + $"(conflits sur le réseau et dans le domaine). Préférez le mode {serial.Advice}.");
+                                $"Tous les postes installés porteront le nom {Brief(name)}.",
+                                $"Conflits sur le réseau et dans le domaine avec {serial.Deployment} ; mode adapté : {serial.Advice}.");
                         }
 
                         CheckFixedComputerName(name);
                         var account = Items(u.LocalAccounts).FirstOrDefault(a => string.Equals(a.Item.Name?.Trim(), name, StringComparison.OrdinalIgnoreCase)).Item;
                         if (account is not null)
                         {
-                            Error("NTL-UNATT-122", path, $"Le nom d'ordinateur {Show(name)} est identique à celui d'un compte local : l'installation échouerait.");
+                            ErrorDetailed("NTL-UNATT-122", path, $"Le nom d'ordinateur {Brief(name)} est aussi celui d'un compte local.");
                         }
                     }
 
@@ -291,7 +316,7 @@ public static partial class PresetValidator
                 case ComputerNameMode.Pattern:
                     if (!Has(name))
                     {
-                        Error("NTL-UNATT-113", path, "Modèle de nom d'ordinateur manquant (mode « pattern », ex. « PC-{SERIAL:8} »).");
+                        ErrorDetailed("NTL-UNATT-113", path, "Modèle de nom d'ordinateur manquant (mode « pattern », ex. « PC-{SERIAL:8} »).");
                         break;
                     }
 
@@ -302,14 +327,14 @@ public static partial class PresetValidator
                         var format = NameTokenFormat().Match(token.Groups[1].Value);
                         if (!format.Success)
                         {
-                            Error("NTL-UNATT-120", path, $"Jeton {Show(token.Value)} inconnu dans le modèle : {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}} attendu.");
+                            ErrorDetailed("NTL-UNATT-120", path, $"Jeton {Brief(token.Value, 30)} inconnu : {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}} attendu.");
                             continue;
                         }
 
                         var count = format.Groups[3].Success ? int.Parse(format.Groups[3].Value, CultureInfo.InvariantCulture) : 1;
                         if (count is < 1 or > 15)
                         {
-                            Error("NTL-UNATT-120", path, $"Jeton {Show(token.Value)} : longueur de 1 à 15 caractères attendue.");
+                            ErrorDetailed("NTL-UNATT-120", path, $"Jeton {Brief(token.Value, 30)} : 1 à 15 caractères attendus.");
                         }
 
                         length += Math.Clamp(count, 1, 15);
@@ -317,15 +342,15 @@ public static partial class PresetValidator
 
                     if (tokens.Count == 0)
                     {
-                        Error("NTL-UNATT-121", path, $"Le modèle {Show(name)} ne contient aucun jeton ({{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}}) : choisissez le mode « fixed » pour un nom fixe.");
+                        ErrorDetailed("NTL-UNATT-121", path, $"Modèle {Brief(name, 30)} sans jeton {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}}.");
                     }
 
                     if (length > ComputerNameRules.MaxLength)
                     {
-                        Error(
+                        ErrorDetailed(
                             "NTL-UNATT-114",
                             path,
-                            $"Le modèle prévoit des noms de {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum (limite NetBIOS).");
+                            $"Le modèle donne des noms de {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum.");
                     }
 
                     CheckComputerNameCharacters(NameToken().Replace(name, string.Empty));
@@ -342,11 +367,11 @@ public static partial class PresetValidator
                 switch (problem)
                 {
                     case ComputerNameProblem.TooLong:
-                        Error("NTL-UNATT-114", path, $"Nom d'ordinateur de {Number(name.Length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum (limite NetBIOS).");
+                        ErrorDetailed("NTL-UNATT-114", path, $"Nom d'ordinateur de {Number(name.Length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum.");
                         break;
 
                     case ComputerNameProblem.TooShort:
-                        Error("NTL-UNATT-150", path, $"Nom d'ordinateur {Show(name)} trop court : {Number(ComputerNameRules.MinLength)} caractères au minimum (nom d'hôte DNS).");
+                        ErrorDetailed("NTL-UNATT-150", path, $"Nom d'ordinateur {Brief(name)} trop court : {Number(ComputerNameRules.MinLength)} caractères au minimum.");
                         break;
 
                     case ComputerNameProblem.InvalidCharacters:
@@ -354,15 +379,15 @@ public static partial class PresetValidator
                         break;
 
                     case ComputerNameProblem.EdgeHyphen:
-                        Error("NTL-UNATT-118", path, $"Nom d'ordinateur {Show(name)} invalide : il ne peut ni commencer ni se terminer par un tiret.");
+                        ErrorDetailed("NTL-UNATT-118", path, $"Nom d'ordinateur {Brief(name)} : pas de tiret au début ni à la fin.");
                         break;
 
                     case ComputerNameProblem.DigitsOnly:
-                        Error("NTL-UNATT-116", path, $"Nom d'ordinateur {Show(name)} invalide : il ne peut pas être composé uniquement de chiffres.");
+                        ErrorDetailed("NTL-UNATT-116", path, $"Nom d'ordinateur {Brief(name)} : un nom fait de chiffres seulement est refusé.");
                         break;
 
                     case ComputerNameProblem.Reserved:
-                        Error("NTL-UNATT-151", path, $"Nom d'ordinateur refusé : {ComputerNameRules.Describe(name, problem)}. Choisissez un autre nom (ex. {Show(ComputerNameRules.SafePrefix + name.ToUpperInvariant())}).");
+                        ErrorDetailed("NTL-UNATT-151", path, $"Nom d'ordinateur refusé : {ComputerNameRules.Describe(name, problem)}.");
                         break;
                 }
             }
@@ -376,14 +401,14 @@ public static partial class PresetValidator
             if (forbidden.Count > 0)
             {
                 var shown = FormatList(forbidden.Select(c => char.IsWhiteSpace(c) ? "espace" : "« " + c + " »"));
-                Error("NTL-UNATT-115", path, $"Caractères interdits dans le nom d'ordinateur : {shown}. Utilisez lettres, chiffres et tirets.");
+                ErrorDetailed("NTL-UNATT-115", path, $"Caractères interdits dans le nom d'ordinateur : {shown}.");
             }
             else if (!text.All(ComputerNameRules.IsAllowedCharacter))
             {
-                Error(
+                ErrorDetailed(
                     "NTL-UNATT-118",
                     path,
-                    "Nom d'ordinateur non conforme au DNS (lettre accentuée, « _ »…) : utilisez uniquement des lettres non accentuées, des chiffres et des tirets.");
+                    "Nom d'ordinateur : lettres sans accent, chiffres et tirets seulement.");
             }
         }
 
@@ -400,53 +425,54 @@ public static partial class PresetValidator
                 var name = account.Name?.Trim();
                 if (!Has(name))
                 {
-                    Error("NTL-UNATT-123", path + ".name", "Nom de compte local vide.");
+                    ErrorDetailed("NTL-UNATT-123", path + ".name", "Nom de compte local vide.");
                     continue;
                 }
 
                 if (name.Length > 20)
                 {
-                    Error("NTL-UNATT-123", path + ".name", $"Nom de compte {Show(name)} trop long : 20 caractères au maximum.");
+                    ErrorDetailed("NTL-UNATT-123", path + ".name", $"Nom de compte {Brief(name)} trop long : 20 caractères au maximum.");
                 }
                 else if (name.IndexOfAny(AccountNameForbiddenCharacters.ToCharArray()) >= 0 || name.EndsWith('.') || name.All(c => c is '.' or ' '))
                 {
-                    Error("NTL-UNATT-123", path + ".name", $"Nom de compte {Show(name)} invalide : caractères / \\ [ ] : ; | = , + * ? < > \" % @ interdits, pas de point final.");
+                    ErrorDetailed("NTL-UNATT-123", path + ".name", $"Nom de compte {Brief(name, 30)} invalide.",
+                        "Caractères / \\ [ ] : ; | = , + * ? < > \" % @ interdits, pas de point final.");
                 }
 
                 if (ReservedAccountNames.Contains(name, StringComparer.OrdinalIgnoreCase))
                 {
-                    Error("NTL-UNATT-124", path + ".name", $"Le nom {Show(name)} est réservé par Windows : choisissez-en un autre.");
+                    ErrorDetailed("NTL-UNATT-124", path + ".name", $"Le nom {Brief(name)} est réservé par Windows.");
                 }
 
                 if (!names.Add(name))
                 {
-                    Error("NTL-UNATT-125", path + ".name", $"Le compte {Show(name)} est défini plusieurs fois.");
+                    ErrorDetailed("NTL-UNATT-125", path + ".name", $"Le compte {Brief(name)} est défini plusieurs fois.");
                 }
 
                 if (!IsSet(account.Password))
                 {
-                    Warning("NTL-UNATT-126", path + ".password", $"Le compte {Show(name)} n'a pas de mot de passe : toute personne ayant accès au poste pourra l'ouvrir.");
+                    WarningDetailed("NTL-UNATT-126", path + ".password", $"Le compte {Brief(name)} n'a pas de mot de passe.");
                 }
 
                 if (account.DisplayName?.Length > 256)
                 {
-                    Error("NTL-UNATT-141", path + ".displayName", "Nom complet trop long : 256 caractères au maximum.");
+                    ErrorDetailed("NTL-UNATT-141", path + ".displayName", "Nom complet trop long : 256 caractères au maximum.");
                 }
             }
 
             if (count > 0 && administrators == 0 && !u.EnableBuiltInAdministrator)
             {
-                Warning("NTL-UNATT-127", "unattend.localAccounts", "Aucun compte local n'est administrateur : le poste n'aura pas d'administrateur local utilisable.");
+                WarningDetailed("NTL-UNATT-127", "unattend.localAccounts", "Aucun compte local n'est administrateur.");
             }
 
             if (count == 0 && !u.EnableBuiltInAdministrator)
             {
-                Info("NTL-UNATT-128", "unattend.localAccounts", "Aucun compte local n'est défini : l'installation demandera de créer un compte.");
+                InfoDetailed("NTL-UNATT-128", "unattend.localAccounts", "Aucun compte local : l'installation demandera d'en créer un.");
             }
 
             if (u.EnableBuiltInAdministrator && !IsSet(u.AdministratorPassword))
             {
-                Warning("NTL-UNATT-129", "unattend.administratorPassword", "L'administrateur intégré est activé sans mot de passe.");
+                WarningDetailed("NTL-UNATT-129", "unattend.administratorPassword", "L'administrateur intégré est activé sans mot de passe.");
             }
 
             if (u.AutoLogon is not { Enabled: true } autoLogon)
@@ -456,7 +482,7 @@ public static partial class PresetValidator
 
             if (!Has(autoLogon.Username))
             {
-                Error("NTL-UNATT-130", "unattend.autoLogon.username", "Ouverture de session automatique sans compte : indiquez « username ».");
+                ErrorDetailed("NTL-UNATT-130", "unattend.autoLogon.username", "Ouverture de session automatique sans compte : indiquez « username ».");
             }
             else
             {
@@ -464,18 +490,18 @@ public static partial class PresetValidator
                 var builtIn = user.Equals("Administrator", StringComparison.OrdinalIgnoreCase) || user.Equals("Administrateur", StringComparison.OrdinalIgnoreCase);
                 if (!names.Contains(user) && !(builtIn && u.EnableBuiltInAdministrator) && !Has(autoLogon.Domain))
                 {
-                    Warning("NTL-UNATT-133", "unattend.autoLogon.username", $"Ouverture de session automatique avec le compte {Show(user)}, qui n'est pas défini dans « localAccounts ».");
+                    WarningDetailed("NTL-UNATT-133", "unattend.autoLogon.username", $"Ouverture de session automatique : compte {Brief(user)} non défini.");
                 }
             }
 
             if (!IsSet(autoLogon.Password))
             {
-                Warning("NTL-UNATT-131", "unattend.autoLogon.password", "Ouverture de session automatique sans mot de passe : elle échouera si le compte en a un.");
+                WarningDetailed("NTL-UNATT-131", "unattend.autoLogon.password", "Ouverture de session automatique sans mot de passe.");
             }
 
             if (autoLogon.LogonCount < 1)
             {
-                Error("NTL-UNATT-132", "unattend.autoLogon.logonCount", $"Nombre d'ouvertures automatiques {Number(autoLogon.LogonCount)} invalide : 1 ou plus attendu.");
+                ErrorDetailed("NTL-UNATT-132", "unattend.autoLogon.logonCount", $"Nombre d'ouvertures automatiques {Number(autoLogon.LogonCount)} invalide : 1 ou plus attendu.");
             }
         }
 
@@ -487,12 +513,12 @@ public static partial class PresetValidator
                 {
                     if (!Has(command.CommandLine))
                     {
-                        Error("NTL-UNATT-138", Index(path, i) + ".commandLine", "Commande vide.");
+                        ErrorDetailed("NTL-UNATT-138", Index(path, i) + ".commandLine", "Commande vide.");
                     }
 
                     if (command.WillReboot is { } reboot && !new[] { "Never", "Always", "OnRequest" }.Contains(reboot.Trim(), StringComparer.OrdinalIgnoreCase))
                     {
-                        Error("NTL-UNATT-139", Index(path, i) + ".willReboot", $"Valeur {Show(reboot)} invalide : Never, Always ou OnRequest attendu.");
+                        ErrorDetailed("NTL-UNATT-139", Index(path, i) + ".willReboot", $"Valeur {Brief(reboot)} invalide : Never, Always ou OnRequest attendu.");
                     }
                 }
             }
