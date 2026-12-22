@@ -17,6 +17,9 @@ Tous les planificateurs sont **purs** : aucune lecture du disque hors de `PlanCo
 | `src/Ntlike.Core/Registry/TweakCatalog.cs`, `WindowsEditions.cs` | Catalogue des réglages, résolution par build, édition et variante. |
 | `src/Ntlike.Core/Registry/ServiceCatalog.cs` | Catalogue des services. |
 | `src/Ntlike.Core/Registry/RegistryPlanner.cs` | Étapes de registre (édition installée, paquets CBS, boot.wim). |
+| `src/Ntlike.Core/Registry/IRegistryEditor.cs` | Contrat d'écriture native, `ControlSetResolver`, `InMemoryRegistryEditor` (tests, simulation). |
+| `src/Ntlike.Core/Registry/CbsPackages.cs` | Démasquage des paquets CBS par `IRegistryEditor` (`CbsUnhideResult`). |
+| `src/Ntlike.Core/Registry/RegFileWriter.cs`, `RegCommands.cs` | Écriture des fichiers .reg ; commandes reg.exe et reconnaissance des chargements `HKLM\NTLIKE_*`. |
 | `src/Ntlike.Core/Registry/UserClassesHookBuilder.cs` | Extrait PowerShell de première ouverture de session (`HKCU\Software\Classes`). |
 | `src/Ntlike.Core/Registry/RegistryIssueCodes.cs` | Codes `NTL-REG-*`, `NTL-SVC-*`, `NTL-FILE-*`. |
 | `src/Ntlike.Core/Registry/PowerShellSyntax.cs` (interne) | Guillemets, tableaux et fins de ligne PowerShell 5.1. |
@@ -26,8 +29,7 @@ Tous les planificateurs sont **purs** : aucune lecture du disque hors de `PlanCo
 | `src/Ntlike.Platform.Windows/Registry/**` | `NativeRegistryEditor` (implémentation Windows de `IRegistryEditor`). |
 | `tests/Ntlike.Core.Tests/Registry/**`, `Files/**`, `Platform/Registry/**` | Tests (Linux, hors ligne, sans Windows ni DISM). |
 
-Fichiers de la colonne vertébrale utilisés sans modification : `RegCommands.cs`, `RegistryModels.cs`,
-`IRegistryEditor.cs` (`ControlSetResolver`, `InMemoryRegistryEditor`), `RegFileWriter.cs`, `OfflineHives`.
+Les modèles partagés sont dans `RegistryModels.cs` (`RegistryOperation`, `OfflineHives`) et `Planning/PlanActions.cs`.
 
 ## Place dans le plan
 
@@ -62,7 +64,8 @@ ruches de l'image montée (`OfflineHives.MountedRoot`) :
 - Racines courtes ou longues, insensibles à la casse ; préfixes `Computer\`, `Ordinateur\`, `Registry::` et suffixe `:`
   (lecteur PowerShell) acceptés ; séparateurs superflus ignorés ; clé vide ou mal formée : `NTL-REG-001`.
 - `/` est un séparateur dans les clés saisies dans un preset ou un catalogue, mais un **caractère du nom** dans les fichiers
-  .reg (ex. `…\Content Type\text/xml`) : `forwardSlashIsSeparator: false`.
+  .reg (ex. `…\Content Type\text/xml`) : `forwardSlashIsSeparator: false`. Au-delà du traducteur, `/` est toujours un
+  caractère ordinaire : `RegFileWriter`, `InMemoryRegistryEditor`, l'écriture native et le script exporté le conservent.
 - Le paramètre `scope` sépare les ruches d'une autre image : boot.wim utilise `PE` (`HKLM\NTLIKE_PE_SYSTEM`).
 - La suppression d'une racine de ruche ou d'une clé structurante (`Microsoft\Windows`, jeu de contrôle, `Services`,
   `Control`, `Select`, `Setup`, `Software\Classes`…) est refusée (`NTL-REG-005`), quelle que soit la source.
@@ -157,11 +160,21 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 ### Démasquage des paquets CBS (`RegistryPlanner.UnhidePackages`)
 
 Sur demande explicite (`Components.UnhidePackages`), avant le retrait des composants : chargement de la ruche SOFTWARE,
-puis `PowerShellAction` (délai de 1800 s) qui compile par `Add-Type` un petit assistant C# : activation de
-SeBackupPrivilege et SeRestorePrivilege, ouverture des clés CBS (propriété de TrustedInstaller) avec
-`REG_OPTION_BACKUP_RESTORE`, `Visibility=1` et suppression de la sous-clé `Owners` de chaque paquet. La liste des paquets
-n'est connue qu'à l'exécution, d'où le script ; une action dédiée a été demandée à la colonne vertébrale (voir plus bas).
-Avertissement `NTL-REG-030` : un paquet supprimé peut casser la maintenance de l'image.
+puis `UnhidePackagesAction(HKLM\NTLIKE_SOFTWARE)`. La liste des paquets n'est connue qu'à l'exécution :
+
+- **Exécuteur** : `IRegistryEditor.UnhidePackages`, dont l'algorithme commun est `CbsPackages.Unhide`. Pour chaque sous-clé
+  de `…\Component Based Servicing\Packages` : `Visibility` = 1 (REG_DWORD) si elle ne l'est pas déjà, puis suppression de la
+  sous-clé `Owners` ; chaque écriture est relue. `NativeRegistryEditor` traite tous les paquets dans une seule session
+  (SeBackupPrivilege et SeRestorePrivilege, `REG_OPTION_BACKUP_RESTORE` : les clés appartiennent à TrustedInstaller).
+  L'échec d'un paquet n'arrête pas les suivants ; l'action échoue si aucun paquet n'est trouvé ou modifiable. Le journal
+  contient une ligne de bilan (`CbsUnhideResult.Summary`).
+- **Export PowerShell** : script autonome `UnhidePackages.ps1` (`BuildUnhidePackagesScript`, délai de 1800 s), qui compile
+  par `Add-Type` un assistant C# de même effet, car ni reg.exe ni le fournisseur de registre de PowerShell n'ouvrent ces
+  clés avec les privilèges de restauration.
+
+`GetSubKeyNames` et `UnhidePackages` sont des membres par défaut de `IRegistryEditor` : un éditeur qui n'implémente que
+les membres obligatoires reste valide (l'énumération lève alors `NotSupportedException`). Avertissement `NTL-REG-030` : un
+paquet supprimé peut casser la maintenance de l'image.
 
 ### boot.wim : contournement des vérifications matérielles (`ApplyBootImageRegistry`)
 
@@ -200,7 +213,8 @@ sans effet. Il fait l'objet du réglage `system.allow-upgrade-unsupported-hardwa
 
 ### Écriture native (`Ntlike.Platform.Windows.Registry.NativeRegistryEditor`)
 
-Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module E) pour `ApplyRegistryAction` :
+Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module E) pour `ApplyRegistryAction` et
+`UnhidePackagesAction` :
 
 - Le lot entier est validé avant toute écriture (`NativeRegistryOperation.PrepareAll`) : écritures limitées à
   `HKLM\NTLIKE_*`, jeton `{ControlSet}` résolu (`ControlSetResolver`, lecture de `Select\Current` de la ruche), données
@@ -229,7 +243,9 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | `FilesPlanner` | `CopyFiles`, `ResolveInputPath`, `DescribeBitmapProblem`, `BuildMergeOemFolderScript`, constantes (`StartLayoutJsonName`, `StartLayoutXmlName`, `Windows11Build`, `OemFolderName`, `OemFolderTargets`, `OemLogoSize`) | Appelé par `PlanBuilder` ; contrôle immédiat d'un logo ou d'un chemin dans l'interface. |
 | `ImageDestinations` | `TryNormalize`, `IsCritical`, `ContainsCritical`, `IsManaged`, `CriticalDirectories`, `CriticalFiles`, `ManagedLocations` | Validation d'une destination saisie (message d'erreur en français). |
 | `RegistryIssueCodes` | constantes des codes | Filtrage et aide contextuelle des problèmes. |
-| `NativeRegistryEditor` (Platform.Windows) | `IsAvailable`, `KeyExists`, `ReadDword`, `ReadString`, `Apply` | À enregistrer comme `IRegistryEditor` de l'exécuteur sous Windows (processus élevé). |
+| `CbsPackages`, `CbsUnhideResult` | `PackagesKey`, `PackagesSubKey`, `MountKeyProblem`, `Unhide` ; `Summary`, `Error`, `Failures` | Utilisés par l'exécuteur, l'aperçu et l'export. |
+| `RegCommands` | `Load`, `Unload`, `Import`, `LoadedMountKey`, `UnloadedMountKey` | Actions reg.exe ; clé `HKLM\NTLIKE_*` chargée ou déchargée par une action. |
+| `NativeRegistryEditor` (Platform.Windows) | `IsAvailable`, `KeyExists`, `ReadDword`, `ReadString`, `Apply`, `GetSubKeyNames`, `UnhidePackages` | À enregistrer comme `IRegistryEditor` de l'exécuteur sous Windows (processus élevé). |
 
 ## Codes de problème
 
@@ -296,8 +312,9 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
   `hex(a)` ignorés ; une ligne vide à l'intérieur d'une continuation termine la valeur (erreur signalée plutôt que de
   deviner le comportement de regedit).
 - **Logo OEM** : la valeur `Logo` suppose que Windows est installé sur `C:`.
-- **Démasquage CBS** : script `Add-Type` compilé à l'exécution ; il peut être bloqué par AppLocker, WDAC ou le mode
-  de langage restreint de PowerShell.
+- **Démasquage CBS** : l'écriture native n'est pas testée sur une vraie ruche (tests sur un registre en mémoire). Le script
+  exporté compile un assistant par `Add-Type` : il peut être bloqué par AppLocker, WDAC ou le mode de langage restreint de
+  PowerShell.
 - **Services** : `OnlyIfKeyExists` évite toute clé orpheline, mais un service absent de l'image (ajouté plus tard par une
   application ou une mise à jour) garde son mode d'origine. Les services par utilisateur (`CDPUserSvc`, `WpnUserService`…)
   se règlent par leur modèle, seule méthode documentée (postes VDI).
@@ -331,12 +348,9 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 
 ## Demandes d'évolution de la colonne vertébrale
 
-1. **Action dynamique de démasquage CBS** (ex. `UnhidePackagesAction(SoftwareMountKey)`) exécutée nativement par
-   `IRegistryEditor` : supprimerait le script `Add-Type` (compilation à l'exécution, blocages AppLocker/WDAC) et
-   permettrait la simulation et la journalisation par paquet.
-2. **`RegFileWriter.FullKey` convertit `/` en `\`** : un nom de clé contenant `/` (ex. `…\Content Type\text/xml`, issu
-   d'un fichier .reg) serait altéré lors de l'export PowerShell. Les clés traduites sont déjà normalisées : la conversion
-   devrait être supprimée.
+1. **Action dynamique de démasquage CBS** : réalisée (`UnhidePackagesAction`, `IRegistryEditor.UnhidePackages`) ; le script
+   `Add-Type` ne sert plus qu'à l'export PowerShell.
+2. **`RegFileWriter.FullKey` convertissait `/` en `\`** : corrigé (test d'aller-retour d'un fichier .reg).
 3. **Nettoyage préalable des ruches** : avant `RegCommands.Load`, tenter `reg unload` (échec toléré) ou faire nettoyer par
    l'exécuteur les montages `HKLM\NTLIKE_*` restés chargés après une interruption.
 
@@ -348,6 +362,7 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 | `Registry/RegFileParserTests.cs` | Tous les types, sections, continuations, encodages, diagnostics, aller-retour avec `RegFileWriter`. |
 | `Registry/RegistryValueEncoderTests.cs`, `WindowsEditionsTests.cs`, `UserClassesHookBuilderTests.cs` | Encodage, familles d'éditions, extrait de première ouverture de session (PowerShell 5.1). |
 | `Registry/TweakCatalogTests.cs`, `ServiceCatalogTests.cs` | Intégrité des catalogues (identifiants canoniques, textes, références, opérations traduisibles). |
+| `Registry/CbsPackagesTests.cs`, `RegCommandsTests.cs`, `RegFileWriterTests.cs` | Démasquage CBS (registre en mémoire), commandes de ruches, écriture des .reg (noms de clés contenant `/`). |
 | `Registry/RegistryPlannerTests.cs` | Sorties de référence des étapes, ordre, codes, services, OEM, LabConfig, démasquage CBS. |
 | `Files/FilesPlannerTests.cs`, `ImageDestinationsTests.cs` | Règles de copie, `$OEM$` (planification et script), menu Démarrer, logo. |
 | `Platform/Registry/NativeRegistryEditorTests.cs` | Préparation native, refus, décodage ; comportement hors Windows, sans écriture dans le registre. |

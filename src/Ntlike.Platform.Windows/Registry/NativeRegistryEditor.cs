@@ -4,11 +4,13 @@ using Ntlike.Core.Registry;
 namespace Ntlike.Platform.Windows.Registry;
 
 /// <summary>
-/// Écriture native dans les ruches hors ligne chargées sous HKLM (<c>reg load</c>), depuis le processus NTLike (absent de
-/// la liste des processus filtrés par UCPD, contrairement à reg.exe et powershell.exe), avec les privilèges de sauvegarde/restauration pour modifier les clés protégées (TrustedInstaller)
-/// sans toucher à leurs ACL.
+/// Écriture native dans les ruches hors ligne chargées sous HKLM (<c>reg load</c>), depuis le processus NTLike, avec les
+/// privilèges de sauvegarde/restauration pour modifier les clés protégées (TrustedInstaller) sans toucher à leurs ACL.
 /// </summary>
 /// <remarks>
+/// <para>UCPD (Windows 11) refuse l'écriture de certaines valeurs à une liste de processus qui comprend reg.exe et
+/// powershell.exe. NTLike n'y figure pas à notre connaissance, mais l'absence de blocage n'a pas été vérifiée : la
+/// relecture après écriture (<c>verify</c>) signale une valeur refusée.</para>
 /// <para>Écritures limitées aux montages <c>HKLM\NTLIKE_*</c> : le registre de l'ordinateur de construction n'est jamais
 /// modifié. Les lectures acceptent toute clé de HKLM.</para>
 /// <para>Le lot est entièrement validé avant la première écriture ; le jeton <c>{ControlSet}</c> éventuellement restant est
@@ -107,32 +109,46 @@ public sealed class NativeRegistryEditor : IRegistryEditor
         lock (Gate)
         {
             using var session = new Win32RegistrySession(requirePrivileges: true);
-            var current = new Dictionary<string, uint?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var selectKey in operations.Select(o => OfflineHives.SelectKeyFor(o.Key)).OfType<string>())
-            {
-                if (!current.ContainsKey(selectKey))
-                {
-                    current[selectKey] = ReadSelectCurrent(session, selectKey);
-                }
-            }
+            return ApplyAll(session, operations, verify);
+        }
+    }
 
-            var prepared = NativeRegistryOperation.PrepareAll(ControlSetResolver.Resolve(operations, selectKey => current.GetValueOrDefault(selectKey)));
-            var warnings = new List<string>();
-            foreach (var operation in prepared)
-            {
-                if (operation.Source.OnlyIfKeyExists && !session.KeyExists(operation.SubKey))
-                {
-                    continue;
-                }
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">Clé hors de HKLM ou mal formée.</exception>
+    /// <exception cref="PlatformNotSupportedException">Système autre que Windows.</exception>
+    public IReadOnlyList<string> GetSubKeyNames(string key)
+    {
+        var subKey = NativeRegistryOperation.ToMachineSubKey(key, requireOfflineMount: false);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw NotSupported();
+        }
 
-                Execute(session, operation);
-                if (verify && Verify(session, operation) is { } warning)
-                {
-                    warnings.Add(warning);
-                }
-            }
+        lock (Gate)
+        {
+            using var session = new Win32RegistrySession(requirePrivileges: false);
+            return session.GetSubKeyNames(subKey);
+        }
+    }
 
-            return warnings;
+    /// <inheritdoc />
+    /// <remarks>Tous les paquets sont traités dans une seule session (privilèges activés une fois).</remarks>
+    /// <exception cref="ArgumentException">La clé n'est pas la racine d'une ruche chargée par NTLike.</exception>
+    /// <exception cref="InvalidOperationException">Privilèges indisponibles ou ruche SOFTWARE non chargée.</exception>
+    /// <exception cref="PlatformNotSupportedException">Système autre que Windows.</exception>
+    public CbsUnhideResult UnhidePackages(string softwareMountKey, CancellationToken cancellationToken = default)
+    {
+        // Validation de la clé avant toute activation de privilège.
+        _ = CbsPackages.PackagesKey(softwareMountKey);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw NotSupported();
+        }
+
+        lock (Gate)
+        {
+            using var session = new Win32RegistrySession(requirePrivileges: true);
+            return CbsPackages.Unhide(new SessionEditor(session), softwareMountKey, cancellationToken);
         }
     }
 
@@ -146,6 +162,38 @@ public sealed class NativeRegistryEditor : IRegistryEditor
 
     private static PlatformNotSupportedException NotSupported() =>
         new("L'écriture native du registre (NativeRegistryEditor) n'est disponible que sous Windows.");
+
+    /// <summary>Applique un lot déjà validé dans la session (jeu de contrôle lu dans chaque ruche concernée).</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static List<string> ApplyAll(Win32RegistrySession session, IReadOnlyList<RegistryOperation> operations, bool verify)
+    {
+        var current = new Dictionary<string, uint?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var selectKey in operations.Select(o => OfflineHives.SelectKeyFor(o.Key)).OfType<string>())
+        {
+            if (!current.ContainsKey(selectKey))
+            {
+                current[selectKey] = ReadSelectCurrent(session, selectKey);
+            }
+        }
+
+        var prepared = NativeRegistryOperation.PrepareAll(ControlSetResolver.Resolve(operations, selectKey => current.GetValueOrDefault(selectKey)));
+        var warnings = new List<string>();
+        foreach (var operation in prepared)
+        {
+            if (operation.Source.OnlyIfKeyExists && !session.KeyExists(operation.SubKey))
+            {
+                continue;
+            }
+
+            Execute(session, operation);
+            if (verify && Verify(session, operation) is { } warning)
+            {
+                warnings.Add(warning);
+            }
+        }
+
+        return warnings;
+    }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static uint? ReadSelectCurrent(Win32RegistrySession session, string selectKey)
@@ -196,5 +244,26 @@ public sealed class NativeRegistryEditor : IRegistryEditor
             default:
                 return null;
         }
+    }
+
+    /// <summary>Éditeur limité à une session déjà ouverte (traitements en plusieurs lectures et écritures).</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private sealed class SessionEditor(Win32RegistrySession session) : IRegistryEditor
+    {
+        public bool IsAvailable => true;
+
+        public bool KeyExists(string key) => session.KeyExists(SubKey(key));
+
+        public uint? ReadDword(string key, string name) =>
+            session.TryReadValue(SubKey(key), name, out var type, out var data) ? DecodeDword(type, data) : null;
+
+        public string? ReadString(string key, string name) =>
+            session.TryReadValue(SubKey(key), name, out var type, out var data) ? DecodeString(type, data) : null;
+
+        public IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify) => ApplyAll(session, operations, verify);
+
+        public IReadOnlyList<string> GetSubKeyNames(string key) => session.GetSubKeyNames(SubKey(key));
+
+        private static string SubKey(string key) => NativeRegistryOperation.ToMachineSubKey(key, requireOfflineMount: true);
     }
 }

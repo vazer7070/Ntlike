@@ -369,6 +369,57 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
+    public async Task Cbs_packages_are_unhidden_with_one_summary_line()
+    {
+        var registry = CbsHive();
+
+        var result = await Execute(registry, new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE") { Description = "Démasquer les paquets" });
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(["Paquets CBS examinés : 2 ; Visibility passée à 1 : 2 ; sous-clés Owners supprimées : 1."], _observer.Outputs);
+        Assert.Equal(1u, registry.ReadDword(CbsPackages.PackagesKey(@"HKLM\NTLIKE_SOFTWARE") + @"\Paquet-A~x~amd64~~10.0.1.1", "Visibility"));
+        Assert.False(registry.KeyExists(CbsPackages.PackagesKey(@"HKLM\NTLIKE_SOFTWARE") + @"\Paquet-B~x~amd64~~10.0.1.1\Owners"));
+        Assert.Empty(_runner.Requests);
+    }
+
+    [Fact]
+    public async Task Cbs_packages_that_cannot_be_changed_are_summarized_in_one_warning()
+    {
+        var failures = Enumerable.Range(1, 5).Select(i => $"Paquet-{i} : accès refusé").ToList();
+        var registry = new WarningRegistryEditor { Unhide = new CbsUnhideResult(9, 4, 2, failures) };
+
+        var result = await Execute(registry, new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE"));
+
+        Assert.True(result.Success);
+        Assert.Equal(
+            ["5 paquets CBS non modifiés : Paquet-1 : accès refusé ; Paquet-2 : accès refusé ; Paquet-3 : accès refusé ; … (liste complète dans le journal)."],
+            Assert.Single(result.Steps).Warnings);
+        Assert.Equal(@"HKLM\NTLIKE_SOFTWARE", registry.LastMountKey);
+    }
+
+    [Fact]
+    public async Task Unhiding_nothing_fails_the_step()
+    {
+        var action = new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE");
+
+        var none = await Execute(new WarningRegistryEditor { Unhide = new CbsUnhideResult(0, 0, 0, []) }, action);
+        Assert.Contains("aucun paquet CBS trouvé", Assert.Single(none.Steps).Error);
+
+        var refused = await Execute(new WarningRegistryEditor { Unhide = new CbsUnhideResult(1, 0, 0, ["Paquet-1 : accès refusé"]) }, action);
+        Assert.Contains("aucun paquet CBS n'a pu être modifié (premier échec : Paquet-1 : accès refusé)", Assert.Single(refused.Steps).Error);
+
+        var unloaded = await Execute(new InMemoryRegistryEditor(), action);
+        Assert.Contains("Clé introuvable", Assert.Single(unloaded.Steps).Error);
+
+        var hostRegistry = await Execute(CbsHive(), new UnhidePackagesAction(@"HKLM\SOFTWARE"));
+        Assert.Contains("clé de montage « HKLM\\SOFTWARE » refusée", Assert.Single(hostRegistry.Steps).Error);
+
+        var withoutEditor = await Execute(action);
+        Assert.Contains("aucun éditeur de registre natif", Assert.Single(withoutEditor.Steps).Error);
+    }
+
+    [Fact]
     public async Task Appx_patterns_match_display_or_package_names()
     {
         _dism.Appx.AddRange(
@@ -522,8 +573,28 @@ public sealed class PlanExecutorActionTests
         Assert.StartsWith(@"C:\ADK\DISM\dism.exe /Image:", Assert.Single(_runner.CommandLines));
     }
 
+    private static InMemoryRegistryEditor CbsHive()
+    {
+        var registry = new InMemoryRegistryEditor();
+        var packages = CbsPackages.PackagesKey(@"HKLM\NTLIKE_SOFTWARE");
+        registry.Set(packages + @"\Paquet-A~x~amd64~~10.0.1.1", "Visibility", RegistryValueType.DWord, "2");
+        registry.Set(packages + @"\Paquet-B~x~amd64~~10.0.1.1", "CurrentState", RegistryValueType.DWord, "112");
+        registry.Set(packages + @"\Paquet-B~x~amd64~~10.0.1.1\Owners", "Autre", RegistryValueType.DWord, "1");
+        return registry;
+    }
+
     private sealed class WarningRegistryEditor : IRegistryEditor
     {
+        public CbsUnhideResult? Unhide { get; init; }
+
+        public string? LastMountKey { get; private set; }
+
+        public CbsUnhideResult UnhidePackages(string softwareMountKey, CancellationToken cancellationToken = default)
+        {
+            LastMountKey = softwareMountKey;
+            return Unhide ?? throw new NotSupportedException();
+        }
+
         public bool LastVerify { get; private set; } = true;
 
         public bool IsAvailable => true;

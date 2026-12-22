@@ -1,4 +1,5 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Tests.TestSupport;
 
@@ -19,7 +20,10 @@ public static class PlanAssert
     public static WriteTextFileAction WrittenFile(this IEnumerable<PlanStep> steps, string path) =>
         steps.ActionsOf<WriteTextFileAction>().Single(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Vérifie les invariants communs : identifiants uniques et non vides, titres non vides, portées équilibrées.</summary>
+    /// <summary>
+    /// Vérifie les invariants communs : identifiants uniques et non vides, titres non vides, portées équilibrées, ruches
+    /// chargées avant d'être modifiées puis déchargées (voir <see cref="HivesAreBalanced"/>).
+    /// </summary>
     public static void WellFormed(IReadOnlyCollection<PlanStep> steps)
     {
         Assert.All(steps, s =>
@@ -43,5 +47,44 @@ public static class PlanAssert
                 open.Pop();
             }
         }
+
+        HivesAreBalanced(steps);
     }
+
+    /// <summary>
+    /// Ruches hors ligne : <see cref="ApplyRegistryAction"/> et <see cref="UnhidePackagesAction"/> ne modifient que des ruches
+    /// chargées (<c>reg load</c>) auparavant, et chaque ruche chargée est déchargée avant d'être rechargée et avant la fin.
+    /// </summary>
+    public static void HivesAreBalanced(IEnumerable<PlanStep> steps)
+    {
+        var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in steps)
+        {
+            foreach (var action in step.Actions.Concat(step.Finally))
+            {
+                switch (action)
+                {
+                    case RunProcessAction process when RegCommands.LoadedMountKey(process) is { } mount:
+                        Assert.True(loaded.Add(mount), $"Ruche déjà chargée : {mount} (étape {step.Id})");
+                        break;
+                    case RunProcessAction process when RegCommands.UnloadedMountKey(process) is { } mount:
+                        loaded.Remove(mount);
+                        break;
+                    case ApplyRegistryAction registry:
+                        Assert.All(registry.Operations, o => AssertLoaded(loaded, string.Join('\\', o.Key.Split('\\').Take(2)), step));
+                        break;
+                    case UnhidePackagesAction unhide:
+                        var problem = CbsPackages.MountKeyProblem(unhide.SoftwareMountKey);
+                        Assert.True(problem is null, $"{problem} (étape {step.Id})");
+                        AssertLoaded(loaded, unhide.SoftwareMountKey, step);
+                        break;
+                }
+            }
+        }
+
+        Assert.True(loaded.Count == 0, "Ruches jamais déchargées : " + string.Join(", ", loaded));
+    }
+
+    private static void AssertLoaded(HashSet<string> loaded, string mount, PlanStep step) =>
+        Assert.True(loaded.Contains(mount), $"Ruche modifiée sans avoir été chargée : {mount} (étape {step.Id})");
 }

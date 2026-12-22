@@ -457,6 +457,27 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Unhiding_packages_runs_the_standalone_script_with_a_timeout()
+    {
+        const string head = "    Invoke-NtlPowerShellScript -StepId 'cbs' -Description 'Démasquer les paquets' -TimeoutSeconds 1800 -Base64 @'";
+        var script = Exporter.Export(TestPlans.Plan(TestPlans.Step("cbs", new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE") { Description = "Démasquer les paquets" })));
+        var lines = Lines(script).ToList();
+
+        ScriptChecks.AssertPowerShell51(script);
+        var start = lines.IndexOf("        " + head);
+        Assert.True(start > 0, "Appel attendu absent.");
+        var base64 = string.Concat(lines.Skip(start + 1).TakeWhile(l => l != "'@"));
+        Assert.Equal(
+            RegistryPlanner.BuildUnhidePackagesScript(@"NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"),
+            Encoding.UTF8.GetString(Convert.FromBase64String(base64)));
+
+        var refused = Exporter.Export(TestPlans.Plan(TestPlans.Step("cbs", new UnhidePackagesAction(@"HKLM\SOFTWARE"))));
+        ScriptChecks.AssertPowerShell51(refused);
+        Assert.Contains(Lines(refused), l => l.Contains("throw 'Rendre supprimables les paquets CBS de la ruche HKLM\\SOFTWARE : clé de montage « HKLM\\SOFTWARE » refusée", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(refused), l => l.TrimStart().StartsWith("Invoke-NtlPowerShellScript ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Invalid_registry_operation_fails_the_whole_action()
     {
         var lines = Lines(Exporter.Export(ExportTestPlans.Rich()));

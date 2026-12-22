@@ -74,6 +74,9 @@ public sealed partial class PlanExecutor
                     case ApplyRegistryAction registry:
                         ApplyRegistry(context, registry);
                         break;
+                    case UnhidePackagesAction unhide:
+                        UnhidePackages(context, unhide, token);
+                        break;
                     case DismPatternAction dynamic:
                         await RunDismPatternAsync(context, dynamic, token).ConfigureAwait(false);
                         break;
@@ -432,13 +435,7 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"{ActionText.Title(action)} : {problem}");
             }
 
-            var registry = _owner._registry;
-            if (registry is null || !registry.IsAvailable)
-            {
-                throw new ExecutionActionException(
-                    $"{ActionText.Title(action)} : aucun éditeur de registre natif n'est disponible (exécution sous Windows, en administrateur, requise).");
-            }
-
+            var registry = RequireRegistry(action);
             var controlSets = new List<string>();
             var operations = ControlSetResolver.Resolve(action.Operations, selectKey =>
             {
@@ -463,6 +460,44 @@ public sealed partial class PlanExecutor
             }
 
             Note($"{ActionText.Count(operations.Count, "opération", "opérations")} de registre appliquée{(operations.Count > 1 ? "s" : string.Empty)}.");
+        }
+
+        private IRegistryEditor RequireRegistry(PlanAction action) =>
+            _owner._registry is { IsAvailable: true } registry
+                ? registry
+                : throw new ExecutionActionException(
+                    $"{ActionText.Title(action)} : aucun éditeur de registre natif n'est disponible (exécution sous Windows, en administrateur, requise).");
+
+        /// <summary>
+        /// Démasque les paquets CBS de la ruche montée : une ligne de bilan ; les paquets non modifiés sont détaillés dans le
+        /// journal et résumés en un avertissement (l'action n'échoue que si aucun paquet n'est trouvé ou modifiable).
+        /// </summary>
+        private void UnhidePackages(StepContext context, UnhidePackagesAction action, CancellationToken token)
+        {
+            const int citedFailures = 3;
+            if (CbsPackages.MountKeyProblem(action.SoftwareMountKey) is { } problem)
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : {problem}.");
+            }
+
+            var result = RequireRegistry(action).UnhidePackages(action.SoftwareMountKey, token);
+            Note(result.Summary);
+            foreach (var failure in result.Failures)
+            {
+                Log(ExecutionLogLevel.Warning, "Paquet CBS non modifié : " + failure);
+            }
+
+            if (result.Error is { } error)
+            {
+                throw new ExecutionActionException($"{ActionText.Title(action)} : {error}");
+            }
+
+            if (result.Failures.Count > 0)
+            {
+                AddWarning(context, $"{ActionText.Count(result.Failures.Count, "paquet CBS non modifié", "paquets CBS non modifiés")} : "
+                                    + string.Join(" ; ", result.Failures.Take(citedFailures))
+                                    + (result.Failures.Count > citedFailures ? " ; … (liste complète dans le journal)." : "."));
+            }
         }
 
         private async Task RunDismPatternAsync(StepContext context, DismPatternAction action, CancellationToken token)

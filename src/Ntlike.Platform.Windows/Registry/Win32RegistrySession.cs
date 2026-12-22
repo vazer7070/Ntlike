@@ -98,6 +98,25 @@ internal sealed class Win32RegistrySession : IDisposable
         }
     }
 
+    /// <summary>Noms des sous-clés directes (vide si la clé est absente).</summary>
+    public IReadOnlyList<string> GetSubKeyNames(string subKey)
+    {
+        var handle = OpenExisting(HkeyLocalMachine, subKey, write: false);
+        if (handle == IntPtr.Zero)
+        {
+            return [];
+        }
+
+        try
+        {
+            return EnumerateSubKeys(handle, "HKLM\\" + subKey);
+        }
+        finally
+        {
+            RegCloseKey(handle);
+        }
+    }
+
     /// <summary>Écrit une valeur (la clé et ses parents sont créés si nécessaire).</summary>
     public void SetValue(string subKey, string? name, int type, byte[] data)
     {

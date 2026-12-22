@@ -108,6 +108,7 @@ public static class ExportTestPlans
                     RegistryOperation.SetDword(@"HKLM\NTLIKE_PE_SYSTEM\{ControlSet}\Control\Test", "A", 1),
                     RegistryOperation.SetDword(@"HKLM\NTLIKE_SYSTEM\{ControlSet}\Control\Test", "B", 2),
                 ]),
+                new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE"),
             ],
             Finally = [new RunProcessAction("reg.exe", @"unload HKLM\NTLIKE_SYSTEM") { AllowFailure = true }],
         };

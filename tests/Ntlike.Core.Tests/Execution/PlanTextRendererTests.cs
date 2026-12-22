@@ -205,6 +205,23 @@ public sealed class PlanTextRendererTests
     }
 
     [Fact]
+    public void Unhiding_packages_shows_the_key_and_an_invalid_mount()
+    {
+        var action = new UnhidePackagesAction(@"HKLM\NTLIKE_SOFTWARE");
+
+        Assert.Equal(@"Rendre supprimables les paquets CBS de la ruche HKLM\NTLIKE_SOFTWARE", PlanTextRenderer.DescribeAction(action));
+        Assert.Equal(
+            [
+                @"Clé : HKLM\NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages",
+                "Pour chaque paquet, énuméré à l'exécution : Visibility = 1 (DWord), sous-clé Owners supprimée.",
+            ],
+            PlanTextRenderer.DescribeActionDetails(action));
+        Assert.StartsWith(
+            @"INVALIDE : clé de montage « HKLM\SOFTWARE » refusée",
+            Assert.Single(PlanTextRenderer.DescribeActionDetails(new UnhidePackagesAction(@"HKLM\SOFTWARE"))));
+    }
+
+    [Fact]
     public void Known_secret_values_are_masked_with_a_custom_masker()
     {
         const string secret = "Secr3t-Positionnel";

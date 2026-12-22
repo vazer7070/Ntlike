@@ -817,7 +817,7 @@ public class RegistryPlannerTests
     }
 
     [Fact]
-    public void Unhide_packages_runs_a_privileged_script_between_hive_load_and_unload()
+    public void Unhide_packages_uses_the_native_action_between_hive_load_and_unload()
     {
         var preset = new Preset { Name = "Test", Components = new ComponentOptions { UnhidePackages = true } };
         var context = Install(preset);
@@ -830,13 +830,10 @@ public class RegistryPlannerTests
         Assert.Equal(PlanPhase.RemoveComponents, step.Phase);
         Assert.Equal(["reg.exe load \"HKLM\\NTLIKE_SOFTWARE\" \"C:\\NTLike\\Mount\\Install\\Windows\\System32\\config\\SOFTWARE\""], CommandLines(step.Actions));
         Assert.Equal(["reg.exe unload \"HKLM\\NTLIKE_SOFTWARE\""], CommandLines(step.Finally));
-        var script = Assert.IsType<PowerShellAction>(step.Actions[^1]);
-        Assert.Equal(1800, script.TimeoutSeconds);
-        Assert.False(script.AllowFailure);
-        Assert.Contains(@"'NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'", script.Script);
-        Assert.Contains("SeBackupPrivilege", script.Script);
-        Assert.Contains("SeRestorePrivilege", script.Script);
-        Assert.DoesNotContain("{{", script.Script);
+        Assert.Equal(2, step.Actions.Count);
+        var action = Assert.IsType<UnhidePackagesAction>(step.Actions[^1]);
+        Assert.Equal(@"HKLM\NTLIKE_SOFTWARE", action.SoftwareMountKey);
+        Assert.Contains("paquets CBS supprimables", action.Description);
         AssertIssue(context, RegistryIssueCodes.UnhidePackagesRisky, IssueSeverity.Warning, "components.unhidePackages", "risquée");
     }
 
@@ -846,6 +843,10 @@ public class RegistryPlannerTests
         var script = RegistryPlanner.BuildUnhidePackagesScript(@"NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages");
 
         ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains(@"'NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'", script);
+        Assert.Contains("SeBackupPrivilege", script);
+        Assert.Contains("SeRestorePrivilege", script);
+        Assert.DoesNotContain("{{", script);
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal));
         Assert.Throws<ArgumentException>(() => RegistryPlanner.BuildUnhidePackagesScript(" "));
     }

@@ -72,6 +72,9 @@ public sealed class PowerShellScriptExporter
 
     private const string NewLine = "\r\n";
 
+    /// <summary>Délai maximal du script de démasquage des paquets CBS (plusieurs milliers de clés).</summary>
+    private const int UnhidePackagesTimeoutSeconds = 1800;
+
     /// <summary>Encodage d'enregistrement du script : UTF-8 avec BOM (obligatoire pour Windows PowerShell 5.1).</summary>
     public static Encoding FileEncoding { get; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
 
@@ -697,6 +700,9 @@ public sealed class PowerShellScriptExporter
                 case ApplyRegistryAction registry:
                     WriteRegistry(code, registry);
                     break;
+                case UnhidePackagesAction unhide:
+                    WriteUnhidePackages(code, step, unhide);
+                    break;
                 case DismPatternAction dynamic:
                     WriteDismPattern(code, dynamic);
                     break;
@@ -790,6 +796,25 @@ public sealed class PowerShellScriptExporter
 
                 code.HereString(head + " -Base64", Base64Lines(Encoding.UTF8.GetBytes(action.Script ?? string.Empty)));
             }
+        }
+
+        /// <summary>
+        /// Démasquage des paquets CBS : script autonome (reg.exe et le fournisseur de registre de PowerShell ne savent pas
+        /// ouvrir ces clés avec les privilèges de sauvegarde et de restauration), de même effet que l'écriture native.
+        /// </summary>
+        private void WriteUnhidePackages(CodeBlock code, PlanStep step, UnhidePackagesAction action)
+        {
+            if (CbsPackages.MountKeyProblem(action.SoftwareMountKey) is { } problem)
+            {
+                code.Line("throw " + Literal($"{Mask(ActionText.Title(action))} : {problem}."));
+                return;
+            }
+
+            WritePowerShell(code, step, new PowerShellAction(RegistryPlanner.BuildUnhidePackagesScript(CbsPackages.PackagesSubKey(action.SoftwareMountKey)))
+            {
+                Description = ActionText.Title(action),
+                TimeoutSeconds = UnhidePackagesTimeoutSeconds,
+            });
         }
 
         private void WriteFile(CodeBlock code, WriteTextFileAction action)

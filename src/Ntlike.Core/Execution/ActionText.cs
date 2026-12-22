@@ -29,6 +29,7 @@ internal static class ActionText
         DeletePathAction delete => $"Supprimer {delete.Path}",
         MessageAction message => OneLine(message.Message),
         ApplyRegistryAction registry => $"Appliquer {Count(registry.Operations.Count, "opération", "opérations")} de registre",
+        UnhidePackagesAction unhide => $"Rendre supprimables les paquets CBS de la ruche {unhide.SoftwareMountKey}",
         DisableFeaturesAction features => $"Désactiver les fonctionnalités correspondant à : {Patterns(features.Patterns)}"
                                           + (features.RemovePayload ? " (avec suppression de la charge utile)" : string.Empty),
         DismPatternAction dynamic => $"Supprimer les {DismPatternMatcher.KindLabel(dynamic)} correspondant à : {Patterns(dynamic.Patterns)}",
@@ -79,6 +80,16 @@ internal static class ActionText
                 lines.AddRange(registry.Operations.Select(op =>
                     Describe(op, masker) + (RegistryOperationCheck.Problem(op) is { } problem ? $" — INVALIDE : {problem}" : string.Empty)));
                 AddIfAny(lines, Options(registry.Verify ? null : "sans vérification"));
+                break;
+            case UnhidePackagesAction unhide:
+                if (CbsPackages.MountKeyProblem(unhide.SoftwareMountKey) is { } mountProblem)
+                {
+                    lines.Add("INVALIDE : " + mountProblem);
+                    break;
+                }
+
+                lines.Add("Clé : " + CbsPackages.PackagesKey(unhide.SoftwareMountKey));
+                lines.Add($"Pour chaque paquet, énuméré à l'exécution : {CbsPackages.VisibilityValue} = 1 (DWord), sous-clé {CbsPackages.OwnersKey} supprimée.");
                 break;
             case DismPatternAction dynamic:
                 lines.Add($"Image : {dynamic.ImagePath}");

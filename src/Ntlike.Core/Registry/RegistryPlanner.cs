@@ -56,8 +56,8 @@ public static class RegistryPlanner
 
     /// <summary>
     /// Avant la suppression des composants, si <c>Components.UnhidePackages</c> : charge la ruche SOFTWARE de l'image et
-    /// rend chaque paquet CBS supprimable (<c>Visibility</c>=1, suppression de la sous-clé <c>Owners</c>) par un script qui
-    /// énumère les paquets à l'exécution (liste inconnue à la planification), avec SeBackupPrivilege/SeRestorePrivilege.
+    /// rend chaque paquet CBS supprimable (<c>Visibility</c>=1, suppression de la sous-clé <c>Owners</c>) par une
+    /// <see cref="UnhidePackagesAction"/>, qui énumère les paquets à l'exécution (liste inconnue à la planification).
     /// </summary>
     public static IEnumerable<PlanStep> UnhidePackages(PlanContext context)
     {
@@ -68,8 +68,6 @@ public static class RegistryPlanner
             return [];
         }
 
-        var packages = OfflineRegistryTranslator.TranslateKey(CbsPackagesKey);
-        var subKey = packages.OfflineKey![@"HKLM\".Length..];
         context.AddOnce(
             IssueSeverity.Warning,
             RegistryIssueCodes.UnhidePackagesRisky,
@@ -86,10 +84,9 @@ public static class RegistryPlanner
                 PlanPhase.RemoveComponents,
                 [OfflineHiveKind.Software],
                 [
-                    new PowerShellAction(BuildUnhidePackagesScript(subKey))
+                    new UnhidePackagesAction(OfflineHives.MountedRoot(OfflineHiveKind.Software))
                     {
                         Description = "Rendre les paquets CBS supprimables (privilèges de sauvegarde et de restauration)",
-                        TimeoutSeconds = 1800,
                     },
                 ],
                 scope: null),
