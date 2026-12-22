@@ -270,6 +270,8 @@ internal sealed class QueueDispatcher : IUiDispatcher
 /// <summary>Plans de quelques étapes, sans passer par les planificateurs.</summary>
 internal static class SamplePlans
 {
+    public const string Target = "install.wim #5";
+
     /// <summary>Montage (portée), modification, démontage, export : la forme d'un vrai plan.</summary>
     public static BuildPlan Edition(string workspace, params PlanStep[] insideMount) => new()
     {
@@ -284,6 +286,7 @@ internal static class SamplePlans
                 Id = "mount",
                 Title = "Montage de l'édition",
                 Phase = PlanPhase.Mount,
+                TargetLabel = Target,
                 IsLongRunning = true,
                 Actions = [Dism(@"/Mount-Image /ImageFile:install.wim /Index:5 /MountDir:C:\M")],
                 OpensScope = new ScopeOpen("install", [Dism(@"/Unmount-Image /MountDir:C:\M /Discard")]),
@@ -294,6 +297,7 @@ internal static class SamplePlans
                 Id = "unmount",
                 Title = "Enregistrement et démontage",
                 Phase = PlanPhase.Unmount,
+                TargetLabel = Target,
                 Actions = [Dism(@"/Unmount-Image /MountDir:C:\M /Commit")],
                 ClosesScope = new ScopeClose("install"),
             },

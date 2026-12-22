@@ -242,7 +242,9 @@ public class ApplyViewModelTests
         Assert.Empty(page.Artifacts);
         Assert.Null(page.ResumeText);
         Assert.Single(page.History);
-        Assert.True(page.ApplyCommand.CanExecute(null));
+
+        // La vérification est refaite après chaque exécution.
+        await WaitAsync(() => page.ApplyCommand.CanExecute(null));
     }
 
     [Fact]

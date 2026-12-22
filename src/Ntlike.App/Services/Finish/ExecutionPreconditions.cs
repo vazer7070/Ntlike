@@ -98,8 +98,8 @@ public sealed class ExecutionPreconditions
     }
 
     /// <summary>
-    /// Images encore montées dans les dossiers de l'espace de travail, laissées par une exécution interrompue : le montage
-    /// suivant échouerait. L'image montée depuis l'interface n'en fait pas partie.
+    /// Images laissées montées par une exécution ou une session interrompue : elles occupent un dossier de montage du plan,
+    /// ou verrouillent le support de l'espace de travail. L'image montée depuis l'interface n'en fait pas partie.
     /// </summary>
     /// <exception cref="DismException">DISM n'a pas pu lister les images montées.</exception>
     public async Task<IReadOnlyList<MountedImageInfo>> FindLeftoverMountsAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default)
@@ -108,7 +108,7 @@ public sealed class ExecutionPreconditions
         var folders = Enum.GetValues<ImageTargetKind>().Select(layout.MountDirectoryFor).ToList();
         var mounted = await _dism.GetMountedImagesAsync(cancellationToken);
         return mounted
-            .Where(m => folders.Any(f => WinPath.EqualsPath(f, m.MountDir)))
+            .Where(m => folders.Any(f => WinPath.EqualsPath(f, m.MountDir)) || WinPath.IsUnder(m.ImageFile, layout.MediaDirectory))
             .Where(m => _session.Mounted is not { } browsed || !WinPath.EqualsPath(browsed.MountDirectory, m.MountDir))
             .ToList();
     }

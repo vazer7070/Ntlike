@@ -855,7 +855,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         var list = string.Join("\n", leftovers.Select(m => "• " + m.MountDir));
         if (!_dialogs.Confirm(
             title,
-            $"Une exécution précédente a laissé des images montées :\n{list}\n\nLes démonter sans enregistrer, puis continuer ?",
+            $"Des images sont restées montées après une exécution ou une session interrompue :\n{list}\n\nLes démonter sans enregistrer, puis continuer ?",
             isDanger: true))
         {
             return false;
