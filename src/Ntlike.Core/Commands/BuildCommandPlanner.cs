@@ -41,6 +41,10 @@ public static partial class BuildCommandPlanner
         "Split-Ffu", "Split-Image", "Unmount-Image", "Unmount-Wim", "Update-WIMBootEntry", "Optimize-Ffu", "Get-Help", "?",
     ];
 
+    private static readonly string[] PathTokens = ["{media}", "{workspace}", "{output}", "{temp}", "{preset}"];
+
+    private static readonly string[] ImageTokens = ["{mount}", "{index}", "{edition}", "{architecture}", "{build}"];
+
     /// <summary>
     /// Étapes des commandes du moment indiqué, pour l'image montée ou l'ensemble de la construction.
     /// <see cref="BuildStage.RegistryLoaded"/> est traité par le planificateur du registre (<see cref="Actions"/>), ruches chargées.
@@ -143,6 +147,23 @@ public static partial class BuildCommandPlanner
         return variables;
     }
 
+    /// <summary>Jetons remplacés dans le texte, le chemin et les arguments d'une commande de ce moment.</summary>
+    public static IReadOnlyList<string> Tokens(BuildStage stage) => stage is BuildStage.BeforeBuild or BuildStage.SourceReady or BuildStage.MediaReady or BuildStage.AfterBuild
+        ? PathTokens
+        : [.. ImageTokens, .. PathTokens];
+
+    /// <summary>
+    /// Commande telle que la construction l'exécute, jetons remplacés, pour l'essayer seule. L'image montée est
+    /// <see cref="PlanContext.Target"/> ; <see cref="BuildStage.RegistryLoaded"/> suppose les ruches déjà chargées.
+    /// </summary>
+    /// <returns>Null si elle ne peut pas être exécutée : la raison est ajoutée à <see cref="PlanContext.Issues"/>.</returns>
+    public static PreparedBuildCommand? Prepare(PlanContext context, BuildCommandItem item)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(item);
+        return Prepare(context, Math.Max(0, context.Preset.Commands?.IndexOf(item) ?? 0), item);
+    }
+
     private static IEnumerable<(int Index, BuildCommandItem Item)> Select(PlanContext context, BuildStage stage)
     {
         var commands = context.Preset.Commands ?? [];
@@ -156,6 +177,56 @@ public static partial class BuildCommandPlanner
     }
 
     private static CommandPlan? Plan(PlanContext context, int index, BuildCommandItem item)
+    {
+        if (Prepare(context, index, item) is not { } command)
+        {
+            return null;
+        }
+
+        var actions = new List<PlanAction>();
+        if (item.Kind == BuildCommandKind.Dism)
+        {
+            actions.AddRange(command.Calls.Select(c => new RunProcessAction(c.Program, c.Arguments)
+            {
+                Description = command.Name,
+                SuccessExitCodes = c.SuccessExitCodes,
+                OutputKind = ProcessOutputKind.Dism,
+                AllowFailure = item.ContinueOnError,
+                TimeoutSeconds = command.TimeoutSeconds,
+            }));
+            return new CommandPlan(command.Name, actions, []);
+        }
+
+        var cleanup = new List<PlanAction>();
+        if (command.Script is { } script)
+        {
+            actions.Add(new WriteTextFileAction(script.Path, script.Content)
+            {
+                Description = $"Écrire la commande « {command.Name} »",
+                Encoding = script.Encoding,
+            });
+            cleanup.Add(new DeletePathAction(script.Path) { Description = "Supprimer le fichier temporaire", IgnoreMissing = true });
+        }
+
+        var call = command.Calls[0];
+        actions.Add(ImageScripts.Create(
+            command.Name,
+            RunTemplate,
+            ("NtlName", command.Name),
+            ("NtlVariables", command.Variables.Select(v => new PsObject(("Name", v.Key), ("Value", v.Value))).ToList()),
+            ("NtlSystemHive", item.Stage == BuildStage.RegistryLoaded ? OfflineHives.MountedRoot(OfflineHiveKind.System) : null),
+            ("NtlProgram", call.Program),
+            ("NtlArguments", call.Arguments),
+            ("NtlWorkingDirectory", command.WorkingDirectory),
+            ("NtlSuccessCodes", call.SuccessExitCodes.ToList())) with
+        {
+            AllowFailure = item.ContinueOnError,
+            TimeoutSeconds = command.TimeoutSeconds,
+        });
+        return new CommandPlan(command.Name, actions, cleanup);
+    }
+
+    private static PreparedBuildCommand? Prepare(PlanContext context, int index, BuildCommandItem item)
     {
         var path = $"commands[{index}]";
         var name = string.IsNullOrWhiteSpace(item.Name) ? $"Commande {index + 1}" : ShortText.Cut(item.Name, 80);
@@ -179,16 +250,14 @@ public static partial class BuildCommandPlanner
             return null;
         }
 
-        return item.Kind == BuildCommandKind.Dism ? PlanDism(context, path, name, item, inline) : PlanScript(context, index, path, name, item, inline);
+        return item.Kind == BuildCommandKind.Dism ? PrepareDism(context, path, name, item, inline) : PrepareScript(context, index, path, name, item, inline);
     }
 
-    private static CommandPlan? PlanScript(PlanContext context, int index, string path, string name, BuildCommandItem item, bool inline)
+    private static PreparedBuildCommand? PrepareScript(PlanContext context, int index, string path, string name, BuildCommandItem item, bool inline)
     {
         var powerShell = item.Kind == BuildCommandKind.PowerShell;
-        var actions = new List<PlanAction>();
-        var cleanup = new List<PlanAction>();
         string file;
-        string? workingDirectory;
+        PreparedScript? script = null;
         if (inline)
         {
             file = context.TempPath("Commands", $"{index + 1:D3}{(powerShell ? ".ps1" : ".cmd")}");
@@ -200,13 +269,7 @@ public static partial class BuildCommandPlanner
                 content = "@chcp 65001 >nul\r\n" + content;
             }
 
-            actions.Add(new WriteTextFileAction(file, content)
-            {
-                Description = $"Écrire la commande « {name} »",
-                Encoding = powerShell ? TextFileEncoding.Utf8Bom : ascii ? TextFileEncoding.Ascii : TextFileEncoding.Utf8,
-            });
-            cleanup.Add(new DeletePathAction(file) { Description = "Supprimer le fichier temporaire", IgnoreMissing = true });
-            workingDirectory = context.Layout.Root;
+            script = new PreparedScript(file, content, powerShell ? TextFileEncoding.Utf8Bom : ascii ? TextFileEncoding.Ascii : TextFileEncoding.Utf8);
         }
         else
         {
@@ -215,32 +278,24 @@ public static partial class BuildCommandPlanner
             {
                 return null;
             }
-
-            workingDirectory = WinPath.GetDirectoryName(file);
         }
 
         var arguments = string.IsNullOrWhiteSpace(item.Arguments) ? string.Empty : " " + Expand(context, item.Arguments.Trim());
-        var stage = item.Stage;
-        actions.Add(ImageScripts.Create(
-            name,
-            RunTemplate,
-            ("NtlName", name),
-            ("NtlVariables", Variables(context, stage).Select(v => new PsObject(("Name", v.Key), ("Value", v.Value))).ToList()),
-            ("NtlSystemHive", stage == BuildStage.RegistryLoaded ? OfflineHives.MountedRoot(OfflineHiveKind.System) : null),
-            ("NtlProgram", powerShell ? "powershell.exe" : "cmd.exe"),
-            ("NtlArguments", powerShell
+        var call = new BuildCommandCall(
+            powerShell ? "powershell.exe" : "cmd.exe",
+            powerShell
                 ? $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {CommandLine.QuoteAlways(file)}{arguments}"
-                : $"/d /s /c \"\"{file}\"{arguments}\""),
-            ("NtlWorkingDirectory", workingDirectory),
-            ("NtlSuccessCodes", SuccessCodes(item))) with
+                : $"/d /s /c \"\"{file}\"{arguments}\"",
+            SuccessCodes(item));
+        return new PreparedBuildCommand(name, [call], Variables(context, item.Stage))
         {
-            AllowFailure = item.ContinueOnError,
+            Script = script,
+            WorkingDirectory = inline ? context.Layout.Root : WinPath.GetDirectoryName(file),
             TimeoutSeconds = Timeout(item),
-        });
-        return new CommandPlan(name, actions, cleanup);
+        };
     }
 
-    private static CommandPlan? PlanDism(PlanContext context, string path, string name, BuildCommandItem item, bool inline)
+    private static PreparedBuildCommand? PrepareDism(PlanContext context, string path, string name, BuildCommandItem item, bool inline)
     {
         var content = item.Content;
         if (!inline)
@@ -254,7 +309,7 @@ public static partial class BuildCommandPlanner
             }
         }
 
-        var actions = new List<PlanAction>();
+        var calls = new List<BuildCommandCall>();
         foreach (var line in Expand(context, content!).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var arguments = DismProgram().Replace(line, string.Empty).Trim();
@@ -270,21 +325,16 @@ public static partial class BuildCommandPlanner
             }
 
             var command = DismCommand.Create(context, arguments, name, servicing);
-            actions.Add(command with
-            {
-                SuccessExitCodes = command.SuccessExitCodes.Union(item.SuccessExitCodes ?? []).ToList(),
-                AllowFailure = item.ContinueOnError,
-                TimeoutSeconds = Timeout(item),
-            });
+            calls.Add(new BuildCommandCall(command.FileName, command.Arguments, command.SuccessExitCodes.Union(item.SuccessExitCodes ?? []).ToList()));
         }
 
-        if (actions.Count == 0)
+        if (calls.Count == 0)
         {
             context.AddOnce(IssueSeverity.Error, CommandIssues.Empty, $"Commande vide : {ShortText.Quote(name, 60)}", path);
             return null;
         }
 
-        return new CommandPlan(name, actions, []);
+        return new PreparedBuildCommand(name, calls, Variables(context, item.Stage)) { TimeoutSeconds = Timeout(item) };
     }
 
     /// <summary>Jetons des chemins, plus <c>{index}</c>, <c>{edition}</c>, <c>{architecture}</c> et <c>{build}</c> pour une image montée.</summary>

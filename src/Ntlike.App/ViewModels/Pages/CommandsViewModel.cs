@@ -106,21 +106,8 @@ public sealed partial class CommandsViewModel : PostSetupPageViewModel
     public void AddFiles(IEnumerable<string> paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var items = new List<StagedItemViewModel>();
-        foreach (var script in paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0).Select(_files.CreateScript).OfType<ScriptItem>())
-        {
-            items.Add(new CommandItemViewModel(
-                new BuildCommandItem
-                {
-                    Name = script.Name,
-                    Path = script.Path,
-                    Content = script.Content,
-                    Kind = script.Kind == ScriptKind.Cmd ? BuildCommandKind.Cmd : BuildCommandKind.PowerShell,
-                },
-                _files));
-        }
-
-        List.Add(items);
+        List.Add(paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0)
+            .Select(p => new CommandItemViewModel(_files.CreateCommand(p), _files)).ToList());
     }
 
     protected override void Load()
@@ -164,7 +151,7 @@ public sealed partial class CommandsViewModel : PostSetupPageViewModel
             using (_busy.Begin($"Essai : {item.DisplayName}"))
             {
                 var result = await _tester.RunAsync(NtlikeJson.Clone((BuildCommandItem)item.Model), line => _dispatcher.Post(() => AddOutput(line)), cancellation.Token);
-                TestResult = result.TimedOut ? "Délai dépassé." : result.ExitCode == 0 ? "Réussi." : $"Échec, code {result.ExitCode}.";
+                TestResult = result.TimedOut ? "Délai dépassé." : !result.Succeeded ? $"Échec, code {result.ExitCode}." : result.ExitCode == 0 ? "Réussi." : $"Réussi, code {result.ExitCode}.";
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

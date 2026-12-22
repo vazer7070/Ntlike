@@ -8,6 +8,7 @@ using Ntlike.App.Services.PostSetup;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 
 namespace Ntlike.App.ViewModels.Pages;
 
@@ -20,6 +21,7 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     private readonly IClipboardService _clipboard;
     private readonly GeneratedFilesService _generated;
     private readonly ScriptFiles _files;
+    private readonly IReadOnlyList<ISecretProtector> _protectors;
     private readonly LatestTask _preview = new();
     private readonly Dictionary<string, TextFieldViewModel> _options;
 
@@ -44,16 +46,18 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
         GeneratedFilesService generated,
         IDialogService dialogs,
         IClipboardService clipboard,
-        IPlanInputs inputs)
+        IPlanInputs inputs,
+        IEnumerable<ISecretProtector> protectors)
         : base(session, checker)
     {
+        _protectors = protectors.ToList();
         _dialogs = dialogs;
         _clipboard = clipboard;
         _generated = generated;
         _files = new ScriptFiles(Title, session, dialogs, clipboard, inputs);
         List = new StagedListViewModel(
             "Aucun script",
-            () => Scripts.Where(s => s is not null).Select(s => new ScriptItemViewModel(s, _files)),
+            () => Scripts.Where(s => s is not null).Select(CreateItem),
             items =>
             {
                 Scripts.Clear();
@@ -65,11 +69,20 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
             () => Options.NetworkTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
             TextFieldViewModel.Number(v => Options.NetworkTimeoutSeconds = v, minimum: 1),
             OnEdited);
+        MaximumRestarts = new TextFieldViewModel(
+            "Redémarrages au plus, par phase",
+            () => Options.MaximumRestarts.ToString(CultureInfo.InvariantCulture),
+            TextFieldViewModel.Number(v => Options.MaximumRestarts = v),
+            OnEdited)
+        {
+            ToolTip = "Demandés par les éléments ; au-delà, un seul redémarrage à la fin",
+        };
         LogDirectory = new TextFieldViewModel("Dossier des journaux", () => Options.LogDirectory, TextFieldViewModel.Free(v => Options.LogDirectory = v ?? string.Empty), OnEdited);
         ChocolateyUrl = new TextFieldViewModel("Script d'installation de Chocolatey", () => Options.ChocolateyBootstrapUrl, TextFieldViewModel.Free(v => Options.ChocolateyBootstrapUrl = v ?? string.Empty), OnEdited);
         _options = new Dictionary<string, TextFieldViewModel>(StringComparer.Ordinal)
         {
             ["networkTimeoutSeconds"] = NetworkTimeout,
+            ["maximumRestarts"] = MaximumRestarts,
             ["logDirectory"] = LogDirectory,
             ["chocolateyBootstrapUrl"] = ChocolateyUrl,
         };
@@ -87,6 +100,8 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     public StagedListViewModel List { get; }
 
     public TextFieldViewModel NetworkTimeout { get; }
+
+    public TextFieldViewModel MaximumRestarts { get; }
 
     public TextFieldViewModel LogDirectory { get; }
 
@@ -136,13 +151,12 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
 
     private bool CanCopyFile => SelectedFile is { IsSensitive: false };
 
-    /// <summary>Ajoute des fichiers de script ; le texte d'un .reg est repris dans un script PowerShell.</summary>
+    /// <summary>Ajoute des fichiers de script.</summary>
     public void AddFiles(IEnumerable<string> paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
         List.Add(paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0)
-            .Select(_files.CreateScript).OfType<ScriptItem>()
-            .Select(s => new ScriptItemViewModel(s, _files)).ToList());
+            .Select(_files.CreateScript).Select(CreateItem).ToList());
     }
 
     public override async Task OnActivatedAsync()
@@ -191,8 +205,10 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
 
     protected override void OnSessionChanged() => StartPreview(EditDelay);
 
+    private ScriptItemViewModel CreateItem(ScriptItem script) => new(script, _files, _protectors);
+
     [RelayCommand]
-    private void NewScript() => List.Add([new ScriptItemViewModel(new ScriptItem { Name = "Nouveau script" }, _files)]);
+    private void NewScript() => List.Add([CreateItem(new ScriptItem { Name = "Nouveau script" })]);
 
     [RelayCommand]
     private void BrowseFiles() => AddFiles(_dialogs.OpenFiles("Ajouter des scripts", ScriptFiles.ScriptFilter, _files.InitialDirectory));

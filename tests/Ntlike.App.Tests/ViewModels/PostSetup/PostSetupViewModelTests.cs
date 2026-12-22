@@ -123,10 +123,10 @@ public class PostSetupViewModelTests
         page.AddFiles([@"D:\Presets\a.bat", @"D:\b.ps1", @"D:\r.reg"]);
 
         var scripts = host.Preset.PostSetup.Scripts;
-        Assert.Equal(["a", "b", "r.reg"], scripts.Select(s => s.Name));
-        Assert.Equal([ScriptKind.Cmd, ScriptKind.PowerShell, ScriptKind.PowerShell], scripts.Select(s => s.Kind));
-        Assert.Equal(@"{preset}\a.bat", scripts[0].Path);
-        Assert.NotNull(scripts[2].Content);
+        Assert.Equal(["a", "b", "r"], scripts.Select(s => s.Name));
+        Assert.Equal([ScriptKind.Cmd, ScriptKind.PowerShell, ScriptKind.Registry], scripts.Select(s => s.Kind));
+        Assert.Equal([@"{preset}\a.bat", @"D:\b.ps1", @"D:\r.reg"], scripts.Select(s => s.Path));
+        Assert.All(page.List.Items.Cast<ScriptItemViewModel>(), i => Assert.Equal(i.Kind == ScriptKind.Registry, i.IsRegistry && !i.ShowArguments));
     });
 
     [Fact]
@@ -145,6 +145,7 @@ public class PostSetupViewModelTests
         page.WingetUseClientModule = true;
         page.LogDirectory.Text = @"C:\Journaux";
         page.ChocolateyUrl.Text = "http://interne/install.ps1";
+        page.MaximumRestarts.Text = "3";
         await page.Check;
 
         Assert.False(options.WaitForNetwork);
@@ -153,6 +154,7 @@ public class PostSetupViewModelTests
         Assert.False(options.CleanupAnswerFiles);
         Assert.False(options.DeletePayloadWhenDone);
         Assert.True(options.WingetUseClientModule);
+        Assert.Equal(3, options.MaximumRestarts);
         Assert.Equal(@"C:\Journaux", options.LogDirectory);
         Assert.Equal("http://interne/install.ps1", options.ChocolateyBootstrapUrl);
         Assert.NotNull(page.ChocolateyUrl.Issue);

@@ -20,6 +20,16 @@ public sealed partial class StagedListViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(MoveUpCommand), nameof(MoveDownCommand), nameof(DuplicateCommand), nameof(RemoveCommand))]
     private StagedItemViewModel? _selected;
 
+    /// <summary>Panneau de droite : l'élément sélectionné, ou les propriétés communes de plusieurs éléments.</summary>
+    [ObservableProperty]
+    private object? _detail;
+
+    /// <summary>Texte cherché dans le nom, le type et l'origine ; vide, tout est affiché.</summary>
+    [ObservableProperty]
+    private string _search = string.Empty;
+
+    private IReadOnlyList<StagedItemViewModel> _selection = [];
+
     /// <param name="load">Éléments du preset, dans l'ordre du fichier.</param>
     /// <param name="store">Réécrit la liste du preset.</param>
     /// <param name="changed">Appelé après chaque modification du preset.</param>
@@ -33,13 +43,33 @@ public sealed partial class StagedListViewModel : ObservableObject
 
     public string EmptyText { get; }
 
+    /// <summary>Texte affiché à la place de la liste, ou null.</summary>
+    public string? Message => Items.Count == 0 ? EmptyText : Items.Any(i => i.IsMatch) ? null : "Aucun résultat";
+
+    /// <summary>Éléments sélectionnés et affichés, dans l'ordre de la liste.</summary>
+    public IReadOnlyList<StagedItemViewModel> Selection => _selection;
+
     public ObservableCollection<StagedItemViewModel> Items { get; } = new();
 
-    private bool HasSelection => Selected is not null;
+    private bool HasSelection => _selection.Count > 0;
 
-    private bool CanMoveUp => Selected is { } item && CanStep(item, -1);
+    private bool CanMoveUp => Movable(-1).Any();
 
-    private bool CanMoveDown => Selected is { } item && CanStep(item, 1);
+    private bool CanMoveDown => Movable(1).Any();
+
+    /// <summary>Sélection de la vue ; les éléments masqués par la recherche en sont écartés.</summary>
+    public void Select(IEnumerable<StagedItemViewModel> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var chosen = new HashSet<StagedItemViewModel>(items.Where(i => i.IsMatch));
+        var selection = Items.Where(chosen.Contains).ToList();
+        if (selection.Count > 0 && (Selected is null || !chosen.Contains(Selected)))
+        {
+            Selected = selection[0];
+        }
+
+        SetSelection(selection.Count > 0 || Selected is null ? selection : [Selected]);
+    }
 
     /// <summary>Relit le preset en gardant la sélection.</summary>
     public void Load()
@@ -50,6 +80,7 @@ public sealed partial class StagedListViewModel : ObservableObject
         foreach (var item in _load().OrderBy(i => i.StageRank).ThenBy(i => i.Order))
         {
             item.Attach(OnItemEdited, OnItemRestaged);
+            item.IsMatch = Matches(item);
             Items.Add(item);
         }
 
@@ -66,6 +97,8 @@ public sealed partial class StagedListViewModel : ObservableObject
             return;
         }
 
+        // Un ajout masqué par la recherche semblerait perdu.
+        Search = string.Empty;
         foreach (var item in items)
         {
             item.Attach(OnItemEdited, OnItemRestaged);
@@ -113,41 +146,82 @@ public sealed partial class StagedListViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanMoveDown))]
     private void MoveDown() => MoveSelected(1);
 
+    /// <summary>Copie chaque élément sélectionné, juste après lui.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Duplicate()
     {
-        if (Selected is not { } item)
+        var copies = new List<StagedItemViewModel>();
+        foreach (var item in _selection)
         {
-            return;
+            var copy = item.Duplicate();
+            copy.Attach(OnItemEdited, OnItemRestaged);
+            Items.Insert(Items.IndexOf(item) + 1, copy);
+            copies.Add(copy);
         }
 
-        var copy = item.Duplicate();
-        copy.Attach(OnItemEdited, OnItemRestaged);
-        Items.Insert(Items.IndexOf(item) + 1, copy);
-        Selected = copy;
-        Store();
+        if (copies.Count > 0)
+        {
+            Selected = copies[0];
+            Store();
+        }
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Remove()
     {
-        if (Selected is not { } item)
+        if (_selection.Count == 0)
         {
             return;
         }
 
-        var index = Items.IndexOf(item);
-        Items.Remove(item);
-        Selected = Items.Count == 0 ? null : Items[Math.Min(index, Items.Count - 1)];
+        var removed = _selection.ToList();
+        var index = Items.IndexOf(removed[^1]) + 1 - removed.Count;
+        foreach (var item in removed)
+        {
+            Items.Remove(item);
+        }
+
+        // La sélection reste sur un élément affiché.
+        Selected = Items.Skip(Math.Max(0, index)).Concat(Items.Take(Math.Max(0, index)).Reverse()).FirstOrDefault(i => i.IsMatch);
         Store();
     }
 
+    /// <summary>Déplace la sélection d'un cran, dans l'ordre affiché.</summary>
     private void MoveSelected(int delta)
     {
-        if (Selected is { } item && CanStep(item, delta))
+        var movable = Movable(delta).ToList();
+        foreach (var item in movable)
         {
-            Step(item, delta);
+            // Un voisin masqué par la recherche est franchi avec le suivant.
+            bool hidden;
+            do
+            {
+                hidden = !Items[Items.IndexOf(item) + delta].IsMatch;
+                Step(item, delta);
+            }
+            while (hidden && CanStep(item, delta));
+        }
+
+        if (movable.Count > 0)
+        {
             Store();
+        }
+    }
+
+    /// <summary>Éléments de la sélection qui ne butent pas contre le bord de la liste, dans l'ordre où les déplacer.</summary>
+    private IEnumerable<StagedItemViewModel> Movable(int delta)
+    {
+        var edge = delta < 0 ? 0 : Items.Count - 1;
+        foreach (var item in delta < 0 ? _selection : _selection.Reverse())
+        {
+            if (Items.IndexOf(item) == edge)
+            {
+                edge -= delta;
+            }
+            else
+            {
+                yield return item;
+            }
         }
     }
 
@@ -175,20 +249,36 @@ public sealed partial class StagedListViewModel : ObservableObject
 
     private int EndOfStage(int rank) => Items.TakeWhile(i => i.StageRank <= rank).Count();
 
-    private void OnItemEdited(StagedItemViewModel item) => _changed();
+    private void OnItemEdited(StagedItemViewModel item)
+    {
+        (Detail as BatchEditViewModel)?.Refresh();
+        _changed();
+    }
+
+    /// <summary>Même moment pour toute la sélection, à la fin de ce moment.</summary>
+    private void Restage(int rank)
+    {
+        foreach (var item in _selection.Where(i => i.StageRank != rank).ToList())
+        {
+            item.SetStageRank(rank);
+            item.Refresh();
+            MoveToEndOfStage(item);
+        }
+
+        Store();
+    }
 
     private void OnItemRestaged(StagedItemViewModel item)
     {
-        var index = Items.IndexOf(item);
-        if (index < 0)
+        if (Items.Contains(item))
         {
-            return;
+            MoveToEndOfStage(item);
+            Store();
         }
-
-        var end = Items.Where(i => !ReferenceEquals(i, item)).TakeWhile(i => i.StageRank <= item.StageRank).Count();
-        Items.Move(index, end);
-        Store();
     }
+
+    private void MoveToEndOfStage(StagedItemViewModel item) =>
+        Items.Move(Items.IndexOf(item), Items.Where(i => !ReferenceEquals(i, item)).TakeWhile(i => i.StageRank <= item.StageRank).Count());
 
     private void Store()
     {
@@ -206,11 +296,62 @@ public sealed partial class StagedListViewModel : ObservableObject
 
     private void RefreshStages()
     {
-        for (var i = 0; i < Items.Count; i++)
+        int? previous = null;
+        foreach (var item in Items)
         {
-            Items[i].IsFirstOfStage = i == 0 || Items[i].StageRank != Items[i - 1].StageRank;
+            item.IsFirstOfStage = item.IsMatch && item.StageRank != previous;
+            previous = item.IsMatch ? item.StageRank : previous;
         }
+
+        OnPropertyChanged(nameof(Message));
     }
 
-    partial void OnSelectedChanged(StagedItemViewModel? value) => value?.OnSelected();
+    private bool Matches(StagedItemViewModel item) =>
+        Search.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .All(word => item.DisplayName.Contains(word, StringComparison.CurrentCultureIgnoreCase) || item.Summary.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+
+    private void SetSelection(IReadOnlyList<StagedItemViewModel> selection)
+    {
+        if (!_selection.SequenceEqual(selection))
+        {
+            _selection = selection;
+            OnPropertyChanged(nameof(Selection));
+        }
+
+        if (selection.Count < 2)
+        {
+            Detail = Selected;
+        }
+        else if (Detail is not BatchEditViewModel batch || !batch.Items.SequenceEqual(selection))
+        {
+            Detail = new BatchEditViewModel(selection, Restage);
+        }
+
+        MoveUpCommand.NotifyCanExecuteChanged();
+        MoveDownCommand.NotifyCanExecuteChanged();
+        DuplicateCommand.NotifyCanExecuteChanged();
+        RemoveCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnSelectedChanged(StagedItemViewModel? value)
+    {
+        value?.OnSelected();
+
+        // Une sélection multiple qui contient l'élément est complétée par la vue.
+        SetSelection(value is null ? [] : [value]);
+    }
+
+    partial void OnSearchChanged(string value)
+    {
+        foreach (var item in Items)
+        {
+            item.IsMatch = Matches(item);
+        }
+
+        RefreshStages();
+        if (_selection.Any(i => !i.IsMatch))
+        {
+            Select(_selection);
+        }
+    }
 }

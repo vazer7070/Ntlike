@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -55,8 +56,54 @@ public sealed partial class InstallerAnalyzer
         ".exe" => SoftwareKind.Exe,
         ".msix" or ".msixbundle" or ".appx" or ".appxbundle" => SoftwareKind.Msix,
         ".ps1" => SoftwareKind.PowerShell,
+        ".reg" => SoftwareKind.Registry,
         _ => SoftwareKind.Command,
     };
+
+    /// <summary>Extensions des installateurs cherchés dans un dossier ; un script ou un .reg y accompagne souvent un installateur.</summary>
+    private static readonly string[] InstallerExtensions = [".msi", ".msp", ".exe", ".msix", ".msixbundle", ".appx", ".appxbundle", ".msu"];
+
+    /// <summary>
+    /// Installateurs d'un dossier et de ses sous-dossiers, dans l'ordre des chemins. Un sous-dossier qui contient
+    /// <c>setup.exe</c> ou <c>install.exe</c> est un seul logiciel : le reste lui appartient.
+    /// </summary>
+    /// <returns>Chemin, et vrai si tout son dossier doit être copié.</returns>
+    public static IReadOnlyList<(string Path, bool WholeFolder)> FindInstallers(string folder, IPlanInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(inputs);
+        var files = inputs.EnumerateFiles(folder, "*", recurse: true)
+            .Where(f => InstallerExtensions.Contains(WinPath.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (files is [var only] && IsMainProgram(only))
+        {
+            return [(only, true)];
+        }
+
+        var programs = files.Where(f => IsMainProgram(f) && !WinPath.EqualsPath(WinPath.GetDirectoryName(f), folder))
+            .GroupBy(f => WinPath.GetDirectoryName(f) ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Folder: g.Key, File: g.OrderBy(f => WinPath.GetFileName(f).StartsWith("setup", StringComparison.OrdinalIgnoreCase) ? 0 : 1).First()))
+            .ToList();
+        var found = new List<(string, bool)>();
+        foreach (var file in files)
+        {
+            var owners = programs.Where(p => WinPath.IsUnder(file, p.Folder)).ToList();
+            if (owners.Count == 0)
+            {
+                found.Add((file, false));
+            }
+            else if (owners.MinBy(p => p.Folder.Length).File == file)
+            {
+                found.Add((file, true));
+            }
+        }
+
+        return found;
+    }
+
+    private static bool IsMainProgram(string path) =>
+        WinPath.GetFileName(path) is var name && (name.Equals("setup.exe", StringComparison.OrdinalIgnoreCase) || name.Equals("install.exe", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Informations tirées du seul nom du fichier ou de l'adresse.</summary>
     public static InstallerInfo FromName(string source)

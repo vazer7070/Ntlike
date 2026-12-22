@@ -1,59 +1,70 @@
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Commands;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Services.PostSetup;
 
-/// <summary>Chemin fourni à une commande de construction.</summary>
-/// <param name="Token">Jeton remplacé dans le texte et les arguments (<c>{mount}</c>).</param>
-/// <param name="Variable">Variable d'environnement (<c>NTLIKE_MOUNT</c>).</param>
-public sealed record CommandVariable(string Token, string Variable, string Label)
-{
-    public static readonly CommandVariable Mount = new("{mount}", "NTLIKE_MOUNT", "Image montée");
-
-    public static IReadOnlyList<CommandVariable> All { get; } =
-    [
-        Mount,
-        new("{media}", "NTLIKE_MEDIA", "Support"),
-        new("{workspace}", "NTLIKE_WORKSPACE", "Espace de travail"),
-        new("{output}", "NTLIKE_OUTPUT", "Dossier de sortie"),
-        new("{temp}", "NTLIKE_TEMP", "Fichiers temporaires"),
-        new("{preset}", "NTLIKE_PRESET", "Dossier du preset"),
-    ];
-
-    /// <summary>Écriture à insérer dans une commande de ce type.</summary>
-    public string For(BuildCommandKind kind) => kind switch
-    {
-        BuildCommandKind.PowerShell => "$env:" + Variable,
-        BuildCommandKind.Cmd => "%" + Variable + "%",
-        _ => Token,
-    };
-}
+/// <summary>Résultat d'un essai.</summary>
+/// <param name="Succeeded">Le code de sortie fait partie des codes de réussite de la commande.</param>
+public sealed record CommandTestResult(bool Succeeded, int ExitCode, bool TimedOut);
 
 /// <summary>
-/// Essai d'une commande de construction, tout de suite, avec les chemins de la session : support ouvert et image montée par
-/// l'interface. Rien n'est écrit dans le journal, qui pourrait recevoir un secret affiché par la commande.
+/// Essai d'une commande de construction, tout de suite, telle que <see cref="BuildCommandPlanner"/> la prépare, avec les chemins
+/// de la session : support ouvert et image montée par l'interface. Rien n'est écrit dans le journal, qui pourrait recevoir un
+/// secret affiché par la commande.
 /// </summary>
 public sealed class CommandTester
 {
-    /// <summary>Mêmes options que le moteur d'exécution.</summary>
-    private const string PowerShellArguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File";
+    /// <summary>Jetons et variables qui n'existent que pour une image montée.</summary>
+    private static readonly string[] ImageNames =
+        ["{mount}", "{index}", "{edition}", "{architecture}", "{build}", "NTLIKE_MOUNT", "NTLIKE_INDEX", "NTLIKE_EDITION", "NTLIKE_ARCHITECTURE", "NTLIKE_BUILD", "NTLIKE_IMAGE_FILE"];
 
     private readonly ProjectSession _session;
     private readonly BuildService _build;
     private readonly IProcessRunner _processes;
     private readonly IFileSystem _files;
     private readonly IHostEnvironment _host;
+    private readonly IPlanInputs _inputs;
 
-    public CommandTester(ProjectSession session, BuildService build, IProcessRunner processes, IFileSystem files, IHostEnvironment host)
+    public CommandTester(ProjectSession session, BuildService build, IProcessRunner processes, IFileSystem files, IHostEnvironment host, IPlanInputs inputs)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _build = build ?? throw new ArgumentNullException(nameof(build));
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
         _files = files ?? throw new ArgumentNullException(nameof(files));
         _host = host ?? throw new ArgumentNullException(nameof(host));
+        _inputs = inputs ?? throw new ArgumentNullException(nameof(inputs));
+    }
+
+    /// <summary>
+    /// Ce que la construction fournit à une commande, dans l'écriture de son type : variables d'environnement, ou jetons pour DISM.
+    /// </summary>
+    public static IReadOnlyList<Choice<string>> VariablesOf(BuildCommandKind kind, BuildStage stage)
+    {
+        if (kind == BuildCommandKind.Dism)
+        {
+            return BuildCommandPlanner.Tokens(stage).Select(t => new Choice<string>(t, PostSetupText.VariableLabel(t.Trim('{', '}')))).ToList();
+        }
+
+        var layout = new WorkspaceLayout(@"C:\NTLike");
+        var context = new PlanContext(new Preset(), new BuildRequest { SourcePath = layout.MediaDirectory, WorkspaceRoot = layout.Root, Indexes = [1] }, layout, SecretResolver.Basic);
+        if (TargetOf(stage) is { } target)
+        {
+            // Toutes les variables d'une image, quelles que soient leurs valeurs.
+            var info = new WimImageInfo { Index = 1, Name = "Windows", EditionId = "Professional", Architecture = ImageArchitecture.Amd64, Build = 26200 };
+            context.Target = CreateTarget(target, context.InstallImagePath, 1, layout.MountDirectoryFor(target), info);
+        }
+
+        return BuildCommandPlanner.Variables(context, stage)
+            .Select(v => new Choice<string>(kind == BuildCommandKind.Cmd ? $"%{v.Key}%" : "$env:" + v.Key, PostSetupText.VariableLabel(v.Key["NTLIKE_".Length..])))
+            .ToList();
     }
 
     /// <summary>Image attendue par un moment de la construction ; null si aucune n'est montée.</summary>
@@ -91,88 +102,99 @@ public sealed class CommandTester
     }
 
     /// <summary>Exécute la commande ; chaque ligne de sa sortie est transmise dès qu'elle est écrite.</summary>
-    /// <returns>Résultat du dernier processus lancé.</returns>
-    /// <exception cref="InvalidOperationException">Programme impossible à démarrer.</exception>
-    public async Task<ProcessResult> RunAsync(BuildCommandItem command, Action<string> output, CancellationToken cancellationToken = default)
+    /// <returns>Résultat du dernier programme lancé : le premier échec arrête l'essai.</returns>
+    /// <exception cref="InvalidOperationException">Commande impossible à préparer, ou programme impossible à démarrer.</exception>
+    public async Task<CommandTestResult> RunAsync(BuildCommandItem command, Action<string> output, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(output);
-        var values = Values(command);
-        var folder = WinPath.Combine(_build.Layout.TempDirectory, "Essai-" + Guid.NewGuid().ToString("N")[..8]);
+        var context = CreateContext(command);
+        var prepared = await Task.Run(() => BuildCommandPlanner.Prepare(context, command), cancellationToken);
+        if (prepared is null)
+        {
+            throw new InvalidOperationException(context.Issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error)?.Message ?? "commande inutilisable.");
+        }
+
         try
         {
-            if (command.Kind == BuildCommandKind.Dism)
+            if (prepared.Script is { } script)
             {
-                return await RunDismAsync(command, values, output, cancellationToken);
+                _files.CreateDirectory(WinPath.GetDirectoryName(script.Path)!);
+                _files.WriteAllText(script.Path, script.Content, script.Encoding);
             }
 
-            var script = string.IsNullOrWhiteSpace(command.Content) ? ResolvePath(command.Path!, values) : WriteScript(command, folder, values);
-            var arguments = string.IsNullOrWhiteSpace(command.Content) && !string.IsNullOrWhiteSpace(command.Arguments)
-                ? " " + Expand(command.Arguments.Trim(), values)
-                : string.Empty;
-            var request = command.Kind == BuildCommandKind.Cmd
-                ? new ProcessRequest("cmd.exe", $"/d /s /c \"{CommandLine.QuoteAlways(script)}{arguments}\"")
-                : new ProcessRequest(_build.Tools.PowerShellPath, $"{PowerShellArguments} {CommandLine.QuoteAlways(script)}{arguments}");
-            return await _processes.RunAsync(Complete(request, command, values), output, cancellationToken);
+            var last = new CommandTestResult(true, 0, false);
+            foreach (var call in prepared.Calls)
+            {
+                var request = new ProcessRequest(call.Program, call.Arguments)
+                {
+                    WorkingDirectory = prepared.WorkingDirectory is { } folder && _files.DirectoryExists(folder) ? folder : null,
+                    Timeout = prepared.TimeoutSeconds > 0 ? TimeSpan.FromSeconds(prepared.TimeoutSeconds) : null,
+                    Environment = prepared.Variables.ToDictionary(v => v.Key, v => v.Value),
+                    OutputKind = command.Kind == BuildCommandKind.Dism ? ProcessOutputKind.Dism : default,
+                };
+                var result = await _processes.RunAsync(request, output, cancellationToken);
+                last = new CommandTestResult(!result.TimedOut && call.SuccessExitCodes.Contains(result.ExitCode), result.ExitCode, result.TimedOut);
+                if (!last.Succeeded)
+                {
+                    break;
+                }
+            }
+
+            return last;
         }
         finally
         {
-            DeleteFolder(folder);
-        }
-    }
-
-    /// <summary>Une ligne = un appel ; le premier échec arrête l'essai.</summary>
-    private async Task<ProcessResult> RunDismAsync(BuildCommandItem command, IReadOnlyList<(CommandVariable Variable, string Value)> values, Action<string> output, CancellationToken cancellationToken)
-    {
-        var text = string.IsNullOrWhiteSpace(command.Content) ? _files.ReadAllText(ResolvePath(command.Path!, values)) : command.Content;
-        var image = TargetOf(command.Stage) is not null && _session.Mounted is { } mounted ? "/Image:" + CommandLine.QuoteAlways(mounted.MountDirectory) + " " : string.Empty;
-        var result = new ProcessResult(0, string.Empty, string.Empty, TimeSpan.Zero);
-        foreach (var line in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            var arguments = Expand(line, values);
-            var prefix = arguments.Contains("/Image:", StringComparison.OrdinalIgnoreCase) || arguments.Contains("/Online", StringComparison.OrdinalIgnoreCase) ? string.Empty : image;
-            var request = new ProcessRequest(_build.Tools.DismPath, prefix + arguments) { OutputKind = ProcessOutputKind.Dism };
-            result = await _processes.RunAsync(Complete(request, command, values), output, cancellationToken);
-            if (result.ExitCode != 0)
+            if (prepared.Script is { } written)
             {
-                break;
+                DeleteScript(written.Path);
             }
         }
-
-        return result;
     }
 
-    private ProcessRequest Complete(ProcessRequest request, BuildCommandItem command, IReadOnlyList<(CommandVariable Variable, string Value)> values) => request with
+    /// <summary>Chemins de la session, et image montée si la commande s'exécute à un moment où il y en a une.</summary>
+    private PlanContext CreateContext(BuildCommandItem command)
     {
-        Timeout = command.TimeoutMinutes > 0 ? TimeSpan.FromMinutes(command.TimeoutMinutes) : null,
-        Environment = values.ToDictionary(v => v.Variable.Variable, v => v.Value),
-    };
-
-    private string WriteScript(BuildCommandItem command, string folder, IReadOnlyList<(CommandVariable Variable, string Value)> values)
-    {
-        var content = Expand(command.Content!, values).ReplaceLineEndings("\r\n");
-        _files.CreateDirectory(folder);
-        if (command.Kind == BuildCommandKind.PowerShell)
+        var layout = _build.Layout;
+        var media = string.IsNullOrWhiteSpace(_session.MediaRoot) ? layout.MediaDirectory : _session.MediaRoot;
+        var request = new BuildRequest
         {
-            var path = WinPath.Combine(folder, "commande.ps1");
-            _files.WriteAllText(path, content, TextFileEncoding.Utf8Bom);
-            return path;
+            SourcePath = media,
+            WorkspaceRoot = layout.Root,
+            PresetDirectory = IntegrationPaths.FromSession(_session).PresetDirectory,
+            Indexes = [_session.Mounted?.Index ?? _session.SelectedEdition?.Index ?? 1],
+        };
+        var preset = new Preset();
+        preset.Commands.Add(command);
+        var context = new PlanContext(preset, request, layout, SecretResolver.Basic, _build.Tools, _inputs) { MediaRoot = media };
+        if (TargetOf(command.Stage) is { } kind && _session.Mounted is { } mounted && IsMounted(kind))
+        {
+            context.Target = CreateTarget(kind, mounted.ImageFile, mounted.Index, mounted.MountDirectory, mounted.Info);
         }
 
-        // cmd.exe lit la page de codes de la console : UTF-8 seulement si le texte n'est pas ASCII.
-        var ascii = content.All(char.IsAscii);
-        var script = WinPath.Combine(folder, "commande.cmd");
-        _files.WriteAllText(script, ascii ? content : "@chcp 65001 >nul\r\n" + content, ascii ? TextFileEncoding.Ascii : TextFileEncoding.Utf8);
-        return script;
+        return context;
     }
 
-    private void DeleteFolder(string folder)
+    private static ImageTarget CreateTarget(ImageTargetKind kind, string imageFile, int index, string mountDirectory, WimImageInfo? info) => new()
+    {
+        Kind = kind,
+        ImageFile = imageFile,
+        Index = index,
+        MountDirectory = mountDirectory,
+        Name = info?.Name,
+        Info = info,
+        Architecture = info?.Architecture is { } known && known != ImageArchitecture.Unknown ? known : ImageArchitecture.Amd64,
+        Build = info?.Build,
+        AlreadyMounted = true,
+    };
+
+    private void DeleteScript(string path)
     {
         try
         {
-            if (_files.DirectoryExists(folder))
+            if (_files.FileExists(path))
             {
-                _files.Delete(folder, recurse: true);
+                _files.Delete(path, recurse: false);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -183,8 +205,7 @@ public sealed class CommandTester
 
     private static bool UsesMount(BuildCommandItem command) =>
         command.Kind == BuildCommandKind.Dism
-        || new[] { command.Content, command.Path, command.Arguments }.Any(t =>
-            t is not null && (t.Contains(CommandVariable.Mount.Token, StringComparison.OrdinalIgnoreCase) || t.Contains(CommandVariable.Mount.Variable, StringComparison.OrdinalIgnoreCase)));
+        || new[] { command.Content, command.Path, command.Arguments }.Any(t => t is not null && ImageNames.Any(n => t.Contains(n, StringComparison.OrdinalIgnoreCase)));
 
     private bool IsMounted(ImageTargetKind target)
     {
@@ -203,38 +224,5 @@ public sealed class CommandTester
             ImageTargetKind.WinRE => isRecovery,
             _ => !isBoot && !isRecovery,
         };
-    }
-
-    private List<(CommandVariable Variable, string Value)> Values(BuildCommandItem command)
-    {
-        var layout = _build.Layout;
-        var values = new List<(CommandVariable, string)>();
-        foreach (var variable in CommandVariable.All)
-        {
-            var value = variable.Variable switch
-            {
-                "NTLIKE_MOUNT" => TargetOf(command.Stage) is null ? null : _session.Mounted?.MountDirectory,
-                "NTLIKE_MEDIA" => string.IsNullOrWhiteSpace(_session.MediaRoot) ? layout.MediaDirectory : _session.MediaRoot,
-                "NTLIKE_WORKSPACE" => layout.Root,
-                "NTLIKE_OUTPUT" => layout.OutputDirectory,
-                "NTLIKE_TEMP" => layout.TempDirectory,
-                _ => IntegrationPaths.FromSession(_session).PresetDirectory ?? layout.Root,
-            };
-            if (value is not null)
-            {
-                values.Add((variable, value));
-            }
-        }
-
-        return values;
-    }
-
-    private static string Expand(string text, IReadOnlyList<(CommandVariable Variable, string Value)> values) =>
-        values.Aggregate(text, (current, v) => current.Replace(v.Variable.Token, v.Value, StringComparison.OrdinalIgnoreCase));
-
-    private static string ResolvePath(string path, IReadOnlyList<(CommandVariable Variable, string Value)> values)
-    {
-        var expanded = WinPath.Normalize(Expand(IntegrationPaths.Clean(path), values));
-        return WinPath.IsRooted(expanded) ? expanded : WinPath.Combine(values.First(v => v.Variable.Variable == "NTLIKE_PRESET").Value, expanded);
     }
 }

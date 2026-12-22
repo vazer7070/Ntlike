@@ -63,6 +63,42 @@ public class BuildCommandPlannerTests
     }
 
     [Fact]
+    public void A_prepared_command_is_the_one_of_the_plan()
+    {
+        var item = new BuildCommandItem { Name = "A", Kind = BuildCommandKind.Cmd, Content = "echo {index}", Arguments = "{output}", SuccessExitCodes = [0, 7], TimeoutMinutes = 1 };
+        var context = TestContexts.Create(With(new BuildCommandItem { Name = "Autre", Content = "1" }, item));
+
+        var prepared = BuildCommandPlanner.Prepare(context, item)!;
+        var step = BuildCommandPlanner.At(context, BuildStage.BeforeUnmount).Last();
+
+        var file = Assert.IsType<WriteTextFileAction>(step.Actions[0]);
+        Assert.Equal((file.Path, file.Content, file.Encoding), (prepared.Script!.Path, prepared.Script.Content, prepared.Script.Encoding));
+        var call = Assert.Single(prepared.Calls);
+        Assert.Equal(("cmd.exe", 60), (call.Program, prepared.TimeoutSeconds));
+        Assert.Contains($"$NtlArguments = '{call.Arguments}'", ((PowerShellAction)step.Actions[1]).Script);
+        Assert.Equal([0, 7], call.SuccessExitCodes);
+        Assert.Equal(BuildCommandPlanner.Variables(context, item.Stage), prepared.Variables);
+
+        Assert.Null(BuildCommandPlanner.Prepare(context, new BuildCommandItem { Name = "Vide" }));
+        Assert.Contains(context.Issues, i => i.Code == CommandIssues.Empty);
+    }
+
+    [Fact]
+    public void Every_listed_token_is_replaced()
+    {
+        foreach (var stage in Enum.GetValues<BuildStage>())
+        {
+            var mounted = stage is not (BuildStage.BeforeBuild or BuildStage.SourceReady or BuildStage.MediaReady or BuildStage.AfterBuild);
+            var context = mounted ? TestContexts.Create(info: TestContexts.Windows11Pro()) : TestContexts.Create(kind: null);
+            var tokens = BuildCommandPlanner.Tokens(stage);
+            var prepared = BuildCommandPlanner.Prepare(context, new BuildCommandItem { Stage = stage, Content = string.Join('\n', tokens) })!;
+
+            Assert.DoesNotContain("{", prepared.Script!.Content);
+            Assert.Equal(mounted, tokens.Contains("{mount}"));
+        }
+    }
+
+    [Fact]
     public void Existing_programs_run_with_their_arguments()
     {
         var preset = With(

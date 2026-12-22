@@ -81,6 +81,8 @@ public sealed partial class PostSetupChecker
         // Le support et le dossier de sortie n'existent qu'une fois la construction commencée.
         var computed = command.Path.Contains("{output}", StringComparison.OrdinalIgnoreCase) || command.Path.Contains("{temp}", StringComparison.OrdinalIgnoreCase)
             || IntegrationPaths.UsesMedia(command.Path);
+        // Un nom seul est aussi cherché dans le PATH (reg.exe, robocopy…).
+        computed |= command.Path.AsSpan().Trim().IndexOfAny("\\/{") < 0;
         return !computed && _inputs.IsAvailable && paths.Resolve(command.Path) is { } file && !_inputs.FileExists(file)
             ? new LocatedIssue(command, "path", new ValidationIssue(IssueSeverity.Warning, string.Empty, "Fichier introuvable.") { Detail = file })
             : null;

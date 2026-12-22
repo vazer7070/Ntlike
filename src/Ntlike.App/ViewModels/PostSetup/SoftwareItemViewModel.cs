@@ -5,6 +5,7 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Utilities;
 
@@ -22,6 +23,9 @@ internal interface ISoftwareItemHost
     Task ComputeHashAsync(SoftwareItemViewModel item);
 
     void Copy(string text);
+
+    /// <summary>Protecteurs des secrets saisis.</summary>
+    IReadOnlyList<ISecretProtector> Protectors { get; }
 }
 
 /// <summary>Logiciel de <c>postSetup.software</c>.</summary>
@@ -32,7 +36,8 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
 
     /// <summary>Ce que dit l'installateur, une fois lu.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InstallerText), nameof(ProductCode))]
+    [NotifyPropertyChangedFor(nameof(InstallerText), nameof(ProductCode), nameof(CanDetectProduct))]
+    [NotifyCanExecuteChangedFor(nameof(DetectProductCommand))]
     private InstallerInfo? _installer;
 
     internal SoftwareItemViewModel(SoftwareItem model, ISoftwareItemHost host)
@@ -49,7 +54,7 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         Arguments = Field("arguments", new("Arguments", () => model.Arguments, Set(v => model.Arguments = v), OnEdited));
         PackageId = Field("packageId", new("Identifiant du paquet", () => model.PackageId, Set(v => model.PackageId = v), OnEdited));
         Version = Field("version", new("Version", () => model.Version, Set(v => model.Version = v), OnEdited) { Placeholder = "La plus récente" });
-        SuccessExitCodes = Field("successExitCodes", new("Codes de réussite", () => string.Join(", ", model.SuccessExitCodes ?? []), SetCodes, OnEdited) { Placeholder = "0" });
+        SuccessExitCodes = Field("successExitCodes", new("Codes de réussite", () => ExitCodes.Format(model.SuccessExitCodes), ExitCodes.Set(v => model.SuccessExitCodes = v), OnEdited) { Placeholder = "0" });
         Timeout = Field("timeoutMinutes", new("Délai (minutes)", () => model.TimeoutMinutes.ToString(CultureInfo.InvariantCulture), TextFieldViewModel.Number(v => model.TimeoutMinutes = v), OnEdited) { ToolTip = "0 : illimité" });
         Sha256 = Field("sha256", new("Empreinte SHA-256", () => model.Sha256, Set(v => model.Sha256 = v), OnEdited)
         {
@@ -58,6 +63,8 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
             ActionCommand = new AsyncRelayCommand(() => host.ComputeHashAsync(this), () => LocalSource),
         });
         CatalogId = Field("catalogId", new("Entrée du catalogue", () => model.CatalogId, Set(v => model.CatalogId = v), OnEdited));
+        Execution = new ExecutionOptionsViewModel(new ExecutionOptions(model), host.Protectors, OnEdited);
+        Detection = new DetectionViewModel(model, OnEdited);
         UpdateFields();
     }
 
@@ -82,6 +89,10 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
 
     public override int Order => _model.Order;
 
+    public override IReadOnlyList<string> StageLabels => PostSetupText.PhaseLabels;
+
+    public override string StageCaption => "Phase";
+
     protected override string StageProperty => "phase";
 
     public IReadOnlyList<Choice<SoftwareKind>> Kinds => PostSetupText.SoftwareKinds;
@@ -100,11 +111,15 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
 
     public TextFieldViewModel SuccessExitCodes { get; }
 
-    public TextFieldViewModel Timeout { get; }
+    public override TextFieldViewModel Timeout { get; }
 
     public TextFieldViewModel Sha256 { get; }
 
     public TextFieldViewModel CatalogId { get; }
+
+    public ExecutionOptionsViewModel Execution { get; }
+
+    public DetectionViewModel Detection { get; }
 
     public override bool Enabled
     {
@@ -138,11 +153,26 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         set => Edit(_model.CopyWholeFolder, value, v => _model.CopyWholeFolder = v);
     }
 
-    public bool ContinueOnError
+    public override bool ContinueOnError
     {
         get => _model.ContinueOnError;
         set => Edit(_model.ContinueOnError, value, v => _model.ContinueOnError = v);
     }
+
+    public bool Embed
+    {
+        get => _model.Embed;
+        set => Edit(_model.Embed, value, v => _model.Embed = v);
+    }
+
+    /// <summary>L'élément vient d'Internet, ou la case est cochée sans effet.</summary>
+    public bool ShowEmbed => _model.Embed || _model.Kind == SoftwareKind.Winget || (_model.Kind != SoftwareKind.Chocolatey && IsUrl(_model.Source));
+
+    /// <summary>La vue du Registre n'a de sens que pour un .reg.</summary>
+    public bool IsRegistry => _model.Kind == SoftwareKind.Registry;
+
+    /// <summary>Le code de produit lu peut servir de détection.</summary>
+    public bool CanDetectProduct => ProductCode is not null && _model.Detection is null;
 
     /// <summary>Technologie et version de l'installateur, ou null.</summary>
     public string? InstallerText => Installer is { } info && (info.Technology ?? info.Version) is not null
@@ -221,6 +251,16 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         }
     }
 
+    /// <summary>Détecte le logiciel par le code de produit de son .msi.</summary>
+    [RelayCommand(CanExecute = nameof(CanDetectProduct))]
+    private void DetectProduct()
+    {
+        if (ProductCode is { } code)
+        {
+            Detection.UseProductCode(code);
+        }
+    }
+
     protected internal override void Refresh()
     {
         UpdateFields();
@@ -235,7 +275,7 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         Sha256.IsVisible = !package || !string.IsNullOrWhiteSpace(_model.Sha256);
         PackageId.IsVisible = package || !string.IsNullOrWhiteSpace(_model.PackageId);
         Version.IsVisible = package || !string.IsNullOrWhiteSpace(_model.Version);
-        Arguments.IsVisible = _model.Kind != SoftwareKind.Msix || !string.IsNullOrWhiteSpace(_model.Arguments);
+        Arguments.IsVisible = _model.Kind is not (SoftwareKind.Msix or SoftwareKind.Registry) || !string.IsNullOrWhiteSpace(_model.Arguments);
         Arguments.Placeholder = _model.Kind switch
         {
             SoftwareKind.Msi => "Propriétés (ALLUSERS=1)",
@@ -244,7 +284,12 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         };
         Arguments.Suggestion = string.IsNullOrWhiteSpace(_model.Arguments) && Installer is { } info && info.Kind == _model.Kind ? info.Arguments : null;
         Sha256.ActionCommand?.NotifyCanExecuteChanged();
+        Detection.SetInstaller(Installer);
+        DetectProductCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(LocalSource));
+        OnPropertyChanged(nameof(ShowEmbed));
+        OnPropertyChanged(nameof(IsRegistry));
+        OnPropertyChanged(nameof(CanDetectProduct));
     }
 
     private void Edit<T>(T current, T value, Action<T> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
@@ -268,27 +313,16 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         return null;
     }
 
-    /// <summary>Codes décimaux ou hexadécimaux (<c>0x80070642</c>), séparés par des virgules, des points-virgules ou des espaces.</summary>
-    private string? SetCodes(string text)
+    private sealed class ExecutionOptions(SoftwareItem model) : IExecutionOptions
     {
-        var codes = new List<int>();
-        foreach (var part in text.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (part.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && uint.TryParse(part.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hexadecimal))
-            {
-                codes.Add(unchecked((int)hexadecimal));
-            }
-            else if (long.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number is >= int.MinValue and <= uint.MaxValue)
-            {
-                codes.Add(unchecked((int)number));
-            }
-            else
-            {
-                return $"Code illisible : {part}";
-            }
-        }
+        public SecretValue? SecretArguments { get => model.SecretArguments; set => model.SecretArguments = value; }
 
-        _model.SuccessExitCodes = codes.Distinct().ToList();
-        return null;
+        public string? WorkingDirectory { get => model.WorkingDirectory; set => model.WorkingDirectory = value; }
+
+        public DeploymentConditions? Conditions { get => model.Conditions; set => model.Conditions = value; }
+
+        public RestartBehavior RestartAfter { get => model.RestartAfter; set => model.RestartAfter = value; }
+
+        public RegistryBitness RegistryView { get => model.RegistryView; set => model.RegistryView = value; }
     }
 }
