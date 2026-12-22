@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Shared;
 
 namespace Ntlike.App.ViewModels.Integrate;
@@ -139,6 +140,8 @@ public sealed partial class ContentRow : ObservableObject
     /// <summary>Taille du groupe ou de l'élément.</summary>
     public long? TotalSize => IsGroup ? Children.Sum(c => c.SizeBytes ?? 0) is > 0 and var total ? total : null : SizeBytes;
 
+    public string? SizeText => TotalSize is { } size ? IntegrationText.Size(size) : null;
+
     public string ToolTip => string.Join(
         Environment.NewLine,
         new[] { Name, Caption, PublishedName, Description }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase));
@@ -151,6 +154,7 @@ public sealed partial class ContentRow : ObservableObject
     {
         OnPropertyChanged(nameof(Count));
         OnPropertyChanged(nameof(TotalSize));
+        OnPropertyChanged(nameof(SizeText));
         OnPropertyChanged(nameof(IsAdded));
         OnPropertyChanged(nameof(IsRemoved));
         OnPropertyChanged(nameof(IsExpanded));

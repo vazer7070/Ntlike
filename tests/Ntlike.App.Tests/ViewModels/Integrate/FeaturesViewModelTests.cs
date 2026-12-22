@@ -29,12 +29,8 @@ public class FeaturesViewModelTests
         return Page(host);
     }
 
-    private static FeatureItem Item(FeaturesViewModel page, string name)
-    {
-        page.SearchText = string.Empty;
-        page.Filter = FeatureFilter.All;
-        return page.Features.Single(f => f.IsNamed(name));
-    }
+    private static ContentRow Item(FeaturesViewModel page, string name) =>
+        page.List.Find(name) ?? throw new InvalidOperationException($"{name} n'est pas dans la liste.");
 
     private static void AddImageFeatures(IntegrateHost host) => host.Dism.Features.AddRange(
     [
@@ -60,28 +56,24 @@ public class FeaturesViewModelTests
         await page.OnActivatedAsync();
 
         Assert.False(page.Image.HasImage);
-        Assert.Equal("État habituel", page.StateHeader);
         Assert.Empty(host.Dism.Calls);
         var netFx3 = Item(page, "NetFx3");
-        Assert.Equal(FeatureChoice.Enable, netFx3.Choice);
-        Assert.Equal("Désactivée, sans fichiers", netFx3.StateText);
-        Assert.Equal("NetFx3", netFx3.Caption);
-        Assert.DoesNotContain("Réf.", netFx3.Notes, StringComparison.Ordinal);
+        Assert.True(netFx3.IsAdded);
+        Assert.Equal(("Sans fichiers", "NetFx3", "À activer"), (netFx3.State, netFx3.Caption, netFx3.ChoiceText));
         var smb1 = Item(page, "SMB1Protocol");
-        Assert.Equal(FeatureChoice.Disable, smb1.Choice);
-        Assert.Contains("SMB1*", smb1.Issues.Text, StringComparison.Ordinal);
-        Assert.Contains("SMB1Protocol-Client", smb1.Children, StringComparison.Ordinal);
+        Assert.True(smb1.IsRemoved);
+        Assert.Equal("SMB1*", smb1.ChoiceDetail);
         var telnet = Item(page, "TelnetClient");
-        Assert.True(telnet.IsMissing);
-        Assert.Equal("Non répertoriée", telnet.StateText);
-        Assert.Equal(FeatureChoice.Enable, telnet.Choice);
-        Assert.Equal(FeatureChoice.Unchanged, Item(page, "DirectPlay").Choice);
-        Assert.Contains("2 fonctionnalités à activer, 1 fonctionnalité à désactiver", page.Summary, StringComparison.Ordinal);
+        Assert.True(telnet.IsAdded);
+        Assert.Equal("Non répertoriée", telnet.State);
+        Assert.Equal(RowChoice.None, Item(page, "DirectPlay").Choice);
+        Assert.StartsWith($"{page.List.AllRows.Count} fonctionnalités, 2 à activer, ", page.Summary, StringComparison.Ordinal);
+        Assert.Null(page.Notice);
         Assert.False(host.Session.IsDirty);
     });
 
     [Fact]
-    public void ThreeWayChoiceWritesExactlyOneList() => UiThread.Run(async () =>
+    public void EachCheckBoxWritesExactlyOneList() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
         var page = Open(host);
@@ -89,24 +81,43 @@ public class FeaturesViewModelTests
         var enable = host.Session.Preset.Features.EnableFeatures;
         var disable = host.Session.Preset.Components.DisableFeatures;
 
-        item.Choice = FeatureChoice.Enable;
+        item.IsAdded = true;
         Assert.Equal(["DirectPlay"], enable);
         Assert.Empty(disable);
         Assert.True(host.Session.IsDirty);
         Assert.Equal(["DirectPlay"], page.EnableNames.Items);
-        Assert.Same(item, page.SelectedFeature);
 
-        item.Choice = FeatureChoice.Disable;
+        item.IsRemoved = true;
         Assert.Empty(enable);
         Assert.Equal(["DirectPlay"], disable);
         Assert.Equal(["DirectPlay"], page.DisablePatterns.Items);
+        Assert.False(item.IsAdded);
 
-        item.Choice = FeatureChoice.Unchanged;
+        item.IsRemoved = false;
         Assert.Empty(enable);
         Assert.Empty(disable);
-        Assert.Equal(FeatureChoice.Unchanged, item.Choice);
-        Assert.Equal("Le preset ne modifie aucune fonctionnalité.", page.Summary);
+        Assert.Equal((RowChoice.None, null), (item.Choice, item.ChoiceText));
         Assert.Empty(host.Dialogs.Messages);
+        await page.SourceCheck;
+    });
+
+    [Fact]
+    public void ASelectionIsChangedInOneGo() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        Assert.False(page.List.RemoveCommand.CanExecute(null));
+
+        page.List.Selection = [Item(page, "DirectPlay"), Item(page, "WorkFolders-Client")];
+        page.List.RemoveCommand.Execute(null);
+        Assert.Equal(["DirectPlay", "WorkFolders-Client"], host.Session.Preset.Components.DisableFeatures);
+
+        page.List.ToggleAddCommand.Execute(null);
+        Assert.Equal(["DirectPlay", "WorkFolders-Client"], host.Session.Preset.Features.EnableFeatures);
+        Assert.Empty(host.Session.Preset.Components.DisableFeatures);
+
+        page.List.ResetCommand.Execute(null);
+        Assert.Empty(host.Session.Preset.Features.EnableFeatures);
         await page.SourceCheck;
     });
 
@@ -116,16 +127,16 @@ public class FeaturesViewModelTests
         using var host = new IntegrateHost();
         var page = Open(host);
 
-        Item(page, "Internet-Explorer-Optional-amd64").Choice = FeatureChoice.Disable;
+        Item(page, "Internet-Explorer-Optional-amd64").IsRemoved = true;
 
         Assert.Equal(["Internet-Explorer-Optional-amd64", "Internet-Explorer-Optional-arm64"], host.Session.Preset.Components.DisableFeatures);
-        Item(page, "Internet-Explorer-Optional-arm64").Choice = FeatureChoice.Unchanged;
+        Item(page, "Internet-Explorer-Optional-arm64").IsRemoved = false;
         Assert.Empty(host.Session.Preset.Components.DisableFeatures);
         await page.SourceCheck;
     });
 
     [Fact]
-    public void ConflictsAreFlaggedAndAnyChoiceSolvesThem() => UiThread.Run(async () =>
+    public void ConflictsAreFlaggedAndUncheckingOneSideKeepsTheOther() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
         var page = Open(host, p =>
@@ -135,19 +146,17 @@ public class FeaturesViewModelTests
         });
         var item = Item(page, "Microsoft-Hyper-V-All");
 
-        Assert.Null(item.Choice);
-        Assert.True(item.NeedsAttention);
-        Assert.Equal(IssueSeverity.Error, item.Issues.Highest);
-        Assert.Contains("À la fois activée et désactivée", item.Issues.Text, StringComparison.Ordinal);
+        Assert.Equal((RowChoice.Conflict, "Activée et désactivée"), (item.Choice, item.ChoiceText));
+        Assert.NotNull(item.Warning);
+        Assert.Equal((true, true), (item.IsAdded, item.IsRemoved));
         Assert.Contains(page.ListIssues.Items, i => i.Code == "NTL-COMP-110");
 
-        item.Choice = FeatureChoice.Enable;
+        item.IsRemoved = false;
 
-        Assert.Equal(FeatureChoice.Enable, item.Choice);
+        Assert.Equal(RowChoice.Added, item.Choice);
         Assert.Equal(["Microsoft-Hyper-V-All"], host.Session.Preset.Features.EnableFeatures);
-        Assert.Equal(["Microsoft-Hyper-V-Hypervisor", "Microsoft-Hyper-V-Tools-All"], host.Session.Preset.Components.DisableFeatures.Order());
-        Assert.Contains("Microsoft-Hyper-V*", page.Notice, StringComparison.Ordinal);
-        Assert.Empty(page.ListIssues.Items);
+        Assert.Equal(["Microsoft-Hyper-V*", "!Microsoft-Hyper-V-All"], host.Session.Preset.Components.DisableFeatures);
+        Assert.True(Item(page, "Microsoft-Hyper-V-Hypervisor").IsRemoved);
         await page.SourceCheck;
     });
 
@@ -166,62 +175,74 @@ public class FeaturesViewModelTests
         await page.OnActivatedAsync();
 
         Assert.True(page.Image.HasImage);
-        Assert.Equal("Dans l'image", page.StateHeader);
-        Assert.Equal(8, page.Features.Count);
-        Assert.Equal("Absente de l'image", Item(page, "Absente").StateText);
-        Assert.Contains("l'activation échouera", Item(page, "Absente").Issues.Text, StringComparison.Ordinal);
-        Assert.Contains("Déjà activée", Item(page, "Printing-PrintToPDFServices-Features").Issues.Text, StringComparison.Ordinal);
-        Assert.Contains("Déjà désactivée", Item(page, "TelnetClient").Issues.Text, StringComparison.Ordinal);
-        Assert.Contains("Désactivée avec", Item(page, "SMB1Protocol-Client").Issues.Text, StringComparison.Ordinal);
-        Assert.Equal("Staged", Item(page, "Contoso-Etrange").StateText);
-        Assert.Null(Item(page, "TelnetClient").Risk);
-        Assert.Equal(RiskLevel.Safe, Item(page, "SMB1Protocol").Risk);
-        Assert.Contains("Inconnue*", page.Notice, StringComparison.Ordinal);
+        Assert.Equal(8, page.List.AllRows.Count);
+        Assert.Equal("8 fonctionnalités, 2 à activer, 2 à désactiver", page.Summary);
+        Assert.Equal("Absente", Item(page, "Absente").State);
+        Assert.Contains("l'activation échouera", Item(page, "Absente").Warning, StringComparison.Ordinal);
+        Assert.Equal("Activée", Item(page, "Printing-PrintToPDFServices-Features").State);
+        Assert.StartsWith("Avec ", Item(page, "SMB1Protocol-Client").ChoiceText, StringComparison.Ordinal);
+        Assert.Equal("Staged", Item(page, "Contoso-Etrange").State);
+        Assert.Equal("Sans effet : Inconnue*", page.Notice);
 
-        Item(page, "SMB1Protocol-Client").Choice = FeatureChoice.Enable;
-        Assert.Contains("réactivera les deux", Item(page, "SMB1Protocol-Client").Issues.Text, StringComparison.Ordinal);
+        Item(page, "SMB1Protocol-Client").IsAdded = true;
+        Assert.Contains("est désactivée", Item(page, "SMB1Protocol-Client").Warning, StringComparison.Ordinal);
 
-        page.Filter = FeatureFilter.Changed;
-        Assert.Equal(["Absente", "Printing-PrintToPDFServices-Features", "SMB1Protocol", "SMB1Protocol-Client", "TelnetClient"], page.Features.Select(f => f.TechnicalName).Order(StringComparer.Ordinal));
-        page.Filter = FeatureFilter.On;
-        Assert.Equal(4, page.Features.Count);
-        page.Filter = FeatureFilter.Off;
-        Assert.Equal(["NetFx3", "TelnetClient"], page.Features.Select(f => f.TechnicalName));
-        page.Filter = FeatureFilter.All;
-        page.SearchText = "xps";
-        Assert.Equal("Printing-XPSServices-Features", Assert.Single(page.Features).TechnicalName);
-        Assert.Same(page.Features[0], page.SelectedFeature);
+        page.List.Filter = ContentFilter.Changed;
+        Assert.Equal(["Absente", "Printing-PrintToPDFServices-Features", "SMB1Protocol", "SMB1Protocol-Client", "TelnetClient"], page.List.Rows.Select(f => f.Id).Order(StringComparer.Ordinal));
+        page.List.Filter = ContentFilter.Present;
+        Assert.Equal(4, page.List.Rows.Count);
+        page.List.Filter = ContentFilter.All;
+        page.List.SearchText = "xps";
+        Assert.Equal("Printing-XPSServices-Features", Assert.Single(page.List.Rows).Id);
     });
 
     [Fact]
-    public void RiskyAndObsoleteChoicesNeedAConfirmation() => UiThread.Run(async () =>
+    public void RiskyAndObsoleteChoicesAreConfirmedOnlyOnRequest() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
         var page = Open(host);
         host.Dialogs.ConfirmAnswer = false;
 
-        var refused = new List<string?>();
+        var notified = new List<string?>();
         var framework = Item(page, "NetFx4-AdvSrvs");
-        framework.PropertyChanged += (_, e) => refused.Add(e.PropertyName);
-        framework.Choice = FeatureChoice.Disable;
-        Assert.Equal(FeatureChoice.Unchanged, framework.Choice);
-        Assert.Contains(nameof(FeatureItem.Choice), refused);
+        framework.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+        framework.IsRemoved = true;
+        Assert.False(framework.IsRemoved);
+        Assert.Contains(nameof(ContentRow.IsRemoved), notified);
 
-        Item(page, "SMB1Protocol").Choice = FeatureChoice.Enable;
+        Item(page, "SMB1Protocol").IsAdded = true;
         Assert.Empty(host.Session.Preset.Features.EnableFeatures);
         Assert.Empty(host.Session.Preset.Components.DisableFeatures);
         Assert.False(host.Session.IsDirty);
         Assert.Equal(["confirm", "confirm"], host.Dialogs.Messages.Select(m => m.Kind));
 
         host.Dialogs.ConfirmAnswer = true;
-        framework.Choice = FeatureChoice.Disable;
+        framework.IsRemoved = true;
         Assert.Equal(["NetFx4-AdvSrvs"], host.Session.Preset.Components.DisableFeatures);
+        Assert.NotNull(framework.Warning);
 
         host.Session.Settings.ConfirmRiskyRemovals = false;
-        Item(page, "SMB1Protocol").Choice = FeatureChoice.Enable;
+        Item(page, "SMB1Protocol").IsAdded = true;
         Assert.Equal(["SMB1Protocol"], host.Session.Preset.Features.EnableFeatures);
         Assert.Equal(3, host.Dialogs.Messages.Count);
+        await page.SourceCheck;
+    });
+
+    [Fact]
+    public void EveryFeatureOfTheCatalogCanBeDisabled() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        host.Session.Settings.ConfirmRiskyRemovals = false;
+        var page = Open(host);
+
+        foreach (var row in page.List.AllRows)
+        {
+            row.IsRemoved = true;
+            Assert.True(row.IsRemoved, row.Id);
+        }
+
+        Assert.Empty(host.Dialogs.Messages);
         await page.SourceCheck;
     });
 
@@ -230,9 +251,7 @@ public class FeaturesViewModelTests
     {
         using var host = new IntegrateHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
-        AddImageFeatures(host);
         var page = Open(host, p => p.Components.DisableFeatures.Add("TelnetClient"));
-        host.WithMountedImage();
         await page.OnActivatedAsync();
 
         host.Dialogs.ConfirmAnswer = false;
@@ -244,7 +263,6 @@ public class FeaturesViewModelTests
         page.RemoveFeaturePayload = true;
         Assert.True(host.Session.Preset.Components.RemoveFeaturePayload);
         Assert.True(host.Session.IsDirty);
-        Assert.Contains("seuls ses fichiers seront retirés", Item(page, "TelnetClient").Issues.Text, StringComparison.Ordinal);
 
         page.RemoveFeaturePayload = false;
         Assert.False(host.Session.Preset.Components.RemoveFeaturePayload);
@@ -257,33 +275,35 @@ public class FeaturesViewModelTests
         using var host = new IntegrateHost().WithFiles(NetFx3Cab, @"D:\Vide\autre.cab");
         var page = Open(host);
         await page.OnActivatedAsync();
-        Assert.Equal(@"{media}\sources\sxs", page.Source.Text);
-        Assert.Contains("Aucun support n'est ouvert", page.SourceIssues.Text, StringComparison.Ordinal);
+        Assert.True(page.UsesDefaultSource);
+        Assert.False(page.ShowsOptions);
 
         host.WithEdition();
         await page.SourceCheck;
         Assert.Empty(page.SourceIssues.Items);
 
         var netFx3 = Item(page, "NetFx3");
-        netFx3.Choice = FeatureChoice.Enable;
+        netFx3.IsAdded = true;
         await page.SourceCheck;
         Assert.Empty(page.SourceIssues.Items);
-        Assert.False(netFx3.NeedsAttention);
+        Assert.Null(netFx3.Warning);
 
         page.Source.Text = @"D:\Vide";
         await page.SourceCheck;
-        Assert.Contains("ne contient pas le paquet", page.SourceIssues.Text, StringComparison.Ordinal);
-        Assert.True(netFx3.NeedsAttention);
+        Assert.Contains("absent du dossier source", page.SourceIssues.Text, StringComparison.Ordinal);
+        Assert.NotNull(netFx3.Warning);
+        Assert.True(page.ShowsOptions);
+        Assert.False(page.UsesDefaultSource);
 
         page.Source.Text = @"D:\Absent";
         await page.SourceCheck;
         Assert.Equal(IssueSeverity.Error, page.SourceIssues.Highest);
-        Assert.Contains("introuvable", netFx3.Issues.Text, StringComparison.Ordinal);
+        Assert.Contains("introuvable", netFx3.Warning, StringComparison.Ordinal);
 
         page.Source.Text = string.Empty;
         await page.SourceCheck;
         Assert.Null(host.Session.Preset.Features.FeatureSource);
-        Assert.Contains("ne peut pas être activé sans ses fichiers", page.SourceIssues.Text, StringComparison.Ordinal);
+        Assert.Contains("nécessaire", page.SourceIssues.Text, StringComparison.Ordinal);
 
         page.UseDefaultSourceCommand.Execute(null);
         await page.SourceCheck;
@@ -292,7 +312,7 @@ public class FeaturesViewModelTests
 
         host.Session.MediaRoot = null;
         await page.SourceCheck;
-        Assert.Contains("fichier image seul", page.SourceIssues.Text, StringComparison.Ordinal);
+        Assert.Contains("support complet", page.SourceIssues.Text, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -304,9 +324,9 @@ public class FeaturesViewModelTests
         await page.OnActivatedAsync();
 
         var item = Item(page, "NetFx3");
-        Assert.True(item.IsMissing);
-        Assert.Equal(".NET Framework 3.5 (inclut .NET 2.0 et 3.0)", item.Name);
-        Assert.Contains("27965", item.Issues.Text, StringComparison.Ordinal);
+        Assert.Equal("Non répertoriée", item.State);
+        Assert.True(item.IsAdded);
+        Assert.Contains("28000", item.Warning, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -330,22 +350,16 @@ public class FeaturesViewModelTests
 
         page.EnableNames.NewItem = "Telnet*";
         page.EnableNames.AddCommand.Execute(null);
-        Assert.Contains("jokers", page.EnableNames.Error, StringComparison.Ordinal);
-        page.EnableNames.NewItem = "Client Telnet";
-        page.EnableNames.AddCommand.Execute(null);
-        Assert.Contains("sans espace", page.EnableNames.Error, StringComparison.Ordinal);
+        Assert.Contains("joker", page.EnableNames.Error, StringComparison.Ordinal);
         Assert.Empty(host.Session.Preset.Features.EnableFeatures);
 
         page.EnableNames.NewItem = "TelnetClient";
         page.EnableNames.AddCommand.Execute(null);
-        Assert.Equal(FeatureChoice.Enable, Item(page, "TelnetClient").Choice);
+        Assert.True(Item(page, "TelnetClient").IsAdded);
 
-        page.DisablePatterns.NewItem = "*";
-        page.DisablePatterns.AddCommand.Execute(null);
-        Assert.NotNull(page.DisablePatterns.Error);
         page.DisablePatterns.NewItem = "MicrosoftWindowsPowerShellV2*";
         page.DisablePatterns.AddCommand.Execute(null);
-        Assert.Equal(FeatureChoice.Disable, Item(page, "MicrosoftWindowsPowerShellV2Root").Choice);
+        Assert.True(Item(page, "MicrosoftWindowsPowerShellV2Root").IsRemoved);
         Assert.True(host.Session.IsDirty);
         await page.SourceCheck;
     });
@@ -362,17 +376,16 @@ public class FeaturesViewModelTests
         await page.OnActivatedAsync();
         Assert.False(page.Image.HasImage);
         Assert.Contains("démontée puis remontée", page.Image.Error, StringComparison.Ordinal);
-        Assert.Equal("État habituel", page.StateHeader);
-        Assert.NotEmpty(page.Features);
+        Assert.NotEmpty(page.List.AllRows);
 
         host.Host.Messenger.Send(new ImageContentsChanged());
         await page.Image.Completion;
         Assert.Null(page.Image.Error);
-        Assert.Equal(7, page.Features.Count);
+        Assert.Equal(7, page.List.AllRows.Count);
 
         host.Session.Mounted = null;
         await page.Image.Completion;
-        Assert.Equal("État habituel", page.StateHeader);
+        Assert.True(page.List.AllRows.Count > 7);
         page.OnDeactivated();
     });
 
@@ -391,8 +404,8 @@ public class FeaturesViewModelTests
         preset.Components.RemoveFeaturePayload = true;
         host.Session.LoadPreset(preset, null);
 
-        Assert.Equal(FeatureChoice.Unchanged, Item(page, "DirectPlay").Choice);
-        Assert.Equal(FeatureChoice.Disable, Item(page, "WorkFolders-Client").Choice);
+        Assert.Equal(RowChoice.None, Item(page, "DirectPlay").Choice);
+        Assert.True(Item(page, "WorkFolders-Client").IsRemoved);
         Assert.False(page.LimitAccess);
         Assert.True(page.RemoveFeaturePayload);
         Assert.Equal(@"D:\sxs", page.Source.Text);

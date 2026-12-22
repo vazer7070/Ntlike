@@ -27,6 +27,8 @@
             </WrapPanel>
           </DockPanel>
           <ContentControl Content="{Binding NewSource}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
 
           <Grid integrate:FillPanel.Fill="True" MinHeight="150">
             <DataGrid ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" SelectionMode="Single" CanUserSortColumns="False"

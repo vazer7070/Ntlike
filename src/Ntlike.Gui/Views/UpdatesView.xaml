@@ -26,10 +26,13 @@
                       ToolTip="Monter" AutomationProperties.Name="Monter" />
               <Button Content="&#xE74B;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="0,0,4,4" Command="{Binding MoveDownCommand}"
                       ToolTip="Descendre" AutomationProperties.Name="Descendre" />
-              <Button Content="Ranger par type" Margin="0,0,0,4" Command="{Binding SortRecommendedCommand}" />
+              <Button Content="Ranger par type" Margin="0,0,16,4" Command="{Binding SortRecommendedCommand}" />
+              <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,0,4" />
             </WrapPanel>
           </DockPanel>
           <ContentControl Content="{Binding NewPackage}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
 
           <Grid integrate:FillPanel.Fill="True" MinHeight="150">
             <DataGrid ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" SelectionMode="Single" CanUserSortColumns="False"
@@ -109,14 +112,11 @@
           </Border>
 
           <StackPanel Margin="0,8,0,0">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="16,0,0,0" />
-              <WrapPanel>
-                <CheckBox Content="Ordre automatique" Margin="0,2,24,2" IsChecked="{Binding AutoOrder}" />
-                <CheckBox Content="Nettoyer le magasin WinSxS" Margin="0,2,24,2" IsChecked="{Binding StartComponentCleanup}" />
-                <CheckBox Content="Mises à jour définitives (/ResetBase)" Margin="0,2" IsChecked="{Binding ResetBase}" />
-              </WrapPanel>
-            </DockPanel>
+            <WrapPanel>
+              <CheckBox Content="Ordre automatique" Margin="0,2,24,2" IsChecked="{Binding AutoOrder}" />
+              <CheckBox Content="Nettoyer le magasin WinSxS" Margin="0,2,24,2" IsChecked="{Binding StartComponentCleanup}" />
+              <CheckBox Content="Mises à jour définitives (/ResetBase)" Margin="0,2" IsChecked="{Binding ResetBase}" />
+            </WrapPanel>
             <StackPanel Orientation="Horizontal" Visibility="{Binding HasForcedOrders, Converter={StaticResource BoolToVisibility}}">
               <TextBlock Text="Des ordres imposés l'emportent." Style="{StaticResource WarningText}" VerticalAlignment="Center" />
               <Button Content="Effacer les ordres" Style="{StaticResource LinkButton}" Margin="8,0,0,0" Command="{Binding ClearOrdersCommand}" />

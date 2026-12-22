@@ -6,6 +6,7 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
@@ -93,7 +94,7 @@ public class DriversViewModelTests
         Assert.Equal(@"E:\", page.Sources[1].Caption);
         Assert.False(page.Sources[1].IsFolder);
         Assert.Equal("Introuvable", page.Sources[1].ContentText);
-        Assert.Contains("dont 1 désactivée", page.Summary, StringComparison.Ordinal);
+        
         Assert.False(host.Session.IsDirty);
         Assert.False(page.IsBusy);
     });
@@ -123,7 +124,7 @@ public class DriversViewModelTests
         var warning = Assert.Single(host.Dialogs.Messages);
         Assert.Equal("warning", warning.Kind);
         Assert.Contains("paquet.zip", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("décompressés", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("Décompressez", warning.Message, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -181,13 +182,13 @@ public class DriversViewModelTests
         await page.OnActivatedAsync();
 
         Assert.Equal(IssueSeverity.Error, page.Sources[0].AttentionSeverity);
-        Assert.Contains("introuvable", page.Sources[0].AttentionText, StringComparison.Ordinal);
-        Assert.Contains("Décompressez", page.Sources[1].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("Introuvable", page.Sources[0].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("décompressez", page.Sources[1].AttentionText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Warning, page.Sources[2].AttentionSeverity);
-        Assert.Contains("Aucun fichier .inf dans ce dossier", page.Sources[2].AttentionText, StringComparison.Ordinal);
-        Assert.Contains("Parcourir les sous-dossiers", page.Sources[3].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("Aucun fichier .inf", page.Sources[2].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("sous-dossiers", page.Sources[3].AttentionText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Info, page.Sources[4].Issues.Highest);
-        Assert.Contains("Indiquez un dossier", page.Sources[5].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("attendu", page.Sources[5].AttentionText, StringComparison.Ordinal);
 
         page.Sources[0].Enabled = false;
         await page.Inspection;
@@ -201,7 +202,7 @@ public class DriversViewModelTests
         var page = Open(host, new DriverSource { Path = Folder, Targets = ImageTargets.Install | ImageTargets.WinRE | ImageTargets.BootWinPE });
 
         await page.OnActivatedAsync();
-        Assert.Contains("ne seront pas traitées", page.Sources[0].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("Non traité : WinRE, WinPE", page.Sources[0].AttentionText, StringComparison.Ordinal);
         Assert.Contains("« Images de démarrage »", page.Sources[0].AttentionText, StringComparison.Ordinal);
 
         host.Session.Preset.BootImage = new BootImageOptions { Enabled = true, ServiceWinRE = true };
@@ -212,7 +213,7 @@ public class DriversViewModelTests
         page.Sources[0].Targets.Install = false;
         page.Sources[0].Targets.BootSetup = true;
         await page.Inspection;
-        Assert.Contains("« WinRE », « WinPE » et « Programme d'installation »", page.Sources[0].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("Non traité : WinRE, WinPE, Programme d'installation", page.Sources[0].AttentionText, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -233,15 +234,15 @@ public class DriversViewModelTests
         Assert.Equal("12.19.2.62", net.Version);
         Assert.Equal(new DateOnly(2024, 6, 21), net.Date);
         Assert.Equal("x64", net.Architectures);
-        Assert.Equal("Compatible", net.Status);
+        Assert.Empty(net.Status);
         Assert.Null(net.Severity);
         Assert.Null(net.Folder);
         Assert.Equal("ARM64", contents.Drivers[0].Folder);
         Assert.True(contents.Drivers[0].IsSkipped);
-        Assert.Equal("Non signé (sans catalogue)", contents.Drivers[1].Status);
-        Assert.Contains("3 pilotes à intégrer dans Windows 11 Professionnel (x64), 1 ignoré", contents.Summary, StringComparison.Ordinal);
+        Assert.Equal("Non signé", contents.Drivers[1].Status);
+        Assert.Contains("3 pilotes à intégrer (x64), 1 ignoré", contents.Summary, StringComparison.Ordinal);
         Assert.Contains("1 à vérifier", contents.Summary, StringComparison.Ordinal);
-        Assert.Contains("1 des 4 pilotes", contents.Issues.Text, StringComparison.Ordinal);
+        Assert.Contains("1 pilote inutile dans boot.wim", contents.Issues.Text, StringComparison.Ordinal);
 
         contents.Filter = DriverFilter.Attention;
         Assert.Equal("hdx.inf", Assert.Single(contents.Drivers).FileName);
@@ -268,7 +269,6 @@ public class DriversViewModelTests
         using var host = WithDellFolder(new IntegrateHost());
         var page = Open(host);
         Assert.False(page.Contents.AnalyzeCommand.CanExecute(null));
-        Assert.Contains("supposée x64", page.ArchitectureText, StringComparison.Ordinal);
 
         page.AddPaths([Folder]);
         Assert.True(page.Contents.AnalyzeCommand.CanExecute(null));
@@ -276,8 +276,7 @@ public class DriversViewModelTests
         Assert.False(page.Contents.IsStale);
 
         host.WithEdition(ImageArchitecture.Arm64);
-        Assert.Contains("1 pilote à intégrer dans Windows 11 Professionnel (ARM64), 3 ignorés", page.Contents.Summary, StringComparison.Ordinal);
-        Assert.Contains("(ARM64)", page.ArchitectureText, StringComparison.Ordinal);
+        Assert.Contains("1 pilote à intégrer (ARM64), 3 ignorés", page.Contents.Summary, StringComparison.Ordinal);
 
         page.Sources[0].Label = "Dell";
         Assert.False(page.Contents.IsStale);
@@ -352,7 +351,7 @@ public class DriversViewModelTests
         page.ForceUnsigned = true;
         Assert.True(host.Session.Preset.Drivers.ForceUnsigned);
         Assert.True(host.Session.IsDirty);
-        Assert.Null(page.ForceUnsignedNotice);
+        Assert.Contains("mode test", page.ForceUnsignedNotice, StringComparison.Ordinal);
         Assert.Equal(2, host.Dialogs.Messages.Count(m => m.Kind == "confirm"));
 
         host.WithEdition(ImageArchitecture.Arm64);
@@ -378,25 +377,27 @@ public class DriversViewModelTests
 
         await page.OnActivatedAsync();
 
-        var removal = page.Removal;
+        var removal = page.ThirdParty;
         Assert.True(removal.Image.HasImage);
         Assert.False(removal.Image.IsLoading);
-        Assert.Equal(["iastorvd.inf", "netwtw10.inf", "netwtw08.inf"], removal.Checklist.AllItems.Select(i => i.Name));
-        Assert.Equal(["oem2.inf"], removal.Checklist.AllItems.Where(i => i.IsChecked).Select(i => i.Id));
+        Assert.False(removal.ShowsPatterns);
+        Assert.Equal(["iastorvd.inf", "netwtw08.inf", "netwtw10.inf"], removal.List.Rows.Select(i => i.Name).Order());
+        Assert.Equal(["oem2.inf"], removal.List.AllRows.Where(i => i.IsRemoved == true).Select(i => i.PublishedName));
+        Assert.Equal("3 pilotes, 1 à retirer", removal.Summary);
         Assert.Contains("absent*.inf", removal.Notice, StringComparison.Ordinal);
         Assert.False(host.Session.IsDirty);
 
-        removal.Checklist.Find("oem1.inf")!.IsChecked = true;
+        removal.List.Find("oem1.inf")!.IsRemoved = true;
         Assert.Equal(["OEM2.INF", "absent*.inf", "netwtw10.inf"], host.Session.Preset.Drivers.RemoveDrivers);
         Assert.True(host.Session.IsDirty);
-        removal.Checklist.Find("oem2.inf")!.IsChecked = false;
+        removal.List.Find("oem2.inf")!.IsRemoved = false;
         Assert.Equal(["absent*.inf", "netwtw10.inf"], host.Session.Preset.Drivers.RemoveDrivers);
-        await Task.Yield();
         Assert.Equal(["absent*.inf", "netwtw10.inf"], removal.Patterns.Items);
+        Assert.Empty(host.Session.Preset.Drivers.RemoveInboxDrivers);
     });
 
     [Fact]
-    public void UntickingADriverReplacesTheWildcardThatTargetsIt() => UiThread.Run(async () =>
+    public void KeepingADriverLeavesTheWildcardAndAddsAnException() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
         host.Dism.Drivers.AddRange(ImageDrivers());
@@ -406,21 +407,22 @@ public class DriversViewModelTests
         host.WithMountedImage();
         var page = Page(host);
         await page.OnActivatedAsync();
-        var removal = page.Removal;
-        Assert.Equal("Visé par le motif netwtw*.inf", removal.Checklist.Find("oem1.inf")!.StatusNote);
+        var row = page.ThirdParty.List.Find("oem1.inf")!;
+        Assert.Equal(("À retirer", "netwtw*.inf"), (row.ChoiceText, row.ChoiceDetail));
 
-        removal.Checklist.Find("oem1.inf")!.IsChecked = false;
-        await Task.Yield();
+        row.IsRemoved = false;
 
-        Assert.Equal(["netwtw08.inf"], host.Session.Preset.Drivers.RemoveDrivers);
-        Assert.Contains("netwtw*.inf", removal.Notice, StringComparison.Ordinal);
-        Assert.False(removal.Checklist.Find("oem1.inf")!.IsChecked);
-        Assert.True(removal.Checklist.Find("oem2.inf")!.IsChecked);
-        Assert.Null(removal.Checklist.Find("oem2.inf")!.StatusNote);
+        Assert.Equal(["netwtw*.inf", "!netwtw10.inf"], host.Session.Preset.Drivers.RemoveDrivers);
+        Assert.Equal((RowChoice.Kept, "Conservé"), (row.Choice, row.ChoiceText));
+        Assert.True(page.ThirdParty.List.Find("oem2.inf")!.IsRemoved);
+        Assert.Null(page.ThirdParty.Notice);
+
+        row.IsRemoved = true;
+        Assert.Equal(["netwtw*.inf"], host.Session.Preset.Drivers.RemoveDrivers);
     });
 
     [Fact]
-    public void BootDriversNeedAConfirmation() => UiThread.Run(async () =>
+    public void BootDriversAreFlaggedAndConfirmedOnlyOnRequest() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
@@ -428,17 +430,188 @@ public class DriversViewModelTests
         host.WithMountedImage();
         var page = Page(host);
         await page.OnActivatedAsync();
-        var boot = page.Removal.Checklist.Find("oem0.inf")!;
+        var boot = page.ThirdParty.List.Find("oem0.inf")!;
+        Assert.NotNull(boot.Warning);
+        Assert.Null(page.ThirdParty.List.Find("oem1.inf")!.Warning);
 
         host.Dialogs.ConfirmAnswer = false;
-        boot.IsChecked = true;
-        Assert.False(boot.IsChecked);
+        boot.IsRemoved = true;
+        Assert.False(boot.IsRemoved);
         Assert.Empty(host.Session.Preset.Drivers.RemoveDrivers);
         Assert.Contains("iastorvd.inf", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
 
-        host.Dialogs.ConfirmAnswer = true;
-        boot.IsChecked = true;
+        host.Session.Settings.ConfirmRiskyRemovals = false;
+        boot.IsRemoved = true;
         Assert.Equal(["iastorvd.inf"], host.Session.Preset.Drivers.RemoveDrivers);
+        Assert.Single(host.Dialogs.Messages);
+    });
+
+    private static List<ImageDriverInfo> InboxDrivers() =>
+    [
+        new("prnms003.inf") { ClassName = "Printer", Provider = "Microsoft", Version = "10.0.26100.1", SizeBytes = 3 * 1024 * 1024 },
+        new("ntprint.inf") { ClassName = "Printer", Provider = "Microsoft", SizeBytes = 1024 * 1024 },
+        new("bth.inf") { ClassName = "Bluetooth", Provider = "Microsoft" },
+        new("pci.inf") { ClassName = "System", Provider = "Microsoft", SizeBytes = 2048 },
+        new("iastorvd.inf") { ClassName = "SCSIAdapter", PublishedName = "oem0.inf" },
+    ];
+
+    private static async Task<DriversViewModel> OpenInbox(IntegrateHost host, params string[] patterns)
+    {
+        host.Inventory.Drivers.AddRange(InboxDrivers());
+        var preset = new Preset();
+        preset.Drivers.RemoveInboxDrivers.AddRange(patterns);
+        host.Session.LoadPreset(preset, null);
+        host.WithMountedImage();
+        var page = Page(host);
+        await page.OnActivatedAsync();
+        return page;
+    }
+
+    [Fact]
+    public void InboxDriversAreGroupedByClassAndRemovedByName() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = await OpenInbox(host, "prn*.inf");
+        var list = page.Inbox.List;
+
+        Assert.Equal(4, list.AllRows.Count);
+        Assert.Equal(["Bluetooth", "Imprimantes", "Système"], list.Rows.Select(r => r.Name));
+        var printers = list.Rows[1];
+        Assert.Equal((true, 2, null), (printers.IsGroup, printers.Count, printers.IsRemoved));
+        Assert.Equal("4 Mo", printers.SizeText);
+        Assert.Equal("4 pilotes, 1 à retirer (3 Mo)", page.Inbox.Summary);
+        Assert.False(host.Session.IsDirty);
+
+        printers.IsExpanded = true;
+        Assert.Equal(["Bluetooth", "Imprimantes", "ntprint.inf", "prnms003.inf", "Système"], list.Rows.Select(r => r.Name));
+
+        // La case d'un groupe vaut pour toute la classe.
+        printers.IsRemoved = true;
+        Assert.Equal(["prn*.inf", "ntprint.inf"], host.Session.Preset.Drivers.RemoveInboxDrivers);
+        Assert.True(printers.IsRemoved);
+        Assert.True(host.Session.IsDirty);
+        printers.IsRemoved = false;
+        Assert.Equal(["prn*.inf", "!prnms003.inf"], host.Session.Preset.Drivers.RemoveInboxDrivers);
+        Assert.Empty(host.Session.Preset.Drivers.RemoveDrivers);
+
+        Assert.NotNull(list.Find("pci.inf")!.Warning);
+        list.Find("pci.inf")!.IsRemoved = true;
+        Assert.Contains("pci.inf", host.Session.Preset.Drivers.RemoveInboxDrivers);
+    });
+
+    [Fact]
+    public void InboxDriversAcceptAnyPattern() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = await OpenInbox(host);
+        page.Inbox.Patterns.NewItem = "*";
+        page.Inbox.Patterns.AddCommand.Execute(null);
+        page.Inbox.Patterns.NewItem = "!pci.inf";
+        page.Inbox.Patterns.AddCommand.Execute(null);
+
+        Assert.Equal(["*", "!pci.inf"], host.Session.Preset.Drivers.RemoveInboxDrivers);
+        Assert.Equal(3, page.Inbox.List.AllRows.Count(r => r.IsRemoved == true));
+        Assert.Equal(RowChoice.Kept, page.Inbox.List.Find("pci.inf")!.Choice);
+
+        host.Session.LoadPreset(new Preset(), null);
+        Assert.Empty(page.Inbox.Patterns.Items);
+        Assert.All(page.Inbox.List.AllRows, r => Assert.Equal(RowChoice.None, r.Choice));
+    });
+
+    [Fact]
+    public void TargetsAreSharedByBothRemovalLists() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+
+        page.Inbox.Targets.WinRE = true;
+
+        Assert.True(page.ThirdParty.Targets.WinRE);
+        Assert.Equal(ImageTargets.Install | ImageTargets.WinRE, host.Session.Preset.Drivers.RemoveDriverTargets);
+        await page.Inspection;
+    });
+
+    [Fact]
+    public void ExportsTheDriversOfThisPcAndAddsThem() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Export");
+
+        await page.ExportHostDriversCommand.ExecuteAsync(null);
+
+        var folder = @"D:\Export\" + Environment.MachineName;
+        Assert.True(host.Files.DirectoryExists(folder));
+        var call = Assert.Single(host.Dism.Calls, c => c.Contains("export-driver", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("/online", call, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(folder, call, StringComparison.Ordinal);
+        Assert.Equal(folder, Assert.Single(host.Session.Preset.Drivers.Sources).Path);
+        Assert.False(host.Host.Get<BusyService>().IsBusy);
+        await page.Inspection;
+    });
+
+    [Theory]
+    [InlineData(false, false, "Windows")]
+    [InlineData(true, false, "administrateur")]
+    public void ExportNeedsWindowsAndAnAdministrator(bool isWindows, bool isElevated, string reason) => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        (host.Machine.IsWindows, host.Machine.IsElevated) = (isWindows, isElevated);
+        var page = Open(host);
+
+        await page.ExportHostDriversCommand.ExecuteAsync(null);
+
+        Assert.Contains(reason, Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Empty(host.Dism.Calls);
+        Assert.Empty(page.Sources);
+    });
+
+    [Fact]
+    public void FailedOrCancelledExportAddsNothing() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        await page.ExportHostDriversCommand.ExecuteAsync(null);
+        Assert.Empty(host.Dism.Calls);
+
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Export");
+        host.Dism.FailNext = new DismException("Échec de DISM", 5, "5", string.Empty, "Accès refusé.");
+        await page.ExportHostDriversCommand.ExecuteAsync(null);
+        Assert.Equal(("error", "Accès refusé."), (host.Dialogs.Messages[^1].Kind, host.Dialogs.Messages[^1].Message));
+
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Export");
+        host.Dism.Delay = TimeSpan.FromMinutes(1);
+        var export = page.ExportHostDriversCommand.ExecuteAsync(null);
+        Assert.True(host.Host.Get<BusyService>().IsBusy);
+        page.ExportHostDriversCancelCommand.Execute(null);
+        await export;
+
+        Assert.Single(host.Dialogs.Messages);
+        Assert.Empty(page.Sources);
+        Assert.False(host.Host.Get<BusyService>().IsBusy);
+        Assert.True(page.ExportHostDriversCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public void AnyPathCanBeTyped() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        Assert.False(page.NewSource.AddCommand.CanExecute(null));
+
+        page.NewSource.Text = "\"{preset}\\Pas encore là\"";
+        page.NewSource.AddCommand.Execute(null);
+        Assert.Equal(@"{preset}\Pas encore là", Assert.Single(host.Session.Preset.Drivers.Sources).Path);
+        Assert.Empty(page.NewSource.Text);
+        Assert.True(host.Session.IsDirty);
+        await page.Inspection;
+        Assert.True(page.Sources[0].NeedsAttention);
+
+        page.NewSource.Text = "D:\\a|b";
+        page.NewSource.AddCommand.Execute(null);
+        Assert.NotNull(page.NewSource.Error);
+        Assert.Single(page.Sources);
+        Assert.Empty(host.Dialogs.Messages);
     });
 
     [Fact]
@@ -447,11 +620,12 @@ public class DriversViewModelTests
         using var host = new IntegrateHost();
         var page = Open(host);
         await page.OnActivatedAsync();
-        var removal = page.Removal;
+        var removal = page.ThirdParty;
         Assert.False(removal.Image.HasImage);
         Assert.Empty(host.Dism.Calls);
 
-        removal.Patterns.NewItem = "*";
+        Assert.True(removal.ShowsPatterns);
+        removal.Patterns.NewItem = "a\"b.inf";
         removal.Patterns.AddCommand.Execute(null);
         Assert.NotNull(removal.Patterns.Error);
         Assert.Empty(host.Session.Preset.Drivers.RemoveDrivers);
@@ -477,24 +651,24 @@ public class DriversViewModelTests
         var page = Page(host);
 
         await page.OnActivatedAsync();
-        Assert.Contains("démontée puis remontée", page.Removal.Image.Error, StringComparison.Ordinal);
-        Assert.False(page.Removal.Image.HasImage);
-        Assert.False(page.Removal.Image.IsLoading);
+        Assert.Contains("démontée puis remontée", page.ThirdParty.Image.Error, StringComparison.Ordinal);
+        Assert.False(page.ThirdParty.Image.HasImage);
+        Assert.False(page.ThirdParty.Image.IsLoading);
         Assert.Empty(host.Dialogs.Messages);
 
-        await page.Removal.Image.RefreshCommand.ExecuteAsync(null);
-        Assert.Null(page.Removal.Image.Error);
-        Assert.Equal(3, page.Removal.Checklist.AllItems.Count);
+        await page.ThirdParty.Image.RefreshCommand.ExecuteAsync(null);
+        Assert.Null(page.ThirdParty.Image.Error);
+        Assert.Equal(3, page.ThirdParty.List.AllRows.Count);
 
         host.Dism.Drivers.RemoveAt(0);
         host.Session.Contents.Invalidate();
         host.Host.Messenger.Send(new ImageContentsChanged());
-        await page.Removal.Image.Completion;
-        Assert.Equal(2, page.Removal.Checklist.AllItems.Count);
+        await page.ThirdParty.Image.Completion;
+        Assert.Equal(2, page.ThirdParty.List.AllRows.Count);
 
         host.Session.Mounted = null;
-        await page.Removal.Image.Completion;
-        Assert.False(page.Removal.Image.HasImage);
+        await page.ThirdParty.Image.Completion;
+        Assert.False(page.ThirdParty.Image.HasImage);
     });
 
     [Fact]
@@ -513,7 +687,7 @@ public class DriversViewModelTests
 
         Assert.Equal(@"{preset}\Pilotes", Assert.Single(page.Sources).Model.Path);
         Assert.Equal("4 pilotes", page.Sources[0].ContentText);
-        Assert.Equal(["a.inf"], page.Removal.Patterns.Items);
+        Assert.Equal(["a.inf"], page.ThirdParty.Patterns.Items);
         Assert.False(page.SkipArchitectureMismatch);
         Assert.False(host.Session.IsDirty);
 

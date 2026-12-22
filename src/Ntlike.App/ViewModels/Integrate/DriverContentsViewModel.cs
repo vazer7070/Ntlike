@@ -226,7 +226,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
             _ when supported == false => ($"Incompatible avec {IntegrationText.Architecture(architecture)}", IssueSeverity.Warning),
             { CatalogFiles.Count: 0 } => ("Non signé", IssueSeverity.Warning),
             _ when supported is null => ("Architecture non déclarée", IssueSeverity.Info),
-            _ => ("Compatible", (IssueSeverity?)null),
+            _ => (string.Empty, (IssueSeverity?)null),
         };
         var classLabel = info.IsReadable ? DriverClassLabels.For(info.Class) : string.Empty;
         var line = new DriverLine(

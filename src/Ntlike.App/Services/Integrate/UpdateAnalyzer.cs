@@ -196,7 +196,7 @@ public static partial class UpdateAnalyzer
             .Select(d => d.StartsWith(add + capability, StringComparison.Ordinal) ? d[(add.Length + capability.Length)..]
                 : isList && step.Actions.Count > 1 ? d[add.Length..]
                 : d)
-            .Select(IntegrationText.WithoutHash)
+            .Select(text => IntegrationText.Shorten(IntegrationText.WithoutHash(text)).Message)
             .ToList();
         if (descriptions.Count > MaxDetails)
         {

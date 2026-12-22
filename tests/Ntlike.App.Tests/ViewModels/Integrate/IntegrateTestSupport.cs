@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.App.Tests.ViewModels.Integrate;
@@ -83,6 +86,9 @@ internal sealed class IntegrateHost : IDisposable
         Host = new TestHost(services =>
         {
             services.AddSingleton<IDismService>(Dism);
+            services.AddSingleton<IImageInventory>(Inventory);
+            services.AddSingleton<IHostEnvironment>(Machine);
+            services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton(inputs ?? new DriveRootPlanInputs(Inputs));
         });
     }
@@ -90,6 +96,13 @@ internal sealed class IntegrateHost : IDisposable
     public TestHost Host { get; }
 
     public FakeDismService Dism { get; } = new();
+
+    /// <summary>Contenu de l'image lu sans DISM (pilotes fournis avec Windows).</summary>
+    public FakeImageInventory Inventory { get; } = new();
+
+    public FakeMachine Machine { get; } = new();
+
+    public FakeFileSystem Files { get; } = new();
 
     public InMemoryPlanInputs Inputs { get; }
 
@@ -136,6 +149,18 @@ internal sealed class IntegrateHost : IDisposable
         where T : PageViewModel => Host.Main.Pages.OfType<T>().Single();
 
     public void Dispose() => Host.Dispose();
+}
+
+/// <summary>Machine simulée : système et droits d'administrateur au choix.</summary>
+internal sealed class FakeMachine : IHostEnvironment
+{
+    public bool IsWindows { get; set; } = true;
+
+    public bool IsElevated { get; set; } = true;
+
+    public string OsDescription => "Microsoft Windows 10.0.26100";
+
+    public Architecture OsArchitecture => Architecture.X64;
 }
 
 /// <summary>

@@ -21,7 +21,7 @@
                   SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
       </DockPanel>
-      <TextBlock Text="Les sources ont changé : relancez l'analyse." Style="{StaticResource WarningText}" Margin="0,0,0,8"
+      <TextBlock Text="Sources modifiées : relancez l'analyse." Style="{StaticResource WarningText}" Margin="0,0,0,8"
                  Visibility="{Binding IsStale, Converter={StaticResource BoolToVisibility}}" />
 
       <Grid integrate:FillPanel.Fill="True" MinHeight="200">

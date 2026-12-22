@@ -29,7 +29,7 @@ public sealed record IssueLine(IssueSeverity Severity, string Message, string? C
     public static IssueLine From(ValidationIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
-        var (message, rest) = IntegrationText.Shorten(IntegrationText.ForInterface(issue.Message));
+        var (message, rest) = IntegrationText.Shorten(IntegrationText.WithoutHash(IntegrationText.ForInterface(issue.Message)));
         return new IssueLine(issue.Severity, message, issue.Code)
         {
             Detail = string.Join(Environment.NewLine, new[] { rest, issue.Detail is null ? null : IntegrationText.ForInterface(issue.Detail) }.OfType<string>())

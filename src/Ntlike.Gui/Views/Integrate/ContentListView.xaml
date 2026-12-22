@@ -5,9 +5,9 @@
   <!-- Recherche et filtres d'une liste (DataContext : ContentListViewModel) ; chaque page a sa propre grille. -->
   <DockPanel>
     <CheckBox DockPanel.Dock="Right" Content="Grouper" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding IsGrouped}" />
-    <ComboBox DockPanel.Dock="Right" Width="124" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+    <ComboBox DockPanel.Dock="Right" Width="112" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
               SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
-    <ComboBox DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
+    <ComboBox DockPanel.Dock="Right" Width="162" Margin="8,0,0,0" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
               infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Groupe" />
     <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
   </DockPanel>

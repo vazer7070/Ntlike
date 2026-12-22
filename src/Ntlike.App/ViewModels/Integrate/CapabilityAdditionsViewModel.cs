@@ -364,13 +364,14 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     private IssueLine? SourceFinding(AdditionsAnalysis analysis)
     {
         var isNeeded = Options.AddCapabilities.Count > 0;
+        var severity = isNeeded ? IssueSeverity.Warning : IssueSeverity.Info;
         return analysis.Source switch
         {
             SourceFolderState.Empty when isNeeded => new(IssueSeverity.Warning, "Sans dossier source, l'ajout échoue en général (0x800F081F)."),
-            SourceFolderState.NoMedia => new(IssueSeverity.Warning, "La source n'est pas un support complet : indiquez un autre dossier."),
-            SourceFolderState.Missing => new(IssueSeverity.Warning, "Dossier source introuvable."),
-            SourceFolderState.WithoutPackages when analysis.SuggestedSource is not null => new(IssueSeverity.Warning, $"Les paquets sont dans le dossier {AdditionsAnalyzer.SourceFolderName}."),
-            SourceFolderState.WithoutPackages => new(IssueSeverity.Warning, "Aucun paquet .cab dans ce dossier."),
+            SourceFolderState.NoMedia => new(severity, "La source n'est pas un support complet : indiquez un autre dossier."),
+            SourceFolderState.Missing => new(severity, "Dossier source introuvable."),
+            SourceFolderState.WithoutPackages when analysis.SuggestedSource is not null => new(severity, $"Les paquets sont dans le dossier {AdditionsAnalyzer.SourceFolderName}."),
+            SourceFolderState.WithoutPackages => new(severity, "Aucun paquet .cab dans ce dossier."),
             _ => null,
         };
     }

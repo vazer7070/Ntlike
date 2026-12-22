@@ -512,7 +512,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
             var needsNetFx3 = ComponentPlanner.EnablesNetFx3(Session.Preset);
             var state = await Task.Run(() => SourceFolder.Inspect(text, paths, hasSource, _inputs, needsNetFx3 ? NetFx3Package : null), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            ShowSourceFindings(SourceFinding(state, needsNetFx3) is { } finding ? [finding] : []);
+            ShowSourceFindings(SourceFinding(state, needsNetFx3, Options.EnableFeatures.Count > 0) is { } finding ? [finding] : []);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -529,9 +529,9 @@ public sealed partial class FeaturesViewModel : PageViewModel
         RefreshChoices();
     }
 
-    private static IssueLine? SourceFinding(SourceFolderState state, bool needsNetFx3)
+    private static IssueLine? SourceFinding(SourceFolderState state, bool needsNetFx3, bool isUsed)
     {
-        var severity = needsNetFx3 ? IssueSeverity.Error : IssueSeverity.Warning;
+        var severity = needsNetFx3 ? IssueSeverity.Error : isUsed ? IssueSeverity.Warning : IssueSeverity.Info;
         return state switch
         {
             SourceFolderState.Empty when needsNetFx3 => new(severity, "Dossier source nécessaire à .NET Framework 3.5."),

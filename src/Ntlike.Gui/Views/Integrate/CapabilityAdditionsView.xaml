@@ -20,7 +20,7 @@
       <DockPanel Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
                   Command="{Binding Image.RefreshCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
-        <ComboBox DockPanel.Dock="Left" Width="150" Margin="0,0,8,0" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Language}"
+        <ComboBox DockPanel.Dock="Left" Width="130" Margin="0,0,8,0" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Language}"
                   infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Langue" />
         <ContentControl Content="{Binding List}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </DockPanel>
@@ -34,11 +34,11 @@
             <KeyBinding Key="Space" Command="{Binding List.ToggleAddCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Capacité" Width="2*" MinWidth="180" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
+            <DataGridTemplateColumn Header="Capacité" Width="2*" MinWidth="160" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
             <DataGridTextColumn Header="État" Width="80" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.Image.HasImage, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
             <DataGridTemplateColumn Header="Ajouter" Width="72" CanUserResize="False" SortMemberPath="IsAdded" CellTemplate="{StaticResource ContentAddCell}" />
-            <DataGridTextColumn Header="Identité" Width="2*" MinWidth="120" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
+            <DataGridTextColumn Header="Identité" Width="2*" MinWidth="100" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
             <DataGridTextColumn Header="Catégorie" Width="1.1*" MinWidth="90" Binding="{Binding Group, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.List.IsGrouped, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
             <DataGridTemplateColumn Header="Choix" Width="1.1*" MinWidth="100" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />

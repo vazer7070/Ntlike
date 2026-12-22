@@ -56,7 +56,9 @@ internal static partial class IntegrationText
             }
         }
 
-        return (message, null);
+        // Phrase unique trop longue : coupée à une virgule ou entre deux mots, et montrée entière à la demande.
+        var cut = message.LastIndexOf(", ", MaxMessageLength - 1, StringComparison.Ordinal) is > 40 and var comma ? comma : message.LastIndexOf(' ', MaxMessageLength - 1);
+        return cut > 0 ? (message[..cut] + "…", message) : (message, null);
     }
 
     /// <summary>« 1 paquet », « 3 paquets ».</summary>

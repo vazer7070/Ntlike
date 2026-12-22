@@ -43,7 +43,7 @@
             <DataGridTextColumn Header="Fournisseur" Width="1.2*" MinWidth="80" Binding="{Binding Provider, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=700}" />
-            <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding TotalSize, Mode=OneWay, Converter={StaticResource BytesToSize}}" SortMemberPath="TotalSize"
+            <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="TotalSize"
                                 ElementStyle="{StaticResource ListRightCell}"
                                 Visibility="{Binding Data.IsInbox, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
             <DataGridTemplateColumn Header="Choix" Width="1.2*" MinWidth="104" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
