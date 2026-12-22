@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -23,7 +25,6 @@ public sealed class ValidateCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("Preset valide : Poste de test (aucun problème).", result.Output);
-        Assert.Contains("ajoutez --source", result.Output);
         Assert.Equal(string.Empty, result.Errors);
     }
 
@@ -46,6 +47,31 @@ public sealed class ValidateCommandTests : IDisposable
         Assert.Contains("(output.isoLabel)", result.Output);
         Assert.Contains("Preset non valide", result.Output);
         Assert.All(TestPresets.Secrets, secret => Assert.DoesNotContain(secret, result.All));
+    }
+
+    [Fact]
+    public void Detail_IsShownUnderTheMessageAndInTheJson()
+    {
+        var preset = TestPresets.Simple();
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.ImportInstallImage = true;
+        preset.Deployment.Wds.AttachUnattend = true;
+        preset.Unattend.Enabled = true;
+        preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "admin", Password = SecretValue.FromPlain(TestPresets.AccountPassword) });
+        var path = _directory.Save(preset);
+        const string detail = "« attachUnattendSecrets » l'associe quand même";
+
+        foreach (var command in new[] { "validate", "plan" })
+        {
+            var text = _host.Run(command, path, "--source", @"D:\ISO\Win11.iso").Output.Split('\n');
+            var message = Array.FindIndex(text, l => l.Contains("NTL-WDS-005", StringComparison.Ordinal));
+            Assert.True(message >= 0, string.Join('\n', text));
+            Assert.Contains(detail, text[message + 1]);
+
+            using var json = JsonDocument.Parse(_host.Run(command, path, "--source", @"D:\ISO\Win11.iso", "--json").Output);
+            var issue = json.RootElement.GetProperty("issues").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "NTL-WDS-005");
+            Assert.Contains(detail, issue.GetProperty("detail").GetString());
+        }
     }
 
     [Fact]

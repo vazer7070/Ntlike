@@ -557,7 +557,7 @@ Le JSON est une liste d'objets :
 | `kind`, `id`, `name`, `description`, `category` | Catalogue, identifiant, nom, description et catégorie. |
 | `risk` | `safe`, `caution`, `risky` ou `dangerous`. |
 | `reference` | Nom technique : service, application, capacité, fonctionnalité, paquet, identifiant winget. |
-| `recommended`, `protected` | Réglage recommandé ; composant que NTLike refuse de supprimer. |
+| `recommended`, `protected` | Réglage recommandé ; composant dont Windows dépend (avertissement). |
 | `notes`, `minBuild`, `maxBuild`, `tags` | Remarques, builds concernées et étiquettes. |
 | `presetPath`, `presetValues` | Liste du preset et valeurs à y ajouter. |
 

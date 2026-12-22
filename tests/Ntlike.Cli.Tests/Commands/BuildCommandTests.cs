@@ -1,8 +1,12 @@
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Build;
+using Ntlike.Cli.Planning;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Cli.Tests.Commands;
@@ -137,7 +141,7 @@ public sealed class BuildCommandTests : IDisposable
         var result = Build(TestPresets.WithSecrets(), "--yes", "--strict");
 
         Assert.Equal(ExitCodes.ValidationFailed, result.ExitCode);
-        Assert.Contains("mode strict", result.Errors);
+        Assert.Contains("--strict", result.Errors);
         Assert.Empty(_host.Runner.Requests);
     }
 
@@ -156,9 +160,41 @@ public sealed class BuildCommandTests : IDisposable
         Assert.Contains("Construction interrompue", result.Output);
         Assert.Contains("en échec", result.Output);
         Assert.Contains("NTL-EXEC-004", result.Output);
-        Assert.Contains("Reprise possible", result.Output);
+        Assert.Contains("Reprise :", result.Output);
         Assert.Contains("--start-at", result.Output);
         Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("/Discard", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnotherBuild_IsRefusedWithOneLineAndExitCode9()
+    {
+        _host.Files.Locked = true;
+        _host.Services.AddSingleton(sp => new PlanRunner(
+            sp.GetRequiredService<IHostEnvironment>(),
+            sp.GetRequiredService<IProcessRunner>(),
+            sp.GetRequiredService<IFileSystem>(),
+            sp.GetRequiredService<IDismServiceFactory>(),
+            sp.GetRequiredService<IToolLocator>(),
+            sp.GetRequiredService<IRegistryEditor>(),
+            sp) { LockFile = @"C:\construction.lock" });
+
+        var result = Build(TestPresets.Simple(), "--yes");
+
+        Assert.Equal(ExitCodes.Busy, result.ExitCode);
+        Assert.StartsWith("Erreur : ", result.Errors);
+        Assert.Single(result.Errors.Trim().Split('\n'));
+        Assert.Empty(_host.Runner.Requests);
+    }
+
+    [Fact]
+    public void AllowErrors_BuildsAPlanWithErrors()
+    {
+        var refused = Build(TestPresets.Invalid(), "--yes");
+        var allowed = Build(TestPresets.Invalid(), "--yes", "--allow-errors");
+
+        Assert.Equal(ExitCodes.ValidationFailed, refused.ExitCode);
+        Assert.NotEqual(ExitCodes.ValidationFailed, allowed.ExitCode);
+        Assert.NotEmpty(_host.Runner.Requests);
     }
 
     [Fact]

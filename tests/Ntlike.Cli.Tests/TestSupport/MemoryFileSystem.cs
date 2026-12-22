@@ -11,6 +11,18 @@ internal sealed class MemoryFileSystem : IFileSystem
 
     public HashSet<string> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Une autre exécution est en cours.</summary>
+    public bool Locked { get; set; }
+
+    public IDisposable? TryLock(string path) => Locked ? null : new Released();
+
+    private sealed class Released : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+
     public MemoryFileSystem Add(string path, string content = "")
     {
         var key = Key(path);
