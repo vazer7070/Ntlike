@@ -61,7 +61,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
                 ComponentGroup.SystemApp,
                 known?.Name ?? app.DisplayName ?? app.FolderName[..app.FolderName.LastIndexOf('_')],
                 app.FolderName,
-                new RemovalTarget([app.FolderName], [RemovalPatterns.Unit(app.FolderName, app.PackageFullName, app.FolderName[..app.FolderName.LastIndexOf('_')])]))
+                new RemovalTarget([app.FolderName], [RemovalListEditor.Unit(app.FolderName, app.PackageFullName, app.FolderName[..app.FolderName.LastIndexOf('_')])]))
             {
                 Description = known?.Effect,
                 Risk = known?.Risk,
@@ -94,7 +94,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
             var name = CatalogMatcher.IdentityName(ComponentKind.Capability, capability.Name);
             var language = LanguageOf(capability.Name);
             var pattern = language.Length == 0 ? name + "~*" : $"{name}~*~{language}~*";
-            var target = new RemovalTarget([pattern], [RemovalPatterns.Unit(capability.Name, name)]);
+            var target = new RemovalTarget([pattern], [RemovalListEditor.Unit(capability.Name, name)]);
             yield return Item(ComponentGroup.Capability, entry, WithLanguage(entry?.Name ?? name, language), target, [capability.Name], identity: capability.Name);
         }
 
@@ -147,7 +147,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
                     ComponentGroup.Package,
                     entry,
                     WithLanguage(entry?.Name ?? byName.Key, group.Key),
-                    new RemovalTarget([pattern], packages.Select(p => RemovalPatterns.Unit(p.Identity)).ToList()),
+                    new RemovalTarget([pattern], packages.Select(p => RemovalListEditor.Unit(p.Identity)).ToList()),
                     packages.Select(p => p.Identity).ToList(),
                     packages.All(p => p.IsHidden) ? status + ", masqué" : status,
                     byName.Key,
@@ -196,7 +196,7 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
             Identities = e.PresetPatterns,
         });
 
-    private static RemovalTarget Target(string name, params string?[] names) => new([name], [RemovalPatterns.Unit(name, names)]);
+    private static RemovalTarget Target(string name, params string?[] names) => new([name], [RemovalListEditor.Unit(name, names)]);
 
     private static string WithLanguage(string name, string language) => language.Length == 0 ? name : name + LanguageSeparator + language;
 

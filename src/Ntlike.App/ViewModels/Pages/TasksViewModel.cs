@@ -9,6 +9,7 @@ using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Components;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -165,21 +166,21 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     private bool HasSelection() => Selection.Count > 0;
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Remove() => Edit(Selection, RemovalPatterns.Remove, null);
+    private void Remove() => Edit(Selection, RemovalListEditor.Remove, null);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Disable() => Edit(Selection, null, RemovalPatterns.Remove);
+    private void Disable() => Edit(Selection, null, RemovalListEditor.Remove);
 
     /// <summary>Protège les tâches du retrait, et de la désactivation si un motif ou un ensemble les désactive.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Keep()
     {
         var disabled = Selection.Where(r => r.Disabling != RemovalState.None).ToList();
-        Edit(Selection, RemovalPatterns.KeepAll, null, changed: Edit(disabled, null, RemovalPatterns.KeepAll, notify: false));
+        Edit(Selection, RemovalListEditor.KeepAll, null, changed: Edit(disabled, null, RemovalListEditor.KeepAll, notify: false));
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Restore() => Edit(Selection, RemovalPatterns.Restore, RemovalPatterns.Restore);
+    private void Restore() => Edit(Selection, RemovalListEditor.Restore, RemovalListEditor.Restore);
 
     /// <summary>Espace : retire la sélection, ou la rétablit si elle l'est déjà.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -240,10 +241,10 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     }
 
     void ITaskOwner.ToggleRemoved(TaskRow row) =>
-        Edit(Selection.Contains(row) ? Selection : [row], row.Removal == RemovalState.Removed ? RemovalPatterns.Restore : RemovalPatterns.Remove, null);
+        Edit(Selection.Contains(row) ? Selection : [row], row.Removal == RemovalState.Removed ? RemovalListEditor.Restore : RemovalListEditor.Remove, null);
 
     void ITaskOwner.ToggleDisabled(TaskRow row) =>
-        Edit(Selection.Contains(row) ? Selection : [row], null, row.Disabling == RemovalState.Removed ? RemovalPatterns.Restore : RemovalPatterns.Remove);
+        Edit(Selection.Contains(row) ? Selection : [row], null, row.Disabling == RemovalState.Removed ? RemovalListEditor.Restore : RemovalListEditor.Remove);
 
     void ITaskOwner.OnExpandedChanged()
     {
@@ -371,7 +372,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
             .Concat(components.RemoveTasks)
             .Concat(components.DisableTasks)
             .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Select(RemovalPatterns.Body)
+            .Select(RemovalPatterns.Bare)
             .Where(p => p.StartsWith('\\') && !Wildcard.HasWildcards(p));
     }
 
@@ -397,7 +398,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         var disabling = new RemovalRules(components.DisableTasks, RemovalCatalogs.PatternsOf(active, b => b.DisableTasks));
         foreach (var row in _all)
         {
-            row.SetVerdicts(RemovalPatterns.Evaluate(row.Target, removal), RemovalPatterns.Evaluate(row.Target, disabling));
+            row.SetVerdicts(RemovalListEditor.Evaluate(row.Target, removal), RemovalListEditor.Evaluate(row.Target, disabling));
         }
 
         var tasks = _all.Where(r => !r.IsFolder).ToList();

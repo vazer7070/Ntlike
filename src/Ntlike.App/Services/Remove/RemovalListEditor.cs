@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Services.Remove;
@@ -45,7 +46,7 @@ public sealed class RemovalRules
         foreach (var (pattern, bundle) in own.Select(p => (p, (string?)null))
                      .Concat(bundles.SelectMany(b => b.Patterns.Select(p => (p, (string?)b.Bundle)))))
         {
-            if (!string.IsNullOrWhiteSpace(pattern) && RemovalPatterns.Body(pattern) is { Length: > 0 } body)
+            if (!string.IsNullOrWhiteSpace(pattern) && RemovalPatterns.Bare(pattern) is { Length: > 0 } body)
             {
                 (RemovalPatterns.IsKeep(pattern) ? Kept : Removed).Add((body, bundle));
             }
@@ -61,22 +62,8 @@ public sealed class RemovalRules
 /// Lecture et modification d'une liste de retrait. Un motif précédé de <c>!</c> conserve ce qu'il désigne, quelle que soit sa
 /// position, y compris face à un ensemble.
 /// </summary>
-public static class RemovalPatterns
+public static class RemovalListEditor
 {
-    public const char KeepPrefix = '!';
-
-    public static bool IsKeep(string? pattern) => pattern is not null && pattern.TrimStart().StartsWith(KeepPrefix);
-
-    /// <summary>Motif sans <c>!</c> ni espaces de bord.</summary>
-    public static string Body(string pattern)
-    {
-        ArgumentNullException.ThrowIfNull(pattern);
-        var text = pattern.Trim();
-        return text.StartsWith(KeepPrefix) ? text[1..].Trim() : text;
-    }
-
-    public static string Keep(string pattern) => KeepPrefix + Body(pattern);
-
     /// <summary>Unité dont les noms sont comparés aux motifs à jokers.</summary>
     public static RemovalUnit Unit(string name, params string?[] names) =>
         new(name, pattern => Wildcard.IsMatch(name, pattern) || names.Any(n => Wildcard.IsMatch(n, pattern)));
@@ -149,15 +136,15 @@ public static class RemovalPatterns
     {
         var batch = new Batch(targets, universe);
         var before = Snapshot(list);
-        foreach (var pattern in list.Where(p => IsKeep(p) && batch.Designates(p)).ToList())
+        foreach (var pattern in list.Where(p => RemovalPatterns.IsKeep(p) && batch.Designates(p)).ToList())
         {
             list.Remove(pattern);
-            AddMissing(list, batch.Others(pattern).Select(u => Keep(u.Name)));
+            AddMissing(list, batch.Others(pattern).Select(u => RemovalPatterns.ToKeep(u.Name)));
         }
 
         var states = States(list, targets, bundles);
         batch = new Batch(targets.Where(t => states[t] == RemovalState.Partial).ToList(), universe);
-        list.RemoveAll(p => !IsKeep(p) && batch.IsExclusive(p));
+        list.RemoveAll(p => !RemovalPatterns.IsKeep(p) && batch.IsExclusive(p));
         AddMissing(list, targets.Where(t => states[t] != RemovalState.Removed).SelectMany(t => t.Patterns));
         return !before.SequenceEqual(list, StringComparer.Ordinal);
     }
@@ -170,9 +157,9 @@ public static class RemovalPatterns
         var all = new Batch(targets, universe);
         var others = targets.Where(t => states[t] != RemovalState.Kept).ToList();
         var removed = new Batch(others, universe);
-        list.RemoveAll(p => IsKeep(p) ? all.IsExclusive(p) : removed.IsExclusive(p));
+        list.RemoveAll(p => RemovalPatterns.IsKeep(p) ? all.IsExclusive(p) : removed.IsExclusive(p));
         states = States(list, others, bundles);
-        AddMissing(list, others.Where(t => states[t] is RemovalState.Removed or RemovalState.Partial).SelectMany(t => t.Patterns).Select(Keep));
+        AddMissing(list, others.Where(t => states[t] is RemovalState.Removed or RemovalState.Partial).SelectMany(t => t.Patterns).Select(RemovalPatterns.ToKeep));
         return !before.SequenceEqual(list, StringComparer.Ordinal);
     }
 
@@ -181,9 +168,9 @@ public static class RemovalPatterns
     {
         var before = Snapshot(list);
         var batch = new Batch(targets, universe);
-        list.RemoveAll(p => !IsKeep(p) && batch.IsExclusive(p));
+        list.RemoveAll(p => !RemovalPatterns.IsKeep(p) && batch.IsExclusive(p));
         var states = States(list, targets, bundles);
-        AddMissing(list, targets.Where(t => states[t] != RemovalState.Kept).SelectMany(t => t.Patterns).Select(Keep));
+        AddMissing(list, targets.Where(t => states[t] != RemovalState.Kept).SelectMany(t => t.Patterns).Select(RemovalPatterns.ToKeep));
         return !before.SequenceEqual(list, StringComparer.Ordinal);
     }
 
@@ -219,17 +206,17 @@ public static class RemovalPatterns
 
         public bool Designates(string pattern)
         {
-            var body = Body(pattern);
+            var body = RemovalPatterns.Bare(pattern);
             return body.Length > 0 && _units.Count > 0 && (_patterns.Contains(body) || _units.Any(u => u.Matches(body)));
         }
 
         /// <summary>Le motif est celui d'une des lignes, ou ne désigne rien d'autre qu'elles.</summary>
-        public bool IsExclusive(string pattern) => Designates(pattern) && (_patterns.Contains(Body(pattern)) || !Others(pattern).Any());
+        public bool IsExclusive(string pattern) => Designates(pattern) && (_patterns.Contains(RemovalPatterns.Bare(pattern)) || !Others(pattern).Any());
 
         /// <summary>Éléments désignés qui n'appartiennent pas aux lignes.</summary>
         public IEnumerable<RemovalUnit> Others(string pattern)
         {
-            var body = Body(pattern);
+            var body = RemovalPatterns.Bare(pattern);
             return _others.Where(u => u.Matches(body));
         }
     }

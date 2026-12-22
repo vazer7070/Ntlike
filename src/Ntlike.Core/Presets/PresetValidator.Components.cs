@@ -154,10 +154,6 @@ public static partial class PresetValidator
             }
         }
 
-        /// <summary>Problème avec une précision montrée à la demande.</summary>
-        private void Report(IssueSeverity severity, string code, string path, string message, string? detail = null) =>
-            _issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
-
         /// <summary>Valeur du preset citée dans une phrase courte.</summary>
         private static string Brief(string value) => RemovalAdvice.Quote(value.Trim());
 

@@ -67,7 +67,7 @@ public class CommandsViewModelTests
         host.Session.LoadPreset(CreatePreset(new BuildCommandItem { Name = "Autre" }), null);
         await page.Check;
         Assert.Equal("Autre", Assert.Single(page.List.Items).Name);
-        Assert.Equal("Commande vide.", page.List.Items[0].Attention?.Message);
+        Assert.Equal("Commande vide : « Autre »", page.List.Items[0].Attention?.Message);
     });
 
     [Fact]

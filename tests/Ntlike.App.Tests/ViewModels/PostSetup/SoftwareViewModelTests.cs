@@ -250,7 +250,7 @@ public class SoftwareViewModelTests
     {
         using var host = new PostSetupHost();
         var page = await host.OpenAsync<SoftwareViewModel>();
-        page.Catalog.Search = "KEEPASS";
+        page.Catalog.Search = "KEEPASSXC";
         var keePass = Assert.Single(page.Catalog.Items);
         Assert.False(page.Catalog.AddCommand.CanExecute(null));
 

@@ -9,6 +9,7 @@ using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Presets;
 
@@ -216,13 +217,13 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private bool HasSelection() => Selection.Count > 0;
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Remove() => Apply(Selection, RemovalPatterns.Remove, RemoveBundle);
+    private void Remove() => Apply(Selection, RemovalListEditor.Remove, RemoveBundle);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Keep() => Apply(Selection, RemovalPatterns.KeepAll, KeepBundle);
+    private void Keep() => Apply(Selection, RemovalListEditor.KeepAll, KeepBundle);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Restore() => Apply(Selection, RemovalPatterns.Restore, RestoreBundle);
+    private void Restore() => Apply(Selection, RemovalListEditor.Restore, RestoreBundle);
 
     /// <summary>Espace : retire la sélection, ou la rétablit si elle l'est déjà.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -259,11 +260,11 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     {
         if (origin.State == RemovalState.Removed)
         {
-            Apply(rows, RemovalPatterns.Restore, RestoreBundle);
+            Apply(rows, RemovalListEditor.Restore, RestoreBundle);
         }
         else
         {
-            Apply(rows, RemovalPatterns.Remove, RemoveBundle);
+            Apply(rows, RemovalListEditor.Remove, RemoveBundle);
         }
     }
 
@@ -467,7 +468,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
 
         static bool IsIn(ComponentRow row, RemovalBundle bundle) =>
             ComponentGroups.ListOf(bundle, row.Group) is { Count: > 0 } patterns
-            && RemovalPatterns.Evaluate(row.Target, new RemovalRules([], [new BundlePatterns(bundle.Name, patterns)])).State is RemovalState.Removed or RemovalState.Partial;
+            && RemovalListEditor.Evaluate(row.Target, new RemovalRules([], [new BundlePatterns(bundle.Name, patterns)])).State is RemovalState.Removed or RemovalState.Partial;
     }
 
     private void RefreshChoices()
@@ -490,7 +491,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
                 RemovalCatalogs.PatternsOf(active, b => ComponentGroups.ListOf(b, group.Key)));
             foreach (var row in group)
             {
-                row.SetVerdict(RemovalPatterns.Evaluate(row.Target, rules));
+                row.SetVerdict(RemovalListEditor.Evaluate(row.Target, rules));
             }
         }
 

@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -23,12 +24,12 @@ public sealed record BundleLine(string Type, string Text, Func<List<string>>? Li
         }
         else if (!IsKept)
         {
-            list.Add(RemovalPatterns.Keep(Text));
+            list.Add(RemovalPatterns.ToKeep(Text));
         }
     }
 
     private bool IsOwnKeep(string pattern) =>
-        RemovalPatterns.IsKeep(pattern) && string.Equals(RemovalPatterns.Body(pattern), Text, StringComparison.OrdinalIgnoreCase);
+        RemovalPatterns.IsKeep(pattern) && string.Equals(RemovalPatterns.Bare(pattern), Text, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Contenu d'un ensemble, dans l'ordre d'intérêt : applications, fichiers, tâches, services, registre.</summary>
@@ -56,7 +57,7 @@ public static class BundleContents
 
         void Add(string type, IEnumerable<string> patterns, Func<List<string>>? list) =>
             lines.AddRange(patterns.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => RemovalPatterns.IsKeep(p)
-                ? new BundleLine("Conservé", RemovalPatterns.Body(p), null)
+                ? new BundleLine("Conservé", RemovalPatterns.Bare(p), null)
                 : new BundleLine(type, p.Trim(), list)));
     }
 

@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Services.Remove;
@@ -59,7 +60,7 @@ public static class PathRemovals
     public static RemovalVerdict Evaluate(string path, RemovalRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        var verdict = RemovalPatterns.Evaluate(new RemovalUnit(path, p => Designates(p, path)), rules);
+        var verdict = RemovalListEditor.Evaluate(new RemovalUnit(path, p => Designates(p, path)), rules);
         return verdict.State switch
         {
             RemovalState.Removed when rules.Kept.Any(r => IsInside(r.Pattern, path)) => verdict with { State = RemovalState.Partial },
@@ -76,16 +77,16 @@ public static class PathRemovals
         ArgumentNullException.ThrowIfNull(siblings);
         var before = list.ToList();
         Forget(list, path);
-        foreach (var pattern in list.Where(p => RemovalPatterns.IsKeep(p) && Designates(RemovalPatterns.Body(p), path)).ToList())
+        foreach (var pattern in list.Where(p => RemovalPatterns.IsKeep(p) && Designates(RemovalPatterns.Bare(p), path)).ToList())
         {
             list.Remove(pattern);
-            var body = RemovalPatterns.Body(pattern).Replace('/', '\\').Trim('\\');
+            var body = RemovalPatterns.Bare(pattern).Replace('/', '\\').Trim('\\');
             var rules = new RemovalRules(list, bundles);
             for (var node = path; node.Length >= 0 && node.Count(c => c == '\\') >= body.Count(c => c == '\\'); node = ImagePathMatcher.ParentOf(node))
             {
-                RemovalPatterns.AddMissing(list, siblings(node)
+                RemovalListEditor.AddMissing(list, siblings(node)
                     .Where(s => !WinPath.EqualsPath(s, node) && Designates(body, s) && Evaluate(s, rules).State == RemovalState.Removed)
-                    .Select(RemovalPatterns.Keep));
+                    .Select(RemovalPatterns.ToKeep));
                 if (!node.Contains('\\'))
                 {
                     break;
@@ -110,7 +111,7 @@ public static class PathRemovals
         Forget(list, path);
         if (!wasKept && Evaluate(path, new RemovalRules(list, bundles)).State != RemovalState.None)
         {
-            RemovalPatterns.AddMissing(list, [RemovalPatterns.Keep(path)]);
+            RemovalListEditor.AddMissing(list, [RemovalPatterns.ToKeep(path)]);
         }
 
         return !before.SequenceEqual(list, StringComparer.Ordinal);
@@ -123,7 +124,7 @@ public static class PathRemovals
         Forget(list, path);
         if (Evaluate(path, new RemovalRules(list, bundles)).State != RemovalState.Kept)
         {
-            list.Add(RemovalPatterns.Keep(path));
+            list.Add(RemovalPatterns.ToKeep(path));
         }
 
         return !before.SequenceEqual(list, StringComparer.Ordinal);
@@ -131,7 +132,7 @@ public static class PathRemovals
 
     /// <summary>Retire les motifs écrits pour l'élément ou pour ce qu'il contient.</summary>
     private static void Forget(List<string> list, string path) => list.RemoveAll(p =>
-        !string.IsNullOrWhiteSpace(p) && RemovalPatterns.Body(p) is { Length: > 0 } body
+        !string.IsNullOrWhiteSpace(p) && RemovalPatterns.Bare(p) is { Length: > 0 } body
         && (WinPath.EqualsPath(body.Trim('\\'), path) || IsInside(body, path)));
 
     private static bool IsInside(string pattern, string folder)

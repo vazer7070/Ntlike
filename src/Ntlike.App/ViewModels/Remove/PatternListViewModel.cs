@@ -5,6 +5,7 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Components;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Remove;
@@ -151,7 +152,7 @@ public sealed partial class PatternListViewModel : ObservableObject
     {
         var list = Source.List();
         var before = list.Count;
-        RemovalPatterns.AddMissing(list, StringListEditorViewModel.SplitLines(Text).Select(Clean).Where(p => RemovalPatterns.Body(p).Length > 0));
+        RemovalListEditor.AddMissing(list, StringListEditorViewModel.SplitLines(Text).Select(Clean).Where(p => RemovalPatterns.Bare(p).Length > 0));
         Text = string.Empty;
         if (list.Count != before)
         {
@@ -182,7 +183,7 @@ public sealed partial class PatternListViewModel : ObservableObject
             return text;
         }
 
-        return RemovalPatterns.IsKeep(text) ? RemovalPatterns.Keep(normalize(RemovalPatterns.Body(text))) : normalize(text);
+        return RemovalPatterns.IsKeep(text) ? RemovalPatterns.ToKeep(normalize(RemovalPatterns.Bare(text))) : normalize(text);
     }
 
     private async Task CountAsync(CancellationToken cancellationToken)
@@ -190,7 +191,7 @@ public sealed partial class PatternListViewModel : ObservableObject
         var known = false;
         foreach (var row in Rows.ToList())
         {
-            var count = await row.Source.Count(RemovalPatterns.Body(row.Pattern), cancellationToken);
+            var count = await row.Source.Count(RemovalPatterns.Bare(row.Pattern), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             row.Count = count;
             known |= count is not null;

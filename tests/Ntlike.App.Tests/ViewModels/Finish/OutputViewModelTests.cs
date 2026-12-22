@@ -236,7 +236,7 @@ public class OutputViewModelTests
         page.Compression = CompressionKind.Recovery;
         Assert.Empty(page.ImageIssues);
         Assert.EndsWith("install.esd", page.FinalImagePath, StringComparison.Ordinal);
-        Assert.Contains("WDS", page.CompressionDescription, StringComparison.Ordinal);
+        Assert.Contains("monté", page.CompressionDescription, StringComparison.Ordinal);
 
         page.SplitImage = true;
         Assert.Equal(IssueSeverity.Error, Assert.Single(page.ImageIssues).Severity);

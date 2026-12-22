@@ -688,9 +688,5 @@ public static partial class PresetValidator
                 Warning("NTL-NET-114", "unattend.recoveryPartitionSizeMb", $"Windows RE ne tiendra sans doute pas dans {Number(unattend.RecoveryPartitionSizeMb)} Mo.");
             }
         }
-
-        /// <summary>Problème avec un détail, montré à la demande.</summary>
-        private void Report(IssueSeverity severity, string code, string path, string message, string? detail) =>
-            _issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
     }
 }

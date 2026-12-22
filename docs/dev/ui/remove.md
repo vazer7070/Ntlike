@@ -4,7 +4,7 @@ Pages du groupe « Alléger ». Sections écrites : `components`, `additions.tas
 
 ## Décisions
 
-- Un motif `!` conserve, quelle que soit sa place dans la liste, y compris contre un ensemble. `RemovalPatterns` (noms) et
+- Un motif `!` conserve, quelle que soit sa place dans la liste, y compris contre un ensemble. `RemovalListEditor` (noms) et
   `PathRemovals` (chemins) calculent l'état affiché et la plus petite modification de la liste ; ils ne décident pas de ce que fait le plan.
 - « Rétablir » retire ce qui a été écrit pour l'élément ; si un motif plus large ou un ensemble le retire encore, un `!` est ajouté.
 - Décocher un ensemble retire son identifiant ; s'il est exigé par un autre, chaque ligne de son contenu est conservée.

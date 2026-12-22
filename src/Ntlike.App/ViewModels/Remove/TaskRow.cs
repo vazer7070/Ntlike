@@ -33,7 +33,7 @@ public sealed partial class TaskRow : ObservableObject
         Task = task;
         Children = children;
         Target = task is not null
-            ? new RemovalTarget([path], [RemovalPatterns.Unit(path)])
+            ? new RemovalTarget([path], [RemovalListEditor.Unit(path)])
             : new RemovalTarget([path + @"\*"], children.SelectMany(c => c.Target.Units).ToList());
         _searchKey = ChecklistViewModel.Fold(string.Join(' ', path, task?.Description, task?.Action, task?.Author));
     }
