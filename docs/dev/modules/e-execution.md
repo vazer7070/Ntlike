@@ -229,6 +229,8 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
   est relevée par `RunAsync` une fois le processus terminé (le rappel n'est plus appelé ensuite).
 - Décodage : page de code **OEM** sous Windows (`GetOEMCP` + `CodePagesEncodingProvider`, celle de dism.exe et reg.exe),
   UTF‑8 ailleurs ; un BOM en tête de flux est ignoré ; constructeur `ProcessRunner(Encoding)` pour imposer un encodage.
+- `PSModulePath` : les dossiers de modules de PowerShell 7, hérités quand NTLike est lancé depuis `pwsh`, sont retirés
+  (`Execution/ModulePath.cs`) ; Windows PowerShell 5.1 y perdrait `Get-Acl`, `Get-FileHash`…
 - Délai (`ProcessRequest.Timeout`) dépassé : **toute l'arborescence** est terminée, résultat `TimedOut = true`, code -1.
 - Annulation : arborescence terminée puis `OperationCanceledException` ; un jeton déjà annulé lève l'exception sans lancer
   le processus.

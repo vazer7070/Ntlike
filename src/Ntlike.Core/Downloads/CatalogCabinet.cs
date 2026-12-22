@@ -44,7 +44,10 @@ internal static class CatalogCabinet
                 .MaxBy(f => f.Length);
             if (result.ExitCode != 0 || file is null || file.Length > MediaCatalogParser.MaxXmlSize)
             {
-                throw new DownloadException(DownloadErrorKind.InvalidCatalog, "Extraction du catalogue Microsoft impossible.");
+                var details = string.Join(" ", (result.StandardError + "\n" + result.StandardOutput).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3));
+                throw new DownloadException(
+                    DownloadErrorKind.InvalidCatalog, "Extraction du catalogue Microsoft impossible.",
+                    new InvalidDataException($"{request.FileName} : code {result.ExitCode}. {details}"));
             }
 
             return await File.ReadAllBytesAsync(file.FullName, cancellationToken).ConfigureAwait(false);

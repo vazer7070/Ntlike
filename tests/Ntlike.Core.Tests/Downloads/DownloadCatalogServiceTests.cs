@@ -82,8 +82,18 @@ public sealed class DownloadCatalogServiceTests : IAsyncLifetime
         }
 
         var xml = Encoding.UTF8.GetBytes(SampleCatalogs.Recent.PadRight(100_000));
-        var result = await CatalogCabinet.ReadXmlAsync(
-            SampleCatalogs.Cabinet("products.xml", xml), new ProcessRunner(), Ntlike.Core.Planning.DefaultToolLocator.Instance, CancellationToken.None);
+        var cabinet = SampleCatalogs.Cabinet("products.xml", xml);
+        if (OperatingSystem.IsWindows())
+        {
+            // Un vrai CAB compressé, comme celui de Microsoft.
+            var (source, packed) = (_sandbox.At("products.xml"), _sandbox.At("products.cab"));
+            await File.WriteAllBytesAsync(source, xml);
+            var made = await new ProcessRunner().RunAsync(new ProcessRequest("makecab.exe", $"\"{source}\" \"{packed}\""), null, CancellationToken.None);
+            Assert.True(made.ExitCode == 0, made.StandardOutput + made.StandardError);
+            cabinet = await File.ReadAllBytesAsync(packed);
+        }
+
+        var result = await CatalogCabinet.ReadXmlAsync(cabinet, new ProcessRunner(), Ntlike.Core.Planning.DefaultToolLocator.Instance, CancellationToken.None);
         Assert.Equal(xml, result);
     }
 

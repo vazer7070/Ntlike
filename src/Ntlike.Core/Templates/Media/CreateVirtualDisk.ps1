@@ -62,11 +62,13 @@ $NtlSystem = $NtlLetters[0] + ':'
 $NtlWindows = $NtlLetters[1] + ':'
 $NtlRecovery = $NtlLetters[2] + ':'
 
-$NtlLines = @(
-    "select disk $NtlNumber",
-    'attributes disk clear readonly noerr',
-    'online disk noerr',
-    'convert gpt',
+Invoke-NtlikeDiskpart -Lines @("select disk $NtlNumber", 'attributes disk clear readonly noerr', 'online disk noerr', 'convert gpt')
+$NtlLines = @("select disk $NtlNumber")
+if (Get-Partition -DiskNumber $NtlNumber -ErrorAction SilentlyContinue) {
+    # Hors de WinPE, la conversion ajoute une partition réservée en tête : elle vient après la partition EFI.
+    $NtlLines += @('select partition 1', 'delete partition override')
+}
+$NtlLines += @(
     'create partition efi size=260',
     'format quick fs=fat32 label="System"',
     ('assign letter={0}' -f $NtlLetters[0]),

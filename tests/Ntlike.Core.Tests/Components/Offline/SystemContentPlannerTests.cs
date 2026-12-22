@@ -433,6 +433,7 @@ public class SystemContentPlannerTests
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
+            start.Environment.Remove("PSModulePath");
             using var process = Process.Start(start)!;
             var error = process.StandardError.ReadToEndAsync();
             var output = process.StandardOutput.ReadToEnd();

@@ -174,7 +174,7 @@ public class NetworkKitScriptsTests
 
         var script = NetworkKitScripts.Deploy(settings);
         var stop = script.IndexOf("wpeutil UpdateBootInfo", StringComparison.Ordinal);
-        script = script[..stop] + "echo RESULT=%NTL_IMAGE%#%NTL_INDEX%#%NTL_SWM%#%NTL_UNATTEND%\r\nexit /b 0\r\n" + script[stop..];
+        script = script[..stop] + "echo.\r\necho RESULT=%NTL_IMAGE%#%NTL_INDEX%#%NTL_SWM%#%NTL_UNATTEND%\r\nexit /b 0\r\n" + script[stop..];
         script = script.Replace("%~d0", share, StringComparison.Ordinal).Replace("X:\\NTLike", Path.Combine(share, "work"), StringComparison.Ordinal);
         var file = Path.Combine(share, "menu-test.cmd");
         File.WriteAllText(file, script);
