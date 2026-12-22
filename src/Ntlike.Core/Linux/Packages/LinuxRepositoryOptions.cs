@@ -1,5 +1,20 @@
 namespace Ntlike.Core.Linux.Packages;
 
+/// <summary>Contrôle des signatures d'un dépôt.</summary>
+public enum LinuxSignature
+{
+    /// <summary>Exigée si le dépôt a une clé.</summary>
+    Automatic,
+
+    Required,
+
+    /// <summary>Celle des paquets seulement ; pour apt, comme <see cref="Required"/>.</summary>
+    Packages,
+
+    /// <summary>Aucun contrôle.</summary>
+    None,
+}
+
 /// <summary>Dépôts de paquets (<c>linux.repositories</c>).</summary>
 public sealed class LinuxRepositoryOptions
 {
@@ -15,6 +30,15 @@ public sealed class LinuxRepositoryOptions
     /// <summary>Adresse du miroir qui remplace celui de la distribution.</summary>
     public string? Mirror { get; set; }
 
+    /// <summary>Miroir des correctifs de sécurité ; null = <see cref="Mirror"/> pour Ubuntu, inchangé pour Debian.</summary>
+    public string? SecurityMirror { get; set; }
+
+    /// <summary>Les miroirs ne servent qu'à la construction : le poste garde ceux de la distribution.</summary>
+    public bool MirrorBuildOnly { get; set; }
+
+    /// <summary>Suites ajoutées à celles de la distribution (<c>backports</c>, <c>proposed</c>) ; dépôts à activer pour rpm (<c>crb</c>).</summary>
+    public List<string> Suites { get; set; } = new();
+
     /// <summary>Sections activées dans les dépôts de la distribution (<c>universe</c>, <c>multiverse</c>, <c>non-free</c>).</summary>
     public List<string> Components { get; set; } = new();
 }
@@ -25,7 +49,10 @@ public sealed class LinuxRepository
     /// <summary>Nom du fichier du dépôt, sans extension.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Adresse du dépôt, ou <c>ppa:equipe/nom</c>.</summary>
+    /// <summary>
+    /// Adresse du dépôt, <c>ppa:equipe/nom</c>, fichier <c>.repo</c>, ou paquet <c>.deb</c> ou <c>.rpm</c> qui ajoute le dépôt. <c>{id}</c>,
+    /// <c>{version}</c> et <c>{codename}</c> sont remplacés par ceux de l'image.
+    /// </summary>
     public string Url { get; set; } = string.Empty;
 
     /// <summary>Suite d'un dépôt deb (<c>noble</c>, <c>stable</c>) ; null = nom de code de l'image. Sans effet pour rpm.</summary>
@@ -34,8 +61,16 @@ public sealed class LinuxRepository
     /// <summary>Sections d'un dépôt deb (<c>main</c>).</summary>
     public List<string> Components { get; set; } = new();
 
-    /// <summary>Clé publique : fichier de l'ordinateur ou adresse https ; null = dépôt non signé.</summary>
+    /// <summary>Architectures d'un dépôt deb (<c>amd64</c>) ; vide = celles de l'image.</summary>
+    public List<string> Architectures { get; set; } = new();
+
+    /// <summary>Clé publique : fichier de l'ordinateur ou adresse https ; null = dépôt non signé, ou clé d'un PPA demandée à Launchpad.</summary>
     public string? Key { get; set; }
+
+    /// <summary>Empreinte attendue de la clé ; null = la clé reçue est acceptée telle quelle.</summary>
+    public string? Fingerprint { get; set; }
+
+    public LinuxSignature Signature { get; set; }
 
     /// <summary>Priorité des paquets de ce dépôt ; null = celle de la distribution.</summary>
     public int? Priority { get; set; }

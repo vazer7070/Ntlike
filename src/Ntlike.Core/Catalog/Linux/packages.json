@@ -1,0 +1,619 @@
+{
+  "schemaVersion": 1,
+  "warnings": [
+    {
+      "id": "bootloader",
+      "name": "Chargeur de démarrage",
+      "category": "Démarrage",
+      "risk": "dangerous",
+      "notes": "La machine ne démarre plus.",
+      "packages": {
+        "debian": ["grub-pc", "grub-pc-bin", "grub-efi-*", "grub-common", "grub2-common", "shim-signed", "systemd-boot", "systemd-boot-efi"],
+        "fedora": ["grub2-*", "shim-*", "systemd-boot*"],
+        "suse": ["grub2", "grub2-*", "shim", "systemd-boot"],
+        "arch": ["grub", "efibootmgr"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (3), ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "certificates",
+      "name": "Autorités de certification",
+      "category": "Sécurité",
+      "risk": "dangerous",
+      "notes": "Tous les sites et dépôts en HTTPS sont refusés.",
+      "packages": {
+        "debian": ["ca-certificates", "openssl"],
+        "fedora": ["ca-certificates", "openssl"],
+        "suse": ["ca-certificates", "ca-certificates-mozilla", "openssl"],
+        "arch": ["ca-certificates", "ca-certificates-mozilla", "openssl"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (2), ubuntu-desktop-24.04 (2)"
+    },
+    {
+      "id": "cron",
+      "name": "Tâches planifiées",
+      "category": "Outils",
+      "risk": "risky",
+      "notes": "Les tâches de /etc/cron.* ne sont plus lancées.",
+      "packages": {
+        "debian": ["cron", "cron-daemon-common", "anacron"],
+        "fedora": ["cronie", "cronie-anacron", "crontabs"],
+        "suse": ["cron", "cronie"],
+        "arch": ["cronie"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (2), ubuntu-desktop-24.04 (3)"
+    },
+    {
+      "id": "cryptsetup",
+      "name": "Disques chiffrés (LUKS)",
+      "category": "Base du système",
+      "risk": "risky",
+      "notes": "Un disque chiffré ne s'ouvre plus.",
+      "packages": {
+        "debian": ["cryptsetup", "cryptsetup-bin", "cryptsetup-initramfs", "systemd-cryptsetup"],
+        "fedora": ["cryptsetup", "systemd-cryptsetup"],
+        "suse": ["cryptsetup"],
+        "arch": ["cryptsetup"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (3)"
+    },
+    {
+      "id": "dbus",
+      "name": "D-Bus",
+      "category": "Base du système",
+      "risk": "dangerous",
+      "notes": "Le bureau et les services ne démarrent plus.",
+      "packages": {
+        "debian": ["dbus", "dbus-bin", "dbus-daemon", "dbus-user-session", "dbus-session-bus-common", "dbus-system-bus-common"],
+        "fedora": ["dbus", "dbus-broker", "dbus-common"],
+        "suse": ["dbus-1", "dbus-broker"],
+        "arch": ["dbus", "dbus-broker*"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (6), ubuntu-desktop-24.04 (6)"
+    },
+    {
+      "id": "desktop-settings",
+      "name": "Paramètres du bureau",
+      "category": "Bureau",
+      "risk": "caution",
+      "notes": "Écran, réseau et comptes se règlent en ligne de commande.",
+      "packages": {
+        "debian": ["gnome-control-center*", "plasma-systemsettings", "systemsettings", "cinnamon-control-center*", "xfce4-settings", "mate-control-center*"],
+        "fedora": ["gnome-control-center*", "plasma-systemsettings", "xfce4-settings"],
+        "suse": ["gnome-control-center*", "systemsettings6", "xfce4-settings"],
+        "arch": ["gnome-control-center", "systemsettings", "xfce4-settings"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (3)"
+    },
+    {
+      "id": "desktop-shell",
+      "name": "Bureau",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "notes": "Plus de bureau.",
+      "packages": {
+        "debian": [
+          "gnome-shell", "gnome-session", "gnome-session-bin", "ubuntu-session", "mutter", "mutter-common", "plasma-desktop",
+          "plasma-workspace", "kwin-*", "xfce4-session", "xfdesktop4", "xfwm4", "cinnamon", "muffin", "mate-session-manager", "marco",
+          "lxqt-session", "budgie-core", "budgie-desktop"
+        ],
+        "fedora": [
+          "gnome-shell", "gnome-session", "mutter", "plasma-desktop", "plasma-workspace", "kwin*", "xfce4-session", "cinnamon",
+          "mate-session-manager", "lxqt-session", "budgie-desktop"
+        ],
+        "suse": ["gnome-shell", "gnome-session", "mutter", "plasma6-desktop", "plasma6-workspace", "kwin6*", "xfce4-session"],
+        "arch": [
+          "gnome-shell", "gnome-session", "mutter", "plasma-desktop", "plasma-workspace", "kwin", "xfce4-session", "cinnamon",
+          "mate-session-manager", "lxqt-session", "budgie-desktop"
+        ]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "display-manager",
+      "name": "Écran de connexion",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "notes": "La machine démarre en mode texte.",
+      "packages": {
+        "debian": ["gdm3", "sddm", "lightdm", "lightdm-gtk-greeter", "slick-greeter", "plasma-login-manager"],
+        "fedora": ["gdm", "sddm", "lightdm", "plasma-login-manager"],
+        "suse": ["gdm", "sddm", "lightdm"],
+        "arch": ["gdm", "sddm", "lightdm", "plasma-login-manager"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "display-server",
+      "name": "Affichage (Xorg, Wayland, Mesa)",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "notes": "Plus d'affichage graphique.",
+      "packages": {
+        "debian": ["xserver-xorg*", "xwayland", "libgl1-mesa-dri", "libegl-mesa0", "libglx-mesa0", "mesa-libgallium", "libgbm1", "mesa-vulkan-drivers"],
+        "fedora": ["xorg-x11-server-*", "mesa-dri-drivers", "mesa-libGL", "mesa-libEGL", "mesa-libgbm"],
+        "suse": ["xorg-x11-server*", "Mesa", "Mesa-dri", "xwayland"],
+        "arch": ["xorg-server*", "mesa", "xorg-xwayland"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (23)"
+    },
+    {
+      "id": "dns",
+      "name": "Résolution des noms",
+      "category": "Réseau",
+      "risk": "risky",
+      "notes": "Les noms de sites ne sont plus trouvés.",
+      "packages": {
+        "debian": ["systemd-resolved", "libnss-resolve"],
+        "fedora": ["systemd-resolved"],
+        "suse": ["systemd-resolved", "systemd-network"],
+        "arch": ["systemd-resolvconf"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (1), ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "editor",
+      "name": "Éditeurs de texte",
+      "category": "Outils",
+      "risk": "caution",
+      "notes": "Plus d'éditeur en ligne de commande s'il n'en reste aucun.",
+      "packages": {
+        "debian": ["nano", "vim-tiny", "vim-common", "ed"],
+        "fedora": ["nano", "vim-minimal"],
+        "suse": ["nano", "vim-small"],
+        "arch": ["nano", "vi", "vim"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (4), ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "file-manager",
+      "name": "Gestionnaire de fichiers",
+      "category": "Bureau",
+      "risk": "caution",
+      "notes": "Plus de fenêtre de dossiers.",
+      "packages": {
+        "debian": ["nautilus", "dolphin", "thunar", "nemo", "caja", "pcmanfm-qt"],
+        "fedora": ["nautilus", "dolphin", "thunar", "nemo", "caja"],
+        "suse": ["nautilus", "dolphin", "thunar", "nemo", "caja"],
+        "arch": ["nautilus", "dolphin", "thunar", "nemo", "caja", "pcmanfm-qt"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "filesystem-tools",
+      "name": "Vérification des disques",
+      "category": "Base du système",
+      "risk": "risky",
+      "notes": "Un disque ext4, XFS, Btrfs ou EFI n'est plus vérifié ni agrandi.",
+      "packages": {
+        "debian": ["e2fsprogs", "xfsprogs", "btrfs-progs", "dosfstools", "logsave"],
+        "fedora": ["e2fsprogs", "xfsprogs", "btrfs-progs", "dosfstools"],
+        "suse": ["e2fsprogs", "xfsprogs", "btrfsprogs", "dosfstools"],
+        "arch": ["e2fsprogs", "xfsprogs", "btrfs-progs", "dosfstools"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (5), ubuntu-desktop-24.04 (3)"
+    },
+    {
+      "id": "firmware",
+      "name": "Micrologiciels du matériel",
+      "category": "Matériel",
+      "risk": "risky",
+      "notes": "Wi-Fi, Bluetooth, son ou affichage muets selon la machine.",
+      "packages": {
+        "debian": ["linux-firmware*", "firmware-misc-nonfree", "firmware-linux*", "firmware-sof-signed", "firmware-amd-graphics", "firmware-intel-*"],
+        "fedora": ["linux-firmware*", "alsa-sof-firmware", "amd-gpu-firmware", "intel-gpu-firmware", "intel-audio-firmware"],
+        "suse": ["kernel-firmware-*"],
+        "arch": ["linux-firmware*", "sof-firmware"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (20)"
+    },
+    {
+      "id": "fonts",
+      "name": "Polices de l'interface",
+      "category": "Bureau",
+      "risk": "risky",
+      "notes": "Textes en carrés ou mal affichés.",
+      "packages": {
+        "debian": [
+          "fonts-ubuntu", "fonts-dejavu-core", "fonts-dejavu-mono", "fonts-noto-core", "fonts-noto-color-emoji", "fonts-cantarell",
+          "fontconfig", "fontconfig-config"
+        ],
+        "fedora": ["google-noto-*", "dejavu-sans-fonts", "adwaita-*-fonts", "fontconfig"],
+        "suse": ["google-noto-*", "dejavu-fonts", "adwaita-fonts", "fontconfig"],
+        "arch": ["ttf-dejavu", "noto-fonts", "cantarell-fonts", "adwaita-fonts", "fontconfig"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (7)"
+    },
+    {
+      "id": "initramfs",
+      "name": "Image de démarrage (initramfs)",
+      "category": "Démarrage",
+      "risk": "dangerous",
+      "notes": "Un nouveau noyau ne démarre plus.",
+      "packages": {
+        "debian": ["initramfs-tools", "initramfs-tools-core", "initramfs-tools-bin", "dracut", "dracut-core", "dracut-install"],
+        "fedora": ["dracut", "dracut-config-rescue"],
+        "suse": ["dracut", "dracut-ima"],
+        "arch": ["mkinitcpio", "mkinitcpio-busybox"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (5), ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "input",
+      "name": "Clavier, souris et pavé tactile",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "notes": "Plus de clavier ni de souris dans le bureau.",
+      "packages": {
+        "debian": ["libinput10", "libinput-bin", "xkb-data", "keyboard-configuration", "console-setup", "console-setup-linux", "kbd"],
+        "fedora": ["libinput", "xkeyboard-config", "kbd"],
+        "suse": ["libinput10", "xkeyboard-config", "kbd"],
+        "arch": ["libinput", "xkeyboard-config", "kbd"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (5), ubuntu-desktop-24.04 (7)"
+    },
+    {
+      "id": "installer",
+      "name": "Installateur",
+      "category": "Démarrage",
+      "risk": "dangerous",
+      "notes": "L'image ne s'installe plus.",
+      "packages": {
+        "debian": ["casper", "calamares", "calamares-settings-*", "ubiquity", "ubiquity-*", "debian-installer*", "finalrd"],
+        "fedora": ["anaconda*", "livesys-scripts", "dracut-live"],
+        "suse": ["agama*", "yast2-installation"],
+        "arch": ["archinstall", "calamares"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (1)"
+    },
+    {
+      "id": "kernel",
+      "name": "Noyau Linux",
+      "category": "Démarrage",
+      "risk": "dangerous",
+      "notes": "La machine ne démarre plus.",
+      "packages": {
+        "debian": ["linux-image-*", "linux-modules-*", "linux-modules-extra-*", "linux-generic*", "linux-image-generic*"],
+        "fedora": ["kernel", "kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra"],
+        "suse": ["kernel-default", "kernel-default-base", "kernel-default-optional"],
+        "arch": ["linux", "linux-lts", "linux-zen", "linux-hardened"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (4)"
+    },
+    {
+      "id": "libc",
+      "name": "Bibliothèque C",
+      "category": "Base du système",
+      "risk": "dangerous",
+      "notes": "Plus aucun programme ne fonctionne.",
+      "packages": {
+        "debian": ["libc6", "libc-bin", "libcrypt1", "libgcc-s1"],
+        "fedora": ["glibc", "glibc-common", "libgcc", "libxcrypt"],
+        "suse": ["glibc", "glibc-locale-base", "libgcc_s1"],
+        "arch": ["glibc", "gcc-libs"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (4), ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "locales",
+      "name": "Langues du système",
+      "category": "Outils",
+      "risk": "caution",
+      "notes": "Accents et dates en anglais.",
+      "packages": {
+        "debian": ["locales", "locales-all", "language-pack-*"],
+        "fedora": ["glibc-langpack-*", "glibc-all-langpacks", "langpacks-*"],
+        "suse": ["glibc-locale", "glibc-lang"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (1), ubuntu-desktop-24.04 (5)"
+    },
+    {
+      "id": "log-rotation",
+      "name": "Rotation des journaux",
+      "category": "Outils",
+      "risk": "caution",
+      "notes": "Les journaux finissent par remplir le disque.",
+      "packages": {"debian": ["logrotate", "rsyslog"], "fedora": ["logrotate", "rsyslog"], "suse": ["logrotate", "rsyslog"], "arch": ["logrotate"]},
+      "source": "vu dans ubuntu-server-26.04 (2), ubuntu-desktop-24.04 (2)"
+    },
+    {
+      "id": "login",
+      "name": "Connexion et mots de passe",
+      "category": "Base du système",
+      "risk": "dangerous",
+      "notes": "Plus personne ne peut se connecter.",
+      "packages": {
+        "debian": ["libpam-modules", "libpam-modules-bin", "libpam-runtime", "libpam0g", "libpam-systemd"],
+        "fedora": ["pam", "pam-libs", "authselect", "authselect-libs"],
+        "suse": ["pam", "pam-config"],
+        "arch": ["pam", "pambase"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (5), ubuntu-desktop-24.04 (5)"
+    },
+    {
+      "id": "lvm",
+      "name": "Volumes LVM",
+      "category": "Base du système",
+      "risk": "risky",
+      "notes": "Un système installé sur LVM ne démarre plus.",
+      "packages": {
+        "debian": ["lvm2", "dmsetup", "dmeventd"],
+        "fedora": ["lvm2", "device-mapper"],
+        "suse": ["lvm2", "device-mapper"],
+        "arch": ["lvm2", "device-mapper"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (3), ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "mandatory-access",
+      "name": "AppArmor et SELinux",
+      "category": "Sécurité",
+      "risk": "risky",
+      "notes": "Les programmes ne sont plus cloisonnés.",
+      "packages": {
+        "debian": ["apparmor", "libapparmor1"],
+        "fedora": ["selinux-policy", "selinux-policy-targeted", "policycoreutils"],
+        "suse": ["apparmor-parser", "apparmor-profiles", "selinux-policy", "selinux-policy-targeted"],
+        "arch": ["apparmor"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (2), ubuntu-desktop-24.04 (2)"
+    },
+    {
+      "id": "metapackages",
+      "name": "Liste de base de la distribution",
+      "category": "Outils",
+      "risk": "caution",
+      "notes": "Les nouveautés d'une version suivante ne s'installent plus seules.",
+      "packages": {
+        "debian": [
+          "ubuntu-minimal", "ubuntu-standard", "ubuntu-server", "ubuntu-desktop", "ubuntu-desktop-minimal", "kubuntu-desktop",
+          "xubuntu-desktop", "task-*"
+        ],
+        "suse": ["patterns-*"],
+        "arch": ["base", "base-devel"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (3), ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "microcode",
+      "name": "Correctifs du processeur",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Failles du processeur non corrigées si le BIOS est ancien.",
+      "packages": {
+        "debian": ["intel-microcode", "amd64-microcode", "iucode-tool"],
+        "fedora": ["microcode_ctl", "amd-ucode-firmware"],
+        "suse": ["ucode-intel", "ucode-amd"],
+        "arch": ["intel-ucode", "amd-ucode"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (3)"
+    },
+    {
+      "id": "network-manager",
+      "name": "NetworkManager",
+      "category": "Réseau",
+      "risk": "dangerous",
+      "notes": "Plus de réseau sur un poste.",
+      "packages": {"debian": ["network-manager"], "fedora": ["NetworkManager", "NetworkManager-wifi"], "suse": ["NetworkManager"], "arch": ["networkmanager"]},
+      "source": "vu dans ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "networkd",
+      "name": "Réseau de serveur (netplan)",
+      "category": "Réseau",
+      "risk": "dangerous",
+      "notes": "Plus de réseau sur un serveur.",
+      "packages": {"debian": ["netplan.io", "netplan-generator", "python3-netplan", "libnetplan1", "systemd-networkd"]},
+      "source": "vu dans ubuntu-server-26.04 (4), ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "nvidia-driver",
+      "name": "Pilote NVIDIA",
+      "category": "Matériel",
+      "risk": "risky",
+      "notes": "Affichage lent, ou écran noir avec une carte récente.",
+      "packages": {
+        "debian": ["nvidia-driver-*", "nvidia-dkms-*", "nvidia-utils-*", "libnvidia-*", "linux-modules-nvidia-*"],
+        "fedora": ["akmod-nvidia", "xorg-x11-drv-nvidia*", "kmod-nvidia*"],
+        "suse": ["nvidia-*", "x11-video-nvidia*"],
+        "arch": ["nvidia", "nvidia-open", "nvidia-dkms", "nvidia-utils"]
+      }
+    },
+    {
+      "id": "package-manager",
+      "name": "Gestionnaire de paquets",
+      "category": "Base du système",
+      "risk": "dangerous",
+      "notes": "Plus rien ne s'installe ni ne se met à jour.",
+      "packages": {
+        "debian": ["dpkg", "apt", "libapt-pkg*", "gpgv", "sqv", "ubuntu-keyring", "debian-archive-keyring", "debconf"],
+        "fedora": [
+          "rpm", "rpm-libs", "dnf", "dnf5", "dnf-data", "libdnf*", "fedora-repos", "fedora-gpg-keys", "redhat-release", "almalinux-release",
+          "rocky-release"
+        ],
+        "suse": ["rpm", "zypper", "libzypp", "libsolv*"],
+        "arch": ["pacman", "pacman-mirrorlist", "archlinux-keyring"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (6), ubuntu-desktop-24.04 (6)"
+    },
+    {
+      "id": "polkit",
+      "name": "Autorisations d'administration",
+      "category": "Sécurité",
+      "risk": "dangerous",
+      "notes": "Plus aucune action d'administration depuis le bureau.",
+      "packages": {"debian": ["polkitd", "pkexec", "libpolkit-*"], "fedora": ["polkit", "polkit-libs"], "suse": ["polkit", "libpolkit*"], "arch": ["polkit"]},
+      "source": "vu dans ubuntu-server-26.04 (3), ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "portal",
+      "name": "Fichiers, écran et liens des applications isolées",
+      "category": "Bureau",
+      "risk": "risky",
+      "notes": "Snaps, flatpaks et partage d'écran ne fonctionnent plus bien.",
+      "packages": {
+        "debian": ["xdg-desktop-portal", "xdg-desktop-portal-*", "xdg-utils"],
+        "fedora": ["xdg-desktop-portal", "xdg-desktop-portal-*", "xdg-utils"],
+        "suse": ["xdg-desktop-portal", "xdg-desktop-portal-*", "xdg-utils"],
+        "arch": ["xdg-desktop-portal", "xdg-desktop-portal-*", "xdg-utils"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (4)"
+    },
+    {
+      "id": "power",
+      "name": "Batterie et mise en veille",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Plus d'indicateur de batterie ni de mode d'énergie.",
+      "packages": {
+        "debian": ["upower", "power-profiles-daemon", "tuned", "tuned-ppd", "thermald"],
+        "fedora": ["upower", "tuned", "tuned-ppd", "thermald", "power-profiles-daemon"],
+        "suse": ["upower", "tuned", "power-profiles-daemon", "thermald"],
+        "arch": ["upower", "power-profiles-daemon", "thermald", "tuned"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (2), ubuntu-desktop-24.04 (2)"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "category": "Outils",
+      "risk": "dangerous",
+      "notes": "Beaucoup d'outils du système s'arrêtent, dont les mises à jour.",
+      "packages": {
+        "debian": ["python3", "python3-minimal", "python3.*", "libpython3*"],
+        "fedora": ["python3", "python3-libs"],
+        "suse": ["python3*", "python31*"],
+        "arch": ["python"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (9), ubuntu-desktop-24.04 (8)"
+    },
+    {
+      "id": "shell-tools",
+      "name": "Commandes de base",
+      "category": "Base du système",
+      "risk": "dangerous",
+      "notes": "Plus rien ne démarre ni ne s'installe.",
+      "packages": {
+        "debian": [
+          "bash", "dash", "coreutils", "coreutils-from-*", "rust-coreutils", "gnu-coreutils", "util-linux", "mount", "login", "login.defs",
+          "passwd", "sed", "grep", "gzip", "tar", "findutils", "diffutils", "hostname", "sysvinit-utils", "base-files", "base-passwd",
+          "perl-base", "debianutils", "ncurses-base", "ncurses-bin", "bsdutils", "mawk"
+        ],
+        "fedora": ["bash", "coreutils*", "util-linux*", "sed", "grep", "gzip", "tar", "findutils", "filesystem", "setup", "shadow-utils"],
+        "suse": ["bash", "coreutils*", "util-linux*", "sed", "grep", "gzip", "tar", "findutils", "filesystem", "shadow"],
+        "arch": ["bash", "coreutils", "util-linux", "sed", "grep", "gzip", "tar", "findutils", "filesystem", "shadow"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (27), ubuntu-desktop-24.04 (23)"
+    },
+    {
+      "id": "sound",
+      "name": "Son",
+      "category": "Bureau",
+      "risk": "risky",
+      "notes": "Plus de son ni de partage d'écran.",
+      "packages": {
+        "debian": ["pipewire*", "wireplumber", "pulseaudio", "libpipewire-*"],
+        "fedora": ["pipewire*", "wireplumber"],
+        "suse": ["pipewire*", "wireplumber"],
+        "arch": ["pipewire*", "wireplumber"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (9)"
+    },
+    {
+      "id": "ssh-client",
+      "name": "Client SSH",
+      "category": "Outils",
+      "risk": "safe",
+      "notes": "Plus de commande ssh.",
+      "packages": {"debian": ["openssh-client", "openssh-client-*"], "fedora": ["openssh-clients"], "suse": ["openssh-clients"], "arch": ["openssh"]},
+      "source": "vu dans ubuntu-server-26.04 (1), ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "ssh-server",
+      "name": "Serveur SSH",
+      "category": "Outils",
+      "risk": "caution",
+      "notes": "Plus d'accès à distance.",
+      "packages": {
+        "debian": ["openssh-server", "openssh-sftp-server", "ssh-import-id"],
+        "fedora": ["openssh-server"],
+        "suse": ["openssh-server"],
+        "arch": ["openssh"]
+      }
+    },
+    {
+      "id": "sudo",
+      "name": "Droits d'administration (sudo)",
+      "category": "Base du système",
+      "risk": "risky",
+      "notes": "Plus d'administration sans mot de passe de root.",
+      "packages": {"debian": ["sudo", "sudo-rs"], "fedora": ["sudo"], "suse": ["sudo"], "arch": ["sudo"]},
+      "source": "vu dans ubuntu-server-26.04 (2), ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "systemd",
+      "name": "Systemd",
+      "category": "Base du système",
+      "risk": "dangerous",
+      "notes": "La machine ne démarre plus.",
+      "packages": {
+        "debian": ["systemd", "systemd-sysv", "init", "udev", "libsystemd0", "libudev1", "systemd-hwe-hwdb"],
+        "fedora": ["systemd", "systemd-libs", "systemd-udev"],
+        "suse": ["systemd", "udev", "libsystemd0"],
+        "arch": ["systemd", "systemd-libs", "systemd-sysvcompat"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (7), ubuntu-desktop-24.04 (7)"
+    },
+    {
+      "id": "terminal",
+      "name": "Terminal",
+      "category": "Bureau",
+      "risk": "caution",
+      "notes": "Plus de fenêtre de terminal.",
+      "packages": {
+        "debian": ["gnome-terminal", "ptyxis", "konsole", "xfce4-terminal", "mate-terminal", "qterminal", "tilix"],
+        "fedora": ["ptyxis", "gnome-terminal", "konsole", "xfce4-terminal"],
+        "suse": ["gnome-terminal", "gnome-console", "konsole", "xfce4-terminal"],
+        "arch": ["gnome-console", "konsole", "xfce4-terminal"]
+      },
+      "source": "vu dans ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "time-sync",
+      "name": "Mise à l'heure",
+      "category": "Sécurité",
+      "risk": "risky",
+      "notes": "L'horloge dérive : certificats et domaine en erreur.",
+      "packages": {"debian": ["systemd-timesyncd", "chrony", "ntpsec"], "fedora": ["chrony"], "suse": ["chrony"], "arch": ["chrony"]},
+      "source": "vu dans ubuntu-server-26.04 (1), ubuntu-desktop-24.04 (1)"
+    },
+    {
+      "id": "usb-mount",
+      "name": "Clés USB et disques amovibles",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Les clés USB ne s'ouvrent plus seules.",
+      "packages": {
+        "debian": ["udisks2", "gvfs", "gvfs-*", "ntfs-3g", "exfatprogs"],
+        "fedora": ["udisks2", "gvfs", "gvfs-*", "ntfs-3g", "ntfsprogs", "exfatprogs"],
+        "suse": ["udisks2", "gvfs", "gvfs-*", "ntfs-3g", "exfatprogs"],
+        "arch": ["udisks2", "gvfs", "gvfs-*", "ntfs-3g", "exfatprogs"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (3), ubuntu-desktop-24.04 (8)"
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi",
+      "category": "Réseau",
+      "risk": "risky",
+      "notes": "Plus de Wi-Fi ni de réseau 802.1X.",
+      "packages": {
+        "debian": ["wpasupplicant", "iwd", "wireless-regdb"],
+        "fedora": ["wpa_supplicant", "iwd", "wireless-regdb"],
+        "suse": ["wpa_supplicant", "iwd", "wireless-regdb"],
+        "arch": ["wpa_supplicant", "iwd", "wireless-regdb"]
+      },
+      "source": "vu dans ubuntu-server-26.04 (1), ubuntu-desktop-24.04 (2)"
+    }
+  ]
+}
