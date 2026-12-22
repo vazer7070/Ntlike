@@ -10,6 +10,7 @@ using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Secret;
+using Ntlike.Cli.Commands.Usb;
 using Spectre.Console.Cli;
 
 namespace Ntlike.Cli;
@@ -253,6 +254,19 @@ public static class Program
                 .WithDescription("Crée un ISO amorçable à partir d'un dossier de support Windows (Windows, administrateur).")
                 .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--label", "WIN11_PERSO")
                 .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--boot", "uefi", "--certificate", "uefica2023");
+        });
+
+        config.AddBranch("usb", usb =>
+        {
+            usb.SetDescription("Crée des clés USB amorçables.");
+            usb.AddCommand<UsbListCommand>("list")
+                .WithDescription("Liste les clés USB et les cartes SD (Windows).")
+                .WithExample("usb", "list")
+                .WithExample("usb", "list", "--all", "--json");
+            usb.AddCommand<UsbCreateCommand>("create")
+                .WithDescription("Efface un disque et en fait une clé d'installation (Windows, administrateur).")
+                .WithExample("usb", "create", @"D:\ISO\Win11.iso", "--disk", "2")
+                .WithExample("usb", "create", @"C:\NTLike\Media", "--disk", "2", "--layout", "ntfs", "--label", "WIN11", "--yes");
         });
 
         config.AddBranch("secret", secret =>

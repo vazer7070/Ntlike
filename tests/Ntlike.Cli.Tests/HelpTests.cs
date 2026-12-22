@@ -41,6 +41,8 @@ public class HelpTests
         "secret protect",
         "tools",
         "unattend generate",
+        "usb create",
+        "usb list",
         "validate",
         "version",
         "wds scripts",

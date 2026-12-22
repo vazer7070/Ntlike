@@ -5,6 +5,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
@@ -27,6 +28,7 @@ public static class CliServices
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
+        services.AddSingleton<IUsbDiskReader, UsbDiskReader>();
         services.AddSingleton<IImageInventory, OfflineImageInventory>();
         services.AddSingleton<IStandardInput, StandardInput>();
         services.AddSingleton(_ => new ErrorConsole(ConsoleFactory.CreateError()));
