@@ -14,6 +14,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Gui.Tests.Infrastructure;
+using Ntlike.Platform.Windows;
 
 namespace Ntlike.Gui.Tests.Scenarios;
 
@@ -213,6 +214,56 @@ public sealed class SourceWindowTests
 
         Assert.Empty(errors);
         Assert.Equal(SampleImage.MediaRoot, source);
+    }
+
+    /// <summary>Outils et droits de la vraie machine (Windows de l'intégration continue) : aucune hypothèse sur l'ADK ni sur les droits.</summary>
+    [Fact]
+    public void TheToolsOfThisMachineAreDescribed()
+    {
+        using var host = new TestHost();
+        var provider = new WindowsToolStatusProvider(WindowsToolStatusProvider.CreateLocator(() => null), host.Session);
+
+        var report = provider.GetTools();
+        var elevation = provider.GetElevation();
+
+        Assert.Equal(["DISM", "Windows PowerShell", "oscdimg", "Module WinPE"], report.Items.Select(i => i.Name));
+        Assert.All(report.Items, i => Assert.False(string.IsNullOrWhiteSpace(i.Summary)));
+        Assert.All(report.Items, i => Assert.NotEqual(ToolAvailability.Unknown, i.Availability));
+        Assert.Equal(ToolAvailability.Available, report.Items[0].Availability);
+        Assert.DoesNotContain("prochain démarrage", report.Items[0].Summary, StringComparison.Ordinal);
+        Assert.NotNull(report.IsAdkInstalled);
+        Assert.False(string.IsNullOrWhiteSpace(report.AdkSummary));
+        Assert.Equal(!elevation.IsElevated, elevation.CanRestartElevated);
+        Assert.Equal(report.Items, provider.GetTools(refresh: true).Items);
+    }
+
+    [Fact]
+    public void TheChosenAdkFolderIsUsed()
+    {
+        const string Adk = @"D:\Outils\ADK\Assessment and Deployment Kit\Deployment Tools\amd64";
+        const string SystemDism = @"C:\Windows\System32\dism.exe";
+        string? chosen = null;
+        var machine = new ToolProbe
+        {
+            SystemRoot = @"C:\Windows",
+            FileExists = path => path is SystemDism or Adk + @"\DISM\dism.exe" or Adk + @"\Oscdimg\oscdimg.exe",
+            DirectoryExists = path => Adk.StartsWith(path, StringComparison.OrdinalIgnoreCase),
+            GetFileVersion = path => new Version(10, 0, path == SystemDism ? 22621 : 26100, 1),
+        };
+        var locator = new WindowsToolLocator(WindowsToolStatusProvider.WithAdkRoot(machine, () => chosen));
+        using var host = new TestHost();
+        var provider = new WindowsToolStatusProvider(locator, host.Session);
+        Assert.Equal(("Version 10.0.22621.1, fournie par Windows", false), (provider.GetTools().Items[0].Summary, provider.GetTools().IsAdkInstalled));
+
+        chosen = @"D:\Outils\ADK\Assessment and Deployment Kit";
+        var report = provider.GetTools(refresh: true);
+
+        // DismService garde le DISM trouvé au démarrage : la page le dit.
+        Assert.Equal(
+            "Version 10.0.26100.1, fournie par l'ADK (celle de Windows : 10.0.22621.1) ; sera utilisée au prochain démarrage de NTLike",
+            report.Items[0].Summary);
+        Assert.Equal((true, Adk + @"\Oscdimg\oscdimg.exe"), (report.IsAdkInstalled, locator.OscdimgPath));
+        Assert.Contains("Composants absents : module WinPE.", report.AdkSummary, StringComparison.Ordinal);
     }
 
     /// <summary>Ouvre une boîte modale, laisse <paramref name="act"/> y répondre, puis la ferme si elle est encore ouverte.</summary>
