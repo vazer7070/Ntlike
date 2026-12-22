@@ -127,3 +127,25 @@ internal sealed class FakeToolStatusProvider : IToolStatusProvider
         return RestartFailure is { } message ? throw new InvalidOperationException(message) : RestartResult;
     }
 }
+
+/// <summary>Fichiers de preset simulés : résultat de lecture au choix (conversion, avertissements), pannes, écritures enregistrées.</summary>
+internal sealed class FakePresetFileStore : IPresetFileStore
+{
+    public Func<string, LoadedPreset> OnLoad { get; set; } = path => throw new FileNotFoundException($"Fichier absent : {path}");
+
+    public Exception? SaveFailure { get; set; }
+
+    public List<(string Path, DateTimeOffset? ModifiedAt)> Saved { get; } = new();
+
+    public LoadedPreset Load(string path) => OnLoad(path);
+
+    public void Save(string path, Preset preset)
+    {
+        if (SaveFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        Saved.Add((path, preset.ModifiedAt));
+    }
+}

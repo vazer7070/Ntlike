@@ -1,13 +1,13 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
-using Ntlike.Core.Presets;
-using Ntlike.Core.Serialization;
+using Ntlike.App.Services.Source;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels;
 
@@ -42,27 +42,39 @@ public sealed class NavGroupViewModel
 /// <summary>Fenêtre principale : navigation, gestion du preset, barre d'état et journal.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
-    public const string PresetFilter = "Presets NTLike (*.ntlike.json;*.json)|*.ntlike.json;*.json|Tous les fichiers (*.*)|*.*";
+    public const string PresetFilter = PresetDocumentService.FileFilter;
 
-    private readonly IDialogService _dialogs;
-    private readonly IAppSettingsStore _settingsStore;
+    /// <summary>Page qui détaille les problèmes du preset.</summary>
+    private const string IssuesPage = "ApplyViewModel";
+
+    private const string SourcePage = "SourceViewModel";
+    private const string WorkspacePage = "WorkspaceViewModel";
+
+    private readonly PresetDocumentService _presets;
+    private readonly ImageBrowseService _browse;
+    private readonly IHostEnvironment _host;
     private readonly IClipboardService _clipboard;
+
+    /// <summary>Vérification dont l'utilisateur a fermé l'avis : il ne revient que si le résultat change.</summary>
+    private PresetHealth? _dismissedHealth;
 
     public MainViewModel(
         IEnumerable<PageViewModel> pages,
         ProjectSession session,
         ActivityLog log,
         BusyService busy,
-        IDialogService dialogs,
-        IAppSettingsStore settingsStore,
+        PresetDocumentService presets,
+        ImageBrowseService browse,
+        IHostEnvironment host,
         IClipboardService clipboard,
         IMessenger messenger)
     {
         Session = session;
         Log = log;
         Busy = busy;
-        _dialogs = dialogs;
-        _settingsStore = settingsStore;
+        _presets = presets;
+        _browse = browse;
+        _host = host;
         _clipboard = clipboard;
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
@@ -72,6 +84,11 @@ public sealed partial class MainViewModel : ObservableObject
         _selectedPage = ordered.FirstOrDefault();
 
         Session.PropertyChanged += OnSessionPropertyChanged;
+        Session.Editions.CollectionChanged += (_, _) => RefreshSource();
+        Session.SelectedIndexes.CollectionChanged += (_, _) => RefreshSource();
+        _presets.PropertiesChanged += (_, _) => RefreshPreset();
+        _presets.HealthChanged += (_, _) => ShowHealth();
+        _browse.LeftoversChanged += (_, _) => ShowLeftovers();
 
         messenger.Register<MainViewModel, OpenPresetRequest>(this, static (r, m) =>
         {
@@ -88,14 +105,7 @@ public sealed partial class MainViewModel : ObservableObject
                 r.SelectedPage = page;
             }
         });
-        messenger.Register<MainViewModel, NavigateToPageNamedRequest>(this, static (r, m) =>
-        {
-            var page = r.Pages.FirstOrDefault(p => string.Equals(p.GetType().Name, m.PageTypeName, StringComparison.Ordinal));
-            if (page is not null)
-            {
-                r.SelectedPage = page;
-            }
-        });
+        messenger.Register<MainViewModel, NavigateToPageNamedRequest>(this, static (r, m) => r.GoTo(m.PageTypeName));
     }
 
     public ProjectSession Session { get; }
@@ -114,21 +124,106 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLogVisible;
 
+    /// <summary>Avis affiché sous la barre d'outils : résumé de la vérification du preset ; null s'il n'y a rien à signaler.</summary>
+    [ObservableProperty]
+    private string? _noticeText;
+
+    [ObservableProperty]
+    private IssueSeverity _noticeSeverity;
+
+    /// <summary>Montages laissés par une session précédente dans l'espace de travail ; null s'il n'y en a pas.</summary>
+    [ObservableProperty]
+    private string? _leftoversText;
+
     public string WindowTitle =>
         $"NTLike — {Session.Preset.Name}{(Session.IsDirty ? " *" : string.Empty)}" +
         (Session.PresetPath is null ? string.Empty : $" ({Path.GetFileName(Session.PresetPath)})");
 
+    /// <summary>Nom du preset, actualisé quand ses propriétés changent.</summary>
+    public string PresetName => Session.Preset.Name;
+
+    /// <summary>Fichier du preset et rappel de l'action, pour l'infobulle du nom.</summary>
+    public string PresetToolTip => $"{Session.PresetPath ?? "Preset pas encore enregistré"}\nModifier le nom, la description et l'auteur";
+
+    /// <summary>Source et éditions à traiter, pour la barre d'état.</summary>
+    public string SourceText
+    {
+        get
+        {
+            if (Session.SourcePath is not { Length: > 0 } source)
+            {
+                return "Aucune source";
+            }
+
+            var name = WinPath.GetFileName(source) is { Length: > 0 } fileName ? fileName : source;
+            var editions = EditionsToProcess();
+            return editions.Count switch
+            {
+                0 => name,
+                1 => $"{name} — {editions[0]}",
+                _ => $"{name} — {editions.Count} éditions",
+            };
+        }
+    }
+
+    /// <summary>Chemin complet et noms des éditions, pour l'infobulle de la barre d'état.</summary>
+    public string SourceToolTip
+    {
+        get
+        {
+            if (Session.SourcePath is not { Length: > 0 } source)
+            {
+                return "Choisir la source sur la page « Source »";
+            }
+
+            var editions = EditionsToProcess();
+            return editions.Count == 0 ? source : $"{source}\nÀ traiter : {string.Join(", ", editions)}";
+        }
+    }
+
+    /// <summary>Édition montée pour consultation, pour la barre d'état ; null si aucune image n'est montée.</summary>
+    public string? MountedText => Session.Mounted is { } mounted
+        ? $"Montée : {mounted.DisplayName}{(mounted.ReadOnly ? string.Empty : " (modifiable)")}"
+        : null;
+
+    /// <summary>Vrai si la page qui détaille les problèmes du preset existe.</summary>
+    public bool CanShowIssues => Pages.Any(p => p.GetType().Name == IssuesPage);
+
+    /// <summary>
+    /// Active la première page, puis cherche en arrière-plan les montages laissés par une session interrompue (sous Windows, avec
+    /// les droits d'administrateur).
+    /// </summary>
     public async Task InitializeAsync()
     {
         if (SelectedPage is not null)
         {
             await SelectedPage.OnActivatedAsync().ConfigureAwait(true);
         }
+
+        if (HostRequirements.ExplainMissing(_host) is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _browse.FindLeftoversAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (SourceErrors.IsExpected(ex))
+        {
+            Log.Warning($"Recherche des montages laissés de côté impossible : {SourceErrors.DescribeForLog(ex)}");
+        }
     }
 
     async partial void OnSelectedPageChanged(PageViewModel? oldValue, PageViewModel? newValue)
     {
         oldValue?.OnDeactivated();
+        if (NoticeText is not null)
+        {
+            // Le preset a pu être corrigé (ou abîmé) sur la page quittée : l'avis reste exact.
+            _presets.CheckHealth();
+        }
+
         if (newValue is not null)
         {
             try
@@ -143,76 +238,47 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void NewPreset()
-    {
-        if (!ConfirmDiscard())
-        {
-            return;
-        }
+    private void NewPreset() => _presets.CreateEmpty();
 
-        Session.LoadPreset(new Preset { CreatedAt = DateTimeOffset.Now }, null);
-        Log.Info("Nouveau preset.");
+    /// <summary>Nouveau preset à partir d'un modèle livré avec NTLike.</summary>
+    [RelayCommand]
+    private void NewPresetFromTemplate() => _presets.CreateFromTemplate();
+
+    [RelayCommand]
+    private void OpenPreset() => _presets.Open();
+
+    /// <summary>Ouvre un preset (utilisé aussi pour la liste des presets récents et la ligne de commande).</summary>
+    public void OpenPresetFile(string path) => _presets.Open(path);
+
+    [RelayCommand]
+    private void SavePreset() => _presets.Save();
+
+    [RelayCommand]
+    private void SavePresetAs() => _presets.SaveAs();
+
+    /// <summary>Nom, description et auteur du preset.</summary>
+    [RelayCommand]
+    private void EditPresetProperties() => _presets.EditProperties();
+
+    [RelayCommand]
+    private void ShowIssues()
+    {
+        NoticeText = null;
+        GoTo(IssuesPage);
     }
 
     [RelayCommand]
-    private void OpenPreset()
+    private void CloseNotice()
     {
-        if (!ConfirmDiscard())
-        {
-            return;
-        }
-
-        var settings = Session.Settings;
-        var path = _dialogs.OpenFile("Ouvrir un preset", PresetFilter, settings.LastPresetDirectory);
-        if (path is null)
-        {
-            return;
-        }
-
-        OpenPresetFile(path);
-    }
-
-    /// <summary>Ouvre un preset (utilisé aussi pour la liste des presets récents).</summary>
-    public void OpenPresetFile(string path)
-    {
-        try
-        {
-            var preset = JsonSerializer.Deserialize<Preset>(File.ReadAllText(path), NtlikeJson.Options)
-                ?? throw new InvalidDataException("Fichier vide.");
-            Session.LoadPreset(preset, path);
-            RememberPreset(path);
-            Log.Success($"Preset ouvert : {path}");
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
-        {
-            _dialogs.ShowError("Ouvrir un preset", $"Impossible de lire le preset :\n{ex.Message}");
-        }
+        _dismissedHealth = _presets.Health;
+        NoticeText = null;
     }
 
     [RelayCommand]
-    private void SavePreset()
-    {
-        if (Session.PresetPath is null)
-        {
-            SavePresetAs();
-            return;
-        }
-
-        WritePreset(Session.PresetPath);
-    }
+    private void ShowSource() => GoTo(SourcePage);
 
     [RelayCommand]
-    private void SavePresetAs()
-    {
-        var fileName = MakeFileName(Session.Preset.Name) + ".ntlike.json";
-        var path = _dialogs.SaveFile("Enregistrer le preset", PresetFilter, fileName, Session.Settings.LastPresetDirectory);
-        if (path is null)
-        {
-            return;
-        }
-
-        WritePreset(path);
-    }
+    private void ShowWorkspace() => GoTo(WorkspacePage);
 
     [RelayCommand]
     private void ToggleLog() => IsLogVisible = !IsLogVisible;
@@ -224,47 +290,90 @@ public sealed partial class MainViewModel : ObservableObject
     private void CopyLog() => _clipboard.SetText(Log.ToText());
 
     /// <summary>Retourne faux si l'utilisateur refuse d'abandonner des modifications non enregistrées.</summary>
-    public bool ConfirmDiscard() =>
-        !Session.IsDirty || _dialogs.Confirm("Modifications non enregistrées", "Le preset actuel a été modifié. Abandonner les modifications ?");
+    public bool ConfirmDiscard() => _presets.ConfirmDiscard();
 
-    private void WritePreset(string path)
+    private void GoTo(string pageTypeName)
     {
-        try
+        if (Pages.FirstOrDefault(p => string.Equals(p.GetType().Name, pageTypeName, StringComparison.Ordinal)) is { } page)
         {
-            Session.Preset.ModifiedAt = DateTimeOffset.Now;
-            Session.Preset.CreatedAt ??= Session.Preset.ModifiedAt;
-            File.WriteAllText(path, JsonSerializer.Serialize(Session.Preset, NtlikeJson.Options));
-            Session.PresetPath = path;
-            Session.IsDirty = false;
-            RememberPreset(path);
-            Log.Success($"Preset enregistré : {path}");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _dialogs.ShowError("Enregistrer le preset", $"Impossible d'écrire le fichier :\n{ex.Message}");
+            SelectedPage = page;
         }
     }
 
-    private void RememberPreset(string path)
+    /// <summary>Noms des éditions qui seront traitées : celles cochées, sinon celle sélectionnée.</summary>
+    private List<string> EditionsToProcess()
     {
-        var settings = Session.Settings;
-        settings.AddRecentPreset(path);
-        settings.LastPresetDirectory = Path.GetDirectoryName(path);
-        _settingsStore.Save(settings);
+        if (Session.SelectedIndexes.Count > 0)
+        {
+            return Session.SelectedIndexes
+                .Select(index => Session.Editions.FirstOrDefault(e => e.Index == index)?.Name is { Length: > 0 } name ? name : $"index {index}")
+                .ToList();
+        }
+
+        return Session.SelectedEdition is { } edition ? [edition.Name] : [];
+    }
+
+    private void ShowHealth()
+    {
+        var health = _presets.Health;
+        if (health is not { HasIssues: true })
+        {
+            _dismissedHealth = null;
+            NoticeText = null;
+            return;
+        }
+
+        if (health != _dismissedHealth)
+        {
+            NoticeSeverity = health.Errors > 0 ? IssueSeverity.Error : IssueSeverity.Warning;
+            NoticeText = $"Vérification du preset : {health.Text}."
+                + (health.Errors > 0 ? " Les erreurs empêchent son application." : string.Empty);
+        }
+    }
+
+    private void ShowLeftovers()
+    {
+        // Les images montées ailleurs appartiennent à d'autres outils : seule la page « Espace de travail » les montre.
+        var count = _browse.Leftovers?.Count(m => m.IsInWorkspace) ?? 0;
+        LeftoversText = count switch
+        {
+            0 => null,
+            1 => "1 montage à nettoyer",
+            _ => $"{count} montages à nettoyer",
+        };
     }
 
     private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ProjectSession.IsDirty) or nameof(ProjectSession.PresetPath) or nameof(ProjectSession.Preset))
+        switch (e.PropertyName)
         {
-            OnPropertyChanged(nameof(WindowTitle));
+            case nameof(ProjectSession.IsDirty):
+                OnPropertyChanged(nameof(WindowTitle));
+                break;
+            case nameof(ProjectSession.PresetPath):
+            case nameof(ProjectSession.Preset):
+                RefreshPreset();
+                break;
+            case nameof(ProjectSession.SourcePath):
+            case nameof(ProjectSession.SelectedEdition):
+                RefreshSource();
+                break;
+            case nameof(ProjectSession.Mounted):
+                OnPropertyChanged(nameof(MountedText));
+                break;
         }
     }
 
-    private static string MakeFileName(string name)
+    private void RefreshPreset()
     {
-        var invalid = Path.GetInvalidFileNameChars().Concat(['\\', '/', ':', '*', '?', '"', '<', '>', '|']).ToHashSet();
-        var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
-        return string.IsNullOrEmpty(cleaned) ? "preset" : cleaned;
+        OnPropertyChanged(nameof(PresetName));
+        OnPropertyChanged(nameof(PresetToolTip));
+        OnPropertyChanged(nameof(WindowTitle));
+    }
+
+    private void RefreshSource()
+    {
+        OnPropertyChanged(nameof(SourceText));
+        OnPropertyChanged(nameof(SourceToolTip));
     }
 }
