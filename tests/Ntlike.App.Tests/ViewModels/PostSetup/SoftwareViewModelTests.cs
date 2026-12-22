@@ -526,7 +526,7 @@ public class SoftwareViewModelTests
         Assert.Equal(@"Fichier source introuvable : D:\absent.msi.", items[0].Source.Issue?.Message);
         Assert.Contains("NTL-", items[0].Source.Issue?.Detail);
         Assert.Equal("Identifiant du paquet à indiquer.", items[1].PackageId.Issue?.Message);
-        Assert.Equal("Adresse https attendue.", items[2].Source.Issue?.Message);
+        Assert.Equal("Adresse http sans empreinte, le fichier peut être modifié en chemin.", items[2].Source.Issue?.Message);
 
         host.Inputs.AddBytes(@"D:\present.msi", [0]);
         items[0].Kind = SoftwareKind.Msi;

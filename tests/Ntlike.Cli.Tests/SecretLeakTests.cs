@@ -67,6 +67,8 @@ public sealed class SecretLeakTests : IDisposable
         network.ShareUser = @"exemple\lecture";
         network.SharePassword = Secret("partage");
         network.EmbedSharePassword = true;
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = "Agent", Kind = SoftwareKind.Exe, Source = _directory.Write("agent.exe", "agent"), Arguments = "/S /cle={secret}", SecretArguments = Secret("logiciel") });
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Inscription", Kind = ScriptKind.Cmd, Content = "echo inscription", SecretArguments = Secret("script") });
         _preset = _directory.Save(preset);
 
         // Tout secret ajouté au format des presets doit l'être aussi ici.
