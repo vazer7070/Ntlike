@@ -16,7 +16,8 @@ namespace Ntlike.Core.Deployment.Fog;
 /// Client de l'API REST v1 de FOG Project 1.8 (<c>https://&lt;serveur&gt;/fog/api/v1/</c>).
 /// Authentification par jeton porteur, OAuth 2 <c>client_credentials</c> (jeton en cache) ou paire historique ;
 /// identifiants refusés en HTTP sauf <see cref="FogApiClientOptions.AllowInsecureHttp"/> ; épinglage facultatif de la racine
-/// de FOG (SHA-256) ; erreurs RFC 9457 traduites en <see cref="FogApiException"/> ; nouvelles tentatives sur 429/503.
+/// de FOG (SHA-256) ; erreurs RFC 9457 traduites en <see cref="FogApiException"/>, échecs de connexion en
+/// <see cref="FogConnectionException"/> ; nouvelles tentatives sur 429/503.
 /// Aucun jeton n'est journalisé ni inclus dans les messages.
 /// </summary>
 public sealed class FogApiClient : IDisposable
@@ -37,6 +38,7 @@ public sealed class FogApiClient : IDisposable
     private string? _staticSecret2;
     private string? _accessToken;
     private DateTimeOffset _accessTokenExpiry;
+    private volatile RefusedCertificate? _refusedCertificate;
 
     /// <param name="options">Configuration.</param>
     /// <param name="handler">Gestionnaire HTTP (tests, proxy) ; null = <see cref="CreateHandler"/>.</param>
@@ -68,7 +70,7 @@ public sealed class FogApiClient : IDisposable
                 + "Préférez l'épinglage de la racine de FOG (CaFingerprint).");
         }
 
-        var effectiveHandler = handler ?? CreateHandler(options);
+        var effectiveHandler = handler ?? RecordCertificateErrors(CreateHandler(options));
         _http = new HttpClient(effectiveHandler, handler is null || disposeHandler) { Timeout = options.RequestTimeout };
         _http.DefaultRequestHeaders.UserAgent.TryParseAdd(options.UserAgent);
     }
@@ -122,6 +124,37 @@ public sealed class FogApiClient : IDisposable
         return handler;
     }
 
+    /// <summary>Garde les erreurs du dernier certificat refusé : elles expliquent l'échec de la connexion (<see cref="FogConnectionException"/>).</summary>
+    private SocketsHttpHandler RecordCertificateErrors(SocketsHttpHandler handler)
+    {
+        var validate = handler.SslOptions.RemoteCertificateValidationCallback;
+        handler.SslOptions.RemoteCertificateValidationCallback = (sender, certificate, chain, errors) =>
+        {
+            var accepted = validate?.Invoke(sender, certificate, chain, errors) ?? errors == SslPolicyErrors.None;
+            _refusedCertificate = accepted ? null : new RefusedCertificate(errors);
+            return accepted;
+        };
+        return handler;
+    }
+
+    /// <summary>
+    /// Lit l'autorité de certification publiée par le serveur, <b>sans aucune preuve de son authenticité</b> : son empreinte est à
+    /// comparer avec celle qu'affiche FOG (FOG Configuration &gt; Certificates, ligne Root) avant d'être épinglée
+    /// (<see cref="FogOptions.CaFingerprint"/>). Aucun identifiant n'est envoyé.
+    /// </summary>
+    /// <param name="server">Serveur FOG.</param>
+    /// <param name="handler">Gestionnaire (tests) ; null = gestionnaire acceptant tout certificat pour ce seul fichier.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <exception cref="FogCertificateException">Certificat absent ou illisible.</exception>
+    public static async Task<FogPublishedAuthority> ReadPublishedAuthorityAsync(FogServerAddress server, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
+    {
+        using var certificate = await DownloadCaAsync(server, handler, cancellationToken).ConfigureAwait(false);
+        return new FogPublishedAuthority(
+            FogCertificatePinning.ComputeFingerprint(certificate),
+            certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false),
+            certificate.NotAfter.ToUniversalTime());
+    }
+
     /// <summary>
     /// Télécharge la racine publiée par FOG (publique) sans validation TLS, puis vérifie son empreinte : un certificat dont
     /// l'empreinte diffère est refusé (<see cref="FogCertificateException"/>), ce qui rend le téléchargement sûr.
@@ -134,6 +167,21 @@ public sealed class FogApiClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(server);
         var pin = FogCertificatePinning.NormalizeFingerprint(fingerprint);
+        var certificate = await DownloadCaAsync(server, handler, cancellationToken).ConfigureAwait(false);
+        if (!FogCertificatePinning.MatchesFingerprint(certificate, pin))
+        {
+            var actual = FogCertificatePinning.ComputeFingerprint(certificate);
+            certificate.Dispose();
+            throw new FogCertificateException(
+                $"L'empreinte de l'autorité publiée par {server} ({actual}) ne correspond pas à l'empreinte épinglée : connexion refusée.");
+        }
+
+        return certificate;
+    }
+
+    private static async Task<X509Certificate2> DownloadCaAsync(FogServerAddress server, HttpMessageHandler? handler, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(server);
         var ownHandler = handler is null;
         handler ??= new SocketsHttpHandler
         {
@@ -148,28 +196,23 @@ public sealed class FogApiClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            throw new FogCertificateException($"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {ex.Message}", ex);
+            var reason = ex.StatusCode is { } status ? $"réponse {(int)status}" : FogConnectionException.FromRequest(server, ex).Message;
+            throw new FogCertificateException($"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {reason}", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new FogCertificateException(
+                $"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {FogConnectionException.FromTimeout(server, http.Timeout, ex).Message}", ex);
         }
 
-        X509Certificate2 certificate;
         try
         {
-            certificate = FogCertificatePinning.LoadCertificate(content);
+            return FogCertificatePinning.LoadCertificate(content);
         }
         catch (System.Security.Cryptography.CryptographicException ex)
         {
             throw new FogCertificateException("Le fichier ca.cert.der publié par FOG n'est pas un certificat valide.", ex);
         }
-
-        if (!FogCertificatePinning.MatchesFingerprint(certificate, pin))
-        {
-            var actual = FogCertificatePinning.ComputeFingerprint(certificate);
-            certificate.Dispose();
-            throw new FogCertificateException(
-                $"L'empreinte de l'autorité publiée par {server} ({actual}) ne correspond pas à l'empreinte épinglée : connexion refusée.");
-        }
-
-        return certificate;
     }
 
     /// <summary>Libère le client HTTP interne et le verrou du jeton.</summary>
@@ -888,7 +931,7 @@ public sealed class FogApiClient : IDisposable
                 await AuthenticateAsync(request, cancellationToken).ConfigureAwait(false);
             }
 
-            var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var response = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 return response;
@@ -930,6 +973,24 @@ public sealed class FogApiClient : IDisposable
             }
 
             throw error;
+        }
+    }
+
+    /// <summary>Une seule requête ; un échec de connexion est expliqué en français (<see cref="FogConnectionException"/>).</summary>
+    private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        _refusedCertificate = null;
+        try
+        {
+            return await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw FogConnectionException.FromRequest(_options.Server, ex, _refusedCertificate?.Errors, _options.EffectivePinnedFingerprint is not null);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw FogConnectionException.FromTimeout(_options.Server, _http.Timeout, ex);
         }
     }
 
@@ -997,7 +1058,7 @@ public sealed class FogApiClient : IDisposable
             request.Headers.Authorization = new AuthenticationHeaderValue(
                 "Basic",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(oauth.ClientId + ":" + secret)));
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 throw await FogApiException.FromResponseAsync(response, cancellationToken).ConfigureAwait(false);
@@ -1025,6 +1086,8 @@ public sealed class FogApiClient : IDisposable
             _tokenLock.Release();
         }
     }
+
+    private sealed record RefusedCertificate(SslPolicyErrors Errors);
 
     /// <summary>Flux qui ne ferme pas le flux sous-jacent (le contenu multipart est libéré à chaque tentative).</summary>
     private sealed class NonClosingStream(Stream inner) : Stream

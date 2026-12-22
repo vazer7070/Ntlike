@@ -108,7 +108,9 @@ appelé pendant la planification).
 - **Épinglage de l'autorité de FOG** : `CaFingerprint` (SHA-256 de la ligne Root de FOG Configuration > Certificates)
   et/ou `CaCertificatePath`. `FogApiClient.CreateAsync` télécharge `management/other/ca.cert.der` si seule l'empreinte
   est connue et refuse un certificat d'empreinte différente (`FogCertificateException`) ; le gestionnaire HTTP valide
-  ensuite la chaîne du serveur contre cette racine (`FogCertificatePinning`).
+  ensuite la chaîne du serveur contre cette racine (`FogCertificatePinning`). `ReadPublishedAuthorityAsync` lit
+  l'autorité publiée (`FogPublishedAuthority` : `Fingerprint`, `Name`, `ExpiresAt`) sans prouver son origine : une
+  interface peut la proposer, mais l'utilisateur doit la comparer avec celle qu'affiche FOG avant de l'épingler.
 - **Robustesse** : pas de redirection automatique, nouvelles tentatives sur 429 et 503 en respectant `Retry-After`
   (`MaxRetries` = 3, `MaxRetryDelay` = 30 s), en-tête `Idempotency-Key` sur les POST, pagination suivie par
   `links.next` uniquement s'il reste sur l'API du serveur configuré (les identifiants ne partent jamais vers une autre
@@ -119,7 +121,9 @@ appelé pendant la planification).
   `FogProblemCodes` —, `Detail`, `Instance`, `RequestId`, `Errors`, `RetryAfter`, `RequiredScope`), message français
   sans secret. Avant de créer une tâche, le client vérifie l'hôte, son image (présente, activée) et l'absence de tâche
   active, et lève `FogPreconditionException` (`FogPreconditionReason`) : le serveur renverrait sinon une erreur 500 au
-  détail masqué.
+  détail masqué. Un échec de connexion lève `FogConnectionException` (dérivée de `HttpRequestException`) : message
+  français qui dit quoi vérifier (nom, port, délai, protocole), `IsCertificateError` si le certificat du serveur a été
+  refusé, avec la cause (autorité inconnue, autre autorité que celle épinglée, nom différent).
 - **Opérations** : `TestConnectionAsync` (`Version`, `ServerName`), `GetSystemInfoAsync`, `WhoAmIAsync` (identité du
   **serveur**, pas du compte : la route sert surtout à vérifier les identifiants) ; images (`List`, `Search`, `Get`,
   `FindImageByName`, `CreateImageAsync(FogImageDefinition)`, `Update`, `Delete`) ; hôtes (`List`, `Search`, `Get`,

@@ -262,6 +262,12 @@ public sealed record FogTaskProgress(
 /// <summary>Résultat final de <see cref="FogApiClient.WaitForTaskAsync"/>.</summary>
 public sealed record FogTaskResult(FogTaskOutcome Outcome, FogTask? LastState);
 
+/// <summary>Autorité de certification publiée par un serveur FOG, à vérifier avant de l'épingler.</summary>
+/// <param name="Fingerprint">Empreinte SHA-256 (64 chiffres hexadécimaux), valeur de <c>CaFingerprint</c>.</param>
+/// <param name="Name">Nom de l'autorité.</param>
+/// <param name="ExpiresAt">Fin de validité (UTC).</param>
+public sealed record FogPublishedAuthority(string Fingerprint, string Name, DateTime ExpiresAt);
+
 /// <summary>Résultat d'un test de connexion.</summary>
 /// <param name="Version">Version de FOG.</param>
 /// <param name="Identity">Réponse de <c>whoami</c> : identité du serveur ; null sans identifiants.</param>

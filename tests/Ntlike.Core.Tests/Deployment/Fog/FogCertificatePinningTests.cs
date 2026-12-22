@@ -190,7 +190,7 @@ public sealed class FogCertificatePinningTests : IDisposable
         }
     }
 
-    private static X509Certificate2 CreateCa(string subject)
+    internal static X509Certificate2 CreateCa(string subject)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
@@ -200,7 +200,7 @@ public sealed class FogCertificatePinningTests : IDisposable
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
     }
 
-    private static X509Certificate2 CreateLeaf(string dnsName, X509Certificate2 issuer)
+    internal static X509Certificate2 CreateLeaf(string dnsName, X509Certificate2 issuer)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=" + dnsName, key, HashAlgorithmName.SHA256);
@@ -210,6 +210,7 @@ public sealed class FogCertificatePinningTests : IDisposable
         san.AddDnsName(dnsName);
         request.CertificateExtensions.Add(san.Build());
         var serial = RandomNumberGenerator.GetBytes(8);
-        return request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddYears(1), serial);
+        using var certificate = request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddYears(1), serial);
+        return certificate.CopyWithPrivateKey(key);
     }
 }
