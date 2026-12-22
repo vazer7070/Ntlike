@@ -80,7 +80,7 @@ public class UpdatesViewModelTests
     });
 
     [Fact]
-    public void AddPathsRejectsOtherFilesWithAnExplanation()
+    public void AddPathsRejectsOtherFilesWithAnExplanation() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost().WithFiles(@"D:\MAJ\lisezmoi.txt", Cumulative);
         var page = Open(host);
@@ -91,10 +91,11 @@ public class UpdatesViewModelTests
         var message = Assert.Single(host.Dialogs.Messages);
         Assert.Equal("warning", message.Kind);
         Assert.Contains("lisezmoi.txt", message.Message, StringComparison.Ordinal);
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void CancelledDialogsChangeNothing()
+    public void CancelledDialogsChangeNothing() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host);
@@ -105,7 +106,8 @@ public class UpdatesViewModelTests
         Assert.Empty(page.Packages);
         Assert.False(host.Session.IsDirty);
         Assert.False(page.RemoveCommand.CanExecute(null));
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public void AFolderIsOneItemWhoseContentIsListed() => UiThread.Run(async () =>
@@ -136,7 +138,7 @@ public class UpdatesViewModelTests
     [InlineData(@"D:\MAJ\SafeOS\windows11.0-kb5048779-x64.cab", ImageTargets.WinRE)]
     [InlineData(@"D:\MAJ\WinPE-WMI.cab", ImageTargets.BootWinPE)]
     [InlineData(@"D:\MAJ\SetupDU\windows11.0-kb5048780-x64.cab", ImageTargets.Install)]
-    public void DefaultTargetsFollowTheKind(string path, ImageTargets expected)
+    public void DefaultTargetsFollowTheKind(string path, ImageTargets expected) => UiThread.Run(() =>
     {
         using var host = new IntegrateHost().WithFiles(path);
         var page = Open(host);
@@ -144,10 +146,11 @@ public class UpdatesViewModelTests
         page.AddPaths([path]);
 
         Assert.Equal(expected, host.Session.Preset.Updates.Packages[0].Targets);
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void RemoveSelectsTheNextItem()
+    public void RemoveSelectsTheNextItem() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host, new UpdatePackage { Path = Checkpoint }, new UpdatePackage { Path = Cumulative }, new UpdatePackage { Path = DotNet });
@@ -162,10 +165,11 @@ public class UpdatesViewModelTests
         Assert.Empty(host.Session.Preset.Updates.Packages);
         Assert.Null(page.SelectedPackage);
         Assert.False(page.RemoveCommand.CanExecute(null));
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void ReorderingSwitchesToTheManualOrder()
+    public void ReorderingSwitchesToTheManualOrder() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host, new UpdatePackage { Path = Checkpoint }, new UpdatePackage { Path = Cumulative });
@@ -184,10 +188,11 @@ public class UpdatesViewModelTests
         Assert.All(host.Session.Preset.Updates.Packages, p => Assert.Null(p.Order));
         Assert.False(page.MoveUpCommand.CanExecute(null));
         Assert.True(page.MoveDownCommand.CanExecute(null));
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void ForcedOrdersDriveTheManualListAndAreRenumberedByMoves()
+    public void ForcedOrdersDriveTheManualListAndAreRenumberedByMoves() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host, new UpdatePackage { Path = Checkpoint }, new UpdatePackage { Path = Cumulative, Order = 5 }, new UpdatePackage { Path = DotNet, Order = 1 });
@@ -207,10 +212,11 @@ public class UpdatesViewModelTests
         page.ClearOrdersCommand.Execute(null);
         Assert.All(host.Session.Preset.Updates.Packages, p => Assert.Null(p.Order));
         Assert.All(page.Packages, p => Assert.Equal(string.Empty, p.OrderText));
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void OrderTextIsValidatedAndSortsTheList()
+    public void OrderTextIsValidatedAndSortsTheList() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host, new UpdatePackage { Path = Checkpoint }, new UpdatePackage { Path = Cumulative });
@@ -229,10 +235,11 @@ public class UpdatesViewModelTests
         item.OrderText = string.Empty;
         Assert.Null(item.Model.Order);
         Assert.Null(item.OrderError);
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void SortRecommendedUsesTheKindOrder()
+    public void SortRecommendedUsesTheKindOrder() => UiThread.Run(() =>
     {
         const string servicingStack = @"D:\MAJ\ssu-26100.2-x64.cab";
         const string language = @"D:\MAJ\Microsoft-Windows-Client-Language-Pack_x64_fr-fr.cab";
@@ -244,7 +251,8 @@ public class UpdatesViewModelTests
         page.SortRecommendedCommand.Execute(null);
 
         Assert.Equal([servicingStack, language, Checkpoint, Cumulative, DotNet], PresetPaths(host));
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public void AutomaticOrderPreviewComesFromThePlanner() => UiThread.Run(async () =>
@@ -376,7 +384,7 @@ public class UpdatesViewModelTests
     });
 
     [Fact]
-    public void ResetBaseChecksTheCleanupItNeeds()
+    public void ResetBaseChecksTheCleanupItNeeds() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         host.Session.Settings.ConfirmRiskyRemovals = true;
@@ -404,10 +412,11 @@ public class UpdatesViewModelTests
         page.ResetBase = true;
         Assert.True(host.Session.Preset.Updates.ResetBase);
         Assert.Empty(host.Dialogs.Messages);
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
-    public void ResetBaseWithoutCleanupIsReported()
+    public void ResetBaseWithoutCleanupIsReported() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host);
@@ -422,7 +431,8 @@ public class UpdatesViewModelTests
         Assert.True(page.ResetBase);
         Assert.Null(page.CleanupNotice);
         Assert.Empty(host.Dialogs.Messages);
-    }
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public void AnyPathCanBeTyped() => UiThread.Run(async () =>
@@ -513,7 +523,7 @@ public class UpdatesViewModelTests
     });
 
     [Fact]
-    public void BootImageLinkUsesANamedRequest()
+    public void BootImageLinkUsesANamedRequest() => UiThread.Run(() =>
     {
         using var host = new IntegrateHost();
         var page = Open(host);
@@ -524,5 +534,6 @@ public class UpdatesViewModelTests
         page.GoToBootImageCommand.Execute(null);
 
         Assert.Equal(["BootImageViewModel"], requests);
-    }
+        return Task.CompletedTask;
+    });
 }
