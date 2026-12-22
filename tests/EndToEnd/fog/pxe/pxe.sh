@@ -4,7 +4,9 @@
 #
 #   pxe.sh <dossier de travail> start <dépôt fogproject>     monte le réseau et le serveur FOG
 #   pxe.sh <dossier de travail> dhcp isc|kea|dnsmasq         sert la configuration écrite par NTLike dans <travail>/pxe
-#   pxe.sh <dossier de travail> boot <nom> bios|uefi|uefi-sb|uefi-http [options QEMU…]
+#   pxe.sh <dossier de travail> boot <nom> bios|uefi|uefi-sb|uefi-http <attendu> <secondes> [options QEMU…]
+#                                                            démarre un poste, jusqu'au texte attendu (console ou journal web)
+#   pxe.sh <dossier de travail> ntlike <étape> [poste]        lance une étape de PxeFieldTests (projet de tests déjà compilé)
 #   pxe.sh <dossier de travail> in|probe <commande…>         lance une commande sur le serveur, ou depuis un autre poste
 #   pxe.sh <dossier de travail> stop                         arrête et démonte tout
 #
@@ -19,7 +21,7 @@ server=10.77.0.1
 run="$work/run"
 mkdir -p "$run" "$work"/{dl,images,base,tftp,pxe,screens}
 
-inside() { nsenter -t "$(cat "$run/pid")" -m -n -p -- "$@"; }
+inside() { env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy nsenter -t "$(cat "$run/pid")" -m -n -p -- "$@"; }
 
 download() { # <adresse> <fichier> : fichier publié avec son empreinte .sha256
     [ -f "$work/dl/$2" ] && return
@@ -91,6 +93,74 @@ start() {
     inside bash -c "dnsmasq --port=0 --user=root --pid-file=/run/tftp.pid --conf-file=/dev/null --enable-tftp --tftp-root=/tftpboot --log-facility=$run/tftp.log"
 }
 
+media() { # WinPE factice : les signatures attendues par FOG et wimboot, un exécutable UEFI à la place du chargeur, 96 Mo de données
+    local tree="$work/media-tree/Windows"
+    mkdir -p "$work"/media/{Boot,sources} "$tree/Boot/EFI" "$tree/System32"
+    cp "$work/tftp/ipxe.efi" "$tree/Boot/EFI/bootmgfw.efi"
+    head -c 96M /dev/urandom > "$tree/System32/donnees.bin"
+    wimlib-imagex capture "$work/media-tree" "$work/media/sources/boot.wim" WinPE --boot --compress=none > /dev/null
+    { printf 'regf'; head -c 16380 /dev/zero; } > "$work/media/Boot/BCD"
+    { printf '$SDI0001'; head -c 3170296 /dev/zero; } > "$work/media/Boot/boot.sdi"
+    rm -rf "$work/media-tree"
+}
+
+dhcp() { # sert la configuration générée ; la précédente est arrêtée
+    local config="$work/pxe" log="$run/dhcp-$1.log"
+    inside bash -c 'for f in /run/dhcp-*.pid; do [ -f "$f" ] && kill "$(cat "$f")" && rm -f "$f"; done; sleep 1' || true
+    : > "$log"
+    case $1 in
+        isc)
+            inside bash -c ": > /run/leases; dhcpd -4 -t -cf $config/dhcpd.conf 2> $log && { nohup dhcpd -4 -f -d -cf $config/dhcpd.conf -lf /run/leases -pf /run/dhcpd.pid br0 >> $log 2>&1 & echo \$! > /run/dhcp-isc.pid; }" ;;
+        kea)
+            inside bash -c "mkdir -p /run/kea /var/lib/kea; export KEA_PIDFILE_DIR=/run/kea KEA_LOCKFILE_DIR=/run/kea; sed -i 's/\"\\*\"/\"br0\"/' $config/kea-dhcp4.conf
+                kea-dhcp4 -t $config/kea-dhcp4.conf >> $log 2>&1 && { nohup kea-dhcp4 -c $config/kea-dhcp4.conf >> $log 2>&1 & echo \$! > /run/dhcp-kea.pid; }" ;;
+        dnsmasq)
+            inside bash -c "nohup ip netns exec dhcp dnsmasq -k --port=0 --user=root --conf-file=/dev/null --interface=eth0 --dhcp-range=10.77.0.100,10.77.0.200 --dhcp-leasefile=/run/leases-other --log-dhcp --log-facility=- > $run/dhcp-other.log 2>&1 & echo \$! > /run/dhcp-other.pid
+                nohup dnsmasq -k --user=root --interface=br0 --conf-file=$config/dnsmasq-proxy.conf --log-facility=- > $log 2>&1 & echo \$! > /run/dhcp-proxy.pid" ;;
+    esac
+    sleep 2
+}
+
+boot() {
+    local name=$1 firmware=$2 expected=$3 limit=$4 serial="$work/screens/$1.serial" web="$work/fog/run/nginx-access.log" start code=1
+    shift 4
+    local machine=(-machine q35,accel=tcg) nic=(-device virtio-net-pci,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1,romfile=) files=/usr/share/OVMF vars="$work/screens/$name.vars"
+    case $firmware in
+        # La console SeaBIOS est recopiée sur le port série ; la carte porte l'iPXE de QEMU.
+        bios) machine=(-machine pc,accel=tcg,graphics=off); nic=(-device e1000,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1) ;;
+        uefi | uefi-http) cp $files/OVMF_VARS_4M.fd "$vars"
+            machine+=(-drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$vars") ;;
+        uefi-sb) cp $files/OVMF_VARS_4M.ms.fd "$vars"
+            machine=(-machine q35,accel=tcg,smm=on -global driver=cfi.pflash01,property=secure,value=on
+                -drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,file="$vars") ;;
+    esac
+    : > "$serial"
+    start=$(wc -l < "$web")
+    inside nice -n 10 qemu-system-x86_64 "${machine[@]}" -name "$name" -cpu "${CPU:-Nehalem}" -smp 1 -m "${MEMORY:-1536}" -display none -vga std \
+        -netdev tap,id=lan,ifname=tap0,script=no,downscript=no "${nic[@]}" -device virtio-rng-pci \
+        -serial "file:$serial" -monitor "unix:$run/monitor,server,nowait" -no-reboot "$@" &
+    local client=$! clock=$SECONDS
+    while [ $((SECONDS - clock)) -lt "$limit" ] && kill -0 "$client" 2> /dev/null; do
+        if { cat "$serial"; tail -n "+$((start + 1))" "$web"; } | grep -aqE "$expected"; then code=0; break; fi
+        sleep 1
+    done
+    [ -n "${LINGER:-}" ] && [ $code = 0 ] && sleep "$LINGER"
+    echo "screendump $work/screens/$name.png -f png
+quit" | timeout 20 socat - "unix-connect:$run/monitor" > /dev/null 2>&1 || true
+    wait "$client" || true
+    tail -n "+$((start + 1))" "$web" > "$work/screens/$name.web"
+    echo "$name ($firmware) : $([ $code = 0 ] && echo obtenu || echo "« $expected » absent") après $((SECONDS - clock)) s"
+    return $code
+}
+
+ntlike() {
+    local where=()
+    [ "${2:-serveur}" = poste ] && where=(ip netns exec probe)
+    inside "${where[@]}" bash -ec "set -a; . $work/fog/fog.env; NTLIKE_PXE_FIELD=$work; set +a; cd $here/../../../..
+        dotnet test tests/Ntlike.Core.Tests/Ntlike.Core.Tests.csproj --no-build -nologo --logger 'console;verbosity=detailed' \
+            --filter FullyQualifiedName~PxeFieldTests.$1"
+}
+
 stop() {
     if [ -f "$run/pid" ]; then
         kill -9 "$(cat "$run/pid")" 2> /dev/null || true
@@ -102,6 +172,10 @@ stop() {
 case $verb in
     start) start "$@" ;;
     stop) stop ;;
+    media) media ;;
+    dhcp) dhcp "$@" ;;
+    boot) boot "$@" ;;
+    ntlike) ntlike "$@" ;;
     in) inside "$@" ;;
     probe) inside ip netns exec probe "$@" ;;
     *) sed -n '2,12p' "$0" >&2; exit 2 ;;
