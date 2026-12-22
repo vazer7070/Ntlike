@@ -336,8 +336,10 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
   native) ; copies vers les ruches, le magasin de composants et les fichiers d'amorçage refusées ; `..` et chemins hors de
   l'image refusés.
 - **Ruches toujours déchargées** : chaque chargement est suivi d'un déchargement dans `Finally`, avec nouvelles tentatives.
-  Après un arrêt brutal du processus, une ruche peut rester chargée (`reg unload HKLM\NTLIKE_…` manuel) ; un nettoyage
-  préalable a été demandé à la colonne vertébrale.
+  Après un arrêt brutal du processus, une ruche peut rester chargée : l'exécution suivante (native ou par script exporté) la
+  décharge au début du plan et avant tout chargement sous le même nom (voir `e-execution.md`, 1.10). Seuls les noms de
+  `OfflineHives.AllMountedRoots` sont concernés ; ils sont communs à tout l'ordinateur, deux exécutions simultanées ne sont
+  donc pas prises en charge.
 - **Privilèges** : SeBackupPrivilege et SeRestorePrivilege contournent les ACL ; ils ne sont activés que pendant l'appel,
   pour les seules ruches montées, puis restaurés. NTLike doit être exécuté élevé pour écrire.
 - **Réglages affaiblissant la sécurité** (UAC, SmartScreen, Smart App Control, LabConfig, mises à niveau sur matériel non
@@ -351,8 +353,8 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 1. **Action dynamique de démasquage CBS** : réalisée (`UnhidePackagesAction`, `IRegistryEditor.UnhidePackages`) ; le script
    `Add-Type` ne sert plus qu'à l'export PowerShell.
 2. **`RegFileWriter.FullKey` convertissait `/` en `\`** : corrigé (test d'aller-retour d'un fichier .reg).
-3. **Nettoyage préalable des ruches** : avant `RegCommands.Load`, tenter `reg unload` (échec toléré) ou faire nettoyer par
-   l'exécuteur les montages `HKLM\NTLIKE_*` restés chargés après une interruption.
+3. **Nettoyage préalable des ruches** : réalisé par l'exécuteur et le script exporté (`RegCommands.LoadedMountKey`,
+   `OfflineHives.AllMountedRoots`, `LoadedHivesKey`, `IsLoadedFrom`).
 
 ## Tests
 

@@ -347,8 +347,8 @@ public sealed class PowerShellScriptExporter
             script.Line("    2 = plan terminé avec des étapes en échec (facultatives ou -ContinueOnError) ;");
             script.Line("    3 = exécution refusée (plan en erreur, reprise impossible, contenu sensible manquant).");
             script.Line("    Ctrl+C (dans une console) arrête l'action en cours puis exécute les retours arrière.");
-            script.Line("    Registre : reg.exe import peut être refusé pour les valeurs protégées par UCPD et pour les clés");
-            script.Line("    réservées à TrustedInstaller ; l'exécuteur natif de NTLike n'a pas cette limite.");
+            script.Line("    Registre : reg.exe import est refusé par les clés réservées à TrustedInstaller (l'exécuteur natif de");
+            script.Line("    NTLike les ouvre avec les privilèges de restauration) et peut l'être pour les valeurs protégées par UCPD.");
             script.Line(string.Empty);
             script.Line(".PARAMETER StartAtStep");
             script.Line("    Identifiant de l'étape de reprise : les étapes précédentes sont ignorées. Reprendre à l'intérieur d'une");
@@ -919,8 +919,8 @@ public sealed class PowerShellScriptExporter
 
             if (Comments)
             {
-                code.Comment("Import par reg.exe : refus possible pour les valeurs protégées par UCPD (Windows 11 24H2 et suivants)");
-                code.Comment("et pour les clés réservées à TrustedInstaller (l'exécuteur natif utilise les privilèges de restauration).");
+                code.Comment("Import par reg.exe : refus possible pour les clés réservées à TrustedInstaller (l'exécuteur natif utilise les");
+                code.Comment("privilèges de restauration) et pour les valeurs protégées par UCPD (Windows 11 24H2 et suivants).");
                 var sensitive = SensitiveRegistryValues(action);
                 if (sensitive.Count > 0)
                 {
