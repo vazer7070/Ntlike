@@ -23,7 +23,7 @@ internal static class Confirmation
     public static Task<bool> AskAsync(IAnsiConsole prompts, string question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(prompts);
-        var prompt = new ConfirmationPrompt(Markup.Escape(question))
+        var prompt = new ConfirmationPrompt(ConsoleOutput.Escape(question))
         {
             Yes = 'o',
             No = 'n',

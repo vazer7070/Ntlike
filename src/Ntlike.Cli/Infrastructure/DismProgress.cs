@@ -19,7 +19,7 @@ internal static class DismProgress
                 .Columns(new TaskDescriptionColumn(), new ProgressBarColumn(), new PercentageColumn(), new ElapsedTimeColumn())
                 .StartAsync(async context =>
                 {
-                    var task = context.AddTask(Markup.Escape(title));
+                    var task = context.AddTask(ConsoleOutput.Escape(title));
                     await operation(new SynchronousProgress(value => task.Value = Math.Clamp(value, 0, 100))).ConfigureAwait(false);
                     task.Value = 100;
                 }).ConfigureAwait(false);

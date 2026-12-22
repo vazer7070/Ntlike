@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
+using Ntlike.Cli.Reports;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -20,7 +22,7 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
     internal sealed class Settings : ArtifactSettings
     {
         [CommandOption("--only <ARTEFACT>")]
-        [Description("Artefact à générer : capture-kit, ipxe ou snapins ; option répétable. Par défaut : ceux que le preset active (deployment.fog).")]
+        [Description("capture-kit, ipxe ou snapins ; répétable. Par défaut : ceux du preset.")]
         public string[] Only { get; set; } = [];
 
         public override ValidationResult Validate() =>
@@ -34,12 +36,7 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
         var fog = preset.Deployment.Fog;
-        if (!fog.Enabled)
-        {
-            notes.Add("L'intégration FOG n'est pas activée dans ce preset (deployment.fog.enabled) : ses réglages sont utilisés malgré tout.");
-            fog.Enabled = true;
-        }
-
+        fog.Enabled = true;
         if (settings.Only.Length > 0)
         {
             var only = settings.Only.Select(o => o.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
@@ -52,40 +49,20 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
         {
             throw new CliException(
                 ExitCodes.InvalidArguments,
-                "Ce preset ne demande aucun artefact FOG (generateCaptureKit, generateIpxeMenu, generateSnapins).",
+                "Ce preset ne demande aucun artefact FOG.",
                 "Indiquez --only capture-kit, --only ipxe ou --only snapins.");
-        }
-    }
-
-    protected override IEnumerable<string> NextSteps(Settings settings, ArtifactSet artifacts, IReadOnlyList<ArtifactFile> files)
-    {
-        var fog = artifacts.Preset.Deployment.Fog;
-        if (fog.GenerateCaptureKit)
-        {
-            yield return @"Capture : copier CaptureKit sur une clé USB ou un partage (jamais sur le disque à capturer), puis lancer "
-                + DeploymentLayout.CaptureScriptFileName + @" sur la machine de référence (CaptureKit\README.md).";
-        }
-
-        if (fog.GenerateIpxeMenu)
-        {
-            yield return @"Menu iPXE : héberger le WinPE du kit réseau et créer l'entrée de menu dans FOG (Ipxe\README.md).";
-        }
-
-        if (fog.GenerateSnapins)
-        {
-            yield return @"Snapins : téléverser les paquets .zip dans FOG avec les champs de " + DeploymentLayout.SnapinManifestFileName + @" (Snapins\README.md).";
         }
     }
 }
 
 /// <summary>Scripts et fichiers de réponses WDS, sans construction.</summary>
-internal sealed class WdsScriptsCommand(IAnsiConsole console, ErrorConsole errors, DeploymentArtifacts generator, IHostEnvironment host)
+internal sealed class WdsScriptsCommand(IAnsiConsole console, ErrorConsole errors, DeploymentArtifacts generator, IHostEnvironment host, PlanRunner runner)
     : ArtifactCommand<WdsScriptsCommand.Settings>(console, errors, generator)
 {
     internal sealed class Settings : ArtifactSettings
     {
         [CommandOption("--target-dir <DOSSIER>")]
-        [Description("Dossier Windows où les fichiers seront utilisés, inscrit dans les scripts. Par défaut : le dossier de --output sous Windows, sinon celui d'une construction (C:\\NTLike\\Output\\WDS).")]
+        [Description("Dossier Windows inscrit dans les scripts. Par défaut : --output sous Windows, sinon {output}\\WDS.")]
         public string? TargetDirectory { get; set; }
 
         public override ValidationResult Validate() => TargetDirectory is not null && !HostPaths.IsWindowsAbsolute(TargetDirectory.Trim())
@@ -97,37 +74,61 @@ internal sealed class WdsScriptsCommand(IAnsiConsole console, ErrorConsole error
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
-        var wds = preset.Deployment.Wds;
-        if (!wds.Enabled)
-        {
-            notes.Add("L'intégration WDS n'est pas activée dans ce preset (deployment.wds.enabled) : ses réglages sont utilisés malgré tout.");
-            wds.Enabled = true;
-        }
-
-        if (wds.RunImport)
-        {
-            notes.Add("L'import demandé par le preset (deployment.wds.runImport) n'est pas exécuté par cette commande : lancez les scripts vous-même.");
-            wds.RunImport = false;
-        }
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.RunImport = false;
     }
 
     protected override string InstalledDirectory(Settings settings, ArtifactSet artifacts, string directory) =>
         settings.TargetDirectory?.Trim() ?? (host.IsWindows && HostPaths.IsWindowsAbsolute(directory) ? directory : artifacts.Root);
 
-    protected override IEnumerable<string> NextSteps(Settings settings, ArtifactSet artifacts, IReadOnlyList<ArtifactFile> files)
+    /// <summary>WDS n'importe que des .wim : l'édition d'une image .esd ou .swm est exportée ici, ou la commande qui le fait est donnée.</summary>
+    protected override async Task<int> CompleteAsync(Settings settings, ArtifactSet artifacts, string directory, CancellationToken cancellationToken)
     {
-        var directory = InstalledDirectory(settings, artifacts, HostPaths.ToAbsolute(settings.Output!));
-        if (files.Any(f => f.RelativePath.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) && !HostPaths.ToAbsolute(settings.Output!).Equals(directory, StringComparison.OrdinalIgnoreCase))
+        if (artifacts.Export is not { } export)
         {
-            yield return $"Copier les fichiers dans {directory} : les scripts y cherchent leurs fichiers de réponses (--target-dir pour un autre dossier).";
+            return ExitCodes.Success;
         }
 
-        if (files.Any(f => f.RelativePath == DeploymentLayout.WdsInstallImageScriptFileName))
+        var name = WinPath.GetFileName(export.Destination);
+        if (File.Exists(Path.Combine(directory, name)))
         {
-            yield return $"Image importée par {DeploymentLayout.WdsInstallImageScriptFileName} : celle que produit « ntlike build » dans l'espace de travail ; paramètre -ImagePath pour une autre.";
+            return ExitCodes.Success;
         }
 
-        yield return "Lancer les scripts dans Windows PowerShell 5.1, en administrateur, comme l'explique README.md.";
+        var installed = InstalledDirectory(settings, artifacts, directory);
+        var target = WinPath.Combine(installed, name);
+        var arguments = export.Action.Arguments.Replace(export.Destination, target, StringComparison.OrdinalIgnoreCase);
+        var ready = host.IsWindows && host.Elevation.IsElevated && host.ToLocalPath(export.Source) is { } source && File.Exists(source);
+        if (!ready || !installed.Equals(directory, StringComparison.OrdinalIgnoreCase))
+        {
+            Errors.Console.WriteError($"image à exporter vers {target} :");
+            Errors.Console.WriteRawLine("dism.exe " + arguments);
+            return ExitCodes.Error;
+        }
+
+        var layout = new WorkspaceLayout(HostPaths.ToAbsolute(settings.Workspace));
+        var plan = new BuildPlan
+        {
+            Title = "Export pour WDS",
+            Layout = layout,
+            CreatedAt = host.Now,
+            Steps = [new PlanStep { Id = "wds:export", Title = $"Exporter {name}", Phase = PlanPhase.Artifacts, IsLongRunning = true, Actions = [export.Action with { Arguments = arguments }] }],
+        };
+        var result = await runner.RunAsync(
+            plan,
+            new ExecutionOptions { LogFile = runner.ResolveLogFile(null, plan, whatIf: false), LockFile = runner.LockFile },
+            new ConsoleExecutionObserver(Console, verbose: false, artifacts.Masker, simulation: false),
+            cancellationToken).ConfigureAwait(false);
+        if (result.Success)
+        {
+            Console.WriteRawLine(target);
+        }
+        else if (result.Error is { } error)
+        {
+            Errors.Console.WriteError(error);
+        }
+
+        return ExecutionReport.ExitCode(result);
     }
 }
 
@@ -142,17 +143,12 @@ internal sealed class NetworkKitCommand(IAnsiConsole console, ErrorConsole error
     protected override ArtifactKind Kind => ArtifactKind.NetworkKit;
 
     /// <summary>« KitImageSource = None » et « composants ignorés » : conséquences de <see cref="Configure"/>, pas du preset.</summary>
-    protected override IReadOnlyCollection<string> HiddenIssueCodes => ["NTL-NET-008", "NTL-NET-009"];
+    protected override IReadOnlyCollection<string> HiddenIssueCodes => [NetworkKitIssueCodes.WinPENotBuilt, NetworkKitIssueCodes.WinPEComponentsIgnored];
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
         var network = preset.Deployment.Network;
-        if (!network.Enabled)
-        {
-            notes.Add("Le kit de déploiement réseau n'est pas activé dans ce preset (deployment.network.enabled) : ses réglages sont utilisés malgré tout.");
-            network.Enabled = true;
-        }
-
+        network.Enabled = true;
         if (network.StageImage)
         {
             // Une construction copie l'image produite sur le partage, sous son extension réelle : deploy.cmd doit l'y trouver.
@@ -168,21 +164,8 @@ internal sealed class NetworkKitCommand(IAnsiConsole console, ErrorConsole error
         network.PublishToShare = false;
         if (network.KitImageSource != NetworkKitImageSource.None)
         {
-            notes.Add("L'image WinPE du kit n'est pas construite par cette commande : « ntlike build » s'en charge (DISM, ADK) ; README.md décrit la construction manuelle.");
+            notes.Add("WinPE du kit non construit : « ntlike build » s'en charge.");
             network.KitImageSource = NetworkKitImageSource.None;
         }
-
-        if (network.WinPEOptionalComponents.Count > 0)
-        {
-            notes.Add("Composants facultatifs demandés par le preset, à ajouter au WinPE construit à la main : " + string.Join(", ", network.WinPEOptionalComponents) + ".");
-        }
-    }
-
-    protected override IEnumerable<string> NextSteps(Settings settings, ArtifactSet artifacts, IReadOnlyList<ArtifactFile> files)
-    {
-        var network = artifacts.Preset.Deployment.Network;
-        yield return $"Copier le contenu de Share sur {network.SharePath}, puis y placer l'image : {DeploymentLayout.ShareImageRelativePath(network)}.";
-        yield return @"Intégrer WinPE\startnet.cmd au WinPE démarré par les postes (README.md).";
-        yield return @"Vérifier Share\Scripts\deploy.cmd sur un poste d'essai : il efface le disque cible.";
     }
 }

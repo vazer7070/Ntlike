@@ -18,19 +18,19 @@ public abstract class PresetSourceSettings : CommandSettings
     public string PresetPath { get; set; } = string.Empty;
 
     [CommandOption("-s|--source <CHEMIN>")]
-    [Description("Source à personnaliser : fichier .iso, dossier de support Windows extrait, ou fichier .wim/.esd/.swm.")]
+    [Description("ISO, dossier de support ou fichier WIM/ESD/SWM.")]
     public string? Source { get; set; }
 
     [CommandOption("-i|--index <INDEX>")]
-    [Description("Édition (index) à traiter ; option répétable. Par défaut : toutes les éditions connues de la source, sinon l'index 1.")]
+    [Description("Édition à traiter ; répétable. Par défaut : toutes.")]
     public int[] Indexes { get; set; } = [];
 
     [CommandOption("-w|--workspace <DOSSIER>")]
-    [Description("Espace de travail (Media, Mount, Scratch, Temp, Logs, Output). Par défaut : C:\\NTLike.")]
+    [Description("Espace de travail. Par défaut : C:\\NTLike.")]
     public string Workspace { get; set; } = @"C:\NTLike";
 
     [CommandOption("--preset-dir <DOSSIER>")]
-    [Description("Dossier du preset sur l'ordinateur de construction (jeton {preset}), s'il diffère de celui du fichier : utile pour préparer un plan ou un script sur un autre ordinateur.")]
+    [Description("Dossier du preset sur l'ordinateur de construction (jeton {preset}).")]
     public string? PresetDirectory { get; set; }
 
     /// <summary>Vrai si la commande exige <c>--source</c>.</summary>
@@ -76,16 +76,20 @@ public abstract class PresetSourceSettings : CommandSettings
 public class BuildSettings : PresetSourceSettings
 {
     [CommandOption("--in-place")]
-    [Description("Pour un dossier de support : le modifier sur place au lieu de le copier dans l'espace de travail.")]
+    [Description("Modifie le dossier de support sur place, sans le copier.")]
     public bool InPlace { get; set; }
 
     [CommandOption("--iso <CHEMIN>")]
-    [Description("Chemin de l'ISO à créer (prioritaire sur le preset). Le jeton {output} désigne le dossier Output de l'espace de travail.")]
+    [Description("ISO à créer (prioritaire sur le preset). {output} : dossier Output de l'espace de travail.")]
     public string? IsoOutput { get; set; }
 
     [CommandOption("--mounted <DOSSIER>")]
-    [Description("Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte (un seul index).")]
+    [Description("Édition déjà montée dans ce dossier (un seul index).")]
     public string? MountedDirectory { get; set; }
+
+    [CommandOption("--winre-per-edition")]
+    [Description("Traite winre.wim dans chaque édition au lieu de copier celui de la première.")]
+    public bool WinREPerEdition { get; set; }
 
     public override ValidationResult Validate() => base.Validate() is { Successful: false } error
         ? error
@@ -98,6 +102,7 @@ public class BuildSettings : PresetSourceSettings
     {
         var request = base.ToRequest(knownImages, presetDirectory);
         request.CopySourceToWorkspace = !InPlace;
+        request.ServiceWinREPerEdition = WinREPerEdition;
         request.ExistingMountDirectory = MountedDirectory is null ? null : HostPaths.ToAbsolute(MountedDirectory);
         request.IsoOutputPath = IsoOutput is null ? null : HostPaths.ToAbsoluteOrToken(IsoOutput);
         return request;

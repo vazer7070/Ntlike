@@ -71,7 +71,7 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
             : ConsoleOutput.CreateTable("Identifiant", "Nom", "Catégorie", "Risque");
         foreach (var item in items)
         {
-            var risk = new Markup($"[{CatalogItem.RiskColor(item.Entry.Risk)}]{Markup.Escape(RiskText(item))}[/]");
+            var risk = ConsoleOutput.Styled($"[{CatalogItem.RiskColor(item.Entry.Risk)}]{RiskText(item)}[/]");
             Text[] start = [new(item.Entry.Id), new(item.Entry.Name)];
             Text category = new(item.Entry.Category ?? string.Empty);
             table.AddRow(hasReference ? [.. start, new Text(item.Reference ?? string.Empty), category, risk] : [.. start, category, risk]);

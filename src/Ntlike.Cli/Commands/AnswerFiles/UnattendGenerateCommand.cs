@@ -206,7 +206,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
                 ImageName = string.IsNullOrWhiteSpace(wds.InstallImageName) ? preset.Name : wds.InstallImageName.Trim(),
             },
         });
-        context.Issues.AddRange(document.Issues.Where(i => !blobReported || i.Code != "NTL-DOM-026"));
+        context.Issues.AddRange(document.Issues.Where(i => !blobReported || i.Code != DomainIssueCodes.BlobNotProvided));
         return new AnswerFile(document.GetBytes(), document.ContainsSecrets, document.Passes, Custom: false);
     }
 
@@ -215,23 +215,23 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
     {
         const string property = "unattend.customAnswerFile";
         var source = context.ExpandTokens(prepared.Preset.Unattend.CustomAnswerFile!.Trim());
-        if (ReadInput(prepared, context, source, "Fichier de réponses personnalisé", "NTL-UNATT-001", property) is not { } bytes)
+        if (ReadInput(prepared, context, source, "Fichier de réponses personnalisé", UnattendIssueCodes.CustomFileMissing, property) is not { } bytes)
         {
             return null;
         }
 
         if (UnattendPlanner.CheckCustomAnswerFile(bytes, out var hasWindowsPE) is { } error)
         {
-            context.AddIssue(IssueSeverity.Error, "NTL-UNATT-002", $"Fichier de réponses personnalisé invalide ({Display(source)}) : {error}.", property);
+            context.AddIssue(IssueSeverity.Error, UnattendIssueCodes.CustomFileInvalid, $"Fichier de réponses personnalisé invalide ({Display(source)}) : {error}.", property);
             return null;
         }
 
         if (scenario == UnattendScenario.MediaInstall && !hasWindowsPE)
         {
-            context.Warn("NTL-UNATT-005", "Le fichier de réponses personnalisé ne contient pas de passe windowsPE : placé à la racine du support, il n'est pas reporté dans Windows\\Panther.", property);
+            context.Warn(UnattendIssueCodes.CustomFileWithoutWindowsPE, "Le fichier de réponses personnalisé ne contient pas de passe windowsPE : placé à la racine du support, il n'est pas reporté dans Windows\\Panther.", property);
         }
 
-        context.AddIssue(IssueSeverity.Info, "NTL-UNATT-004", "Fichier de réponses personnalisé : il est copié tel quel, les autres réglages Unattend du preset ne sont pas appliqués.", property);
+        context.AddIssue(IssueSeverity.Info, UnattendIssueCodes.CustomFileIgnoresSettings, "Fichier de réponses personnalisé : il est copié tel quel, les autres réglages Unattend du preset ne sont pas appliqués.", property);
         using var stream = new MemoryStream(bytes, writable: false);
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         var root = XDocument.Load(reader).Root!;
@@ -260,7 +260,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
         }
 
         var path = context.ExpandTokens(domain.OfflineBlobFile.Trim());
-        if (ReadInput(prepared, context, path, "Fichier de jonction hors ligne", "NTL-DOM-008", property) is not { } bytes)
+        if (ReadInput(prepared, context, path, "Fichier de jonction hors ligne", DomainIssueCodes.BlobFileNotFound, property) is not { } bytes)
         {
             reported = true;
             return null;
@@ -270,7 +270,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
         if (!content.IsValid)
         {
             reported = true;
-            context.AddIssue(IssueSeverity.Error, "NTL-DOM-010", $"Fichier de jonction hors ligne invalide ({Display(path)}) : {content.Error}.", property);
+            context.AddIssue(IssueSeverity.Error, DomainIssueCodes.BlobInvalid, $"Fichier de jonction hors ligne invalide ({Display(path)}) : {content.Error}.", property);
         }
 
         return content.Blob;

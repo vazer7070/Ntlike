@@ -1,4 +1,5 @@
 using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 using Spectre.Console;
@@ -47,7 +48,7 @@ internal sealed class SecretSession
         ArgumentNullException.ThrowIfNull(issues);
         foreach (var message in _failures.Messages.Where(m => !issues.Any(i => i.Message.Contains(m, StringComparison.Ordinal))).ToList())
         {
-            issues.Add(new ValidationIssue(IssueSeverity.Error, "NTL-SECRET-001", message));
+            issues.Add(new ValidationIssue(IssueSeverity.Error, PlanContext.SecretIssueCode, message));
         }
     }
 

@@ -164,7 +164,7 @@ internal sealed class SecretCheckCommand(IAnsiConsole console, IHostEnvironment 
         foreach (var secret in secrets)
         {
             var (color, label) = StatusLabel(secret.Status);
-            table.AddRow(new Text(secret.Path), new Text(secret.Purpose), new Text(StorageLabel(secret)), new Markup($"[{color}]{Markup.Escape(secret.Detail is null ? label : $"{label} : {secret.Detail}")}[/]"));
+            table.AddRow(new Text(secret.Path), new Text(secret.Purpose), new Text(StorageLabel(secret)), ConsoleOutput.Styled($"[{color}]{(secret.Detail is null ? label : $"{label} : {secret.Detail}")}[/]"));
         }
 
         console.WriteFull(table);

@@ -102,13 +102,7 @@ internal sealed class ValidateCommand(IAnsiConsole console, ErrorConsole errors,
 
         IssueReport.Write(console, issues, masker);
         var (color, verdict) = exitCode == ExitCodes.Success ? ("green", "Preset valide") : ("red", "Preset non valide");
-        console.WriteFull(new Markup($"[bold {color}]{verdict}[/] : {Markup.Escape(loaded.Preset.Name)} ({Markup.Escape(IssueCounts.Of(issues).Describe())})."));
-        console.WriteRawLine();
-        if (string.IsNullOrWhiteSpace(settings.Source))
-        {
-            console.WriteNote("Seul le preset a été contrôlé : ajoutez --source pour contrôler aussi le plan (fichiers d'entrée, édition, outils).");
-        }
-
+        console.WriteMarkupLine($"[bold {color}]{verdict}[/] : {loaded.Preset.Name} ({IssueCounts.Of(issues).Describe()}).");
         return exitCode;
     }
 }

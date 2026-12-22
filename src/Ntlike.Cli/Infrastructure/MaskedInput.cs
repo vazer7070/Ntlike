@@ -14,7 +14,7 @@ internal static class MaskedInput
     public static string Ask(IAnsiConsole prompts, string label, CancellationToken cancellationToken, bool allowEmpty = false)
     {
         ArgumentNullException.ThrowIfNull(prompts);
-        var prompt = new TextPrompt<string>(Markup.Escape(label)).Secret();
+        var prompt = new TextPrompt<string>(ConsoleOutput.Escape(label)).Secret();
         if (allowEmpty)
         {
             prompt.AllowEmpty();

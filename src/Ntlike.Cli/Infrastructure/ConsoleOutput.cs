@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ntlike.Core.Serialization;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -54,11 +55,26 @@ internal static class ConsoleOutput
         }
     }
 
+    /// <summary>
+    /// Texte à placer dans un balisage : rien n'y est interprété, ni les crochets, ni un nom entre deux-points (<c>:fog:</c>),
+    /// que Spectre.Console remplacerait par un symbole.
+    /// </summary>
+    public static string Escape(string? text) =>
+        Markup.Escape(text ?? string.Empty).Replace(":", ":[default][/]", StringComparison.Ordinal);
+
+    /// <summary>Balisage dont les valeurs interpolées sont du texte brut (<see cref="Escape"/>).</summary>
+    public static Markup Styled(FormattableString value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var arguments = value.GetArguments().Select(a => a is IFormattable ? a : Escape(a?.ToString())).ToArray();
+        return new Markup(string.Format(CultureInfo.CurrentCulture, value.Format, arguments));
+    }
+
     /// <summary>Écrit une ligne balisée ; les valeurs interpolées sont échappées. Aucune coupure en sortie redirigée.</summary>
     public static void WriteMarkupLine(this IAnsiConsole console, FormattableString value)
     {
         ArgumentNullException.ThrowIfNull(console);
-        console.WriteFull(Markup.FromInterpolated(value));
+        console.WriteFull(Styled(value));
         console.WriteRawLine();
     }
 
@@ -80,7 +96,7 @@ internal static class ConsoleOutput
         var table = new Table().Border(TableBorder.Rounded);
         foreach (var column in columns)
         {
-            table.AddColumn(new TableColumn(Markup.Escape(column)));
+            table.AddColumn(new TableColumn(new Text(column)));
         }
 
         return table;

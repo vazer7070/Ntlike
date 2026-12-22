@@ -148,6 +148,12 @@ internal sealed class IsoCreateCommand(
             new ExecutionOptions { WhatIf = settings.WhatIf, LogFile = logFile, LockFile = runner.LockFile },
             new ConsoleExecutionObserver(console, settings.Verbose, simulation: settings.WhatIf),
             cancellationToken).ConfigureAwait(false);
+        if (result.ErrorCode == ExecutionErrorCodes.AlreadyRunning)
+        {
+            errors.Console.WriteError(result.Error!);
+            return ExitCodes.Busy;
+        }
+
         console.WriteRawLine();
         ExecutionReport.Write(console, result, SecretMasker.Default, "Création de l'ISO");
         if (logFile is not null)

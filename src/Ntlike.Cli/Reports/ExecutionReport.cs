@@ -26,6 +26,7 @@ internal static class ExecutionReport
         {
             ExecutionErrorCodes.PlanHasErrors => ExitCodes.ValidationFailed,
             ExecutionErrorCodes.ResumeStepNotFound or ExecutionErrorCodes.ResumeInsideScope => ExitCodes.InvalidArguments,
+            ExecutionErrorCodes.AlreadyRunning => ExitCodes.Busy,
             ExecutionErrorCodes.CompletedWithErrors => ExitCodes.CompletedWithErrors,
             _ => result.Completed ? ExitCodes.CompletedWithErrors : ExitCodes.ExecutionFailed,
         };
@@ -49,7 +50,7 @@ internal static class ExecutionReport
             [
                 Cell((i + 1).ToString(CultureInfo.InvariantCulture)),
                 Cell(masker.Apply(step.Title)),
-                new Markup($"[{ConsoleExecutionObserver.OutcomeColor(step.Outcome)}]{Markup.Escape(ConsoleExecutionObserver.OutcomeLabel(step.Outcome))}[/]"),
+                ConsoleOutput.Styled($"[{ConsoleExecutionObserver.OutcomeColor(step.Outcome)}]{ConsoleExecutionObserver.OutcomeLabel(step.Outcome)}[/]"),
                 Cell(executed ? DurationText.Format(step.Duration) : "—"),
                 Cell(step.Warnings.Count == 0 ? string.Empty : step.Warnings.Count.ToString(CultureInfo.InvariantCulture)),
             ]);
@@ -59,8 +60,7 @@ internal static class ExecutionReport
         var warnings = result.Warnings.Count();
         var tail = $" — durée {DurationText.Format(result.Duration)}, {(warnings == 0 ? "aucun avertissement" : warnings == 1 ? "1 avertissement" : $"{warnings} avertissements")}.";
         var (color, title) = Headline(result, operation);
-        console.WriteFull(new Markup($"[bold {color}]{Markup.Escape(title)}[/]{Markup.Escape(tail)}"));
-        console.WriteRawLine();
+        console.WriteMarkupLine($"[bold {color}]{title}[/]{tail}");
         if (!result.Success && !string.IsNullOrWhiteSpace(result.Error))
         {
             console.WriteMarkupLine($"[red]{(result.ErrorCode is null ? string.Empty : result.ErrorCode + " : ")}{masker.Apply(result.Error)}[/]");
