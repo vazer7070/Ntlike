@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Components;
 using Ntlike.Core.Files;
 using Ntlike.Core.Media;
 
@@ -39,15 +40,17 @@ public static partial class PresetValidator
                 }
             }
 
+            var kept = MediaPaths.Kept(media.RemovePaths);
             foreach (var (i, value) in Items(media.RemovePaths))
             {
                 var path = Index("media.removePaths", i);
-                var relative = MediaPaths.TryNormalize(value, out var problem, allowWildcards: true);
+                var keep = RemovalPatterns.IsKeep(value);
+                var relative = MediaPaths.TryNormalize(keep ? RemovalPatterns.Bare(value) : value, out var problem, allowWildcards: true);
                 if (string.IsNullOrEmpty(relative))
                 {
                     ErrorDetailed("NTL-MEDIA-123", path, $"Retrait du support : {problem ?? "c'est la racine du support."}", value);
                 }
-                else if (MediaPaths.CriticalFile(relative) is { } critical)
+                else if (!keep && MediaPaths.CriticalFile(relative, kept) is { } critical)
                 {
                     Warning("NTL-MEDIA-124", path, $"Fichier nécessaire retiré du support : {critical}");
                 }

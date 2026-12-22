@@ -130,7 +130,7 @@ Les tableaux ci-dessous les décrivent.
 | `removeFeaturePayload` | `false` | Supprime aussi les fichiers des fonctionnalités désactivées : les réactiver demandera une source. |
 | `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité ; ceux que Windows masque ou dit permanents sont rendus supprimables. |
 | `unhidePackages` | `false` | Rend supprimables tous les paquets masqués ou permanents, pas seulement ceux de `removePackages`. |
-| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). |
+| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). `!Windows\Web\Screen` garde ce dossier quand `Windows\Web` est supprimé. |
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
@@ -367,7 +367,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | Propriété | Défaut | Description |
 |---|---|---|
 | `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine), `enabled`. |
-| `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`sources\*-*\*.mui`). |
+| `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`support\*`) ; `!support\logging` garde ce dossier. |
 | `editionConfig` | — | Fichier `sources\ei.cfg` : `editionId` (édition imposée), `channel` (`retail`, `oem`, `volume`), `volumeLicense`. |
 | `setupProductKey` | — | Clé écrite dans `sources\PID.txt`. |
 

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Components;
 using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -130,17 +131,24 @@ public static class MediaContentPlanner
 
         var removals = new List<PsObject>();
         var removed = context.Preset.Media.RemovePaths ?? [];
+        var kept = MediaPaths.Kept(removed);
         for (var i = 0; i < removed.Count; i++)
         {
             var path = $"media.removePaths[{i}]";
-            var relative = MediaPaths.TryNormalize(removed[i], out var error, allowWildcards: true);
+            var keep = RemovalPatterns.IsKeep(removed[i]);
+            var relative = MediaPaths.TryNormalize(keep ? RemovalPatterns.Bare(removed[i]) : removed[i], out var error, allowWildcards: true);
             if (string.IsNullOrEmpty(relative))
             {
                 Report(IssueSeverity.Error, MediaIssues.InvalidPath, $"Retrait du support : {error ?? "c'est la racine du support."}", path, removed[i]);
                 continue;
             }
 
-            if (MediaPaths.CriticalFile(relative) is { } critical)
+            if (keep)
+            {
+                continue;
+            }
+
+            if (MediaPaths.CriticalFile(relative, kept) is { } critical)
             {
                 if (!report)
                 {
@@ -150,12 +158,12 @@ public static class MediaContentPlanner
                 Report(IssueSeverity.Warning, MediaIssues.CriticalFile, $"Fichier nécessaire retiré du support : {critical}", path, CriticalDetail);
             }
 
-            removals.Add(new PsObject(("Folder", WinPath.GetDirectoryName(relative) ?? string.Empty), ("Name", WinPath.GetFileName(relative))));
+            removals.Add(Located(relative));
         }
 
         if (removals.Count > 0)
         {
-            actions.Add(ImageScripts.Create("Retirer des fichiers du support", "Media/RemoveMediaFiles.ps1", ("NtlRoot", root), ("NtlPaths", removals)));
+            actions.Add(ImageScripts.Create("Retirer des fichiers du support", "Media/RemoveMediaFiles.ps1", ("NtlRoot", root), ("NtlPaths", removals), ("NtlKeep", kept.Select(Located).ToList())));
         }
 
         var copies = new List<CopyAction>();
@@ -228,6 +236,8 @@ public static class MediaContentPlanner
     }
 
     private const string CriticalDetail = "Sans ce fichier, ou avec un fichier inadapté, le support ne démarre pas ou n'installe pas Windows.";
+
+    private static PsObject Located(string relative) => new(("Folder", WinPath.GetDirectoryName(relative) ?? string.Empty), ("Name", WinPath.GetFileName(relative)));
 
     private static PowerShellAction AllowOverwrite(IEnumerable<(string Source, string Destination)> copies) => ImageScripts.Create(
         "Rendre modifiables les fichiers remplacés",
