@@ -209,6 +209,7 @@ internal static partial class PostSetupAnalyzer
                 }
 
                 CheckKindRules(model, item, label, path, arguments, sink);
+                CheckSysprep(item.Phase, arguments, label, path + ".arguments", sink);
                 return valid
                     ? new PlannedSoftware { Item = item, Index = index, Key = key, DisplayName = name, SuccessExitCodes = codes }
                     : null;
@@ -291,6 +292,18 @@ internal static partial class PostSetupAnalyzer
         }
 
         CheckKindRules(model, item, label, path, arguments, sink);
+        if (item.Kind is SoftwareKind.Command or SoftwareKind.Exe or SoftwareKind.PowerShell)
+        {
+            var text = fileName + " " + arguments;
+            if (localSource is not null && extension is ".cmd" or ".bat" or ".ps1" && context.Inputs.IsAvailable
+                && !UsesBuildTimeToken(source) && context.Inputs.TryReadBytes(localSource) is { } bytes)
+            {
+                text += "\r\n" + DecodeForScan(bytes);
+            }
+
+            CheckSysprep(item.Phase, text, label, path, sink);
+        }
+
         if (!valid)
         {
             return null;
@@ -378,7 +391,7 @@ internal static partial class PostSetupAnalyzer
             }
 
             var content = PowerShellLiteral.NormalizeNewLines(item.Content!);
-            CheckSysprep(item, content, label, path + ".content", sink);
+            CheckSysprep(item.Phase, content, label, path + ".content", sink);
             var encoding = TextFileEncoding.Utf8Bom;
             if (item.Kind == ScriptKind.Cmd)
             {
@@ -442,7 +455,7 @@ internal static partial class PostSetupAnalyzer
 
             if (bytes is not null)
             {
-                CheckSysprep(item, DecodeForScan(bytes), label, path + ".path", sink);
+                CheckSysprep(item.Phase, DecodeForScan(bytes), label, path + ".path", sink);
             }
         }
 
@@ -706,15 +719,18 @@ internal static partial class PostSetupAnalyzer
         (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
         || (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF)));
 
+    /// <summary>Indique si un script ou une ligne de commande semble lancer sysprep.exe (heuristique sur le texte).</summary>
+    internal static bool LaunchesSysprep(string text) => SysprepRegex().IsMatch(text);
+
     /// <summary>
-    /// Signale un script de la phase SetupComplete (compte SYSTEM) qui semble lancer sysprep.exe : Microsoft ne prend pas en
-    /// charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025).
+    /// Signale un script ou un logiciel de la phase SetupComplete (compte SYSTEM) qui semble lancer sysprep.exe : Microsoft ne
+    /// prend pas en charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025).
     /// </summary>
-    private static void CheckSysprep(ScriptItem item, string text, string label, string path, IssueSink sink)
+    private static void CheckSysprep(PostSetupPhase phase, string text, string label, string path, IssueSink sink)
     {
-        if (item.Phase == PostSetupPhase.SetupComplete && SysprepRegex().IsMatch(text))
+        if (phase == PostSetupPhase.SetupComplete && LaunchesSysprep(text))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} : le script semble lancer sysprep.exe dans la phase SetupComplete, donc sous le compte SYSTEM. Microsoft ne prend pas en charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, explorer.exe et Paramètres peuvent ensuite échouer). Lancez Sysprep depuis une session d'administrateur élevée.", path);
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} semble lancer sysprep.exe dans la phase SetupComplete, donc sous le compte SYSTEM. Microsoft ne prend pas en charge Sysprep sous le compte système local (Windows 11 24H2/25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, explorer.exe et Paramètres peuvent ensuite échouer). Lancez Sysprep depuis une session d'administrateur élevée.", path);
         }
     }
 

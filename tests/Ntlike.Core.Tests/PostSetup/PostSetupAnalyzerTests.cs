@@ -69,6 +69,8 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-systeme")]
     [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-fichier")]
     [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-fichier-utf16")]
+    [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-commande")]
+    [InlineData(PostSetupIssueCodes.SysprepAsSystem, IssueSeverity.Warning, "sysprep-logiciel-fichier")]
     public void Scenario_ReportsIssue(string code, IssueSeverity severity, string scenario)
     {
         var issues = Scenario(scenario);
@@ -253,6 +255,8 @@ public class PostSetupAnalyzerTests
     [Theory]
     [InlineData("sysprep-premiere-session")]
     [InlineData("sysprep-mention")]
+    [InlineData("sysprep-commande-session")]
+    [InlineData("sysprep-dossier")]
     public void Sysprep_IsOnlyReportedWhenLaunchedInSetupComplete(string scenario)
     {
         Assert.DoesNotContain(Scenario(scenario), i => i.Code == PostSetupIssueCodes.SysprepAsSystem);
@@ -481,6 +485,19 @@ public class PostSetupAnalyzerTests
             case "sysprep-fichier-utf16":
                 inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\fin.ps1", "Start-Process -FilePath 'sysprep.exe' -ArgumentList '/generalize'", new UnicodeEncoding(bigEndian: false, byteOrderMark: true));
                 AddScript(new ScriptItem { Name = "Fin", Path = @"D:\Scripts\fin.ps1" });
+                break;
+            case "sysprep-commande":
+                Add(new SoftwareItem { Name = "Généralisation", Kind = SoftwareKind.Command, Arguments = "%WINDIR%\\System32\\Sysprep\\sysprep.exe /generalize /oobe /shutdown" });
+                break;
+            case "sysprep-logiciel-fichier":
+                inputs = new InMemoryPlanInputs().AddText(@"D:\Scripts\capture.cmd", "@echo off\r\nstart /wait %WINDIR%\\System32\\Sysprep\\sysprep.exe /oobe\r\n");
+                Add(new SoftwareItem { Name = "Capture", Kind = SoftwareKind.Command, Source = @"D:\Scripts\capture.cmd" });
+                break;
+            case "sysprep-commande-session":
+                Add(new SoftwareItem { Name = "Généralisation", Kind = SoftwareKind.Command, Arguments = "sysprep.exe /generalize /oobe", Phase = PostSetupPhase.FirstLogon });
+                break;
+            case "sysprep-dossier":
+                Add(Exe("Outil", @"D:\Sysprep\outil.exe"));
                 break;
             case "sysprep-premiere-session":
                 AddScript(new ScriptItem { Name = "Admin", Content = "sysprep.exe /generalize /oobe", Phase = PostSetupPhase.FirstLogon });

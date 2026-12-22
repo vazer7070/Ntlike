@@ -301,6 +301,7 @@ public class PresetValidatorRuleTests
         ["FOG-119 capture sans jeton"] = new("NTL-FOG-119", Warning, p => Fog(p), "deployment.fog.generateCaptureKit"),
         ["FOG-120 chiffrement automatique"] = new("NTL-FOG-120", Info, p => Fog(p), "registry.tweaks"),
         ["FOG-121 système non Windows"] = new("NTL-FOG-121", Warning, p => { Fog(p); p.Deployment.Fog.OsId = 50; }, "deployment.fog.osId"),
+        ["FOG-122 système Other"] = new("NTL-FOG-122", Warning, p => { Fog(p); p.Deployment.Fog.OsId = 99; }, "deployment.fog.osId"),
 
         // WDS.
         ["WDS-101 groupe vide"] = new("NTL-WDS-101", Error, p => { Wds(p); p.Deployment.Wds.ImageGroup = ""; }, "deployment.wds.imageGroup"),

@@ -52,6 +52,7 @@ public class FogArtifactsPlannerTests
         Assert.Contains("key.pem", script.Content, StringComparison.Ordinal);
         Assert.Contains("FOGService", script.Content, StringComparison.Ordinal);
         Assert.Contains("NTLIKE_FOG_TOKEN", script.Content, StringComparison.Ordinal);
+        Assert.Contains("[Security.Principal.WindowsIdentity]::GetCurrent().User.Value -eq 'S-1-5-18'", script.Content, StringComparison.Ordinal);
 
         using var definition = JsonDocument.Parse(steps.OutputFile(@"FOG\CaptureKit\fog-image.json").Content);
         Assert.Equal("Poste NTLike", definition.RootElement.GetProperty("name").GetString());
@@ -59,6 +60,43 @@ public class FogArtifactsPlannerTests
         var readme = steps.OutputFile(@"FOG\CaptureKit\README.md");
         Assert.Equal(TextFileEncoding.Utf8Bom, readme.Encoding);
         Assert.Contains("sysprep /generalize /oobe /shutdown /unattend:", readme.Content, StringComparison.Ordinal);
+        Assert.Contains("**Ne lancez jamais ce script, ni sysprep, depuis un snapin FOG, une tâche planifiée SYSTEM ou `SetupComplete.cmd`.**", readme.Content, StringComparison.Ordinal);
+        Assert.Contains("Windows 11 24H2 et 25H2 et sur Windows Server 2025", readme.Content, StringComparison.Ordinal);
+        Assert.Contains("`start= delayed-auto` pour `FOGService`", readme.Content, StringComparison.Ordinal);
+        Assert.Contains("Il ne l'écrit que dans `ControlSet001`", readme.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ce preset demande le système 99", readme.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptureKit_ForTheOtherSystem_ExplainsThatNoNameIsWritten()
+    {
+        var context = Deploy.Global(FogPreset(p => p.Deployment.Fog.OsId = FogOperatingSystems.Other));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        using var definition = JsonDocument.Parse(steps.OutputFile(@"FOG\CaptureKit\fog-image.json").Content);
+        Assert.Equal(99, definition.RootElement.GetProperty("osID").GetInt32());
+        Assert.Contains("**Ce preset demande le système 99** : corrigez `deployment.fog.osId`", steps.OutputFile(@"FOG\CaptureKit\README.md").Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Snapins_NeverRunSysprep()
+    {
+        var context = Deploy.Global(FogPreset(p =>
+        {
+            p.Deployment.Fog.GenerateCaptureKit = false;
+            p.Deployment.Fog.GenerateSnapins = true;
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Généralisation", Kind = SoftwareKind.Command, Arguments = "sysprep.exe /generalize /oobe /shutdown", Order = 1 });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Msi, Source = @"D:\Sources\7z.msi", Order = 2 });
+        }));
+
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+
+        Assert.Single(steps.Named("fog-snapin"));
+        var issue = Assert.Single(context.Issues, i => i.Code == "NTL-FOG-020");
+        Assert.Contains("Généralisation", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("compte SYSTEM", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("**N'y lancez jamais sysprep**", steps.OutputFile(@"FOG\Snapins\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]

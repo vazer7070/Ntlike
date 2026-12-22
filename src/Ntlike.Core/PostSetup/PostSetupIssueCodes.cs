@@ -127,8 +127,8 @@ public static class PostSetupIssueCodes
     public const string CopyWholeFolderRoot = "NTL-POST-041";
 
     /// <summary>
-    /// Avertissement : un script de la phase SetupComplete semble lancer sysprep.exe sous le compte SYSTEM (non pris en charge par
-    /// Microsoft sur Windows 11 24H2/25H2 et Windows Server 2025).
+    /// Avertissement : un script ou un logiciel de la phase SetupComplete semble lancer sysprep.exe sous le compte SYSTEM (non
+    /// pris en charge par Microsoft sur Windows 11 24H2/25H2 et Windows Server 2025).
     /// </summary>
     public const string SysprepAsSystem = "NTL-POST-042";
 }

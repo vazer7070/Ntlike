@@ -314,7 +314,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 039 | Avertissement | Extension du script incohérente avec son type |
 | 040 | Information | Phase FirstLogon avec les droits du premier utilisateur |
 | 041 | Erreur | `CopyWholeFolder` sur la racine d'un lecteur ou d'un partage |
-| 042 | Avertissement | Script SetupComplete qui semble lancer sysprep.exe sous SYSTEM |
+| 042 | Avertissement | Script ou logiciel SetupComplete qui semble lancer sysprep.exe sous SYSTEM |
 
 Un élément en erreur est exclu des scripts (les autres sont conservés). Les problèmes portent le chemin du preset
 (`postSetup.software[0].source`…).
@@ -363,8 +363,9 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   descripteurs de sécurité jusqu'au poste (déploiement FOG/WDS compris) ; si `icacls` échoue, l'étape continue.
 - Les cmdlets **ScheduledTasks** (déclencheurs, principal, paramètres) et `Get-CimInstance Win32_UserProfile` ne sont pas
   exécutés en test : leur comportement réel sous Windows n'est pas vérifié.
-- La détection de **Sysprep** (`NTL-POST-042`) est une heuristique sur le texte des scripts du preset : un lancement
-  indirect n'est pas détecté. Les extraits des autres modules ne sont pas analysés.
+- La détection de **Sysprep** (`NTL-POST-042`) est une heuristique sur le texte des scripts, sur les lignes de commande et
+  sur les fichiers `.cmd`, `.bat` et `.ps1` des logiciels du preset : un lancement indirect n'est pas détecté. Les extraits
+  des autres modules ne sont pas analysés.
 - Installer des pilotes depuis SetupComplete est déconseillé par Microsoft (expérience dégradée, premier bureau retardé) ;
   les programmes lancés par SetupComplete n'ont pas d'interface visible.
 - Les tests d'exécution réelle couvrent PostSetup.ps1 et des fonctions de la bibliothèque sous **pwsh 7 sous Linux** ;

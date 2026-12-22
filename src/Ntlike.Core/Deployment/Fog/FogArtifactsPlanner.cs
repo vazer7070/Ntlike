@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
@@ -105,7 +106,7 @@ internal static class FogArtifactsPlanner
                 {
                     Description = "Définition de l'image FOG (POST /fog/api/v1/image)",
                 },
-                new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), CaptureReadme(context, fog, imageName, answer.MayContainSecrets))
+                new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), CaptureReadme(context, fog, imageName, definition.OsId, answer.MayContainSecrets))
                 {
                     Encoding = TextFileEncoding.Utf8Bom,
                     Description = "Mode d'emploi du kit de capture",
@@ -114,7 +115,12 @@ internal static class FogArtifactsPlanner
         };
     }
 
-    private static string CaptureReadme(PlanContext context, FogOptions fog, string imageName, bool sensitive)
+    /// <summary>Pourquoi sysprep ne doit pas être lancé sous le compte SYSTEM (celui des snapins).</summary>
+    private const string SysprepAsSystemWarning =
+        "Microsoft ne prend pas en charge sysprep sous le compte système local : sur Windows 11 24H2 et 25H2 et sur Windows Server 2025, "
+        + "l'inscription de certains paquets AppX est ignorée, puis `explorer.exe`, le menu Démarrer ou Paramètres peuvent échouer.";
+
+    private static string CaptureReadme(PlanContext context, FogOptions fog, string imageName, int? osId, bool sensitive)
     {
         var s = new StringBuilder();
         s.Append("# Kit de capture FOG — ").Append(context.Preset.Name).Append("\n\n");
@@ -127,17 +133,24 @@ internal static class FogArtifactsPlanner
         s.Append("1. Déployez l'image NTLike sur une machine de référence enregistrée dans FOG, puis personnalisez-la.\n");
         s.Append("2. Copiez ce dossier sur une clé USB ou un partage : **pas sur le disque système**, qui serait capturé avec l'image.\n");
         s.Append("3. Créez la tâche de capture : dans FOG (hôte, tâches de base, Capture) ou avec `-CreateCaptureTask` ; le jeton d'API FOG (Administration > API > API Tokens) est alors demandé, ou lu dans la variable `NTLIKE_FOG_TOKEN`, et n'est jamais écrit sur disque. L'API exige HTTPS.\n");
-        s.Append("4. Dans une console PowerShell ouverte en administrateur : `powershell.exe -ExecutionPolicy Bypass -File .\\").Append(DeploymentLayout.CaptureScriptFileName).Append(" -CreateCaptureTask`.\n");
+        s.Append("4. Ouvrez une session d'administrateur sur la machine puis, dans une console PowerShell **ouverte en tant qu'administrateur** : `powershell.exe -ExecutionPolicy Bypass -File .\\").Append(DeploymentLayout.CaptureScriptFileName).Append(" -CreateCaptureTask`.\n");
         s.Append("5. La machine s'arrête (`-Reboot` pour redémarrer) : démarrez-la sur le réseau (PXE) ; FOG capture le disque dans l'image « ").Append(imageName).Append(" ».\n\n");
+        s.Append("**Ne lancez jamais ce script, ni sysprep, depuis un snapin FOG, une tâche planifiée SYSTEM ou `SetupComplete.cmd`.** ").Append(SysprepAsSystemWarning).Append(" Le script refuse alors de lancer sysprep.\n\n");
         s.Append("## Client FOG\n\n");
         s.Append("- Agent FOG (`fog-agent`) : le service est arrêté et son identité (`%ProgramData%\\FOG\\agent\\key.pem`, `cert.pem`) supprimée, pour que chaque clone se réinscrive avec sa propre identité.\n");
         s.Append("- Client historique (`FOGService`) : le service est arrêté avant sysprep.\n");
         if (fog.DelayClientUntilSetupComplete)
         {
-            s.Append("- Le service est **désactivé** avant sysprep puis réactivé par `%WINDIR%\\Setup\\Scripts\\SetupComplete.cmd` (lignes ajoutées en fin de fichier), pour éviter un renommage ou une jonction avec l'identité de la machine de référence.\n");
+            s.Append("- Le service est **désactivé** avant sysprep puis réactivé par `%WINDIR%\\Setup\\Scripts\\SetupComplete.cmd` (lignes ajoutées à la fin du fichier, avant son dernier `exit`), pour éviter un renommage ou une jonction avec l'identité de la machine de référence : `start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`, comme à leur installation.\n");
+            s.Append("- Windows n'exécute pas `SetupComplete.cmd` quand la clé de produit relève du canal OEM (éditions clientes hors Enterprise) : le client FOG resterait désactivé. Installez avec une clé de vente au détail, MAK ou KMS cliente.\n");
         }
 
         s.Append('\n');
+        s.Append("## Nom des postes déployés\n\n");
+        s.Append("- Si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOG écrit le nom de l'hôte dans le registre du disque déployé, avant le premier démarrage. Il ne l'écrit que dans `ControlSet001` (`CurrentControlSet` n'existe pas hors ligne) et seulement pour une image enregistrée avec un système Windows.\n");
+        s.Append("- Avec le système « Other » (99), il n'écrit rien et refuse les images redimensionnables : enregistrez l'image avec 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server).");
+        s.Append(osId == FogOperatingSystems.Other ? " **Ce preset demande le système 99** : corrigez `deployment.fog.osId` ou `" + DeploymentLayout.FogImageDefinitionFileName + "` avant de créer l'image.\n" : "\n");
+        s.Append("- Il n'est pas vérifié que ce nom survive à la phase specialize d'une image généralisée, qui applique le nom du fichier de réponses : contrôlez le nom d'un premier poste déployé, ou laissez le client FOG le renommer.\n\n");
         s.Append("## Vérifications avant sysprep\n\n");
         s.Append("- BitLocker doit être désactivé sur le volume système (le script le vérifie).\n");
         s.Append("- En cas d'échec de sysprep, consultez `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log` (applications Microsoft Store installées pour un seul utilisateur, notamment).\n");
@@ -346,6 +359,12 @@ internal static class FogArtifactsPlanner
             return null;
         }
 
+        if (PostSetupAnalyzer.LaunchesSysprep(fileName + " " + arguments))
+        {
+            Skip("sysprep n'est pas pris en charge sous le compte SYSTEM, celui des snapins ; lancez-le depuis la session d'un administrateur");
+            return null;
+        }
+
         if ((fileName is not null && !ScriptText.IsBatchSafe(fileName)) || !arguments.All(c => c is >= ' ' and <= '~'))
         {
             Skip("le nom du fichier ou les arguments contiennent des caractères non ASCII, interdits dans le script cmd du snapin");
@@ -472,7 +491,9 @@ internal static class FogArtifactsPlanner
         s.Append("## Création dans FOG\n\n");
         s.Append("- Interface : Snapins > Create New Snapin, modèle « Batch Script » en mode « Snapin Pack », fichier `.zip`, puis les valeurs `rw` (Snapin Run With) et `rwa` (Snapin Run With Argument) de `").Append(DeploymentLayout.SnapinManifestFileName).Append("`.\n");
         s.Append("- API : `POST /fog/api/v1/snapin/createwithfile` (formulaire multipart : champ `snapinfile` pour le `.zip`, champs `snapin`, `description`, `packtype`, `rw`, `rwa`, `timeout`). Le serveur calcule l'empreinte SHA-512 exigée par le client.\n\n");
-        s.Append("Associez ensuite les snapins aux hôtes ou aux groupes (`POST /fog/api/v1/snapinassociation`). `successExitCodes` est indicatif : FOG enregistre le code de sortie tel quel.\n");
+        s.Append("Associez ensuite les snapins aux hôtes ou aux groupes (`POST /fog/api/v1/snapinassociation`). `successExitCodes` est indicatif : FOG enregistre le code de sortie tel quel.\n\n");
+        s.Append("## Compte d'exécution\n\n");
+        s.Append("Le client FOG exécute les snapins sous le compte SYSTEM. **N'y lancez jamais sysprep**, ni le script `").Append(DeploymentLayout.CaptureScriptFileName).Append("` du kit de capture. ").Append(SysprepAsSystemWarning).Append(" Lancez-les depuis la session d'un administrateur, dans une console élevée.\n");
         return s.ToString();
     }
 }

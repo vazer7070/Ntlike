@@ -155,7 +155,10 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 - **Extrait de post-installation** (`PostSetupHook`, `ContinueOnError = true`) : étape `Final`, ordre 900 avec
   `DelayClientUntilSetupComplete` (après les logiciels et la jonction au domaine), sinon `BeforeSoftware`, ordre 100.
   Il attend le réseau, lance `msiexec` par `Invoke-NtlikeProcess` (codes 0, 3010, 1641 ; redémarrage demandé si
-  nécessaire), vérifie la présence du service, supprime le MSI téléchargé.
+  nécessaire), vérifie la présence du service, supprime le MSI téléchargé. Le MSI du client historique installe
+  `FOGService` sans le démarrer : l'extrait remet son démarrage automatique différé
+  (`sc.exe config FOGService start= delayed-auto` ; `Set-Service` de Windows PowerShell 5.1 ne connaît pas ce type) puis le
+  démarre. L'agent `fog-agent` garde le démarrage automatique (`auto`) de son propre MSI.
 - **Jeton** : `ContainsSecret = true` quand un jeton est intégré ; il est masqué dans le journal MSI détaillé et les
   variables sont supprimées après usage (voir la section 7 pour la limite liée à `Invoke-NtlikeProcess`).
 - **Jonction au domaine déléguée** (`Domain.Mode = FogClient`) : `NTL-FOG-027` (informations à renseigner dans FOG) ou
@@ -165,13 +168,34 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 
 `GenerateCaptureKit` (par défaut). `prepare-capture.ps1` (Windows PowerShell 5.1) :
 
-1. vérifications : droits d'administrateur, BitLocker, fichier de réponses ;
+1. vérifications : droits d'administrateur, compte (voir ci-dessous), BitLocker, fichier de réponses ;
 2. avec `-CreateCaptureTask` : hôte retrouvé par son adresse MAC, image associée ou créée d'après `fog-image.json`,
    aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
    variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque ;
 3. client FOG : arrêt du service, suppression de l'identité de l'agent (chaque clone se réinscrit) et, avec
-   `DelayClientUntilSetupComplete`, désactivation du service et réactivation depuis `SetupComplete.cmd` ;
+   `DelayClientUntilSetupComplete`, désactivation du service et réactivation depuis `SetupComplete.cmd`, avec le type de
+   démarrage d'origine (`start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`) ;
 4. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
+
+**Compte** : le script se lance depuis la session d'un administrateur, dans une console élevée, jamais depuis un snapin
+FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
+(Windows 11 24H2 et 25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, `explorer.exe`, le menu
+Démarrer et Paramètres peuvent ensuite échouer). Sous SYSTEM (`S-1-5-18`), le script s'arrête avant toute modification, sauf
+avec `-SkipSysprep`. Les README du kit et des snapins le rappellent, un logiciel qui lance sysprep n'est pas converti en
+snapin (`NTL-FOG-020`) et un script ou un logiciel de la phase SetupComplete qui le lance est signalé (`NTL-POST-042`).
+
+**SetupComplete.cmd** : rien n'est exécuté après `exit`. Les lignes de réactivation sont donc insérées avant la ligne
+`exit` ou `goto :eof` qui termine le fichier (celui de NTLike finit par `exit /b 0`), sinon ajoutées à la fin ; un `exit`
+ou un `shutdown` situé plus haut donne un avertissement. Le reste du fichier est réécrit octet pour octet et une seconde
+exécution n'ajoute rien. Windows n'exécute pas SetupComplete.cmd avec une clé du canal OEM (`NTL-POST-033`) : le service
+resterait alors désactivé, ce que le README du kit indique.
+
+**Nom des postes** : si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOS écrit le nom de l'hôte
+dans la ruche SYSTEM du disque déployé, avant le premier démarrage. Seules les valeurs de `ControlSet001` sont écrites
+(`CurrentControlSet` n'existe pas dans une ruche hors ligne) et seulement pour les systèmes Windows de FOG. Pour une image
+enregistrée avec le système « Other » (`osID` 99), FOS n'écrit rien et refuse la capture et le déploiement d'une image
+redimensionnable (type 1, celui de NTLike par défaut) : le validateur le signale (`NTL-FOG-122`) et le README aussi.
+Il n'est pas vérifié que ce nom survive à la phase specialize d'une image généralisée.
 
 `unattend-sysprep.xml` vient du générateur de fichiers de réponses (scénario `Sysprep`) ou d'un fichier personnalisé
 copié tel quel ; il est marqué `Sensitive` et signalé (`NTL-FOG-021`) s'il peut contenir des mots de passe.
@@ -200,7 +224,8 @@ La base des fichiers est `IpxeFilesBaseUrl` (sinon `${boot-url}/ntlike`) ; le sc
 local) devient un paquet zip (`packtype` = 1) : dossier du logiciel, enveloppe ASCII `ntlike-install.cmd` (commande
 silencieuse, codes de retour acceptés) et archive créée par `System.IO.Compression.ZipFile` à l'exécution.
 `snapins.json` donne les champs de `snapin/createwithfile` (`rw` = `cmd.exe`, `rwa` = `/c "[FOG_SNAPIN_PATH]\ntlike-install.cmd"`,
-délai) ; les noms de dossiers sont rendus uniques. Les logiciels non convertibles sont signalés (`NTL-FOG-020`).
+délai) ; les noms de dossiers sont rendus uniques. Les logiciels non convertibles sont signalés (`NTL-FOG-020`), y compris
+ceux qui lancent sysprep : le client FOG exécute les snapins sous le compte SYSTEM (section 3.3).
 
 ## 4. Windows Deployment Services (`{output}\WDS`)
 
@@ -346,14 +371,16 @@ kit réseau (étapes, ordre, portées, encodages, fichiers sensibles, validation
 (`startnet.cmd`, `deploy.cmd`, diskpart) ; garde-fous WDS (16 combinaisons d'options : jamais d'écriture du registre
 sans dérogation, jamais `-Force` depuis NTLike). Chaque script PowerShell généré est validé pour Windows PowerShell
 5.1 par `ScriptChecks.AssertPowerShell51` (analyse syntaxique par pwsh si présent, obligatoire avec
-`NTLIKE_REQUIRE_PWSH=1`). Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
+`NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec pwsh et des commandes Windows
+simulées (compte SYSTEM refusé, ordre des étapes, lignes insérées dans SetupComplete.cmd). Aucun test n'exige Windows,
+DISM, l'ADK, un serveur FOG ou WDS.
 
 ## 10. Limites
 
 - Fichiers de réponses, pilotes et image finale dépendent d'autres modules (générateur de fichiers de réponses,
   `DriverPlanner`, `ImagePlanner`) ; ce module ne fait que les placer.
 - Rien n'a été exécuté contre un vrai serveur FOG, un serveur WDS ou un WinPE : les scripts générés sont validés
-  syntaxiquement, pas exécutés. Le comportement de wimboot (BCD, boot.sdi), de `bcdboot /bootex` et de FOG 1.8 suit la
+  syntaxiquement et, pour `prepare-capture.ps1`, exécutés avec des commandes simulées. Le comportement de wimboot (BCD, boot.sdi), de `bcdboot /bootex` et de FOG 1.8 suit la
   documentation de recherche.
 - L'entrée iPXE vise les postes x64 (BIOS et UEFI) ; ARM64 non vérifié (`NTL-FOG-029`). Le module WinPE x86 de l'ADK
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.

@@ -480,6 +480,14 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
   automatique du disque empêcherait la capture.
 - Dossier d'image FOG : nom simple (lettres, chiffres, « - », « _ »), à l'exclusion des noms réservés `.`, `..`, `.chunks`,
   `.fog-pull`, `postdownloadscripts` et `dev`.
+- Système de l'image (`osId`) : 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server) ; laissé vide, NTLike le déduit de la
+  build. Évitez 99 (« Other ») : FOG n'écrit alors aucun nom d'ordinateur sur le disque déployé (réglage
+  `FOG_CHANGE_HOSTNAME_EARLY` du serveur) et refuse les images redimensionnables (type 1, utilisé par défaut).
+- Avec un système Windows, FOG n'écrit ce nom que dans `ControlSet001`, avant le premier démarrage. Il n'est pas vérifié
+  qu'il survive à une image généralisée par sysprep : contrôlez le nom d'un premier poste déployé.
+- Lancez `prepare-capture.ps1` (kit de capture) depuis la session d'un administrateur, dans une console PowerShell élevée,
+  **jamais depuis un snapin FOG**, une tâche planifiée SYSTEM ou SetupComplete : Microsoft ne prend pas en charge sysprep
+  sous le compte SYSTEM (Windows 11 24H2 et 25H2, Windows Server 2025). Le script refuse alors de le lancer.
 
 ### WDS
 
@@ -962,6 +970,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-119` | Avertissement | Kit de capture sans jeton : la tâche de capture devra être créée dans l'interface FOG. |
 | `NTL-FOG-120` | Information | Image de référence FOG : ajoutez `system.prevent-device-encryption`, sinon le chiffrement automatique du disque empêcherait la capture. |
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
+| `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
 
 ### WDS
 

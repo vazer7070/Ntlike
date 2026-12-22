@@ -15,6 +15,9 @@ public static partial class PresetValidator
     /// <summary>Identifiants FOG des systèmes visés par NTLike : Windows 10 (9), Windows 11 (10), Windows Server (11).</summary>
     internal static readonly int[] FogWindowsOsIds = [9, 10, 11];
 
+    /// <summary>Système « Other » : FOS n'y écrit pas le nom d'ordinateur hors ligne et y refuse les images redimensionnables.</summary>
+    internal const int FogOtherOsId = 99;
+
     private static readonly string[] FogReservedImagePaths = [".", "..", ".chunks", ".fog-pull", "postdownloadscripts", "dev"];
 
     [GeneratedRegex(@"^fog_[0-9a-f]{128}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -224,6 +227,15 @@ public static partial class PresetValidator
                 if (!FogOsIds.Contains(osId))
                 {
                     Error("NTL-FOG-113", "deployment.fog.osId", $"Identifiant de système FOG {Number(osId)} inconnu (9 = Windows 10, 10 = Windows 11, 11 = Windows Server).");
+                }
+                else if (osId == FogOtherOsId)
+                {
+                    Warning(
+                        "NTL-FOG-122",
+                        "deployment.fog.osId",
+                        "Système FOG 99 (« Other ») : FOG n'écrit alors aucun nom d'ordinateur dans le registre du disque déployé (le réglage "
+                        + "FOG_CHANGE_HOSTNAME_EARLY reste sans effet) et refuse de capturer ou de déployer une image redimensionnable (type 1, "
+                        + "celui utilisé par défaut). Indiquez 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server).");
                 }
                 else if (!FogWindowsOsIds.Contains(osId))
                 {

@@ -4,8 +4,12 @@
 .DESCRIPTION
     @@HEADER@@
 
+    À lancer depuis une console PowerShell élevée, dans la session d'un administrateur : jamais depuis un snapin FOG, une
+    tâche planifiée SYSTEM ou SetupComplete.cmd. Microsoft ne prend pas en charge sysprep sous le compte système local
+    (Windows 11 24H2 et 25H2, Windows Server 2025) ; le script refuse alors de le lancer.
+
     Étapes :
-      1. vérifications (droits d'administrateur, BitLocker, fichier de réponses) ;
+      1. vérifications (compte, droits d'administrateur, BitLocker, fichier de réponses) ;
       2. facultatif (-CreateCaptureTask) : création de la tâche de capture (type 2) de cet ordinateur avec l'API REST v1
          de FOG ; le jeton d'API est demandé (ou lu dans la variable NTLIKE_FOG_TOKEN) et n'est jamais écrit sur disque ;
       3. préparation du client FOG : arrêt du service, suppression de l'identité de l'agent FOG (chaque clone se
@@ -60,6 +64,11 @@ function Test-NtlikeAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Test-NtlikeLocalSystem {
+    # S-1-5-18 : compte système local (snapin FOG, tâche planifiée SYSTEM, SetupComplete.cmd). Il est aussi administrateur.
+    return ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -eq 'S-1-5-18')
 }
 
 function Test-NtlikeTrue {
@@ -207,19 +216,39 @@ function Add-NtlikeSetupCompleteCommands {
     $path = Join-Path $directory 'SetupComplete.cmd'
     $marker = 'rem NTLike : reactivation du service ' + $Service
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
+
+    # Latin-1 : chaque octet du fichier existant est relu puis réécrit tel quel, quelle que soit sa page de codes.
+    $encoding = [Text.Encoding]::GetEncoding(28591)
     $existing = ''
-    if (Test-Path -LiteralPath $path) { $existing = [IO.File]::ReadAllText($path) }
+    if (Test-Path -LiteralPath $path) { $existing = $encoding.GetString([IO.File]::ReadAllBytes($path)) }
     if ($existing.Contains($marker)) {
         Write-NtlikeStep ('SetupComplete.cmd réactive déjà le service ' + $Service + '.')
         return
     }
-    if ($existing -match '(?im)^\s*@?(exit|shutdown|wpeutil)\b') {
-        Write-NtlikeStep 'SetupComplete.cmd contient exit ou shutdown : vérifiez que les lignes ajoutées en fin de fichier seront exécutées.' -Level Warning
-    }
+
     $block = $marker + "`r`n" + ($Lines -join "`r`n") + "`r`n"
-    if ($existing.Length -eq 0) { $block = '@echo off' + "`r`n" + $block }
-    elseif (-not $existing.EndsWith("`n")) { $block = "`r`n" + $block }
-    [IO.File]::AppendAllText($path, $block, [Text.Encoding]::ASCII)
+    if ($existing.Length -eq 0) {
+        $updated = '@echo off' + "`r`n" + $block
+    }
+    else {
+        # Rien n'est exécuté après « exit » : le bloc est placé avant la ligne qui termine le fichier (celui de NTLike finit ainsi).
+        $before = $existing
+        $after = ''
+        $end = [regex]::Match($existing, '(?im)^[ \t]*@?(?:exit\b|goto[ \t]*:[ \t]*eof\b)[^\r\n]*\s*\z')
+        if ($end.Success) {
+            $before = $existing.Substring(0, $end.Index)
+            $after = $existing.Substring($end.Index)
+        }
+
+        if ($before -match '(?im)^[ \t]*@?(?:exit|shutdown|wpeutil)\b') {
+            Write-NtlikeStep ($path + ' contient exit ou shutdown avant sa dernière ligne : vérifiez que les lignes qui réactivent le service ' + $Service + ' seront exécutées.') -Level Warning
+        }
+
+        if ($before.Length -gt 0 -and -not $before.EndsWith("`n")) { $before += "`r`n" }
+        $updated = $before + $block + $after
+    }
+
+    [IO.File]::WriteAllBytes($path, $encoding.GetBytes($updated))
 }
 
 function Initialize-NtlikeFogClientForCapture {
@@ -243,7 +272,8 @@ function Initialize-NtlikeFogClientForCapture {
         Stop-Service -Name 'FOGService' -Force -ErrorAction SilentlyContinue
         if ($DelayClient) {
             Set-Service -Name 'FOGService' -StartupType Disabled
-            Add-NtlikeSetupCompleteCommands -Service 'FOGService' -Lines @('sc config FOGService start= auto >nul', 'net start FOGService >nul 2>&1')
+            # Le MSI du client historique installe le service en démarrage automatique différé.
+            Add-NtlikeSetupCompleteCommands -Service 'FOGService' -Lines @('sc config FOGService start= delayed-auto >nul', 'net start FOGService >nul 2>&1')
         }
     }
     if (-not $found) {
@@ -284,6 +314,11 @@ if (-not (Test-NtlikeAdministrator)) {
     throw 'Exécutez ce script dans une console PowerShell ouverte en tant qu''administrateur.'
 }
 if (-not $SkipSysprep) {
+    if (Test-NtlikeLocalSystem) {
+        throw ('Sysprep n''est pas pris en charge sous le compte système local (Windows 11 24H2 et 25H2, Windows Server 2025 : ' +
+            'explorer.exe, le menu Démarrer et Paramètres peuvent ensuite échouer). Lancez ce script depuis la session d''un ' +
+            'administrateur, dans une console PowerShell élevée : jamais depuis un snapin FOG, une tâche planifiée SYSTEM ou SetupComplete.cmd.')
+    }
     if (-not (Test-Path -LiteralPath $AnswerFile -PathType Leaf)) {
         throw ('Fichier de réponses introuvable : ' + $AnswerFile)
     }

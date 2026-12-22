@@ -382,8 +382,8 @@ internal static class FogClientPlanner
         }
         else
         {
-            Line("    # Le MSI du client historique ne démarre pas le service.");
-            Line($"    Set-Service -Name '{LegacyServiceName}' -StartupType Automatic");
+            Line("    # Le MSI du client historique installe le service en démarrage automatique différé, sans le démarrer.");
+            Line($"    $null = Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\sc.exe') -ArgumentList 'config {LegacyServiceName} start= delayed-auto' -SuccessExitCodes @(0) -TimeoutMinutes 2");
             Line($"    Start-Service -Name '{LegacyServiceName}'");
             Line("    Write-NtlikeLog -Message 'Client historique FOG installé et démarré (service FOGService).'");
         }

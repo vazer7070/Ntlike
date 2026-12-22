@@ -122,7 +122,10 @@ public sealed class FogOptions
     /// <summary>Dossier de l'image sur le nœud de stockage ; null = dérivé du nom de l'image.</summary>
     public string? ImagePath { get; set; }
 
-    /// <summary>Système d'exploitation FOG (<c>osID</c>, ex. 10 = Windows 11) ; null = déduit de la build.</summary>
+    /// <summary>
+    /// Système d'exploitation FOG (<c>osID</c>, ex. 10 = Windows 11) ; null = déduit de la build. Avec 99 (« Other »), FOG
+    /// n'écrit pas le nom d'ordinateur hors ligne et refuse les images redimensionnables.
+    /// </summary>
     public int? OsId { get; set; }
 
     /// <summary>Type d'image FOG (<c>imageTypeID</c>) ; null = 1 (disque unique redimensionnable).</summary>
