@@ -1,0 +1,162 @@
+using System.ComponentModel;
+using System.Net;
+using System.Text;
+using Ntlike.Cli.Planning;
+using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Presets;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace Ntlike.Cli.Commands.Deploy;
+
+/// <summary>Serveurs DHCP, sous les noms de la ligne de commande.</summary>
+internal static class DhcpNames
+{
+    private static readonly Dictionary<string, DhcpServerKinds> Known = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["windows"] = DhcpServerKinds.Windows, ["isc"] = DhcpServerKinds.Isc, ["kea"] = DhcpServerKinds.Kea, ["dnsmasq"] = DhcpServerKinds.DnsmasqProxy,
+    };
+
+    public static DhcpServerKinds? Parse(string name) => Known.TryGetValue(name.Trim(), out var kind) ? kind : null;
+}
+
+/// <summary>Écrit les configurations DHCP du démarrage réseau, sans construction.</summary>
+internal sealed class PxeConfigCommand(IAnsiConsole console, IPxeProbeNetwork network) : AsyncCommand<PxeConfigCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "<preset>")]
+        [Description("Fichier preset (*.ntlike.json).")]
+        public string PresetPath { get; set; } = string.Empty;
+
+        [CommandOption("-o|--output <DOSSIER>")]
+        [Description("Dossier de sortie. Obligatoire.")]
+        public string? Output { get; set; }
+
+        [CommandOption("--dhcp <SERVEUR>")]
+        [Description("windows, isc, kea ou dnsmasq (proxyDHCP) ; répétable. Par défaut : ceux du preset.")]
+        public string[] Dhcp { get; set; } = [];
+
+        [CommandOption("--tftp <ADRESSE>")]
+        [Description("Adresse ou nom du serveur TFTP, au lieu de celui du preset.")]
+        public string? Tftp { get; set; }
+
+        public override ValidationResult Validate() =>
+            string.IsNullOrWhiteSpace(Output) ? ValidationResult.Error("L'option --output est obligatoire (dossier de sortie).")
+            : Dhcp.FirstOrDefault(d => DhcpNames.Parse(d) is null) is { } unknown ? ValidationResult.Error($"--dhcp : « {unknown} » inconnu. Valeurs : windows, isc, kea, dnsmasq.")
+            : ValidationResult.Success();
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var deployment = PresetFiles.Load(settings.PresetPath).Preset.Deployment;
+        if (settings.Tftp is not null)
+        {
+            deployment.Pxe.ServerAddress = settings.Tftp;
+        }
+
+        var pxe = PxeSettings.FromPreset(deployment.Pxe, deployment.Fog)
+            ?? throw new CliException(ExitCodes.InvalidArguments, "Ce preset n'indique ni serveur PXE ni serveur FOG.", "Ajoutez --tftp <ADRESSE>.");
+        var kinds = settings.Dhcp.Length == 0 ? deployment.Pxe.DhcpServers : settings.Dhcp.Aggregate(DhcpServerKinds.None, (all, d) => all | DhcpNames.Parse(d)!.Value);
+        var files = PxePlanner.Files(pxe, kinds);
+        if (!pxe.IsResolved && files.Any(f => f.Content.Contains(PxeSettings.ServerPlaceholder, StringComparison.Ordinal)))
+        {
+            // Ces fichiers demandent une adresse ; le script Windows garde le nom.
+            var address = (await network.ResolveAsync(pxe.Server, cancellationToken).ConfigureAwait(false)).FirstOrDefault()
+                ?? throw new CliException(ExitCodes.RemoteServiceFailed, $"Nom introuvable : {pxe.Server}.", "Ajoutez --tftp <ADRESSE IP>.");
+            var resolved = PxePlanner.Files(pxe with { Server = address.ToString() }, kinds).ToDictionary(f => f.Name, StringComparer.Ordinal);
+            files = files.Select(f => f.Content.Contains(PxeSettings.ServerPlaceholder, StringComparison.Ordinal) ? resolved[f.Name] : f).ToList();
+        }
+
+        if (files.Count == 0)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "Aucun serveur DHCP choisi.", "Ajoutez --dhcp windows, isc, kea ou dnsmasq.");
+        }
+
+        foreach (var file in files)
+        {
+            var encoding = file.Name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true) : null;
+            console.WriteRawLine(OutputFiles.WriteText(Path.Combine(HostPaths.ToAbsolute(settings.Output!), file.Name), file.Content, encoding));
+        }
+
+        return ExitCodes.Success;
+    }
+}
+
+/// <summary>Point vérifié par le diagnostic PXE en JSON.</summary>
+internal sealed record PxeCheckJson(PxeCheckStatus Status, string Subject, string Message, string? Remedy);
+
+/// <summary>Réponse DHCP reçue en JSON.</summary>
+internal sealed record PxeOfferJson(string Client, string Server, string? Address, string? BootServer, string? BootFile, bool Proxy);
+
+/// <summary>Diagnostic PXE (<c>pxe test --json</c>).</summary>
+internal sealed record PxeTestJson(bool Success, IReadOnlyList<PxeCheckJson> Checks, IReadOnlyList<PxeOfferJson> Offers);
+
+/// <summary>Joue le démarrage réseau de chaque type de poste, sans rien modifier.</summary>
+internal sealed class PxeTestCommand(IAnsiConsole console, IPxeProbeNetwork network) : AsyncCommand<PxeTestCommand.Settings>
+{
+    private static readonly Dictionary<string, PxeProbeClient> Clients = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["bios"] = PxeProbeClient.Bios, ["uefi-x64"] = PxeProbeClient.UefiX64, ["uefi-x86"] = PxeProbeClient.UefiX86,
+        ["uefi-arm64"] = PxeProbeClient.UefiArm64, ["ipxe"] = PxeProbeClient.Ipxe, ["http"] = PxeProbeClient.HttpX64,
+    };
+
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "[preset]")]
+        [Description("Preset qui indique le serveur et les types de poste attendus.")]
+        public string? PresetPath { get; set; }
+
+        [CommandOption("--tftp <ADRESSE>")]
+        [Description("Serveur TFTP attendu.")]
+        public string? Tftp { get; set; }
+
+        [CommandOption("--client <TYPE>")]
+        [Description("Type de poste : bios, uefi-x64, uefi-x86, uefi-arm64, ipxe ou http ; répétable.")]
+        public string[] Client { get; set; } = [];
+
+        [CommandOption("--dhcp-timeout <SECONDES>")]
+        [Description("Attente des réponses DHCP. Par défaut : 6.")]
+        public int? DhcpTimeout { get; set; }
+
+        [CommandOption("--json")]
+        [Description("Sortie JSON.")]
+        public bool Json { get; set; }
+
+        public override ValidationResult Validate() =>
+            Client.FirstOrDefault(c => !Clients.ContainsKey(c.Trim())) is { } unknown ? ValidationResult.Error($"--client : « {unknown} » inconnu. Valeurs : {string.Join(", ", Clients.Keys)}.")
+            : DhcpTimeout is < 1 or > 300 ? ValidationResult.Error("--dhcp-timeout attend 1 à 300 secondes.")
+            : ValidationResult.Success();
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var options = settings.PresetPath is null ? new PxeProbeOptions() : PxeProbeOptions.FromPreset(PresetFiles.Load(settings.PresetPath).Preset.Deployment);
+        options = options with
+        {
+            ExpectedServer = settings.Tftp ?? options.ExpectedServer,
+            Clients = settings.Client.Length > 0 ? settings.Client.Select(c => Clients[c.Trim()]).Distinct().ToList() : options.Clients,
+            DhcpTimeout = settings.DhcpTimeout is { } seconds ? TimeSpan.FromSeconds(seconds) : options.DhcpTimeout,
+        };
+        var report = await new PxeProbe(options, network).RunAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (settings.Json)
+        {
+            console.WriteJson(new PxeTestJson(
+                report.Succeeded,
+                report.Checks.Select(c => new PxeCheckJson(c.Status, c.Subject, c.Message, c.Remedy)).ToList(),
+                report.Offers.Select(o => new PxeOfferJson(o.Client.Name, o.Server, o.Packet.YourAddress.Equals(IPAddress.Any) ? null : o.Packet.YourAddress.ToString(), o.Packet.BootServer, o.Packet.BootFile, o.Packet.IsProxyOffer)).ToList()));
+        }
+        else
+        {
+            var table = ConsoleOutput.CreateTable("", "Point", "Constat", "Remède");
+            foreach (var check in report.Checks)
+            {
+                table.AddTextRow(check.Status switch { PxeCheckStatus.Ok => "OK", PxeCheckStatus.Warning => "Avertissement", _ => "Erreur" }, check.Subject, check.Message, check.Remedy);
+            }
+
+            console.WriteFull(table);
+        }
+
+        return report.Succeeded ? ExitCodes.Success : ExitCodes.Error;
+    }
+}

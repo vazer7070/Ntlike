@@ -65,7 +65,7 @@ internal sealed class CliTestHost : IDisposable
     public bool Interactive { get; set; }
 
     /// <summary>Largeur de la console ; celle de <see cref="TestConsole"/> (80) par défaut.</summary>
-    public int? Width { get; init; }
+    public int? Width { get; set; }
 
     /// <summary>Saisies de l'utilisateur, dans l'ordre (texte suivi d'Entrée).</summary>
     public List<string> Input { get; } = [];

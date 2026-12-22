@@ -297,6 +297,19 @@ public static class Program
                 .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds", "--target-dir", @"D:\NTLike\WDS");
         });
 
+        config.AddBranch("pxe", pxe =>
+        {
+            pxe.SetDescription("Démarrage réseau : configuration du DHCP et diagnostic.");
+            pxe.AddCommand<PxeConfigCommand>("config")
+                .WithDescription("Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq).")
+                .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe")
+                .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe", "--dhcp", "dnsmasq", "--tftp", "192.168.1.10");
+            pxe.AddCommand<PxeTestCommand>("test")
+                .WithDescription("Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème.")
+                .WithExample("pxe", "test", "poste.ntlike.json")
+                .WithExample("pxe", "test", "--tftp", "192.168.1.10", "--client", "uefi-x64", "--json");
+        });
+
         config.AddBranch("network-kit", kit =>
         {
             kit.SetDescription("Kit de déploiement réseau : WinPE qui applique l'image depuis un partage.");
@@ -338,6 +351,10 @@ public static class Program
                 .WithDescription("Monte une image dans un dossier vide.")
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage")
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage", "--read-only");
+            image.AddCommand<ImageInventoryCommand>("inventory")
+                .WithDescription("Liste ce que contient une image montée : applications, services, tâches, pilotes, paquets…")
+                .WithExample("image", "inventory", @"C:\Montage", "--only", "apps,services")
+                .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json");
             image.AddCommand<ImageUnmountCommand>("unmount")
                 .WithDescription("Démonte une image, en enregistrant (--commit) ou en abandonnant (--discard) les modifications.")
                 .WithExample("image", "unmount", "--dir", @"C:\Montage", "--commit");
