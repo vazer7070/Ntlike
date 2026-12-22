@@ -1,0 +1,124 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.AdditionListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             Focusable="False">
+  <!-- Liste d'ajouts et élément choisi (DataContext : AdditionListViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <infra:BindingProxy x:Key="Owner" Data="{Binding}" />
+      <infra:BindingProxy x:Key="ListWidth" Data="{Binding ActualWidth, ElementName=Items}" />
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel Background="Transparent" AllowDrop="{Binding AcceptsPaths}" DragOver="OnDragOver" Drop="OnDrop">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+               infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+      <StackPanel Orientation="Horizontal">
+        <ItemsControl ItemsSource="{Binding Actions}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Content="{Binding Label}" Command="{Binding Command}" ToolTip="{Binding ToolTip}" Margin="0,0,8,0" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid Width="170" Margin="0,0,8,0" Visibility="{Binding HasTemplates, Converter={StaticResource BoolToVisibility}}">
+          <ComboBox ItemsSource="{Binding Templates}" DisplayMemberPath="Label" SelectionChanged="OnTemplateSelected"
+                    AutomationProperties.Name="{Binding TemplatesText}" />
+          <TextBlock Text="{Binding TemplatesText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False" />
+        </Grid>
+        <Button Style="{StaticResource IconButton}" Content="&#xE74A;" Command="{Binding MoveUpCommand}" ToolTip="Monter (Alt+Haut)" AutomationProperties.Name="Monter" />
+        <Button Style="{StaticResource IconButton}" Content="&#xE74B;" Command="{Binding MoveDownCommand}" ToolTip="Descendre (Alt+Bas)" AutomationProperties.Name="Descendre" />
+        <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" Command="{Binding DuplicateCommand}" ToolTip="Dupliquer (Ctrl+D)" AutomationProperties.Name="Dupliquer" />
+        <Button Style="{StaticResource IconButton}" Content="&#xE74D;" Command="{Binding RemoveCommand}" ToolTip="Retirer (Suppr)" AutomationProperties.Name="Retirer" />
+      </StackPanel>
+    </DockPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition>
+          <ColumnDefinition.Style>
+            <Style TargetType="ColumnDefinition">
+              <Setter Property="Width" Value="*" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Selected}" Value="{x:Null}">
+                  <Setter Property="Width" Value="0" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ColumnDefinition.Style>
+        </ColumnDefinition>
+      </Grid.ColumnDefinitions>
+      <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" CanUserSortColumns="False" IsReadOnly="True"
+                infra:SelectionScroll.IsEnabled="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="{Binding Title}">
+        <DataGrid.InputBindings>
+          <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
+          <KeyBinding Key="Up" Modifiers="Alt" Command="{Binding MoveUpCommand}" />
+          <KeyBinding Key="Down" Modifiers="Alt" Command="{Binding MoveDownCommand}" />
+          <KeyBinding Key="D" Modifiers="Control" Command="{Binding DuplicateCommand}" />
+        </DataGrid.InputBindings>
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}"
+                          Visibility="{Binding CanDisable, Converter={StaticResource BoolToVisibility}}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="{Binding Data.NameHeader, Source={StaticResource Owner}}" Width="1.3*" MinWidth="110" Binding="{Binding Name, Mode=OneWay}">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                <Setter Property="ToolTip" Value="{Binding Name}" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="{Binding Data.KindHeader, Source={StaticResource Owner}}" Width="*" MinWidth="90" Binding="{Binding Kind, Mode=OneWay}">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                <Setter Property="ToolTip" Value="{Binding Kind}" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="{Binding Data.ExtraHeader, Source={StaticResource Owner}}" Width="*" MinWidth="84" Binding="{Binding Extra, Mode=OneWay}">
+            <DataGridTextColumn.Visibility>
+              <MultiBinding Converter="{StaticResource WideColumn}" ConverterParameter="430">
+                <Binding Path="Data" Source="{StaticResource ListWidth}" />
+                <Binding Path="Data.HasExtra" Source="{StaticResource Owner}" />
+              </MultiBinding>
+            </DataGridTextColumn.Visibility>
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                <Setter Property="ToolTip" Value="{Binding Extra}" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Attention.Glyph}" Style="{StaticResource IconText}" FontSize="14" ToolTip="{Binding Attention.Message}"
+                           Foreground="{Binding Attention.Severity, Converter={StaticResource SeverityToBrush}, FallbackValue={StaticResource WarningBrush}}"
+                           Visibility="{Binding Attention, Converter={StaticResource NullToVisibility}}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+      <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ContentControl Content="{Binding Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

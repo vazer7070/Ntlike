@@ -1,0 +1,18 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.PrinterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Imprimante (DataContext : PrinterViewModel). -->
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding PrinterName}" />
+    <post:TextFieldView DataContext="{Binding Host}" />
+    <post:TextFieldView DataContext="{Binding DriverInf}" />
+    <post:TextFieldView DataContext="{Binding DriverName}" />
+    <StackPanel Visibility="{Binding HasDrivers, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Pilotes du fichier .inf" Style="{StaticResource LabelText}" />
+      <ListBox ItemsSource="{Binding Drivers}" SelectedItem="{Binding Driver}" MaxHeight="180" AutomationProperties.Name="Pilotes du fichier .inf" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

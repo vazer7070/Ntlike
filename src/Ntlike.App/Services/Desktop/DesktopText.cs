@@ -14,7 +14,6 @@ internal static class DesktopText
         [AdditionIssues.FileNotRead] = "Lecture impossible.",
         [AdditionIssues.NothingFound] = "Rien à ajouter dans ce dossier.",
         [MediaIssues.ContentSourceNotFound] = "Fichier introuvable.",
-        [MediaIssues.ContentWithoutMedia] = "Contenu du support ignoré : la source est une image seule.",
     };
 
     public static FieldIssue ToField(ValidationIssue issue) => Short.TryGetValue(issue.Code, out var message)

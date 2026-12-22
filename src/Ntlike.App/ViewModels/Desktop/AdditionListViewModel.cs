@@ -60,6 +60,8 @@ public sealed partial class AdditionListViewModel : ObservableObject
 
     public string? ExtraHeader { get; init; }
 
+    public bool HasExtra => ExtraHeader is not null;
+
     public IReadOnlyList<ListAction> Actions { get; init; } = [];
 
     /// <summary>Éléments courants à ajouter d'un clic.</summary>
@@ -67,6 +69,8 @@ public sealed partial class AdditionListViewModel : ObservableObject
 
     /// <summary>Texte de la liste <see cref="Templates"/>.</summary>
     public string? TemplatesText { get; init; }
+
+    public bool HasTemplates => Templates.Count > 0;
 
     /// <summary>Ajoute des fichiers déposés ; null si la liste n'en accepte pas.</summary>
     public Action<IReadOnlyList<string>>? AddPaths { get; init; }

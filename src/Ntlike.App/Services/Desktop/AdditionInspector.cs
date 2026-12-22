@@ -90,7 +90,7 @@ public sealed class AdditionInspector
 
         cancellationToken.ThrowIfCancellationRequested();
         var located = issues
-            .Where(i => i.Severity != IssueSeverity.Info && !IsAboutUnknownSecret(i, request.Preset))
+            .Where(i => i.Severity != IssueSeverity.Info && i.Code != MediaIssues.ContentWithoutMedia && !IsAboutUnknownSecret(i, request.Preset))
             .Select(i => Locate(i, query.ItemPath))
             .OfType<AdditionIssue>()
             .ToList();

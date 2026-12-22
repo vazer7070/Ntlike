@@ -1,0 +1,22 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.EnvironmentVariableView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Variable d'environnement (DataContext : EnvironmentVariableViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding VariableName}" />
+    <TextBlock Text="Action" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" AutomationProperties.Name="Action" />
+    <post:FieldIssueLine DataContext="{Binding ModeIssue.Issue}" />
+    <post:TextFieldView DataContext="{Binding Value}" />
+  </StackPanel>
+</UserControl>

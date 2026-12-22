@@ -1,0 +1,54 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.FirewallRuleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Règle de pare-feu (DataContext : FirewallRuleViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding RuleName}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="Sens" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Directions}" SelectedValue="{Binding Direction}" AutomationProperties.Name="Sens" />
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+        <TextBlock Text="Action" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Actions}" SelectedValue="{Binding Action}" AutomationProperties.Name="Action" />
+      </StackPanel>
+    </Grid>
+    <TextBlock Text="Protocole" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Protocols}" SelectedValue="{Binding Protocol}" AutomationProperties.Name="Protocole" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding LocalPorts}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding RemotePorts}" />
+    </Grid>
+    <post:TextFieldView DataContext="{Binding RemoteAddresses}" />
+    <TextBlock Text="Profils" Style="{StaticResource LabelText}" />
+    <WrapPanel>
+      <CheckBox Content="Domaine" Margin="0,0,16,0" IsChecked="{Binding OnDomain}" />
+      <CheckBox Content="Privé" Margin="0,0,16,0" IsChecked="{Binding OnPrivate}" />
+      <CheckBox Content="Public" IsChecked="{Binding OnPublic}" />
+    </WrapPanel>
+    <post:FieldIssueLine DataContext="{Binding ProfilesIssue.Issue}" />
+    <post:TextFieldView DataContext="{Binding Program}" />
+    <post:TextFieldView DataContext="{Binding Service}" />
+  </StackPanel>
+</UserControl>

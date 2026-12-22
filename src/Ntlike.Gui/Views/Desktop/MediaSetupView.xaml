@@ -1,0 +1,35 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.MediaSetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Édition et clé du programme d'installation (DataContext : MediaSetupViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,12,8">
+      <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+      <CheckBox Content="Écrire sources\ei.cfg" IsChecked="{Binding WritesEdition}" />
+      <TextBlock Text="{Binding CurrentText}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
+                 Visibility="{Binding CurrentText, Converter={StaticResource NullToVisibility}}" />
+      <StackPanel Margin="24,0,0,0" Visibility="{Binding WritesEdition, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="Édition" Style="{StaticResource LabelText}" />
+        <ComboBox IsEditable="True" ItemsSource="{Binding Editions}" Text="{Binding EditionId, UpdateSourceTrigger=PropertyChanged}"
+                  infra:Placeholder.Text="Choix à l'installation" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Édition" />
+        <TextBlock Text="Canal" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Channels}" SelectedValue="{Binding Channel}" AutomationProperties.Name="Canal" />
+        <CheckBox Content="Licence en volume" Style="{StaticResource DetailCheck}" IsChecked="{Binding VolumeLicense}" />
+      </StackPanel>
+      <Separator Margin="0,16,0,4" />
+      <post:TextFieldView DataContext="{Binding ProductKey}" />
+      <TextBlock Text="Clé client KMS" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding GenericKeys}" SelectedValue="{Binding GenericKey}" AutomationProperties.Name="Clé client KMS" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,27 @@
+<UserControl x:Class="Ntlike.Gui.Views.NetworkView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <TabControl SelectedIndex="{Binding SelectedTab}">
+    <TabItem Header="{Binding Certificates.Header}">
+      <ContentControl Content="{Binding Certificates}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Wifi.Header}">
+      <ContentControl Content="{Binding Wifi}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Firewall.Header}">
+      <ContentControl Content="{Binding Firewall}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Hosts.Header}">
+      <ContentControl Content="{Binding Hosts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Variables.Header}">
+      <ContentControl Content="{Binding Variables}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Printers.Header}">
+      <ContentControl Content="{Binding Printers}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Policies.Header}">
+      <ContentControl Content="{Binding Policies}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+  </TabControl>
+</UserControl>

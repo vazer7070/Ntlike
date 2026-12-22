@@ -4,8 +4,11 @@ using Ntlike.App.Services.Desktop;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Desktop;
+using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
@@ -60,6 +63,12 @@ public sealed partial class MediaViewModel : AdditionPageViewModel
 
     public override int Order => 20;
 
+    /// <summary>La source choisie n'a pas de support, ou null.</summary>
+    public FieldIssue? SourceIssue => Session.SourcePath is { Length: > 0 } source
+        && new BuildRequest { SourcePath = source, WorkspaceRoot = string.Empty }.ResolveSourceKind() is not (SourceKind.Iso or SourceKind.MediaFolder)
+            ? new FieldIssue(IssueSeverity.Warning, "Ignoré : la source est une image seule.")
+            : null;
+
     public MediaExplorerViewModel Explorer { get; }
 
     public AdditionListViewModel Files { get; }
@@ -105,6 +114,7 @@ public sealed partial class MediaViewModel : AdditionPageViewModel
     protected override void OnSessionChanged()
     {
         base.OnSessionChanged();
+        OnPropertyChanged(nameof(SourceIssue));
         if (Explorer.ReadRoot != Explorer.MediaRoot)
         {
             Explorer.Invalidate();
