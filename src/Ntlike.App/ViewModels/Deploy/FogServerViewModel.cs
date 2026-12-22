@@ -79,14 +79,14 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
     public string? OAuthScope
     {
         get => Fog.OAuthScope;
-        set => ChangeConnection(Fog.OAuthScope, Optional(value), v => Fog.OAuthScope = v, nameof(OAuthScope));
+        set => ChangeConnection(Fog.OAuthScope, Verbatim(value), v => Fog.OAuthScope = v, nameof(OAuthScope));
     }
 
     /// <summary>Compte de l'interface web : place des nœuds, WinPE et groupes d'un profil d'inscription, hors de portée de l'API.</summary>
     public string? UserName
     {
         get => Publish.UserName;
-        set => ChangeConnection(Publish.UserName, Optional(value), v => Publish.UserName = v, nameof(UserName));
+        set => ChangeConnection(Publish.UserName, Verbatim(value), v => Publish.UserName = v, nameof(UserName));
     }
 
     public FogSecretFieldViewModel Password { get; }
@@ -102,7 +102,7 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
     public string? CaCertificatePath
     {
         get => Fog.CaCertificatePath;
-        set => ChangeConnection(Fog.CaCertificatePath, Optional(value), v => Fog.CaCertificatePath = v, nameof(CaCertificatePath));
+        set => ChangeConnection(Fog.CaCertificatePath, Verbatim(value), v => Fog.CaCertificatePath = v, nameof(CaCertificatePath));
     }
 
     public bool IgnoreCertificateErrors

@@ -160,6 +160,12 @@ public abstract partial class FogSectionViewModel : ObservableObject
     /// <summary>Texte facultatif : vide = null.</summary>
     protected static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+    /// <summary>
+    /// Texte facultatif gardé tel quel : la vue écrit à chaque frappe, et retirer l'espace finale empêcherait d'en saisir une au
+    /// milieu. Le moteur la retire.
+    /// </summary>
+    protected static string? Verbatim(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+
     protected FogSecretFieldViewModel Secret(string label, Func<SecretValue?> read, Action<SecretValue?> write) =>
         new(label, Context.Protectors, read, write, FieldChanged);
 }

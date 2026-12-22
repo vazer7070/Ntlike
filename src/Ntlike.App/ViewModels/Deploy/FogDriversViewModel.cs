@@ -215,7 +215,7 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     public string? SshUserName
     {
         get => Ssh.UserName;
-        set => Change(Ssh.UserName, Optional(value), v => Ssh.UserName = v, nameof(SshUserName));
+        set => Change(Ssh.UserName, Verbatim(value), v => Ssh.UserName = v, nameof(SshUserName));
     }
 
     /// <summary>Mot de passe du compte, ou de la clé privée.</summary>
@@ -224,7 +224,7 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     public string? SshKeyFile
     {
         get => Ssh.KeyFile;
-        set => Change(Ssh.KeyFile, Optional(value), v => Ssh.KeyFile = v, nameof(SshKeyFile));
+        set => Change(Ssh.KeyFile, Verbatim(value), v => Ssh.KeyFile = v, nameof(SshKeyFile));
     }
 
     public string? SshFingerprint

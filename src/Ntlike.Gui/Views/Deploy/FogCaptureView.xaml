@@ -1,0 +1,59 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.FogCaptureView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="0,0,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <CheckBox IsChecked="{Binding Enabled}" Content="Capturer l'image à la fin de la construction" HorizontalAlignment="Left" Margin="0,0,0,12" />
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Machine Hyper-V" Style="{StaticResource SectionTitleText}" />
+            <deploy:FogField Header="Commutateur virtuel">
+              <ContentControl Content="{Binding VirtualSwitch}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <deploy:FogField Header="Édition">
+              <ContentControl Content="{Binding Edition}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <deploy:FogField Header="Nom du poste dans FOG">
+              <TextBox Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Mémoire">
+              <StackPanel Orientation="Horizontal">
+                <TextBox Text="{Binding MemoryMb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Mo" />
+                <TextBlock Text="Mo" Style="{StaticResource UnitText}" />
+              </StackPanel>
+            </deploy:FogField>
+            <deploy:FogField Header="Disque">
+              <StackPanel Orientation="Horizontal">
+                <TextBox Text="{Binding DiskSizeGb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Go" />
+                <TextBlock Text="Go" Style="{StaticResource UnitText}" />
+              </StackPanel>
+            </deploy:FogField>
+            <deploy:FogField Header="Durée maximale">
+              <StackPanel Orientation="Horizontal">
+                <TextBox Text="{Binding TimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="min" />
+                <TextBlock Text="min" Style="{StaticResource UnitText}" />
+              </StackPanel>
+            </deploy:FogField>
+            <StackPanel Margin="190,0,0,0">
+              <CheckBox IsChecked="{Binding RemoveWhenDone}" Content="Supprimer la machine et le poste ensuite" HorizontalAlignment="Left" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+            <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

@@ -100,7 +100,7 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
     public string? ProfileName
     {
         get => Options.Name;
-        set => Change(Options.Name, Optional(value), v => Options.Name = v, nameof(ProfileName));
+        set => Change(Options.Name, Verbatim(value), v => Options.Name = v, nameof(ProfileName));
     }
 
     public string NamePlaceholder => Session.Preset.Name;

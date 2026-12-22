@@ -1,0 +1,100 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.FogDriversView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="0,0,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <CheckBox IsChecked="{Binding Enabled}" Content="Installer les pilotes du modèle au déploiement" HorizontalAlignment="Left" Margin="0,0,0,12" />
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Modèles" Style="{StaticResource SectionTitleText}" />
+            <ItemsControl ItemsSource="{Binding Models}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="28" />
+                      <ColumnDefinition Width="1.1*" />
+                      <ColumnDefinition Width="132" />
+                      <ColumnDefinition Width="1.4*" />
+                      <ColumnDefinition Width="Auto" />
+                      <!-- Colonne réservée au bouton du pack constructeur (IDriverPackPicker). -->
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding Enabled}" Style="{StaticResource CellCheckBox}" HorizontalAlignment="Left" ToolTip="Envoyer ces pilotes" AutomationProperties.Name="Envoyer ces pilotes" />
+                    <TextBox Grid.Column="1" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Latitude 5450" Margin="0,0,8,0" AutomationProperties.Name="Modèle" />
+                    <ComboBox Grid.Column="2" ItemsSource="{Binding DataContext.Matches, RelativeSource={RelativeSource AncestorType=UserControl}}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding Match}" Margin="0,0,8,0" AutomationProperties.Name="Comparaison du nom" />
+                    <TextBox Grid.Column="3" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Dossier des pilotes" AutomationProperties.Name="Dossier des pilotes" />
+                    <Button Grid.Column="4" Content="Parcourir…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
+                    <Button Grid.Column="6" Content="&#xE74D;" Style="{StaticResource IconButton}" Margin="4,0,0,0" ToolTip="Retirer" AutomationProperties.Name="Retirer"
+                            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel Margin="0,4,0,0">
+              <Button Content="Ajouter" Command="{Binding AddCommand}" Margin="0,0,8,4" />
+              <Button Content="Modèle de cet ordinateur" Command="{Binding AddThisComputerCommand}" Margin="0,0,8,4" />
+              <Grid Visibility="{Binding HasKnownModels, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,4">
+                <ComboBox Width="260" ItemsSource="{Binding KnownModels}" SelectedItem="{Binding PickedModel}" AutomationProperties.Name="Modèles des postes de FOG" />
+                <TextBlock Text="Modèles des postes de FOG" Style="{StaticResource FieldPlaceholder}" />
+              </Grid>
+            </WrapPanel>
+            <deploy:FogField Header="Dossier sur le serveur">
+              <TextBox Text="{Binding ServerDirectory, UpdateSourceTrigger=PropertyChanged}" />
+            </deploy:FogField>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Accès SSH" Style="{StaticResource SectionTitleText}" />
+            <CheckBox IsChecked="{Binding SshEnabled}" Content="Envoyer les pilotes par SSH" HorizontalAlignment="Left" />
+            <deploy:FogField Header="Serveur">
+              <TextBox Text="{Binding SshHost, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding SshHostPlaceholder}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Port">
+              <TextBox Text="{Binding SshPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Compte">
+              <TextBox Text="{Binding SshUserName, UpdateSourceTrigger=PropertyChanged}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Mot de passe" ToolTip="Du compte, ou de la clé privée">
+              <ContentControl Content="{Binding SshPassword}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <deploy:FogField Header="Clé privée">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Parcourir…" Command="{Binding BrowseKeyCommand}" />
+                <TextBox Text="{Binding SshKeyFile, UpdateSourceTrigger=PropertyChanged}" />
+              </DockPanel>
+            </deploy:FogField>
+            <deploy:FogField Header="Empreinte du serveur">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Lire et accepter" Command="{Binding AcceptKeyCommand}" />
+                <TextBox Text="{Binding SshFingerprint, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="SHA256:…" />
+              </DockPanel>
+            </deploy:FogField>
+            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Button Content="Envoyer maintenant" Command="{Binding SendCommand}" Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
+            <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

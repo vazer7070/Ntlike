@@ -1,0 +1,63 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.FogRegistrationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid Margin="0,0,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <CheckBox IsChecked="{Binding Enabled}" Content="Inscrire les postes inconnus" HorizontalAlignment="Left" Margin="0,0,0,12" />
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Postes" Style="{StaticResource SectionTitleText}" />
+            <deploy:FogField Header="Nom des postes" ToolTip="{}{SYSSERIAL} : numéro de série ; * : un chiffre ; MAC : adresse MAC">
+              <ContentControl Content="{Binding NameMask}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <deploy:FogField Header="Exemple">
+              <TextBlock Text="{Binding ExampleName}" Style="{StaticResource MonoText}" VerticalAlignment="Center" />
+            </deploy:FogField>
+            <deploy:FogField Header="Premier numéro">
+              <TextBox Text="{Binding NextNumber, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Groupes">
+              <ContentControl Content="{Binding Groups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <StackPanel Margin="190,4,0,0">
+              <CheckBox IsChecked="{Binding DeployImmediately}" Content="Déployer dès l'inscription" HorizontalAlignment="Left" />
+              <CheckBox IsChecked="{Binding AddMenuEntry}" Content="Entrée dans le menu PXE" HorizontalAlignment="Left" />
+              <CheckBox IsChecked="{Binding DefaultForUnknownHosts}" Content="Démarrée par défaut par les postes inconnus" HorizontalAlignment="Left" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Profil" Style="{StaticResource SectionTitleText}" />
+            <deploy:FogField Header="Nom">
+              <TextBox Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding NamePlaceholder}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Identifiant" ToolTip="Nom de l'entrée du menu : fog.reg.identifiant">
+              <TextBox Text="{Binding Slug, UpdateSourceTrigger=PropertyChanged}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Clé de produit">
+              <TextBox Text="{Binding ProductKey, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" />
+            </deploy:FogField>
+            <StackPanel Margin="190,0,0,0">
+              <CheckBox IsChecked="{Binding UseFirmwareProductKey}" Content="Utiliser la clé du firmware" HorizontalAlignment="Left" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

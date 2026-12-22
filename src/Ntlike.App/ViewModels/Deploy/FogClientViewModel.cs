@@ -42,7 +42,7 @@ public sealed partial class FogClientViewModel : FogSectionViewModel
     public string? MsiPath
     {
         get => Fog.ClientMsiPath;
-        set => Change(Fog.ClientMsiPath, Optional(value), v => Fog.ClientMsiPath = v, nameof(MsiPath));
+        set => Change(Fog.ClientMsiPath, Verbatim(value), v => Fog.ClientMsiPath = v, nameof(MsiPath));
     }
 
     public string? DownloadUrl

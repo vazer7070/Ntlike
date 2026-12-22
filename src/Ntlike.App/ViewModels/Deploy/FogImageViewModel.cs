@@ -56,7 +56,7 @@ public sealed class FogImageViewModel : FogSectionViewModel
     public string? ImageName
     {
         get => Fog.ImageName;
-        set => Change(Fog.ImageName, Optional(value), v => Fog.ImageName = v, nameof(ImageName), nameof(PathPlaceholder));
+        set => Change(Fog.ImageName, Verbatim(value), v => Fog.ImageName = v, nameof(ImageName), nameof(PathPlaceholder));
     }
 
     public string NamePlaceholder => Definition.Name ?? string.Empty;
@@ -64,7 +64,7 @@ public sealed class FogImageViewModel : FogSectionViewModel
     public string? ImagePath
     {
         get => Fog.ImagePath;
-        set => Change(Fog.ImagePath, Optional(value), v => Fog.ImagePath = v, nameof(ImagePath));
+        set => Change(Fog.ImagePath, Verbatim(value), v => Fog.ImagePath = v, nameof(ImagePath));
     }
 
     public string PathPlaceholder => FogImageDefinition.SuggestPath(Definition.Name ?? string.Empty);

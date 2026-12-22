@@ -1,0 +1,85 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.FogHostFormView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" Style="{StaticResource SectionTitleText}" TextTrimming="CharacterEllipsis" />
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+      <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+        <Button Content="Enregistrer" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+        <Button Content="Annuler" Command="{Binding DataContext.ClosePanelCommand, RelativeSource={RelativeSource AncestorType=deploy:FogHostsView}}" />
+      </StackPanel>
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <Grid Margin="0,0,8,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="980" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <Border Style="{StaticResource CardBorder}">
+            <StackPanel>
+              <StackPanel Visibility="{Binding IsSingle, Converter={StaticResource BoolToVisibility}}">
+                <deploy:FogField Header="Nom">
+                  <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                </deploy:FogField>
+                <deploy:FogField Header="Adresses MAC">
+                  <TextBox Text="{Binding Macs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MultilineTextBox}" MinHeight="52" infra:Placeholder.Text="Une par ligne" />
+                </deploy:FogField>
+              </StackPanel>
+              <deploy:FogField Header="Description">
+                <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" />
+              </deploy:FogField>
+              <deploy:FogField Header="Image">
+                <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+              <deploy:FogField Header="{Binding GroupsLabel}">
+                <ContentControl Content="{Binding Groups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+              <deploy:FogField Header="Retirer des groupes" Visibility="{Binding IsBulk, Converter={StaticResource BoolToVisibility}}">
+                <ContentControl Content="{Binding RemovedGroups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+              <deploy:FogField Header="{Binding SnapinsLabel}">
+                <ContentControl Content="{Binding Snapins}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardBorder}">
+            <StackPanel>
+              <CheckBox IsChecked="{Binding JoinsDomain}" IsThreeState="{Binding IsBulk}" Content="Joindre au domaine par le client FOG" HorizontalAlignment="Left" />
+              <StackPanel Visibility="{Binding IsDomainVisible, Converter={StaticResource BoolToVisibility}}">
+                <deploy:FogField Header="Domaine">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Reprendre du preset" Command="{Binding UsePresetDomainCommand}" Visibility="{Binding HasPresetDomain, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBox Text="{Binding Domain, UpdateSourceTrigger=PropertyChanged}" />
+                  </DockPanel>
+                </deploy:FogField>
+                <deploy:FogField Header="Unité d'organisation">
+                  <TextBox Text="{Binding OrganizationalUnit, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="OU=Postes,DC=exemple,DC=fr" />
+                </deploy:FogField>
+                <deploy:FogField Header="Compte">
+                  <TextBox Text="{Binding DomainUser, UpdateSourceTrigger=PropertyChanged}" />
+                </deploy:FogField>
+                <deploy:FogField Header="Mot de passe">
+                  <PasswordBox infra:PasswordBoxAssistant.BoundPassword="{Binding DomainPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </deploy:FogField>
+              </StackPanel>
+              <CheckBox IsChecked="{Binding Enforce}" IsThreeState="{Binding IsBulk}" Content="Redémarrer sans attendre la fin de session" HorizontalAlignment="Left" />
+              <deploy:FogField Header="Clé de produit">
+                <TextBox Text="{Binding ProductKey, UpdateSourceTrigger=PropertyChanged}" />
+              </deploy:FogField>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

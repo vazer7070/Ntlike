@@ -92,7 +92,7 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
     public string? GroupKernelArguments
     {
         get => Publish.GroupKernelArguments;
-        set => Change(Publish.GroupKernelArguments, Optional(value), v => Publish.GroupKernelArguments = v, nameof(GroupKernelArguments));
+        set => Change(Publish.GroupKernelArguments, Verbatim(value), v => Publish.GroupKernelArguments = v, nameof(GroupKernelArguments));
     }
 
     public bool GroupActiveDirectory
