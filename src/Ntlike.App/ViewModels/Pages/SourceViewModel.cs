@@ -164,6 +164,7 @@ public sealed partial class SourceViewModel : PageViewModel
         _dispatcher = dispatcher;
 
         RecentSources = new ObservableCollection<string>(session.Settings.RecentSources);
+        _pathInput = session.SourcePath ?? string.Empty;
         RebuildEditions();
         RefreshSource();
 
@@ -298,7 +299,12 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Vrai si les modifications faites dans le dossier de montage peuvent être enregistrées.</summary>
     public bool CanSaveChanges => Session.Mounted is { ReadOnly: false };
 
-    public string MountButtonText => IsMounted ? "Monter l'édition sélectionnée à la place" : "Monter l'édition sélectionnée";
+    public string MountButtonText => SelectedEdition is { } row
+        ? IsMounted ? $"Monter « {row.Name} » à la place" : $"Monter « {row.Name} »"
+        : "Monter l'édition";
+
+    /// <summary>Faux lorsque l'édition sélectionnée est déjà celle qui est montée : il n'y a alors rien d'autre à monter.</summary>
+    public bool CanOfferMount => !IsSelectedEditionMounted;
 
     /// <summary>Vrai si l'image d'installation accepte un montage en lecture-écriture.</summary>
     public bool CanAllowChanges => ChangesUnavailableReason is null;
@@ -351,6 +357,12 @@ public sealed partial class SourceViewModel : PageViewModel
     public override Task OnActivatedAsync()
     {
         SyncRecentSources();
+        if (PathInput.Length == 0)
+        {
+            // Dernière source utilisée : un clic suffit pour la rouvrir (rien n'est lu ni monté sans l'accord de l'utilisateur).
+            PathInput = Session.SourcePath ?? Session.Settings.LastSourcePath ?? string.Empty;
+        }
+
         OnPropertyChanged(nameof(HostWarning));
         OnPropertyChanged(nameof(NeedsElevation));
         RefreshMount();
@@ -698,7 +710,7 @@ public sealed partial class SourceViewModel : PageViewModel
         if (e is { Action: NotifyCollectionChangedAction.Replace, NewItems: [WimImageInfo info] } && Editions.FirstOrDefault(r => r.Index == info.Index) is { } row)
         {
             row.Info = info;
-            OnPropertyChanged(nameof(SelectionText));
+            RefreshSelection();
             RefreshNotices();
             return;
         }
@@ -722,13 +734,15 @@ public sealed partial class SourceViewModel : PageViewModel
         switch (e.PropertyName)
         {
             case nameof(ProjectSession.SourcePath):
+                PathInput = Session.SourcePath ?? PathInput;
+                RefreshSource();
+                break;
             case nameof(ProjectSession.MediaRoot):
             case nameof(ProjectSession.InstallImagePath):
                 RefreshSource();
                 break;
             case nameof(ProjectSession.SelectedEdition):
-                OnPropertyChanged(nameof(SelectedEdition));
-                OnPropertyChanged(nameof(SelectionText));
+                RefreshSelection();
                 NotifyCommands();
                 break;
             case nameof(ProjectSession.Mounted):
@@ -755,10 +769,17 @@ public sealed partial class SourceViewModel : PageViewModel
         }
 
         OnPropertyChanged(nameof(HasEditions));
-        OnPropertyChanged(nameof(SelectedEdition));
-        OnPropertyChanged(nameof(SelectionText));
+        RefreshSelection();
         RefreshMount();
         NotifyCommands();
+    }
+
+    private void RefreshSelection()
+    {
+        OnPropertyChanged(nameof(SelectedEdition));
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(MountButtonText));
+        OnPropertyChanged(nameof(CanOfferMount));
     }
 
     private void SetChecked(int index, bool value)
@@ -828,6 +849,7 @@ public sealed partial class SourceViewModel : PageViewModel
         OnPropertyChanged(nameof(MountDirectory));
         OnPropertyChanged(nameof(CanSaveChanges));
         OnPropertyChanged(nameof(MountButtonText));
+        OnPropertyChanged(nameof(CanOfferMount));
         OnPropertyChanged(nameof(CanAllowChanges));
         OnPropertyChanged(nameof(ChangesHint));
         if (AllowChanges && !CanAllowChanges)

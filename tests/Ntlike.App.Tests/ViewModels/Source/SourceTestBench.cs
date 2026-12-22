@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.Messaging;
@@ -12,18 +11,6 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
-
-/// <summary>Machine simulée : système et droits d'administrateur au choix.</summary>
-internal sealed class FakeHostEnvironment : IHostEnvironment
-{
-    public bool IsWindows { get; set; } = true;
-
-    public bool IsElevated { get; set; } = true;
-
-    public string OsDescription => "Microsoft Windows 10.0.26100";
-
-    public Architecture OsArchitecture => Architecture.X64;
-}
 
 /// <summary>Application complète avec DISM, processus, fichiers et machine simulés, et des sources prêtes à l'emploi.</summary>
 internal sealed class SourceTestBench : IDisposable
@@ -43,6 +30,10 @@ internal sealed class SourceTestBench : IDisposable
             services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton<IHostEnvironment>(Machine);
             services.AddSingleton<IPlanInputs>(Inputs);
+            services.AddSingleton<IDriveProbe>(Drives);
+            services.AddSingleton<IShellService>(Shell);
+            services.AddSingleton<IPresetDialogs>(PresetDialogs);
+            services.AddSingleton<IToolStatusProvider>(Tools);
             configure?.Invoke(services);
         });
         Host.Messenger.Register<SourceTestBench, ImageContentsChanged>(this, static (bench, _) => bench.ContentsChangedCount++);
@@ -59,6 +50,14 @@ internal sealed class SourceTestBench : IDisposable
     public FakeHostEnvironment Machine { get; } = new();
 
     public InMemoryPlanInputs Inputs { get; } = new();
+
+    public FakeDriveProbe Drives { get; } = new FakeDriveProbe().Add('C').Add('D').Add('E', DriveType.CDRom, "UDF", 0);
+
+    public FakeShellService Shell { get; } = new();
+
+    public FakePresetDialogs PresetDialogs { get; } = new();
+
+    public FakeToolStatusProvider Tools { get; } = new();
 
     public ProjectSession Session => Host.Session;
 
