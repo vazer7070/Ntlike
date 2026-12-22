@@ -35,6 +35,16 @@ public class RealProcessTests
     }
 
     [Fact]
+    public async Task OptionWithoutValue_IsRefusedBeforeTheCommandRuns()
+    {
+        var (exitCode, output, errors) = await RunAsync("preset", "new", "--name");
+
+        Assert.Equal(ExitCodes.InvalidArguments, exitCode);
+        Assert.Empty(output);
+        Assert.Contains("L'option --name attend une valeur.", errors);
+    }
+
+    [Fact]
     public async Task AnswerFile_IsWrittenUnchangedOnStandardOutput()
     {
         using var directory = new TemporaryDirectory();

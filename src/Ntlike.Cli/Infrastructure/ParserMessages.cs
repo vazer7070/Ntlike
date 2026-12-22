@@ -40,11 +40,15 @@ internal static partial class ParserMessages
         yield return (MissingOptionShort(), "Option obligatoire manquante : « ${name} ».");
         yield return (MissingValue(), "L'option « ${name} » attend une valeur.");
         yield return (ConversionWithValues(), "Valeur invalide : « ${value} ». Valeurs acceptées : ${values}.");
+        yield return (ListConversion(), "Valeur invalide : « ${value} » (nombre entier attendu ; répétez l'option pour indiquer plusieurs valeurs).");
+        yield return (NumberConversion(), "Valeur invalide : « ${value} » (nombre entier attendu).");
         yield return (Conversion(), "Valeur invalide : « ${value} » (type attendu : ${type}).");
         yield return (CouldNotMatch(), "Argument inattendu : « ${value} ».");
         yield return (FlagValue(), "Cette option n'accepte pas de valeur.");
         yield return (MissingOptionName(), "Nom d'option manquant après le tiret.");
         yield return (UnexpectedOption(), "Option inattendue : « ${name} ».");
+        yield return (MissingValueAfterSeparator(), "Valeur manquante après « = » ou « : ».");
+        yield return (InvalidOptionName(), "Nom d'option invalide.");
     }
 
     [GeneratedRegex(@"^Unknown command '(?<name>[^']*)'", RegexOptions.CultureInvariant)]
@@ -71,7 +75,14 @@ internal static partial class ParserMessages
     [GeneratedRegex(@"^Failed to convert '(?<value>[^']*)' to (?<type>\S+)\. Valid values are '(?<values>[^']*)'", RegexOptions.CultureInvariant)]
     private static partial Regex ConversionWithValues();
 
-    [GeneratedRegex(@"^Failed to convert '(?<value>[^']*)' to (?<type>\S+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Failed to convert '(?<value>[^']*)' to Int32\[\]", RegexOptions.CultureInvariant)]
+    private static partial Regex ListConversion();
+
+    /// <summary>Les seules options converties sont des nombres entiers, facultatifs (<c>Nullable`1</c>) ou non.</summary>
+    [GeneratedRegex(@"^Failed to convert '(?<value>[^']*)' to (?:Int32|Nullable`1)", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberConversion();
+
+    [GeneratedRegex(@"^Failed to convert '(?<value>[^']*)' to (?<type>\S+?)\.?(?:\s|$)", RegexOptions.CultureInvariant)]
     private static partial Regex Conversion();
 
     [GeneratedRegex(@"^Could not match '(?<value>[^']*)' with an argument", RegexOptions.CultureInvariant)]
@@ -85,4 +96,10 @@ internal static partial class ParserMessages
 
     [GeneratedRegex(@"^Unexpected option '(?<name>[^']*)'", RegexOptions.CultureInvariant)]
     private static partial Regex UnexpectedOption();
+
+    [GeneratedRegex(@"^Expected an option value", RegexOptions.CultureInvariant)]
+    private static partial Regex MissingValueAfterSeparator();
+
+    [GeneratedRegex(@"^(?:Invalid (?:long )?option name|Short option does not have a valid name)", RegexOptions.CultureInvariant)]
+    private static partial Regex InvalidOptionName();
 }

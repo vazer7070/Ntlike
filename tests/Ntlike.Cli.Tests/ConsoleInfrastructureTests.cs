@@ -124,10 +124,43 @@ public class ConsoleInfrastructureTests
     [InlineData("Unknown option 'what-iff'.", "Option inconnue : « what-iff ».")]
     [InlineData("Command 'plan' is missing required argument 'preset'.", "Argument obligatoire manquant : « preset » (commande « plan »).")]
     [InlineData("Option 'source' is defined but no value has been provided.", "L'option « source » attend une valeur.")]
+    [InlineData("Failed to convert '1,6' to Int32[]. Valid values are", "Valeur invalide : « 1,6 » (nombre entier attendu ; répétez l'option pour indiquer plusieurs valeurs).")]
+    [InlineData("Failed to convert 'abc' to Nullable`1.", "Valeur invalide : « abc » (nombre entier attendu).")]
+    [InlineData("Failed to convert 'abc' to Int32.", "Valeur invalide : « abc » (nombre entier attendu).")]
+    [InlineData("Failed to convert 'abc' to Version.", "Valeur invalide : « abc » (type attendu : Version).")]
+    [InlineData("Expected an option value.", "Valeur manquante après « = » ou « : ».")]
+    [InlineData("Invalid long option name.", "Nom d'option invalide.")]
     [InlineData("Autre message", "Autre message")]
     [InlineData("", "Ligne de commande invalide.")]
     public void ParserMessages_AreTranslated(string message, string expected) =>
         Assert.Equal(expected, ParserMessages.Translate(message));
+
+    [Theory]
+    [InlineData("preset new -o", "L'option -o attend une valeur.")]
+    [InlineData("validate p.ntlike.json --source", "L'option --source attend une valeur.")]
+    [InlineData("catalog list tweaks --search --json", "L'option --search attend une valeur ; une valeur qui commence par un tiret s'écrit --search=--json.")]
+    [InlineData("build p.ntlike.json --source a.iso -- --what-if", "« -- » n'est pas pris en charge : les arguments qui le suivent seraient ignorés.")]
+    [InlineData("validate p.ntlike.json --", "« -- » n'est pas pris en charge : les arguments qui le suivent seraient ignorés.")]
+    [InlineData("catalog list tweaks --search -1", null)]
+    [InlineData("catalog list tweaks --search=-x --json", null)]
+    [InlineData("build p.ntlike.json -s a.iso --what-if", null)]
+    [InlineData("", null)]
+    public void Arguments_ThatTheParserWouldMisreadAreRefused(string commandLine, string? expected) =>
+        Assert.Equal(expected, ArgumentGuard.FindProblem(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+
+    /// <summary>L'analyseur remplaçait la valeur manquante par « __default_command » et créait un fichier de ce nom.</summary>
+    [Fact]
+    public void OptionWithoutValue_IsAnArgumentError()
+    {
+        using var host = new CliTestHost();
+
+        var result = host.Run("preset", "new", "--name");
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Equal(string.Empty, result.Output);
+        Assert.Contains("L'option --name attend une valeur.", result.Errors);
+        Assert.Contains("ntlike <commande> --help", result.Errors);
+    }
 
     [Fact]
     public void ExceptionHandler_MapsExceptionsToExitCodes()

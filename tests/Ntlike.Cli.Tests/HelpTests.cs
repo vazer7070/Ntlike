@@ -119,6 +119,9 @@ public class HelpTests
         // Un nom court désigne toujours la même option, et une option a le même nom court partout.
         Assert.All(options.Where(o => o.Short is not null).GroupBy(o => o.Short), group => Assert.Single(group.Select(o => o.Long).Distinct()));
         Assert.All(options.GroupBy(o => o.Long), group => Assert.Single(group.Select(o => o.Short).Distinct()));
+
+        // Une option attend une valeur dans toutes les commandes, ou dans aucune (ArgumentGuard en dépend).
+        Assert.All(options.GroupBy(o => o.Long), group => Assert.Single(group.Select(o => o.Value is null).Distinct()));
     }
 
     [Theory]

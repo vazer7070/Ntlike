@@ -23,8 +23,23 @@ public static class Program
         var errors = new ErrorConsole(ConsoleFactory.CreateError());
         var app = CreateApp(CliServices.Create(), errors);
         app.Configure(config => config.ConfigureConsole(ConsoleFactory.CreateOutput()));
+        if (CheckArguments(args, errors) is { } refused)
+        {
+            return refused;
+        }
+
         using var cancellation = new ConsoleCancellation(errors.Console.WriteWarning);
         return await app.RunAsync(args, cancellation.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>Contrôle préalable des arguments (<see cref="ArgumentGuard"/>) ; à appeler avant toute exécution.</summary>
+    /// <returns>Code de sortie si la ligne de commande est refusée (erreur affichée) ; null sinon.</returns>
+    internal static int? CheckArguments(IReadOnlyList<string> arguments, ErrorConsole errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        return ArgumentGuard.FindProblem(arguments) is { } problem
+            ? ExceptionHandler.Handle(new CliException(ExitCodes.InvalidArguments, problem, ParserMessages.HelpHint), errors.Console, debug: false)
+            : null;
     }
 
     /// <param name="services">Services des commandes ; <see cref="CliServices.Create"/> par défaut.</param>

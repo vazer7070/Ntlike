@@ -100,6 +100,11 @@ internal sealed class CliTestHost : IDisposable
         }
 
         var errorsStart = _errors.Output.Length;
+        if (Program.CheckArguments(args, new ErrorConsole(_errors)) is { } refused)
+        {
+            return new CliResult(refused, string.Empty, _errors.Output[errorsStart..]);
+        }
+
         var app = new CommandAppTester(new TypeRegistrar(Services), new CommandAppTesterSettings { TrimConsoleOutput = false }, console);
         app.Configure(config => Program.Configure(config, new ErrorConsole(_errors)));
         var result = await app.RunAsync(args, cancellationToken).ConfigureAwait(false);
