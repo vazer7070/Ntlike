@@ -419,18 +419,109 @@ public sealed class FogPublisherTests : IDisposable
     {
         Fog.Publish.ActiveDirectoryDefaults = true;
 
-        var result = await ExecuteAsync(new RecordingObserver());
+        var result = await ExecuteAsync(new RecordingObserver(), new ExecutionOptions { AllowPlanWithErrors = true });
 
         var step = Assert.Single(result.Steps);
         Assert.Contains("Publication FOG incomplète", step.Error, StringComparison.Ordinal);
         Assert.Contains("aucun domaine", step.Error, StringComparison.Ordinal);
     }
 
-    private Task<ExecutionResult> ExecuteAsync(RecordingObserver observer)
+    private Task<ExecutionResult> ExecuteAsync(RecordingObserver observer, ExecutionOptions? options = null)
     {
         var steps = FogPublishPlanner.Publish(Deploy.Global(_preset)).ToList();
         var plan = TestPlans.Plan([.. steps]);
-        return new PlanExecutor(new FakeProcessRunner(), new InMemoryFileSystem(), new FakeDismService(), services: new Services(_server)).ExecuteAsync(plan, new ExecutionOptions(), observer);
+        return new PlanExecutor(new FakeProcessRunner(), new InMemoryFileSystem(), new FakeDismService(), services: new Services(_server)).ExecuteAsync(plan, options, observer);
+    }
+
+    [Fact]
+    public async Task Check_FindsNothing_BeforeTheBuild_AndWritesNothing()
+    {
+        FullPreset();
+        var (problems, warnings) = await CheckAsync();
+
+        Assert.Empty(problems);
+        Assert.Empty(_server.Writes);
+        Assert.Equal("Espace libre sur le nœud FOG « principal » : 0 Mo, environ 400 Mo nécessaires.", Assert.Single(warnings));
+        Assert.Equal(
+            ["POST image", "POST snapin", "POST group", "PUT group/join", "PUT setting/join", "POST pxemenuoptions", "POST regprofile", "PUT pxemenuoptions/join"],
+            _server.Probes);
+
+        // Une fois publié, seul le mot de passe du domaine, que FOG ne restitue pas, serait encore écrit.
+        await PublishAsync();
+        _server.Probes.Clear();
+        Assert.Empty((await CheckAsync()).Problems);
+        Assert.Equal(["PUT setting/join"], _server.Probes);
+    }
+
+    [Fact]
+    public async Task Check_ReportsEveryProblem()
+    {
+        FullPreset();
+        _preset.Domain.Domain = null;
+        Fog.StorageGroupId = 7;
+        _server.Denied.UnionWith(["POST image", "PUT setting/join"]);
+
+        var (problems, _) = await CheckAsync();
+
+        Assert.Equal(
+            [
+                "Réglages Active Directory : aucun domaine n'est renseigné dans le preset",
+                "Le compte de l'API FOG n'a pas le droit de créer des images.",
+                "Le compte de l'API FOG n'a pas le droit de modifier les réglages.",
+                "Le groupe de stockage n° 7 n'existe pas dans FOG.",
+            ],
+            problems);
+        Assert.Empty(_server.Writes);
+    }
+
+    [Fact]
+    public async Task Check_OpensTheWebInterfaceOnlyWhenItIsUsed()
+    {
+        var web = 0;
+        _server.Intercept = request =>
+        {
+            web += request.RequestUri!.AbsolutePath == "/fog/management/index.php" ? 1 : 0;
+            return null;
+        };
+        Assert.Empty((await CheckAsync()).Problems);
+        Assert.Equal(0, web);
+
+        Fog.Publish.UploadWinPE = true;
+        Assert.Empty((await CheckAsync()).Problems);
+        Assert.NotEqual(0, web);
+    }
+
+    [Fact]
+    public async Task WrongPassword_StopsTheRunBeforeItsFirstStep()
+    {
+        FullPreset();
+        SetAccount();
+        _server.Intercept = request => request.RequestUri!.Query.Contains("sub=login", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"Invalid Login"}""") }
+            : null;
+        var first = TestPlans.Step("s", TestPlans.Run("un"));
+        var steps = FogPublishPlanner.Publish(Deploy.Global(_preset)).ToList();
+        var runner = new FakeProcessRunner();
+        var executor = new PlanExecutor(runner, new InMemoryFileSystem(), new FakeDismService(), services: new Services(_server));
+
+        var result = await executor.ExecuteAsync(TestPlans.Plan([first, .. steps]));
+
+        Assert.Equal(ExecutionErrorCodes.ChecksFailed, result.ErrorCode);
+        Assert.Contains("WinPE « ntlike.winpe »", result.Checks!.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("mot-de-passe-web", result.Error, StringComparison.Ordinal);
+        Assert.Empty(runner.CommandLines);
+        Assert.Empty(_server.Writes);
+    }
+
+    private async Task<(List<string> Problems, List<string> Warnings)> CheckAsync()
+    {
+        SetAccount();
+        var problems = new List<string>();
+        var warnings = new List<string>();
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, _preset, new FogPublishInputs { Build = 26200, SnapinsDirectory = "absent", WinPEMediaDirectory = "absent" }, null, async _ => _account ? await _server.SignInAsync() : null);
+        await publisher.CheckAsync(problems.Add, warnings.Add);
+        return (problems, warnings);
     }
 
     private void FullPreset()

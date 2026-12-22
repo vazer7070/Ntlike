@@ -153,7 +153,7 @@ public sealed class FogOperationsTests : IDisposable
     public async Task ServerState_ListsServicesNodesAndSpace()
     {
         using var model = new FogServerModel();
-        model.Add("storagenode", new JsonObject { ["name"] = "Principal", ["path"] = "/images", ["online"] = true }, id: 1);
+        model.Named("storagenode", "principal")["online"] = true;
         model.Intercept = r => r.RequestUri!.AbsolutePath switch
         {
             "/fog/api/v1/system/info" => FakeFogServer.Json("""{"version":"1.8.1"}"""),

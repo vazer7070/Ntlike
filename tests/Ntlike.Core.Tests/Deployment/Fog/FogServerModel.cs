@@ -23,6 +23,7 @@ internal sealed class FogServerModel : HttpMessageHandler
     public FogServerModel()
     {
         Add("storagegroup", new JsonObject { ["name"] = "default" }, id: 1);
+        Add("storagenode", new JsonObject { ["name"] = "principal", ["isMaster"] = "1", ["isEnabled"] = "1", ["storagegroupID"] = 1 }, id: 1);
         foreach (var (name, value) in new[]
         {
             ("FOG_AD_DEFAULT_DOMAINNAME", ""), ("FOG_AD_DEFAULT_OU", ""), ("FOG_AD_DEFAULT_USER", ""), ("FOG_AD_DEFAULT_PASSWORD", ""),
@@ -55,6 +56,12 @@ internal sealed class FogServerModel : HttpMessageHandler
 
     /// <summary>Réponse à la place du serveur, pour simuler une panne ; null = réponse normale.</summary>
     public Func<HttpRequestMessage, HttpResponseMessage?>? Intercept { get; set; }
+
+    /// <summary>Droits retirés au compte de l'API (<c>POST image</c>, <c>PUT host/join</c>…).</summary>
+    public HashSet<string> Denied { get; } = [];
+
+    /// <summary>Contrôles de droits reçus : FOG refuse un corps qui n'est pas un objet, une fois le droit vérifié.</summary>
+    public List<string> Probes { get; } = [];
 
     public static FogApiClientOptions Options { get; } = new()
     {
@@ -123,6 +130,17 @@ internal sealed class FogServerModel : HttpMessageHandler
 
         var body = request.Content is null || parts.Count > 0 ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var route = web ? "web:" + query.GetValueOrDefault("node") + "/" + query.GetValueOrDefault("sub") : uri.AbsolutePath[FakeFogServer.ApiPrefix.Length..];
+        if (!web && Denied.Contains(request.Method + " " + route))
+        {
+            return FakeFogServer.Problem(HttpStatusCode.Forbidden, "auth.forbidden", "Forbidden");
+        }
+
+        if (!web && body == "[]")
+        {
+            Probes.Add(request.Method + " " + route);
+            return FakeFogServer.Problem(HttpStatusCode.BadRequest, "request.body_not_object", "Bad Request");
+        }
+
         if (request.Method != HttpMethod.Get && route != "web:home/login")
         {
             Writes.Add(request.Method + " " + route);
@@ -136,6 +154,11 @@ internal sealed class FogServerModel : HttpMessageHandler
     {
         var segments = route.Split('/');
         var fogClass = segments[0];
+        if (route is "system/info" or "whoami")
+        {
+            return Json(new JsonObject { ["version"] = "1.8.1" });
+        }
+
         if (route == "snapin/createwithfile")
         {
             var (fileName, content) = parts["snapinfile"];

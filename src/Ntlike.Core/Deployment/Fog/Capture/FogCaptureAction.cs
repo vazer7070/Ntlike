@@ -121,9 +121,11 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             return;
         }
 
-        var path = WinPath.Combine(WinPath.GetDirectoryName(ScriptPath)!, "verification.ps1");
+        var folder = WinPath.GetDirectoryName(ScriptPath)!;
+        var path = WinPath.Combine(folder, "verification.ps1");
         try
         {
+            context.Files.CreateDirectory(folder);
             context.Files.WriteAllText(path, Script, TextFileEncoding.Utf8Bom);
             var result = await context.Processes.RunAsync(
                 new ProcessRequest(context.Tools.PowerShellPath, Arguments(path, "Probe")) { Timeout = TimeSpan.FromMinutes(2) }, null, cancellationToken).ConfigureAwait(false);
