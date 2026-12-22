@@ -125,16 +125,26 @@ public sealed class ImageCommandTests : IDisposable
         Assert.Equal($@"Mount {Wim} #1 -> C:\Montage", _host.Dism.Calls[^1]);
     }
 
+    [Theory]
+    [InlineData(@"D:\Images\install.esd", "compression LZMS", "/SourceImageFile:\"D:\\Images\\install.esd\" /SourceIndex:6 /DestinationImageFile:\"install.wim\"")]
+    [InlineData(@"D:\Images\INSTALL.SWM", "image découpée", "/SourceImageFile:\"D:\\Images\\INSTALL.SWM\" /SWMFile:\"D:\\Images\\INSTALL*.swm\" /SourceIndex:6 /DestinationImageFile:\"install.wim\"")]
+    public void Mount_FormatsThatDismCannotMount_AreRefusedWithTheExportCommand(string file, string reason, string export)
+    {
+        var result = _host.Run("image", "mount", file, "--index", "6", "--dir", @"C:\Montage");
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains(reason, result.Errors);
+        Assert.Contains("dism /Export-Image " + export, result.Errors);
+        Assert.Empty(_host.Dism.Calls);
+    }
+
     [Fact]
-    public void Mount_RefusesAnEsdAndANonEmptyDirectory()
+    public void Mount_RefusesANonEmptyDirectory()
     {
         _host.Files.Add(@"C:\Occupe\fichier.txt");
 
-        var esd = _host.Run("image", "mount", @"D:\Images\install.esd", "--index", "6", "--dir", @"C:\Montage");
         var occupied = _host.Run("image", "mount", Wim, "--index", "6", "--dir", @"C:\Occupe");
 
-        Assert.Equal(ExitCodes.InvalidArguments, esd.ExitCode);
-        Assert.Contains("/Export-Image", esd.Errors);
         Assert.Equal(ExitCodes.InvalidArguments, occupied.ExitCode);
         Assert.Contains("n'est pas vide", occupied.Errors);
         Assert.Empty(_host.Dism.Calls);
