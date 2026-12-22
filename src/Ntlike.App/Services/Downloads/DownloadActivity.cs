@@ -30,7 +30,8 @@ public sealed class DownloadActivity : IBackgroundActivity
 
     public string? Text => _status.Name;
 
-    public double? Percent => _status.Percent;
+    /// <summary>Arrondi vers le bas, comme sur la page.</summary>
+    public double? Percent => _status.Percent is { } percent ? Math.Floor(percent) : null;
 
     public string PageTypeName => "DownloadViewModel";
 
