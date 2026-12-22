@@ -29,7 +29,7 @@ internal interface ISoftwareItemHost
 }
 
 /// <summary>Logiciel de <c>postSetup.software</c>.</summary>
-public sealed partial class SoftwareItemViewModel : StagedItemViewModel
+public sealed partial class SoftwareItemViewModel : StagedItemViewModel, IExecutedItem
 {
     private readonly SoftwareItem _model;
     private readonly ISoftwareItemHost _host;
@@ -111,7 +111,7 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
 
     public TextFieldViewModel SuccessExitCodes { get; }
 
-    public override TextFieldViewModel Timeout { get; }
+    public TextFieldViewModel Timeout { get; }
 
     public TextFieldViewModel Sha256 { get; }
 
@@ -153,7 +153,7 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel
         set => Edit(_model.CopyWholeFolder, value, v => _model.CopyWholeFolder = v);
     }
 
-    public override bool ContinueOnError
+    public bool ContinueOnError
     {
         get => _model.ContinueOnError;
         set => Edit(_model.ContinueOnError, value, v => _model.ContinueOnError = v);

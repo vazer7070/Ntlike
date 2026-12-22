@@ -145,6 +145,15 @@ public static class Program
                 .WithExample("updates", "get", "KB5072033", "--architecture", "amd64", "--output", @"D:\MAJ");
         });
 
+        config.AddBranch("software", software =>
+        {
+            software.SetDescription("Logiciels qu'un preset intègre à l'image.");
+            software.AddCommand<SoftwareDownloadCommand>("download")
+                .WithDescription("Récupère les logiciels que le preset intègre à l'image.")
+                .WithExample("software", "download", "poste.ntlike.json", "--yes")
+                .WithExample("software", "download", "poste.ntlike.json", "--item", "2", "--directory", @"D:\Logiciels\7-Zip");
+        });
+
         config.AddBranch("catalog", catalog =>
         {
             catalog.SetDescription("Réglages, services, composants et logiciels connus de NTLike.");

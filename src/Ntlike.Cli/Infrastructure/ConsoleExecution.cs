@@ -30,7 +30,9 @@ public sealed class ConsoleExecutionObserver : IExecutionObserver
     {
         ArgumentNullException.ThrowIfNull(step);
         _lastProgressDecile = -1;
-        _console.WriteMarkupLine($"[bold]({stepNumber}/{stepCount})[/] {_masker.Apply(step.Title)}");
+
+        // Les vérifications faites avant la première étape ne sont pas numérotées.
+        _console.WriteMarkupLine(stepNumber == 0 ? $"[bold]{_masker.Apply(step.Title)}[/]" : $"[bold]({stepNumber}/{stepCount})[/] {_masker.Apply(step.Title)}");
     }
 
     public void ActionStarted(PlanStep step, PlanAction action)

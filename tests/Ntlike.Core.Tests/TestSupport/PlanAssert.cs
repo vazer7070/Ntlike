@@ -55,16 +55,6 @@ public static class PlanAssert
         HivesAreBalanced(steps);
     }
 
-    /// <summary>
-    /// Messages des règles de la post-installation (<c>PresetValidator</c>) qui restent à raccourcir. Liste à vider : un code
-    /// retiré est contrôlé comme les autres.
-    /// </summary>
-    private static readonly HashSet<string> LongPostSetupMessages = new(StringComparer.Ordinal)
-    {
-        "NTL-POST-104", "NTL-POST-105", "NTL-POST-106", "NTL-POST-108", "NTL-POST-109", "NTL-POST-110", "NTL-POST-111",
-        "NTL-POST-117", "NTL-POST-119", "NTL-POST-120", "NTL-POST-121", "NTL-POST-123", "NTL-POST-124",
-    };
-
     private static readonly string[] WindowsNames = ["CopyProfile", "SkipRearm", "AutoLogon", "FirstLogonCommands", "ResetBase", "WillReboot"];
 
     /// <summary>
@@ -86,7 +76,6 @@ public static class PlanAssert
     public static void ShortMessages(IEnumerable<ValidationIssue> issues)
     {
         var refused = issues
-            .Where(i => !LongPostSetupMessages.Contains(i.Code))
             .Where(i => i.Message.Length is 0 or > 120 || i.Message.Contains('\n')
                 || System.Text.RegularExpressions.Regex.Matches(i.Message, @"(?<![\w\\.-])\w+(?![\w\\-])").Any(m => PropertyNames.Value.Contains(m.Value)))
             .Select(i => $"{i.Code} ({i.Message.Length}) : {i.Message}")

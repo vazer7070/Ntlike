@@ -34,6 +34,9 @@ public static class ExitCodes
     /// <summary>Une autre construction est en cours sur cet ordinateur : rien n'a été exécuté.</summary>
     public const int Busy = 9;
 
+    /// <summary>Une vérification faite avant la première étape a échoué (droits FOG, clé SSH, Hyper-V) : rien n'a été exécuté.</summary>
+    public const int ChecksFailed = 10;
+
     /// <summary>Opération annulée (Ctrl+C).</summary>
     public const int Cancelled = 130;
 }

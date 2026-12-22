@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Unattend;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
@@ -318,6 +319,28 @@ public class UnattendViewModelTests
         accounts.AutoLogonUser.UseSuggestionCommand.Execute(null);
         Assert.Equal("Utilisateur2", host.Unattend.AutoLogon.Username);
         Assert.Null(accounts.AutoLogonUser.Suggestion);
+    }
+
+    [Fact]
+    public async Task Plusieurs_commandes_changent_de_passe_ensemble()
+    {
+        var preset = new Preset();
+        preset.Unattend.WinPECommands.Add(new UnattendCommand { CommandLine = "a" });
+        preset.Unattend.WinPECommands.Add(new UnattendCommand { CommandLine = "b" });
+        preset.Unattend.SpecializeCommands.Add(new UnattendCommand { CommandLine = "c" });
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+
+        page.Commands.Select(page.Commands.Items.Take(2));
+
+        var batch = Assert.IsType<BatchEditViewModel>(page.Commands.Detail);
+        Assert.Equal(("Passe", 0, false), (batch.StageLabel, batch.StageIndex, batch.CanDisable));
+        Assert.Null(batch.Timeout);
+        Assert.Null(batch.ContinueOnError);
+        batch.StageIndex = 2;
+        Assert.Empty(host.Unattend.WinPECommands);
+        Assert.Equal(["a", "b"], host.Unattend.FirstLogonCommands.Select(c => c.CommandLine));
+        Assert.Single(host.Unattend.SpecializeCommands);
     }
 
     [Fact]

@@ -24,6 +24,9 @@ public abstract record HostedAction : PlanAction
     /// </summary>
     public abstract string Command { get; }
 
+    /// <summary>Options de <see cref="Command"/> propres à cette action (ex. <c>--item 2</c>), entre guillemets si nécessaire ; jamais de secret.</summary>
+    public virtual string? CommandOptions => null;
+
     /// <summary>
     /// Réalise l'opération. Un échec est une exception, dont le message est montré tel quel ; une réserve passe par
     /// <see cref="IHostedActionContext.Warn"/>. N'est jamais appelée par une simulation.

@@ -78,7 +78,7 @@ internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string?
     /// <summary>Réglage recommandé pour la plupart des postes.</summary>
     public bool Recommended => Entry is TweakEntry { Recommended: true };
 
-    /// <summary>Composant que NTLike refuse de supprimer.</summary>
+    /// <summary>Composant dont Windows dépend.</summary>
     public bool Protected => Entry is ComponentCatalogEntry { Protected: true };
 
     /// <summary>Libellé français d'un niveau de risque (identique à l'interface graphique).</summary>

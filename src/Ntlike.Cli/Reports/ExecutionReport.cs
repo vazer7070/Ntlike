@@ -27,6 +27,7 @@ internal static class ExecutionReport
             ExecutionErrorCodes.PlanHasErrors => ExitCodes.ValidationFailed,
             ExecutionErrorCodes.ResumeStepNotFound or ExecutionErrorCodes.ResumeInsideScope => ExitCodes.InvalidArguments,
             ExecutionErrorCodes.AlreadyRunning => ExitCodes.Busy,
+            ExecutionErrorCodes.ChecksFailed => ExitCodes.ChecksFailed,
             ExecutionErrorCodes.CompletedWithErrors => ExitCodes.CompletedWithErrors,
             _ => result.Completed ? ExitCodes.CompletedWithErrors : ExitCodes.ExecutionFailed,
         };
@@ -42,18 +43,14 @@ internal static class ExecutionReport
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(masker);
         var table = ConsoleOutput.CreateTable("N°", "Étape", "Résultat", "Durée", "Avertissements");
+        if (result.Checks is { } checks)
+        {
+            AddRow(string.Empty, checks);
+        }
+
         for (var i = 0; i < result.Steps.Count; i++)
         {
-            var step = result.Steps[i];
-            var executed = step.Outcome is not (StepOutcome.Skipped or StepOutcome.NotRun);
-            table.AddRow(
-            [
-                Cell((i + 1).ToString(CultureInfo.InvariantCulture)),
-                Cell(masker.Apply(step.Title)),
-                ConsoleOutput.Styled($"[{ConsoleExecutionObserver.OutcomeColor(step.Outcome)}]{ConsoleExecutionObserver.OutcomeLabel(step.Outcome)}[/]"),
-                Cell(executed ? DurationText.Format(step.Duration) : "—"),
-                Cell(step.Warnings.Count == 0 ? string.Empty : step.Warnings.Count.ToString(CultureInfo.InvariantCulture)),
-            ]);
+            AddRow((i + 1).ToString(CultureInfo.InvariantCulture), result.Steps[i]);
         }
 
         console.WriteFull(table);
@@ -74,6 +71,19 @@ internal static class ExecutionReport
         if (result.RebootRequired && !result.WhatIf)
         {
             console.WriteNote("Opérations finalisées au premier démarrage de l'image (code 3010).");
+        }
+
+        void AddRow(string number, StepResult step)
+        {
+            var executed = step.Outcome is not (StepOutcome.Skipped or StepOutcome.NotRun);
+            table.AddRow(
+            [
+                Cell(number),
+                Cell(masker.Apply(step.Title)),
+                ConsoleOutput.Styled($"[{ConsoleExecutionObserver.OutcomeColor(step.Outcome)}]{ConsoleExecutionObserver.OutcomeLabel(step.Outcome)}[/]"),
+                Cell(executed ? DurationText.Format(step.Duration) : "—"),
+                Cell(step.Warnings.Count == 0 ? string.Empty : step.Warnings.Count.ToString(CultureInfo.InvariantCulture)),
+            ]);
         }
     }
 

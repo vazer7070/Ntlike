@@ -49,6 +49,10 @@ public sealed class FragmentViewModel : StagedItemViewModel
 
     public override string StageLabel => FragmentXml.PassName(_fragment.Pass);
 
+    public override IReadOnlyList<string> StageLabels { get; } = UnattendText.Passes.Select(p => p.Label).ToList();
+
+    public override string StageCaption => "Passe";
+
     public override bool Enabled
     {
         get => _fragment.Enabled;
@@ -61,8 +65,6 @@ public sealed class FragmentViewModel : StagedItemViewModel
             }
         }
     }
-
-    public bool CanDisable => true;
 
     public TextFieldViewModel NameField { get; }
 

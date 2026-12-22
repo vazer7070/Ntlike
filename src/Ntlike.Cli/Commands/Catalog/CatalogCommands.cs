@@ -132,7 +132,7 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         table.AddTextRow("Nom", entry.Name);
         AddOptional(table, "Description", entry.Description);
         AddOptional(table, "Catégorie", entry.Category);
-        table.AddTextRow("Risque", CatalogItem.RiskLabel(entry.Risk) + (item.Protected ? " — composant protégé : NTLike refuse de le supprimer" : string.Empty));
+        table.AddTextRow("Risque", CatalogItem.RiskLabel(entry.Risk) + (item.Protected ? " — Windows en dépend" : string.Empty));
         AddOptional(table, CatalogListCommand.ReferenceTitle(kind), item.Reference);
         AddSpecific(table, entry);
         AddOptional(table, "Builds", DescribeBuilds(entry));

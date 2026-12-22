@@ -7,13 +7,17 @@ namespace Ntlike.App.ViewModels.PostSetup;
 public sealed class BatchEditViewModel : ObservableObject
 {
     private readonly IReadOnlyList<StagedItemViewModel> _items;
+    private readonly List<IExecutedItem> _executed;
     private readonly Action<int> _restage;
 
     internal BatchEditViewModel(IReadOnlyList<StagedItemViewModel> items, Action<int> restage)
     {
         _items = items;
+        _executed = items.OfType<IExecutedItem>().ToList();
         _restage = restage;
-        Timeout = new("Délai (minutes)", () => Common(i => i.Timeout.Text), SetTimeout, () => { }) { ToolTip = "0 : illimité" };
+        Timeout = _executed.Count == items.Count
+            ? new("Délai (minutes)", () => Common(_executed, i => i.Timeout.Text), SetTimeout, () => { }) { ToolTip = "0 : illimité" }
+            : null;
     }
 
     internal IReadOnlyList<StagedItemViewModel> Items => _items;
@@ -38,18 +42,21 @@ public sealed class BatchEditViewModel : ObservableObject
         }
     }
 
-    public TextFieldViewModel Timeout { get; }
+    /// <summary>Délai commun ; null si des éléments n'en ont pas.</summary>
+    public TextFieldViewModel? Timeout { get; }
+
+    public bool CanDisable => _items.All(i => i.CanDisable);
 
     public bool? Enabled
     {
-        get => Common<bool?>(i => i.Enabled);
-        set => Set(value, (i, v) => i.Enabled = v);
+        get => Common<StagedItemViewModel, bool?>(_items, i => i.Enabled);
+        set => Set(_items, value, (i, v) => i.Enabled = v);
     }
 
     public bool? ContinueOnError
     {
-        get => Common<bool?>(i => i.ContinueOnError);
-        set => Set(value, (i, v) => i.ContinueOnError = v);
+        get => Common<IExecutedItem, bool?>(_executed, i => i.ContinueOnError);
+        set => Set(_executed, value, (i, v) => i.ContinueOnError = v);
     }
 
     /// <summary>Relit les éléments, modifiés ailleurs que dans ce panneau (case de la liste).</summary>
@@ -60,20 +67,25 @@ public sealed class BatchEditViewModel : ObservableObject
         OnPropertyChanged(nameof(StageIndex));
     }
 
-    private T? Common<T>(Func<StagedItemViewModel, T> value)
+    private static T? Common<TItem, T>(IReadOnlyList<TItem> items, Func<TItem, T> value)
     {
-        var first = value(_items[0]);
-        return _items.All(i => EqualityComparer<T>.Default.Equals(value(i), first)) ? first : default;
+        if (items.Count == 0)
+        {
+            return default;
+        }
+
+        var first = value(items[0]);
+        return items.All(i => EqualityComparer<T>.Default.Equals(value(i), first)) ? first : default;
     }
 
-    private void Set(bool? value, Action<StagedItemViewModel, bool> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
+    private void Set<TItem>(IReadOnlyList<TItem> items, bool? value, Action<TItem, bool> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {
         if (value is not { } state)
         {
             return;
         }
 
-        foreach (var item in _items)
+        foreach (var item in items)
         {
             set(item, state);
         }
@@ -84,7 +96,7 @@ public sealed class BatchEditViewModel : ObservableObject
     /// <summary>La saisie est vérifiée une fois, puis écrite par le champ de chaque élément.</summary>
     private string? SetTimeout(string text) => TextFieldViewModel.Number(_ =>
     {
-        foreach (var item in _items)
+        foreach (var item in _executed)
         {
             item.Timeout.Text = text.Trim();
         }

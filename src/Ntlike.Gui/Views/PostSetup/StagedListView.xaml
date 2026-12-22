@@ -80,7 +80,8 @@
                 <Border x:Name="Grip" Background="Transparent" Cursor="SizeNS" Padding="2,0" ToolTip="Glisser pour changer l'ordre">
                   <TextBlock Text="&#xE76F;" Style="{StaticResource IconText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
                 </Border>
-                <CheckBox IsChecked="{Binding Enabled}" Margin="4,0,6,0" VerticalAlignment="Center" ToolTip="Activé" AutomationProperties.Name="Activé" />
+                <CheckBox IsChecked="{Binding Enabled}" Margin="4,0,6,0" VerticalAlignment="Center" ToolTip="Activé" AutomationProperties.Name="Activé"
+                          Visibility="{Binding CanDisable, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock DockPanel.Dock="Right" DataContext="{Binding Attention}" Text="{Binding Glyph}" Style="{StaticResource IconText}" FontSize="14"
                            Margin="6,0,4,0" VerticalAlignment="Center" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}"
                            ToolTip="{Binding Message}" Visibility="{Binding Converter={StaticResource NullToVisibility}}" />
@@ -95,7 +96,17 @@
                     </Style>
                   </StackPanel.Style>
                   <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
-                  <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}" />
+                  <TextBlock Text="{Binding Summary}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                        <Style.Triggers>
+                          <Trigger Property="Text" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                          </Trigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
                 </StackPanel>
               </DockPanel>
             </DataTemplate>

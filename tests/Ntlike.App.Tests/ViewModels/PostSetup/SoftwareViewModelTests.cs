@@ -364,11 +364,12 @@ public class SoftwareViewModelTests
         Assert.Equal("3 éléments", batch.Title);
         Assert.Equal(-1, batch.StageIndex);
         Assert.Null(batch.Enabled);
-        Assert.Equal(string.Empty, batch.Timeout.Text);
+        var timeout = Assert.IsType<TextFieldViewModel>(batch.Timeout);
+        Assert.Equal(string.Empty, timeout.Text);
 
-        batch.Timeout.Text = "x";
-        Assert.NotNull(batch.Timeout.Issue);
-        Edit(host, () => batch.Timeout.Text = "90");
+        timeout.Text = "x";
+        Assert.NotNull(timeout.Issue);
+        Edit(host, () => timeout.Text = "90");
         Edit(host, () => batch.Enabled = true);
         Edit(host, () => batch.ContinueOnError = false);
         Edit(host, () => batch.StageIndex = 1);

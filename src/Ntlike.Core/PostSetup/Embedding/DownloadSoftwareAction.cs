@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -16,9 +17,12 @@ public sealed record DownloadSoftwareAction(SoftwareDownload Download, string Bu
 
     public override IReadOnlyList<string> Details => [Download.Origin, "Dossier : " + Download.Directory];
 
-    public override string Command => string.Create(
+    public override string Command => "software download";
+
+    public override string CommandOptions => string.Create(
         CultureInfo.InvariantCulture,
-        $"software download --item {Download.Index + 1} --directory {CommandLine.QuoteAlways(Download.Directory)}");
+        $"--item {Download.Index + 1} --directory {CommandLine.QuoteAlways(Download.Directory)}")
+        + (Download.Architecture == ImageArchitecture.Unknown ? string.Empty : " --architecture " + ImageArchitectures.Tag(Download.Architecture));
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

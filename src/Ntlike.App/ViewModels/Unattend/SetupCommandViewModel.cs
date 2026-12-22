@@ -51,6 +51,10 @@ public sealed class SetupCommandViewModel : StagedItemViewModel
 
     public override string StageLabel => Passes[StageRank].Label;
 
+    public override IReadOnlyList<string> StageLabels { get; } = UnattendText.CommandPasses.Select(p => p.Label).ToList();
+
+    public override string StageCaption => "Passe";
+
     public override int Order => _command.Order;
 
     /// <summary>Le preset ne sait pas désactiver une commande : la liste n'affiche pas de case.</summary>
@@ -60,7 +64,7 @@ public sealed class SetupCommandViewModel : StagedItemViewModel
         set => OnPropertyChanged();
     }
 
-    public bool CanDisable => false;
+    public override bool CanDisable => false;
 
     public TextFieldViewModel CommandLine { get; }
 

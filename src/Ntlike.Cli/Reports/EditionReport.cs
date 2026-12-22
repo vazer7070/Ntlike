@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Utilities;
 using Spectre.Console;
 
 namespace Ntlike.Cli.Reports;
@@ -115,18 +116,5 @@ internal static class EditionReport
 internal static class SizeText
 {
     /// <summary>« 512 o », « 4,8 Mo », « 17,2 Go » ; vide si la taille est inconnue.</summary>
-    public static string Format(long bytes)
-    {
-        const double unit = 1024;
-        return bytes switch
-        {
-            <= 0 => string.Empty,
-            < 1024 => $"{bytes} o",
-            < 1024 * 1024 => Text(bytes / unit, "Ko"),
-            < 1024 * 1024 * 1024 => Text(bytes / unit / unit, "Mo"),
-            _ => Text(bytes / unit / unit / unit, "Go"),
-        };
-
-        static string Text(double value, string suffix) => value.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',') + " " + suffix;
-    }
+    public static string Format(long bytes) => bytes <= 0 ? string.Empty : FrenchFormat.Size(bytes);
 }

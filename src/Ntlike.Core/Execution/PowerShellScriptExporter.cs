@@ -859,7 +859,7 @@ public sealed class PowerShellScriptExporter
                     WriteDismPattern(code, dynamic);
                     break;
                 case HostedAction hosted:
-                    code.Line($"Invoke-NtlHosted -Command {Literal(hosted.Command)} -Description {Literal(Mask(ActionText.Title(hosted)))}");
+                    code.Line($"Invoke-NtlHosted -Command {Literal(hosted.CommandOptions is { } options ? hosted.Command + " " + options : hosted.Command)} -Description {Literal(Mask(ActionText.Title(hosted)))}");
                     break;
                 default:
                     code.Line("throw " + Literal($"Type d'action non pris en charge par l'export : {action.GetType().Name}."));

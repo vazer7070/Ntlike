@@ -24,7 +24,7 @@ public interface ITextOrFileHost
 }
 
 /// <summary>Script écrit dans le preset ou lu dans un fichier.</summary>
-public abstract partial class TextOrFileItemViewModel : StagedItemViewModel
+public abstract partial class TextOrFileItemViewModel : StagedItemViewModel, IExecutedItem
 {
     private readonly ITextOrFileHost _host;
 
@@ -53,7 +53,9 @@ public abstract partial class TextOrFileItemViewModel : StagedItemViewModel
 
     public TextFieldViewModel Arguments { get; private set; } = null!;
 
-    public override TextFieldViewModel Timeout => _timeout;
+    public TextFieldViewModel Timeout => _timeout;
+
+    public abstract bool ContinueOnError { get; set; }
 
     /// <summary>Le script est lu dans un fichier ; sinon son texte est dans le preset.</summary>
     public bool UseFile

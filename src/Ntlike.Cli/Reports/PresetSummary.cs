@@ -129,7 +129,7 @@ internal static class PresetSummary
             yield return Statement(values.Count > 0, "Informations OEM : " + string.Join(", ", values));
         }
 
-        yield return List("Fichiers copiés dans l'image", options.Files.Where(f => f.Enabled).Select(f => $"{f.Source} -> {f.Destination}"));
+        yield return List("Fichiers copiés dans l'image", options.Files.Where(f => f.Enabled).Select(f => $"{f.Source} -> {f.Destination}{(f.Overwrite ? string.Empty : " (sans remplacer)")}"));
         yield return Value("Dossier $OEM$ fusionné", options.OemFolder);
     }
 
@@ -209,9 +209,9 @@ internal static class PresetSummary
     private static IEnumerable<PresetSummaryGroup?> DescribePostSetup(PostSetupOptions options)
     {
         yield return List("Logiciels", options.Software.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
-            $"{s.Name} — {SoftwareSource(s)}{PhaseSuffix(s.Phase)}"));
+            $"{s.Name} — {SoftwareSource(s)}{Suffix(s.Phase, s.Conditions, s.RestartAfter, s.Embed)}"));
         yield return List("Scripts", options.Scripts.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
-            $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{PhaseSuffix(s.Phase)}"));
+            $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{Suffix(s.Phase, s.Conditions, s.RestartAfter)}"));
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
     }
 
@@ -370,15 +370,32 @@ internal static class PresetSummary
         SoftwareKind.Winget => $"winget {item.PackageId}",
         SoftwareKind.Chocolatey => $"Chocolatey {item.PackageId}",
         SoftwareKind.Command => "commande",
+        SoftwareKind.Registry when string.IsNullOrWhiteSpace(item.Source) => "fichier .reg",
         _ => string.IsNullOrWhiteSpace(item.Source) ? item.Kind.ToString() : item.Source,
     };
 
-    private static string PhaseSuffix(PostSetupPhase phase) => phase switch
+    private static string Suffix(PostSetupPhase phase, DeploymentConditions? conditions, RestartBehavior restart, bool embedded = false)
     {
-        PostSetupPhase.FirstLogon => " (première ouverture de session)",
-        PostSetupPhase.EveryUserFirstLogon => " (première ouverture de session de chaque utilisateur)",
-        _ => string.Empty,
-    };
+        string?[] parts =
+        [
+            phase switch
+            {
+                PostSetupPhase.FirstLogon => "première ouverture de session",
+                PostSetupPhase.EveryUserFirstLogon => "première ouverture de session de chaque utilisateur",
+                _ => null,
+            },
+            embedded ? "récupéré pendant la construction" : null,
+            conditions is { IsEmpty: false } ? "sous conditions" : null,
+            restart switch
+            {
+                RestartBehavior.Always => "suivi d'un redémarrage",
+                RestartBehavior.WhenRequested => "suivi d'un redémarrage s'il le demande",
+                _ => null,
+            },
+        ];
+        var used = parts.OfType<string>().ToList();
+        return used.Count == 0 ? string.Empty : $" ({string.Join(", ", used)})";
+    }
 
     private static string Targets(ImageTargets targets)
     {

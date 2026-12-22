@@ -73,9 +73,9 @@
             <ColumnDefinition Width="12" />
             <ColumnDefinition Width="3*" />
           </Grid.ColumnDefinitions>
-            <unattend:PassList DataContext="{Binding Commands}" />
+            <post:StagedListView DataContext="{Binding Commands}" />
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
-              <ContentControl Content="{Binding Commands.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+              <ContentControl Content="{Binding Commands.Detail}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
             </ScrollViewer>
           </Grid>
         </DockPanel>
@@ -100,8 +100,8 @@
             <ColumnDefinition Width="12" />
             <ColumnDefinition Width="3*" />
           </Grid.ColumnDefinitions>
-            <unattend:PassList DataContext="{Binding Fragments}" />
-            <ContentControl Grid.Column="2" Content="{Binding Fragments.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <post:StagedListView DataContext="{Binding Fragments}" />
+            <ContentControl Grid.Column="2" Content="{Binding Fragments.Detail}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
           </Grid>
         </DockPanel>
       </TabItem>

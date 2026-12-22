@@ -10,8 +10,9 @@
     <TextBlock Text="{Binding StageLabel}" Style="{StaticResource LabelText}" />
     <ComboBox ItemsSource="{Binding Stages}" SelectedIndex="{Binding StageIndex}" infra:ComboBoxWheel.PassThrough="True"
               AutomationProperties.Name="{Binding StageLabel}" />
-    <post:TextFieldView DataContext="{Binding Timeout}" />
-    <CheckBox Content="Activé" Margin="0,12,0,0" IsChecked="{Binding Enabled}" />
-    <CheckBox Content="Continuer en cas d'échec" Margin="0,8,0,0" IsChecked="{Binding ContinueOnError}" />
+    <post:TextFieldView DataContext="{Binding Timeout}" Visibility="{Binding Converter={StaticResource NullToVisibility}}" />
+    <CheckBox Content="Activé" Margin="0,12,0,0" IsChecked="{Binding Enabled}" Visibility="{Binding CanDisable, Converter={StaticResource BoolToVisibility}}" />
+    <CheckBox Content="Continuer en cas d'échec" Margin="0,8,0,0" IsChecked="{Binding ContinueOnError}"
+              Visibility="{Binding Timeout, Converter={StaticResource NullToVisibility}}" />
   </StackPanel>
 </UserControl>

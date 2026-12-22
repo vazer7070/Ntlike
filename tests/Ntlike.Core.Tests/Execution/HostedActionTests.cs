@@ -213,6 +213,12 @@ public sealed class HostedActionTests
         var given = Export(plan, directory, arguments: ["-NtlikePath", directory.Combine("autre.exe"), "-PresetPath", "autre.json"]);
         Assert.True(given.ExitCode == 0, given.ToString());
         Assert.Equal(["fog", "publish", "autre.json", "--yes", "--workspace", plan.Layout.Root], File.ReadAllLines(received));
+
+        // Options propres à l'action.
+        File.Delete(received);
+        var options = Export(Plan(new Hosted((_, _) => Task.CompletedTask) { Options = @"--directory ""C:\Mes logiciels\l'outil""" }), directory, arguments: ["-NtlikePath", directory.Combine("autre.exe")]);
+        Assert.True(options.ExitCode == 0, options.ToString());
+        Assert.Equal(["fog", "publish", "--directory", @"C:\Mes logiciels\l'outil"], File.ReadAllLines(received).Take(4));
     }
 
     private static PlanExecutor Executor(Service? service = null) =>
@@ -236,6 +242,10 @@ public sealed class HostedActionTests
         public override IReadOnlyList<string> Details => ["Serveur : fog.exemple.local"];
 
         public override string Command => "fog publish";
+
+        public string? Options { get; init; }
+
+        public override string? CommandOptions => Options;
 
         public Action<IHostedActionContext>? Check { get; init; }
 

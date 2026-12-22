@@ -139,7 +139,7 @@ public sealed class CatalogCommandTests : IDisposable
         var result = _host.Run("catalog", "show", "appx", "Microsoft.SecHealthUI");
         var json = _host.Run("catalog", "show", "appx", "Microsoft.SecHealthUI", "--json");
 
-        Assert.Contains("NTLike refuse de le supprimer", result.Output);
+        Assert.Contains("Windows en dépend", result.Output);
         Assert.DoesNotContain("À ajouter à la liste", result.Output);
         Assert.Contains("\"protected\": true", json.Output);
         Assert.DoesNotContain("presetValues", json.Output);

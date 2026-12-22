@@ -47,7 +47,7 @@ public abstract partial class StagedItemViewModel : ObservableObject
     /// <summary>Moments possibles, dans l'ordre de leur rang.</summary>
     public abstract IReadOnlyList<string> StageLabels { get; }
 
-    /// <summary>Nom donné au moment pour ce type d'élément : « Phase » ou « Moment ».</summary>
+    /// <summary>Nom donné au moment pour ce type d'élément : « Phase », « Moment » ou « Passe ».</summary>
     public abstract string StageCaption { get; }
 
     /// <summary>Ordre explicite du preset, dans le moment.</summary>
@@ -55,9 +55,8 @@ public abstract partial class StagedItemViewModel : ObservableObject
 
     public abstract bool Enabled { get; set; }
 
-    public abstract bool ContinueOnError { get; set; }
-
-    public abstract TextFieldViewModel Timeout { get; }
+    /// <summary>Faux si le preset ne sait pas désactiver l'élément : la liste n'affiche pas de case.</summary>
+    public virtual bool CanDisable => true;
 
     /// <summary>Faux si la recherche de la liste masque l'élément.</summary>
     [ObservableProperty]
@@ -141,4 +140,12 @@ public abstract partial class StagedItemViewModel : ObservableObject
     /// </summary>
     private static FieldIssue? Pick(IEnumerable<ValidationIssue> issues) =>
         issues.OrderByDescending(i => i.Severity).ThenByDescending(i => i.Code, StringComparer.Ordinal).Select(FieldIssue.From).FirstOrDefault();
+}
+
+/// <summary>Élément que NTLike exécute lui-même : son délai et la suite donnée à un échec se règlent.</summary>
+public interface IExecutedItem
+{
+    bool ContinueOnError { get; set; }
+
+    TextFieldViewModel Timeout { get; }
 }

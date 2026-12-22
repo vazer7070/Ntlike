@@ -70,6 +70,7 @@ public class HelpTests
         "pxe test",
         "secret check",
         "secret protect",
+        "software download",
         "tools",
         "unattend generate",
         "updates get",

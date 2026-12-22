@@ -67,6 +67,7 @@ ntlike fog publish poste.ntlike.json --yes
 | [`download get`](#ntlike-download-get) | Télécharge, vérifie et prépare une image. | tous |
 | [`download url`](#ntlike-download-url) | Télécharge une image à partir de son adresse. | tous |
 | [`download page`](#ntlike-download-page) | Affiche l'adresse de la page officielle. | tous |
+| [`software download`](#ntlike-software-download) | Récupère les logiciels intégrés à l'image. | tous ; Windows pour winget |
 | [`fog test`](#ntlike-fog-test) | Teste la connexion au serveur FOG et le jeton. | tous |
 | [`fog status`](#ntlike-fog-status) | Affiche la version, les services et le stockage du serveur FOG. | tous |
 | [`fog publish`](#ntlike-fog-publish) | Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu. | tous |
@@ -192,6 +193,7 @@ peut rester montée ; voyez `ntlike image mounted`, `ntlike image unmount --dir 
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
 Le script exporté par `export-script` a ses propres codes :
@@ -706,6 +708,26 @@ Affiche l'adresse de la page officielle d'une image, ou d'une famille.
 
 ```powershell
 ntlike download page windows11
+```
+
+### `ntlike software download`
+
+Récupère, sans construire l'image, les logiciels du preset dont l'option `embed` est activée. Un script exporté lance cette
+commande. Un contenu sans version ni empreinte est récupéré une fois par jour.
+
+[Options communes](#preset-source-et-espace-de-travail), et :
+
+| Option | Description |
+|---|---|
+| `--item <NUMÉRO>` | Position du logiciel dans le preset, à partir de 1. Par défaut : tous. |
+| `-d`, `--directory <DOSSIER>` | Dossier des fichiers ; sans `--item`, un sous-dossier par logiciel. Par défaut : `Software` de l'espace de travail. |
+| `--architecture <ARCHITECTURE>` | Architecture de l'image : `x64`, `arm64` ou `x86`. Par défaut : celle de la source, sinon `x64`. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike software download poste.ntlike.json --yes
+ntlike software download poste.ntlike.json --item 2 --directory D:\Logiciels\7-Zip
 ```
 
 ## FOG
