@@ -4,7 +4,7 @@
     "name": "Microsoft Edge",
     "category": "Navigateurs",
     "risk": "caution",
-    "description": "plus de navigateur tant qu'un autre n'est pas installé.",
+    "description": "Plus de navigateur tant qu'un autre n'est pas installé.",
     "notes": "WebView2 et le service de mise à jour, utilisés par d'autres applications, sont conservés.",
     "removeAppx": ["Microsoft.MicrosoftEdge.Stable*", "Microsoft.Edge.GameAssist*"],
     "removeSystemApps": ["Microsoft.MicrosoftEdge_*", "Microsoft.MicrosoftEdgeDevToolsClient_*"],
@@ -65,7 +65,7 @@
     "name": "OneDrive",
     "category": "Communication et cloud",
     "risk": "safe",
-    "description": "les fichiers ne sont plus synchronisés avec le cloud.",
+    "description": "Les fichiers ne sont plus synchronisés avec le cloud.",
     "removeAppx": ["Microsoft.OneDriveSync*"],
     "removePackages": ["Microsoft-Windows-OneDrive-Setup-Package~*"],
     "removePaths": [
@@ -103,7 +103,7 @@
     "name": "Outlook, Courrier et Calendrier",
     "category": "Communication et cloud",
     "risk": "safe",
-    "description": "plus d'application de messagerie préinstallée.",
+    "description": "Plus d'application de messagerie préinstallée.",
     "removeAppx": ["Microsoft.OutlookForWindows*", "microsoft.windowscommunicationsapps*"],
     "registry": [
       {"kind": "deleteKey", "key": "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\Orchestrator\\UScheduler_Oobe\\OutlookUpdate"},
@@ -115,7 +115,7 @@
     "name": "Mobile connecté",
     "category": "Communication et cloud",
     "risk": "safe",
-    "description": "le téléphone n'est plus accessible depuis Windows.",
+    "description": "Le téléphone n'est plus accessible depuis Windows.",
     "removeAppx": ["Microsoft.YourPhone*"],
     "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableMmx", "data": "0"}]
   },
@@ -124,7 +124,7 @@
     "name": "Expérience multi-appareils",
     "category": "Communication et cloud",
     "risk": "safe",
-    "description": "plus de partage ni de reprise d'activité entre appareils.",
+    "description": "Plus de partage ni de reprise d'activité entre appareils.",
     "minBuild": 22000,
     "removeAppx": ["MicrosoftWindows.CrossDevice*"],
     "registry": [
@@ -137,7 +137,7 @@
     "name": "Copilot",
     "category": "Intelligence artificielle",
     "risk": "safe",
-    "description": "plus d'assistant Copilot dans Windows.",
+    "description": "Plus d'assistant Copilot dans Windows.",
     "removeAppx": ["Microsoft.Copilot*", "Microsoft.Windows.Ai.Copilot.Provider*"],
     "removePackages": ["Microsoft-Copilot-Package~*"],
     "registry": [
@@ -151,7 +151,7 @@
     "name": "Recall et composants IA",
     "category": "Intelligence artificielle",
     "risk": "caution",
-    "description": "plus de Recall, de Click to Do ni de fonctions IA locales.",
+    "description": "Plus de Recall, de Click to Do ni de fonctions IA locales.",
     "minBuild": 26100,
     "removeAppx": ["Microsoft.Windows.AIHub*"],
     "removeSystemApps": ["MicrosoftWindows.Client.AIX_*", "MicrosoftWindows.Client.CoreAI_*", "Microsoft.Windows.AugLoop.CBS_*"],
@@ -171,7 +171,7 @@
     "name": "Widgets",
     "category": "Personnalisation",
     "risk": "safe",
-    "description": "plus d'actualités ni de météo dans la barre des tâches.",
+    "description": "Plus d'actualités ni de météo dans la barre des tâches.",
     "removeAppx": [
       "MicrosoftWindows.Client.WebExperience*",
       "Microsoft.WidgetsPlatformRuntime*",
@@ -188,7 +188,7 @@
     "name": "Xbox et jeux",
     "category": "Jeux",
     "risk": "caution",
-    "description": "plus de Game Bar ; les jeux du Xbox Game Pass ne démarrent plus.",
+    "description": "Plus de Game Bar ; les jeux du Xbox Game Pass ne démarrent plus.",
     "removeAppx": [
       "Microsoft.GamingApp*",
       "Microsoft.XboxApp*",
@@ -222,7 +222,7 @@
     "name": "Clipchamp et applications multimédias",
     "category": "Multimédia",
     "risk": "safe",
-    "description": "plus d'application pour lire ou monter des vidéos.",
+    "description": "Plus d'application pour lire ou monter des vidéos.",
     "removeAppx": ["Clipchamp.Clipchamp*", "Microsoft.ZuneMusic*", "Microsoft.ZuneVideo*", "Microsoft.WindowsSoundRecorder*"]
   },
   {
@@ -230,7 +230,7 @@
     "name": "Windows Media Player (ancien)",
     "category": "Multimédia",
     "risk": "caution",
-    "description": "certains logiciels de lecture vidéo ne fonctionnent plus.",
+    "description": "Certains logiciels de lecture vidéo ne fonctionnent plus.",
     "removeCapabilities": ["Media.WindowsMediaPlayer*"],
     "disableFeatures": ["WindowsMediaPlayer", "MediaPlayback"],
     "removePaths": [
@@ -247,7 +247,7 @@
     "name": "Codecs vidéo et image du Store",
     "category": "Multimédia",
     "risk": "caution",
-    "description": "les fichiers HEVC, AV1, VP9, HEIF, WebP et RAW ne s'ouvrent plus.",
+    "description": "Les fichiers HEVC, AV1, VP9, HEIF, WebP et RAW ne s'ouvrent plus.",
     "removeAppx": [
       "Microsoft.AV1VideoExtension*",
       "Microsoft.AVCEncoderVideoExtension*",
@@ -265,7 +265,7 @@
     "name": "Microsoft Store",
     "category": "Store et applications",
     "risk": "risky",
-    "description": "les applications du Store ne s'installent ni ne se mettent à jour.",
+    "description": "Les applications du Store ne s'installent ni ne se mettent à jour.",
     "notes": "Le Store ne se réinstalle pas facilement. Les applications déjà présentes restent utilisables.",
     "removeAppx": ["Microsoft.WindowsStore*", "Microsoft.StorePurchaseApp*"],
     "removeTasks": [
@@ -281,7 +281,7 @@
     "name": "Programme d'installation d'application (winget)",
     "category": "Store et applications",
     "risk": "risky",
-    "description": "winget et les fichiers .msix ne fonctionnent plus.",
+    "description": "Winget et les fichiers .msix ne fonctionnent plus.",
     "removeAppx": ["Microsoft.DesktopAppInstaller*", "Microsoft.Winget.Platform.Source*"]
   },
   {
@@ -289,7 +289,7 @@
     "name": "Contenu suggéré et applications promotionnelles",
     "category": "Store et applications",
     "risk": "safe",
-    "description": "plus d'applications ni de publicités proposées par Windows.",
+    "description": "Plus d'applications ni de publicités proposées par Windows.",
     "notes": "Windows à la une (images de l'écran de verrouillage) ne fonctionne plus.",
     "removeAppx": [
       "Microsoft.MicrosoftSolitaireCollection*",
@@ -325,7 +325,7 @@
     "name": "Cortana",
     "category": "Store et applications",
     "risk": "safe",
-    "description": "plus d'assistant vocal Cortana.",
+    "description": "Plus d'assistant vocal Cortana.",
     "maxBuild": 22631,
     "removeAppx": ["Microsoft.549981C3F5F10*"],
     "registry": [{"key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "name": "AllowCortana", "data": "0"}]
@@ -335,7 +335,7 @@
     "name": "Contrôle parental",
     "category": "Store et applications",
     "risk": "safe",
-    "description": "les comptes d'enfants ne sont plus surveillés.",
+    "description": "Les comptes d'enfants ne sont plus surveillés.",
     "removeAppx": ["MicrosoftCorporationII.MicrosoftFamily*"],
     "removeSystemApps": ["ParentalControls_*"],
     "removeTasks": ["\\Microsoft\\Windows\\Shell\\FamilySafety*"],
@@ -346,7 +346,7 @@
     "name": "Antivirus Microsoft Defender",
     "category": "Sécurité",
     "risk": "risky",
-    "description": "plus aucune protection antivirus sans un autre logiciel.",
+    "description": "Plus aucune protection antivirus sans un autre logiciel.",
     "notes": "Le pare-feu Windows est conservé.",
     "removePackages": ["Windows-Defender-AM-Default-Definitions*"],
     "removePaths": [
@@ -386,7 +386,7 @@
     "name": "SmartScreen",
     "category": "Sécurité",
     "risk": "risky",
-    "description": "les programmes et sites malveillants ne sont plus signalés.",
+    "description": "Les programmes et sites malveillants ne sont plus signalés.",
     "removeSystemApps": ["Microsoft.Windows.AppRep.ChxApp_*"],
     "removePaths": [
       "Windows\\System32\\smartscreen.exe",
@@ -409,7 +409,7 @@
     "name": "Sécurité Windows",
     "category": "Sécurité",
     "risk": "risky",
-    "description": "plus d'interface pour l'antivirus et le pare-feu, ni d'alerte.",
+    "description": "Plus d'interface pour l'antivirus et le pare-feu, ni d'alerte.",
     "removeAppx": ["Microsoft.SecHealthUI*"],
     "removeSystemApps": ["Microsoft.Windows.SecHealthUI_*"],
     "removePaths": [
@@ -429,7 +429,7 @@
     "name": "Télémétrie et commentaires",
     "category": "Confidentialité",
     "risk": "caution",
-    "description": "plus de données envoyées à Microsoft ; Intune et Autopatch en ont besoin.",
+    "description": "Plus de données envoyées à Microsoft ; Intune et Autopatch en ont besoin.",
     "removeAppx": ["Microsoft.WindowsFeedbackHub*"],
     "removePaths": [
       "Windows\\System32\\CompatTelRunner.exe",
@@ -468,7 +468,7 @@
     "name": "Rapports d'erreurs",
     "category": "Confidentialité",
     "risk": "safe",
-    "description": "les plantages ne sont plus signalés à Microsoft.",
+    "description": "Les plantages ne sont plus signalés à Microsoft.",
     "removePaths": ["ProgramData\\Microsoft\\Windows\\WER"],
     "removeTasks": ["\\Microsoft\\Windows\\Windows Error Reporting\\*"],
     "removeServices": ["WerSvc", "wercplsupport"],
@@ -482,7 +482,7 @@
     "name": "Windows Update",
     "category": "Mises à jour",
     "risk": "dangerous",
-    "description": "plus aucune mise à jour, de sécurité comprise.",
+    "description": "Plus aucune mise à jour, de sécurité comprise.",
     "notes": "Le Store, « dism /Add-Capability » en ligne et WSUS ne fonctionnent plus. Les .msu s'installent encore avec dism.",
     "removeTasks": [
       "\\Microsoft\\Windows\\UpdateOrchestrator\\*",
@@ -512,7 +512,7 @@
     "name": "Localisation",
     "category": "Matériel et localisation",
     "risk": "safe",
-    "description": "les applications ne connaissent plus la position du PC.",
+    "description": "Les applications ne connaissent plus la position du PC.",
     "removeTasks": ["\\Microsoft\\Windows\\Location\\*"],
     "removeServices": ["lfsvc"],
     "registry": [
@@ -525,7 +525,7 @@
     "name": "Cartes",
     "category": "Matériel et localisation",
     "risk": "safe",
-    "description": "plus d'application Cartes ni de cartes hors connexion.",
+    "description": "Plus d'application Cartes ni de cartes hors connexion.",
     "removeAppx": ["Microsoft.WindowsMaps*"],
     "removePaths": ["ProgramData\\Microsoft\\MapData"],
     "removeTasks": ["\\Microsoft\\Windows\\Maps\\*"],
@@ -539,7 +539,7 @@
     "name": "Biométrie et Windows Hello",
     "category": "Matériel et localisation",
     "risk": "caution",
-    "description": "plus de connexion par visage ni par empreinte digitale.",
+    "description": "Plus de connexion par visage ni par empreinte digitale.",
     "notes": "Le code PIN et les clés de sécurité restent utilisables.",
     "removeSystemApps": ["Microsoft.BioEnrollment_*"],
     "removeCapabilities": ["Hello.Face.*"],
@@ -552,7 +552,7 @@
     "name": "Reconnaissance et synthèse vocales",
     "category": "Langues et saisie",
     "risk": "caution",
-    "description": "le Narrateur et la dictée n'ont plus de voix ni de modèle.",
+    "description": "Le Narrateur et la dictée n'ont plus de voix ni de modèle.",
     "removeCapabilities": ["Language.Speech*", "Language.TextToSpeech*"],
     "removePaths": [
       "Windows\\Speech_OneCore\\Engines",
@@ -568,7 +568,7 @@
     "name": "Écriture manuscrite et reconnaissance de texte",
     "category": "Langues et saisie",
     "risk": "caution",
-    "description": "plus de saisie au stylet ni de texte extrait des images.",
+    "description": "Plus de saisie au stylet ni de texte extrait des images.",
     "removeCapabilities": ["Language.Handwriting*", "Language.OCR*", "MathRecognizer*"],
     "removePackages": ["Microsoft-Windows-WinOcr-FOD-Package~*"],
     "removePaths": ["Windows\\OCR", "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Math Input Panel.lnk"]
@@ -578,7 +578,7 @@
     "name": "Saisie d'Asie de l'Est",
     "category": "Langues et saisie",
     "risk": "caution",
-    "description": "plus de saisie en chinois, en japonais ni en coréen.",
+    "description": "Plus de saisie en chinois, en japonais ni en coréen.",
     "removeCapabilities": ["Language.Fonts.*"],
     "removePaths": [
       "Windows\\InputMethod\\CHS",
@@ -599,7 +599,7 @@
     "name": "Impression",
     "category": "Impression et numérisation",
     "risk": "risky",
-    "description": "plus aucune imprimante, PDF compris.",
+    "description": "Plus aucune imprimante, PDF compris.",
     "removeSystemApps": ["Microsoft.Windows.PrintQueueActionCenter_*"],
     "removeCapabilities": ["Print.Management.Console*", "Print.EnterpriseCloudPrint*", "Print.MopriaCloudService*"],
     "disableFeatures": ["Printing-PrintToPDFServices-Features", "Printing-XPSServices-Features", "Printing-Foundation-Features"],
@@ -617,7 +617,7 @@
     "name": "Télécopie et numérisation",
     "category": "Impression et numérisation",
     "risk": "caution",
-    "description": "les scanners ne fonctionnent plus.",
+    "description": "Les scanners ne fonctionnent plus.",
     "removeCapabilities": ["Print.Fax.Scan*"],
     "disableFeatures": ["FaxServicesClientPackage"],
     "removePaths": [
@@ -631,7 +631,7 @@
     "name": "Bureau à distance",
     "category": "Accès à distance",
     "risk": "caution",
-    "description": "plus de connexion à distance, depuis ce PC ni vers lui.",
+    "description": "Plus de connexion à distance, depuis ce PC ni vers lui.",
     "removeAppx": ["Microsoft.RemoteDesktop*", "MicrosoftCorporationII.Windows365*"],
     "disableFeatures": ["Microsoft-RemoteDesktopConnection"],
     "removePaths": [
@@ -649,7 +649,7 @@
     "name": "Assistance à distance et Assistance rapide",
     "category": "Accès à distance",
     "risk": "safe",
-    "description": "un tiers ne peut plus prendre la main sur le PC.",
+    "description": "Un tiers ne peut plus prendre la main sur le PC.",
     "removeAppx": ["MicrosoftCorporationII.QuickAssist*"],
     "removeCapabilities": ["App.Support.QuickAssist*"],
     "removePackages": ["Microsoft-Windows-RemoteAssistance-Package-Client~*"],
@@ -667,7 +667,7 @@
     "name": "Hyper-V, Sandbox et conteneurs",
     "category": "Virtualisation",
     "risk": "caution",
-    "description": "plus de machine virtuelle, de Sandbox ni de WSL 2 sur ce PC.",
+    "description": "Plus de machine virtuelle, de Sandbox ni de WSL 2 sur ce PC.",
     "notes": "Windows fonctionne toujours dans une machine virtuelle : ses pilotes d'invité sont conservés.",
     "disableFeatures": [
       "Microsoft-Hyper-V*",
@@ -688,7 +688,7 @@
     "name": "Sous-système Linux",
     "category": "Virtualisation",
     "risk": "safe",
-    "description": "plus de distribution Linux dans Windows.",
+    "description": "Plus de distribution Linux dans Windows.",
     "removeAppx": ["MicrosoftCorporationII.WindowsSubsystemForLinux*"],
     "disableFeatures": ["Microsoft-Windows-Subsystem-Linux"],
     "removePackages": ["Microsoft-Windows-Lxss-Optional-Package~*"],
@@ -701,7 +701,7 @@
     "name": "Internet Explorer et mode IE",
     "category": "Composants anciens",
     "risk": "caution",
-    "description": "les sites qui demandent le mode Internet Explorer ne s'ouvrent plus.",
+    "description": "Les sites qui demandent le mode Internet Explorer ne s'ouvrent plus.",
     "removeCapabilities": ["Browser.InternetExplorer*"],
     "disableFeatures": ["Internet-Explorer-Optional-amd64"],
     "removePaths": [
@@ -716,7 +716,7 @@
     "name": "WMIC, VBScript, PowerShell 2 et SMB 1",
     "category": "Composants anciens",
     "risk": "caution",
-    "description": "certains anciens scripts, installeurs et NAS ne fonctionnent plus.",
+    "description": "Certains anciens scripts, installeurs et NAS ne fonctionnent plus.",
     "removeCapabilities": ["WMIC*", "VBSCRIPT*", "App.StepsRecorder*"],
     "disableFeatures": ["MicrosoftWindowsPowerShellV2*", "SMB1Protocol*", "LegacyComponents", "DirectPlay"],
     "removePaths": ["ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Accessories\\Steps Recorder.lnk"]
@@ -726,7 +726,7 @@
     "name": "Sauvegarde Windows et historique des fichiers",
     "category": "Sauvegarde et récupération",
     "risk": "safe",
-    "description": "plus de sauvegarde intégrée, locale ou dans le cloud.",
+    "description": "Plus de sauvegarde intégrée, locale ou dans le cloud.",
     "removePaths": ["Windows\\System32\\sdclt.exe"],
     "removeTasks": [
       "\\Microsoft\\Windows\\FileHistory\\*",
@@ -742,7 +742,7 @@
     "name": "Restauration du système",
     "category": "Sauvegarde et récupération",
     "risk": "caution",
-    "description": "plus de points de restauration.",
+    "description": "Plus de points de restauration.",
     "removePaths": ["Windows\\System32\\rstrui.exe", "Windows\\System32\\SrTasks.exe"],
     "removeTasks": ["\\Microsoft\\Windows\\SystemRestore\\*"],
     "registry": [
@@ -755,7 +755,7 @@
     "name": "Environnement de récupération (WinRE)",
     "category": "Sauvegarde et récupération",
     "risk": "risky",
-    "description": "plus de réparation du démarrage ni de réinitialisation du PC.",
+    "description": "Plus de réparation du démarrage ni de réinitialisation du PC.",
     "notes": "BitLocker et la commande « reagentc » ne trouvent plus d'environnement de récupération.",
     "removePaths": ["Windows\\System32\\Recovery\\Winre.wim"],
     "removeTasks": ["\\Microsoft\\Windows\\RecoveryEnvironment\\*"]
@@ -765,7 +765,7 @@
     "name": "Aide et astuces",
     "category": "Personnalisation",
     "risk": "safe",
-    "description": "plus d'application d'aide ni de présentation de Windows.",
+    "description": "Plus d'application d'aide ni de présentation de Windows.",
     "removeAppx": ["Microsoft.GetHelp*", "Microsoft.Getstarted*"],
     "removePaths": ["Windows\\HelpPane.exe", "Windows\\Help\\Windows"]
   },
@@ -774,7 +774,7 @@
     "name": "Fonds d'écran et thèmes",
     "category": "Personnalisation",
     "risk": "safe",
-    "description": "seul le fond d'écran par défaut reste proposé.",
+    "description": "Seul le fond d'écran par défaut reste proposé.",
     "removePackages": ["Microsoft-Windows-Wallpaper-Content-Extended-FoD-Package~*"],
     "removePaths": [
       "Windows\\Web\\Wallpaper\\Theme*",
@@ -788,7 +788,7 @@
     "name": "Contenu de démonstration",
     "category": "Personnalisation",
     "risk": "safe",
-    "description": "plus de mode magasin, de vidéos de test ni d'écrans de veille 3D.",
+    "description": "Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D.",
     "removePackages": ["Microsoft-Windows-ScreenSavers-3D-Package~*"],
     "removePaths": [
       "ProgramData\\Microsoft\\Windows\\RetailDemo",

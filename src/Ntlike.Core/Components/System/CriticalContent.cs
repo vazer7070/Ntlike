@@ -45,7 +45,7 @@ public static class CriticalContent
         ("plus de son", "AudioSrv AudioEndpointBuilder"));
 
     private static readonly IReadOnlyDictionary<string, string> InboxDrivers = Map(
-        (NoStart, "acpi.inf pci.inf machine.inf hal.inf cpu.inf swenum.inf vdrvroot.inf mssmbios.inf c_computer.inf c_system.inf wdf01000.inf"),
+        (NoStart, "acpi.inf pci.inf machine.inf hal.inf cpu.inf swenum.inf vdrvroot.inf mssmbios.inf c_computer.inf c_system.inf"),
         (NoDisk, "disk.inf volmgr.inf volume.inf volsnap.inf spaceport.inf mshdc.inf stornvme.inf nvmedisk.inf c_diskdrive.inf c_volume.inf c_hdc.inf "
             + "c_scsiadapter.inf c_nvmedisk.inf"),
         ("clavier ou souris inutilisable", "keyboard.inf msmouse.inf input.inf usb.inf usbport.inf usbhub3.inf usbxhci.inf c_keyboard.inf c_mouse.inf "

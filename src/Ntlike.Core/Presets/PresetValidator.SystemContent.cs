@@ -53,10 +53,16 @@ public static partial class PresetValidator
                 }
                 else if (bundle.Risk >= RiskLevel.Risky)
                 {
-                    Report(IssueSeverity.Warning, "NTL-COMP-117", Index(List, i), $"{bundle.Name} : {bundle.Description}", bundle.Notes);
+                    Report(IssueSeverity.Warning, "NTL-COMP-117", Index(List, i), $"{bundle.Name} : {Continuation(bundle.Description ?? string.Empty)}", bundle.Notes);
                 }
             }
         }
+
+        /// <summary>Phrase placée après deux-points : sans majuscule si elle commence par un mot courant.</summary>
+        private static string Continuation(string sentence) =>
+            sentence.Split(' ', '\'')[0] is "Plus" or "Les" or "Le" or "La" or "L" or "Un" or "Une" or "Certains" or "Seul"
+                ? char.ToLowerInvariant(sentence[0]) + sentence[1..]
+                : sentence;
 
         private void CheckContentList(RemovalList list, List<string>? patterns, string what, string? criticalCode)
         {

@@ -3,7 +3,9 @@
 Le module planifie tout ce qui ajoute ou retire du contenu Windows dans les images servies hors ligne :
 
 - suppression d'applications provisionnées, de capacités, de fonctionnalités, de paquets CBS et de fichiers de l'image,
-  avec des catalogues qui protègent les composants indispensables et signalent les composants risqués ;
+  avec des catalogues qui signalent les composants indispensables et risqués ;
+- retrait du contenu système que DISM ne sait pas retirer (applications système, tâches planifiées, services, pilotes fournis
+  avec Windows, magasin de composants) et ensembles qui retirent une partie de Windows en entier ;
 - activation de fonctionnalités, ajout de capacités et provisionnement d'applications ;
 - intégration des mises à jour dans install.wim, WinRE et boot.wim, dans l'ordre documenté par Microsoft, y compris la
   procédure des points de contrôle de Windows 11 24H2 et la mise à jour dynamique du programme d'installation ;
@@ -20,6 +22,11 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `src/Ntlike.Core/Components/ComponentCatalogEntry.cs` | Entrées de catalogue : `ComponentKind`, `ComponentCatalogEntry` et ses quatre sous-classes (`AppxCatalogEntry`, `CapabilityCatalogEntry`, `FeatureCatalogEntry`, `PackageCatalogEntry`), `FeatureDefaultState`. |
 | `Components/ComponentCatalogs.cs` | Catalogues (`AppxCatalog`, `CapabilityCatalog`, `FeatureCatalog`, `PackageCatalog`), point d'accès `ComponentCatalogs`, validation `ComponentCatalogValidator`. |
 | `Components/CatalogMatcher.cs`, `Components/PatternOverlap.cs` | Correspondance motif ↔ entrée, conflits avec les composants protégés, intersection de motifs à jokers. |
+| `Components/RemovalPatterns.cs` | Motifs à retirer et motifs `!` à conserver ; mêmes fonctions en PowerShell (`PowerShellFunctions`). |
+| `Components/RemovalLists.cs`, `Components/RemovalAdvice.cs` | Listes de retrait du preset (`RemovalList`) ; avis communs au validateur et aux planificateurs. |
+| `Components/RemovalCoverage.cs` | Ensembles et entrées couverts par un preset, éléments d'un inventaire que retirent des motifs. |
+| `Components/Bundles/**`, `Catalog/Data/bundles.json` | Ensembles (`RemovalBundle`, `BundleCatalog`) et ajout de leur contenu au preset (`BundleExpansion`). |
+| `Components/System/**`, `Templates/Components/*.ps1` | Contenu système : planification (`SystemContentPlanner`), scripts, éléments dont Windows dépend (`CriticalContent`). |
 | `Components/ImagePathGuard.cs` | Contrôle des chemins à supprimer de l'image (`ImagePathCheck`, `ImagePathVerdict`). |
 | `Components/ComponentPlanner.cs` | `RemoveComponents` et `EnableFeatures`. |
 | `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-020`. |
@@ -37,30 +44,34 @@ Ajouts au preset (`Presets/ComponentOptions.cs`, uniquement additifs) : voir « 
 
 ## Place dans le plan
 
-`PlanBuilder` appelle le module, pour chaque édition d'install.wim, dans cet ordre :
+`PlanBuilder` ajoute d'abord au preset le contenu des ensembles (`BundleExpansion.Apply`), puis appelle le module, pour chaque
+édition d'install.wim, dans cet ordre :
 
-1. `ComponentPlanner.RemoveComponents` (après `RegistryPlanner.UnhidePackages`) ;
+1. `ComponentPlanner.RemoveComponents` (après `RegistryPlanner.UnhidePackages`), puis le contenu système
+   (`SystemContentPlanner.Remove`) ;
 2. `UpdatePlanner.IntegrateUpdates` ;
 3. `ComponentPlanner.EnableFeatures` (fonctionnalités, capacités non intégrées avant la mise à jour cumulative, étapes
    reportées après NetFx3, applications) ;
 4. `DriverPlanner.AddDrivers` ;
 5. si `bootImage.serviceWinRE` : WinRE (`AddDrivers` puis `IntegrateUpdates`) avec la première édition de chaque version ;
    le fichier traité est ensuite recopié dans les autres (module A, « WinRE avec plusieurs éditions ») ;
-6. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé).
+6. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé), puis
+   `SystemContentPlanner.Finish` (réduction du magasin de composants), juste avant le démontage.
 
 Pour boot.wim (`bootImage.enabled`, source avec support), chaque index traité reçoit `AddDrivers` puis
 `IntegrateUpdates`. Chaque planificateur vérifie `context.Target` et son type, et ne renvoie rien quand il ne s'applique
-pas : les suppressions et les ajouts de composants ne concernent qu'install.wim.
+pas : les suppressions et les ajouts de composants ne concernent qu'install.wim (les pilotes, toutes les images).
 
 Les identifiants d'étape viennent de `context.StepId(nom)` :
 
 | Planificateur | Noms d'étape |
 |---|---|
-| `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-remove`, `paths-remove` |
+| `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-unhide`, `packages-remove`, `paths-remove`, `paths-remove-late` |
+| `SystemContentPlanner` | `system-apps-remove`, `tasks-remove`, `services-remove`, `component-store-trim` |
 | `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet`, `appx-add` |
 | `IntegrateUpdates` | `updates-ssu`, `updates-cu-ssu`, `updates-lp`, `updates-fod`, `capabilities-add`, `updates-cu`, `updates-winpe`, `updates-safeos`, `updates-other`, `updates-dotnet`, `updates-folder`, `updates-manual`, `updates-cleanup`, `setup-du`, `setup-files` |
 | `Cleanup` | `updates-cleanup` |
-| `AddDrivers` | `drivers-remove`, `drivers-add` |
+| `AddDrivers` | `drivers-remove`, `drivers-inbox-remove`, `drivers-add` |
 
 ## Catalogues de composants
 
@@ -70,7 +81,7 @@ description en français, catégorie, risque, builds minimale et maximale, notes
 
 - le nom technique (`packageName`, `capabilityName`, `featureName`, `identityPattern`), éventuellement à jokers pour une
   famille (ex. `Microsoft.VCLibs.*`), et des noms alternatifs ;
-- `protected` : composant à ne jamais supprimer (Microsoft Store, App Installer, frameworks VCLibs, UI.Xaml, .NET Native et
+- `protected` : composant dont Windows dépend, signalé quand un motif le retire (Microsoft Store, App Installer, frameworks VCLibs, UI.Xaml, .NET Native et
   Windows App Runtime, hôtes du shell, pile de maintenance, paquets de base) ; une entrée protégée à jokers fournit des
   exemples concrets (`samples`) ;
 - selon le type : `requiredByWinget` (Appx), `identity`, `perLanguage`, `canAdd` (capacités), `defaultState`,
@@ -91,45 +102,87 @@ décide si un motif peut retenir un élément décrit par une entrée :
   l'entrée est une famille dont le préfixe fixe (3 caractères au moins) est repris par le motif et dont l'intersection
   avec le motif n'est pas vide (`PatternOverlap.Intersects`, intersection exacte de deux motifs).
 
-Ainsi `Microsoft.*` touche le Microsoft Store (protégé) et est refusé, alors que `*Weather*` ne touche aucun framework.
+Ainsi `Microsoft.*` touche le Microsoft Store (protégé) et donne un avertissement, alors que `*Weather*` ne touche aucun
+framework. Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place : `RemovalPatterns` sépare les deux
+sortes de motifs, pour l'exécution native, le script exporté, les avis et les aperçus.
 
 ## Suppression de composants
 
 `RemoveComponents` produit une étape par type, avec les actions dynamiques du socle (`RemoveProvisionedAppxAction`,
 `RemoveCapabilitiesAction`, `DisableFeaturesAction` avec `/Remove` selon `removeFeaturePayload`,
-`RemovePackagesAction`) : le module E résout les motifs à l'exécution contre le contenu réel de l'image. Avant cela,
-chaque motif est contrôlé :
+`RemovePackagesAction`) : le module E résout les motifs à l'exécution contre le contenu réel de l'image. Tout ce qui est
+demandé est planifié ; un élément que DISM refuse de retirer est signalé et le plan continue. Avant cela, chaque motif donne un
+avis (`RemovalAdvice`, mêmes phrases que la validation du preset ; `PlanBuilder` ne les montre qu'une fois) :
 
 | Contrôle | Résultat |
 |---|---|
-| Motif sans lettre ni chiffre (`*`, `?.*`) | Erreur `NTL-COMP-003`. |
-| Motif qui touche un composant protégé | Erreur `NTL-COMP-001` (avec les composants concernés). |
-| Motif qui touche un composant requis par winget alors que la post-installation utilise winget | Erreur `NTL-COMP-018`. |
+| Motif presque sans lettre ni chiffre (`*`, `?.*`) | Avertissement `NTL-COMP-003`. |
+| Motif qui touche un composant protégé | Avertissement `NTL-COMP-001` (avec les composants concernés). |
+| Motif qui touche un composant requis par winget alors que la post-installation utilise winget | Avertissement `NTL-COMP-018`. |
 | Motif qui touche un composant de risque élevé ou dangereux | Avertissement `NTL-COMP-002`, avec la note du catalogue. |
 
-Les doublons (insensibles à la casse) sont ignorés et chaque problème n'est signalé qu'une fois pour tout le plan.
+Les doublons (insensibles à la casse) sont ignorés et chaque problème n'est signalé qu'une fois pour tout le plan. Un motif
+apporté par un ensemble n'est pas signalé : la conséquence de l'ensemble l'est déjà.
+
+### Paquets masqués
+
+`packages-unhide` (`HiddenPackages.ps1`) rend supprimables, dans la ruche SOFTWARE, les seuls paquets que désigne
+`removePackages` : `Visibility` à 1, sous-clé `Owners` supprimée. Avec `unhidePackages`, `RegistryPlanner.UnhidePackages` le
+fait pour tous et cette étape est omise.
 
 ### Fichiers et dossiers (`components.removePaths`)
 
 Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check` :
 
-- refusé (`NTL-COMP-004`) : chemin absolu (lecteur, flux de données alternatif), réseau, jeton, éléments `.` et `..`,
+- erreur (`NTL-COMP-004`) : chemin absolu (lecteur, flux de données alternatif), réseau, jeton, éléments `.` et `..`,
   caractères interdits ou de contrôle, noms de périphériques réservés, noms courts 8.3, espaces ou points en bordure,
-  jokers ailleurs que dans le dernier élément, liens de compatibilité de Windows (`ImagePathGuard.CompatibilityLinks` :
+  liens de compatibilité de Windows (`ImagePathGuard.CompatibilityLinks` :
   `Documents and Settings`, `Users\All Users`, `ProgramData\Start Menu`…, dont les noms français). La cible de ces jonctions
   est un chemin absolu (`C:\ProgramData`) : dans une image montée, elle peut être un dossier de l'ordinateur. Le message
   indique le chemin réel à utiliser ;
-- refusé (`NTL-COMP-005`) : racine de l'image, dossiers indispensables et leurs parents (`Windows`, `System32`,
-  `SysWOW64`, pilotes, `Program Files`, `ProgramData`, profils… : leur contenu reste supprimable), arborescences entières
+- avertissement (`NTL-COMP-005`) : racine de l'image, dossiers indispensables et leurs parents (`Windows`, `System32`,
+  `SysWOW64`, pilotes, `Program Files`, `ProgramData`, profils…), arborescences entières
   (`Windows\WinSxS`, `Windows\servicing`, `Windows\System32\config`, `DriverStore`, `Boot`, `EFI`…), fichiers critiques
   (amorçage, noyau, processus critiques) et motifs qui en désigneraient un ;
-- refusé (`NTL-COMP-019`) : Winre.wim (ou un dossier parent) quand WinRE est servi plus loin dans le plan.
+- avertissement (`NTL-COMP-019`) : Winre.wim (ou un dossier parent) quand WinRE est servi plus loin dans le plan ; la
+  suppression attend alors la fin de l'édition (`paths-remove-late`).
 
-Les chemins acceptés produisent un avertissement unique (`NTL-COMP-006`, aucun contrôle de dépendances). Un chemin exact
-devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Un joker dans le dernier élément devient
-un script PowerShell 5.1 qui énumère le dossier parent, prend possession par le SID du groupe Administrateurs
-(`*S-1-5-32-544`, indépendant de la langue) et supprime chaque élément correspondant ; d'un lien (jonction, lien
-symbolique), seul le lien est modifié (`icacls /L`) et supprimé, jamais sa cible.
+Un chemin exact devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Les jokers, à n'importe quel
+niveau, et les dossiers dont un motif `!` conserve une partie sont résolus par `Paths.ps1` : un dossier qui contient un élément
+conservé est vidé du reste ; d'un lien (jonction, lien symbolique), seul le lien est supprimé, jamais sa cible.
+
+### Contenu système
+
+Ces étapes chargent les ruches nécessaires par `RegistryPlanner.BuildHiveStep` et exécutent un script commun (`Common.ps1`) suivi
+de celui de la liste. Les motifs sont résolus sur l'image montée ; le script écrit « N éléments retirés » et les motifs sans
+correspondance. Un élément qui résiste donne une ligne `AVERTISSEMENT : …`, reprise en avertissement de l'étape.
+
+| Liste | Retiré |
+|---|---|
+| `components.removeSystemApps` | Clé `InboxApplications` (et `Applications`) d'`AppxAllUserStore`, dossier de l'application ; clé `Deprovisioned` créée pour qu'une mise à niveau ne la remette pas. Motif comparé au dossier, à la famille, au nom complet et à l'identité. |
+| `components.removeTasks` | Fichier de `System32\Tasks`, dossiers devenus vides, clés `Tree`, `Tasks`, `Boot`, `Logon`, `Plain` et `Maintenance` de `TaskCache`. |
+| `components.disableTasks` | Rien dans l'image : les tâches sont désactivées au début et à la fin de la post-installation (`DisableTasks.ps1`), car modifier leur XML hors ligne rendrait fausse l'empreinte gardée par `TaskCache`. |
+| `services.remove` | Clé du service dans chaque `ControlSet`. Les services qui en dépendent sont signalés. |
+| `drivers.removeInboxDrivers` | Dossier de `DriverStore\FileRepository`, .inf, .pnf et .inf_loc de `Windows\INF`, références de `DriverDatabase` (ruches SYSTEM et DRIVERS). Images de `removeDriverTargets`. |
+| `components.trimComponentStore` | `WinSxS`, sauf les catalogues, les manifestes, la pile de maintenance et les assemblys que les programmes chargent (contrôles communs, GdiPlus, bibliothèques Visual C++…). |
+
+Les clés et les fichiers de TrustedInstaller sont retirés avec les privilèges de sauvegarde et de restauration (`RegCreateKeyEx`
+et `REG_OPTION_BACKUP_RESTORE`, `CreateFile` et `FILE_FLAG_BACKUP_SEMANTICS`), sans modifier leurs droits : les fichiers de
+`WinSxS` sont des liens physiques qui partagent leur descripteur de sécurité avec ceux de `System32`.
+
+### Ensembles
+
+Un ensemble de `bundles.json` réunit les motifs, services, tâches et valeurs de registre qui retirent une partie de Windows et
+l'empêchent de revenir à la première ouverture de session. `BundleExpansion.Apply` renvoie une copie du preset complétée, sans
+modifier l'original :
+
+- les motifs s'ajoutent sans doublon à ceux des listes ; un motif `!` de l'utilisateur protège aussi de l'ensemble ;
+- `requires` est suivi récursivement ; un identifiant inconnu est signalé et ignoré ;
+- les services désactivés ne remplacent pas un `services.changes` du preset ;
+- les opérations de registre précèdent celles du preset, qui ont donc le dernier mot.
+
+Pour ajouter un ensemble : noms relevés dans une image, motifs précis (aucun autre composant touché), description d'une phrase
+(conséquence), risque, puis `RemovalBundleTests`.
 
 ## Ajouts : fonctionnalités, capacités, applications
 
@@ -277,7 +330,8 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 
 - `removeDrivers` : motifs sur le nom publié (`oem*.inf`) ou le nom d'origine, appliqués aux images de
   `removeDriverTargets` (install.wim par défaut) par `RemoveDriversAction` avant les ajouts ; un motif sans lettre ni
-  chiffre est refusé (`NTL-DRV-010`) : `oem*.inf` reste possible pour supprimer délibérément tous les pilotes tiers.
+  chiffre est signalé (`NTL-DRV-010`).
+- `removeInboxDrivers` : pilotes fournis avec Windows (voir « Contenu système »), mêmes images.
 - `/ForceUnsigned` n'est passé que pour les images x64 (`NTL-DRV-006` sinon), comme le décrit la documentation de DISM.
 - Une source non vérifiable (entrées indisponibles, chemin du support ou de l'espace de travail) est passée telle quelle
   (`NTL-DRV-005`).
@@ -288,11 +342,11 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 
 | Code | Gravité | Sens |
 |---|---|---|
-| `NTL-COMP-001` | Erreur | Motif de suppression qui désigne un composant protégé. |
+| `NTL-COMP-001` | Avertissement | Motif qui retire un composant dont Windows dépend. |
 | `NTL-COMP-002` | Avertissement | Motif qui supprime un composant risqué ou dangereux. |
-| `NTL-COMP-003` | Erreur | Motif sans partie fixe. |
-| `NTL-COMP-004` / `005` | Erreur | Chemin à supprimer invalide / indispensable. |
-| `NTL-COMP-006` | Avertissement | Suppression de fichiers sans contrôle de dépendances. |
+| `NTL-COMP-003` | Avertissement | Motif presque sans partie fixe. |
+| `NTL-COMP-004` / `005` | Erreur / Avertissement | Chemin à supprimer invalide / indispensable. |
+| `NTL-COMP-006` | — | N'est plus signalé (`NTL-COMP-108` du module I). |
 | `NTL-COMP-007` / `012` | Erreur | Joker dans une fonctionnalité / une capacité à ajouter. |
 | `NTL-COMP-008` | Avertissement (erreur pour NetFx3) | `{media}` sans support : `/Source` omis. |
 | `NTL-COMP-009` | Avertissement | NetFx3 n'est plus une fonctionnalité sur cette build. |
@@ -300,8 +354,8 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-COMP-013` | Avertissement | Capacités ajoutées sans source. |
 | `NTL-COMP-014` / `015` / `016` | Erreur / Avertissement / Erreur | Application : fichier introuvable / extension inattendue / chemin vide. |
 | `NTL-COMP-017` | Avertissement | Dossier source introuvable. |
-| `NTL-COMP-018` | Erreur | Composant requis par winget supprimé alors que la post-installation utilise winget. |
-| `NTL-COMP-019` | Erreur | Winre.wim supprimé alors que WinRE est servi. |
+| `NTL-COMP-018` | Avertissement | Composant requis par winget supprimé alors que la post-installation utilise winget. |
+| `NTL-COMP-019` | Avertissement | Winre.wim supprimé après avoir été traité. |
 | `NTL-COMP-020` | Information | Application provisionnée sans dépendance déclarée. |
 | `NTL-UPD-001` / `002` | Erreur | Paquet sans chemin / introuvable (ou `{media}` sans support). |
 | `NTL-UPD-003` | Erreur (avertissement si non vérifiable) | Extension autre que .msu/.cab ; Setup DU qui n'est pas un .cab. |
@@ -327,8 +381,9 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-DRV-006` | Avertissement | `/ForceUnsigned` ignoré (image non x64). |
 | `NTL-DRV-007` | Avertissement | .inf illisible, conservé. |
 | `NTL-DRV-009` | Erreur | Fichier qui n'est pas un .inf. |
-| `NTL-DRV-010` | Erreur | Motif de suppression de pilote trop large. |
+| `NTL-DRV-010` | Avertissement | Motif qui retire tous les pilotes tiers. |
 
+Un message tient en une phrase de 120 caractères au plus ; l'explication est dans `ValidationIssue.Detail`.
 Les problèmes sont dédoublonnés (gravité, code, message et chemin) : une même source signalée pour plusieurs éditions
 n'apparaît qu'une fois.
 
@@ -339,11 +394,16 @@ n'apparaît qu'une fois.
 | `ComponentCatalogs.Appx`, `.Capabilities`, `.Features`, `.Packages`, `.All`, `.Find(id)`, `.EntriesFor(kind)` | Catalogues intégrés (listes à cocher, info-bulles, recherche). |
 | `XxxCatalog.Find(id)`, `FindByName(name)`, `ForBuild(build)`, `Entries`, `FromJson(json)` | Accès à un catalogue ; filtrage par build ; catalogue personnalisé. |
 | `ComponentCatalogEntry.PresetPatterns` | Motifs à écrire dans le preset pour une entrée cochée. |
-| `ComponentCatalogEntry.Protected`, `Risk`, `WarnsOnRemoval`, `Notes` | Désactiver une case, afficher un avertissement. |
+| `ComponentCatalogEntry.Protected`, `Risk`, `WarnsOnRemoval`, `Notes` | Afficher un avertissement. |
 | `CatalogMatcher.FindEntries(kind, pattern)`, `Matches(entry, pattern)` | Entrées touchées par un motif saisi (aperçu). |
-| `CatalogMatcher.FindProtectedConflicts(kind, patterns)` | Refus immédiat d'un motif dangereux dans l'éditeur. |
+| `CatalogMatcher.FindProtectedConflicts(kind, patterns)` | Avertissement sur un motif dangereux dans l'éditeur. |
 | `CatalogMatcher.IsTooBroad(pattern)`, `NormalizePatterns(patterns)` | Validation de saisie. |
 | `CatalogMatcher.FindEntry(AppxPackageInfo / CapabilityInfo / FeatureInfo / PackageInfo)`, `FindAppx`, `FindCapability`, `FindFeature`, `FindPackage` | Enrichir l'inventaire DISM d'une image montée (nom français, risque). |
+| `BundleCatalog.Default` (`Entries`, `Find(id)`), `BundleExpansion.Contents(bundle)`, `Apply(preset)` | Ensembles, leur contenu avec ceux qu'ils demandent, preset complété. |
+| `RemovalCoverage.Of(bundle, preset)`, `Bundles(preset)`, `CatalogEntries(preset)` | État d'une case à cocher (rien, en partie, en entier) ; entrées de catalogue retirées. |
+| `RemovalCoverage.Services`, `Tasks`, `SystemApps`, `Packages`, `InboxDrivers`, `Drivers`, `Removed(items, patterns, names)` | Éléments d'un inventaire que retirent des motifs. |
+| `RemovalPatterns.Parse(patterns)` (`Match`, `IsKept`), `ToKeep`, `Bare`, `IsKeep` | Lire et composer les motifs `!`. |
+| `RemovalLists.All`, `Of(preset, list)`, `PathOf(list)`, `NameProblem(list, pattern)` | Parcourir les listes de retrait, vérifier une saisie. |
 | `ComponentCatalogValidator.Validate(entries, kind)` | Problèmes d'un catalogue personnalisé. |
 | `ImagePathGuard.Check(path)` | Valider un chemin à supprimer pendant la saisie (`ImagePathCheck.IsAllowed`, `Problem`). |
 | `ComponentPlanner.RemoveComponents(context)`, `EnableFeatures(context)`, `EnablesNetFx3(preset)` | Planification (appelée par `PlanBuilder`). |
@@ -389,10 +449,9 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 
 - Aucun accès direct au disque à la planification : toutes les lectures passent par `IPlanInputs` ; les fichiers INF
   sont des données non fiables, analysées sans évaluation ni exécution (un fichier est lu en entier en mémoire).
-- Les composants protégés ne peuvent pas être supprimés, même par un motif large ; un motif sans partie fixe est refusé.
-- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, liens de compatibilité de Windows, noms 8.3 qui
-  pourraient contourner les contrôles) et les emplacements indispensables ; la suppression par joker reste confinée au
-  dossier parent indiqué et ne suit aucun lien.
+- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, liens de compatibilité de Windows, noms 8.3) ; la
+  suppression par joker ne suit aucun lien. Les scripts n'écrivent que dans les ruches montées (`NTLIKE_*`) et sous le dossier de
+  montage.
 - Les scripts PowerShell générés (copie des points de contrôle, suppression par joker) ciblent Windows PowerShell 5.1,
   utilisent `-LiteralPath`, des littéraux entre apostrophes échappés et des fins de ligne CRLF ; ils sont validés par
   les tests. Les sorties d'erreur d'`icacls` n'interrompent pas le script (comportement de PowerShell 5.1 avec sortie
@@ -425,10 +484,13 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   bloquer le plan.
 - **Nettoyage** : W10UI ajuste des valeurs de `SideBySide\Configuration` (ex. `DisableResetbase`) autour du nettoyage ;
   NTLike ne le fait pas (domaine du registre), l'effet de `/ResetBase` peut donc différer selon les versions (non vérifié).
-- **Suppressions** : la résolution des motifs et la suppression effective sont faites à l'exécution par le module E ;
-  la planification ne peut contrôler que les composants connus du catalogue.
-- **Cohérence avec la validation du preset** : le module I avertit (`NTL-COMP-105`) pour le Store, App Installer et Edge,
-  alors que la planification refuse les composants protégés (Store, App Installer) : l'erreur de planification prévaut.
+- **Suppressions** : les motifs sont résolus à l'exécution ; la planification ne peut signaler que les composants connus du
+  catalogue et de `CriticalContent`.
+- **Ensembles** : noms relevés dans Windows 11 25H2 (Professionnel, x64) ; ceux de Windows 10 et de Windows Server viennent des
+  catalogues et de listes publiques, sans contrôle sur une image.
+- **Tâches désactivées** : une tâche créée après la post-installation ne l'est pas ; quelques tâches protégées refusent d'être
+  désactivées (avertissement dans le journal).
+- **Magasin réduit** : la liste de ce que garde `trimComponentStore` n'a pas été essayée sur une installation réelle.
 
 ## Demandes d'évolution du socle
 
@@ -439,8 +501,6 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 | Information « première édition » partagée | Fait (`PlanContext.EditionOrdinal`, `IsFirstEdition`, `IsLastEdition`). |
 | `TestContexts.Create` avec un `WimImageInfo` | Fait (paramètre facultatif `info`). |
 | `docs/presets.schema.json` régénéré avec les ajouts au preset | Fait. |
-| `DeletePathAction` avec jokers dans le dernier élément | Ouvert (actions du plan et module E) : le script PowerShell de `removePaths` reste utilisé et testé. |
-| Gravité de `NTL-COMP-105` alignée sur le refus des composants protégés | Ouvert (module I). |
 
 ## Données tierces
 
@@ -459,11 +519,12 @@ ni aucun code n'en est repris.
 
 ## Tests
 
+`Components/Offline` exécute les scripts du contenu système sous `pwsh`, sur un dossier et un registre en mémoire ; les fonctions
+natives de `Common.ps1` ne sont essayées que sous Windows, avec des droits d'administrateur. Le reste de
 `tests/Ntlike.Core.Tests/Components`, `Updates` et `Drivers` : intégrité et validation des catalogues, correspondance des
 motifs et conflits protégés, contrôle des chemins, lignes de commande DISM de référence (fonctionnalités, capacités,
 applications, paquets, pilotes, nettoyage, expand.exe), classification des mises à jour, ordres install/WinRE/boot,
 procédure des points de contrôle, isolement du paquet pour WinRE et scripts de copie (syntaxe PowerShell 5.1 vérifiée ;
 celui de `setup-files` est aussi exécuté sous `pwsh`), ordre manuel, Setup DU,
 lecture d'INF (encodages, commentaires, continuation, chaînes), couverture des pilotes retenus, filtrage des cibles,
-chemins d'erreur et intégration dans `PlanBuilder`. Les tests n'utilisent ni Windows, ni DISM, ni droits
-d'administrateur.
+chemins d'erreur et intégration dans `PlanBuilder`. Ces tests n'utilisent ni Windows, ni DISM.

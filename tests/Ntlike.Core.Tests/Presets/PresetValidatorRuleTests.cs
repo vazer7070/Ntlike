@@ -36,55 +36,64 @@ public class PresetValidatorRuleTests
 
         // Composants, fonctionnalités, mises à jour, pilotes.
         ["COMP-101 motif vide"] = new("NTL-COMP-101", Error, p => p.Components.RemoveAppx.Add(""), "components.removeAppx[0]"),
-        ["COMP-102 motif trop large"] = new("NTL-COMP-102", Error, p => p.Components.RemoveCapabilities.Add("*"), "components.removeCapabilities[0]"),
+        ["COMP-102 motif trop large"] = new("NTL-COMP-102", Warning, p => p.Components.RemoveCapabilities.Add("*"), "components.removeCapabilities[0]"),
         ["COMP-103 doublon"] = new("NTL-COMP-103", Warning, p => p.Components.RemoveAppx.AddRange(["Microsoft.BingWeather*", "microsoft.bingweather*"]), "components.removeAppx[1]"),
-        ["COMP-104 framework protégé"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs*"), "components.removeAppx[0]"),
-        ["COMP-104 nom complet protégé"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.SecHealthUI_1000.26100.1.0_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
-        ["COMP-104 famille de frameworks"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.UI.Xaml.2.7"), "components.removeAppx[0]"),
-        ["COMP-104 nom complet de framework"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs.120.00_12.0.21005.1_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
-        ["COMP-104 motif englobant"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.Windows.*"), "components.removeAppx[0]"),
-        ["COMP-104 Store"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.Add("Microsoft.WindowsStore*"), "components.removeAppx[0]"),
-        ["COMP-104 App Installer"] = new("NTL-COMP-104", Error, p => p.Components.RemoveAppx.AddRange(["Microsoft.BingWeather*", "Microsoft.DesktopAppInstaller"]), "components.removeAppx[1]"),
-        ["COMP-104 pile de maintenance"] = new("NTL-COMP-104", Error, p => p.Components.RemovePackages.Add("Package_for_ServicingStack*"), "components.removePackages[0]"),
+        ["COMP-104 framework protégé"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs*"), "components.removeAppx[0]"),
+        ["COMP-104 nom complet protégé"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.Add("Microsoft.SecHealthUI_1000.26100.1.0_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
+        ["COMP-104 famille de frameworks"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.Add("Microsoft.UI.Xaml.2.7"), "components.removeAppx[0]"),
+        ["COMP-104 nom complet de framework"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.Add("Microsoft.VCLibs.120.00_12.0.21005.1_x64__8wekyb3d8bbwe"), "components.removeAppx[0]"),
+        ["COMP-104 motif englobant"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.Add("Microsoft.Windows.*"), "components.removeAppx[0]"),
+        ["COMP-104 Store"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.Add("Microsoft.WindowsStore*"), "components.removeAppx[0]"),
+        ["COMP-104 App Installer"] = new("NTL-COMP-104", Warning, p => p.Components.RemoveAppx.AddRange(["Microsoft.BingWeather*", "Microsoft.DesktopAppInstaller"]), "components.removeAppx[1]"),
+        ["COMP-104 pile de maintenance"] = new("NTL-COMP-104", Warning, p => p.Components.RemovePackages.Add("Package_for_ServicingStack*"), "components.removePackages[0]"),
         ["COMP-105 Edge"] = new("NTL-COMP-105", Warning, p => p.Components.RemoveAppx.Add("Microsoft.MicrosoftEdge.Stable*"), "components.removeAppx[0]"),
         ["COMP-105 mise à jour cumulative"] = new("NTL-COMP-105", Warning, p => p.Components.RemovePackages.Add("Package_for_RollupFix*"), "components.removePackages[0]"),
         ["COMP-105 fonctionnalité"] = new("NTL-COMP-105", Warning, p => p.Components.DisableFeatures.Add("NetFx4-AdvSrvs"), "components.disableFeatures[0]"),
-        ["COMP-106 winget sans sa source"] = new("NTL-COMP-106", Error, p =>
+        ["COMP-106 winget sans sa source"] = new("NTL-COMP-106", Warning, p =>
         {
             p.Components.RemoveAppx.Add("Microsoft.Winget.Platform.Source*");
             p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip" });
-        }, "components.removeAppx"),
-        ["COMP-106 winget sans App Installer"] = new("NTL-COMP-106", Error, p =>
+        }, "components.removeAppx[0]"),
+        ["COMP-106 winget sans App Installer"] = new("NTL-COMP-106", Warning, p =>
         {
             p.Components.RemoveAppx.Add("Microsoft.DesktopAppInstaller*");
             p.PostSetup.Software.Add(new SoftwareItem { Name = "Firefox", Kind = SoftwareKind.Winget, PackageId = "Mozilla.Firefox" });
-        }, "components.removeAppx"),
+        }, "components.removeAppx[0]"),
         ["COMP-107 paquets"] = new("NTL-COMP-107", Warning, p => p.Components.RemovePackages.Add("Microsoft-Windows-Hello-Face-Package*"), "components.removePackages"),
         ["COMP-107 paquets masqués"] = new("NTL-COMP-107", Warning, p => p.Components.UnhidePackages = true, "components.unhidePackages"),
         ["COMP-108 fichiers"] = new("NTL-COMP-108", Warning, p => p.Components.RemovePaths.Add(@"Windows\Web\Wallpaper\Theme1"), "components.removePaths"),
-        ["COMP-109 lecteur"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"C:\Windows\Temp"), "components.removePaths[0]"),
-        ["COMP-109 sortie de l'image"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\..\..\Donnees"), "components.removePaths[0]"),
-        ["COMP-109 dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"\Windows\System32\"), "components.removePaths[0]"),
-        ["COMP-109 joker dans un dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\System32\*.dll"), "components.removePaths[0]"),
-        ["COMP-109 joker dans les profils"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Users\*"), "components.removePaths[0]"),
-        ["COMP-109 motif englobant un dossier système"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add("Win*"), "components.removePaths[0]"),
-        ["COMP-109 joker intermédiaire"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\*\*.dll"), "components.removePaths[0]"),
-        ["COMP-109 joker dans un dossier parent"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Users\*\AppData\Local\Microsoft\OneDrive"), "components.removePaths[0]"),
-        ["COMP-109 arborescence protégée"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\WinSxS\Backup"), "components.removePaths[0]"),
-        ["COMP-109 fichier indispensable"] = new("NTL-COMP-109", Error, p => p.Components.RemovePaths.Add(@"Windows\System32\cmd.exe"), "components.removePaths[0]"),
-        ["COMP-110 activée et désactivée"] = new("NTL-COMP-110", Error, p =>
+        ["COMP-115 lecteur"] = new("NTL-COMP-115", Error, p => p.Components.RemovePaths.Add(@"C:\Windows\Temp"), "components.removePaths[0]"),
+        ["COMP-115 sortie de l'image"] = new("NTL-COMP-115", Error, p => p.Components.RemovePaths.Add(@"Windows\..\..\Donnees"), "components.removePaths[0]"),
+        ["COMP-109 dossier système"] = new("NTL-COMP-109", Warning, p => p.Components.RemovePaths.Add(@"\Windows\System32\"), "components.removePaths[0]"),
+        ["COMP-109 joker dans un dossier système"] = new("NTL-COMP-109", Warning, p => p.Components.RemovePaths.Add(@"Windows\System32\*.dll"), "components.removePaths[0]"),
+        ["COMP-109 joker dans les profils"] = new("NTL-COMP-109", Warning, p => p.Components.RemovePaths.Add(@"Users\*"), "components.removePaths[0]"),
+        ["COMP-109 motif englobant un dossier système"] = new("NTL-COMP-109", Warning, p => p.Components.RemovePaths.Add("Win*"), "components.removePaths[0]"),
+        ["COMP-109 arborescence protégée"] = new("NTL-COMP-109", Warning, p => p.Components.RemovePaths.Add(@"Windows\WinSxS\Backup"), "components.removePaths[0]"),
+        ["COMP-109 fichier indispensable"] = new("NTL-COMP-109", Warning, p => p.Components.RemovePaths.Add(@"Windows\System32\cmd.exe"), "components.removePaths[0]"),
+        ["COMP-110 activée et désactivée"] = new("NTL-COMP-110", Warning, p =>
         {
             p.Features.EnableFeatures.Add("SMB1Protocol");
             p.Components.DisableFeatures.Add("SMB1Protocol*");
         }, "features.enableFeatures[0]"),
-        ["COMP-111 ajoutée et supprimée"] = new("NTL-COMP-111", Error, p =>
+        ["COMP-111 ajoutée et supprimée"] = new("NTL-COMP-111", Warning, p =>
         {
             p.Features.AddCapabilities.Add("Media.WindowsMediaPlayer~~~~0.0.12.0");
             p.Components.RemoveCapabilities.Add("Media.WindowsMediaPlayer*");
         }, "features.addCapabilities[0]"),
         ["COMP-112 NetFx3 sans source"] = new("NTL-COMP-112", Error, p => { p.Features.EnableFeatures.Add("NetFx3"); p.Features.FeatureSource = null; }, "features.featureSource"),
         ["COMP-113 suppression des fichiers"] = new("NTL-COMP-113", Warning, p => { p.Components.DisableFeatures.Add("SMB1Protocol"); p.Components.RemoveFeaturePayload = true; }, "components.removeFeaturePayload"),
-        ["COMP-114 WebView2"] = new("NTL-COMP-114", Error, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
+        ["COMP-114 WebView2"] = new("NTL-COMP-114", Warning, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
+        ["COMP-115 lien de compatibilité"] = new("NTL-COMP-115", Error, p => p.Components.RemovePaths.Add(@"Documents and Settings\Contoso"), "components.removePaths[0]"),
+        ["COMP-116 ensemble inconnu"] = new("NTL-COMP-116", Warning, p => p.Components.RemoveBundles.Add("tout"), "components.removeBundles[0]"),
+        ["COMP-117 ensemble risqué"] = new("NTL-COMP-117", Warning, p => p.Components.RemoveBundles.Add("windows-update"), "components.removeBundles[0]"),
+        ["COMP-118 application système"] = new("NTL-COMP-118", Error, p => p.Components.RemoveSystemApps.Add(@"Windows\SystemApps\Contoso"), "components.removeSystemApps[0]"),
+        ["COMP-118 tâche"] = new("NTL-COMP-118", Error, p => p.Components.RemoveTasks.Add("/Microsoft/Windows/Maps/*"), "components.removeTasks[0]"),
+        ["COMP-118 service"] = new("NTL-COMP-118", Error, p => p.Services.Remove.Add("!"), "services.remove[0]"),
+        ["COMP-118 pilote de Windows"] = new("NTL-COMP-118", Error, p => p.Drivers.RemoveInboxDrivers.Add(@"C:\Windows\INF\usb.inf"), "drivers.removeInboxDrivers[0]"),
+        ["COMP-119 magasin de composants"] = new("NTL-COMP-119", Warning, p => p.Components.TrimComponentStore = true, "components.trimComponentStore"),
+        ["COMP-120 application système utile"] = new("NTL-COMP-120", Warning, p => p.Components.RemoveSystemApps.Add("Microsoft.Windows.StartMenuExperienceHost*"), "components.removeSystemApps[0]"),
+        ["COMP-121 service utile"] = new("NTL-COMP-121", Warning, p => p.Services.Remove.AddRange(["DiagTrack", "RpcSs"]), "services.remove[1]"),
+        ["DRV-106 pilote utile"] = new("NTL-DRV-106", Warning, p => p.Drivers.RemoveInboxDrivers.Add("disk.inf"), "drivers.removeInboxDrivers[0]"),
         ["UPD-101 aucune cible"] = new("NTL-UPD-101", Error, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.None }), "updates.packages[0].targets"),
         ["UPD-102 cible non traitée"] = new("NTL-UPD-102", Warning, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.Install | ImageTargets.WinRE }), "updates.packages[0].targets"),
         ["UPD-103 resetBase seul"] = new("NTL-UPD-103", Warning, p => p.Updates.ResetBase = true, "updates.resetBase"),
@@ -94,7 +103,7 @@ public class PresetValidatorRuleTests
         ["DRV-102 cible non traitée"] = new("NTL-DRV-102", Warning, p => p.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.BootWinPE }), "drivers.sources[0].targets"),
         ["DRV-103 non signés"] = new("NTL-DRV-103", Warning, p => p.Drivers.ForceUnsigned = true, "drivers.forceUnsigned"),
         ["DRV-104 motif vide"] = new("NTL-DRV-104", Error, p => p.Drivers.RemoveDrivers.Add(""), "drivers.removeDrivers[0]"),
-        ["DRV-105 motif trop large"] = new("NTL-DRV-105", Error, p => p.Drivers.RemoveDrivers.Add("*.inf"), "drivers.removeDrivers[0]"),
+        ["DRV-105 motif trop large"] = new("NTL-DRV-105", Warning, p => p.Drivers.RemoveDrivers.Add("*.inf"), "drivers.removeDrivers[0]"),
 
         // Registre, services, paramètres.
         ["REG-101 réglage vide"] = new("NTL-REG-101", Error, p => p.Registry.Tweaks.Add(" "), "registry.tweaks[0]"),

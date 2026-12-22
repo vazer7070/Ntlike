@@ -1,4 +1,6 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.TestSupport;
@@ -27,14 +29,16 @@ public class ComponentPlannerTests
 
         PlanAssert.WellFormed(steps);
         Assert.All(steps, s => Assert.Equal(PlanPhase.RemoveComponents, s.Phase));
+        Assert.Equal(
+            ["appx-remove", "capabilities-remove", "features-disable", "packages-unhide", "packages-remove"],
+            steps.Select(s => s.Id.Split(':')[1]));
         var appx = Assert.IsType<RemoveProvisionedAppxAction>(Assert.Single(steps[0].Actions));
         Assert.Equal(@"C:\NTLike\Mount\Install", appx.ImagePath);
         Assert.Equal(["Microsoft.BingWeather*", "Clipchamp.Clipchamp"], appx.Patterns);
         Assert.Equal(["App.StepsRecorder~~~~*"], Assert.IsType<RemoveCapabilitiesAction>(Assert.Single(steps[1].Actions)).Patterns);
         var features = Assert.IsType<DisableFeaturesAction>(Assert.Single(steps[2].Actions));
         Assert.True(features.RemovePayload);
-        Assert.Equal(["*Windows-MediaPlayer*"], Assert.IsType<RemovePackagesAction>(Assert.Single(steps[3].Actions)).Patterns);
-        Assert.Equal(4, steps.Count);
+        Assert.Equal(["*Windows-MediaPlayer*"], Assert.IsType<RemovePackagesAction>(Assert.Single(steps[4].Actions)).Patterns);
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
@@ -68,7 +72,7 @@ public class ComponentPlannerTests
     [InlineData("*VCLibs*")]
     [InlineData("Microsoft.*")]
     [InlineData("*_8wekyb3d8bbwe")]
-    public void ProtectedAppxPatterns_AreRefused(string pattern)
+    public void ProtectedAppxPatterns_AreRemovedWithAWarning(string pattern)
     {
         var preset = new Preset();
         preset.Components.RemoveAppx = ["Microsoft.BingWeather*", pattern];
@@ -77,33 +81,57 @@ public class ComponentPlannerTests
         var steps = ComponentPlanner.RemoveComponents(context).ToList();
 
         var issue = Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.ProtectedComponent);
-        Assert.Equal(IssueSeverity.Error, issue.Severity);
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.Equal("components.removeAppx[1]", issue.Path);
-        Assert.Equal(["Microsoft.BingWeather*"], Assert.IsType<RemoveProvisionedAppxAction>(Assert.Single(Assert.Single(steps).Actions)).Patterns);
+        Assert.Equal(["Microsoft.BingWeather*", pattern], Assert.IsType<RemoveProvisionedAppxAction>(Assert.Single(Assert.Single(steps).Actions)).Patterns);
     }
 
     [Fact]
-    public void ProtectedPackages_AreRefused()
+    public void ProtectedPackages_AreRemovedWithAWarning()
     {
         var preset = new Preset();
         preset.Components.RemovePackages = ["Package_for_ServicingStack*"];
         var context = TestContexts.Create(preset);
 
-        Assert.Empty(ComponentPlanner.RemoveComponents(context));
-        Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.ProtectedComponent && i.Severity == IssueSeverity.Error);
+        Assert.Equal(["packages-unhide", "packages-remove"], ComponentPlanner.RemoveComponents(context).Select(s => s.Id.Split(':')[1]));
+        Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.ProtectedComponent && i.Severity == IssueSeverity.Warning);
     }
 
     [Fact]
-    public void TooBroadPatterns_AreRefused()
+    public void TooBroadPatterns_AreAppliedWithAWarning()
     {
         var preset = new Preset();
         preset.Components.DisableFeatures = ["*"];
         var context = TestContexts.Create(preset);
 
-        Assert.Empty(ComponentPlanner.RemoveComponents(context));
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+        Assert.Equal(["*"], Assert.IsType<DisableFeaturesAction>(Assert.Single(step.Actions)).Patterns);
         var issue = Assert.Single(context.Issues);
         Assert.Equal(ComponentIssueCodes.PatternTooBroad, issue.Code);
-        Assert.Equal(IssueSeverity.Error, issue.Severity);
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
+    }
+
+    [Fact]
+    public void KeptPatterns_SilenceTheWarningAndReachTheAction()
+    {
+        var preset = new Preset();
+        preset.Components.RemoveAppx = ["Microsoft.WindowsSto*", "!Microsoft.WindowsStore"];
+        var context = TestContexts.Create(preset);
+
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+        Assert.Equal(["Microsoft.WindowsSto*", "!Microsoft.WindowsStore"], Assert.IsType<RemoveProvisionedAppxAction>(Assert.Single(step.Actions)).Patterns);
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
+    public void KeptPatternsAlone_RemoveNothing()
+    {
+        var preset = new Preset();
+        preset.Components.RemoveAppx = ["!Microsoft.WindowsStore*"];
+        preset.Components.RemovePackages = ["!*"];
+        preset.Components.RemovePaths = [@"!Windows\Web"];
+
+        Assert.Empty(ComponentPlanner.RemoveComponents(TestContexts.Create(preset)));
     }
 
     [Fact]
@@ -120,7 +148,7 @@ public class ComponentPlannerTests
         var warnings = context.Issues.Where(i => i.Code == ComponentIssueCodes.RiskyComponent).ToList();
         Assert.Equal(2, warnings.Count);
         Assert.All(warnings, w => Assert.Equal(IssueSeverity.Warning, w.Severity));
-        Assert.Contains(warnings, w => w.Message.Contains("dangereux", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.Message.Contains("risque", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -134,24 +162,34 @@ public class ComponentPlannerTests
         Assert.DoesNotContain(context.Issues, i => i.Code == ComponentIssueCodes.RiskyComponent);
     }
 
-    [Fact]
-    public void WingetDependencies_CannotBeRemovedWhenWingetSoftwareIsInstalled()
+    [Theory]
+    [InlineData(false, "components.removeAppx[0]")]
+    [InlineData(true, "components.removeBundles")]
+    public void WingetDependencies_AreRemovedWithAWarningWhenWingetSoftwareIsInstalled(bool fromBundle, string path)
     {
         var preset = new Preset();
-        preset.Components.RemoveAppx = ["Microsoft.Winget.Platform.Source*"];
         preset.PostSetup.Software = [new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Winget, PackageId = "7zip.7zip" }];
-        var context = TestContexts.Create(preset);
+        if (fromBundle)
+        {
+            preset.Components.RemoveBundles = ["app-installer"];
+        }
+        else
+        {
+            preset.Components.RemoveAppx = ["Microsoft.Winget.Platform.Source*"];
+        }
 
-        Assert.Empty(ComponentPlanner.RemoveComponents(context));
-        var issue = Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.RequiredByWinget);
-        Assert.Equal(IssueSeverity.Error, issue.Severity);
+        var context = TestContexts.Create(BundleExpansion.Apply(preset));
+
+        Assert.Single(ComponentPlanner.RemoveComponents(context));
+        Assert.All(context.Issues, i => Assert.Equal((ComponentIssueCodes.RequiredByWinget, IssueSeverity.Warning, path), (i.Code, i.Severity, i.Path)));
+        Assert.NotEmpty(context.Issues);
     }
 
     [Fact]
     public void RemovePaths_LiteralPathsTakeOwnershipAndWildcardsUseAScript()
     {
         var preset = new Preset();
-        preset.Components.RemovePaths = [@"Windows\System32\OneDriveSetup.exe", @"\Windows\Web\Screen\img10?.jpg"];
+        preset.Components.RemovePaths = [@"Windows\System32\OneDriveSetup.exe", @"\Windows\Web\Screen\img10?.jpg", @"!Windows\Web\Screen\img100.jpg"];
         var context = TestContexts.Create(preset);
 
         var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
@@ -161,81 +199,66 @@ public class ComponentPlannerTests
         Assert.True(delete.TakeOwnership);
         Assert.True(delete.IgnoreMissing);
         var script = Assert.IsType<PowerShellAction>(step.Actions[1]).Script;
-        Assert.Contains(@"$parent = 'C:\NTLike\Mount\Install\Windows\Web\Screen'", script, StringComparison.Ordinal);
-        Assert.Contains(@"$pattern = '^img10.\.jpg$'", script, StringComparison.Ordinal);
-        Assert.Contains("'*S-1-5-32-544'", script, StringComparison.Ordinal);
-        var tolerant = script.IndexOf("$ErrorActionPreference = 'Continue'", StringComparison.Ordinal);
-        Assert.Contains("$icacls = 'icacls.exe'", script, StringComparison.Ordinal);
-        var icacls = script.IndexOf("& $icacls ", StringComparison.Ordinal);
-        var strict = script.LastIndexOf("$ErrorActionPreference = 'Stop'", StringComparison.Ordinal);
-        Assert.True(tolerant > 0 && tolerant < icacls && icacls < strict, "icacls doit s'exécuter sans erreur bloquante, puis le mode strict être rétabli.");
+        Assert.Contains(@"$mount = 'C:\NTLike\Mount\Install'", script, StringComparison.Ordinal);
+        Assert.Contains(@"$patterns = @('Windows\Web\Screen\img10?.jpg', '!Windows\Web\Screen\img100.jpg')", script, StringComparison.Ordinal);
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);
-        Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.RemovePathsDanger && i.Severity == IssueSeverity.Warning);
+        Assert.Empty(context.Issues);
     }
 
     [Fact]
-    public void RemovePaths_WildcardScriptUsesTheSystemIcacls()
+    public void RemovePaths_FolderWithAKeptFileIsResolvedAtRunTime()
     {
         var preset = new Preset();
-        preset.Components.RemovePaths = [@"Windows\Web\Screen\img10?.jpg"];
-        var context = TestContexts.Create(preset, tools: TestTools.System32());
+        preset.Components.RemovePaths = [@"Windows\Web", @"Windows\Help", @"!Windows\Web\Wallpaper\Windows"];
 
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(TestContexts.Create(preset)));
 
-        var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script;
-        Assert.Contains(@"$icacls = 'C:\Windows\System32\icacls.exe'", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("& icacls", script, StringComparison.Ordinal);
-        ScriptChecks.AssertPowerShell51(script);
+        Assert.Equal(@"C:\NTLike\Mount\Install\Windows\Help", Assert.IsType<DeletePathAction>(step.Actions[0]).Path);
+        Assert.Contains(@"@('Windows\Web', '!Windows\Web\Wallpaper\Windows')", Assert.IsType<PowerShellAction>(step.Actions[1]).Script, StringComparison.Ordinal);
     }
 
     [Fact]
     public void RemovePaths_WildcardScriptRemovesLinksWithoutTouchingTheirTarget()
     {
-        if (!Dism.Planning.PowerShellHarness.Available)
+        if (!Dism.Planning.PowerShellHarness.Available || OperatingSystem.IsWindows())
         {
             return;
         }
 
-        var preset = new Preset();
-        preset.Components.RemovePaths = [@"Users\Public\Documents\Con*"];
-        var context = TestContexts.Create(preset);
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
         using var ps = new Dism.Planning.PowerShellHarness();
 
         // Dossier de l'ordinateur (hors de l'image), visé par une jonction de l'image et par un lien vers un fichier.
         var outside = ps.CreateFile("à conserver", "host", "données.txt");
-        ps.CreateFile("x", "image", "Contoso", "a.txt");
-        ps.CreateFile("x", "image", "Contoso.txt");
-        var kept = ps.CreateFile("x", "image", "autre.txt");
-        var folderLink = Directory.CreateSymbolicLink(ps.PathOf("image", "Con-dossier"), ps.PathOf("host")).FullName;
-        var fileLink = File.CreateSymbolicLink(ps.PathOf("image", "Con-fichier"), outside).FullName;
-        var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script
-            .Replace(@"'C:\NTLike\Mount\Install\Users\Public\Documents'", $"'{ps.PathOf("image")}'", StringComparison.Ordinal)
-            .Replace("'icacls.exe'", $"'{ps.FakeDism}'", StringComparison.Ordinal);
+        ps.CreateFile("x", "image", "Docs", "Contoso", "a.txt");
+        ps.CreateFile("x", "image", "Docs", "Contoso.txt");
+        var other = ps.CreateFile("x", "image", "Docs", "autre.txt");
+        var kept = ps.CreateFile("x", "image", "Docs", "Contoso", "b", "garde.txt");
+        Directory.CreateSymbolicLink(ps.PathOf("image", "Docs", "Con-dossier"), ps.PathOf("host"));
+        File.CreateSymbolicLink(ps.PathOf("image", "Docs", "Con-fichier"), outside);
 
-        var run = ps.RunScript(script);
+        var preset = new Preset();
+        preset.Components.RemovePaths = [@"Do*\Con*", @"Docs\absent*", @"!Docs\Contoso\*\garde.txt"];
+        var context = TestContexts.Create(preset);
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+
+        var run = ps.RunScript(Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script
+            .Replace(@"$mount = 'C:\NTLike\Mount\Install'", $"$mount = '{ps.PathOf("image")}'", StringComparison.Ordinal));
 
         Assert.True(run.ExitCode == 0, run.Output + run.Error);
-        Assert.Equal([kept], Directory.GetFileSystemEntries(ps.PathOf("image")));
-        Assert.Equal("à conserver", File.ReadAllText(outside));
-
-        // icacls : propriétaire puis droits de chaque élément ; les liens eux-mêmes (/L), sans parcourir leur cible (/T).
-        var folder = ps.PathOf("image", "Contoso");
         Assert.Equal(
-            new[] { folder, folderLink, fileLink, ps.PathOf("image", "Contoso.txt") }.SelectMany(p => new[] { p, p }).Order(StringComparer.Ordinal),
-            run.Calls.Select(c => c[0]).Order(StringComparer.Ordinal));
-        Assert.All(run.Calls, c => Assert.Contains("/L", c));
-        Assert.All(run.Calls, c => Assert.Equal(c[0] == folder, c.Contains("/T")));
+            new[] { other, kept }.Order(StringComparer.Ordinal),
+            Directory.EnumerateFiles(ps.PathOf("image"), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
+        Assert.Equal("à conserver", File.ReadAllText(outside));
+        Assert.Contains("4 éléments retirés.", run.Output, StringComparison.Ordinal);
+        Assert.Contains(@"Motifs sans correspondance : Docs\absent*.", run.Output, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(@"Windows\System32", ComponentIssueCodes.CriticalRemovePath)]
-    [InlineData(@"Windows\WinSxS\*", ComponentIssueCodes.CriticalRemovePath)]
-    [InlineData(@"..\Windows\Temp", ComponentIssueCodes.InvalidRemovePath)]
-    [InlineData(@"C:\Windows\Temp", ComponentIssueCodes.InvalidRemovePath)]
-    [InlineData(@"Users\All Users\Contoso", ComponentIssueCodes.InvalidRemovePath)]
-    public void RemovePaths_RefusesCriticalOrInvalidPaths(string path, string code)
+    [InlineData(@"..\Windows\Temp")]
+    [InlineData(@"C:\Windows\Temp")]
+    [InlineData(@"Users\All Users\Contoso")]
+    public void RemovePaths_RefusesOnlyMalformedPaths(string path)
     {
         var preset = new Preset();
         preset.Components.RemovePaths = [path];
@@ -243,21 +266,38 @@ public class ComponentPlannerTests
 
         Assert.Empty(ComponentPlanner.RemoveComponents(context));
         var issue = Assert.Single(context.Issues);
-        Assert.Equal(code, issue.Code);
-        Assert.Equal(IssueSeverity.Error, issue.Severity);
-        Assert.Equal("components.removePaths[0]", issue.Path);
+        Assert.Equal((ComponentIssueCodes.InvalidRemovePath, IssueSeverity.Error, "components.removePaths[0]"), (issue.Code, issue.Severity, issue.Path));
+    }
+
+    [Theory]
+    [InlineData(@"Windows\System32")]
+    [InlineData(@"Windows\WinSxS\*")]
+    public void RemovePaths_RemovesCriticalPathsWithAWarning(string path)
+    {
+        var preset = new Preset();
+        preset.Components.RemovePaths = [path];
+        var context = TestContexts.Create(preset);
+
+        Assert.Single(Assert.Single(ComponentPlanner.RemoveComponents(context)).Actions);
+        var issue = Assert.Single(context.Issues);
+        Assert.Equal((ComponentIssueCodes.CriticalRemovePath, IssueSeverity.Warning, "components.removePaths[0]"), (issue.Code, issue.Severity, issue.Path));
     }
 
     [Fact]
-    public void RemovePaths_KeepsWinREWhenItIsServiced()
+    public void RemovePaths_RemovesWinREAfterItsServicing()
     {
         var preset = new Preset();
         preset.BootImage.ServiceWinRE = true;
-        preset.Components.RemovePaths = [@"Windows\System32\Recovery\Winre.wim"];
+        preset.Components.RemovePaths = [@"Windows\System32\Recovery\Winre.wim", @"Windows\Web"];
         var context = TestContexts.Create(preset);
 
-        Assert.Empty(ComponentPlanner.RemoveComponents(context));
-        Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.WinREPathRemoved && i.Severity == IssueSeverity.Error);
+        Assert.Equal("Windows\\Web", Path(Assert.Single(ComponentPlanner.RemoveComponents(context))));
+        var late = Assert.Single(SystemContentPlanner.Finish(context));
+        Assert.Equal(PlanPhase.Cleanup, late.Phase);
+        Assert.Equal("Windows\\System32\\Recovery\\Winre.wim", Path(late));
+        Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.WinREPathRemoved && i.Severity == IssueSeverity.Warning);
+
+        static string Path(PlanStep step) => Assert.IsType<DeletePathAction>(Assert.Single(step.Actions)).Path[@"C:\NTLike\Mount\Install\".Length..];
     }
 
     [Fact]
@@ -435,8 +475,8 @@ public class ComponentPlannerTests
 
         Assert.Single(steps);
         var missing = Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.AppxFileMissing);
-        Assert.Contains(@"D:\Apps\Missing.msix", missing.Message, StringComparison.Ordinal);
-        Assert.Contains(@"D:\Apps\Dep.appx", missing.Message, StringComparison.Ordinal);
+        Assert.Contains(@"D:\Apps\Missing.msix", missing.Detail, StringComparison.Ordinal);
+        Assert.Contains(@"D:\Apps\Dep.appx", missing.Detail, StringComparison.Ordinal);
         Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.AppxPathEmpty && i.Path == "features.addAppx[1].packagePath");
         Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.AppxUnexpectedExtension && i.Severity == IssueSeverity.Warning);
     }

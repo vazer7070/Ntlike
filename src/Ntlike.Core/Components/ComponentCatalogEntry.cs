@@ -48,7 +48,7 @@ public abstract class ComponentCatalogEntry : CatalogEntry
     public abstract ComponentKind Kind { get; }
 
     /// <summary>
-    /// Composant protégé : NTLike refuse (erreur de planification) tout motif de suppression qui le désigne, même par joker.
+    /// Composant protégé : tout motif de suppression qui le désigne, même par joker, donne un avertissement.
     /// Réservé aux composants dont la suppression casse Windows, ses applications ou sa maintenance.
     /// </summary>
     public bool Protected { get; set; }

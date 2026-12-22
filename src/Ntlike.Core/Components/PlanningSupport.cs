@@ -124,8 +124,22 @@ internal static class PlanningSupport
         return string.Join(", ", list.Take(max)) + $" … et {rest} autre{(rest > 1 ? "s" : string.Empty)}";
     }
 
+    /// <summary>Précision des messages sur un chemin <c>{media}</c> sans support.</summary>
+    public const string NoMedia = "« {media} » n'existe que si la source a un support (ISO ou dossier).";
+
+    /// <summary>Précision des messages sur un dossier vide à son premier niveau.</summary>
+    public const string NotRecursive = "Les sous-dossiers ne sont pas parcourus (« recurse »).";
+
+    private const int ShortLength = 44;
+
     /// <summary>Texte entre guillemets français.</summary>
     public static string Quote(string? value) => $"« {value} »";
+
+    /// <summary>Texte entre guillemets, dont la fin est coupée pour tenir dans une phrase.</summary>
+    public static string QuoteShort(string value) => Quote(value.Length <= ShortLength ? value : value[..(ShortLength - 1)] + "…");
+
+    /// <summary>Chemin entre guillemets, dont le début est coupé pour tenir dans une phrase.</summary>
+    public static string QuotePath(string value) => Quote(value.Length <= ShortLength ? value : "…" + value[^(ShortLength - 1)..]);
 
     /// <summary>
     /// Littéral PowerShell entre apostrophes. PowerShell ferme aussi une chaîne avec une apostrophe typographique

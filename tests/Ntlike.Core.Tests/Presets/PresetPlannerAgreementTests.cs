@@ -37,15 +37,16 @@ public class PresetPlannerAgreementTests
     }
 
     /// <summary>
-    /// Règles volontairement plus strictes que la planification : valeurs vides, hors limites ou contradictoires, suppressions
-    /// dangereuses, jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification.
+    /// Règles volontairement plus strictes que la planification : valeurs vides, mal formées, hors limites ou contradictoires,
+    /// jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification
+    /// (<c>NTL-COMP-115</c> en est un, avec la même phrase : le plan ne la montre qu'une fois).
     /// </summary>
     private static readonly string[] DeliberatelyStricter =
     [
-        "NTL-COMP-101", "NTL-COMP-110", "NTL-COMP-111", "NTL-COMP-114",
+        "NTL-COMP-101", "NTL-COMP-115", "NTL-COMP-118",
         "NTL-DISM-101",
         "NTL-DOM-109", "NTL-DOM-120",
-        "NTL-DRV-101", "NTL-DRV-104", "NTL-DRV-105",
+        "NTL-DRV-101", "NTL-DRV-104",
         "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
         "NTL-ISO-101", "NTL-ISO-102", "NTL-ISO-103",
         "NTL-MEDIA-103", "NTL-MEDIA-104",

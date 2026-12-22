@@ -60,8 +60,9 @@ public static class DriverPlanner
                     context,
                     IssueSeverity.Warning,
                     DriverIssueCodes.ForceUnsignedIgnored,
-                    $"/ForceUnsigned ignoré pour {ImageLabel(target)} ({PlanningSupport.ArchitectureLabel(target.Architecture)}) : l'option ne concerne que les images x64.",
-                    "drivers.forceUnsigned");
+                    $"« forceUnsigned » est sans effet sur {ImageLabel(target)}.",
+                    "drivers.forceUnsigned",
+                    $"L'option ne concerne que les images x64 ; celle-ci est {PlanningSupport.ArchitectureLabel(target.Architecture)}.");
                 forceUnsigned = false;
             }
 
@@ -74,8 +75,13 @@ public static class DriverPlanner
         return steps;
     }
 
-    /// <summary>Vrai si le motif de pilote tiers ne contient aucune lettre ni chiffre, donc désigne tout.</summary>
-    internal static bool IsBroad(string pattern) => CatalogMatcher.IsTooBroad(pattern.Trim());
+    /// <summary>Vrai si le motif désigne tous les pilotes tiers : aucune lettre ni chiffre hors de l'extension .inf.</summary>
+    internal static bool IsBroad(string pattern)
+    {
+        var name = pattern.Trim();
+        name = name.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+        return name.Contains('*') && !RemovalPatterns.IsKeep(name) && !name.Any(char.IsLetterOrDigit);
+    }
 
     internal static string BroadMessage(string pattern) => $"{RemovalAdvice.Quote(pattern.Trim())} retire tous les pilotes tiers de l'image.";
 
@@ -155,7 +161,7 @@ public static class DriverPlanner
     {
         if (string.IsNullOrWhiteSpace(source.Path))
         {
-            PlanningSupport.AddIssueOnce(context, IssueSeverity.Error, DriverIssueCodes.PathEmpty, "Source de pilotes sans chemin (« path »).", optionPath + ".path");
+            PlanningSupport.AddIssueOnce(context, IssueSeverity.Error, DriverIssueCodes.PathEmpty, "Dossier de pilotes sans chemin.", optionPath + ".path");
             return null;
         }
 
@@ -166,8 +172,9 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Error,
                 DriverIssueCodes.NotFound,
-                $"Source de pilotes {PlanningSupport.Quote(source.Path.Trim())} : « {{media}} » n'existe pas pour une source sans support.",
-                optionPath + ".path");
+                $"Dossier de pilotes {PlanningSupport.QuotePath(source.Path.Trim())} introuvable.",
+                optionPath + ".path",
+                PlanningSupport.NoMedia);
             return null;
         }
 
@@ -181,8 +188,9 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Info,
                 DriverIssueCodes.NotInspected,
-                $"Source de pilotes {PlanningSupport.Quote(path)} non inspectée à la planification : elle est passée telle quelle à DISM, sans filtrage par architecture.",
-                optionPath + ".path");
+                $"Les pilotes de {PlanningSupport.QuotePath(path)} ne sont pas vérifiés.",
+                optionPath + ".path",
+                "Le dossier est passé tel quel à DISM, sans tri par architecture.");
             actions.Add(isInf
                 ? AddDriver(context, image, path, recurse: false, forceUnsigned, $"Ajoute le pilote {WinPath.GetFileName(path)}")
                 : AddDriver(context, image, path, source.Recurse, forceUnsigned, FolderDescription(path, source.Recurse)));
@@ -196,7 +204,7 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Error,
                 DriverIssueCodes.NotFound,
-                $"Source de pilotes {PlanningSupport.Quote(path)} introuvable sur l'ordinateur de construction.",
+                $"Dossier de pilotes {PlanningSupport.QuotePath(path)} introuvable.",
                 optionPath + ".path");
             return null;
         }
@@ -207,7 +215,7 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Error,
                 DriverIssueCodes.NotAnInf,
-                $"Source de pilotes {PlanningSupport.Quote(path)} : un fichier .inf ou un dossier est attendu.",
+                $"{PlanningSupport.QuotePath(path)} n'est ni un dossier, ni un fichier .inf.",
                 optionPath + ".path");
             return null;
         }
@@ -218,8 +226,9 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Warning,
                 DriverIssueCodes.NoInf,
-                $"Source de pilotes {PlanningSupport.Quote(path)} : aucun fichier .inf" + (source.Recurse ? "." : " (sous-dossiers non parcourus : « recurse » est désactivé)."),
-                optionPath + ".path");
+                $"Aucun fichier .inf dans {PlanningSupport.QuotePath(path)}.",
+                optionPath + ".path",
+                source.Recurse ? null : PlanningSupport.NotRecursive);
             return null;
         }
 
@@ -229,8 +238,9 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Warning,
                 DriverIssueCodes.InfUnreadable,
-                $"Pilote {PlanningSupport.Quote(unreadable.Path)} : {string.Join(", ", unreadable.Problems)} ; il est conservé et laissé à DISM.",
-                optionPath);
+                $"Pilote {PlanningSupport.QuotePath(unreadable.Path)} mal formé : il est laissé à DISM.",
+                optionPath,
+                $"{unreadable.Path} : {string.Join(", ", unreadable.Problems)}.");
         }
 
         var architecture = PlanningSupport.KnownArchitecture(context);
@@ -246,9 +256,10 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Warning,
                 DriverIssueCodes.ArchitectureSkipped,
-                $"{label} : {skipped.Count} pilote{(skipped.Count > 1 ? "s" : string.Empty)} ignoré{(skipped.Count > 1 ? "s" : string.Empty)} pour {ImageLabel(target)} "
-                    + $"({PlanningSupport.ArchitectureLabel(architecture)}), architecture non déclarée : {string.Join(", ", listed)}{more}.",
-                optionPath);
+                $"{PlanningSupport.QuotePath(label)} : {skipped.Count} pilote{(skipped.Count > 1 ? "s" : string.Empty)} ignoré{(skipped.Count > 1 ? "s" : string.Empty)} pour {ImageLabel(target)} "
+                    + $"({PlanningSupport.ArchitectureLabel(architecture)}).",
+                optionPath,
+                $"Autre architecture : {string.Join(", ", listed)}{more}.");
         }
 
         if (kept.Count == 0)
@@ -257,7 +268,7 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Warning,
                 DriverIssueCodes.AllSkipped,
-                $"{label} : aucun pilote applicable à {ImageLabel(target)} ({PlanningSupport.ArchitectureLabel(architecture)}) ; la source est ignorée pour cette image.",
+                $"{PlanningSupport.QuotePath(label)} : aucun pilote pour {ImageLabel(target)} ({PlanningSupport.ArchitectureLabel(architecture)}).",
                 optionPath);
             return null;
         }

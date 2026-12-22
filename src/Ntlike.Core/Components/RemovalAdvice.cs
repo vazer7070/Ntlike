@@ -136,7 +136,7 @@ internal static partial class RemovalAdvice
         !RemovalPatterns.IsKeep(pattern) && Wildcard.HasWildcards(pattern) && pattern.Count(char.IsLetterOrDigit) < minimumLiteral;
 
     /// <summary>Texte entre guillemets, raccourci pour tenir dans une phrase.</summary>
-    public static string Quote(string value) => PlanningSupport.Quote(value.Length <= 44 ? value : value[..43] + "…");
+    public static string Quote(string value) => PlanningSupport.QuoteShort(value);
 
     /// <summary>Remarque d'une entrée de catalogue, sans le renvoi à la note de recherche (<c>Réf. A63.</c>).</summary>
     public static string? NotesOf(ComponentCatalogEntry entry)

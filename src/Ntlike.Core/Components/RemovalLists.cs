@@ -63,23 +63,23 @@ public static class RemovalLists
         _ => throw new ArgumentOutOfRangeException(nameof(list), list, null),
     };
 
-    /// <summary>Liste du preset (jamais null, modifiable).</summary>
+    /// <summary>Liste du preset, modifiable (vide et sans effet si le preset n'a pas la section).</summary>
     public static List<string> Of(Preset preset, RemovalList list)
     {
         ArgumentNullException.ThrowIfNull(preset);
         return list switch
         {
-            RemovalList.Appx => preset.Components.RemoveAppx ??= [],
-            RemovalList.SystemApps => preset.Components.RemoveSystemApps ??= [],
-            RemovalList.Capabilities => preset.Components.RemoveCapabilities ??= [],
-            RemovalList.Features => preset.Components.DisableFeatures ??= [],
-            RemovalList.Packages => preset.Components.RemovePackages ??= [],
-            RemovalList.Paths => preset.Components.RemovePaths ??= [],
-            RemovalList.Tasks => preset.Components.RemoveTasks ??= [],
-            RemovalList.DisabledTasks => preset.Components.DisableTasks ??= [],
-            RemovalList.Services => preset.Services.Remove ??= [],
-            RemovalList.Drivers => preset.Drivers.RemoveDrivers ??= [],
-            RemovalList.InboxDrivers => preset.Drivers.RemoveInboxDrivers ??= [],
+            RemovalList.Appx => preset.Components is { } c ? c.RemoveAppx ??= [] : [],
+            RemovalList.SystemApps => preset.Components is { } c ? c.RemoveSystemApps ??= [] : [],
+            RemovalList.Capabilities => preset.Components is { } c ? c.RemoveCapabilities ??= [] : [],
+            RemovalList.Features => preset.Components is { } c ? c.DisableFeatures ??= [] : [],
+            RemovalList.Packages => preset.Components is { } c ? c.RemovePackages ??= [] : [],
+            RemovalList.Paths => preset.Components is { } c ? c.RemovePaths ??= [] : [],
+            RemovalList.Tasks => preset.Components is { } c ? c.RemoveTasks ??= [] : [],
+            RemovalList.DisabledTasks => preset.Components is { } c ? c.DisableTasks ??= [] : [],
+            RemovalList.Services => preset.Services is { } s ? s.Remove ??= [] : [],
+            RemovalList.Drivers => preset.Drivers is { } d ? d.RemoveDrivers ??= [] : [],
+            RemovalList.InboxDrivers => preset.Drivers is { } d ? d.RemoveInboxDrivers ??= [] : [],
             _ => throw new ArgumentOutOfRangeException(nameof(list), list, null),
         };
     }

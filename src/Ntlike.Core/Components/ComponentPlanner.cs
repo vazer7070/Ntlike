@@ -174,8 +174,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     ComponentIssueCodes.CapabilityNameWildcard,
-                    $"Capacité à ajouter {PlanningSupport.Quote(name)} : les jokers ne sont pas acceptés, indiquez l'identité exacte (ex. OpenSSH.Server~~~~0.0.1.0).",
-                    path);
+                    $"Capacité {PlanningSupport.QuoteShort(name)} : indiquez l'identité exacte, sans joker.",
+                    path,
+                    "Exemple : OpenSSH.Server~~~~0.0.1.0.");
                 continue;
             }
 
@@ -189,8 +190,9 @@ public static class ComponentPlanner
                         context,
                         IssueSeverity.Error,
                         ComponentIssueCodes.CapabilityIdentityIncomplete,
-                        $"Capacité à ajouter {PlanningSupport.Quote(name)} : identité complète attendue (ex. {name}~~~~0.0.1.0, ou Language.Basic~~~fr-FR~0.0.1.0 pour une langue).",
-                        path);
+                        $"Capacité {PlanningSupport.QuoteShort(name)} : identité complète attendue.",
+                        path,
+                        $"Exemples : {name}~~~~0.0.1.0, ou Language.Basic~~~fr-FR~0.0.1.0 pour une langue.");
                     continue;
                 }
 
@@ -198,7 +200,7 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Info,
                     ComponentIssueCodes.CapabilityIdentityCompleted,
-                    $"Capacité {PlanningSupport.Quote(name)} : identité complétée d'après le catalogue ({entry.Identity}).",
+                    $"Capacité {PlanningSupport.QuoteShort(name)} ajoutée : {entry.Identity}.",
                     path);
                 name = entry.Identity;
             }
@@ -228,8 +230,8 @@ public static class ComponentPlanner
             "capacités",
             missingSourceSeverity: IssueSeverity.Warning,
             missingSourceCode: ComponentIssueCodes.CapabilityWithoutSource,
-            missingSourceMessage: "Capacités ajoutées sans source (« capabilitySource ») : hors ligne, DISM a besoin du contenu du support « Languages and Optional Features » ; "
-                + "sans lui l'ajout échoue généralement (0x800F081F).");
+            missingSourceMessage: "Les capacités à ajouter n'ont pas de source (« capabilitySource »).",
+            missingSourceDetail: "Hors ligne, DISM les prend sur le support « Languages and Optional Features » ; sans lui, l'ajout échoue généralement (0x800F081F).");
 
         return
         [
@@ -408,8 +410,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     ComponentIssueCodes.FeatureNameWildcard,
-                    $"Fonctionnalité à activer {PlanningSupport.Quote(name)} : les jokers ne sont pas acceptés, indiquez le nom exact (ex. NetFx3).",
-                    path);
+                    $"Fonctionnalité {PlanningSupport.QuoteShort(name)} : indiquez le nom exact, sans joker.",
+                    path,
+                    "Exemple : NetFx3.");
                 continue;
             }
 
@@ -426,11 +429,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     ComponentIssueCodes.SourceWithoutMedia,
-                    mediaUnavailable
-                        ? ".NET Framework 3.5 (NetFx3) ne peut pas être activé : la source « {media}\\sources\\sxs » n'existe pas pour une source sans support. "
-                          + "Indiquez « featureSource » (dossier sources\\sxs d'un support de la même build)."
-                        : ".NET Framework 3.5 (NetFx3) ne peut pas être activé hors ligne sans source : indiquez « featureSource » (dossier sources\\sxs du support).",
-                    path);
+                    ".NET Framework 3.5 demande une source d'installation (« featureSource »).",
+                    path,
+                    "Dossier sources\\sxs d'un support de la même build." + (mediaUnavailable ? " " + PlanningSupport.NoMedia : string.Empty));
                 continue;
             }
 
@@ -440,10 +441,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Warning,
                     ComponentIssueCodes.NetFx3NotAFeature,
-                    $"Build {build} : .NET Framework 3.5 n'est plus une fonctionnalité facultative à partir de la build {NetFx3LastFeatureBuild + 1} (à confirmer) ; "
-                        + "l'activation est tentée sans interrompre le plan en cas d'échec. Sur ces builds, .NET Framework 3.5 s'installe après le déploiement "
-                        + "(programme d'installation autonome, à confirmer).",
-                    path);
+                    $".NET Framework 3.5 n'est plus une fonctionnalité de la build {build}.",
+                    path,
+                    "L'activation est tentée, sans interrompre le plan si elle échoue. Il s'installe alors après le déploiement, avec un programme autonome (à confirmer).");
                 failure = FailurePolicy.Continue;
             }
 
@@ -498,10 +498,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     mediaUnavailable ? ComponentIssueCodes.AppxFileMissing : ComponentIssueCodes.AppxPathEmpty,
-                    mediaUnavailable
-                        ? $"Application à provisionner {PlanningSupport.Quote(item.PackagePath)} : « {{media}} » n'existe pas pour une source sans support."
-                        : "Application à provisionner sans chemin de paquet (« packagePath »).",
-                    path + ".packagePath");
+                    mediaUnavailable ? $"Application {PlanningSupport.QuotePath(item.PackagePath)} introuvable." : "Application à ajouter sans fichier (« packagePath »).",
+                    path + ".packagePath",
+                    mediaUnavailable ? PlanningSupport.NoMedia : null);
                 continue;
             }
 
@@ -511,8 +510,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Warning,
                     ComponentIssueCodes.AppxUnexpectedExtension,
-                    $"Application à provisionner {PlanningSupport.Quote(package)} : extension inattendue (attendu : .appx, .appxbundle, .msix ou .msixbundle).",
-                    path + ".packagePath");
+                    $"{PlanningSupport.QuotePath(package)} n'est pas un paquet d'application.",
+                    path + ".packagePath",
+                    "Attendu : .appx, .appxbundle, .msix ou .msixbundle.");
             }
 
             var missing = new List<string>();
@@ -559,8 +559,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     ComponentIssueCodes.AppxFileMissing,
-                    $"Application à provisionner {PlanningSupport.Quote(WinPath.GetFileName(package))} : fichier(s) introuvable(s) : {PlanningSupport.FormatList(missing)}.",
-                    path);
+                    $"Application {PlanningSupport.QuoteShort(WinPath.GetFileName(package))} : {(missing.Count > 1 ? "fichiers introuvables" : "fichier introuvable")}.",
+                    path,
+                    string.Join("\n", missing));
                 continue;
             }
 
@@ -570,9 +571,9 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Info,
                     ComponentIssueCodes.AppxWithoutDependencies,
-                    $"Application {PlanningSupport.Quote(WinPath.GetFileName(package))} provisionnée sans dépendance déclarée : si elle dépend de frameworks "
-                        + "absents de l'image (VCLibs, UI.Xaml…), le provisionnement échouera.",
-                    path + ".dependencyPackagePaths");
+                    $"Application {PlanningSupport.QuoteShort(WinPath.GetFileName(package))} ajoutée sans dépendance.",
+                    path + ".dependencyPackagePaths",
+                    "Si elle demande un framework absent de l'image (VCLibs, UI.Xaml…), l'ajout échoue.");
             }
 
             yield return new PlanStep
@@ -603,7 +604,8 @@ public static class ComponentPlanner
         string what,
         IssueSeverity? missingSourceSeverity,
         string? missingSourceCode,
-        string? missingSourceMessage)
+        string? missingSourceMessage,
+        string? missingSourceDetail = null)
     {
         if (mediaUnavailable)
         {
@@ -611,8 +613,9 @@ public static class ComponentPlanner
                 context,
                 IssueSeverity.Warning,
                 ComponentIssueCodes.SourceWithoutMedia,
-                $"Source des {what} : « {{media}} » n'existe pas pour une source sans support ; /Source est omis et les charges utiles absentes de l'image ne pourront pas être installées.",
-                optionPath);
+                $"Source des {what} indisponible.",
+                optionPath,
+                PlanningSupport.NoMedia + " Ce qui manque à l'image ne pourra pas être installé.");
             return;
         }
 
@@ -620,7 +623,7 @@ public static class ComponentPlanner
         {
             if (missingSourceSeverity is { } severity && missingSourceCode is not null && missingSourceMessage is not null)
             {
-                PlanningSupport.AddIssueOnce(context, severity, missingSourceCode, missingSourceMessage, optionPath);
+                PlanningSupport.AddIssueOnce(context, severity, missingSourceCode, missingSourceMessage, optionPath, missingSourceDetail);
             }
 
             return;
@@ -632,7 +635,7 @@ public static class ComponentPlanner
                 context,
                 IssueSeverity.Warning,
                 ComponentIssueCodes.SourceNotFound,
-                $"Source des {what} {PlanningSupport.Quote(source)} introuvable sur l'ordinateur de construction.",
+                $"Source des {what} introuvable : {PlanningSupport.QuotePath(source)}.",
                 optionPath);
         }
     }

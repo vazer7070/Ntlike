@@ -3,7 +3,7 @@
 # Registre hors ligne : clés sous HKLM\NTLIKE_*, dont beaucoup appartiennent à TrustedInstaller ou à SYSTEM. Elles sont
 # ouvertes avec REG_OPTION_BACKUP_RESTORE et les privilèges de sauvegarde et de restauration (processus élevé requis).
 if (-not ('Ntlike.Offline.Registry' -as [type])) {
-    Add-Type -TypeDefinition @'
+    Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -472,7 +472,7 @@ namespace Ntlike.Offline
         }
     }
 }
-'@
+"@
 }
 
 function Write-NtlLine {
