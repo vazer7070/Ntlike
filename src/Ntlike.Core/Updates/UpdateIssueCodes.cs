@@ -65,4 +65,37 @@ public static class UpdateIssueCodes
     /// setuphost.exe doivent être les mêmes, n'est pas traité (avertissement).
     /// </summary>
     public const string SetupUpdateWithoutBootImage = "NTL-UPD-019";
+
+    /// <summary>Mises à jour en ligne : aucun type choisi (avertissement, contrôle du preset).</summary>
+    public const string OnlineWithoutKinds = "NTL-UPD-020";
+
+    /// <summary>Mises à jour en ligne : type qui ne se cherche pas (avertissement, contrôle du preset).</summary>
+    public const string OnlineUnsupportedKind = "NTL-UPD-021";
+
+    /// <summary>Mises à jour en ligne : dossier incorrect (erreur, contrôle du preset).</summary>
+    public const string OnlineInvalidFolder = "NTL-UPD-022";
+
+    /// <summary>Mises à jour qui seront cherchées ou téléchargées au lancement (information).</summary>
+    public const string OnlineToDownload = "NTL-UPD-023";
+
+    /// <summary>Catalogue ou téléchargement en échec : derniers fichiers téléchargés utilisés (avertissement).</summary>
+    public const string OnlineLastFilesUsed = "NTL-UPD-024";
+
+    /// <summary>Catalogue ou téléchargement en échec, sans fichier déjà téléchargé (erreur).</summary>
+    public const string OnlineUnavailable = "NTL-UPD-025";
+
+    /// <summary>Version de Windows de la source inconnue : rien n'est cherché (avertissement).</summary>
+    public const string OnlineUnknownVersion = "NTL-UPD-026";
+
+    /// <summary>Plusieurs versions de Windows dans la source : une seule est servie (avertissement).</summary>
+    public const string OnlineSeveralVersions = "NTL-UPD-027";
+
+    /// <summary>Type non cherché, son image n'étant pas traitée (information).</summary>
+    public const string OnlineKindSkipped = "NTL-UPD-028";
+
+    /// <summary>Aucune mise à jour de ce type dans le catalogue (avertissement pour la cumulative, information sinon).</summary>
+    public const string OnlineNotFound = "NTL-UPD-029";
+
+    /// <summary>Mises à jour déjà contenues dans l'image ou déjà indiquées dans le preset (information).</summary>
+    public const string OnlineAlreadyThere = "NTL-UPD-030";
 }

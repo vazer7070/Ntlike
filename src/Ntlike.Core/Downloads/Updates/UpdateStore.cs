@@ -1,0 +1,301 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Serialization;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Downloads.Updates;
+
+/// <summary>Fichier gardé dans un dossier de mises à jour.</summary>
+public sealed record StoredUpdateFile
+{
+    public required string Name { get; init; }
+
+    public long Size { get; init; }
+
+    /// <summary>Date d'écriture (UTC) au moment du contrôle : un fichier modifié depuis est vérifié de nouveau.</summary>
+    public DateTime Written { get; init; }
+
+    /// <summary>Empreinte SHA-256 ou SHA-1 vérifiée, en hexadécimal ; null si Microsoft n'en publie pas.</summary>
+    public string? Hash { get; init; }
+}
+
+/// <summary>Mise à jour téléchargée.</summary>
+public sealed record StoredUpdate
+{
+    /// <summary>Identifiant dans le catalogue.</summary>
+    public required string Id { get; init; }
+
+    public UpdateKind Kind { get; init; }
+
+    public int? Kb { get; init; }
+
+    public string Title { get; init; } = string.Empty;
+
+    public DateOnly? Date { get; init; }
+
+    /// <summary>Sous-dossier des fichiers (<c>KB5072033</c>).</summary>
+    public required string Folder { get; init; }
+
+    public IReadOnlyList<StoredUpdateFile> Files { get; init; } = [];
+}
+
+/// <summary>
+/// Dossier des mises à jour d'une version de Windows : un sous-dossier par mise à jour (la cumulative à côté de ses points de
+/// contrôle, comme DISM le demande) et la liste <c>ntlike-updates.json</c>, qui permet de s'en resservir sans réseau.
+/// </summary>
+public sealed class UpdateStore
+{
+    /// <summary>Nom de la liste des mises à jour téléchargées.</summary>
+    public const string ManifestName = "ntlike-updates.json";
+
+    private readonly string _folder;
+
+    public UpdateStore(string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        _folder = folder;
+    }
+
+    /// <summary>Dossier des mises à jour de cette version.</summary>
+    public string Folder => _folder;
+
+    /// <summary>Dossier d'une version : <c>{racine}\Windows11-25H2-x64</c>.</summary>
+    public static UpdateStore For(string root, UpdateTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return new UpdateStore(Join(root, target.FolderName));
+    }
+
+    /// <summary>Racine par défaut dans un espace de travail.</summary>
+    public static string DefaultRoot(string workspaceRoot) => Join(workspaceRoot, "Updates");
+
+    /// <summary>Fichiers utiles à une image parmi ceux d'une mise à jour : .msu et .cab de la bonne architecture.</summary>
+    public static IReadOnlyList<CatalogFile> Select(IEnumerable<CatalogFile> files, ImageArchitecture architecture)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        return files
+            .Where(f => UpdateClassifier.PackageExtensions.Contains(Path.GetExtension(f.Name), StringComparer.OrdinalIgnoreCase))
+            .Where(f => architecture == ImageArchitecture.Unknown
+                || UpdateClassifier.Classify(f.Name).Architecture is var own && (own == ImageArchitecture.Unknown || own == architecture))
+            .ToList();
+    }
+
+    /// <summary>Paquets à intégrer pour les fichiers d'une mise à jour, avec leur type explicite.</summary>
+    /// <param name="kind">Type de la mise à jour.</param>
+    /// <param name="kb">Numéro KB : le fichier qui le porte est la cumulative cible, les autres ses points de contrôle.</param>
+    /// <param name="paths">Fichiers.</param>
+    /// <param name="build">Build de l'image.</param>
+    /// <param name="targets">Images visées.</param>
+    public static IReadOnlyList<UpdatePackage> CreatePackages(UpdateKind kind, int? kb, IReadOnlyList<string> paths, int build, ImageTargets targets)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var main = kind == UpdateKind.Cumulative && build >= UpdateClassifier.CheckpointFirstBuild && paths.Count > 1
+            ? paths.FirstOrDefault(p => kb is not null && UpdateClassifier.Classify(p).KbNumber == kb) ?? paths.MaxBy(p => UpdateClassifier.Classify(p).KbNumber ?? 0)
+            : null;
+        return paths
+            .Select(p => new UpdatePackage { Path = p, Kind = main is null || p == main ? kind : UpdateKind.Checkpoint, Targets = targets })
+            .Select(p => p.Kind == UpdateKind.Checkpoint ? new UpdatePackage { Path = p.Path, Kind = p.Kind, Targets = targets & UpdateClassifier.ApplicableTargets(p.Kind) } : p)
+            .ToList();
+    }
+
+    /// <summary>Mises à jour dont tous les fichiers sont présents, de la plus récente à la plus ancienne.</summary>
+    public IReadOnlyList<StoredUpdate> Read() => ReadManifest()
+        .Where(u => u.Files.Count > 0 && u.Files.All(f => new FileInfo(PathOf(u, f)) is { Exists: true } info && info.Length == f.Size))
+        .OrderByDescending(u => u.Date)
+        .ThenByDescending(u => u.Kb)
+        .ToList();
+
+    /// <summary>Chemins des fichiers d'une mise à jour téléchargée.</summary>
+    public IReadOnlyList<string> PathsOf(StoredUpdate update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return update.Files.Select(f => PathOf(update, f)).ToList();
+    }
+
+    /// <summary>Emplacement qu'aura un fichier.</summary>
+    public string PathOf(CatalogUpdate update, UpdateTitle title, string fileName) => Join(Join(_folder, FolderName(update, title)), fileName);
+
+    /// <summary>
+    /// Télécharge ce qui manque et le note dans la liste. Un fichier déjà là n'est repris que si son empreinte est la bonne ; un
+    /// point de contrôle déjà téléchargé pour une autre cumulative est copié.
+    /// </summary>
+    /// <exception cref="DownloadException">Échec ; ce qui est reçu est gardé.</exception>
+    public async Task<StoredUpdate> DownloadAsync(
+        FileDownloader downloader,
+        CatalogUpdate update,
+        UpdateKind kind,
+        IReadOnlyList<CatalogFile> files,
+        IProgress<DownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(downloader);
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(files);
+        if (files.Count == 0)
+        {
+            throw new DownloadException(DownloadErrorKind.NotFound, "Le catalogue ne propose aucun fichier .msu ou .cab.");
+        }
+
+        var title = UpdateTitle.Parse(update.Title, update.Products);
+        var known = ReadManifest();
+        var stored = new List<StoredUpdateFile>();
+        foreach (var file in files)
+        {
+            var path = PathOf(update, title, file.Name);
+            try
+            {
+                if (!await IsReadyAsync(path, file.Hash, known, progress, cancellationToken).ConfigureAwait(false)
+                    && !await CopyFromOtherAsync(path, file, known, progress, cancellationToken).ConfigureAwait(false))
+                {
+                    await downloader.DownloadAsync(
+                        new DownloadRequest { Address = file.Address, Destination = path, Sha256 = file.Sha256, Sha1 = file.Sha1 },
+                        progress,
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                var info = new FileInfo(path);
+                stored.Add(new StoredUpdateFile { Name = file.Name, Size = info.Length, Written = info.LastWriteTimeUtc, Hash = file.Hash });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des mises à jour.", ex);
+            }
+        }
+
+        var result = new StoredUpdate { Id = update.Id, Kind = kind, Kb = title.Kb, Title = update.Title, Date = update.Date, Folder = FolderName(update, title), Files = stored };
+        try
+        {
+            AtomicFile.Write(ManifestPath, JsonSerializer.SerializeToUtf8Bytes<List<StoredUpdate>>(
+                [.. ReadManifest().Where(u => u.Id != update.Id), result], ManifestJson));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des mises à jour.", ex);
+        }
+
+        return result;
+    }
+
+    /// <summary>Supprime ce qui a été reçu des fichiers non terminés d'une mise à jour.</summary>
+    public void Discard(CatalogUpdate update, IEnumerable<CatalogFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(files);
+        var title = UpdateTitle.Parse(update.Title, update.Products);
+        foreach (var file in files)
+        {
+            FileDownloader.Discard(PathOf(update, title, file.Name));
+        }
+    }
+
+    /// <summary>Assemble un chemin : Windows si la racine en est un, sinon celui du système (essais hors de Windows).</summary>
+    internal static string Join(string root, string name) =>
+        OperatingSystem.IsWindows() || !Path.IsPathRooted(root) ? WinPath.Combine(root, name) : Path.Combine(root, name);
+
+    internal static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private string ManifestPath => Join(_folder, ManifestName);
+
+    private static string FolderName(CatalogUpdate update, UpdateTitle title) => title.Kb is { } kb ? $"KB{kb}" : update.Id;
+
+    private string PathOf(StoredUpdate update, StoredUpdateFile file) => Join(Join(_folder, update.Folder), file.Name);
+
+    private List<StoredUpdate> ReadManifest()
+    {
+        try
+        {
+            return File.Exists(ManifestPath) && JsonSerializer.Deserialize<List<StoredUpdate>>(File.ReadAllBytes(ManifestPath), ManifestJson) is { } updates
+                ? updates.Where(u => u is { Files: not null } && IsPlainName(u.Folder) && u.Files.All(f => f is not null && IsPlainName(f.Name))).ToList()
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static bool IsPlainName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name is not ("." or "..") && name.IndexOfAny(['/', '\\', ':']) < 0;
+
+    private async Task<bool> IsReadyAsync(string path, string? hash, List<StoredUpdate> known, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            return false;
+        }
+
+        if (known.Any(u => u.Files.Any(f => PathOf(u, f) == path && f.Hash == hash && f.Size == info.Length && f.Written == info.LastWriteTimeUtc)))
+        {
+            return true;
+        }
+
+        return hash is not null && await HashAsync(path, hash.Length, progress, cancellationToken).ConfigureAwait(false) == hash;
+    }
+
+    private async Task<bool> CopyFromOtherAsync(string path, CatalogFile file, List<StoredUpdate> known, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
+    {
+        if (file.Hash is null)
+        {
+            return false;
+        }
+
+        foreach (var source in known.SelectMany(u => u.Files.Where(f => f.Name == file.Name && f.Hash == file.Hash).Select(f => PathOf(u, f))).Where(p => p != path))
+        {
+            if (!await IsReadyAsync(source, file.Hash, known, progress, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temporary = path + ".copie";
+            try
+            {
+                await using (var input = File.OpenRead(source))
+                await using (var output = File.Create(temporary))
+                {
+                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                }
+
+                File.Move(temporary, path, overwrite: true);
+                return true;
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+
+        return false;
+    }
+
+    private static async Task<string> HashAsync(string path, int length, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
+    {
+        using var hash = IncrementalHash.CreateHash(length == 40 ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256);
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var buffer = new byte[1 << 20];
+        long done = 0;
+        var percent = -1L;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            done += read;
+            if (done * 100 / Math.Max(1, stream.Length) is var now && now != percent)
+            {
+                percent = now;
+                progress?.Report(new DownloadProgress(DownloadStage.Verify, done, stream.Length));
+            }
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+}

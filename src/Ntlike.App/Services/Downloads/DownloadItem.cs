@@ -62,8 +62,22 @@ public sealed partial class DownloadItem : ObservableObject
         }
     }
 
-    /// <summary>Bibliothèque du téléchargement : le dossier des images peut changer entre-temps.</summary>
-    internal ImageLibrary Library { get; }
+    /// <summary>Téléchargement qui n'est pas une image de la bibliothèque.</summary>
+    public DownloadItem(DownloadJob job, DownloadItemState state = DownloadItemState.Waiting)
+    {
+        Job = job ?? throw new ArgumentNullException(nameof(job));
+        Entry = new LibraryEntry { Name = job.Key };
+        Title = job.Title;
+        Details = job.Details;
+        _state = state;
+        _percent = 0;
+    }
+
+    /// <summary>Téléchargement qui n'est pas une image de la bibliothèque ; null pour une image.</summary>
+    public DownloadJob? Job { get; }
+
+    /// <summary>Bibliothèque du téléchargement : le dossier des images peut changer entre-temps. Null pour un <see cref="Job"/>.</summary>
+    internal ImageLibrary? Library { get; }
 
     /// <summary>Description enregistrée dans la bibliothèque.</summary>
     public LibraryEntry Entry { get; }

@@ -273,6 +273,8 @@
                          Maximum="100"
                          Value="{Binding Busy.Progress, Mode=OneWay, TargetNullValue=0}"
                          IsIndeterminate="{Binding Busy.Progress, Converter={StaticResource IsNull}}" />
+            <Button DockPanel.Dock="Right" Content="Annuler" Style="{StaticResource LinkButton}" Margin="10,0,0,0" Command="{Binding Busy.CancelCommand}"
+                    Visibility="{Binding Busy.CanCancel, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Annuler l'opération" />
             <TextBlock DockPanel.Dock="Left" Text="{Binding Busy.Progress, StringFormat={}{0:0} %}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"
                        Visibility="{Binding Busy.Progress, Converter={StaticResource NullToVisibility}}" />
             <TextBlock Text="{Binding Busy.Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Busy.Message}" />

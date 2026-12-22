@@ -711,6 +711,24 @@ public class ApplyViewModelTests
     }
 
     [Fact]
+    public async Task Script_NamesTheOnlineUpdates_OnceDownloaded()
+    {
+        using var host = Ready();
+        AddAccount(host, SecretStorage.Prompt);
+        host.Session.Preset.Updates.Online = new OnlineUpdateOptions { Enabled = true, Kinds = [UpdateKind.Cumulative] };
+        var page = await OpenAsync(host);
+        var path = Path.Combine(host.Workspace, "poste.ps1");
+        host.Dialogs.FilesToSave.Enqueue(path);
+
+        // Aucun mot de passe n'est demandé pour ce script.
+        await page.ExportScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Contains(FakeUpdateCatalog.Lcu, host.Host.UpdateCatalog.Transfers);
+        Assert.Contains(FakeUpdateCatalog.Lcu, File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Script_WritesTheSecretsNextToItOnRequest()
     {
         using var host = Ready();

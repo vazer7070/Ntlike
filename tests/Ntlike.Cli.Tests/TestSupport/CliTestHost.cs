@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -44,6 +46,10 @@ internal sealed class CliTestHost : IDisposable
         Services.RemoveAll<ISecretProtector>();
         Services.AddSingleton<ISecretProtector>(Protector);
         Services.AddSingleton(new ErrorConsole(_errors));
+
+        // Aucune connexion : ni catalogue des mises à jour, ni téléchargement.
+        Services.AddSingleton<IUpdateCatalog>(Updates);
+        Services.AddSingleton(new FileDownloader(new HttpClient(Updates, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
     }
 
     public IServiceCollection Services { get; }
@@ -57,6 +63,9 @@ internal sealed class CliTestHost : IDisposable
     /// <summary>Fichiers vus par l'exécuteur et par la lecture de la source.</summary>
     public MemoryFileSystem Files { get; } = new();
 
+    /// <summary>Catalogue des mises à jour.</summary>
+    public FakeUpdateSite Updates { get; } = new();
+
     public FakeSecretProtector Protector { get; } = new();
 
     public FakeStandardInput StandardInput { get; } = new();
@@ -65,7 +74,7 @@ internal sealed class CliTestHost : IDisposable
     public bool Interactive { get; set; }
 
     /// <summary>Largeur de la console ; celle de <see cref="TestConsole"/> (80) par défaut.</summary>
-    public int? Width { get; init; }
+    public int? Width { get; set; }
 
     /// <summary>Saisies de l'utilisateur, dans l'ordre (texte suivi d'Entrée).</summary>
     public List<string> Input { get; } = [];

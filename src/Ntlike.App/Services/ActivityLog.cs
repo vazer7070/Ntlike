@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Ntlike.App.Services;
 
@@ -65,9 +66,15 @@ public sealed partial class BusyService : ObservableObject
 {
     private readonly IUiDispatcher _dispatcher;
     private int _depth;
+    private CancellationTokenSource? _cancellation;
 
     [ObservableProperty]
     private bool _isBusy;
+
+    /// <summary>L'opération en cours peut être annulée.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    private bool _canCancel;
 
     [ObservableProperty]
     private string? _message;
@@ -94,6 +101,26 @@ public sealed partial class BusyService : ObservableObject
         return new Scope(this);
     }
 
+    /// <summary>Démarre une opération que l'utilisateur peut annuler depuis la barre d'état.</summary>
+    public IDisposable Begin(string message, CancellationTokenSource cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(cancellation);
+        var scope = Begin(message);
+        _dispatcher.Post(() =>
+        {
+            _cancellation = cancellation;
+            CanCancel = true;
+        });
+        return scope;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private void Cancel()
+    {
+        CanCancel = false;
+        _cancellation?.Cancel();
+    }
+
     public void Report(double? percent, string? message = null) => _dispatcher.Post(() =>
     {
         Progress = percent;
@@ -111,6 +138,8 @@ public sealed partial class BusyService : ObservableObject
             IsBusy = false;
             Message = null;
             Progress = null;
+            CanCancel = false;
+            _cancellation = null;
         }
     });
 

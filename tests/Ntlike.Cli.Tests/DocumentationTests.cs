@@ -7,6 +7,7 @@ using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Reports;
@@ -57,6 +58,10 @@ public partial class DocumentationTests
         [typeof(FogImageJson)] = "fog images",
         [typeof(FogHostJson)] = "fog hosts",
         [typeof(FogTaskJson)] = "fog task list",
+        [typeof(UpdateListJson)] = "updates list",
+        [typeof(UpdateSearchJson)] = "updates search",
+        [typeof(UpdateGetJson)] = "updates get",
+        [typeof(UpdateJson)] = "updates list",
         [typeof(WdsStatusJson)] = "wds status",
         [typeof(WdsInstallImageJson)] = "wds status",
         [typeof(WdsBootImageJson)] = "wds status",

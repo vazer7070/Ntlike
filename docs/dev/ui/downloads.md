@@ -13,6 +13,8 @@
 - **Image sans adresse** : le bouton principal ouvre la page Microsoft. Un catalogue manquant s'importe par « Importer un catalogue… » ou dans le champ d'adresse.
 - **File** (`DownloadQueue`) : singleton, un téléchargement à la fois, indépendante de la page. La barre repart de zéro à chaque étape (téléchargement,
   vérification, préparation), nommée dessous.
+- **Autres téléchargements** : `DownloadJob` (mise à jour, pilote…) passe par la même file avec `DownloadQueue.Add(DownloadJob)`, sans entrer dans la bibliothèque ;
+  il n'est pas proposé de nouveau au démarrage suivant.
 - **Pause** : possible sauf pendant la préparation, que DISM ne sait pas reprendre. « Annuler » supprime ce qui est reçu ; un `.esd` complet reste, « à préparer ».
 - **Fermeture** : `AppLifetime` met en pause ; `RestoreAsync` retrouve les téléchargements à l'ouverture de la fenêtre et de la page.
 - **Veille** : retardée par `SleepBlocker` tant qu'un téléchargement ou une préparation est en cours.

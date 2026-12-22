@@ -154,6 +154,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | Propriété | Défaut | Description |
 |---|---|---|
 | `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `recurse` (`true` : sous-dossiers compris), `targets` (`install`), `kind` (`auto` : type déduit du nom du fichier et de ses dossiers), `order` (ordre imposé), `enabled` (`true`). |
+| `updates.online` | désactivé | Dernières mises à jour du catalogue Microsoft, cherchées avant chaque construction (voir [ci-dessous](#updatesonline--mises-à-jour-en-ligne)). |
 | `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, .NET, autres. |
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
@@ -167,6 +168,24 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 `kind` n'est à préciser que si NTLike ne reconnaît pas le paquet : `servicingStack` (pile de maintenance), `cumulative`,
 `checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `dotNet`, `safeOS` (récupération), `setupDynamicUpdate`
 (programme d'installation du support), `languagePack`, `featureOnDemand`, `winPEComponent` ou `other`.
+
+#### `updates.online` : mises à jour en ligne
+
+Avant chaque construction, NTLike cherche dans le catalogue Microsoft Update les dernières mises à jour de la version de
+Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans modifier le preset.
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `enabled` | `false` | Active la recherche. |
+| `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) et `setupDynamicUpdate` (seulement avec un support). |
+| `includePreviews` | `false` | Accepte les préversions. |
+| `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
+
+- Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes.
+- Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
+- Sans réseau, les derniers fichiers téléchargés servent, avec un avertissement ; sans aucun fichier, le plan porte une erreur.
+  Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
+- `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
 
 `targets` désigne les images concernées : `install` (image d'installation), `winRE` (environnement de récupération contenu
 dans l'image d'installation), `bootWinPE` (boot.wim, index 1), `bootSetup` (boot.wim, index 2, programme d'installation),
@@ -996,6 +1015,9 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 
 | Code | Gravité | Signification |
 |---|---|---|
+| `NTL-UPD-020` | Avertissement | `updates.online` activé sans aucun type (`kinds` vide) : rien n'est cherché. |
+| `NTL-UPD-021` | Avertissement | Type de `updates.online.kinds` qui ne se cherche pas en ligne (module linguistique, composant Windows PE…) : il est ignoré. |
+| `NTL-UPD-022` | Erreur | Dossier `updates.online.folder` incorrect (caractère interdit). |
 | `NTL-UPD-101` | Erreur | Mise à jour sans image cible (`targets` vaut `none`). |
 | `NTL-UPD-102` | Avertissement | Mise à jour visant une image qui ne sera pas traitée (`winRE` sans `bootImage.serviceWinRE`, `bootWinPE` ou `bootSetup` sans traitement de boot.wim). |
 | `NTL-UPD-103` | Avertissement | `resetBase` sans `startComponentCleanup` : sans effet. |

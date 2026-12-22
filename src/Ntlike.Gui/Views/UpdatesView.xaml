@@ -127,6 +127,10 @@
       </ScrollViewer>
     </TabItem>
 
+    <TabItem Header="En ligne" IsSelected="{Binding Online.IsSelected, Mode=OneWayToSource}">
+      <ContentControl Content="{Binding Online}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+
     <!-- Étapes prévues, image par image. -->
     <TabItem Header="Ordre">
       <Grid>

@@ -1,3 +1,4 @@
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -72,6 +73,9 @@ internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSo
 
     /// <summary>Dossiers de l'ordinateur de construction supposés présents quand ils ne sont pas accessibles ici.</summary>
     public IReadOnlyList<string> AssumedPaths { get; init; } = [];
+
+    /// <summary>Mises à jour en ligne (<c>updates.online</c>) : sans réseau, cherchées, ou téléchargées ; null = ignorées.</summary>
+    public OnlineUpdateMode? OnlineUpdates { get; init; } = OnlineUpdateMode.Offline;
 }
 
 /// <summary>
@@ -82,7 +86,8 @@ internal sealed class PlanPreparer(
     IHostEnvironment host,
     IToolLocator tools,
     SourceInspector inspector,
-    IEnumerable<ISecretProtector> protectors)
+    IEnumerable<ISecretProtector> protectors,
+    IOnlineUpdateResolver onlineUpdates)
 {
     /// <param name="settings">Options de la commande.</param>
     /// <param name="options">Options de préparation.</param>
@@ -106,8 +111,9 @@ internal sealed class PlanPreparer(
 
         var secrets = SecretSession.Create(options.Secrets, prompts, protectors, host, cancellationToken);
         var context = PresetValidationContexts.FromCatalogs(request);
-        var plan = Build(loaded.Preset, request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
-        plan.Issues.InsertRange(0, loaded.Issues);
+        var online = await ResolveOnlineUpdatesAsync(loaded.Preset, request, options.OnlineUpdates, progress, cancellationToken).ConfigureAwait(false);
+        var plan = Build(online, request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
+        plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues]);
         secrets.ReportFailures(plan.Issues);
         cancellationToken.ThrowIfCancellationRequested();
         return new PreparedPlan
@@ -205,10 +211,32 @@ internal sealed class PlanPreparer(
         }
     }
 
-    private BuildPlan Build(Preset preset, BuildRequest request, PresetSourceSettings settings, IToolLocator planTools, ISecretResolver secrets, PresetValidationContext context, List<string> notes)
+    private async Task<OnlineUpdateResult> ResolveOnlineUpdatesAsync(
+        Preset preset, BuildRequest request, OnlineUpdateMode? mode, Action<string>? progress, CancellationToken cancellationToken)
+    {
+        if (mode is not { } chosen)
+        {
+            return new OnlineUpdateResult { Preset = preset };
+        }
+
+        // Une ligne par étape : ni les octets reçus, ni le débit.
+        string? last = null;
+        var steps = progress is null ? null : new Progress(p =>
+        {
+            var step = p.Text.Split(" : ", 2) is [var name, _] && p.Percent is not null ? name + "…" : p.Text;
+            if (step != last)
+            {
+                last = step;
+                progress(step);
+            }
+        });
+        return await onlineUpdates.ResolveAsync(preset, request, chosen, steps, cancellationToken).ConfigureAwait(false);
+    }
+
+    private BuildPlan Build(OnlineUpdateResult online, BuildRequest request, PresetSourceSettings settings, IToolLocator planTools, ISecretResolver secrets, PresetValidationContext context, List<string> notes)
     {
         var inputs = CreateInputs(request, PresetFiles.DirectoryOf(settings.PresetPath));
-        var plan = new PlanBuilder(planTools, inputs).Build(preset, request, secrets, context);
+        var plan = new PlanBuilder(planTools, online.WrapInputs(inputs)).Build(online.Preset, request, secrets, context);
         if (inputs.UnverifiablePaths.Count == 0)
         {
             return plan;
@@ -219,6 +247,11 @@ internal sealed class PlanPreparer(
         notes.Add(
             "Chemins Windows inaccessibles depuis ce système, non vérifiés : " + string.Join(", ", inputs.UnverifiablePaths)
             + ". Les fichiers d'entrée ne sont pas examinés ; utilisez des chemins relatifs au preset ({preset}) pour les contrôler ici.");
-        return new PlanBuilder(planTools, NoPlanInputs.Instance).Build(preset, request, secrets, context);
+        return new PlanBuilder(planTools, NoPlanInputs.Instance).Build(online.Preset, request, secrets, context);
+    }
+
+    private sealed class Progress(Action<OnlineUpdateProgress> report) : IProgress<OnlineUpdateProgress>
+    {
+        public void Report(OnlineUpdateProgress value) => report(value);
     }
 }

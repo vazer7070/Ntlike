@@ -33,7 +33,7 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Components/PlanningSupport.cs` (interne) | Aides communes aux trois planificateurs (problèmes sans doublon, chemins, architecture et build connues, scripts CRLF). |
 | `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
 | `Updates/UpdateScheduler.cs` (interne) | Calcul pur du calendrier d'intégration d'une image. |
-| `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-019`. |
+| `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-019` (la suite : `m-online-updates.md`). |
 | `src/Ntlike.Core/Drivers/InfParser.cs` | `InfParser`, `InfDocument`, `InfLine`. |
 | `Drivers/InfDriverInfo.cs` | `InfDriverInfo`, `DriverScanner`, `DriverScanResult`. |
 | `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010`. |

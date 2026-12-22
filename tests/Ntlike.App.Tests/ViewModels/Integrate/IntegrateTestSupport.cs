@@ -80,7 +80,7 @@ internal sealed class IntegrateHost : IDisposable
 
     public const string MediaRoot = @"C:\NTLike\Media\Win11";
 
-    public IntegrateHost(IPlanInputs? inputs = null)
+    public IntegrateHost(IPlanInputs? inputs = null, Action<IServiceCollection>? configure = null)
     {
         Inputs = inputs as InMemoryPlanInputs ?? new InMemoryPlanInputs();
         Host = new TestHost(services =>
@@ -90,6 +90,7 @@ internal sealed class IntegrateHost : IDisposable
             services.AddSingleton<IHostEnvironment>(Machine);
             services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton(inputs ?? new DriveRootPlanInputs(Inputs));
+            configure?.Invoke(services);
         });
     }
 

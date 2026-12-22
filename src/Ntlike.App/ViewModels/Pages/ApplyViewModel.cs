@@ -414,9 +414,10 @@ public sealed partial class ApplyViewModel : PageViewModel
 
             var (artifacts, isInPlace) = DescribeOutput(request);
             BuildPlan plan;
-            using (_busy.Begin("Construction du plan…"))
+            var cancellation = new CancellationTokenSource();
+            using (_busy.Begin("Construction du plan…", cancellation))
             {
-                plan = await _build.CreatePlanAsync(request);
+                plan = await _build.CreatePlanAsync(request, cancellationToken: cancellation.Token);
             }
 
             HasPromptedSecrets = _build.HasPromptedSecrets;
@@ -527,12 +528,22 @@ public sealed partial class ApplyViewModel : PageViewModel
                 return;
             }
 
-            if (mode != SensitiveContentMode.AskAtLaunch)
+            var cancellation = new CancellationTokenSource();
+            if (mode == SensitiveContentMode.AskAtLaunch && Session.Preset.Updates.Online is { Enabled: true })
+            {
+                // Le script désigne des fichiers : les mises à jour en ligne doivent être là.
+                using (_busy.Begin("Mises à jour en ligne…", cancellation))
+                {
+                    await _build.DownloadOnlineUpdatesAsync(cancellation.Token);
+                    plan = await _build.CreatePlanAsync(CreateRequest(), preview: true, cancellation.Token);
+                }
+            }
+            else if (mode != SensitiveContentMode.AskAtLaunch)
             {
                 // Les contenus sensibles demandent les vrais mots de passe.
-                using (_busy.Begin("Construction du plan…"))
+                using (_busy.Begin("Construction du plan…", cancellation))
                 {
-                    plan = await _build.CreatePlanAsync(CreateRequest());
+                    plan = await _build.CreatePlanAsync(CreateRequest(), cancellationToken: cancellation.Token);
                 }
 
                 HasPromptedSecrets = _build.HasPromptedSecrets;

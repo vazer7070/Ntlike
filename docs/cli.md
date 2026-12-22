@@ -61,6 +61,9 @@ ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\
 | [`export-script`](#ntlike-export-script) | Exporte le plan en script PowerShell. | tous |
 | [`catalog list`](#ntlike-catalog-list) | Liste les entrées d'un catalogue. | tous |
 | [`catalog show`](#ntlike-catalog-show) | Détaille une entrée de catalogue. | tous |
+| [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source. | Windows, administrateur |
+| [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
+| [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
 | [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses. | tous |
 | [`fog test`](#ntlike-fog-test) | Teste la connexion au serveur FOG. | tous |
 | [`fog images`](#ntlike-fog-images) | Liste les images FOG. | tous |
@@ -209,7 +212,7 @@ Le **script exporté** par `export-script` est indépendant de `ntlike` et a ses
 
 ### Preset, source et espace de travail
 
-Ces options ont le même sens dans `plan`, `build`, `export-script` et `validate` et, sauf les trois dernières, dans
+Ces options ont le même sens dans `plan`, `build`, `export-script` et `validate` et, sauf les quatre dernières, dans
 `unattend generate`, `fog artifacts`, `wds scripts` et `network-kit generate`.
 
 | Élément | Description |
@@ -221,6 +224,7 @@ Ces options ont le même sens dans `plan`, `build`, `export-script` et `validate
 | `--preset-dir <DOSSIER>` | Dossier du preset sur l'ordinateur de construction (jeton [`{preset}`](presets.md#chemins-et-jetons)), s'il diffère de celui du fichier. |
 | `--in-place` | Pour un dossier de support : le modifier sur place au lieu de le copier dans l'espace de travail. |
 | `--iso <CHEMIN>` | ISO à créer ; prioritaire sur le preset. Le jeton `{output}` désigne le dossier `Output` de l'espace de travail. |
+| `--no-online-updates` | Ignore [`updates.online`](presets.md#updatesonline--mises-à-jour-en-ligne) : aucune mise à jour n'est cherchée ni téléchargée. |
 | `--mounted <DOSSIER>` | Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte. Une seule édition. |
 
 Pour les fichiers de réponses et les artefacts, la source est facultative : elle sert à connaître l'architecture et la
@@ -436,7 +440,8 @@ Codes de sortie : 0 (plan exécutable), 3 (plan avec des erreurs ; il est affich
 Construit l'image décrite par le preset. Le déroulement est toujours le même :
 
 1. contrôle du système et des droits (Windows, administrateur) ;
-2. lecture des éditions de la source et des secrets ;
+2. lecture des éditions de la source et des secrets, puis téléchargement des [mises à jour en
+   ligne](presets.md#updatesonline--mises-à-jour-en-ligne) si le preset les demande ;
 3. affichage des problèmes et d'un résumé ; un plan qui contient une erreur est refusé ;
 4. demande de confirmation, sauf avec `--yes` ;
 5. exécution, étape par étape ; après un échec, les images montées sont démontées sans enregistrer ;
@@ -579,6 +584,76 @@ ntlike catalog show services DiagTrack
 À ajouter à la liste services.changes du preset :
   {"name":"DiagTrack","startMode":"disabled"}
 ```
+
+## Mises à jour
+
+Ces commandes interrogent le catalogue Microsoft Update (`www.catalog.update.microsoft.com`). Les réponses sont
+gardées quelques heures. Catalogue injoignable, en erreur ou changé : code 8, avec l'adresse à ouvrir dans le navigateur.
+
+### `ntlike updates list`
+
+Affiche les dernières mises à jour de la version de Windows d'une source : cumulative, .NET Framework, pile de maintenance,
+Safe OS (WinRE) et programme d'installation, avec leur état par rapport à l'image.
+
+| Option | Description |
+|---|---|
+| `-i`, `--index <INDEX>` | Édition à examiner. Par défaut : la première. |
+| `--previews` | Accepte les préversions. |
+| `--refresh` | Interroge le catalogue même si une réponse récente est gardée. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike updates list D:\ISO\Win11.iso --index 6
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `source`, `windows` | Source et version de Windows. |
+| `updates` | Mises à jour, avec les propriétés ci-dessous. |
+| `updates[].kind` | `cumulative`, `dotNet`, `servicingStack`, `safeOS` ou `setupDynamicUpdate` ; absent pour un autre paquet. |
+| `updates[].state` | `missing` (à ajouter), `included` (déjà dans l'image), `notFound` ou `failed`. |
+| `updates[].id`, `kb`, `title` | Identifiant dans le catalogue, numéro KB et titre. |
+| `updates[].classification`, `version` | Classification ; version d'un pilote. |
+| `updates[].date`, `size` | Date et taille en octets. |
+| `updates[].error` | Raison d'une recherche impossible. |
+| `updates[].files` | Fichiers téléchargés (`updates get`). |
+
+### `ntlike updates search`
+
+Cherche un texte, un numéro KB ou un identifiant matériel. Un mot précédé de `-` au début du texte est exclu.
+
+| Option | Description |
+|---|---|
+| `--page <NUMERO>` | Page de résultats. Par défaut : 1. |
+| `--refresh` | Interroge le catalogue même si une réponse récente est gardée. |
+| `--json` | Sortie JSON : `query`, `page`, `hasMore` (d'autres pages suivent), `address` et `updates`, comme dans [`updates list`](#ntlike-updates-list). |
+
+```powershell
+ntlike updates search KB5072033
+ntlike updates search "PCI\VEN_8086&DEV_15BB" --json
+```
+
+### `ntlike updates get`
+
+Télécharge ce qui manque à une source, une mise à jour par son numéro KB, ou un résultat de `updates search` par son
+identifiant. Chaque fichier est vérifié avec l'empreinte publiée ; un fichier déjà présent n'est pas repris.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <DOSSIER>` | Dossier de destination ; un sous-dossier par mise à jour. Obligatoire. |
+| `-i`, `--index <INDEX>` | Source : édition à examiner. Par défaut : la première. |
+| `--architecture <ARCHITECTURE>` | Numéro KB : ne garde que `amd64`, `arm64` ou `x86`. |
+| `--all` | Numéro KB : télécharge toutes les mises à jour qui le portent. |
+| `--previews` | Source : accepte les préversions. |
+| `--json` | Sortie JSON : `folder` et `updates`, comme dans [`updates list`](#ntlike-updates-list). |
+
+```powershell
+ntlike updates get D:\ISO\Win11.iso --index 6 --output C:\NTLike\Updates
+ntlike updates get KB5072033 --architecture amd64 --output D:\MAJ
+```
+
+Pour une source, le dossier a la forme attendue par [`updates.online`](presets.md#updatesonline--mises-à-jour-en-ligne) :
+placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
 
 ## Fichier de réponses
 

@@ -8,6 +8,7 @@ using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Secret;
 using Spectre.Console.Cli;
@@ -125,6 +126,22 @@ public static class Program
             preset.AddCommand<PresetSchemaCommand>("schema")
                 .WithDescription("Produit le schéma JSON des presets, pour les éditeurs et les contrôles automatiques.")
                 .WithExample("preset", "schema", "-o", "presets.schema.json");
+        });
+
+        config.AddBranch("updates", updates =>
+        {
+            updates.SetDescription("Cherche et télécharge les mises à jour du catalogue Microsoft Update.");
+            updates.AddCommand<UpdateListCommand>("list")
+                .WithDescription("Mises à jour à ajouter aux éditions d'une source.")
+                .WithExample("updates", "list", @"D:\ISO\Win11.iso", "--index", "6");
+            updates.AddCommand<UpdateSearchCommand>("search")
+                .WithDescription("Cherche un texte, un numéro KB ou un identifiant matériel.")
+                .WithExample("updates", "search", "KB5072033")
+                .WithExample("updates", "search", @"PCI\VEN_8086&DEV_15BB", "--json");
+            updates.AddCommand<UpdateGetCommand>("get")
+                .WithDescription("Télécharge les mises à jour d'une source, d'un numéro KB ou d'un identifiant du catalogue.")
+                .WithExample("updates", "get", @"D:\ISO\Win11.iso", "--output", @"D:\MAJ")
+                .WithExample("updates", "get", "KB5072033", "--architecture", "amd64", "--output", @"D:\MAJ");
         });
 
         config.AddBranch("catalog", catalog =>

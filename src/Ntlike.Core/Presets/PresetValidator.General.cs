@@ -211,6 +211,11 @@ public static partial class PresetValidator
                 yield return (Index("updates.packages", i) + ".path", package.Path, true);
             }
 
+            if (P.Updates?.Online is { Enabled: true } online)
+            {
+                yield return ("updates.online.folder", online.Folder, false);
+            }
+
             foreach (var (i, source) in Items(P.Drivers?.Sources).Where(s => s.Item.Enabled))
             {
                 yield return (Index("drivers.sources", i) + ".path", source.Path, true);

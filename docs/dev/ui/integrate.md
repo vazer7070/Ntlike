@@ -21,6 +21,9 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
 - **Ajouter une capacité** l'excepte de `components.removeCapabilities` ; la page de retrait reste celle des composants.
 - **Messages du moteur.** `IssueLine` coupe une phrase trop longue et garde le texte entier dans l'infobulle. L'onglet « Ordre » ne montre que
   les avertissements et les erreurs.
+- **En ligne** (`OnlineUpdatesViewModel`) : l'onglet cherche à sa première ouverture, pas avant. Les paquets sont ajoutés à la fin du
+  téléchargement, avec leur type et les images traitées ; si un autre preset a été ouvert entre-temps, il ne reçoit rien et le journal donne le dossier.
+  Un pilote réseau vise aussi les images de démarrage.
 
 ## Limites
 

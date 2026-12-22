@@ -6,6 +6,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Integrate;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -31,7 +32,9 @@ public sealed partial class UpdatesViewModel : PageViewModel
     private readonly LatestTask _analysis = new();
     private bool _isActive;
 
-    public UpdatesViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, ActivityLog log)
+    public UpdatesViewModel(
+        ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, ActivityLog log,
+        IUpdateCatalog catalog, OnlineUpdateDownloader downloader, IShellService shell)
         : base(session)
     {
         _dialogs = dialogs;
@@ -39,10 +42,12 @@ public sealed partial class UpdatesViewModel : PageViewModel
         _inputs = inputs;
         _log = log;
         NewPackage = new PathEntryViewModel(Add) { Placeholder = @"{preset}\MisesAJour ou D:\MAJ\kb5043080.msu" };
+        Online = new OnlineUpdatesViewModel(session, catalog, downloader, dialogs, shell, log, AddPackages);
         Load();
         session.PresetReplaced += (_, _) =>
         {
             Load();
+            Online.Reload();
             AnalyzeIfActive();
         };
         session.PropertyChanged += (_, e) =>
@@ -51,6 +56,11 @@ public sealed partial class UpdatesViewModel : PageViewModel
             if (e.PropertyName is nameof(ProjectSession.PresetPath) or nameof(ProjectSession.MediaRoot) or nameof(ProjectSession.SelectedEdition))
             {
                 AnalyzeIfActive();
+            }
+
+            if (e.PropertyName is nameof(ProjectSession.SourcePath) or nameof(ProjectSession.SelectedEdition))
+            {
+                Online.SourceChanged();
             }
         };
     }
@@ -84,6 +94,9 @@ public sealed partial class UpdatesViewModel : PageViewModel
 
     /// <summary>Saisie libre d'un chemin.</summary>
     public PathEntryViewModel NewPackage { get; }
+
+    /// <summary>Mises à jour du catalogue Microsoft.</summary>
+    public OnlineUpdatesViewModel Online { get; }
 
     private UpdateOptions Options => Session.Preset.Updates;
 
@@ -181,12 +194,14 @@ public sealed partial class UpdatesViewModel : PageViewModel
     {
         _isActive = true;
         Load();
+        Online.Activate();
         return Analyze(TimeSpan.Zero);
     }
 
     public override void OnDeactivated()
     {
         _isActive = false;
+        Online.Deactivate();
         _analysis.Cancel();
         IsBusy = false;
     }
@@ -231,6 +246,22 @@ public sealed partial class UpdatesViewModel : PageViewModel
         }
 
         return added;
+    }
+
+    /// <summary>Paquets téléchargés, avec leur type et leurs images.</summary>
+    private void AddPackages(IReadOnlyList<UpdatePackage> packages)
+    {
+        foreach (var model in packages.Where(p => !Options.Packages.Any(o => o is not null && WinPath.EqualsPath(o.Path, p.Path))))
+        {
+            Options.Packages.Add(model);
+        }
+
+        Load();
+        Session.MarkDirty();
+        if (_isActive)
+        {
+            Analyze(TimeSpan.Zero);
+        }
     }
 
     /// <summary>Saisie libre : le chemin est ajouté même s'il n'existe pas (encore) sur cet ordinateur.</summary>
@@ -359,6 +390,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
     {
         Session.MarkDirty();
         RefreshState();
+        Online.MarkPreset();
         Analyze(AnalysisDelay);
     }
 

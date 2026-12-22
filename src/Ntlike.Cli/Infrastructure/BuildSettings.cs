@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -86,6 +87,13 @@ public class BuildSettings : PresetSourceSettings
     [CommandOption("--mounted <DOSSIER>")]
     [Description("Édition déjà montée dans ce dossier : le plan ne la monte ni ne la démonte (un seul index).")]
     public string? MountedDirectory { get; set; }
+
+    [CommandOption("--no-online-updates")]
+    [Description("Ignore updates.online : aucune mise à jour n'est cherchée ni téléchargée.")]
+    public bool NoOnlineUpdates { get; set; }
+
+    /// <summary>Accès au catalogue des mises à jour ; null avec <c>--no-online-updates</c>.</summary>
+    internal OnlineUpdateMode? OnlineUpdates(OnlineUpdateMode mode) => NoOnlineUpdates ? null : mode;
 
     public override ValidationResult Validate() => base.Validate() is { Successful: false } error
         ? error

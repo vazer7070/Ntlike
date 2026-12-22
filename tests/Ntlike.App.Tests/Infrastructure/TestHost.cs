@@ -1,8 +1,11 @@
+using System.Net.Http;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.ViewModels;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 
@@ -30,6 +33,8 @@ public sealed class TestHost : IDisposable
 
         // Aucun accès au réseau pendant les tests.
         services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
+        services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
+        services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
 
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
@@ -40,6 +45,9 @@ public sealed class TestHost : IDisposable
     public FakeDialogService Dialogs { get; } = new();
 
     public FakeClipboard Clipboard { get; } = new();
+
+    /// <summary>Catalogue des mises à jour et serveur de ses fichiers.</summary>
+    public FakeUpdateCatalog UpdateCatalog { get; } = new();
 
     public IMessenger Messenger { get; } = new WeakReferenceMessenger();
 

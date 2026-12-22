@@ -49,6 +49,7 @@ public static class PresetSummary
         Add(
             IssuePages.Updates,
             Count(updates.Packages.Count(u => u is { Enabled: true }), "mise à jour intégrée", "mises à jour intégrées"),
+            updates.Online is { Enabled: true } ? "dernières mises à jour en ligne" : null,
             updates.ResetBase
                 ? "nettoyage du magasin de composants avec /ResetBase"
                 : updates.StartComponentCleanup ? "nettoyage du magasin de composants" : null);
