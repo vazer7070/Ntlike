@@ -89,7 +89,7 @@ public static class Program
             preset.SetDescription("Crée, résume et met à niveau les presets (*.ntlike.json).");
             preset.AddCommand<PresetNewCommand>("new")
                 .WithDescription("Crée un preset, vide ou à partir d'un modèle.")
-                .WithExample("preset", "new", "-o", "poste.ntlike.json", "--name", "Poste de travail")
+                .WithExample("preset", "new", "-o", "poste.ntlike.json", "--name", "\"Poste de travail\"")
                 .WithExample("preset", "new", "--template", "windows11-pro-allege", "-o", "poste.ntlike.json");
             preset.AddCommand<PresetTemplatesCommand>("templates")
                 .WithDescription("Liste les modèles de presets fournis.")
@@ -222,7 +222,8 @@ public static class Program
                 .WithDescription("Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage).")
                 .WithExample("image", "remount", "--dir", @"C:\Montage");
             image.AddCommand<ImageCleanupCommand>("cleanup")
-                .WithDescription("Supprime les points de montage orphelins ou endommagés.");
+                .WithDescription("Supprime les points de montage orphelins ou endommagés.")
+                .WithExample("image", "cleanup");
         });
 
         config.AddBranch("iso", iso =>
@@ -252,7 +253,8 @@ public static class Program
             .WithExample("tools", "--json");
 
         config.AddCommand<VersionCommand>("version")
-            .WithDescription("Affiche la version de NTLike et l'environnement d'exécution.");
+            .WithDescription("Affiche la version de NTLike et l'environnement d'exécution.")
+            .WithExample("version");
     }
 
     /// <summary>Culture de l'aide (titres « UTILISATION », « OPTIONS »…) ; culture neutre si l'hôte n'a pas de données de localisation.</summary>

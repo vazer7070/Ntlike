@@ -21,15 +21,15 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
         [Description("tweaks (réglages du registre), services, appx (applications), capabilities (capacités), features (fonctionnalités), packages (paquets) ou software (logiciels).")]
         public string Kind { get; set; } = string.Empty;
 
-        [CommandOption("-s|--search <TEXTE>")]
+        [CommandOption("--search <TEXTE>")]
         [Description("Mots recherchés dans l'identifiant, le nom, la description, la catégorie, les remarques et les étiquettes (casse et accents ignorés).")]
         public string? Search { get; set; }
 
-        [CommandOption("-c|--category <CATEGORIE>")]
+        [CommandOption("--category <CATEGORIE>")]
         [Description("Catégorie, ou une partie de son nom (casse et accents ignorés).")]
         public string? Category { get; set; }
 
-        [CommandOption("--build <BUILD>")]
+        [CommandOption("--build <NUMERO>")]
         [Description("Ne garde que les entrées qui concernent cette build de Windows (ex. 26100).")]
         public int? Build { get; set; }
 

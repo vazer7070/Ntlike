@@ -64,6 +64,9 @@ internal sealed class CliTestHost : IDisposable
     /// <summary>Console interactive (saisies à préparer dans <see cref="Input"/>).</summary>
     public bool Interactive { get; set; }
 
+    /// <summary>Largeur de la console ; celle de <see cref="TestConsole"/> (80) par défaut.</summary>
+    public int? Width { get; init; }
+
     /// <summary>Saisies de l'utilisateur, dans l'ordre (texte suivi d'Entrée).</summary>
     public List<string> Input { get; } = [];
 
@@ -81,6 +84,11 @@ internal sealed class CliTestHost : IDisposable
     public async Task<CliResult> RunAsync(CancellationToken cancellationToken, params string[] args)
     {
         var console = new TestConsole();
+        if (Width is { } width)
+        {
+            console.Profile.Width = width;
+        }
+
         if (Interactive)
         {
             console.Interactive();
