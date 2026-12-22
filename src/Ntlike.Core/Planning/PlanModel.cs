@@ -1,3 +1,4 @@
+using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Planning;
@@ -113,6 +114,9 @@ public sealed class BuildPlan
     public string Title { get; init; } = "Plan NTLike";
 
     public string PresetName { get; init; } = string.Empty;
+
+    /// <summary>Système des images du plan ; un plan Linux s'exporte en bash.</summary>
+    public PresetSystem System { get; init; }
 
     /// <summary>Fichier du preset (<see cref="BuildRequest.PresetFile"/>), ou null s'il n'est pas enregistré.</summary>
     public string? PresetFile { get; init; }

@@ -84,7 +84,8 @@ public sealed partial class MainViewModel : ObservableObject
         Pages = new ObservableCollection<PageViewModel>(ordered);
         Groups = new ObservableCollection<NavGroupViewModel>(
             ordered.GroupBy(p => p.Group).OrderBy(g => g.Key).Select(g => new NavGroupViewModel(g.Key, g)));
-        _selectedPage = ordered.FirstOrDefault();
+        VisiblePages = new ObservableCollection<PageViewModel>(ordered.Where(p => p.IsFor(session.Preset.System)));
+        _selectedPage = VisiblePages.FirstOrDefault();
 
         Session.PropertyChanged += OnSessionPropertyChanged;
         Session.Editions.CollectionChanged += (_, _) => RefreshSource();
@@ -102,7 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
         });
         messenger.Register<MainViewModel, NavigateToPageRequest>(this, static (r, m) =>
         {
-            var page = r.Pages.FirstOrDefault(p => p.GetType() == m.PageType);
+            var page = r.VisiblePages.FirstOrDefault(p => p.GetType() == m.PageType);
             if (page is not null)
             {
                 r.SelectedPage = page;
@@ -126,6 +127,9 @@ public sealed partial class MainViewModel : ObservableObject
     public BusyService Busy { get; }
 
     public ObservableCollection<PageViewModel> Pages { get; }
+
+    /// <summary>Pages du système des images du preset, montrées dans la barre latérale.</summary>
+    public ObservableCollection<PageViewModel> VisiblePages { get; }
 
     public ObservableCollection<NavGroupViewModel> Groups { get; }
 
@@ -353,7 +357,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void GoTo(string pageTypeName)
     {
-        if (Pages.FirstOrDefault(p => string.Equals(p.GetType().Name, pageTypeName, StringComparison.Ordinal)) is { } page)
+        if (VisiblePages.FirstOrDefault(p => string.Equals(p.GetType().Name, pageTypeName, StringComparison.Ordinal)) is { } page)
         {
             SelectedPage = page;
         }
@@ -421,8 +425,33 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Montre les pages du système du preset. Une page commune reste choisie ; sinon la première prend sa place.</summary>
+    private void ShowPagesOfSystem()
+    {
+        var wanted = Pages.Where(p => p.IsFor(Session.Preset.System)).ToList();
+        if (SelectedPage is null || !wanted.Contains(SelectedPage))
+        {
+            // Avant de retirer la page de la liste : la barre latérale écrirait null dans SelectedPage.
+            SelectedPage = wanted.FirstOrDefault(VisiblePages.Contains) ?? wanted.FirstOrDefault();
+        }
+
+        foreach (var page in VisiblePages.Except(wanted).ToList())
+        {
+            VisiblePages.Remove(page);
+        }
+
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i >= VisiblePages.Count || VisiblePages[i] != wanted[i])
+            {
+                VisiblePages.Insert(i, wanted[i]);
+            }
+        }
+    }
+
     private void RefreshPreset()
     {
+        ShowPagesOfSystem();
         OnPropertyChanged(nameof(PresetName));
         OnPropertyChanged(nameof(PresetToolTip));
         OnPropertyChanged(nameof(WindowTitle));

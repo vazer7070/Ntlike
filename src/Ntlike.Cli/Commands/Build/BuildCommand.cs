@@ -5,6 +5,7 @@ using Ntlike.Cli.Reports;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Spectre.Console;
@@ -72,7 +73,11 @@ internal sealed class BuildCommand(
     {
         if (!settings.WhatIf)
         {
-            host.RequireElevatedWindows("La construction d'une image", "Ailleurs : --what-if, ou « ntlike export-script ».");
+            if (PresetFiles.Load(settings.PresetPath).Preset.System == PresetSystem.Windows)
+            {
+                host.RequireElevatedWindows("La construction d'une image", "Ailleurs : --what-if, ou « ntlike export-script ».");
+            }
+
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
         }
 
@@ -143,7 +148,11 @@ internal sealed class BuildCommand(
 
         if (!settings.WhatIf)
         {
-            console.WriteMarkupLine($"Journal DISM : {prepared.Plan.Layout.DismLogFile}");
+            if (prepared.Plan.System == PresetSystem.Windows)
+            {
+                console.WriteMarkupLine($"Journal DISM : {prepared.Plan.Layout.DismLogFile}");
+            }
+
             if (result.Completed)
             {
                 console.WriteMarkupLine($"Fichiers produits : {prepared.Plan.Layout.OutputDirectory}");
@@ -194,8 +203,16 @@ internal sealed class BuildCommand(
         var table = ConsoleOutput.CreatePropertyTable();
         table.AddTextRow("Preset", plan.PresetName);
         table.AddTextRow("Source", prepared.Request.SourcePath);
-        table.AddTextRow("Éditions", string.Join(", ", PlanBuilder.ResolveEditions(prepared.Request)
-            .Select(e => string.IsNullOrWhiteSpace(e.Info?.Name) ? e.Index.ToString(CultureInfo.InvariantCulture) : $"{e.Index} — {e.Info.Name}")));
+        if (prepared.Request.LinuxImage is { } image)
+        {
+            table.AddTextRow("Image", image.Name ?? image.Label ?? image.Kind.ToString());
+        }
+        else
+        {
+            table.AddTextRow("Éditions", string.Join(", ", PlanBuilder.ResolveEditions(prepared.Request)
+                .Select(e => string.IsNullOrWhiteSpace(e.Info?.Name) ? e.Index.ToString(CultureInfo.InvariantCulture) : $"{e.Index} — {e.Info.Name}")));
+        }
+
         table.AddTextRow("Espace de travail", plan.Layout.Root);
         var longSteps = plan.Steps.Count(s => s.IsLongRunning);
         table.AddTextRow("Étapes", plan.Steps.Count.ToString(CultureInfo.InvariantCulture) + (longSteps > 0 ? $" (dont {longSteps} longues)" : string.Empty));

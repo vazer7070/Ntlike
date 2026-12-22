@@ -1,3 +1,5 @@
+using Ntlike.Core.Linux;
+
 namespace Ntlike.Core.Presets;
 
 /// <summary>
@@ -18,6 +20,9 @@ public sealed class Preset
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     public string Name { get; set; } = "Nouveau preset";
+
+    /// <summary>Système des images à personnaliser.</summary>
+    public PresetSystem System { get; set; }
 
     public string? Description { get; set; }
 
@@ -74,6 +79,9 @@ public sealed class Preset
 
     /// <summary>Intégrations FOG, WDS et kit de déploiement réseau.</summary>
     public DeploymentOptions Deployment { get; set; } = new();
+
+    /// <summary>Modifications d'une image Linux.</summary>
+    public LinuxOptions Linux { get; set; } = new();
 }
 
 /// <summary>Cibles d'image pour les pilotes et mises à jour.</summary>

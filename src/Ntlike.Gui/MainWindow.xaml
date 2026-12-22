@@ -12,7 +12,7 @@
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="{StaticResource TextPrimaryBrush}">
   <Window.Resources>
-    <CollectionViewSource x:Key="PagesView" Source="{Binding Pages}">
+    <CollectionViewSource x:Key="PagesView" Source="{Binding VisiblePages}">
       <CollectionViewSource.GroupDescriptions>
         <PropertyGroupDescription PropertyName="Group" />
       </CollectionViewSource.GroupDescriptions>

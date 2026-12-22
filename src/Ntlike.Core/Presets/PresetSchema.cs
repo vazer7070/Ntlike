@@ -26,6 +26,7 @@ public static class PresetSchema
     {
         ["schemaVersion"] = "Version du format de fichier (absente = 1).",
         ["name"] = "Nom du preset.",
+        ["system"] = "Système des images à personnaliser (absent = Windows).",
         ["description"] = "Description libre.",
         ["author"] = "Auteur.",
         ["createdAt"] = "Date de création (ISO 8601).",
@@ -46,6 +47,7 @@ public static class PresetSchema
         ["deployment"] = "Intégrations FOG, WDS, kit de déploiement réseau et démarrage PXE.",
         ["additions"] = "Éléments ajoutés à Windows : certificats, réseau, services, tâches, raccourcis, polices, stratégies, alimentation.",
         ["commands"] = "Commandes libres exécutées pendant la construction.",
+        ["linux"] = "Modifications d'une image Linux.",
     };
 
     private static readonly JsonSerializerOptions SchemaOptions = CreateSchemaOptions();

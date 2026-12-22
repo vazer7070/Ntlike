@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Services;
@@ -45,6 +46,10 @@ public sealed partial class ProjectSession : ObservableObject
     /// <summary>Source choisie (ISO, dossier de support, WIM/ESD).</summary>
     [ObservableProperty]
     private string? _sourcePath;
+
+    /// <summary>Image Linux reconnue dans la source ; null pour une image Windows.</summary>
+    [ObservableProperty]
+    private LinuxImageInfo? _linuxImage;
 
     /// <summary>Racine du support extrait (contient <c>sources\</c>), si applicable.</summary>
     [ObservableProperty]

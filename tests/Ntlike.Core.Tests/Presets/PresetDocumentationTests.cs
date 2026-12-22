@@ -7,14 +7,13 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Tests.Presets;
 
 /// <summary>
-/// Cohérence de la documentation utilisateur (<c>docs/presets.md</c>) avec le code : codes de problèmes, gravités, jetons,
+/// Cohérence de la documentation utilisateur (<c>docs/presets.md</c>, <c>docs/presets-linux.md</c>) avec le code : codes de problèmes, gravités, jetons,
 /// exemples.
 /// </summary>
 public partial class PresetDocumentationTests
 {
-    private static readonly string DocumentationPath = PresetTestFiles.InRepo("docs", "presets.md");
-
-    private static readonly Lazy<string> Documentation = new(() => File.ReadAllText(DocumentationPath));
+    private static readonly Lazy<string> Documentation = new(() =>
+        string.Join('\n', new[] { "presets.md", "presets-linux.md" }.Select(name => File.ReadAllText(PresetTestFiles.InRepo("docs", name)))));
 
     private static readonly Dictionary<IssueSeverity, string> SeverityNames = new()
     {

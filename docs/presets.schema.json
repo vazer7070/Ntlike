@@ -20,6 +20,14 @@
       "description": "Nom du preset.",
       "default": "Nouveau preset"
     },
+    "system": {
+      "enum": [
+        "windows",
+        "linux"
+      ],
+      "description": "Système des images à personnaliser (absent = Windows).",
+      "default": "windows"
+    },
     "description": {
       "type": [
         "string",
@@ -3603,6 +3611,104 @@
       },
       "additionalProperties": false,
       "description": "Intégrations FOG, WDS, kit de déploiement réseau et démarrage PXE."
+    },
+    "linux": {
+      "type": "object",
+      "properties": {
+        "packages": {
+          "type": "object",
+          "properties": {
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "install": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "files": {
+          "type": "object",
+          "properties": {
+            "write": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "default": "0644"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "copy": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "compression": {
+              "enum": [
+                "same",
+                "zstd",
+                "xz",
+                "gzip"
+              ],
+              "default": "same"
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "Modifications d'une image Linux."
     }
   },
   "additionalProperties": false

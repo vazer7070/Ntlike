@@ -114,6 +114,8 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `media` | Contenu du support d'installation. |
 | `output` | Reconstruction, compression, éditions, découpage, création de l'ISO et du disque virtuel. |
 | `deployment` | Intégrations FOG (`fog`), WDS (`wds`), kit de déploiement réseau (`network`) et démarrage PXE (`pxe`). |
+| `system` | `windows` (par défaut, non écrit) ou `linux`. |
+| `linux` | Image Linux : voir [presets-linux.md](presets-linux.md). |
 
 Le [schéma JSON](#schéma-json) donne la liste exhaustive des propriétés, de leurs types et de leurs valeurs par défaut.
 Les tableaux ci-dessous les décrivent.
@@ -1015,6 +1017,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PRESET-027` | Avertissement | Jeton inconnu dans un chemin (seuls `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}` et `{preset}` sont remplacés). |
 | `NTL-PRESET-028` | Avertissement | Chemin relatif sur l'ordinateur de construction : il dépendrait du dossier courant. Utilisez un chemin absolu ou un jeton (`{preset}\…`). |
 | `NTL-PRESET-029` | Avertissement | Nom de variable d'environnement inhabituel (espace, lettre accentuée, chiffre initial…) : seuls les lettres non accentuées, les chiffres et « _ » sont utilisables partout. |
+| `NTL-PRESET-031` | Information | Section propre à l'autre système (Windows ou Linux) : gardée dans le fichier, sans effet sur l'image. |
 | `NTL-PRESET-030` | Information | Secret chiffré (DPAPI) : il ne peut être déchiffré que sur l'ordinateur qui l'a chiffré (et, pour `dpapi-user`, avec le même compte). Le preset n'est pas portable. |
 
 ### Composants et fonctionnalités

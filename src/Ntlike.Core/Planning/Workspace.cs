@@ -1,4 +1,5 @@
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Planning;
@@ -44,6 +45,9 @@ public sealed class BuildRequest
 
     /// <summary>Informations connues des éditions (architecture, build), issues de <c>Get-ImageInfo</c>.</summary>
     public List<WimImageInfo> KnownImages { get; set; } = new();
+
+    /// <summary>Image Linux reconnue ; exigée par un preset Linux.</summary>
+    public LinuxImageInfo? LinuxImage { get; set; }
 
     /// <summary>Chemin de l'ISO de sortie (prioritaire sur le preset).</summary>
     public string? IsoOutputPath { get; set; }

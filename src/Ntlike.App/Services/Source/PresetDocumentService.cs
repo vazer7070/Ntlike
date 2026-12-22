@@ -94,17 +94,22 @@ public sealed class PresetDocumentService
     public bool ConfirmDiscard() =>
         !_session.IsDirty || _dialogs.Confirm("Preset non enregistré", $"Abandonner les modifications de « {_session.Preset.Name} » ?");
 
-    /// <summary>Remplace le preset courant par un preset vide.</summary>
-    public void CreateEmpty()
+    /// <summary>Remplace le preset courant par un preset vide, du même système.</summary>
+    public void CreateEmpty() => CreateEmpty(_session.Preset.System);
+
+    /// <summary>Remplace le preset courant par un preset vide pour les images de ce système.</summary>
+    /// <returns>Faux si l'utilisateur garde ses modifications non enregistrées.</returns>
+    public bool CreateEmpty(PresetSystem system)
     {
         if (!ConfirmDiscard())
         {
-            return;
+            return false;
         }
 
-        Replace(new Preset { CreatedAt = DateTimeOffset.Now }, path: null, unknownProperties: []);
+        Replace(new Preset { System = system, CreatedAt = DateTimeOffset.Now }, path: null, unknownProperties: []);
         SetHealth(null);
         _log.Info("Nouveau preset.");
+        return true;
     }
 
     /// <summary>Propose les modèles livrés avec NTLike et ouvre une copie de celui qui est choisi.</summary>

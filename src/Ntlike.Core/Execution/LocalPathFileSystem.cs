@@ -1,0 +1,39 @@
+using Ntlike.Core.Planning;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>
+/// Système de fichiers d'un ordinateur Linux : le moteur écrit ses chemins au format Windows (<c>\home\admin\NTLike\Temp</c>), qui
+/// désigneraient ici un fichier du dossier courant dont le nom contient des barres obliques inverses.
+/// </summary>
+public sealed class LocalPathFileSystem(IFileSystem inner) : IFileSystem
+{
+    /// <summary>Système de fichiers de cet ordinateur.</summary>
+    public static IFileSystem ForThisComputer() => OperatingSystem.IsWindows() ? new PhysicalFileSystem() : new LocalPathFileSystem(new PhysicalFileSystem());
+
+    public bool FileExists(string path) => inner.FileExists(Local(path));
+
+    public bool DirectoryExists(string path) => inner.DirectoryExists(Local(path));
+
+    public void CreateDirectory(string path) => inner.CreateDirectory(Local(path));
+
+    public void WriteAllText(string path, string content, TextFileEncoding encoding) => inner.WriteAllText(Local(path), content, encoding);
+
+    public string ReadAllText(string path) => inner.ReadAllText(Local(path));
+
+    public void Copy(string source, string destination, bool recurse, bool overwrite) => inner.Copy(Local(source), Local(destination), recurse, overwrite);
+
+    public void Delete(string path, bool recurse) => inner.Delete(Local(path), recurse);
+
+    public IEnumerable<string> EnumerateFiles(string directory, string searchPattern, bool recurse) => inner.EnumerateFiles(Local(directory), searchPattern, recurse);
+
+    public bool IsLink(string path) => inner.IsLink(Local(path));
+
+    public string? DeleteLinks(string directory) => inner.DeleteLinks(Local(directory));
+
+    public IDisposable? TryLock(string path) => inner.TryLock(Local(path));
+
+    public VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(Local(path));
+
+    private static string Local(string path) => path.Replace('\\', '/');
+}

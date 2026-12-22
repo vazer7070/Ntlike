@@ -9,6 +9,7 @@ using Ntlike.Core.Domain;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -45,6 +46,11 @@ public sealed class PlanBuilder
     {
         ArgumentNullException.ThrowIfNull(preset);
         ArgumentNullException.ThrowIfNull(request);
+
+        if (preset.System == PresetSystem.Linux)
+        {
+            return LinuxPlanBuilder.Build(preset, request, secrets ?? SecretResolver.Basic, _tools, _inputs);
+        }
 
         var issues = PresetValidator.Validate(preset, validationContext);
         preset = BundleExpansion.Apply(preset);
@@ -247,7 +253,7 @@ public sealed class PlanBuilder
         return known == ImageArchitecture.Unknown ? ImageArchitecture.Amd64 : known;
     }
 
-    private static void EnsureUniqueIds(BuildPlan plan)
+    internal static void EnsureUniqueIds(BuildPlan plan)
     {
         var duplicates = plan.Steps.GroupBy(s => s.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         foreach (var id in duplicates)

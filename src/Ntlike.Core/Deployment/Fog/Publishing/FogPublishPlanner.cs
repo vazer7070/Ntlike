@@ -26,6 +26,7 @@ public static class FogPublishPlanner
         {
             Build = DeploymentSupport.Build(context),
             IsServer = DeploymentSupport.IsServer(context),
+            OsId = context.Preset.System == PresetSystem.Linux ? FogOperatingSystems.Linux : null,
             SnapinsDirectory = fog.GenerateSnapins ? DeploymentLayout.FogSnapinsDirectory(context.Layout) : null,
             WinPEMediaDirectory = kit.BuildsBootImage ? kit.MediaDirectory : null,
             PresetDirectory = string.IsNullOrWhiteSpace(context.Request.PresetDirectory) ? context.Layout.Root : context.Request.PresetDirectory,

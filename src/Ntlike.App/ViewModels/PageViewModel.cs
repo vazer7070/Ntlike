@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.App.ViewModels;
 
@@ -25,6 +26,17 @@ public enum NavGroup
     Finish,
 }
 
+/// <summary>Systèmes dont les images montrent une page.</summary>
+[Flags]
+public enum PageSystems
+{
+    Windows = 1,
+
+    Linux = 2,
+
+    All = Windows | Linux,
+}
+
 /// <summary>
 /// Base des pages. Chaque page concrète est découverte automatiquement (réflexion) ; sa vue WPF est trouvée par convention :
 /// <c>Ntlike.App.ViewModels.Pages.XxxViewModel</c> → <c>Ntlike.Gui.Views.XxxView</c>.
@@ -48,6 +60,12 @@ public abstract partial class PageViewModel : ObservableObject
 
     /// <summary>Ordre dans le groupe.</summary>
     public virtual int Order => 100;
+
+    /// <summary>Images pour lesquelles la page est montrée.</summary>
+    public virtual PageSystems Systems => PageSystems.Windows;
+
+    /// <summary>Vrai si la page sert aux images de ce système.</summary>
+    public bool IsFor(PresetSystem system) => Systems.HasFlag(system == PresetSystem.Linux ? PageSystems.Linux : PageSystems.Windows);
 
     [ObservableProperty]
     private bool _isBusy;

@@ -143,6 +143,7 @@ public static class PresetSerializer
         var node = JsonSerializer.SerializeToNode(preset, WriteOptions) as JsonObject
             ?? throw new InvalidOperationException("La sérialisation du preset n'a pas produit d'objet JSON.");
         node["schemaVersion"] = Preset.CurrentSchemaVersion;
+        PresetSections.RemoveUnused(node, preset.System);
         return node.ToJsonString(WriteOptions) + "\n";
     }
 

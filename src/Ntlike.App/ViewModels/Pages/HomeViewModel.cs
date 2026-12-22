@@ -62,6 +62,8 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override NavGroup Group => NavGroup.Source;
 
+    public override PageSystems Systems => PageSystems.All;
+
     public override int Order => 0;
 
     public ObservableCollection<RecentFile> RecentSources { get; } = new();

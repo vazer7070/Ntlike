@@ -21,7 +21,7 @@ public sealed partial class PlanExecutor
             }
 
             var steps = _plan.Steps.Skip(startIndex).ToList();
-            var actions = steps.SelectMany(s => s.Actions.Concat(s.Finally)).OfType<HostedAction>().ToList();
+            var actions = steps.SelectMany(s => s.Actions.Concat(s.Finally)).OfType<HostedAction>().Where(a => a.HasChecks).ToList();
             var space = MissingSpace(steps);
             if (actions.Count == 0 && space.Count == 0)
             {

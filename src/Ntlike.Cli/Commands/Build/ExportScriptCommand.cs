@@ -4,7 +4,9 @@ using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
@@ -84,6 +86,14 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         if (exitCode != ExitCodes.Success && !settings.AllowErrors)
         {
             errors.Console.WriteError($"script non exporté : {IssueCounts.Of(prepared.Issues).Describe()}.");
+            return exitCode;
+        }
+
+        if (prepared.Plan.System == PresetSystem.Linux)
+        {
+            var file = OutputFiles.WriteText(settings.Output!, new BashScriptExporter().Export(prepared.Plan, Path.GetFileName(settings.Output!)), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), sensitive: false);
+            console.WriteMarkupLine($"[green]Script exporté :[/] {file}");
+            console.WriteRawLine($"  sudo bash {CommandLine.Quote(OnBuildComputer(file))}");
             return exitCode;
         }
 

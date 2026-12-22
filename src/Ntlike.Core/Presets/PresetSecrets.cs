@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Presets;
@@ -83,7 +84,7 @@ public static partial class PresetSecrets
             return string.IsNullOrWhiteSpace(name) ? "Arguments secrets d'un logiciel ou d'un script" : $"Arguments secrets de « {name} »";
         }
 
-        return "Secret « " + path + " »";
+        return LinuxModules.All.Select(m => m.DescribeSecret(preset.Linux, path)).FirstOrDefault(p => p is not null) ?? "Secret « " + path + " »";
     }
 
     private static T? Item<T>(List<T>? items, Match match)

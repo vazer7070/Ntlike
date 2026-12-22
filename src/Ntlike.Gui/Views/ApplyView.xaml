@@ -348,7 +348,7 @@
                     </ItemsControl>
                   </Expander>
                 </StackPanel>
-                <Button Content="Exporter le script PowerShell…" Command="{Binding ExportScriptCommand}" HorizontalAlignment="Left" />
+                <Button Content="Exporter le script…" Command="{Binding ExportScriptCommand}" HorizontalAlignment="Left" />
 
                 <StackPanel Margin="0,16,0,0" Visibility="{Binding ExportedScript, Converter={StaticResource NullToVisibility}}">
                   <Button Content="{Binding ExportedScript.Path}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="-4,0,0,4"

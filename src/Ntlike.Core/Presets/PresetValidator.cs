@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 
@@ -23,6 +25,9 @@ public sealed class PresetValidationContext
 
     /// <summary>Retourne vrai si la langue ou les paramètres régionaux (ex. <c>fr-FR</c>) sont connus (null = format seul vérifié).</summary>
     public Func<string, bool>? IsKnownLocale { get; init; }
+
+    /// <summary>Image Linux à personnaliser, si elle est connue.</summary>
+    public LinuxImageInfo? LinuxImage { get; init; }
 }
 
 /// <summary>
@@ -118,6 +123,16 @@ public static partial class PresetValidator
         public void Run()
         {
             CheckGeneral();
+            CheckUnusedSections();
+            if (P.System == PresetSystem.Linux)
+            {
+                CheckLinux();
+                CheckFog();
+                CheckFogAutomation();
+                CheckPxe();
+                return;
+            }
+
             CheckComponents();
             CheckSystemContent();
             CheckUpdatesAndDrivers();
@@ -139,6 +154,25 @@ public static partial class PresetValidator
             CheckPxe();
             CheckWds();
             CheckNetworkKit();
+        }
+
+        /// <summary>Sections de l'autre système qui portent des réglages.</summary>
+        private void CheckUnusedSections()
+        {
+            foreach (var section in PresetSections.FilledButUnused(P))
+            {
+                Info("NTL-PRESET-031", section, P.System == PresetSystem.Linux ? "Section propre à Windows, sans effet sur une image Linux." : "Section propre à Linux, sans effet sur une image Windows.");
+            }
+        }
+
+        /// <summary>Contrôles des modules Linux, dans l'ordre des sections.</summary>
+        private void CheckLinux()
+        {
+            var context = new LinuxCheckContext(P, Context.LinuxImage, _issues.Add);
+            foreach (var module in LinuxModules.All)
+            {
+                module.Check(context);
+            }
         }
 
         /// <summary>Problème avec un détail, montré à la demande.</summary>

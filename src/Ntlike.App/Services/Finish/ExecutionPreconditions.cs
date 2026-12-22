@@ -1,7 +1,9 @@
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Services.Finish;
@@ -60,8 +62,10 @@ public sealed class ExecutionPreconditions
     private readonly IFreeSpaceProbe _space;
     private readonly IFileSystem _files;
     private readonly IDismService _dism;
+    private readonly LinuxSessions _linux;
 
-    public ExecutionPreconditions(ProjectSession session, BuildService build, IHostEnvironment host, IFreeSpaceProbe space, IFileSystem files, IDismService dism)
+    public ExecutionPreconditions(
+        ProjectSession session, BuildService build, IHostEnvironment host, IFreeSpaceProbe space, IFileSystem files, IDismService dism, LinuxSessions linux)
     {
         _session = session;
         _build = build;
@@ -69,12 +73,20 @@ public sealed class ExecutionPreconditions
         _space = space;
         _files = files;
         _dism = dism;
+        _linux = linux;
     }
+
+    private bool IsLinux => _session.Preset.System == PresetSystem.Linux;
 
     /// <summary>Prérequis de l'exécution du preset.</summary>
     /// <param name="request">Demande de construction ; null si aucune source n'est choisie.</param>
     public IReadOnlyList<Precondition> Check(BuildRequest? request)
     {
+        if (IsLinux)
+        {
+            return [CheckLinuxSource(request), .. CheckHost()];
+        }
+
         var editions = request is null ? [] : PlanBuilder.ResolveEditions(request);
         return [CheckSource(request, editions), .. CheckHost(editions.Max(e => e.Info?.Build)), .. CheckMountedImage(request)];
     }
@@ -86,8 +98,8 @@ public sealed class ExecutionPreconditions
     /// <param name="imageBuild">Build de l'image à modifier, s'il est connu.</param>
     public IReadOnlyList<Precondition> CheckHost(int? imageBuild = null)
     {
-        var result = new List<Precondition> { CheckSystem() };
-        if (_host.IsWindows)
+        var result = new List<Precondition> { IsLinux ? CheckLinux() : CheckSystem() };
+        if (_host.IsWindows && !IsLinux)
         {
             result.Add(CheckDism(imageBuild));
         }
@@ -108,6 +120,12 @@ public sealed class ExecutionPreconditions
     public async Task<IReadOnlyList<MountedImageInfo>> FindLeftoverMountsAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(layout);
+        if (IsLinux)
+        {
+            // Une session Linux interrompue, même tuée, ne laisse aucun montage.
+            return [];
+        }
+
         var folders = Enum.GetValues<ImageTargetKind>().Select(layout.MountDirectoryFor).ToList();
         var mounted = await _dism.GetMountedImagesAsync(cancellationToken);
         return mounted
@@ -136,6 +154,24 @@ public sealed class ExecutionPreconditions
             Action = PreconditionAction.OpenPage,
             Page = IssuePages.Source,
         };
+    }
+
+    private static Precondition CheckLinuxSource(BuildRequest? request)
+    {
+        const string title = "Source";
+        var result = request?.LinuxImage is { } image
+            ? new Precondition(PreconditionStatus.Ok, title, $"{WinPath.GetFileName(request.SourcePath)} : {image.Name ?? image.Label}")
+            : new Precondition(PreconditionStatus.Missing, title, request is null ? "À choisir" : "Image Linux non reconnue");
+        return result with { Action = PreconditionAction.OpenPage, Page = IssuePages.Source };
+    }
+
+    /// <summary>Système qui exécute les étapes ; ses programmes sont contrôlés juste avant la première.</summary>
+    private Precondition CheckLinux()
+    {
+        const string title = "Système";
+        return _linux.Host.Problem is { } problem
+            ? new Precondition(PreconditionStatus.Missing, title, $"{_linux.Host.Name} : {problem}") { Action = PreconditionAction.OpenPage, Page = IssuePages.Workspace }
+            : new Precondition(PreconditionStatus.Ok, title, _linux.Host.Name);
     }
 
     private Precondition CheckSystem()
@@ -211,7 +247,7 @@ public sealed class ExecutionPreconditions
     /// </summary>
     private IReadOnlyList<Precondition> CheckMountedImage(BuildRequest? request)
     {
-        if (_session.Mounted is not { } mounted)
+        if (_session.Mounted is not { } mounted || IsLinux)
         {
             return [];
         }

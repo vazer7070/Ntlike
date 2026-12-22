@@ -82,6 +82,8 @@ public sealed partial class CommandsViewModel : PostSetupPageViewModel
 
     public override NavGroup Group => NavGroup.Configure;
 
+    public override PageSystems Systems => PageSystems.All;
+
     public override int Order => 100;
 
     public StagedListViewModel List { get; }

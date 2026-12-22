@@ -1,3 +1,4 @@
+using Ntlike.App.Services.Linux;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Services.Finish;
@@ -143,7 +144,7 @@ public static class IssuePages
             }
         }
 
-        return null;
+        return LinuxPages.FromPath(path);
     }
 
     /// <summary>Page du domaine d'un code (<c>NTL-DRV-101</c>), ou null.</summary>
@@ -160,7 +161,7 @@ public static class IssuePages
         }
 
         var parts = code.Split('-');
-        return parts.Length >= 3 && ByDomain.TryGetValue(parts[1], out var page) ? page : null;
+        return parts.Length < 3 ? null : ByDomain.GetValueOrDefault(parts[1]) ?? LinuxPages.FromDomain(parts[1]);
     }
 
     /// <summary>Vrai si <paramref name="path"/> est la propriété <paramref name="prefix"/> ou l'une de ses parties.</summary>

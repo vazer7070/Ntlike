@@ -86,6 +86,8 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     public override NavGroup Group => NavGroup.Source;
 
+    public override PageSystems Systems => PageSystems.All;
+
     public override int Order => 15;
 
     /// <summary>Ouverture d'une image, suppression : opérations de la page (les téléchargements suivent leur propre file).</summary>

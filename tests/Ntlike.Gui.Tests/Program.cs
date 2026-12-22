@@ -54,7 +54,7 @@ internal static class Program
     {
         var failures = 0;
         using var session = new GuiSession(scenario, size);
-        foreach (var page in session.Host.Main.Pages.ToList())
+        foreach (var page in session.Host.Main.VisiblePages.ToList())
         {
             if (pages.Count == 0 ? !scenario.Concerns(page) : !pages.Any(p => p.Equals(page.GetType().Name, StringComparison.OrdinalIgnoreCase)
                 || p.Equals(GuiSession.ShortName(page), StringComparison.OrdinalIgnoreCase)))

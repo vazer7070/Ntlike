@@ -1,0 +1,29 @@
+using System.Text;
+using Ntlike.Core.Catalog;
+
+namespace Ntlike.Core.Linux.Hosts;
+
+/// <summary>Texte bash : littéraux, chemins de l'ordinateur et modèles de <c>Templates/Linux</c>.</summary>
+public static class LinuxShell
+{
+    /// <summary>Littéral entre apostrophes ; aucune interprétation par bash.</summary>
+    public static string Quote(string? value) => "'" + (value ?? string.Empty).Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
+    /// <summary>
+    /// Chemin de l'ordinateur (<c>D:\ISO\x.iso</c>, <c>\home\x</c>), traduit au moment de l'exécution : le même script sert dans une
+    /// distribution WSL, sur une machine Linux et par SSH.
+    /// </summary>
+    public static string HostPath(string path) => $"\"$(ntl_path {Quote(path)})\"";
+
+    /// <summary>Modèle de <c>Templates/Linux</c>, toujours en fins de ligne LF.</summary>
+    internal static string Template(string name) => EmbeddedTemplates.ReadText("Linux/" + name).ReplaceLineEndings("\n");
+
+    /// <summary>Fonctions des étapes, le fichier <c>common.sh</c> : <c>common/00-base.sh</c>, puis un fichier par module, dans l'ordre des noms.</summary>
+    internal static string Common() => string.Concat(EmbeddedTemplates.ListFiles()
+        .Where(name => name.StartsWith("Linux/common/", StringComparison.Ordinal))
+        .Select(name => Template(name["Linux/".Length..])));
+
+    /// <summary>Lignes « NOM=base64 » que lit <c>ntl_secrets</c>.</summary>
+    internal static string Secrets(IReadOnlyDictionary<string, string> secrets) =>
+        string.Concat(secrets.Select(s => $"{s.Key}={Convert.ToBase64String(Encoding.UTF8.GetBytes(s.Value))}\n"));
+}

@@ -180,11 +180,6 @@ public static partial class PresetValidator
             CheckFogToken(f.ApiToken, "deployment.fog.apiToken", "jeton d'API");
             CheckFogToken(f.UserToken, "deployment.fog.userToken", "jeton utilisateur");
             CheckFogCredentials(f);
-            if (f.InstallClient)
-            {
-                CheckFogClient(f);
-            }
-
             if (Has(f.ImageName) && f.ImageName.Trim().Length > 40)
             {
                 Error("NTL-FOG-110", "deployment.fog.imageName", $"Nom d'image FOG de {Number(f.ImageName.Trim().Length)} caractères : 40 au maximum.");
@@ -218,7 +213,7 @@ public static partial class PresetValidator
                         "Système FOG 99 (« Other ») : pas de nom d'ordinateur, et images redimensionnables refusées.",
                         "9 = Windows 10, 10 = Windows 11, 11 = Windows Server.");
                 }
-                else if (!FogWindowsOsIds.Contains(osId))
+                else if (P.System == PresetSystem.Windows && !FogWindowsOsIds.Contains(osId))
                 {
                     Warning("NTL-FOG-121", "deployment.fog.osId", $"Système FOG {Number(osId)} : 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server) attendu.");
                 }
@@ -237,6 +232,20 @@ public static partial class PresetValidator
             if (f.StorageGroupId is { } storageGroup && storageGroup < 1)
             {
                 Error("NTL-FOG-115", "deployment.fog.storageGroupId", $"Groupe de stockage FOG {Number(storageGroup)} invalide : 1 ou plus attendu.");
+            }
+
+            if (P.System == PresetSystem.Windows)
+            {
+                CheckFogWindows(f);
+            }
+        }
+
+        /// <summary>Client MSI, kit réseau, snapins et capture : propres aux images Windows.</summary>
+        private void CheckFogWindows(FogOptions f)
+        {
+            if (f.InstallClient)
+            {
+                CheckFogClient(f);
             }
 
             if (f.GenerateIpxeMenu && !NetworkEnabled)

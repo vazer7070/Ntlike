@@ -140,6 +140,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public override NavGroup Group => NavGroup.Source;
 
+    public override PageSystems Systems => PageSystems.All;
+
     public override int Order => 20;
 
     /// <summary>Opération en cours sur la page (remontage, démontage, nettoyage).</summary>

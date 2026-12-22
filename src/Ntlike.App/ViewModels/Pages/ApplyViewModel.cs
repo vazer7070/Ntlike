@@ -13,6 +13,8 @@ using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Media;
+using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -97,6 +99,8 @@ public sealed partial class ApplyViewModel : PageViewModel
     public override string Glyph => "\uE768";
 
     public override NavGroup Group => NavGroup.Finish;
+
+    public override PageSystems Systems => PageSystems.All;
 
     public override int Order => 40;
 
@@ -526,18 +530,19 @@ public sealed partial class ApplyViewModel : PageViewModel
     }
 
     /// <summary>
-    /// Écrit le script PowerShell autonome. Par défaut il ne contient aucun mot de passe ; les deux autres choix, que la page
+    /// Écrit le script autonome. Par défaut il ne contient aucun mot de passe ; les deux autres choix, que la page
     /// signale comme risqués, les écrivent en clair.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanExport))]
     private Task ExportScriptAsync()
     {
-        const string title = "Exporter en script PowerShell";
+        var format = ScriptFormat.For(Session.Preset.System);
+        var title = $"Exporter en script {format.Name}";
         return WorkAsync(title, async () =>
         {
             var mode = HasSensitiveFiles ? SensitiveMode : SensitiveContentMode.AskAtLaunch;
             if (Plan is not { } plan
-                || _dialogs.SaveFile(title, "Script PowerShell (*.ps1)|*.ps1", FileName(".ps1"), _build.Layout.OutputDirectory) is not { Length: > 0 } path)
+                || _dialogs.SaveFile(title, format.Filter, FileName(format.Extension), _build.Layout.OutputDirectory) is not { Length: > 0 } path)
             {
                 return;
             }
@@ -576,12 +581,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 });
             }
 
-            ExportedScript = new ExportedScript(
-                path,
-                "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(path)
-                    + (folder is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(folder))
-                    + (plan.HasErrors ? " -AllowPlanErrors" : string.Empty),
-                folder);
+            ExportedScript = new ExportedScript(path, _build.ScriptCommand(plan, path, folder), folder);
             _log.Success($"Script exporté : {path}");
         });
     }
@@ -600,7 +600,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         if (ExportedScript is { } script)
         {
-            Open("Script PowerShell", () => _shell.ShowInFolder(script.Path));
+            Open("Script", () => _shell.ShowInFolder(script.Path));
         }
     }
 
@@ -849,6 +849,12 @@ public sealed partial class ApplyViewModel : PageViewModel
     private (IReadOnlyList<RunArtifact> Artifacts, bool IsInPlace, string? MediaFolder) DescribeOutput(BuildRequest request)
     {
         var context = _build.CreateContext(request);
+        if (request.LinuxImage is { } linux)
+        {
+            var outputs = LinuxMedia.For(linux.Kind)?.Outputs(new LinuxPlanContext(context, linux)) ?? [];
+            return ([.. outputs.Select(o => new RunArtifact(o.Label, o.Path))], false, null);
+        }
+
         var image = ImagePlanner.DescribeFinalInstallImage(context);
         var artifacts = new List<RunArtifact> { new("Image d'installation", image.Path) };
         if (Session.Preset.Output.CreateIso && context.MediaRoot is not null && IsoOutputPath.Resolve(context).Path is { } iso)
@@ -876,8 +882,8 @@ public sealed partial class ApplyViewModel : PageViewModel
             lines.Add("La source est modifiée sur place.");
         }
 
-        // Le premier fichier est l'image de travail, que l'exécution prépare elle-même.
-        lines.AddRange(artifacts.Skip(1).Where(a => _files.FileExists(a.Path)).Select(a => $"« {WinPath.GetFileName(a.Path)} » sera remplacé."));
+        // Le premier fichier d'un plan Windows est l'image de travail, que l'exécution prépare elle-même.
+        lines.AddRange(artifacts.Skip(plan.System == PresetSystem.Windows ? 1 : 0).Where(a => _files.FileExists(a.Path)).Select(a => $"« {WinPath.GetFileName(a.Path)} » sera remplacé."));
         var question = $"Appliquer « {Session.Preset.Name} »{(errors > 0 ? $" malgré {FinishText.Count(errors, "erreur")}" : string.Empty)} ?";
         return lines.Count == 0 || _dialogs.Confirm(title, question + "\n" + string.Join("\n", lines), isDanger: true);
     }

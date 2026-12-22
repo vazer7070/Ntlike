@@ -116,6 +116,7 @@ public class HelpTests
         var names = typeof(HostedAction).Assembly.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(HostedAction)) && !t.IsAbstract)
             .Select(t => ((HostedAction)RuntimeHelpers.GetUninitializedObject(t)).Command)
+            .OfType<string>()
             .ToList();
 
         Assert.NotEmpty(names);

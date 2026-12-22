@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -119,6 +120,7 @@ public sealed partial class SourceViewModel : PageViewModel
     private readonly IMessenger _messenger;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IToolStatusProvider _toolStatus;
+    private readonly LinuxSource _linux;
 
     /// <summary>Chemin saisi ou choisi parmi les sources récentes.</summary>
     [ObservableProperty]
@@ -143,9 +145,11 @@ public sealed partial class SourceViewModel : PageViewModel
         IDriveProbe drives,
         IMessenger messenger,
         IAppSettingsStore settingsStore,
-        IToolStatusProvider toolStatus)
+        IToolStatusProvider toolStatus,
+        LinuxSource linux)
         : base(session)
     {
+        _linux = linux;
         _inspector = inspector;
         _browse = browse;
         Operation = operation;
@@ -177,6 +181,8 @@ public sealed partial class SourceViewModel : PageViewModel
     public override string Glyph => "\uE958";
 
     public override NavGroup Group => NavGroup.Source;
+
+    public override PageSystems Systems => PageSystems.All;
 
     public override int Order => 10;
 
@@ -539,6 +545,21 @@ public sealed partial class SourceViewModel : PageViewModel
     {
         var source = SourceClassifier.CleanPath(path);
         PathInput = source;
+
+        // Une image Linux se lit sans Windows, sans montage et sans droits d'administrateur.
+        if (LinuxSource.CanRead(source))
+        {
+            bool? opened = null;
+            await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (_, token) => opened = await _linux.TryOpenAsync(source, token).ConfigureAwait(true))
+                .ConfigureAwait(true);
+            if (opened != false)
+            {
+                // Ouverte, ou annulée.
+                SyncRecentSources();
+                return;
+            }
+        }
+
         if (HostWarning is { } missing)
         {
             _dialogs.ShowWarning("Ouvrir une image", missing);
@@ -554,6 +575,7 @@ public sealed partial class SourceViewModel : PageViewModel
         {
             var inspection = await _inspector.LoadAsync(source, progress, token).ConfigureAwait(true);
             PathInput = inspection.Path;
+            _linux.Leave();
             var count = Session.Editions.Count;
             _log.Success($"Image ouverte : {inspection.Path} ({(count == 1 ? "1 édition" : $"{count} éditions")}).");
         }, error => OfferToForget(source, error)).ConfigureAwait(true);

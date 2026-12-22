@@ -20,9 +20,9 @@ public abstract record HostedAction : PlanAction
 
     /// <summary>
     /// Commande de <c>ntlike.exe</c> de même effet, sans le fichier de preset, <c>--yes</c> ni <c>--workspace</c>, que le script exporté ajoute
-    /// (ex. <c>fog publish</c>).
+    /// (ex. <c>fog publish</c>). Null pour une action d'un plan Linux, exporté autrement (<c>BashScriptExporter</c>).
     /// </summary>
-    public abstract string Command { get; }
+    public abstract string? Command { get; }
 
     /// <summary>Options de <see cref="Command"/> propres à cette action (ex. <c>--item 2</c>), entre guillemets si nécessaire ; jamais de secret.</summary>
     public virtual string? CommandOptions => null;
@@ -39,6 +39,9 @@ public abstract record HostedAction : PlanAction
     /// problème), une réserve par <see cref="IHostedActionContext.Warn"/>. Un problème arrête l'exécution avant son début.
     /// </summary>
     public virtual Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Faux si <see cref="CheckAsync"/> n'a rien à contrôler : l'opération n'est alors pas annoncée parmi les vérifications.</summary>
+    public virtual bool HasChecks => true;
 }
 
 /// <summary>Moyens donnés à une <see cref="HostedAction"/> pendant l'exécution d'un plan.</summary>

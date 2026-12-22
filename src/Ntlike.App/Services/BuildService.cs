@@ -5,6 +5,8 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Execution;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Media;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -110,6 +112,7 @@ public sealed class BuildService
             WorkspaceRoot = Layout.Root,
             Indexes = indexes,
             KnownImages = _session.Editions.ToList(),
+            LinuxImage = _session.LinuxImage,
             PresetDirectory = _session.PresetPath is { Length: > 0 } presetPath ? WinPath.GetDirectoryName(presetPath) : null,
             PresetFile = string.IsNullOrEmpty(_session.PresetPath) ? null : _session.PresetPath,
             Timestamp = timestamp,
@@ -288,7 +291,9 @@ public sealed class BuildService
     public string ExportScript(BuildPlan plan, ScriptExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return new PowerShellScriptExporter().Export(plan, CompleteOptions(plan, options));
+        return plan.System == PresetSystem.Linux
+            ? new BashScriptExporter().Export(plan)
+            : new PowerShellScriptExporter().Export(plan, CompleteOptions(plan, options));
     }
 
     /// <summary>Écrit le script dans un fichier (UTF-8 avec BOM, requis par Windows PowerShell 5.1), dossier créé au besoin.</summary>
@@ -297,7 +302,27 @@ public sealed class BuildService
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (plan.System == PresetSystem.Linux)
+        {
+            File.WriteAllText(path, new BashScriptExporter().Export(plan, Path.GetFileName(path)), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            return;
+        }
+
         new PowerShellScriptExporter().ExportToFile(plan, path, CompleteOptions(plan, options));
+    }
+
+    /// <summary>Ligne de commande qui lance le script exporté de ce plan.</summary>
+    /// <param name="plan">Plan exporté.</param>
+    /// <param name="path">Fichier du script.</param>
+    /// <param name="secrets">Dossier des contenus sensibles écrits à côté, ou null.</param>
+    public string ScriptCommand(BuildPlan plan, string path, string? secrets)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return plan.System == PresetSystem.Linux
+            ? (_services?.GetService(typeof(LinuxSessions)) as LinuxSessions)?.Host.ScriptCommand(path) ?? "bash " + LinuxShell.Quote(path)
+            : "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(path)
+                + (secrets is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(secrets))
+                + (plan.HasErrors ? " -AllowPlanErrors" : string.Empty);
     }
 
     /// <summary>Fichiers sensibles que le script exporté (sans leur contenu) demandera à son lancement.</summary>

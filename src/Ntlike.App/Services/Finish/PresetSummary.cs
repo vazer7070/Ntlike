@@ -1,3 +1,5 @@
+using Ntlike.App.Services.Linux;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Services.Finish;
@@ -22,6 +24,31 @@ public static class PresetSummary
             {
                 lines.Add(new PresetSummaryLine(page, char.ToUpperInvariant(text[0]) + text[1..]));
             }
+        }
+
+        void AddFog()
+        {
+            var fog = preset.Deployment.Fog;
+            Add(
+                IssuePages.Fog,
+                fog.Enabled ? "préparation pour FOG" : null,
+                fog is { Enabled: true, InstallClient: true } ? "client FOG installé" : null,
+                fog is { Enabled: true, Publish.Enabled: true } ? "publication sur le serveur" : null,
+                fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
+                fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
+                fog is { Enabled: true, Capture.Enabled: true } ? "capture automatique" : null);
+        }
+
+        if (preset.System == PresetSystem.Linux)
+        {
+            foreach (var module in LinuxModules.All)
+            {
+                Add(LinuxPages.Find(module.Section) ?? IssuePages.Home, [.. module.Describe(preset.Linux)]);
+            }
+
+            AddFog();
+            Add(IssuePages.Pxe, preset.Deployment.Pxe.Enabled ? "configuration DHCP" : null);
+            return lines;
         }
 
         var components = preset.Components;
@@ -119,15 +146,7 @@ public static class PresetSummary
         Add(IssuePages.Commands, Count(preset.Commands.Count(c => c is { Enabled: true }), "commande", "commandes"));
 
         var deployment = preset.Deployment;
-        var fog = deployment.Fog;
-        Add(
-            IssuePages.Fog,
-            fog.Enabled ? "préparation pour FOG" : null,
-            fog is { Enabled: true, InstallClient: true } ? "client FOG installé" : null,
-            fog is { Enabled: true, Publish.Enabled: true } ? "publication sur le serveur" : null,
-            fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
-            fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
-            fog is { Enabled: true, Capture.Enabled: true } ? "capture automatique" : null);
+        AddFog();
         Add(IssuePages.Pxe, deployment.Pxe.Enabled ? "configuration DHCP" : null);
         Add(IssuePages.Wds, deployment.Wds.Enabled ? deployment.Wds.RunImport ? "importation dans WDS" : "scripts d'importation WDS" : null);
         Add(IssuePages.NetworkKit, deployment.Network.Enabled ? "kit de déploiement réseau" : null);
