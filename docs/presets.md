@@ -492,7 +492,8 @@ un preset ne dépend donc pas des numéros de version (`Microsoft.BingWeather*` 
 
 Les listes d'ajout (`features.enableFeatures`, `features.addCapabilities`) attendent des noms exacts.
 
-Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place dans la liste.
+Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place dans la liste. Un dossier supprimé garde ses
+éléments conservés et perd tout le reste (`Windows\Web` et `!Windows\Web\Screen`).
 
 NTLike retire tout ce qui est demandé et **avertit** quand Windows en dépend :
 

@@ -55,8 +55,9 @@ avant les imports. Les étapes `fog-snapin`, `net-kit-iso`, `net-publish`, `wds-
 
 Le kit n'est pas une cible fournie par `PlanBuilder` : `NetworkKitPlanner` crée sa propre `ImageTarget`
 (`Kind = Kit`, portée `kit#1`, image `{output}\NetworkKit\Media\sources\boot.wim`, montage `{workspace}\Mount\Kit`) et
-l'affecte à `context.Target` le temps de planifier le kit (restaurée dans un `finally`). `net-kit-mount` ouvre la
-portée (retour arrière : `/Unmount-Image /Discard`), `net-kit-unmount` la ferme (`/Commit`). Les pilotes destinés aux
+l'affecte à `context.Target` le temps de planifier le kit (restaurée dans un `finally`). Une étape sans portée vérifie
+d'abord ce dossier de montage (local, NTFS, vide) : le retour arrière ne démonte donc jamais l'image d'un autre, restée
+dans `Mount\Kit`. `net-kit-mount` ouvre ensuite la portée (retour arrière : `/Unmount-Image /Discard`), `net-kit-unmount` la ferme (`/Commit`). Les pilotes destinés aux
 images de démarrage sont ajoutés par `DriverPlanner.AddDrivers` (module des pilotes) quand le kit vient de l'ADK, ou
 quand l'index 1 du boot.wim du support n'a pas été traité par le plan.
 
