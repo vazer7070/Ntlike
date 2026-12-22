@@ -16,6 +16,11 @@ public static class FogPublishPlanner
             return [];
         }
 
+        if (fog.Publish.UploadSnapins && !fog.GenerateSnapins)
+        {
+            FogSnapinPackage.List(context.Preset, null, (item, reason) => FogArtifactsPlanner.ReportRefusedSnapin(context, item, reason));
+        }
+
         var kit = NetworkKitPlanner.Describe(context);
         var inputs = new FogPublishInputs
         {

@@ -154,7 +154,10 @@ public sealed partial class FogPublisher : IDisposable
 
         public async Task<FogPublishReport> ExecuteAsync()
         {
-            var packages = Fog.Publish.UploadSnapins ? FogSnapinPackage.List(Preset, owner._inputs.Expand) : [];
+            var refused = new List<(string Name, string Reason)>();
+            var packages = Fog.Publish.UploadSnapins
+                ? FogSnapinPackage.List(Preset, owner._inputs.Expand, (item, reason) => refused.Add((item.Name, reason)))
+                : [];
             var managedGroups = Names(Fog.Publish.Groups);
             var otherGroups = Fog.Registration.Enabled
                 ? Names(Fog.Registration.Groups).Where(g => !managedGroups.Contains(g, StringComparer.OrdinalIgnoreCase)).ToList()
@@ -172,6 +175,7 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             work.AddRange(packages.Select(p => (FogPublishKind.Snapin, p.Name, (Func<Draft, Task>)(d => SnapinAsync(d, p)))));
+            work.AddRange(refused.Select(s => (FogPublishKind.Snapin, s.Name, (Func<Draft, Task>)(d => Refuse(d, s.Reason)))));
             work.AddRange(managedGroups.Select(g => (FogPublishKind.Group, g, (Func<Draft, Task>)(d => GroupAsync(d, managed: true)))));
             work.AddRange(otherGroups.Select(g => (FogPublishKind.Group, g, (Func<Draft, Task>)(d => GroupAsync(d, managed: false)))));
             if (Fog.Publish.ActiveDirectoryDefaults)
@@ -224,6 +228,13 @@ public sealed partial class FogPublisher : IDisposable
             _done++;
             _current = null;
             progress?.Report(new FogPublishProgress(100 * _done / _total, null, item));
+        }
+
+        private static Task Refuse(Draft draft, string reason)
+        {
+            draft.Skipped = true;
+            draft.Warnings.Add(reason);
+            return Task.CompletedTask;
         }
 
         /// <summary>Avancement à l'intérieur de l'élément en cours, de 0 à 1.</summary>

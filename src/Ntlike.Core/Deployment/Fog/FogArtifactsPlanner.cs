@@ -272,13 +272,17 @@ internal static class FogArtifactsPlanner
 
     // ----- Snapins -----
 
+    /// <summary>Signale un logiciel qui ne peut pas devenir un snapin.</summary>
+    internal static void ReportRefusedSnapin(PlanContext context, SoftwareItem item, string reason) =>
+        DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-020", $"Logiciel « {item.Name} » non converti en snapin FOG : {reason}.", "PostSetup.Software");
+
     private static IEnumerable<PlanStep> Snapins(PlanContext context, FogOptions fog)
     {
         var root = DeploymentLayout.FogSnapinsDirectory(context.Layout);
         var packages = FogSnapinPackage.List(
             context.Preset,
             source => DeploymentSupport.ExpandPath(context, source, "NTL-FOG-025", "PostSetup.Software"),
-            (item, reason) => DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-020", $"Logiciel « {item.Name} » non converti en snapin FOG : {reason}.", "PostSetup.Software"));
+            (item, reason) => ReportRefusedSnapin(context, item, reason));
         if (packages.Count == 0)
         {
             DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-023", "Aucun logiciel de la post-installation ne peut devenir un snapin FOG.", "Deployment.Fog.GenerateSnapins");

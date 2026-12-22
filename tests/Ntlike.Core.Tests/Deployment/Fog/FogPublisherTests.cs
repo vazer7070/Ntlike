@@ -170,6 +170,21 @@ public sealed class FogPublisherTests : IDisposable
     }
 
     [Fact]
+    public async Task SoftwareThatCannotBeASnapin_IsReported()
+    {
+        Fog.Publish.UploadSnapins = true;
+        _preset.PostSetup.Software.Add(new SoftwareItem { Name = "En ligne", Kind = SoftwareKind.Exe, Source = "https://exemple.invalid/outil.exe" });
+
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Snapin);
+        Assert.Equal(("En ligne", Skipped), (item.Name, item.Outcome));
+        Assert.Contains("URL", Assert.Single(item.Warnings), StringComparison.Ordinal);
+
+        var context = Deploy.Global(_preset);
+        Assert.Single(FogPublishPlanner.Publish(context));
+        Assert.Contains("NTL-FOG-020", context.Codes());
+    }
+
+    [Fact]
     public async Task MissingInstaller_FailsAlone_AndTheNextRunResumes()
     {
         var installer = Software("Lecteur", "contenu");
