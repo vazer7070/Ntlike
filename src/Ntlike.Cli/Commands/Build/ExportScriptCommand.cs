@@ -105,7 +105,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
             Tools = scriptTools,
             SensitiveValues = prepared.Secrets.Values,
         });
-        var path = OutputFiles.WriteText(settings.Output!, script, PowerShellScriptExporter.FileEncoding);
+        var path = OutputFiles.WriteText(settings.Output!, script, PowerShellScriptExporter.FileEncoding, sensitive: settings.IncludeSecrets);
         WriteNextSteps(prepared.Plan, settings, path);
         if (!host.IsWindows && FindLocalPaths(prepared.Request, script) is { Count: > 0 } paths)
         {
@@ -141,7 +141,8 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
     private void WriteNextSteps(BuildPlan plan, Settings settings, string path)
     {
         console.WriteMarkupLine($"[green]Script exporté :[/] {path}");
-        var command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.Quote(path);
+        var command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.Quote(OnBuildComputer(path));
+        var toCopy = Path.GetFileName(path);
         var parameters = settings.IncludeSecrets ? [] : PowerShellScriptExporter.GetSensitiveParameters(plan);
         if (parameters.Count > 0)
         {
@@ -157,10 +158,17 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
             if (settings.SensitiveDirectory is not null)
             {
                 var directory = HostPaths.ToAbsolute(settings.SensitiveDirectory);
+                foreach (var parameter in parameters)
+                {
+                    // Le moteur remplace le contenu d'un fichier existant sans changer ses droits : hors Windows, seul son propriétaire peut le lire.
+                    OutputFiles.WriteBytes(Path.Combine(directory, parameter.FileName), [], sensitive: true);
+                }
+
                 var files = PowerShellScriptExporter.WriteSensitiveContentFiles(plan, directory);
                 console.WriteMarkupLine($"[yellow]{files.Count} fichier(s) contenant des mots de passe en clair écrit(s) dans :[/] {directory}");
                 console.WriteNote("Protégez ce dossier (droits d'accès, support chiffré) et supprimez-le après la construction.");
-                command += " -SensitiveContentDirectory " + CommandLine.Quote(directory);
+                command += " -SensitiveContentDirectory " + CommandLine.Quote(OnBuildComputer(directory));
+                toCopy += " et le dossier " + OnBuildComputer(directory);
             }
             else
             {
@@ -174,9 +182,28 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
 
         console.WriteRawLine();
         console.WriteMarkupLine($"Étapes suivantes, sur l'ordinateur de construction (Windows, console administrateur) :");
-        console.WriteRawLine("  1. Vérifier le script et les chemins (source, espace de travail, fichiers du preset).");
-        console.WriteRawLine("  2. " + command);
-        console.WriteRawLine("  3. Après un échec : relancer avec -StartAtStep <identifiant> (affiché par le script).");
+        List<string> steps =
+        [
+            "Vérifier le script et les chemins (source, espace de travail, fichiers du preset).",
+            command,
+            "Après un échec : relancer avec -StartAtStep <identifiant> (affiché par le script).",
+        ];
+        if (!host.IsWindows)
+        {
+            steps.Insert(0, $"Copier {toCopy} dans un dossier, puis ouvrir la console dans ce dossier.");
+        }
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            console.WriteRawLine($"  {i + 1}. {steps[i]}");
+        }
+
         console.WriteRawLine("Codes de sortie du script : 0 = succès ; 1 = arrêt ou annulation ; 2 = terminé avec des étapes en échec ; 3 = exécution refusée.");
     }
+
+    /// <summary>
+    /// Chemin à écrire dans la commande à lancer : hors Windows, le fichier devra d'abord être copié sur l'ordinateur de
+    /// construction, où le chemin de ce système n'existe pas ; seul son nom est utile.
+    /// </summary>
+    private string OnBuildComputer(string path) => host.IsWindows ? path : Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
 }

@@ -9,9 +9,17 @@ internal static class OutputFiles
     public static Encoding Utf8 { get; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>Écrit un texte (dossier créé au besoin, fichier existant remplacé) et retourne le chemin complet.</summary>
+    /// <param name="path">Fichier.</param>
+    /// <param name="text">Contenu.</param>
+    /// <param name="encoding">Encodage, avec son BOM éventuel ; UTF-8 sans BOM par défaut.</param>
+    /// <param name="sensitive">Le fichier contient des secrets : voir <see cref="WriteBytes"/>.</param>
     /// <exception cref="CliException">Écriture impossible.</exception>
-    public static string WriteText(string path, string text, Encoding? encoding = null) =>
-        Write(path, full => File.WriteAllText(full, text, encoding ?? Utf8));
+    public static string WriteText(string path, string text, Encoding? encoding = null, bool sensitive = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        encoding ??= Utf8;
+        return WriteBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes(text)], sensitive);
+    }
 
     /// <summary>Écrit des octets (dossier créé au besoin, fichier existant remplacé) et retourne le chemin complet.</summary>
     /// <param name="path">Fichier.</param>

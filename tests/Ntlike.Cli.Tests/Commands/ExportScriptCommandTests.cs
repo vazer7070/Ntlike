@@ -6,6 +6,7 @@ using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -76,6 +77,38 @@ public sealed class ExportScriptCommandTests : IDisposable
         Assert.Contains("-SensitiveContentDirectory", result.Output);
         AssertNoSecret(result.All);
         AssertNoSecret(File.ReadAllText(_script));
+    }
+
+    /// <summary>Le script est exécuté sur un autre ordinateur : la commande affichée ne contient aucun chemin de ce système.</summary>
+    [Fact]
+    public void NextSteps_DependOnTheComputerThatRunsTheScript()
+    {
+        var elsewhere = Export(TestPresets.WithSecrets(), "--sensitive-dir", _directory.File("secrets")).Output;
+        Assert.Contains("1. Copier construction.ps1 et le dossier secrets dans un dossier", elsewhere);
+        Assert.Contains("-File construction.ps1 -SensitiveContentDirectory secrets\n", elsewhere);
+
+        using var windows = CliTestHost.Windows();
+        var here = windows.Run("export-script", _directory.Save(TestPresets.Simple()), "--source", Source, "--no-source-info", "-o", _script).Output;
+        Assert.DoesNotContain("Copier construction.ps1", here);
+        Assert.Contains($"-File {CommandLine.Quote(_script)}\n", here);
+    }
+
+    [NonWindowsFact]
+    public void FilesWithSecrets_AreReadableByTheirOwnerOnly()
+    {
+#pragma warning disable CA1416 // Test ignoré sous Windows.
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var secrets = _directory.File("secrets");
+
+        Export(TestPresets.WithSecrets());
+        Assert.NotEqual(ownerOnly, File.GetUnixFileMode(_script));
+        Export(TestPresets.WithSecrets(), "--sensitive-dir", secrets);
+        Export(TestPresets.WithSecrets(), "--include-secrets");
+
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(_script));
+        Assert.All(Directory.GetFiles(secrets), file => Assert.Equal(ownerOnly, File.GetUnixFileMode(file)));
+        Assert.NotEmpty(Directory.GetFiles(secrets));
+#pragma warning restore CA1416
     }
 
     [Fact]

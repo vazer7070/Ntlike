@@ -235,6 +235,27 @@ public sealed class PresetCommandTests : IDisposable
         Assert.Contains("Original conservé", output.Output);
     }
 
+    [NonWindowsFact]
+    public void Upgrade_KeepsAPresetWithPlainSecretsPrivate()
+    {
+#pragma warning disable CA1416 // Test ignoré sous Windows.
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var preset = TestPresets.WithSecrets();
+        var source = _directory.Save(preset);
+        var copy = _directory.File("copie.ntlike.json");
+        File.SetUnixFileMode(source, ownerOnly | UnixFileMode.GroupRead);
+        using var output = new TestConsole();
+        using var errors = new TestConsole();
+
+        Assert.Equal(ExitCodes.Success, _host.Run("preset", "upgrade", source, "-o", copy).ExitCode);
+        new PresetUpgradeCommand(output, new ErrorConsole(errors)).UpgradeInPlace(source, new Preset { Name = "Converti" }, sourceVersion: 1, migrated: true);
+
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(copy));
+        Assert.Equal(ownerOnly | UnixFileMode.GroupRead, File.GetUnixFileMode(source));
+        Assert.Equal(ownerOnly | UnixFileMode.GroupRead, File.GetUnixFileMode(source + ".bak"));
+#pragma warning restore CA1416
+    }
+
     [Fact]
     public void Upgrade_RefusesAPresetFromANewerVersion()
     {

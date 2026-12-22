@@ -188,7 +188,7 @@ internal sealed class PresetUpgradeCommand(IAnsiConsole console, ErrorConsole er
 
         var output = PresetNewCommand.WithExtension(settings.Output.Trim());
         OutputFiles.EnsureCanWrite(output, settings.Force);
-        var path = OutputFiles.WriteBytes(output, PresetSerializer.SaveToUtf8Bytes(loaded.Preset));
+        var path = Save(output, loaded.Preset);
         console.WriteMarkupLine($"Preset enregistré à la version {Preset.CurrentSchemaVersion} du format : [bold]{path}[/]");
         WriteLosses(errors.Console);
         return ExitCodes.Success;
@@ -216,12 +216,16 @@ internal sealed class PresetUpgradeCommand(IAnsiConsole console, ErrorConsole er
             throw new CliException(ExitCodes.Error, $"Copie de sauvegarde impossible : {backup} ({ex.Message})", "Le preset n'a pas été modifié. Indiquez un autre fichier avec -o.", ex);
         }
 
-        PresetSerializer.SaveFile(path, preset);
+        // Réécriture du même fichier, dont les droits d'accès sont ainsi conservés ; la copie .bak protège d'une interruption.
+        Save(path, preset);
         console.WriteMarkupLine($"Preset converti de la version {sourceVersion} à la version {Preset.CurrentSchemaVersion} du format : [bold]{path}[/]");
         console.WriteMarkupLine($"Original conservé : {backup}");
         WriteLosses(errors.Console);
         return ExitCodes.Success;
     }
+
+    private static string Save(string path, Preset preset) =>
+        OutputFiles.WriteBytes(path, PresetSerializer.SaveToUtf8Bytes(preset), sensitive: PresetSecrets.HasPlainSecrets(preset));
 
     private static void WriteLosses(IAnsiConsole errors) =>
         errors.WriteNote("Les commentaires, la propriété $schema et les propriétés inconnues ne sont pas repris dans le fichier enregistré.");
