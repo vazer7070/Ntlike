@@ -1,33 +1,12 @@
-using System.Text.RegularExpressions;
 using Ntlike.Core.Components;
+using Ntlike.Core.Drivers;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
 
 public static partial class PresetValidator
 {
-    /// <summary>
-    /// Dossiers de l'image (relatifs à sa racine, la racine comprise) où un motif sans partie fixe significative (<c>*.log</c>)
-    /// est refusé, en plus des contrôles d'<see cref="ImagePathGuard"/>.
-    /// </summary>
-    internal static readonly string[] CriticalImageFolders =
-    [
-        string.Empty,
-        "Windows",
-        @"Windows\System32",
-        @"Windows\SysWOW64",
-        @"Windows\WinSxS",
-        @"Windows\System32\drivers",
-        @"Windows\System32\config",
-        @"Windows\Boot",
-        "Program Files",
-        "Program Files (x86)",
-        "ProgramData",
-        "Users",
-        "Boot",
-        "EFI",
-    ];
-
     private sealed partial class Checker
     {
         private void CheckComponents()
@@ -36,37 +15,40 @@ public static partial class PresetValidator
             var features = P.Features;
             if (components is not null)
             {
-                CheckRemovalPatterns(components.RemoveAppx, "components.removeAppx", "des applications à supprimer");
-                CheckRemovalPatterns(components.RemoveCapabilities, "components.removeCapabilities", "des capacités à supprimer");
-                CheckRemovalPatterns(components.DisableFeatures, "components.disableFeatures", "des fonctionnalités à désactiver");
-                CheckRemovalPatterns(components.RemovePackages, "components.removePackages", "des paquets à supprimer");
+                CheckStringList(components.RemoveAppx, "components.removeAppx", "NTL-COMP-101", "NTL-COMP-103", "des applications à supprimer");
+                CheckStringList(components.RemoveCapabilities, "components.removeCapabilities", "NTL-COMP-101", "NTL-COMP-103", "des capacités à supprimer");
+                CheckStringList(components.DisableFeatures, "components.disableFeatures", "NTL-COMP-101", "NTL-COMP-103", "des fonctionnalités à désactiver");
+                CheckStringList(components.RemovePackages, "components.removePackages", "NTL-COMP-101", "NTL-COMP-103", "des paquets à supprimer");
+                CheckStringList(components.RemovePaths, "components.removePaths", "NTL-COMP-101", "NTL-COMP-103", "des fichiers à supprimer");
                 CheckRemovedComponents(components);
                 CheckRemovedPaths(components);
-
-                if (components.RemovePackages?.Count > 0)
+                if (components.RemovePackages?.Any(Has) == true)
                 {
-                    Warning(
+                    Report(
+                        IssueSeverity.Warning,
                         "NTL-COMP-107",
                         "components.removePackages",
-                        "Suppression de paquets du magasin de composants : opération risquée qui peut empêcher l'installation des mises à jour "
-                        + "cumulatives ou de fonctionnalités. Testez l'image avant de la déployer.");
+                        "Retirer des paquets peut empêcher les mises à jour de Windows.");
                 }
 
                 if (components.UnhidePackages)
                 {
-                    Warning(
+                    Report(
+                        IssueSeverity.Warning,
                         "NTL-COMP-107",
                         "components.unhidePackages",
-                        "Affichage des paquets masqués : il permet de supprimer des composants que Windows protège normalement (risque d'image "
-                        + "non maintenable).");
+                        "Tous les paquets protégés par Windows deviennent supprimables.",
+                        "Inutile pour « removePackages », qui rend déjà supprimables les paquets qu'il désigne.");
                 }
 
                 if (components.RemoveFeaturePayload && components.DisableFeatures?.Any(Has) == true)
                 {
-                    Warning(
+                    Report(
+                        IssueSeverity.Warning,
                         "NTL-COMP-113",
                         "components.removeFeaturePayload",
-                        "Les fichiers des fonctionnalités désactivées seront supprimés : les réactiver exigera une source (sxs ou Windows Update).");
+                        "Réactiver ces fonctionnalités demandera une source d'installation.",
+                        "Leurs fichiers sont supprimés : la source est le dossier sources\\sxs du support, ou Windows Update.");
                 }
             }
 
@@ -78,6 +60,7 @@ public static partial class PresetValidator
             CheckStringList(features.EnableFeatures, "features.enableFeatures", "NTL-COMP-101", "NTL-COMP-103", "des fonctionnalités à activer");
             CheckStringList(features.AddCapabilities, "features.addCapabilities", "NTL-COMP-101", "NTL-COMP-103", "des capacités à ajouter");
 
+            var disabled = RemovalPatterns.Parse(components?.DisableFeatures);
             foreach (var (i, feature) in Items(features.EnableFeatures))
             {
                 if (!Has(feature))
@@ -85,71 +68,44 @@ public static partial class PresetValidator
                     continue;
                 }
 
-                var disabled = components?.DisableFeatures?.FirstOrDefault(d => Has(d) && Overlaps(d, feature));
-                if (disabled is not null)
+                if (disabled.Match(feature.Trim()) is { } pattern)
                 {
-                    Error(
+                    Report(
+                        IssueSeverity.Warning,
                         "NTL-COMP-110",
                         Index("features.enableFeatures", i),
-                        $"La fonctionnalité {Show(feature)} est à la fois activée et désactivée (motif {Show(disabled)}).");
+                        $"{Brief(feature)} est désactivée par {Brief(pattern)}, puis activée.");
                 }
 
                 if (Wildcard.IsMatch("NetFx3", feature) && !Has(features.FeatureSource))
                 {
-                    Error(
+                    Report(
+                        IssueSeverity.Error,
                         "NTL-COMP-112",
                         "features.featureSource",
-                        ".NET Framework 3.5 (NetFx3) ne peut pas être activé hors ligne sans source : indiquez « featureSource » "
-                        + "(par défaut « {media}\\sources\\sxs »).");
+                        ".NET Framework 3.5 (NetFx3) demande une source d'installation.",
+                        "Indiquez le dossier sources\\sxs du support, par défaut « {media}\\sources\\sxs ».");
                 }
             }
 
+            var removed = RemovalPatterns.Parse(components?.RemoveCapabilities);
             foreach (var (i, capability) in Items(features.AddCapabilities))
             {
-                var removed = Has(capability) ? components?.RemoveCapabilities?.FirstOrDefault(r => Has(r) && Overlaps(r, capability)) : null;
-                if (removed is not null)
+                if (Has(capability) && removed.Match(capability.Trim(), CatalogMatcher.IdentityName(ComponentKind.Capability, capability)) is { } pattern)
                 {
-                    Error(
+                    Report(
+                        IssueSeverity.Warning,
                         "NTL-COMP-111",
                         Index("features.addCapabilities", i),
-                        $"La capacité {Show(capability)} est à la fois ajoutée et supprimée (motif {Show(removed)}).");
+                        $"{Brief(capability)} est retirée par {Brief(pattern)}, puis ajoutée.");
                 }
             }
         }
 
-        private void CheckRemovalPatterns(List<string>? patterns, string path, string what)
-        {
-            CheckStringList(patterns, path, "NTL-COMP-101", "NTL-COMP-103", what);
-            foreach (var (i, pattern) in Items(patterns))
-            {
-                if (Has(pattern) && IsTooBroad(pattern, minimumLiteral: 3))
-                {
-                    Error(
-                        "NTL-COMP-102",
-                        Index(path, i),
-                        $"Motif trop large {Show(pattern)} dans la liste {what} : il désignerait la plupart des éléments. "
-                        + "Indiquez un nom précis (ex. « Microsoft.BingWeather* »).");
-                }
-
-                if (Has(pattern) && pattern.Contains("webview", StringComparison.OrdinalIgnoreCase))
-                {
-                    Error(
-                        "NTL-COMP-114",
-                        Index(path, i),
-                        $"Le motif {Show(pattern)} vise WebView2 : ce composant est utilisé par Windows et de nombreuses applications, "
-                        + "il ne doit jamais être supprimé.");
-                }
-            }
-        }
-
-        /// <summary>
-        /// Composants désignés par les listes de suppression, d'après les catalogues : mêmes règles que le planificateur
-        /// (<see cref="ComponentPlanner"/>), qui fait autorité. Composant protégé : erreur ; composant risqué : avertissement ;
-        /// composant requis par winget alors que la post-installation l'utilise : erreur.
-        /// </summary>
+        /// <summary>Composants utiles que retirent les listes : mêmes phrases que le planificateur (<see cref="RemovalAdvice"/>).</summary>
         private void CheckRemovedComponents(ComponentOptions components)
         {
-            var requiredByWinget = new List<string>();
+            var usesWinget = Items(P.PostSetup?.Software).Any(s => s.Item.Enabled && s.Item.Kind == SoftwareKind.Winget);
             foreach (var (kind, patterns, list) in new[]
             {
                 (ComponentKind.Appx, components.RemoveAppx, "components.removeAppx"),
@@ -158,113 +114,52 @@ public static partial class PresetValidator
                 (ComponentKind.Package, components.RemovePackages, "components.removePackages"),
             })
             {
-                foreach (var (i, pattern) in Items(patterns))
+                foreach (var notice in RemovalAdvice.ForPatterns(kind, patterns, list, Build, usesWinget))
                 {
-                    // Motif vide ou trop large : déjà refusé (NTL-COMP-101, NTL-COMP-102).
-                    if (!Has(pattern) || IsTooBroad(pattern, minimumLiteral: 3))
+                    var code = notice.Reason switch
                     {
-                        continue;
-                    }
-
-                    var path = Index(list, i);
-                    var hits = CatalogMatcher.FindEntries(kind, pattern).Where(e => e.Protected || e.AppliesToBuild(Build)).ToList();
-                    requiredByWinget.AddRange(hits.OfType<AppxCatalogEntry>().Where(e => e.RequiredByWinget).Select(Describe));
-
-                    var protectedEntries = CatalogMatcher.FindProtectedConflicts(kind, [pattern]).Select(c => Describe(c.Entry)).ToList();
-                    if (protectedEntries.Count > 0)
-                    {
-                        Error(
-                            "NTL-COMP-104",
-                            path,
-                            $"Le motif {Show(pattern)} désigne des composants protégés, à ne jamais supprimer "
-                            + $"({FormatList(protectedEntries.Take(3))}{(protectedEntries.Count > 3 ? "…" : string.Empty)}) : Windows, ses applications ou "
-                            + "sa maintenance ne fonctionneraient plus.");
-                        continue;
-                    }
-
-                    foreach (var entry in hits.Where(e => e.WarnsOnRemoval))
-                    {
-                        var notes = CatalogReference().Replace(entry.Notes ?? string.Empty, string.Empty).Trim();
-                        Warning(
-                            "NTL-COMP-105",
-                            path,
-                            $"Le motif {Show(pattern)} {(kind == ComponentKind.Feature ? "désactive" : "supprime")} {Describe(entry)}"
-                            + (notes.Length > 0 ? $" : {notes}" : ", composant dont dépendent d'autres fonctions."));
-                    }
+                        RemovalReason.TooBroad => "NTL-COMP-102",
+                        RemovalReason.Protected => "NTL-COMP-104",
+                        RemovalReason.RequiredByWinget => "NTL-COMP-106",
+                        RemovalReason.WebView => "NTL-COMP-114",
+                        _ => "NTL-COMP-105",
+                    };
+                    Report(IssueSeverity.Warning, code, notice.Path, notice.Message, notice.Detail);
                 }
-            }
-
-            if (requiredByWinget.Count > 0 && Items(P.PostSetup?.Software).Any(s => s.Item.Enabled && s.Item.Kind == SoftwareKind.Winget))
-            {
-                Error(
-                    "NTL-COMP-106",
-                    "components.removeAppx",
-                    $"Suppression de composants requis par winget ({FormatList(requiredByWinget.Distinct(StringComparer.Ordinal))}) alors que des logiciels "
-                    + "sont installés avec winget : ces installations échoueront.");
             }
         }
 
-        private static string Describe(ComponentCatalogEntry entry) =>
-            string.Equals(entry.Name, entry.PrimaryName, StringComparison.OrdinalIgnoreCase) ? entry.Name : $"{entry.Name} ({entry.PrimaryName})";
-
         private void CheckRemovedPaths(ComponentOptions components)
         {
-            if (components.RemovePaths is not { Count: > 0 } paths)
+            if (components.RemovePaths?.Any(Has) != true)
             {
                 return;
             }
 
-            Warning(
+            Report(
+                IssueSeverity.Warning,
                 "NTL-COMP-108",
                 "components.removePaths",
-                "Suppression de fichiers dans l'image : opération très risquée (vérification des fichiers système, mises à jour). "
-                + "Préférez la suppression de composants.");
-            foreach (var (i, value) in Items(paths))
+                "Une mise à jour de Windows peut remettre les fichiers supprimés.");
+            foreach (var notice in RemovalAdvice.ForPaths(components.RemovePaths, "components.removePaths"))
             {
-                var path = Index("components.removePaths", i);
-                if (!Has(value))
+                if (notice.Reason == RemovalReason.InvalidPath)
                 {
-                    Error("NTL-COMP-101", path, "Entrée vide dans la liste des fichiers à supprimer.");
-                    continue;
+                    Report(IssueSeverity.Error, "NTL-COMP-115", notice.Path, notice.Message, notice.Detail);
                 }
-
-                // Même contrôle que le planificateur, puis refus des motifs trop larges qu'il accepterait.
-                var check = ImagePathGuard.Check(value);
-                var problem = check.Problem;
-                if (problem is null && IsTooBroad(check.RelativePath!, minimumLiteral: 3))
+                else
                 {
-                    problem = "le motif désignerait une grande partie de l'image";
-                }
-
-                if (problem is null && IsBroadInCriticalFolder(check.RelativePath!))
-                {
-                    problem = "le motif désignerait une grande partie d'un dossier indispensable au système (indiquez le début du nom avant le joker)";
-                }
-
-                if (problem is not null)
-                {
-                    Error("NTL-COMP-109", path, $"Fichier à supprimer {Show(value)} refusé : {problem}.");
+                    Report(IssueSeverity.Warning, "NTL-COMP-109", notice.Path, notice.Message, notice.Detail);
                 }
             }
         }
 
-        /// <summary>
-        /// Vrai si le dernier élément du chemin est un motif sans partie fixe significative (ex. <c>*</c>, <c>*.dll</c>) dans un
-        /// dossier indispensable (ex. <c>Windows\System32\*.dll</c>, <c>Windows\*</c>).
-        /// </summary>
-        private static bool IsBroadInCriticalFolder(string relative)
-        {
-            var separator = relative.LastIndexOf('\\');
-            var last = separator < 0 ? relative : relative[(separator + 1)..];
-            var parent = separator < 0 ? string.Empty : relative[..separator];
-            var wildcard = last.IndexOfAny(['*', '?']);
-            if (wildcard < 0 || last[..wildcard].Count(char.IsLetterOrDigit) >= 3)
-            {
-                return false;
-            }
+        /// <summary>Problème avec une précision montrée à la demande.</summary>
+        private void Report(IssueSeverity severity, string code, string path, string message, string? detail = null) =>
+            _issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
 
-            return CriticalImageFolders.Contains(parent, StringComparer.OrdinalIgnoreCase);
-        }
+        /// <summary>Valeur du preset citée dans une phrase courte.</summary>
+        private static string Brief(string value) => RemovalAdvice.Quote(value.Trim());
 
         private void CheckUpdatesAndDrivers()
         {
@@ -279,28 +174,25 @@ public static partial class PresetValidator
                         continue;
                     }
 
-                    CheckTargets(package.Targets, ProcessesBootWinPE, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Show(package.Path)}");
+                    CheckTargets(package.Targets, ProcessesBootWinPE, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Brief(package.Path ?? string.Empty)}");
                     if (Has(package.Path))
                     {
                         var extension = WinPath.GetExtension(package.Path.Trim());
                         if (extension.Length > 0 && !extension.Equals(".msu", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".cab", StringComparison.OrdinalIgnoreCase))
                         {
-                            Warning("NTL-UPD-104", path + ".path", $"Mise à jour {Show(package.Path)} : fichier .msu ou .cab (ou dossier) attendu.");
+                            Warning("NTL-UPD-104", path + ".path", $"{Brief(package.Path)} n'est ni un .msu, ni un .cab, ni un dossier.");
                         }
 
                         if (!seen.Add(WinPath.Normalize(package.Path.Trim())))
                         {
-                            Warning("NTL-UPD-105", path + ".path", $"La mise à jour {Show(package.Path)} figure plusieurs fois.");
+                            Warning("NTL-UPD-105", path + ".path", $"La mise à jour {Brief(package.Path)} figure plusieurs fois.");
                         }
                     }
                 }
 
                 if (updates.ResetBase && !updates.StartComponentCleanup)
                 {
-                    Warning(
-                        "NTL-UPD-103",
-                        "updates.resetBase",
-                        "« resetBase » n'a d'effet qu'avec « startComponentCleanup » (dism /StartComponentCleanup /ResetBase).");
+                    Warning("NTL-UPD-103", "updates.resetBase", "« resetBase » n'a d'effet qu'avec « startComponentCleanup ».");
                 }
             }
 
@@ -313,17 +205,18 @@ public static partial class PresetValidator
             {
                 if (source.Enabled)
                 {
-                    CheckTargets(source.Targets, ProcessesBootWinPE || KitTakesWinPEDrivers, Index("drivers.sources", i) + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le dossier de pilotes {Show(source.Path)}");
+                    CheckTargets(source.Targets, ProcessesBootWinPE || KitTakesWinPEDrivers, Index("drivers.sources", i) + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le dossier de pilotes {Brief(source.Path ?? string.Empty)}");
                 }
             }
 
             if (drivers.ForceUnsigned)
             {
-                Warning(
+                Report(
+                    IssueSeverity.Warning,
                     "NTL-DRV-103",
                     "drivers.forceUnsigned",
-                    "Pilotes non signés acceptés : sur les systèmes 64 bits, Windows refusera de les charger (sauf mode test) et ils "
-                    + "peuvent compromettre la sécurité.");
+                    "Windows 64 bits ne charge pas les pilotes non signés.",
+                    "Ils sont intégrés, mais ne fonctionnent qu'en mode test (bcdedit /set testsigning on).");
             }
 
             foreach (var (i, pattern) in Items(drivers.RemoveDrivers))
@@ -331,11 +224,11 @@ public static partial class PresetValidator
                 var path = Index("drivers.removeDrivers", i);
                 if (!Has(pattern))
                 {
-                    Error("NTL-DRV-104", path, "Entrée vide dans la liste des pilotes à supprimer.");
+                    Error("NTL-DRV-104", path, "Motif de pilote vide.");
                 }
-                else if (IsTooBroad(pattern.Trim().EndsWith(".inf", StringComparison.OrdinalIgnoreCase) ? pattern.Trim()[..^4] : pattern, minimumLiteral: 2))
+                else if (DriverPlanner.IsBroad(pattern))
                 {
-                    Error("NTL-DRV-105", path, $"Motif trop large {Show(pattern)} : il supprimerait la plupart des pilotes de l'image.");
+                    Report(IssueSeverity.Warning, "NTL-DRV-105", path, DriverPlanner.BroadMessage(pattern));
                 }
             }
         }
@@ -344,42 +237,35 @@ public static partial class PresetValidator
         {
             if ((targets & ImageTargets.All) == ImageTargets.None)
             {
-                Error(noneCode, path, $"{subject} n'a aucune image cible (install, winRE, bootWinPE, bootSetup).");
+                Error(noneCode, path, $"{subject} n'a aucune image cible.");
                 return;
             }
 
             var ignored = new List<string>();
             if (targets.HasFlag(ImageTargets.WinRE) && !ProcessesWinRE)
             {
-                ignored.Add("winRE (bootImage.serviceWinRE désactivé)");
+                ignored.Add("WinRE");
             }
 
             if (targets.HasFlag(ImageTargets.BootWinPE) && !processesBootWinPE)
             {
-                ignored.Add("bootWinPE (bootImage.enabled ou bootImage.processWinPE désactivé)");
+                ignored.Add("Windows PE");
             }
 
             if (targets.HasFlag(ImageTargets.BootSetup) && !ProcessesBootSetup)
             {
-                ignored.Add("bootSetup (bootImage.enabled ou bootImage.processSetup désactivé)");
+                ignored.Add("programme d'installation");
             }
 
             if (ignored.Count > 0)
             {
-                Warning(unprocessedCode, path, $"{subject} vise des images qui ne seront pas traitées : {FormatList(ignored)}.");
+                Report(
+                    IssueSeverity.Warning,
+                    unprocessedCode,
+                    path,
+                    $"{subject} vise des images non traitées.",
+                    $"{FormatList(ignored)} : activez leur traitement (bootImage).");
             }
         }
-
-        /// <summary>Vrai si le motif ne contient presque que des jokers (moins de <paramref name="minimumLiteral"/> caractères significatifs).</summary>
-        private static bool IsTooBroad(string pattern, int minimumLiteral) =>
-            pattern.Count(c => char.IsLetterOrDigit(c)) < minimumLiteral && Wildcard.HasWildcards(pattern);
-
-        /// <summary>Renvoi à la note de recherche en fin de remarque d'un catalogue (<c>Réf. A63.</c>), inutile à l'utilisateur.</summary>
-        [GeneratedRegex(@"\s*Réf\. [A-Z]+[0-9]+\.?\s*$", RegexOptions.CultureInvariant)]
-        private static partial Regex CatalogReference();
-
-        /// <summary>Vrai si deux motifs (ou noms) peuvent désigner le même élément.</summary>
-        private static bool Overlaps(string a, string b) =>
-            string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase) || Wildcard.IsMatch(a.Trim(), b.Trim()) || Wildcard.IsMatch(b.Trim(), a.Trim());
     }
 }

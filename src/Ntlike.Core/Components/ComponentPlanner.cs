@@ -1,5 +1,6 @@
-using System.Text.RegularExpressions;
-using Ntlike.Core.Catalog;
+using System.Globalization;
+using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -13,8 +14,8 @@ namespace Ntlike.Core.Components;
 /// <summary>
 /// Suppression (Appx, capacités, fonctionnalités, paquets, fichiers) et ajouts (fonctionnalités, capacités, Appx) dans une
 /// édition d'install.wim. Les suppressions sont des actions DISM dynamiques (<see cref="DismPatternAction"/>) résolues à
-/// l'exécution contre le contenu réel de l'image ; le planificateur refuse les motifs qui désignent un composant protégé du
-/// catalogue et signale ceux qui touchent un composant risqué.
+/// l'exécution contre le contenu réel de l'image ; le planificateur signale les motifs qui touchent un composant utile à
+/// Windows, sans en écarter aucun.
 /// </summary>
 public static class ComponentPlanner
 {
@@ -40,7 +41,7 @@ public static class ComponentPlanner
         var image = target.MountDirectory;
         var steps = new List<PlanStep>();
 
-        var appx = CheckRemovalPatterns(context, ComponentKind.Appx, options.RemoveAppx, "components.removeAppx", build);
+        var appx = PatternsOf(context, ComponentKind.Appx, options.RemoveAppx, "components.removeAppx", build);
         if (appx.Count > 0)
         {
             steps.Add(RemovalStep(
@@ -50,7 +51,7 @@ public static class ComponentPlanner
                 new RemoveProvisionedAppxAction(image, appx) { Description = $"Supprime les applications provisionnées : {PlanningSupport.FormatList(appx, 10)}" }));
         }
 
-        var capabilities = CheckRemovalPatterns(context, ComponentKind.Capability, options.RemoveCapabilities, "components.removeCapabilities", build);
+        var capabilities = PatternsOf(context, ComponentKind.Capability, options.RemoveCapabilities, "components.removeCapabilities", build);
         if (capabilities.Count > 0)
         {
             steps.Add(RemovalStep(
@@ -60,7 +61,7 @@ public static class ComponentPlanner
                 new RemoveCapabilitiesAction(image, capabilities) { Description = $"Supprime les capacités : {PlanningSupport.FormatList(capabilities, 10)}" }));
         }
 
-        var features = CheckRemovalPatterns(context, ComponentKind.Feature, options.DisableFeatures, "components.disableFeatures", build);
+        var features = PatternsOf(context, ComponentKind.Feature, options.DisableFeatures, "components.disableFeatures", build);
         if (features.Count > 0)
         {
             steps.Add(RemovalStep(
@@ -75,9 +76,14 @@ public static class ComponentPlanner
                 }));
         }
 
-        var packages = CheckRemovalPatterns(context, ComponentKind.Package, options.RemovePackages, "components.removePackages", build);
+        var packages = PatternsOf(context, ComponentKind.Package, options.RemovePackages, "components.removePackages", build);
         if (packages.Count > 0)
         {
+            if (SystemContentPlanner.UnhideMatchingPackages(context, packages) is { } unhide)
+            {
+                steps.Add(unhide);
+            }
+
             steps.Add(RemovalStep(
                 context,
                 "packages-remove",
@@ -85,13 +91,17 @@ public static class ComponentPlanner
                 new RemovePackagesAction(image, packages) { Description = $"Supprime les paquets : {PlanningSupport.FormatList(packages, 10)}" }));
         }
 
-        if (RemovePathsStep(context, options.RemovePaths) is { } pathsStep)
+        if (RemovePathsStep(context, options.RemovePaths, late: false) is { } pathsStep)
         {
             steps.Add(pathsStep);
         }
 
         return steps;
     }
+
+    /// <summary>Chemins qui contiennent Winre.wim, supprimés après son traitement.</summary>
+    internal static IEnumerable<PlanStep> RemoveLatePaths(PlanContext context) =>
+        RemovePathsStep(context, context.Preset.Components?.RemovePaths, late: true) is { } step ? [step] : [];
 
     /// <summary>
     /// Étapes d'ajout pour l'édition courante (cibles Install uniquement) : fonctionnalités (<c>/Enable-Feature /All</c>),
@@ -235,256 +245,138 @@ public static class ComponentPlanner
         ];
     }
 
-    private static List<string> CheckRemovalPatterns(PlanContext context, ComponentKind kind, List<string>? patterns, string optionPath, int? build)
+    /// <summary>Motifs de la liste, signalés s'ils retirent un composant utile ; vide si rien n'est retiré.</summary>
+    private static IReadOnlyList<string> PatternsOf(PlanContext context, ComponentKind kind, List<string>? patterns, string optionPath, int? build)
     {
-        var result = new List<string>();
-        if (patterns is not { Count: > 0 })
-        {
-            return result;
-        }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var usesWinget = context.Preset.PostSetup?.Software?.Any(s => s is { Enabled: true, Kind: SoftwareKind.Winget }) == true;
-        for (var i = 0; i < patterns.Count; i++)
+        foreach (var notice in RemovalAdvice.ForPatterns(kind, patterns, optionPath, build, usesWinget))
         {
-            var raw = patterns[i];
-            if (string.IsNullOrWhiteSpace(raw))
+            // Un ensemble a son propre avertissement ; il ne dit pas qu'un logiciel du preset a besoin de ce qu'il retire.
+            var fromBundle = BundleExpansion.IsFromBundle(context.Preset, RemovalLists.For(kind), patterns![IndexOf(notice.Path)]);
+            if (fromBundle && notice.Reason != RemovalReason.RequiredByWinget)
             {
                 continue;
             }
 
-            var pattern = raw.Trim();
-            if (!seen.Add(pattern))
+            var code = notice.Reason switch
             {
-                continue;
-            }
-
-            var path = $"{optionPath}[{i}]";
-            if (CatalogMatcher.IsTooBroad(pattern))
-            {
-                PlanningSupport.AddIssueOnce(
-                    context,
-                    IssueSeverity.Error,
-                    ComponentIssueCodes.PatternTooBroad,
-                    $"Motif {PlanningSupport.Quote(pattern)} refusé : sans aucune partie fixe, il désignerait toutes les {KindLabel(kind)} de l'image.",
-                    path);
-                continue;
-            }
-
-            var conflicts = CatalogMatcher.FindProtectedConflicts(kind, [pattern]);
-            if (conflicts.Count > 0)
-            {
-                PlanningSupport.AddIssueOnce(
-                    context,
-                    IssueSeverity.Error,
-                    ComponentIssueCodes.ProtectedComponent,
-                    $"Motif {PlanningSupport.Quote(pattern)} refusé : il désigne des composants protégés à ne jamais supprimer ({PlanningSupport.FormatList(conflicts.Select(c => Describe(c.Entry)), 3)}).",
-                    path);
-                continue;
-            }
-
-            var hits = CatalogMatcher.FindEntries(ComponentCatalogs.EntriesFor(kind), pattern)
-                .Where(e => !e.Protected && e.AppliesToBuild(build))
-                .ToList();
-            var wingetHits = hits.OfType<AppxCatalogEntry>().Where(e => e.RequiredByWinget).ToList();
-            if (usesWinget && wingetHits.Count > 0)
-            {
-                PlanningSupport.AddIssueOnce(
-                    context,
-                    IssueSeverity.Error,
-                    ComponentIssueCodes.RequiredByWinget,
-                    $"Motif {PlanningSupport.Quote(pattern)} refusé : il supprime {PlanningSupport.FormatList(wingetHits.Select(Describe), 3)}, requis par les logiciels installés avec winget en post-installation.",
-                    path);
-                continue;
-            }
-
-            foreach (var entry in hits.Where(e => e.WarnsOnRemoval))
-            {
-                PlanningSupport.AddIssueOnce(
-                    context,
-                    IssueSeverity.Warning,
-                    ComponentIssueCodes.RiskyComponent,
-                    $"Le motif {PlanningSupport.Quote(pattern)} supprime {Describe(entry)} (risque {RiskLabel(entry.Risk)})"
-                        + (string.IsNullOrWhiteSpace(entry.Notes) ? "." : $" : {entry.Notes}"),
-                    path);
-            }
-
-            result.Add(pattern);
+                RemovalReason.TooBroad => ComponentIssueCodes.PatternTooBroad,
+                RemovalReason.Protected => ComponentIssueCodes.ProtectedComponent,
+                RemovalReason.RequiredByWinget => ComponentIssueCodes.RequiredByWinget,
+                _ => ComponentIssueCodes.RiskyComponent,
+            };
+            PlanningSupport.AddIssueOnce(context, IssueSeverity.Warning, code, notice.Message, fromBundle ? "components.removeBundles" : notice.Path, notice.Detail);
         }
 
-        return result;
+        var set = RemovalPatterns.Parse(patterns);
+        return set.IsEmpty ? [] : RemovalPatterns.Normalize(patterns);
     }
 
-    private static PlanStep? RemovePathsStep(PlanContext context, List<string>? paths)
+    private static int IndexOf(string path) => int.Parse(path[(path.LastIndexOf('[') + 1)..^1], CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Fichiers et dossiers à supprimer. Ceux qui contiennent Winre.wim attendent la fin de l'édition si WinRE est traité
+    /// (<paramref name="late"/>). Les motifs, et les dossiers dont une partie est conservée, sont résolus à l'exécution.
+    /// </summary>
+    private static PlanStep? RemovePathsStep(PlanContext context, List<string>? paths, bool late)
     {
         if (paths is not { Count: > 0 })
         {
             return null;
         }
 
-        var target = context.RequireTarget();
-        var serviceWinRE = context.Preset.BootImage?.ServiceWinRE == true;
-        var accepted = new List<ImagePathCheck>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < paths.Count; i++)
+        if (!late)
         {
-            var raw = paths[i];
-            if (string.IsNullOrWhiteSpace(raw))
+            foreach (var notice in RemovalAdvice.ForPaths(paths, "components.removePaths"))
             {
-                continue;
-            }
+                var invalid = notice.Reason == RemovalReason.InvalidPath;
+                if (!invalid && BundleExpansion.IsFromBundle(context.Preset, RemovalList.Paths, paths[IndexOf(notice.Path)]))
+                {
+                    continue;
+                }
 
-            var path = $"components.removePaths[{i}]";
-            var check = ImagePathGuard.Check(raw);
-            if (!check.IsAllowed)
-            {
                 PlanningSupport.AddIssueOnce(
                     context,
-                    IssueSeverity.Error,
-                    check.Verdict == ImagePathVerdict.Critical ? ComponentIssueCodes.CriticalRemovePath : ComponentIssueCodes.InvalidRemovePath,
-                    $"Chemin à supprimer {PlanningSupport.Quote(raw.Trim())} refusé : {check.Problem}.",
-                    path);
-                continue;
-            }
-
-            var relative = check.RelativePath!;
-            if (serviceWinRE && TouchesWinRE(relative))
-            {
-                PlanningSupport.AddIssueOnce(
-                    context,
-                    IssueSeverity.Error,
-                    ComponentIssueCodes.WinREPathRemoved,
-                    $"Chemin à supprimer {PlanningSupport.Quote(raw.Trim())} refusé : Winre.wim est servi plus loin dans le plan (bootImage.serviceWinRE).",
-                    path);
-                continue;
-            }
-
-            if (seen.Add(relative))
-            {
-                accepted.Add(check);
+                    invalid ? IssueSeverity.Error : IssueSeverity.Warning,
+                    invalid ? ComponentIssueCodes.InvalidRemovePath : ComponentIssueCodes.CriticalRemovePath,
+                    notice.Message,
+                    notice.Path,
+                    notice.Detail);
             }
         }
 
+        var target = context.RequireTarget();
+        var serviceWinRE = context.Preset.BootImage?.ServiceWinRE == true;
+        var checks = paths.Select(ImagePathGuard.Check).Where(c => c.IsAllowed).ToList();
+        var kept = checks.Where(c => c.IsKept).Select(c => c.RelativePath!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var accepted = checks
+            .Where(c => !c.IsKept && late == (serviceWinRE && TouchesWinRE(c.RelativePath!)))
+            .DistinctBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         if (accepted.Count == 0)
         {
             return null;
         }
 
-        PlanningSupport.AddIssueOnce(
-            context,
-            IssueSeverity.Warning,
-            ComponentIssueCodes.RemovePathsDanger,
-            $"Suppression de {Count(accepted.Count, "chemin")} dans l'image sans contrôle de dépendances : la vérification des fichiers système ou une mise à jour "
-                + "peut les restaurer ou échouer. Testez l'image avant de la déployer.",
-            "components.removePaths");
+        if (late)
+        {
+            PlanningSupport.AddIssueOnce(
+                context,
+                IssueSeverity.Warning,
+                ComponentIssueCodes.WinREPathRemoved,
+                "WinRE est personnalisé puis supprimé de l'image.",
+                "bootImage.serviceWinRE",
+                "Winre.wim est supprimé après son traitement : désactivez ce traitement pour gagner du temps.");
+        }
 
         var actions = new List<PlanAction>();
+        var patterns = new List<string>();
         foreach (var check in accepted)
         {
             var relative = check.RelativePath!;
-            if (check.HasWildcard)
+            if (check.HasWildcard || kept.Any(k => MayOverlap(relative, k)))
             {
-                actions.Add(WildcardDeleteAction(context, relative));
+                patterns.Add(relative);
+                continue;
             }
-            else
+
+            actions.Add(new DeletePathAction(context.InImage(relative))
             {
-                actions.Add(new DeletePathAction(context.InImage(relative))
-                {
-                    TakeOwnership = true,
-                    Recurse = true,
-                    IgnoreMissing = true,
-                    Description = $"Supprime {relative} de l'image",
-                });
-            }
+                TakeOwnership = true,
+                Recurse = true,
+                IgnoreMissing = true,
+                Description = $"Supprime {relative} de l'image",
+            });
+        }
+
+        if (patterns.Count > 0)
+        {
+            actions.Add(new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep)))))
+            {
+                Description = $"Supprime de l'image : {PlanningSupport.FormatList(patterns, 10)}",
+            });
         }
 
         return new PlanStep
         {
-            Id = context.StepId("paths-remove"),
+            Id = context.StepId(late ? "paths-remove-late" : "paths-remove"),
             Title = $"Suppression de fichiers et dossiers de l'image ({Count(accepted.Count, "chemin")})",
-            Phase = PlanPhase.RemoveComponents,
+            Phase = late ? PlanPhase.Cleanup : PlanPhase.RemoveComponents,
             TargetLabel = target.Label,
             Actions = actions,
         };
     }
 
+    /// <summary>Vrai si un chemin conservé peut se trouver dans le chemin supprimé, ou l'inverse.</summary>
+    private static bool MayOverlap(string removed, string kept) =>
+        removed.Split('\\').Zip(kept.Split('\\')).All(p => PatternOverlap.Intersects(p.First, p.Second));
+
     /// <summary>Vrai si la suppression vise Winre.wim (ou un dossier qui le contient).</summary>
     private static bool TouchesWinRE(string relative)
     {
-        if (!Wildcard.HasWildcards(relative))
-        {
-            return WinPath.IsUnder(ImagePaths.WinRE, relative);
-        }
-
-        var separator = relative.LastIndexOf('\\');
-        var parent = separator < 0 ? string.Empty : relative[..separator];
-        var leaf = separator < 0 ? relative : relative[(separator + 1)..];
-        var rest = parent.Length == 0
-            ? ImagePaths.WinRE
-            : ImagePaths.WinRE.StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase) ? ImagePaths.WinRE[(parent.Length + 1)..] : null;
-        if (rest is null)
-        {
-            return false;
-        }
-
-        var child = rest.Split('\\')[0];
-        return Wildcard.IsMatch(child, leaf);
-    }
-
-    /// <summary>
-    /// Suppression d'un motif (joker dans le dernier élément) résolu à l'exécution : prise de possession par le groupe
-    /// Administrateurs (SID, indépendant de la langue) puis suppression, pour chaque élément du dossier parent. D'un lien
-    /// (jonction, lien symbolique), seul le lien est modifié et supprimé : sa cible peut être un dossier de l'ordinateur.
-    /// </summary>
-    private static PowerShellAction WildcardDeleteAction(PlanContext context, string relative)
-    {
-        var separator = relative.LastIndexOf('\\');
-        var parent = separator < 0 ? context.RequireTarget().MountDirectory : context.InImage(relative[..separator]);
-        var leaf = separator < 0 ? relative : relative[(separator + 1)..];
-        var regex = "^" + string.Concat(leaf.Select(c => c switch
-        {
-            '*' => ".*",
-            '?' => ".",
-            _ => Regex.Escape(c.ToString()),
-        })) + "$";
-
-        var script = PlanningSupport.Script(
-        [
-            "$ErrorActionPreference = 'Stop'",
-            $"$parent = {PlanningSupport.PowerShellLiteral(parent)}",
-            $"$pattern = {PlanningSupport.PowerShellLiteral(regex)}",
-            $"$icacls = {PlanningSupport.PowerShellLiteral(context.Tools.IcaclsPath)}",
-            "if (-not (Test-Path -LiteralPath $parent -PathType Container)) {",
-            "    Write-Output ('Dossier absent : ' + $parent)",
-            "    return",
-            "}",
-            "$items = @(Get-ChildItem -LiteralPath $parent -Force | Where-Object { $_.Name -match $pattern })",
-            "if ($items.Count -eq 0) {",
-            $"    Write-Output ({PlanningSupport.PowerShellLiteral($"Aucun élément ne correspond à {leaf} dans ")} + $parent)",
-            "    return",
-            "}",
-            "foreach ($item in $items) {",
-            "    $path = $item.FullName",
-            "    # Lien (jonction, lien symbolique) : seul le lien est modifié (/L) et supprimé, jamais sa cible, qui peut être hors de l'image.",
-            "    $isLink = [bool]($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)",
-            "    $options = @('/L', '/C', '/Q')",
-            "    if ($item.PSIsContainer -and -not $isLink) { $options += '/T' }",
-            "    # Sortie d'erreur d'icacls ignorée sans erreur bloquante (Windows PowerShell 5.1 avec sortie redirigée).",
-            "    $ErrorActionPreference = 'Continue'",
-            "    & $icacls $path /setowner '*S-1-5-32-544' $options 2>&1 | Out-Null",
-            "    & $icacls $path /grant '*S-1-5-32-544:F' $options 2>&1 | Out-Null",
-            "    $ErrorActionPreference = 'Stop'",
-            "    if ($item.PSIsContainer -and $isLink) {",
-            "        [System.IO.Directory]::Delete($path)",
-            "    }",
-            "    else {",
-            "        Remove-Item -LiteralPath $path -Recurse -Force",
-            "    }",
-            "    Write-Output ('Supprimé : ' + $path)",
-            "}",
-        ]);
-
-        return new PowerShellAction(script) { Description = $"Supprime les éléments {relative} de l'image" };
+        var segments = relative.Split('\\');
+        var target = ImagePaths.WinRE.Split('\\');
+        return segments.Length <= target.Length && segments.Zip(target).All(p => Wildcard.IsMatch(p.Second, p.First));
     }
 
     private static IEnumerable<PlanStep> FeatureSteps(PlanContext context, FeatureOptions options)
@@ -753,25 +645,6 @@ public static class ComponentPlanner
         TargetLabel = context.RequireTarget().Label,
         Actions = [action],
         IsLongRunning = true,
-    };
-
-    private static string Describe(ComponentCatalogEntry entry) =>
-        string.Equals(entry.Name, entry.PrimaryName, StringComparison.OrdinalIgnoreCase) ? entry.Name : $"{entry.Name} ({entry.PrimaryName})";
-
-    private static string KindLabel(ComponentKind kind) => kind switch
-    {
-        ComponentKind.Appx => "applications provisionnées",
-        ComponentKind.Capability => "capacités",
-        ComponentKind.Feature => "fonctionnalités",
-        _ => "paquets",
-    };
-
-    private static string RiskLabel(RiskLevel risk) => risk switch
-    {
-        RiskLevel.Dangerous => "dangereux",
-        RiskLevel.Risky => "élevé",
-        RiskLevel.Caution => "modéré",
-        _ => "faible",
     };
 
     private static string Count(int count, string noun) => count + " " + noun + (count > 1 ? "s" : string.Empty);

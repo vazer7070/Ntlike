@@ -112,6 +112,7 @@ public sealed class PlanBuilder
             Add(UnattendPlanner.EmbedInImage(context));
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
+            Add(SystemContentPlanner.Finish(context));
             Add(ImagePlanner.Unmount(context));
             context.EndEdition();
         }

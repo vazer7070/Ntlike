@@ -10,14 +10,14 @@ namespace Ntlike.Core.Components;
 internal static class PlanningSupport
 {
     /// <summary>Ajoute un problème s'il n'a pas déjà été signalé (même gravité, code, message et chemin) : évite les doublons entre éditions.</summary>
-    public static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null)
+    public static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null, string? detail = null)
     {
         if (context.Issues.Any(i => i.Severity == severity && i.Code == code && i.Message == message && i.Path == path))
         {
             return;
         }
 
-        context.AddIssue(severity, code, message, path);
+        context.Issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
     }
 
     /// <summary>Ajoute des problèmes calculés à l'avance, sans doublon.</summary>
@@ -25,7 +25,7 @@ internal static class PlanningSupport
     {
         foreach (var issue in issues)
         {
-            AddIssueOnce(context, issue.Severity, issue.Code, issue.Message, issue.Path);
+            AddIssueOnce(context, issue.Severity, issue.Code, issue.Message, issue.Path, issue.Detail);
         }
     }
 

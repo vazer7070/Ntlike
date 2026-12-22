@@ -7,13 +7,13 @@ namespace Ntlike.Core.Components;
 /// <summary>Verdict du contrôle d'un chemin à supprimer dans l'image.</summary>
 public enum ImagePathVerdict
 {
-    /// <summary>Chemin accepté (la suppression reste dangereuse : aucun contrôle de dépendances).</summary>
+    /// <summary>Chemin accepté.</summary>
     Allowed,
 
     /// <summary>Chemin mal formé (absolu, <c>..</c>, caractères interdits…) ou qui passe par un lien de compatibilité.</summary>
     Invalid,
 
-    /// <summary>Chemin indispensable au système ou à NTLike (ou dossier qui en contient un).</summary>
+    /// <summary>Chemin utile au système ou à NTLike (ou dossier qui en contient un) : il est supprimé, avec un avertissement.</summary>
     Critical,
 }
 
@@ -21,27 +21,31 @@ public enum ImagePathVerdict
 /// <param name="Input">Valeur saisie.</param>
 /// <param name="RelativePath">Chemin normalisé relatif à la racine de l'image (sans <c>\</c> initial), ou null s'il est invalide.</param>
 /// <param name="Verdict">Verdict.</param>
-/// <param name="Problem">Raison du refus (français), ou null.</param>
+/// <param name="Problem">Raison du refus ou de l'avertissement (français), ou null.</param>
 public sealed record ImagePathCheck(string? Input, string? RelativePath, ImagePathVerdict Verdict, string? Problem)
 {
-    /// <summary>Vrai si la suppression est acceptée.</summary>
-    public bool IsAllowed => Verdict == ImagePathVerdict.Allowed;
+    /// <summary>Vrai si le chemin est utilisable ; un chemin indispensable au système l'est aussi (<see cref="IsCritical"/>).</summary>
+    public bool IsAllowed => Verdict != ImagePathVerdict.Invalid;
 
-    /// <summary>Vrai si le dernier élément contient un joker (résolu à l'exécution dans le dossier parent).</summary>
+    /// <summary>Vrai si la suppression peut empêcher Windows de démarrer.</summary>
+    public bool IsCritical => Verdict == ImagePathVerdict.Critical;
+
+    /// <summary>Vrai pour un chemin précédé de <c>!</c>, qui est conservé.</summary>
+    public bool IsKept { get; init; }
+
+    /// <summary>Vrai si un élément du chemin contient un joker (résolu à l'exécution).</summary>
     public bool HasWildcard => RelativePath is not null && Wildcard.HasWildcards(RelativePath);
 }
 
 /// <summary>
 /// Contrôle des chemins à supprimer dans une image montée (<c>components.removePaths</c>) : le chemin doit être relatif à la
-/// racine de l'image, sans <c>..</c>, sans jeton, sans nom court 8.3 ambigu ni joker ailleurs que dans le dernier élément,
-/// sans passer par un lien de compatibilité de Windows (<see cref="CompatibilityLinks"/>), et ne doit viser ni contenir
-/// aucun élément indispensable (Windows, System32, WinSxS, ruches du registre, fichiers d'amorçage, WebView2, dossiers
-/// utilisés par NTLike…).
+/// racine de l'image, sans <c>..</c>, sans jeton, sans nom court 8.3 ambigu et sans passer par un lien de compatibilité de
+/// Windows (<see cref="CompatibilityLinks"/>). Un chemin qui vise ou contient un élément indispensable (Windows, System32,
+/// WinSxS, ruches du registre, fichiers d'amorçage, WebView2, dossiers utilisés par NTLike…) est accepté et signalé.
 /// </summary>
-/// <remarks>Filet de sécurité, pas une garantie : une suppression acceptée peut toujours casser l'image.</remarks>
 public static partial class ImagePathGuard
 {
-    /// <summary>Dossiers indispensables : ni eux ni leurs dossiers parents ne peuvent être supprimés (leur contenu peut l'être).</summary>
+    /// <summary>Dossiers indispensables : leur suppression, ou celle d'un dossier parent, est signalée (pas celle de leur contenu).</summary>
     public static IReadOnlyList<string> CriticalFolders { get; } =
     [
         "Windows",
@@ -76,7 +80,7 @@ public static partial class ImagePathGuard
         @"Users\Public",
     ];
 
-    /// <summary>Arborescences protégées : ni le dossier, ni son contenu, ni ses dossiers parents ne peuvent être supprimés.</summary>
+    /// <summary>Arborescences indispensables : la suppression du dossier, de son contenu ou d'un dossier parent est signalée.</summary>
     public static IReadOnlyList<string> CriticalTrees { get; } =
     [
         @"Windows\WinSxS",
@@ -180,6 +184,20 @@ public static partial class ImagePathGuard
         [@"Users\Public\Documents\Mes vidéos"] = @"Users\Public\Videos",
     };
 
+    /// <summary>Dossiers (la racine comprise) où un motif sans début de nom (<c>*.dll</c>) est signalé.</summary>
+    private static readonly string[] BroadPatternFolders =
+    [
+        string.Empty,
+        "Windows",
+        @"Windows\System32",
+        @"Windows\SysWOW64",
+        @"Windows\System32\drivers",
+        "Program Files",
+        "Program Files (x86)",
+        "ProgramData",
+        "Users",
+    ];
+
     private static readonly string[] Tokens = ["{mount}", "{media}", "{workspace}", "{temp}", "{output}", "{preset}"];
 
     private static readonly string[] ReservedNames =
@@ -189,8 +207,11 @@ public static partial class ImagePathGuard
         "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
 
-    /// <summary>Contrôle un chemin relatif à la racine de l'image.</summary>
-    public static ImagePathCheck Check(string? path)
+    /// <summary>Contrôle un chemin relatif à la racine de l'image ; précédé de <c>!</c>, il désigne ce qui est conservé.</summary>
+    public static ImagePathCheck Check(string? path) =>
+        RemovalPatterns.IsKeep(path) ? CheckPath(RemovalPatterns.Bare(path!)) with { Input = path, IsKept = true } : CheckPath(path);
+
+    private static ImagePathCheck CheckPath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -210,7 +231,7 @@ public static partial class ImagePathGuard
 
         if (value.Contains(':'))
         {
-            return Invalid(path, "chemin absolu (ou flux de données alternatif) interdit : chemin relatif à la racine de l'image attendu, ex. Windows\\System32\\OneDriveSetup.exe");
+            return Invalid(path, "chemin absolu ou flux de données : chemin relatif à la racine de l'image attendu, ex. Windows\\System32\\OneDriveSetup.exe");
         }
 
         if (Tokens.Any(t => value.Contains(t, StringComparison.OrdinalIgnoreCase)))
@@ -221,12 +242,12 @@ public static partial class ImagePathGuard
         var segments = value.Split('\\', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length == 0)
         {
-            return Critical(path, string.Empty, "racine de l'image");
+            return Invalid(path, "racine de l'image");
         }
 
         for (var i = 0; i < segments.Length; i++)
         {
-            var problem = SegmentProblem(segments[i], isLast: i == segments.Length - 1);
+            var problem = SegmentProblem(segments[i]);
             if (problem is not null)
             {
                 return Invalid(path, problem);
@@ -241,48 +262,41 @@ public static partial class ImagePathGuard
                 $"« {link} » est un lien de compatibilité de Windows, dont la cible peut être un dossier de cet ordinateur : indiquez le chemin réel dans l'image, « {FollowCompatibilityLinks(relative)} »");
         }
 
-        var protectedPaths = CriticalFolders.Concat(CriticalTrees).Concat(CriticalFiles).ToList();
+        return CriticalReason(segments) is { } reason
+            ? new ImagePathCheck(path, relative, ImagePathVerdict.Critical, reason)
+            : new ImagePathCheck(path, relative, ImagePathVerdict.Allowed, null);
+    }
+
+    /// <summary>
+    /// Élément indispensable que le chemin désigne, contient ou dont il fait partie, ou null. Un motif sans début de nom
+    /// (<c>*.dll</c>) dans un dossier indispensable l'est aussi.
+    /// </summary>
+    private static string? CriticalReason(IReadOnlyList<string> segments)
+    {
+        foreach (var candidate in CriticalFolders.Concat(CriticalTrees).Concat(CriticalFiles))
+        {
+            var parts = candidate.Split('\\');
+            if (parts.Length >= segments.Count && segments.Zip(parts).All(p => Wildcard.IsMatch(p.Second, p.First)))
+            {
+                return $"désigne ou contient {candidate}, indispensable au système";
+            }
+        }
+
+        foreach (var tree in CriticalTrees)
+        {
+            var parts = tree.Split('\\');
+            if (parts.Length < segments.Count && parts.Zip(segments).All(p => Wildcard.IsMatch(p.First, p.Second)))
+            {
+                return $"élément de {tree}, indispensable au système";
+            }
+        }
+
         var leaf = segments[^1];
-        if (!Wildcard.HasWildcards(leaf))
-        {
-            var tree = CriticalTrees.FirstOrDefault(t => WinPath.IsUnder(relative, t));
-            if (tree is not null)
-            {
-                return Critical(path, relative, $"élément de {tree}, arborescence indispensable au système");
-            }
-
-            var contained = protectedPaths.FirstOrDefault(c => WinPath.IsUnder(c, relative));
-            if (contained is not null)
-            {
-                return Critical(
-                    path,
-                    relative,
-                    WinPath.EqualsPath(contained, relative) ? "élément indispensable au système" : $"contient {contained}, indispensable au système");
-            }
-
-            return new ImagePathCheck(path, relative, ImagePathVerdict.Allowed, null);
-        }
-
-        var parent = string.Join('\\', segments[..^1]);
-        if (parent.Length > 0)
-        {
-            var tree = CriticalTrees.FirstOrDefault(t => WinPath.IsUnder(parent, t));
-            if (tree is not null)
-            {
-                return Critical(path, relative, $"élément de {tree}, arborescence indispensable au système");
-            }
-        }
-
-        foreach (var candidate in protectedPaths)
-        {
-            var child = ChildBelow(candidate, parent);
-            if (child is not null && Wildcard.IsMatch(child, leaf))
-            {
-                return Critical(path, relative, $"le motif désignerait {candidate}, indispensable au système");
-            }
-        }
-
-        return new ImagePathCheck(path, relative, ImagePathVerdict.Allowed, null);
+        var parent = string.Join('\\', segments.Take(segments.Count - 1));
+        var wildcard = leaf.IndexOfAny(['*', '?']);
+        return wildcard >= 0 && leaf[..wildcard].Count(char.IsLetterOrDigit) < 3 && BroadPatternFolders.Contains(parent, StringComparer.OrdinalIgnoreCase)
+            ? $"désigne une grande partie de {(parent.Length == 0 ? "l'image" : parent)}"
+            : null;
     }
 
     /// <summary>Lien de compatibilité que <paramref name="relative"/> désigne ou traverse, ou null.</summary>
@@ -299,28 +313,7 @@ public static partial class ImagePathGuard
         return relative;
     }
 
-    /// <summary>Premier élément de <paramref name="path"/> sous <paramref name="parent"/> (racine si vide), ou null s'il n'est pas dessous.</summary>
-    private static string? ChildBelow(string path, string parent)
-    {
-        string rest;
-        if (parent.Length == 0)
-        {
-            rest = path;
-        }
-        else if (path.StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase))
-        {
-            rest = path[(parent.Length + 1)..];
-        }
-        else
-        {
-            return null;
-        }
-
-        var index = rest.IndexOf('\\');
-        return index < 0 ? rest : rest[..index];
-    }
-
-    private static string? SegmentProblem(string segment, bool isLast)
+    private static string? SegmentProblem(string segment)
     {
         if (segment is "." or "..")
         {
@@ -330,11 +323,6 @@ public static partial class ImagePathGuard
         if (segment.IndexOfAny(['<', '>', '"', '|']) >= 0)
         {
             return $"caractère interdit dans « {segment} »";
-        }
-
-        if (Wildcard.HasWildcards(segment) && !isLast)
-        {
-            return "joker autorisé uniquement dans le dernier élément du chemin";
         }
 
         if (segment.StartsWith(' ') || segment.EndsWith(' ') || segment.EndsWith('.'))
@@ -357,8 +345,6 @@ public static partial class ImagePathGuard
     }
 
     private static ImagePathCheck Invalid(string? input, string problem) => new(input, null, ImagePathVerdict.Invalid, problem);
-
-    private static ImagePathCheck Critical(string? input, string relative, string problem) => new(input, relative, ImagePathVerdict.Critical, problem);
 
     [GeneratedRegex(@"~[0-9]+(\.|$)", RegexOptions.CultureInvariant)]
     private static partial Regex ShortName();

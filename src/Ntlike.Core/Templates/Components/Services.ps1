@@ -1,0 +1,40 @@
+# Services et pilotes de service : clé supprimée de chaque ControlSet de l'image.
+$set = New-NtlPatternSet -Patterns $patterns
+$roots = @([Ntlike.Offline.Registry]::SubKeys($system) | Where-Object { $_ -match '^ControlSet\d{3}$' } | ForEach-Object { $system + '\' + $_ + '\Services' })
+$names = @($roots | ForEach-Object { [Ntlike.Offline.Registry]::SubKeys($_) } | Sort-Object -Unique)
+$removed = @{}
+foreach ($name in $names) {
+    # Une clé sans Type ni ImagePath n'est pas un service (réglages d'un fournisseur).
+    $isService = $false
+    foreach ($root in $roots) {
+        if ($null -ne [Ntlike.Offline.Registry]::Read($root + '\' + $name, 'Type')) {
+            $isService = $true
+        }
+    }
+    if (-not $isService -or $null -eq (Find-NtlPattern -Set $set -Names @($name))) {
+        continue
+    }
+    Invoke-NtlRemoval -NtlLabel $name -NtlAction {
+        foreach ($root in $roots) {
+            [void][Ntlike.Offline.Registry]::DeleteKey($root + '\' + $name)
+        }
+        $removed[$name] = @()
+    }
+}
+
+# Services conservés dont un prérequis vient d'être retiré : ils ne démarreront plus.
+foreach ($root in $roots) {
+    foreach ($name in [Ntlike.Offline.Registry]::SubKeys($root)) {
+        foreach ($needed in @([Ntlike.Offline.Registry]::Read($root + '\' + $name, 'DependOnService'))) {
+            if ($needed -and $removed.ContainsKey($needed) -and $removed[$needed] -notcontains $name) {
+                $removed[$needed] += $name
+            }
+        }
+    }
+}
+foreach ($name in @($removed.Keys | Sort-Object)) {
+    if ($removed[$name].Count -gt 0) {
+        Write-NtlWarning ('Sans ' + $name + ', ces services ne démarreront plus : ' + ($removed[$name] -join ', ') + '.')
+    }
+}
+Write-NtlSummary -Set $set

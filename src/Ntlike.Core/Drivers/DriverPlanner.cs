@@ -1,8 +1,10 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -37,6 +39,11 @@ public static class DriverPlanner
             steps.Add(removal);
         }
 
+        if (InboxRemovalStep(context, target, options) is { } inbox)
+        {
+            steps.Add(inbox);
+        }
+
         var forceUnsigned = options.ForceUnsigned;
         var sources = options.Sources ?? [];
         for (var i = 0; i < sources.Count; i++)
@@ -67,43 +74,30 @@ public static class DriverPlanner
         return steps;
     }
 
+    /// <summary>Vrai si le motif de pilote tiers ne contient aucune lettre ni chiffre, donc désigne tout.</summary>
+    internal static bool IsBroad(string pattern) => CatalogMatcher.IsTooBroad(pattern.Trim());
+
+    internal static string BroadMessage(string pattern) => $"{RemovalAdvice.Quote(pattern.Trim())} retire tous les pilotes tiers de l'image.";
+
     private static PlanStep? RemovalStep(PlanContext context, ImageTarget target, DriverOptions options)
     {
-        if ((options.RemoveDriverTargets & target.AsTargetFlag) == ImageTargets.None || options.RemoveDrivers is not { Count: > 0 } raw)
+        var patterns = RemovalPatterns.Normalize(options.RemoveDrivers);
+        if ((options.RemoveDriverTargets & target.AsTargetFlag) == ImageTargets.None || RemovalPatterns.Parse(patterns).IsEmpty)
         {
             return null;
         }
 
-        var patterns = new List<string>();
-        for (var i = 0; i < raw.Count; i++)
+        for (var i = 0; i < options.RemoveDrivers.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(raw[i]))
-            {
-                continue;
-            }
-
-            var pattern = raw[i].Trim();
-            if (CatalogMatcher.IsTooBroad(pattern))
+            if (options.RemoveDrivers[i] is { } pattern && IsBroad(pattern))
             {
                 PlanningSupport.AddIssueOnce(
                     context,
-                    IssueSeverity.Error,
+                    IssueSeverity.Warning,
                     DriverIssueCodes.RemovePatternTooBroad,
-                    $"Motif de pilote à supprimer {PlanningSupport.Quote(pattern)} refusé : sans partie fixe, il est trop large pour être volontaire ; "
-                        + "indiquez un nom (ex. « contoso*.inf »), ou « oem*.inf » pour supprimer délibérément tous les pilotes tiers.",
+                    BroadMessage(pattern),
                     $"drivers.removeDrivers[{i}]");
-                continue;
             }
-
-            if (!patterns.Contains(pattern, StringComparer.OrdinalIgnoreCase))
-            {
-                patterns.Add(pattern);
-            }
-        }
-
-        if (patterns.Count == 0)
-        {
-            return null;
         }
 
         return new PlanStep
@@ -116,11 +110,45 @@ public static class DriverPlanner
             [
                 new RemoveDriversAction(target.MountDirectory, patterns)
                 {
-                    Description = $"Supprime les pilotes tiers (non intégrés à Windows) correspondant à : {PlanningSupport.FormatList(patterns, 10)}",
+                    Description = $"Supprime les pilotes tiers : {PlanningSupport.FormatList(patterns, 10)}",
                 },
             ],
             IsLongRunning = true,
         };
+    }
+
+    /// <summary>
+    /// Pilotes fournis avec Windows (<see cref="DriverOptions.RemoveInboxDrivers"/>), que DISM ne retire pas : dossier du magasin
+    /// de pilotes, fichiers de <c>Windows\INF</c> et base de pilotes (ruches DRIVERS et SYSTEM).
+    /// </summary>
+    private static PlanStep? InboxRemovalStep(PlanContext context, ImageTarget target, DriverOptions options)
+    {
+        var patterns = RemovalPatterns.Normalize(options.RemoveInboxDrivers);
+        if ((options.RemoveDriverTargets & target.AsTargetFlag) == ImageTargets.None || RemovalPatterns.Parse(patterns).IsEmpty)
+        {
+            return null;
+        }
+
+        var scope = target.Kind == ImageTargetKind.Install ? null : RegistryPlanner.BootImageHiveScope;
+        OfflineHiveKind[] hives = [OfflineHiveKind.System, OfflineHiveKind.Drivers];
+        return RegistryPlanner.BuildHiveStep(
+            context,
+            target,
+            "drivers-inbox-remove",
+            "Suppression : pilotes fournis avec Windows",
+            PlanPhase.Drivers,
+            hives,
+            [
+                new PowerShellAction(SystemScripts.Build(
+                    context,
+                    "InboxDrivers.ps1",
+                    ("patterns", patterns),
+                    ("databases", hives.Select(h => SystemScripts.HiveName(h, scope) + @"\DriverDatabase"))))
+                {
+                    Description = $"Supprime les pilotes fournis avec Windows : {PlanningSupport.FormatList(patterns, 10)}",
+                },
+            ],
+            scope);
     }
 
     private static PlanStep? SourceStep(PlanContext context, ImageTarget target, DriverOptions options, DriverSource source, string optionPath, bool forceUnsigned)

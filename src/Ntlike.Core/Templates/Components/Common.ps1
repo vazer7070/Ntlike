@@ -1,0 +1,558 @@
+# Fonctions communes aux retraits de l'image montée (Windows PowerShell 5.1).
+
+# Registre hors ligne : clés sous HKLM\NTLIKE_*, dont beaucoup appartiennent à TrustedInstaller ou à SYSTEM. Elles sont
+# ouvertes avec REG_OPTION_BACKUP_RESTORE et les privilèges de sauvegarde et de restauration (processus élevé requis).
+if (-not ('Ntlike.Offline.Registry' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Ntlike.Offline
+{
+    public static class Registry
+    {
+        private const int KeyRead = 0x20019;
+        private const uint BackupRestore = 4;
+        private static readonly IntPtr LocalMachine = new IntPtr(unchecked((int)0x80000002));
+        private static bool ready;
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct TokenPrivileges
+        {
+            public uint PrivilegeCount;
+            public long Luid;
+            public uint Attributes;
+        }
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool LookupPrivilegeValue(string systemName, string name, out long luid);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref TokenPrivileges newState, int bufferLength, IntPtr previousState, IntPtr returnLength);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegOpenKeyEx(IntPtr key, string subKey, int options, int desired, out IntPtr result);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegCreateKeyEx(IntPtr key, string subKey, int reserved, string keyClass, uint options, int desired, IntPtr securityAttributes, out IntPtr result, out int disposition);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegEnumKeyEx(IntPtr key, int index, StringBuilder name, ref int nameLength, IntPtr reserved, IntPtr keyClass, IntPtr classLength, IntPtr lastWriteTime);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegEnumValue(IntPtr key, int index, StringBuilder name, ref int nameLength, IntPtr reserved, IntPtr type, IntPtr data, IntPtr dataLength);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegQueryValueEx(IntPtr key, string valueName, IntPtr reserved, out int type, byte[] data, ref int dataLength);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegSetValueEx(IntPtr key, string valueName, int reserved, int type, byte[] data, int dataLength);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern int RegDeleteValue(IntPtr key, string valueName);
+
+        [DllImport("advapi32.dll")]
+        private static extern int RegCloseKey(IntPtr key);
+
+        [DllImport("ntdll.dll")]
+        private static extern int NtDeleteKey(IntPtr key);
+
+        public static bool Exists(string key)
+        {
+            IntPtr handle = Open(key, false);
+            if (handle == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            RegCloseKey(handle);
+            return true;
+        }
+
+        public static string[] SubKeys(string key)
+        {
+            return Enumerate(key, false);
+        }
+
+        public static string[] ValueNames(string key)
+        {
+            return Enumerate(key, true);
+        }
+
+        public static object Read(string key, string name)
+        {
+            IntPtr handle = Open(key, false);
+            if (handle == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            try
+            {
+                int type;
+                int length = 0;
+                int status = RegQueryValueEx(handle, name, IntPtr.Zero, out type, null, ref length);
+                if (status == 2)
+                {
+                    return null;
+                }
+
+                Check(status, key);
+                byte[] data = new byte[length];
+                Check(RegQueryValueEx(handle, name, IntPtr.Zero, out type, data, ref length), key);
+                switch (type)
+                {
+                    case 1:
+                    case 2:
+                        return Encoding.Unicode.GetString(data, 0, length).TrimEnd('\0');
+                    case 4:
+                        return BitConverter.ToInt32(data, 0);
+                    case 7:
+                        return Encoding.Unicode.GetString(data, 0, length).Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
+                    default:
+                        return data;
+                }
+            }
+            finally
+            {
+                RegCloseKey(handle);
+            }
+        }
+
+        public static void CreateKey(string key)
+        {
+            RegCloseKey(Open(key, true));
+        }
+
+        public static void Write(string key, string name, object value)
+        {
+            int type;
+            byte[] data;
+            if (value is int)
+            {
+                type = 4;
+                data = BitConverter.GetBytes((int)value);
+            }
+            else if (value is string[])
+            {
+                type = 7;
+                data = Encoding.Unicode.GetBytes(String.Join("\0", (string[])value) + "\0\0");
+            }
+            else
+            {
+                type = 1;
+                data = Encoding.Unicode.GetBytes((string)value + "\0");
+            }
+
+            IntPtr handle = Open(key, true);
+            try
+            {
+                Check(RegSetValueEx(handle, name, 0, type, data, data.Length), key);
+            }
+            finally
+            {
+                RegCloseKey(handle);
+            }
+        }
+
+        public static bool DeleteValue(string key, string name)
+        {
+            IntPtr handle = Open(key, false);
+            if (handle == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            try
+            {
+                int status = RegDeleteValue(handle, name);
+                if (status != 0 && status != 2)
+                {
+                    Check(status, key);
+                }
+
+                return status == 0;
+            }
+            finally
+            {
+                RegCloseKey(handle);
+            }
+        }
+
+        public static bool DeleteKey(string key)
+        {
+            IntPtr handle = Open(key, false);
+            if (handle == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            try
+            {
+                foreach (string name in Enumerate(key, false))
+                {
+                    DeleteKey(key + "\\" + name);
+                }
+
+                int status = NtDeleteKey(handle);
+                if (status != 0)
+                {
+                    throw new InvalidOperationException(String.Format("{0} : NTSTATUS 0x{1:X8}", key, status));
+                }
+
+                return true;
+            }
+            finally
+            {
+                RegCloseKey(handle);
+            }
+        }
+
+        private static string[] Enumerate(string key, bool values)
+        {
+            List<string> names = new List<string>();
+            IntPtr handle = Open(key, false);
+            if (handle == IntPtr.Zero)
+            {
+                return names.ToArray();
+            }
+
+            try
+            {
+                StringBuilder buffer = new StringBuilder(16384);
+                for (int index = 0; ; index++)
+                {
+                    buffer.Length = 0;
+                    int length = buffer.Capacity;
+                    int status = values
+                        ? RegEnumValue(handle, index, buffer, ref length, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero)
+                        : RegEnumKeyEx(handle, index, buffer, ref length, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    if (status == 259)
+                    {
+                        break;
+                    }
+
+                    Check(status, key);
+                    names.Add(buffer.ToString());
+                }
+            }
+            finally
+            {
+                RegCloseKey(handle);
+            }
+
+            return names.ToArray();
+        }
+
+        private static IntPtr Open(string key, bool create)
+        {
+            if (key == null || !key.StartsWith("NTLIKE_", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Clé hors des ruches de l'image : " + key);
+            }
+
+            EnablePrivileges();
+            if (!create)
+            {
+                IntPtr probe;
+                int status = RegOpenKeyEx(LocalMachine, key, 0, KeyRead, out probe);
+                if (status == 2)
+                {
+                    return IntPtr.Zero;
+                }
+
+                if (status == 0)
+                {
+                    RegCloseKey(probe);
+                }
+            }
+
+            IntPtr handle;
+            int disposition;
+            Check(RegCreateKeyEx(LocalMachine, key, 0, null, BackupRestore, 0, IntPtr.Zero, out handle, out disposition), key);
+            return handle;
+        }
+
+        internal static void EnablePrivileges()
+        {
+            if (!ready)
+            {
+                EnablePrivilege("SeBackupPrivilege");
+                EnablePrivilege("SeRestorePrivilege");
+                ready = true;
+            }
+        }
+
+        private static void EnablePrivilege(string privilege)
+        {
+            IntPtr token;
+            if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token))
+            {
+                Check(Marshal.GetLastWin32Error(), "OpenProcessToken");
+            }
+
+            try
+            {
+                TokenPrivileges state = new TokenPrivileges();
+                state.PrivilegeCount = 1;
+                state.Attributes = 2;
+                if (!LookupPrivilegeValue(null, privilege, out state.Luid))
+                {
+                    Check(Marshal.GetLastWin32Error(), privilege);
+                }
+
+                AdjustTokenPrivileges(token, false, ref state, 0, IntPtr.Zero, IntPtr.Zero);
+                Check(Marshal.GetLastWin32Error(), privilege);
+            }
+            finally
+            {
+                CloseHandle(token);
+            }
+        }
+
+        private static void Check(int status, string what)
+        {
+            if (status != 0)
+            {
+                throw new InvalidOperationException(String.Format("{0} : {1} (code {2})", what, new Win32Exception(status).Message, status));
+            }
+        }
+    }
+
+    // Suppression avec le privilège de restauration : les droits des fichiers ne sont ni consultés ni modifiés. Un fichier de
+    // WinSxS partage les siens avec celui de System32 (lien physique) : en changer le propriétaire toucherait les deux.
+    public static class Files
+    {
+        private const uint DeleteAccess = 0x00010000;
+        private const uint ShareAll = 7;
+        private const uint OpenExisting = 3;
+        private const uint BackupSemantics = 0x02000000;
+        private const uint OpenReparsePoint = 0x00200000;
+        private const uint ReadOnly = 0x1;
+        private const uint Directory = 0x10;
+        private const uint ReparsePoint = 0x400;
+        private const uint InvalidAttributes = 0xFFFFFFFF;
+        private static readonly IntPtr InvalidHandle = new IntPtr(-1);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct FindData
+        {
+            public uint Attributes;
+            public long CreationTime;
+            public long LastAccessTime;
+            public long LastWriteTime;
+            public uint SizeHigh;
+            public uint SizeLow;
+            public uint Reserved0;
+            public uint Reserved1;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string Name;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+            public string ShortName;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileInformationByHandle(IntPtr handle, int infoClass, ref byte info, int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern uint GetFileAttributesW(string name);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool SetFileAttributesW(string name, uint attributes);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindFirstFileW(string name, out FindData data);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool FindNextFileW(IntPtr handle, out FindData data);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool FindClose(IntPtr handle);
+
+        // Fichier, lien ou dossier avec son contenu ; un lien est supprimé sans toucher à sa cible.
+        public static void Delete(string path)
+        {
+            Registry.EnablePrivileges();
+            string full = path.StartsWith("\\\\", StringComparison.Ordinal) ? path : "\\\\?\\" + path;
+            uint attributes = GetFileAttributesW(full);
+            if (attributes == InvalidAttributes)
+            {
+                Throw(path);
+            }
+
+            Delete(full, attributes);
+        }
+
+        private static void Delete(string path, uint attributes)
+        {
+            if ((attributes & Directory) != 0 && (attributes & ReparsePoint) == 0)
+            {
+                foreach (KeyValuePair<string, uint> child in Children(path))
+                {
+                    Delete(path + "\\" + child.Key, child.Value);
+                }
+            }
+
+            if ((attributes & ReadOnly) != 0)
+            {
+                SetFileAttributesW(path, attributes & ~ReadOnly);
+            }
+
+            IntPtr handle = CreateFileW(path, DeleteAccess, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+            if (handle == InvalidHandle)
+            {
+                Throw(path);
+            }
+
+            try
+            {
+                byte delete = 1;
+                if (!SetFileInformationByHandle(handle, 4, ref delete, 1))
+                {
+                    Throw(path);
+                }
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+
+        private static List<KeyValuePair<string, uint>> Children(string path)
+        {
+            List<KeyValuePair<string, uint>> result = new List<KeyValuePair<string, uint>>();
+            FindData data;
+            IntPtr find = FindFirstFileW(path + "\\*", out data);
+            if (find == InvalidHandle)
+            {
+                Throw(path);
+            }
+
+            try
+            {
+                do
+                {
+                    if (data.Name != "." && data.Name != "..")
+                    {
+                        result.Add(new KeyValuePair<string, uint>(data.Name, data.Attributes));
+                    }
+                }
+                while (FindNextFileW(find, out data));
+            }
+            finally
+            {
+                FindClose(find);
+            }
+
+            return result;
+        }
+
+        private static void Throw(string path)
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new InvalidOperationException(String.Format("{0} : {1}", path, new Win32Exception(error).Message));
+        }
+    }
+}
+'@
+}
+
+function Write-NtlLine {
+    param([string]$Text)
+    [Console]::Out.WriteLine($Text)
+}
+
+# Ligne reprise en avertissement de l'étape par NTLike et par le script exporté.
+function Write-NtlWarning {
+    param([string]$Text)
+    Write-NtlLine ('AVERTISSEMENT : ' + ($Text -replace '\s+', ' '))
+}
+
+$script:NtlRemoved = 0
+
+# Retire un élément ; un échec est signalé sans arrêter les autres.
+function Invoke-NtlRemoval {
+    param([string]$NtlLabel, [scriptblock]$NtlAction)
+    try {
+        & $NtlAction
+        $script:NtlRemoved++
+        Write-NtlLine ('Retiré : ' + $NtlLabel)
+    }
+    catch {
+        Write-NtlWarning ($NtlLabel + ' : ' + $_.Exception.GetBaseException().Message)
+    }
+}
+
+# Bilan : nombre d'éléments retirés et motifs sans effet.
+function Write-NtlSummary {
+    param([hashtable]$Set)
+    if ($script:NtlRemoved -gt 1) {
+        Write-NtlLine ([string]$script:NtlRemoved + ' éléments retirés.')
+    }
+    else {
+        Write-NtlLine ([string]$script:NtlRemoved + ' élément retiré.')
+    }
+    $unmatched = @($Set['Remove'] | Where-Object { -not $Set['Used'].ContainsKey($_) })
+    if ($unmatched.Count -gt 0) {
+        Write-NtlLine ('Motifs sans correspondance : ' + ($unmatched -join ', ') + '.')
+    }
+}
+
+function Test-NtlLink {
+    param($Item)
+    return [bool]($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+}
+
+# Supprime un fichier ou un dossier de l'image, sans suivre les liens ; $false s'il n'existe pas.
+function Remove-NtlItem {
+    param([string]$Path)
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) {
+        return $false
+    }
+    if ($env:OS -eq 'Windows_NT') {
+        [Ntlike.Offline.Files]::Delete($item.FullName)
+    }
+    else {
+        Clear-NtlItem -Item $item
+    }
+    return $true
+}
+
+function Clear-NtlItem {
+    param($Item)
+    if ($Item.PSIsContainer) {
+        if (Test-NtlLink $Item) {
+            [System.IO.Directory]::Delete($Item.FullName)
+            return
+        }
+        foreach ($child in @(Get-ChildItem -LiteralPath $Item.FullName -Force)) {
+            Clear-NtlItem -Item $child
+        }
+        $Item.Attributes = [System.IO.FileAttributes]::Directory
+        [System.IO.Directory]::Delete($Item.FullName)
+        return
+    }
+    if (-not (Test-NtlLink $Item) -and ($Item.Attributes -band [System.IO.FileAttributes]::ReadOnly)) {
+        $Item.Attributes = [System.IO.FileAttributes]::Normal
+    }
+    [System.IO.File]::Delete($Item.FullName)
+}
