@@ -45,8 +45,6 @@ public sealed class BatchEditViewModel : ObservableObject
     /// <summary>Délai commun ; null si des éléments n'en ont pas.</summary>
     public TextFieldViewModel? Timeout { get; }
 
-    public bool CanDisable => _items.All(i => i.CanDisable);
-
     public bool? Enabled
     {
         get => Common<StagedItemViewModel, bool?>(_items, i => i.Enabled);

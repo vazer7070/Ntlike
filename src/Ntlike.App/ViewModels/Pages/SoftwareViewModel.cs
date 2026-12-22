@@ -92,7 +92,7 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
 
     public override string Title => "Logiciels";
 
-    public override string Glyph => "\uE896";
+    public override string Glyph => "\uE7B8";
 
     public override NavGroup Group => NavGroup.Integrate;
 

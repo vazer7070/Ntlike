@@ -633,7 +633,7 @@ internal static partial class PostSetupAnalyzer
 
         if (model.CleanupAnswerFiles
             && (model.NeedsFirstLogon
-                || unattend.FirstLogonCommands.Count > 0
+                || unattend.FirstLogonCommands.Any(c => c.Enabled)
                 || context.Contributions.FirstLogonCommands.Count > 0
                 || (unattend.Enabled && unattend.AutoLogon.Enabled)
                 || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))

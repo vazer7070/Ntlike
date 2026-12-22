@@ -55,9 +55,6 @@ public abstract partial class StagedItemViewModel : ObservableObject
 
     public abstract bool Enabled { get; set; }
 
-    /// <summary>Faux si le preset ne sait pas désactiver l'élément : la liste n'affiche pas de case.</summary>
-    public virtual bool CanDisable => true;
-
     /// <summary>Faux si la recherche de la liste masque l'élément.</summary>
     [ObservableProperty]
     private bool _isMatch = true;

@@ -439,7 +439,7 @@ internal static class PresetSummary
     };
 
     private static PresetSummaryGroup? Commands(string title, IReadOnlyCollection<UnattendCommand> commands) =>
-        List(title, commands.OrderBy(c => c.Order).Select((c, i) => string.IsNullOrWhiteSpace(c.Description) ? $"commande {Number(i + 1)}" : c.Description));
+        List(title, commands.Where(c => c.Enabled).OrderBy(c => c.Order).Select((c, i) => string.IsNullOrWhiteSpace(c.Description) ? $"commande {Number(i + 1)}" : c.Description));
 
     private static PresetSummaryGroup? List(string title, IEnumerable<string> items)
     {

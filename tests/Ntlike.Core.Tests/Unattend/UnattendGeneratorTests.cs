@@ -419,6 +419,7 @@ public sealed class UnattendGeneratorTests
         var options = UnattendTestData.Minimal();
         options.BypassHardwareRequirements = true;
         options.WinPECommands.Add(new UnattendCommand { Order = 1, CommandLine = "cmd.exe /c echo preset" });
+        options.WinPECommands.Add(new UnattendCommand { Enabled = false, CommandLine = "cmd.exe /c echo inactive" });
 
         var document = UnattendTestData.Generate(
             UnattendScenario.MediaInstall,

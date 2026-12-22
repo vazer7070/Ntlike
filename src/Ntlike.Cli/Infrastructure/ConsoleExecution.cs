@@ -31,8 +31,15 @@ public sealed class ConsoleExecutionObserver : IExecutionObserver
         ArgumentNullException.ThrowIfNull(step);
         _lastProgressDecile = -1;
 
-        // Les vérifications faites avant la première étape ne sont pas numérotées.
-        _console.WriteMarkupLine(stepNumber == 0 ? $"[bold]{_masker.Apply(step.Title)}[/]" : $"[bold]({stepNumber}/{stepCount})[/] {_masker.Apply(step.Title)}");
+        var title = _masker.Apply(step.Title);
+        if (stepNumber == 0)
+        {
+            // Vérifications faites avant la première étape.
+            _console.WriteMarkupLine($"[bold]{title}[/]");
+            return;
+        }
+
+        _console.WriteMarkupLine($"[bold]({stepNumber}/{stepCount})[/] {title}");
     }
 
     public void ActionStarted(PlanStep step, PlanAction action)

@@ -23,6 +23,5 @@
 ## Limites
 
 - Les attributs GPT d'une partition de récupération ne sont posés que pour les dispositions automatiques.
-- Les commandes de l'installation ne peuvent pas être désactivées : le preset n'a pas cette propriété.
 - L'essai du domaine n'ouvre pas de session et ne vérifie ni le compte ni l'unité d'organisation.
 - WDS n'a pas de mode de jonction propre : un poste installé par WDS rejoint le domaine par l'un des autres modes.

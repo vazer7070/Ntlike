@@ -334,11 +334,13 @@ public class UnattendViewModelTests
         page.Commands.Select(page.Commands.Items.Take(2));
 
         var batch = Assert.IsType<BatchEditViewModel>(page.Commands.Detail);
-        Assert.Equal(("Passe", 0, false), (batch.StageLabel, batch.StageIndex, batch.CanDisable));
+        Assert.Equal(("Passe", 0, true), (batch.StageLabel, batch.StageIndex, batch.Enabled));
         Assert.Null(batch.Timeout);
         Assert.Null(batch.ContinueOnError);
+        batch.Enabled = false;
         batch.StageIndex = 2;
         Assert.Empty(host.Unattend.WinPECommands);
+        Assert.All(host.Unattend.FirstLogonCommands, c => Assert.False(c.Enabled));
         Assert.Equal(["a", "b"], host.Unattend.FirstLogonCommands.Select(c => c.CommandLine));
         Assert.Single(host.Unattend.SpecializeCommands);
     }

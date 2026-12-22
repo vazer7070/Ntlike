@@ -18,12 +18,7 @@ public sealed record WindowsRelease(WindowsFamily Family, int Build, string Labe
     public string Name => FamilyName + " " + Label;
 
     /// <summary>Nom de la famille.</summary>
-    public string FamilyName => Family switch
-    {
-        WindowsFamily.Windows10 => "Windows 10",
-        WindowsFamily.Windows11 => "Windows 11",
-        _ => "Windows Server",
-    };
+    public string FamilyName => WindowsReleases.NameOf(Family);
 }
 
 /// <summary>Versions de Windows par numéro de build.</summary>
@@ -62,6 +57,14 @@ public static class WindowsReleases
         new(WindowsFamily.Server, 9200, "2012"),
         new(WindowsFamily.Server, 7601, "2008 R2 SP1"),
     ];
+
+    /// <summary>Nom d'une famille (ex. <c>Windows Server</c>).</summary>
+    public static string NameOf(WindowsFamily family) => family switch
+    {
+        WindowsFamily.Windows10 => "Windows 10",
+        WindowsFamily.Windows11 => "Windows 11",
+        _ => "Windows Server",
+    };
 
     /// <summary>Version d'un build ; null s'il n'est pas répertorié.</summary>
     /// <param name="build">Numéro de build (ex. 26100).</param>

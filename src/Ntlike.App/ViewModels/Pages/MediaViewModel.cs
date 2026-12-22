@@ -58,7 +58,7 @@ public sealed partial class MediaViewModel : AdditionPageViewModel
 
     public override string Title => "Support";
 
-    public override string Glyph => "\uE958";
+    public override string Glyph => "\uE88E";
 
     public override NavGroup Group => NavGroup.Finish;
 

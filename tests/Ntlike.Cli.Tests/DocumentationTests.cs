@@ -75,6 +75,7 @@ public partial class DocumentationTests
         [typeof(PxeCheckJson)] = "pxe test",
         [typeof(PxeOfferJson)] = "pxe test",
         [typeof(ImageItemJson)] = "image inventory",
+        [typeof(DownloadVersionJson)] = "download list",
         [typeof(DownloadImageJson)] = "download list",
         [typeof(DownloadResultJson)] = "download get",
         [typeof(FogTaskJson)] = "fog task list",

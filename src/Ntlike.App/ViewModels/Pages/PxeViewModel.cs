@@ -107,7 +107,7 @@ public sealed partial class PxeViewModel : PageViewModel
 
     public override string Title => "PXE";
 
-    public override string Glyph => "\uE968";
+    public override string Glyph => "\uE839";
 
     public override NavGroup Group => NavGroup.Deploy;
 

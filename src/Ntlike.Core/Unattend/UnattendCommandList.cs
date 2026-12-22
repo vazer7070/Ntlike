@@ -72,6 +72,11 @@ internal static class UnattendCommandList
         {
             var command = commands[i];
             var itemPath = $"{path}[{i}]";
+            if (command is { Enabled: false })
+            {
+                continue;
+            }
+
             if (command is null || string.IsNullOrWhiteSpace(command.CommandLine))
             {
                 issues.Warn(UnattendIssueCodes.CommandEmpty, $"Commande vide ignorée dans la liste {Label(kind)}.", itemPath);

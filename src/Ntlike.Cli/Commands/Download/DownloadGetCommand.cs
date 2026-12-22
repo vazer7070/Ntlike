@@ -179,7 +179,7 @@ internal sealed class DownloadGetCommand(IAnsiConsole console, ErrorConsole erro
         {
             throw new CliException(
                 ExitCodes.Error,
-                $"Adresse du fichier non publiée ; page : {image.PageAddress ?? Downloads.PageOf(image.Family)}",
+                $"Adresse du fichier non publiée ; page : {Downloads.PageOf(image)}",
                 "Avec l'adresse du fichier : ntlike download url <adresse>");
         }
 

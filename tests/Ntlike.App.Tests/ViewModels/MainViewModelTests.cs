@@ -37,10 +37,11 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
-    public void PageTitlesAreUnique()
+    public void PageTitlesAndGlyphsAreUnique()
     {
-        var duplicates = _host.Main.Pages.GroupBy(p => p.Title).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
-        Assert.Empty(duplicates);
+        var pages = _host.Main.Pages;
+        Assert.Empty(pages.GroupBy(p => p.Title).Where(g => g.Count() > 1).Select(g => g.Key));
+        Assert.Empty(pages.GroupBy(p => p.Glyph).Where(g => g.Count() > 1).Select(g => string.Join(", ", g.Select(p => p.Title))));
     }
 
     [Fact]

@@ -314,7 +314,7 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `disableUac`, `copyProfile` | `false` | Contrôle de compte d'utilisateur (le désactiver est déconseillé), copie du profil personnalisé vers le profil par défaut (image préparée en mode audit, puis sysprep). |
 | `persistAllDeviceInstalls`, `doNotCleanUpNonPresentDevices` | `false` | Généralisation par sysprep : conserve les pilotes installés (postes au matériel identique uniquement) et les périphériques absents. |
 | `skipRearm` | `false` | Généralisation par sysprep : ne réinitialise pas l'état d'activation (essais répétés seulement, jamais en production). |
-| `winPECommands`, `specializeCommands`, `firstLogonCommands` | `[]` | Commandes : `commandLine`, `order`, `description`, `requiresUserInput` (première ouverture de session), `willReboot` (`Never`, `Always`, `OnRequest`). |
+| `winPECommands`, `specializeCommands`, `firstLogonCommands` | `[]` | Commandes : `enabled` (vrai par défaut), `commandLine`, `order`, `description`, `requiresUserInput` (première ouverture de session), `willReboot` (`Never`, `Always`, `OnRequest`). |
 | `fragments` | `[]` | Composants ajoutés au fichier de réponses : `name`, `pass` (`windowsPE`, `offlineServicing`, `generalize`, `specialize`, `auditSystem`, `auditUser`, `oobeSystem`), `xml` (élément `component`), `enabled`. |
 | `hidePasswords` | `true` | Encode les mots de passe des comptes en base64 : c'est un **masquage**, pas un chiffrement. |
 | `architecture` | déduite | Architecture des composants (`x86`, `amd64`, `arm64`) ; déduite de l'image si absente. |

@@ -636,18 +636,22 @@ La famille facultative est `windows10`, `windows11` ou `server`.
 
 | Option | Description |
 |---|---|
-| `--arch <ARCHITECTURE>` | x64, arm64 ou x86. |
+| `--architecture <ARCHITECTURE>`, `--arch` | x64, arm64 ou x86. |
 | `--catalog <ADRESSE>` | Ajoute un catalogue de Microsoft (products.xml ou .cab ; adresse https ou fichier). |
 | `--edition <EDITION>` | Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition. |
+| `--evaluation` | Versions d'évaluation seulement. |
 | `--language <LANGUE>` | Langue (fr-FR). |
 | `--refresh` | Relit les catalogues de Microsoft. |
 | `--release <VERSION>` | Version (25H2, 22H2, 2022…). |
+| `--versions` | Noms des versions, anciennes comprises. |
 | `--json` | Sortie JSON. |
 
 ```powershell
 ntlike download list
-ntlike download list windows11 --language fr-FR --arch x64
-ntlike download list server --release 2025 --json
+ntlike download list windows11 --language fr-FR --architecture x64
+ntlike download list windows10 --versions
+ntlike download list windows10 --release 1809 --language fr-FR
+ntlike download list server --release 2025 --evaluation --json
 ```
 
 | Propriété JSON | Contenu |
@@ -660,6 +664,14 @@ ntlike download list server --release 2025 --json
 | `sha256`, `sha1` | Empreintes publiées. |
 | `address`, `pageAddress` | Adresse du fichier ; page officielle, sinon. |
 | `encrypted` | Fichier chiffré par Microsoft : non téléchargeable. |
+
+Avec `--versions` :
+
+| Propriété JSON | Contenu |
+|---|---|
+| `family`, `version` | `windows10`, `windows11` ou `server` ; nom de la version. |
+| `available` | Des fichiers sont publiés. |
+| `pageAddress` | Page officielle, sinon. |
 
 ### `ntlike download get`
 

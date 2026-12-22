@@ -57,14 +57,18 @@ public sealed class SetupCommandViewModel : StagedItemViewModel
 
     public override int Order => _command.Order;
 
-    /// <summary>Le preset ne sait pas désactiver une commande : la liste n'affiche pas de case.</summary>
     public override bool Enabled
     {
-        get => true;
-        set => OnPropertyChanged();
+        get => _command.Enabled;
+        set
+        {
+            if (value != _command.Enabled)
+            {
+                _command.Enabled = value;
+                OnEdited();
+            }
+        }
     }
-
-    public override bool CanDisable => false;
 
     public TextFieldViewModel CommandLine { get; }
 

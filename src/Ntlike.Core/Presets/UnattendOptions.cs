@@ -233,6 +233,8 @@ public sealed class AutoLogonOptions
 /// <summary>Commande insérée dans le fichier de réponses.</summary>
 public sealed class UnattendCommand
 {
+    public bool Enabled { get; set; } = true;
+
     public int Order { get; set; }
 
     public string CommandLine { get; set; } = string.Empty;

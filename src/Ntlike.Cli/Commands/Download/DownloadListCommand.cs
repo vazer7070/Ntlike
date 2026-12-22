@@ -63,13 +63,21 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         [Description("Langue (fr-FR).")]
         public string? Language { get; set; }
 
-        [CommandOption("--arch <ARCHITECTURE>")]
+        [CommandOption("--architecture|--arch <ARCHITECTURE>")]
         [Description("x64, arm64 ou x86.")]
         public string? Architecture { get; set; }
 
         [CommandOption("--edition <EDITION>")]
         [Description("Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition.")]
         public string? Edition { get; set; }
+
+        [CommandOption("--evaluation")]
+        [Description("Versions d'évaluation seulement.")]
+        public bool Evaluation { get; set; }
+
+        [CommandOption("--versions")]
+        [Description("Noms des versions, anciennes comprises.")]
+        public bool Versions { get; set; }
 
         [CommandOption("--catalog <ADRESSE>")]
         [Description("Ajoute un catalogue de Microsoft (products.xml ou .cab ; adresse https ou fichier).")]
@@ -97,10 +105,10 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
             errors.Console.WriteNote($"Catalogue ajouté : {imported.Count} images.");
         }
 
-        var (all, problems) = await downloads.ListAsync(DownloadService.ParseFamily(settings.Family), settings.Refresh, cancellationToken).ConfigureAwait(false);
-        foreach (var problem in problems)
+        var wanted = DownloadService.ParseFamily(settings.Family);
+        if (settings.Versions)
         {
-            errors.Console.WriteWarning(problem);
+            return await ListVersionsAsync(wanted, settings, cancellationToken).ConfigureAwait(false);
         }
 
         var family = Enum.TryParse<DownloadEditionFamily>(settings.Edition, ignoreCase: true, out var parsed) && !char.IsDigit(settings.Edition![0]) ? parsed : (DownloadEditionFamily?)null;
@@ -111,8 +119,10 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
             Architecture = ImageArchitectures.Parse(settings.Architecture),
             EditionFamily = family,
             Edition = family is null ? settings.Edition : null,
+            Evaluation = settings.Evaluation ? true : null,
         };
-        var images = all.Where(query.Matches).ToList();
+        var (images, problems) = await downloads.ListAsync(wanted, query, settings.Refresh, cancellationToken).ConfigureAwait(false);
+        Warn(problems);
         if (settings.Json)
         {
             console.WriteJson(images.Select(DownloadImageJson.Of).ToList());
@@ -144,6 +154,34 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         return ExitCodes.Success;
     }
 
+    private async Task<int> ListVersionsAsync(WindowsFamily? family, Settings settings, CancellationToken cancellationToken)
+    {
+        var (versions, problems) = await downloads.ListVersionsAsync(family, settings.Refresh, cancellationToken).ConfigureAwait(false);
+        Warn(problems);
+        if (settings.Json)
+        {
+            console.WriteJson(versions);
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("Famille", "Version", "Fichiers");
+        foreach (var version in versions)
+        {
+            table.AddTextRow(WindowsReleases.NameOf(version.Family), version.Version, version.Available ? "oui" : version.PageAddress ?? "non");
+        }
+
+        console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+
+    private void Warn(IReadOnlyList<string> problems)
+    {
+        foreach (var problem in problems)
+        {
+            errors.Console.WriteWarning(problem);
+        }
+    }
+
     private static string State(DownloadableImage image) =>
         image.IsEncrypted ? "chiffré par Microsoft"
         : image.Address is null ? "adresse à fournir (download page)"
@@ -162,16 +200,7 @@ internal sealed class DownloadPageCommand(IAnsiConsole console, DownloadService 
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var family = DownloadService.ParseFamily(settings.Image);
-        var address = family is { } known ? downloads.PageOf(known) : null;
-        if (family is null)
-        {
-            var (images, _) = await downloads.ListAsync(DownloadService.ParseFamily(settings.Image.Split('-')[0]), refresh: false, cancellationToken).ConfigureAwait(false);
-            var image = images.FirstOrDefault(i => i.Id.Equals(settings.Image.Trim(), StringComparison.OrdinalIgnoreCase) || DownloadService.GroupId(i).Equals(settings.Image.Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? throw new CliException(ExitCodes.InvalidArguments, $"Image inconnue : {settings.Image}.", "Identifiants : ntlike download list");
-            address = image.PageAddress ?? downloads.PageOf(image.Family);
-        }
-
+        var address = await downloads.PageAsync(settings.Image, errors.Console.WriteWarning, cancellationToken).ConfigureAwait(false);
         if (address is null)
         {
             errors.Console.WriteError("aucune page connue.");

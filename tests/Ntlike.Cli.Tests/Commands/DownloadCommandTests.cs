@@ -20,12 +20,13 @@ public sealed class DownloadCommandTests : IDisposable
     private readonly CliTestHost _host = new();
     private readonly TemporaryDirectory _directory = new();
     private readonly FakeFiles _files = new();
+    private readonly DownloadSources _sources;
 
     public DownloadCommandTests()
     {
         var french = _files.Add(Server + "fr.iso", 3_000_000);
         var english = _files.Add(Server + "en.iso", 1000);
-        var sources = new DownloadSources
+        _sources = new DownloadSources
         {
             IsoImages =
             [
@@ -42,7 +43,7 @@ public sealed class DownloadCommandTests : IDisposable
         _host.Services.AddSingleton(sp => new DownloadService(
             sp.GetRequiredService<DownloadConnection>(), _host.Runner, sp.GetRequiredService<IToolLocator>(), _host.Dism, _host.Host)
         {
-            Sources = sources,
+            Sources = _sources,
             CacheFolder = _directory.File("cache"),
         });
     }
@@ -82,6 +83,62 @@ public sealed class DownloadCommandTests : IDisposable
         Assert.Equal("enterprise", image.GetProperty("editionFamily").GetString());
         Assert.Equal(90, image.GetProperty("evaluationDays").GetInt32());
         Assert.Equal("iso", image.GetProperty("format").GetString());
+    }
+
+    [Fact]
+    public void List_ReadsAnOlderVersionOnlyWhenItIsAsked()
+    {
+        ServeOlder();
+
+        var current = _host.Run("download", "list", "windows10");
+        Assert.Contains("aucune image", current.Errors);
+        Assert.Empty(_files.Requests);
+
+        var versions = _host.Run("download", "list", "windows10", "--versions");
+        Assert.Matches(@"Windows 10\s+│?\s*1809\s+│?\s*oui", versions.Output);
+        using var json = JsonDocument.Parse(_host.Run("download", "list", "windows10", "--versions", "--json").Output);
+        Assert.Equal("1809", json.RootElement.EnumerateArray().Single(v => v.GetProperty("available").GetBoolean()).GetProperty("version").GetString());
+
+        var older = _host.Run("download", "list", "--release", "1809");
+        Assert.Contains("windows10-1809-", older.Output);
+        Assert.Contains("fr-FR", older.Output);
+    }
+
+    [Fact]
+    public void Get_FindsAnOlderVersionByItsIdentifier()
+    {
+        ServeOlder();
+        using var json = JsonDocument.Parse(_host.Run("download", "list", "windows10", "--release", "1809", "--json").Output);
+        var id = json.RootElement[0].GetProperty("id").GetString()!;
+        var group = id.Replace("-fr-fr", string.Empty, StringComparison.Ordinal);
+
+        // Fichier absent du serveur simulé : l'identifiant, lui, est trouvé.
+        Assert.All(
+            [_host.Run("download", "get", id, "-o", _directory.File("a")), _host.Run("download", "get", group, "--language", "fr-FR", "-o", _directory.File("b"))],
+            r => Assert.Equal(ExitCodes.RemoteServiceFailed, r.ExitCode));
+        Assert.Equal("https://pages.exemple.local/10", _host.Run("download", "page", id).Output.Trim());
+    }
+
+    [Fact]
+    public void List_SaysWhichSourceIsUnreadable()
+    {
+        _sources.Index = Server + "absent.php";
+
+        var versions = _host.Run("download", "list", "windows10", "--versions");
+        var older = _host.Run("download", "list", "windows10", "--release", "1809");
+
+        Assert.Equal(ExitCodes.Success, versions.ExitCode);
+        Assert.Contains("Windows 10, versions anciennes : ", versions.Errors);
+        Assert.Contains("Windows 10 1809 : ", older.Errors);
+    }
+
+    [Fact]
+    public void List_KeepsTheEvaluationsOnly()
+    {
+        var evaluations = _host.Run("download", "list", "--evaluation");
+
+        Assert.Contains("windows11-25h2-enterprise", evaluations.Output);
+        Assert.DoesNotContain("server-2012", evaluations.Output);
     }
 
     [Theory]
@@ -194,6 +251,23 @@ public sealed class DownloadCommandTests : IDisposable
         Assert.Equal(["Reprise", "Préparation   0 %", "Préparation  50 %"], written[21..].Select(l => l.Trim()));
     }
 
+    /// <summary>Index des versions anciennes, qui mène à un catalogue de Windows 10 1809.</summary>
+    private void ServeOlder()
+    {
+        const string Catalog = "https://download.microsoft.com/download/1809/products.xml";
+        _sources.Index = Server + "versions.php";
+        _sources.Releases = [new WindowsReleaseDate(WindowsFamily.Windows10, "1809", new DateOnly(2018, 11, 13))];
+        _files.Add(_sources.Index, $"<productsDb><versions><version number=\"10\"><releases><release><date>20181130</date><cabLink>{Catalog}</cabLink></release></releases></version></versions></productsDb>");
+        _files.Add(Catalog, """
+            <MCT><Catalogs><Catalog version="2.0"><PublishedMedia id="" release=""><Files><File id="">
+              <FileName>17763.107.101029-1455.rs5_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_fr-fr.esd</FileName><LanguageCode>fr-fr</LanguageCode><Language>x</Language>
+              <Edition>Core</Edition><Architecture>x64</Architecture><Size>3400000000</Size><Sha1>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</Sha1>
+              <FilePath>http://dl.delivery.mp.microsoft.com/filestreamingservice/files/x/17763.107.101029-1455.rs5_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_fr-fr.esd</FilePath><Key />
+              <Architecture_Loc>x</Architecture_Loc><Edition_Loc>x</Edition_Loc><IsRetailOnly>False</IsRetailOnly>
+            </File></Files></PublishedMedia></Catalog></Catalogs></MCT>
+            """);
+    }
+
     /// <summary>Serveur de fichiers en mémoire, avec reprise.</summary>
     private sealed class FakeFiles : HttpMessageHandler
     {
@@ -211,6 +285,8 @@ public sealed class DownloadCommandTests : IDisposable
             _content[address] = bytes;
             return Convert.ToHexStringLower(SHA256.HashData(bytes));
         }
+
+        public void Add(string address, string text) => _content[address] = System.Text.Encoding.UTF8.GetBytes(text);
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

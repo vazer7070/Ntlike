@@ -49,7 +49,7 @@ public sealed partial class DomainViewModel : UnattendPageViewModel
 
     public override string Title => "Domaine";
 
-    public override string Glyph => "\uE774";
+    public override string Glyph => "\uE902";
 
     public override NavGroup Group => NavGroup.Configure;
 

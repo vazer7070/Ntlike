@@ -77,7 +77,7 @@ public sealed partial class RegistryViewModel : PageViewModel
 
     public override string Title => "Registre";
 
-    public override string Glyph => "\uE74C";
+    public override string Glyph => "\uE8D7";
 
     public override NavGroup Group => NavGroup.Configure;
 
