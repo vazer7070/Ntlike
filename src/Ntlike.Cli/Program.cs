@@ -6,6 +6,7 @@ using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
+using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Presets;
@@ -215,6 +216,24 @@ public static class Program
             kit.AddCommand<NetworkKitCommand>("generate")
                 .WithDescription("Génère le partage et les scripts du kit de déploiement réseau d'un preset, sans construire d'image.")
                 .WithExample("network-kit", "generate", "poste.ntlike.json", "-o", "kit");
+        });
+
+        config.AddBranch("download", download =>
+        {
+            download.SetDescription("Télécharge des images Windows 10, 11 et Server.");
+            download.AddCommand<DownloadListCommand>("list")
+                .WithDescription("Liste les images proposées.")
+                .WithExample("download", "list", "windows11", "--language", "fr-FR")
+                .WithExample("download", "list", "server", "--json");
+            download.AddCommand<DownloadGetCommand>("get")
+                .WithDescription("Télécharge, vérifie et prépare une image.")
+                .WithExample("download", "get", "windows11-25h2-enterprise", "--language", "fr-FR", "-o", @"D:\ISO");
+            download.AddCommand<DownloadUrlCommand>("url")
+                .WithDescription("Télécharge une image à partir de son adresse.")
+                .WithExample("download", "url", "https://serveur.exemple.local/Win11.iso", "-o", @"D:\ISO\Win11.iso");
+            download.AddCommand<DownloadPageCommand>("page")
+                .WithDescription("Affiche l'adresse de la page officielle.")
+                .WithExample("download", "page", "windows11");
         });
 
         config.AddCommand<InfoCommand>("info")
