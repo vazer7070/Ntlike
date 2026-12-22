@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
@@ -55,6 +56,12 @@ public partial class PresetDocumentationTests
 
     [GeneratedRegex("```json\\n(?<body>.*?)```", RegexOptions.Singleline)]
     private static partial Regex JsonBlock();
+
+    [GeneratedRegex(@"^#{2,3} (?<title>[^\n]*)\n(?<body>.*?)(?=^#{2,3} |\z)", RegexOptions.Singleline | RegexOptions.Multiline)]
+    private static partial Regex Section();
+
+    [GeneratedRegex("`([^`\\n]+)`")]
+    private static partial Regex InlineCode();
 
     [Fact]
     public void Documentation_ListsEveryCodeOnce()
@@ -124,6 +131,67 @@ public partial class PresetDocumentationTests
 
         Assert.Empty(mixed);
     }
+
+    /// <summary>
+    /// Chaque propriété du preset est décrite dans la section de son objet : par son nom, ou par son chemin quand la section
+    /// réunit plusieurs objets (<c>drivers.removeDrivers</c>, <c>fog.serverUrl</c>).
+    /// </summary>
+    [Fact]
+    public void Documentation_DescribesEveryProperty()
+    {
+        var sections = Section().Matches(Documentation.Value.Replace("\r\n", "\n", StringComparison.Ordinal))
+            .Select(m => (Title: CodesIn(m.Groups["title"].Value), Name: m.Groups["title"].Value, Cited: CodesIn(m.Value)))
+            .ToList();
+        var missing = new List<string>();
+        foreach (var (root, node) in PresetSchema.GenerateNode()["properties"]!.AsObject())
+        {
+            var section = sections.FirstOrDefault(s => s.Title.Contains(root));
+            var cited = section.Cited ?? sections.Single(s => s.Name == "Sections").Cited;
+            if (node!["properties"] is null)
+            {
+                Check(root, root, byPath: false);
+            }
+            else
+            {
+                var byPath = root == "deployment" || section.Title.Count > 1;
+                Visit(node, root, byPath);
+            }
+
+            void Check(string name, string path, bool byPath)
+            {
+                var names = byPath ? [path, path[(path.IndexOf('.', StringComparison.Ordinal) + 1)..]] : new[] { path, name };
+                if (!names.Any(cited.Contains))
+                {
+                    missing.Add(path);
+                }
+            }
+
+            void Visit(JsonNode parent, string path, bool byPath)
+            {
+                foreach (var (name, child) in parent["properties"]!.AsObject())
+                {
+                    var childPath = path + "." + name;
+                    var secret = child!["properties"]?["storage"] is not null;
+                    if (child["properties"] is not null && !secret)
+                    {
+                        Visit(child, childPath, byPath && root == "deployment");
+                        continue;
+                    }
+
+                    Check(name, childPath, byPath);
+                    if (child["items"]?["properties"] is not null)
+                    {
+                        Visit(child["items"]!, childPath + "[]", byPath: false);
+                    }
+                }
+            }
+        }
+
+        Assert.True(missing.Count == 0, "Propriétés absentes de leur section de docs/presets.md :\n" + string.Join("\n", missing));
+    }
+
+    private static HashSet<string> CodesIn(string text) =>
+        InlineCode().Matches(text).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
     [Fact]
     public void Documentation_DescribesEveryPathToken()

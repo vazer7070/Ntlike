@@ -113,7 +113,7 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `deployment` | Intégrations FOG (`fog`), WDS (`wds`) et kit de déploiement réseau (`network`). |
 
 Le [schéma JSON](#schéma-json) donne la liste exhaustive des propriétés, de leurs types et de leurs valeurs par défaut.
-Les tableaux ci-dessous décrivent les principales.
+Les tableaux ci-dessous les décrivent.
 
 ### `components` : suppression de composants
 
@@ -142,7 +142,7 @@ Les tableaux ci-dessous décrivent les principales.
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `targets` (`install`), `order` (ordre imposé), `enabled` (`true`). |
+| `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `recurse` (`true` : sous-dossiers compris), `targets` (`install`), `kind` (`auto` : type déduit du nom du fichier et de ses dossiers), `order` (ordre imposé), `enabled` (`true`). |
 | `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, .NET, autres. |
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
@@ -150,6 +150,11 @@ Les tableaux ci-dessous décrivent les principales.
 | `drivers.forceUnsigned` | `false` | Accepte les pilotes non signés (déconseillé). |
 | `drivers.skipArchitectureMismatch` | `true` | Ignore les .inf qui ne déclarent pas l'architecture de l'image. |
 | `drivers.removeDrivers` | `[]` | Pilotes tiers à supprimer : motif sur le nom publié (`oem*.inf`) ou sur le nom du fichier d'origine. |
+| `drivers.removeDriverTargets` | `install` | Images dans lesquelles ces pilotes sont supprimés. |
+
+`kind` n'est à préciser que si NTLike ne reconnaît pas le paquet : `servicingStack` (pile de maintenance), `cumulative`,
+`checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `dotNet`, `safeOS` (récupération), `setupDynamicUpdate`
+(programme d'installation du support), `languagePack`, `featureOnDemand`, `winPEComponent` ou `other`.
 
 `targets` désigne les images concernées : `install` (image d'installation), `winRE` (environnement de récupération contenu
 dans l'image d'installation), `bootWinPE` (boot.wim, index 1), `bootSetup` (boot.wim, index 2, programme d'installation),
@@ -204,10 +209,11 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |
 | `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). |
 | `productKey` | — | Clé de produit (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), par exemple une clé d'installation générique. Une clé qui n'est pas publiée par Microsoft (MAK, clé commerciale) rend les fichiers de réponses sensibles et n'est jamais écrite dans celui du client WDS. |
+| `autoProductKey` | `true` | Sans `productKey` : insère pour une édition de Windows Server la clé client KMS (GVLK) publiée par Microsoft, qui demande un serveur KMS pour l'activation ; une édition cliente reçoit une clé vide, pour que l'installation ne la demande pas. |
 | `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire), désignée dans l'image **source** ; `editionName` accepte aussi le nouveau nom donné par `output.renames`. NTLike écrit l'index de l'image produite, renumérotée si `output.removeOtherEditions` supprime des éditions. |
-| `diskLayout` | `none` | Partitionnement automatique : `none`, `uefiGpt`, `uefiGptWithRecovery` ou `biosMbr`. |
+| `diskLayout` | `none` | Partitionnement automatique : `none`, `uefiGpt`, `uefiGptWithRecovery`, `biosMbr` ou `biosMbrWithRecovery`. |
 | `diskId`, `wipeDisk` | `0`, `true` | Disque à partitionner et effacement préalable. |
-| `efiPartitionSizeMb`, `recoveryPartitionSizeMb` | `300`, `1024` | Tailles des partitions EFI et de récupération (Mo). |
+| `efiPartitionSizeMb`, `systemPartitionSizeMb`, `recoveryPartitionSizeMb` | `300`, `500`, `1024` | Tailles (Mo) de la partition EFI (UEFI), de la partition système (BIOS) et de la partition de récupération ; reprises par le kit de déploiement réseau. |
 | `bypassHardwareRequirements` | `false` | Contourne les vérifications matérielles de Windows 11 (TPM, démarrage sécurisé, mémoire, processeur, stockage). |
 | `disableDynamicUpdate` | `false` | Désactive la mise à jour dynamique pendant l'installation. |
 | `winPEDriverPaths` | `[]` | Pilotes chargés pendant l'installation (contrôleur de stockage, par exemple). |
@@ -221,7 +227,10 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `protectYourPc` | `off` | Réglages de confidentialité de l'OOBE : `recommended`, `updatesOnly` ou `off`. |
 | `bypassNetworkRequirement` | `false` | Termine l'OOBE sans connexion Internet (BypassNRO, de moins en moins fiable : préférez un compte local). |
 | `acceptEula`, `disableCeip`, `skipAutoActivation` | `true`, `true`, `false` | Licence, programme d'amélioration, activation automatique. |
-| `enableRemoteDesktop`, `disableUac`, `copyProfile` | `false` | Bureau à distance, contrôle de compte d'utilisateur (le désactiver est déconseillé), copie du profil (image préparée en mode audit). |
+| `enableRemoteDesktop`, `remoteDesktopRequireNla` | `false`, `true` | Bureau à distance ; authentification au niveau du réseau (NLA) exigée, recommandé. |
+| `disableUac`, `copyProfile` | `false` | Contrôle de compte d'utilisateur (le désactiver est déconseillé), copie du profil personnalisé vers le profil par défaut (image préparée en mode audit, puis sysprep). |
+| `persistAllDeviceInstalls`, `doNotCleanUpNonPresentDevices` | `false` | Généralisation par sysprep : conserve les pilotes installés (postes au matériel identique uniquement) et les périphériques absents. |
+| `skipRearm` | `false` | Généralisation par sysprep : ne réinitialise pas l'état d'activation (essais répétés seulement, jamais en production). |
 | `winPECommands`, `specializeCommands`, `firstLogonCommands` | `[]` | Commandes : `commandLine`, `order`, `description`, `requiresUserInput` (première ouverture de session), `willReboot` (`Never`, `Always`, `OnRequest`). |
 | `hidePasswords` | `true` | Encode les mots de passe des comptes en base64 : c'est un **masquage**, pas un chiffrement. |
 | `architecture` | déduite | Architecture des composants (`x86`, `amd64`, `arm64`) ; déduite de l'image si absente. |
@@ -237,16 +246,19 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.workgroup` | `WORKGROUP` | Groupe de travail (mode `workgroup`). |
 | `domain.domain`, `domain.organizationalUnit` | — | Nom DNS du domaine et unité d'organisation (`OU=Postes,DC=corp,DC=contoso,DC=local`). |
 | `domain.username`, `domain.credentialDomain`, `domain.password` | — | Compte de jonction (délégué aux seuls droits de jonction), son domaine s'il diffère, mot de passe (secret). |
+| `domain.unsecureJoin`, `domain.machinePassword` | `false`, — | Mode `unattend` : jonction à un compte ordinateur créé à l'avance, sans compte de jonction ; mot de passe éventuel de ce compte ordinateur (secret, en clair dans le fichier de réponses). |
 | `domain.offlineBlobFile`, `domain.blobMethod` | —, `unattend` | Fichier produit par `djoin /provision /savefile` et façon de l'appliquer (`unattend` ou `requestOdj`). |
-| `domain.retryCount`, `domain.retryDelaySeconds`, `domain.rebootAfterJoin` | `10`, `30`, `true` | Jonction après installation : tentatives, délai entre deux tentatives (secondes), redémarrage. |
-| `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux (`CORP\Support-Postes`). |
+| `domain.retryCount`, `domain.retryDelaySeconds`, `domain.rebootAfterJoin` | `10`, `30`, `true` | Jonction après installation : tentatives (1 à 100), délai entre deux tentatives (0 à 3600 secondes), redémarrage. |
+| `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux après la jonction : `CORP\Support-Postes`, `support@corp.contoso.local`, ou le nom seul si `domain.domain` est renseigné. |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
 | `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution). |
 | `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction). |
 | `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
 | `postSetup.rebootWhenDone` | `false` | Redémarre à la fin de la post-installation. |
-| `postSetup.logDirectory` | `C:\Windows\Logs\NTLike` | Dossier des journaux sur le poste installé (chemin absolu). |
+| `postSetup.logDirectory` | `C:\Windows\Logs\NTLike` | Dossier des journaux sur le poste installé (chemin local absolu, sans accent). |
+| `postSetup.wingetUseClientModule` | `false` | Installe les paquets winget avec le module PowerShell `Microsoft.WinGet.Client`, la méthode que Microsoft prend en charge sous le compte SYSTEM (demande l'accès à PSGallery), avant d'essayer `winget.exe`. |
+| `postSetup.chocolateyBootstrapUrl` | `https://community.chocolatey.org/install.ps1` | Script d'installation de Chocolatey, téléchargé si `choco.exe` est absent du poste (https uniquement). |
 
 Un logiciel (`postSetup.software[]`) se décrit explicitement :
 
@@ -257,10 +269,12 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `source` | — | Fichier local (copié dans l'image) ou adresse https (téléchargée sur le poste). |
 | `copyWholeFolder` | `false` | Copie tout le dossier du fichier source (installateurs en plusieurs fichiers). |
 | `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). Ils sont écrits **en clair** dans le journal : pour un mot de passe ou une clé, utilisez un script `containsSecret`. |
+| `sha256` | — | Empreinte SHA-256 attendue du fichier copié ou téléchargé, vérifiée sur le poste avant l'exécution. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
-| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session, par le fichier de réponses) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
+| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session, par le fichier de réponses ; sans lui, première ouverture de session d'un administrateur) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
 | `successExitCodes` | `[0, 3010, 1641]` | Codes de sortie considérés comme une réussite. |
-| `timeoutMinutes`, `continueOnError`, `order`, `enabled` | `30`, `true`, `0`, `true` | Délai maximal, poursuite en cas d'échec, ordre, activation. |
+| `timeoutMinutes`, `continueOnError`, `order`, `enabled` | `30`, `true`, `0`, `true` | Délai maximal (`0` : illimité), poursuite en cas d'échec, ordre, activation. |
+| `catalogId` | — | Entrée du catalogue de logiciels dont vient l'élément (information : tout ce qui est exécuté est décrit par les autres propriétés). |
 
 ### `bootImage` et `output` : images de démarrage et support
 
@@ -277,31 +291,50 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `output.splitImage`, `output.splitSizeMb` | `false`, `3800` | Découpe l'image en fichiers .swm (clé USB FAT32 et fichiers de plus de 4 Go). |
 | `output.createIso`, `output.isoPath` | `false`, — | Crée une ISO ; chemin par défaut : `{workspace}\Output\<preset>.iso`. |
 | `output.isoLabel` | `NTLIKE_WIN` | Étiquette du volume (32 caractères au plus ; majuscules, chiffres et « _ » conseillés). |
-| `output.isoBootMode`, `output.isoNoPrompt` | `biosAndUefi`, `false` | Démarrage BIOS et UEFI ou UEFI seul ; démarrage sans « Press any key to boot from CD or DVD ». |
+| `output.isoBootMode`, `output.isoNoPrompt` | `biosAndUefi`, `false` | Démarrage BIOS et UEFI ou UEFI seul (`uefiOnly`) ; démarrage sans « Press any key to boot from CD or DVD ». |
+| `output.isoBootCertificate` | `auto` | Certificat Secure Boot des fichiers de démarrage UEFI de l'ISO : « Windows UEFI CA 2023 » si boot.wim fournit ces fichiers, sinon fichiers d'origine (`auto`) ; fichiers d'origine (`pca2011`), pour des postes dont la base Secure Boot n'a pas été mise à jour ; certificat 2023 exigé (`uefiCa2023`). |
 
 ### `deployment` : FOG, WDS et kit réseau
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `fog.enabled`, `fog.serverUrl` | `false`, `http://fog-server/fog` | Intégration FOG et adresse de son interface web (indiquez la vôtre, en https). |
-| `fog.apiToken`, `fog.userToken` | — | Jetons de l'API FOG (secrets). |
-| `fog.ignoreCertificateErrors` | `false` | Ignore les erreurs de certificat (déconseillé). |
-| `fog.installClient`, `fog.clientMsiPath`, `fog.clientServerAddress`, `fog.clientHttps`, `fog.clientTray` | `true`, —, —, `false`, `false` | Client FOG installé dans l'image : FOGService.msi local (sinon téléchargé depuis le serveur), adresse du serveur pour le client, https, icône de notification. |
-| `fog.delayClientUntilSetupComplete` | `true` | N'active le client qu'après l'installation (évite un renommage ou une jonction prématurés). |
+| `fog.enabled`, `fog.serverUrl` | `false`, `http://fog-server/fog` | Intégration FOG et adresse de son interface web : indiquez la vôtre, en https (supposé si l'adresse n'a pas de schéma). |
+| `fog.apiToken`, `fog.userToken` | — | Jetons de l'API FOG (secrets) : jeton `fog_…` dans `apiToken`, ou les deux jetons de l'API historique. |
+| `fog.oAuthClientId`, `fog.oAuthClientSecret`, `fog.oAuthScope` | — | Client OAuth 2 de l'API (secret) et portées demandées, séparées par des espaces (`host.view host.task` ; absentes : celles du client). |
+| `fog.authMode` | `auto` | Authentification à l'API, déduite des valeurs renseignées ; sinon `bearerToken`, `oAuthClientCredentials` ou `legacyTokens`. |
+| `fog.allowInsecureHttp`, `fog.ignoreCertificateErrors` | `false` | Envoi des identifiants en http, erreurs de certificat ignorées (déconseillés). |
+| `fog.caFingerprint`, `fog.caCertificatePath` | — | Autorité de certification de FOG : empreinte SHA-256, qui épingle le certificat du serveur (NTLike et agent), et fichier du certificat copié dans l'image pour l'agent. |
+| `fog.installClient`, `fog.clientKind` | `true`, `agent` | Client FOG installé dans l'image : agent FOG (`agent`, recommandé par FOG 1.8) ou client historique FOGService (`legacy`). |
+| `fog.clientMsiPath`, `fog.clientDownloadUrl`, `fog.clientMsiSha256` | — | Paquet du client, **à fournir** : fichier .msi copié dans l'image, ou adresse https d'où le poste le télécharge pendant la post-installation ; empreinte SHA-256 vérifiée avant l'installation (obligatoire avec une adresse http). |
+| `fog.agentEnrollmentToken` | — | Jeton d'inscription de l'agent (secret) : approuve automatiquement les postes dans FOG. |
+| `fog.clientServerAddress`, `fog.clientHttps`, `fog.clientTray` | —, `false`, `false` | Nom ou adresse IP du serveur pour le client (absent : celui de `serverUrl`), https même si `serverUrl` est en http, icône de notification (client historique). |
+| `fog.delayClientUntilSetupComplete` | `true` | Installe le client en dernier ; avec le kit de capture, désactive son service avant sysprep et le réactive au premier démarrage de chaque poste (évite un renommage ou une jonction prématurés). |
 | `fog.imageName`, `fog.imagePath`, `fog.osId`, `fog.imageTypeId`, `fog.partitionTypeId`, `fog.storageGroupId` | — | Définition de l'image dans FOG (nom de 40 caractères au plus, dossier, système, type d'image, type de partition, groupe de stockage). |
 | `fog.generateCaptureKit` | `true` | Kit de capture : fichier de réponses de sysprep et script de préparation (client, tâche de capture par l'API, sysprep). |
 | `fog.generateIpxeMenu`, `fog.generateSnapins` | `false` | Entrée de menu iPXE qui démarre le kit réseau ; snapins FOG créés à partir des logiciels de post-installation. |
+| `fog.ipxeFilesBaseUrl` | `${boot-url}/ntlike` | Adresse du dossier qui publie les fichiers du kit (`BCD`, `boot.sdi`, `boot.wim`) ; par défaut, dossier `ntlike` à la racine web de FOG. |
+| `fog.ipxeMenuEntryName`, `fog.ipxeMenuDescription` | `ntlike.winpe`, `NTLike WinPE` | Nom de l'entrée dans FOG (unique) et libellé affiché par iPXE (sans accent de préférence). |
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
-| `wds.attachUnattend` | `true` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`). |
-| `wds.importBootImage`, `wds.bootImageName` | `false`, — | Importe une image de démarrage. |
-| `wds.configureClientUnattend`, `wds.allowHandsFreeOverride` | `false` | Mode « mains libres » et sa réactivation sur le serveur : voir [WDS](#wds). |
-| `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Identifiants du fichier de réponses client WDS. |
-| `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seul le script est produit). |
+| `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |
+| `wds.attachUnattend` | `true` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il contient des mots de passe ou s'il est déjà intégré à l'image. |
+| `wds.importBootImage`, `wds.bootImagePath`, `wds.bootImageName` | `false`, —, — | Importe une image de démarrage : WinPE du kit de déploiement réseau par défaut, ou un autre fichier .wim. |
+| `wds.stagingPath` | `C:\NTLikeStaging` | Dossier local du serveur WDS où les images sont copiées avant l'import. |
+| `wds.configureClientUnattend`, `wds.includeBiosClients`, `wds.allowHandsFreeOverride` | `false` | Fichier de réponses client WDS (mode « mains libres »), associé aussi aux clients BIOS x64, et réactivation de ce mode sur le serveur : voir [WDS](#wds). |
+| `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Ignorés : NTLike n'écrit jamais d'identifiants dans le fichier de réponses client, lisible sans authentification ; le client WDS les demande. |
+| `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; pour un autre serveur, activez aussi `useRemoting`. |
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |
-| `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). |
-| `network.diskLayout`, `network.diskId` | `uefiGpt`, `0` | Partitionnement du disque du poste (effacé). |
+| `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
+| `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
+| `network.diskLayout`, `network.diskId` | `uefiGpt`, `0` | Partitionnement du disque du poste (effacé), avec les dispositions et les tailles de `unattend`. |
+| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. |
+| `network.autoDetectFirmware` | `false` | Choisit GPT ou MBR d'après le mode de démarrage du poste (UEFI ou BIOS), au lieu de s'arrêter s'il ne correspond pas à `diskLayout`. |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
+| `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
+| `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`) ; les scripts du kit n'en demandent aucun. |
+| `network.keyboardLayout`, `network.networkTimeoutSeconds` | —, `120` | Clavier du WinPE (`040c:0000040c` ; absent : celui du fichier de réponses) et attente du réseau (10 à 3600 secondes). |
+| `network.useBootEx` | `false` | Écrit des fichiers de démarrage signés « Windows UEFI CA 2023 » si l'image les contient et si le micrologiciel du poste accepte ce certificat. |
+| `network.stageImage`, `network.publishToShare` | `true`, `false` | Copie l'image produite dans le contenu du partage préparé par NTLike (`Output\NetworkKit\Share`) ; copie ce contenu vers `sharePath` à la fin de la construction. |
 | `network.imageFileName`, `network.imageIndex` | `Images\install.wim`, `1` | Fichier image (relatif au partage) et index à appliquer, dans l'image **produite** (renumérotée si `output.removeOtherEditions` supprime des éditions). |
 
 ## Chemins et jetons
@@ -403,7 +436,7 @@ Propriétés qui contiennent un secret :
 | `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
-| `deployment.wds.clientPassword` | Mot de passe du fichier de réponses client WDS. |
+| `deployment.wds.clientPassword` | Mot de passe du client WDS (ignoré : jamais écrit dans un fichier). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
 Où se retrouvent les secrets une fois la construction faite :
@@ -415,8 +448,10 @@ Où se retrouvent les secrets une fois la construction faite :
   jusqu'à la fin de la post-installation. Le jeton d'inscription de l'agent FOG l'est aussi : préférez un jeton à durée et à
   nombre d'usages limités.
 - **WDS** : le partage REMINST, qui contient les images et leur fichier de réponses (`ImageUnattend.xml`), est lisible par
-  tout utilisateur authentifié du domaine.
-- **Kit réseau** : le mot de passe du partage est stocké dans le kit WinPE.
+  tout utilisateur authentifié du domaine. NTLike n'associe pas à l'image un fichier de réponses qui contient un mot de
+  passe, mais les secrets intégrés à l'image elle-même y sont lisibles.
+- **Kit réseau** : le mot de passe du partage n'est stocké dans le kit WinPE qu'avec `embedSharePassword` ; sinon il est
+  demandé à chaque démarrage.
 
 Dans tous les cas, utilisez des comptes dédiés aux droits minimaux (jonction seule, lecture seule du partage). NTLike
 n'affiche jamais la valeur d'un secret dans ses journaux ni dans les messages de validation.
@@ -450,7 +485,7 @@ jonction au domaine) :
 Un nom calculé par un modèle est corrigé sur le poste s'il enfreint ces règles : tirets de début et de fin retirés, préfixe
 `PC` pour un nom vide ou numérique, préfixe `PC-` pour un nom d'un seul caractère ou réservé (`BA` devient `PC-BA`).
 
-Un nom fixe avec un déploiement en série (WDS, kit réseau) donnerait le même nom à tous les postes.
+Un nom fixe avec un déploiement en série (WDS, kit réseau, image capturée par FOG) donnerait le même nom à tous les postes.
 
 ## Jonction au domaine
 
@@ -458,12 +493,12 @@ Un nom fixe avec un déploiement en série (WDS, kit réseau) donnerait le même
 |---|---|---|
 | `none` (défaut) | Aucune configuration. | — |
 | `workgroup` | Groupe de travail `domain.workgroup`. | 15 caractères au plus. |
-| `unattend` | Jonction pendant l'installation, par le fichier de réponses. | Le mot de passe de jonction est **en clair** dans le fichier de réponses ; un contrôleur de domaine doit être joignable pendant l'installation ; refusé avec le fichier associé à une image WDS. |
+| `unattend` | Jonction pendant l'installation, par le fichier de réponses. | Le mot de passe de jonction est **en clair** dans le fichier de réponses ; un contrôleur de domaine doit être joignable pendant l'installation ; refusé avec le fichier associé à une image WDS. Avec un compte ordinateur créé à l'avance, `unsecureJoin` évite tout compte de jonction. |
 | `offlineBlob` | Jonction hors ligne avec le fichier produit par `djoin /provision /domain … /machine … /savefile …`, appliqué par le fichier de réponses (`blobMethod` `unattend`) ou directement dans l'image (`requestOdj`). | Aucun identifiant d'utilisateur dans l'image, mais un fichier ne vaut que pour **un** compte ordinateur : un preset (ou un fichier) par poste, avec le même nom d'ordinateur. |
 | `postSetup` | Jonction après l'installation, avec plusieurs tentatives (`retryCount`, `retryDelaySeconds`). | Le mot de passe est stocké dans l'image jusqu'à la fin de la post-installation ; le réseau doit être disponible. |
-| `fogClient` | Jonction par le client FOG, avec les paramètres Active Directory de l'hôte dans FOG. | Demande l'intégration FOG et le client FOG ; les identifiants ne sont remis qu'à un hôte approuvé dans FOG. |
+| `fogClient` | Jonction par le client FOG, avec les paramètres Active Directory de l'hôte dans FOG. | Demande le client FOG, installé par NTLike (`deployment.fog`) ou déjà présent dans l'image ; les identifiants ne sont remis qu'à un hôte approuvé dans FOG. |
 
-Pour la jonction par fichier de réponses, indiquez le compte seul (`svc-jonction`) ou sous forme d'UPN
+Indiquez le compte de jonction (`domain.username`) seul (`svc-jonction`) ou sous forme d'UPN
 (`svc-jonction@corp.contoso.local`), avec `credentialDomain` si son domaine diffère ; la forme `DOMAINE\compte` est refusée.
 
 **Poste réinstallé sous le même nom.** Son compte ordinateur existe déjà dans le domaine. Depuis les mises à jour du
@@ -487,8 +522,11 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
 
 - Utilisez une adresse **https** : l'API v1 de FOG refuse les identifiants transmis en http (sauf réglage contraire du
   serveur) et un jeton envoyé en http peut être intercepté.
-- Jetons acceptés : un jeton de l'API v1 (`fog_` suivi de 128 caractères hexadécimaux), qui suffit seul, ou la paire de
-  l'API historique (jeton d'API et jeton utilisateur, tels qu'affichés par l'interface de FOG).
+- Identifiants acceptés : un jeton de l'API v1 (`fog_` suivi de 128 caractères hexadécimaux) dans `apiToken`, qui suffit
+  seul, un client OAuth 2 (`oAuthClientId` et `oAuthClientSecret`) ou la paire de l'API historique (jeton d'API et jeton
+  utilisateur, tels qu'affichés par l'interface de FOG).
+- NTLike ne fournit pas le client FOG et ne devine pas son adresse : indiquez le paquet .msi téléchargé depuis votre serveur
+  (`clientMsiPath`, recommandé) ou son adresse (`clientDownloadUrl`), ou désactivez `installClient`.
 - Pour une image de référence capturée par FOG, ajoutez le réglage `system.prevent-device-encryption` : le chiffrement
   automatique du disque empêcherait la capture.
 - Dossier d'image FOG : nom simple (lettres, chiffres, « - », « _ »), à l'exclusion des noms réservés `.`, `..`, `.chunks`,
@@ -511,20 +549,27 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
 ### WDS
 
 - Le mode « mains libres » (fichier de réponses client WDS) est désactivé par défaut depuis les mises à jour de sécurité
-  d'avril 2026 (CVE-2026-0386). Le réactiver sur le serveur (`allowHandsFreeOverride`) rouvre la vulnérabilité : le
-  fichier de réponses client et ses identifiants redeviennent accessibles sans authentification. Préférez le kit de
-  déploiement réseau.
-- Le partage REMINST est lisible par tout utilisateur authentifié du domaine : n'y placez aucun secret (fichier de réponses
-  associé à l'image, image contenant un mot de passe).
+  d'avril 2026 (CVE-2026-0386). Le réactiver sur le serveur (`allowHandsFreeOverride`) rouvre la vulnérabilité : les
+  fichiers de réponses client du serveur redeviennent accessibles sans authentification. NTLike n'y écrit jamais
+  d'identifiants. Préférez le kit de déploiement réseau.
+- Le partage REMINST est lisible par tout utilisateur authentifié du domaine : évitez une image qui contient un mot de passe
+  (jonction après installation, fichier de réponses intégré). NTLike n'associe pas à l'image un fichier de réponses qui en
+  contient : les comptes ou la jonction qu'il décrit manqueraient alors sur les postes.
 - WDS refuse le boot.wim du support de Windows 11 : démarrez les postes sur le WinPE du kit de déploiement réseau.
-- WDS n'importe pas les images ESD (compression `recovery`).
+- WDS n'importe ni les images ESD (compression `recovery`), ni les images découpées (`splitImage`).
 
 ### Kit de déploiement réseau
 
 Le kit est un WinPE qui partitionne le disque du poste, applique l'image depuis un partage, injecte les pilotes du modèle
-détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu iPXE). Le partage doit être un chemin réseau
-(`\\serveur\partage`) accessible avec un compte dédié en **lecture seule** : son mot de passe est stocké dans le kit. Le
-disque indiqué est entièrement effacé, sans confirmation.
+détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu iPXE), ou depuis son ISO.
+
+- Le partage doit être un chemin réseau (`\\serveur\partage`) accessible avec un compte dédié en **lecture seule**.
+- Le mot de passe de ce compte est demandé à chaque démarrage. Pour un déploiement sans intervention, `embedSharePassword`
+  l'écrit en clair dans le WinPE, que toute machine du réseau peut télécharger (PXE, http).
+- Le disque indiqué est **entièrement effacé**, après confirmation au clavier. Désactivez `confirmBeforeWipe` seulement si
+  aucun poste ne peut démarrer le kit par erreur.
+- `diskLayout` doit correspondre au mode de démarrage des postes ; sinon le kit s'arrête sans modifier le disque, sauf avec
+  `autoDetectFirmware`.
 
 ## Modèles fournis
 
