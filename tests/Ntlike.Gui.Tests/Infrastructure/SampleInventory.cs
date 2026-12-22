@@ -90,8 +90,29 @@ internal static class SampleInventory
         ]);
         AddFiles(inventory);
         AddRegistry(inventory);
+        AddMedia(inventory.Under(SampleImage.MediaRoot));
         return inventory;
     }
+
+    /// <summary>Support d'installation ouvert.</summary>
+    private static void AddMedia(FakeImageInventory media) => media
+        .AddFile("autorun.inf", 128)
+        .AddFile("bootmgr", 477_594)
+        .AddFile("bootmgr.efi", 2_863_520)
+        .AddFile("setup.exe", 97_240)
+        .AddFile(@"bootcd", 16_384)
+        .AddFile(@"bootoot.sdi", 3_170_304)
+        .AddFile(@"bootootfix.bin", 1_024)
+        .AddFile(@"boot\etfsboot.com", 4_096)
+        .AddFile(@"efiootootx64.efi", 2_841_504)
+        .AddFile(@"efi\microsoftootcd", 16_384)
+        .AddFile(@"support\logging\setupcompatinfo.etx", 61_440)
+        .AddFile(@"sourcesoot.wim", 575_102_976)
+        .AddFile(@"sources\install.wim", 5_583_457_484)
+        .AddFile(@"sources\lang.ini", 160)
+        .AddFile(@"sources\setup.exe", 366_520)
+        .AddFile(@"sourcesr-fr\setup.exe.mui", 34_304)
+        .AddFile(@"sources\sxs\microsoft-windows-netfx3-ondemand-package.cab", 73_892_160);
 
     private static void AddFiles(FakeImageInventory inventory)
     {
