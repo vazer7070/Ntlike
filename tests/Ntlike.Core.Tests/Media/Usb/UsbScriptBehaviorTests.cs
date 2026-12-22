@@ -24,7 +24,7 @@ public sealed class UsbScriptBehaviorTests : IDisposable
             if [ -f "$NTL_ROOT/echec" ]; then rm "$NTL_ROOT/echec"; exit 5; fi
             for l in $(sed -n 's/^assign letter=//p' "$2"); do mkdir -p "$NTL_ROOT/$l"; done
             """);
-        Tool("mountvol.exe", """echo "mountvol $*" >> "$NTL_ROOT/appels.txt" """);
+        Tool("mountvol.exe", """printf 'mountvol %s\n' "$*" >> "$NTL_ROOT/appels.txt" """);
         Tool("fsutil.exe", "exit 0");
         File.WriteAllText(PathOf("appels.txt"), string.Empty);
     }
@@ -88,7 +88,7 @@ public sealed class UsbScriptBehaviorTests : IDisposable
                 function Get-Disk { param($Number, $ErrorAction)
                     [pscustomobject]@{ Number = 2; Path = '{{DevicePath}}'; Size = {{disk.SizeBytes}}; SerialNumber = ' 4C530001 '; PartitionStyle = 'MBR'; Signature = 305419896; IsSystem = $false; IsBoot = $false }
                 }
-                function Get-Partition { param([Parameter(ValueFromPipeline)]$Volume, $DriveLetter, $ErrorAction) process { [pscustomobject]@{ DiskNumber = 2 } } }
+                function Get-Partition { param([Parameter(ValueFromPipeline)]$Volume, $DriveLetter) process { [pscustomobject]@{ DiskNumber = 2 } } }
                 function Get-Volume { param($FilePath, $ErrorAction) throw 'inconnu' }
                 function Set-Volume { param($DriveLetter, $NewFileSystemLabel, $ErrorAction) Add-Content '{{PathOf("appels.txt")}}' "label $DriveLetter $NewFileSystemLabel" }
                 function Write-VolumeCache { param($DriveLetter, $ErrorAction) }
@@ -224,7 +224,6 @@ public sealed class UsbScriptBehaviorTests : IDisposable
     [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869185; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 305419896 } }")]
     [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530002'; PartitionStyle = 'MBR'; Signature = 305419896 } }")]
     [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 1 } }")]
-    [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'RAW' } }")]
     [InlineData(@"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 305419896; IsBoot = $true } }")]
     [InlineData("function Get-Volume { param($FilePath, $ErrorAction) [pscustomobject]@{ DriveType = 'Removable' } }")]
     public void Another_disk_is_never_erased(string change)
@@ -248,6 +247,21 @@ public sealed class UsbScriptBehaviorTests : IDisposable
 
         Succeeds(Run("disk"));
         Assert.Equal(2, File.ReadAllLines(PathOf("diskpart.txt")).Count(l => l == "clean"));
+    }
+
+    /// <summary>« Reprendre » après une copie interrompue : la clé que NTLike vient de formater n'a plus sa signature d'origine.</summary>
+    [UnixPowerShellFact]
+    public void Key_formatted_by_ntlike_is_accepted_again()
+    {
+        const string formatted = @"function Get-Disk { [pscustomobject]@{ Number = 2; Path = '\\?\usbstor#essai'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = $script:signature } }";
+        Media();
+        Succeeds(Run("source"));
+        Assert.False(Run("disk", extra: formatted + "; $script:signature = 7").Succeeded);
+        Succeeds(Run("disk", extra: formatted + "; $script:signature = 305419896"));
+        Assert.Equal(DevicePath + "|305419896", File.ReadAllText(PathOf("temp", "cle.txt")));
+        File.WriteAllText(PathOf("temp", "cle.txt"), DevicePath + "|7");
+        Succeeds(Run("disk", extra: formatted + "; $script:signature = 7"));
+        Assert.False(Run("disk", extra: formatted + "; $script:signature = 8").Succeeded);
     }
 
     [UnixPowerShellFact]
@@ -303,7 +317,7 @@ public sealed class UsbScriptBehaviorTests : IDisposable
             if ('{{mounts}}' -eq 'False' -and $ImagePath -notlike '*source.iso') { throw 'fichier fragmenté' }
             Set-Content '{{PathOf("monte")}}' x; Add-Content '{{PathOf("appels.txt")}}' "monte $(Split-Path -Leaf $ImagePath)" }
         function Dismount-DiskImage { param($ImagePath, $ErrorAction) Remove-Item '{{PathOf("monte")}}'; Add-Content '{{PathOf("appels.txt")}}' "démonte $(Split-Path -Leaf $ImagePath)" }
-        function Get-Volume { param([Parameter(ValueFromPipeline)]$Image, $FilePath, $ErrorAction) process { [pscustomobject]@{ DriveLetter = '{{(letter ? "S" : "")}}'; Path = '\\?\Volume{1}\' } } }
+        function Get-Volume { param([Parameter(ValueFromPipeline)]$Image, $FilePath) process { [pscustomobject]@{ DriveLetter = '{{(letter ? "S" : "")}}'; Path = '\\?\Volume{1}\' } } }
         function Get-NtlikeFreeDriveLetter { 'S' }
         """;
 

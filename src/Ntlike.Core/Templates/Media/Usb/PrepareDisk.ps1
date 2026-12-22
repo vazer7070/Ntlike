@@ -30,6 +30,13 @@ function Get-NtlikeUsbId($Disk) {
     return ''
 }
 
+function Test-NtlikeUsbSameContent($Disk) {
+    # Le disque choisi, un disque vidé depuis, ou la clé que NTLike a déjà formatée avant une reprise.
+    $id = Get-NtlikeUsbId $Disk
+    if ($id -eq $NtlId -or -not $id) { return $true }
+    return [System.IO.File]::Exists($NtlMark) -and [System.IO.File]::ReadAllText($NtlMark) -eq ($NtlPath + '|' + $id)
+}
+
 function Get-NtlikeUsbFreeLetters([int]$Count) {
     $used = @([System.IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
     $used += @(Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.ToUpperInvariant() })
@@ -46,8 +53,9 @@ function Invoke-NtlikeUsbDiskpart([string[]]$Lines) {
 }
 
 $NtlStateData = Read-NtlikeUsbState
+$NtlMark = Join-Path (Split-Path -Parent $NtlState) 'cle.txt'
 $NtlKey = Get-NtlikeUsbDisk
-if ((Get-NtlikeUsbId $NtlKey) -ne $NtlId) { throw "Le contenu du disque $NtlNumber a changé : actualisez la liste des disques." }
+if (-not (Test-NtlikeUsbSameContent $NtlKey)) { throw "Le contenu du disque $NtlNumber a changé : actualisez la liste des disques." }
 Assert-NtlikeUsbErasable $NtlKey
 
 $NtlCount = 1
@@ -74,6 +82,8 @@ if ($NtlCode -ne 0) {
     $NtlCode = Invoke-NtlikeUsbDiskpart $NtlLines
     if ($NtlCode -ne 0) { throw "La clé n'a pas pu être formatée (diskpart, code $NtlCode)." }
 }
+
+[System.IO.File]::WriteAllText($NtlMark, $NtlPath + '|' + (Get-NtlikeUsbId (Get-NtlikeUsbDisk)))
 
 for ($NtlTry = 0; $NtlTry -lt 60; $NtlTry++) {
     if (@($NtlLetters | Where-Object { -not [System.IO.Directory]::Exists((Get-NtlikeUsbRoot $_)) }).Count -eq 0) { break }

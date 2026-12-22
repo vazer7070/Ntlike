@@ -117,7 +117,7 @@ public sealed class UsbDiskTests
                     [pscustomobject]@{ PartitionNumber = 2; DriveLetter = [char]0; Size = 1000; AccessPaths = $null; GptType = $null; MbrType = 66 }
                 }
             }
-            function Get-Volume { param([Parameter(ValueFromPipeline)]$Partition, $ErrorAction)
+            function Get-Volume { param([Parameter(ValueFromPipeline)]$Partition)
                 process { if ($Partition.PartitionNumber -eq 1) { [pscustomobject]@{ FileSystemLabel = 'Données'; FileSystem = 'exFAT'; SizeRemaining = 1000000000 } } }
             }
 
