@@ -155,7 +155,13 @@ public sealed class PlanBuilder
     public static IReadOnlyList<(int Index, WimImageInfo? Info)> ResolveEditions(BuildRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var known = request.KnownImages.ToDictionary(i => i.Index);
+        var known = new Dictionary<int, WimImageInfo>();
+        foreach (var image in request.KnownImages)
+        {
+            // Index répété (liste assemblée par l'appelant) : les premières informations sont gardées.
+            known.TryAdd(image.Index, image);
+        }
+
         IEnumerable<int> indexes = request.Indexes.Count > 0
             ? request.Indexes
             : known.Count > 0 ? known.Keys.Order() : [1];
@@ -189,13 +195,17 @@ public sealed class PlanBuilder
         context.Target = install;
     }
 
-    /// <summary>Cible WinRE d'une édition montée.</summary>
+    /// <summary>
+    /// Cible WinRE d'une édition montée. Les informations de l'édition y sont reprises : son architecture sert à trier les
+    /// pilotes et les mises à jour, y compris dans un fichier qui contient des éditions de plusieurs architectures.
+    /// </summary>
     internal static ImageTarget WinRETarget(PlanContext context, ImageTarget install, WinREGroup group) => new()
     {
         Kind = ImageTargetKind.WinRE,
         ImageFile = WinPath.InImage(install.MountDirectory, ImagePaths.WinRE),
         Index = 1,
         Name = "Windows RE",
+        Info = install.Info,
         Architecture = install.Architecture,
         Build = install.Build,
         MountDirectory = context.Layout.MountDirectoryFor(ImageTargetKind.WinRE),

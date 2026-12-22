@@ -380,4 +380,24 @@ public class DriverPlannerTests
             steps.DismArguments());
         Assert.Single(plan.Issues, i => i.Code == DriverIssueCodes.NotInspected);
     }
+
+    [Fact]
+    public void PlanBuilder_FiltersWinREDriversOnTheArchitectureOfItsEdition()
+    {
+        // Fichier de plusieurs architectures : la première édition connue est x86, celle qui est traitée est x64.
+        var preset = Drivers(new DriverSource { Path = @"D:\Drivers", Targets = ImageTargets.Install | ImageTargets.WinRE });
+        preset.BootImage.ServiceWinRE = true;
+        var x86 = TestContexts.Windows11Pro(1, 19045);
+        x86.Architecture = ImageArchitecture.X86;
+        var request = TestContexts.WimRequest(indexes: [2]);
+        request.KnownImages = [x86, TestContexts.Windows11Pro(2, 19045)];
+
+        var plan = new PlanBuilder(inputs: Infs((@"D:\Drivers\contoso.inf", X64), (@"D:\Drivers\Old\legacy.inf", X86))).Build(preset, request);
+
+        Assert.Equal(
+            [AddDriver(@"D:\Drivers"), AddDriver(@"D:\Drivers", "WinRE")],
+            plan.Steps.Where(s => s.Id.Contains(":drivers-add:", StringComparison.Ordinal)).DismArguments());
+        Assert.All(plan.Issues.Where(i => i.Code == DriverIssueCodes.ArchitectureSkipped), i => Assert.Contains("(x64)", i.Message, StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == DriverIssueCodes.AllSkipped);
+    }
 }

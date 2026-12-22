@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Components;
@@ -620,5 +621,23 @@ public class UpdatePlannerTests
         var ids = plan.Steps.Select(s => s.Id[..s.Id.LastIndexOf(':')]).ToList();
         Assert.Single(ids, i => i.EndsWith(":setup-files", StringComparison.Ordinal));
         Assert.InRange(ids.IndexOf("boot#2:setup-files"), ids.IndexOf("boot#2:updates-cu") + 1, ids.IndexOf("boot#2:unmount") - 1);
+    }
+
+    [Fact]
+    public void PlanBuilder_FiltersWinREPackagesOnTheArchitectureOfItsEdition()
+    {
+        // Fichier de plusieurs architectures : la première édition connue est x86, celle qui est traitée est x64.
+        const string safeOS = @"D:\Updates\windows10.0-kb5042320-x64.cab";
+        var preset = Updates(new UpdatePackage { Path = safeOS, Kind = UpdateKind.SafeOS, Targets = ImageTargets.WinRE });
+        preset.BootImage.ServiceWinRE = true;
+        var x86 = TestContexts.Windows11Pro(1, 19045);
+        x86.Architecture = ImageArchitecture.X86;
+        var request = TestContexts.WimRequest(indexes: [2]);
+        request.KnownImages = [x86, TestContexts.Windows11Pro(2, 19045)];
+
+        var plan = new PlanBuilder(inputs: Files(safeOS)).Build(preset, request);
+
+        Assert.Equal([AddPackage(safeOS, "WinRE")], plan.Steps.Where(s => s.Id.Contains(":updates-", StringComparison.Ordinal)).DismArguments());
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.ArchitectureMismatch);
     }
 }
