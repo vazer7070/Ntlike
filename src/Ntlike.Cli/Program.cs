@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands;
 using Ntlike.Cli.Commands.Build;
+using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Secret;
@@ -79,6 +80,20 @@ public static class Program
             .WithExample("validate", "poste.ntlike.json")
             .WithExample("validate", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--strict")
             .WithExample("validate", "poste.ntlike.json", "--json");
+
+        config.AddBranch("catalog", catalog =>
+        {
+            catalog.SetDescription("Consulte les catalogues intégrés : réglages, services, composants de Windows et logiciels.");
+            catalog.AddCommand<CatalogListCommand>("list")
+                .WithDescription("Liste les entrées d'un catalogue.")
+                .WithExample("catalog", "list", "tweaks", "--category", "confidentialité")
+                .WithExample("catalog", "list", "services", "--search", "télémétrie")
+                .WithExample("catalog", "list", "software", "--json");
+            catalog.AddCommand<CatalogShowCommand>("show")
+                .WithDescription("Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser.")
+                .WithExample("catalog", "show", "tweaks", "privacy.disable-telemetry")
+                .WithExample("catalog", "show", "services", "DiagTrack");
+        });
 
         config.AddCommand<InfoCommand>("info")
             .WithDescription("Affiche les éditions d'une source : ISO, dossier de support, WIM, ESD ou SWM (Windows, administrateur).")
