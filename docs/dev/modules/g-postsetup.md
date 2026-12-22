@@ -211,6 +211,12 @@ Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
 Les copies sont ainsi supprimées après la dernière commande de première ouverture de session, sans dépendre de l'élévation
 de FirstLogon.ps1. `NTL-POST-032` l'annonce dans l'aperçu.
 
+**Image de référence capturée** : la post-installation ne s'exécute qu'une fois, sur la machine de référence, puis est
+supprimée (`DeletePayloadWhenDone`) ; la phase FirstLogon et cette tâche planifiée n'existent donc pas sur les postes
+déployés à partir de l'image. Le fichier de réponses donné à Sysprep y est supprimé par le kit de capture du module F
+(`Fog-PrepareCapture.ps1` : SetupComplete.cmd, ou la tâche SYSTEM `\NTLike\AnswerFileCleanup` après la première ouverture de
+session).
+
 ## 6. Étapes du plan (`PostSetupPlanner.Apply`)
 
 Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Identifiants `context.StepId(...)`, phase
@@ -368,6 +374,10 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
   copies restent sur le disque jusqu'à la première ouverture de session (et au plus 2 heures de plus si FirstLogon.ps1
   n'a pas terminé).
+- **Image de référence capturée** (Sysprep puis FOG) : les logiciels et les réglages installés sur la machine de référence
+  sont dans l'image, mais aucune phase de post-installation ne se répète sur les postes déployés (jonction, nom
+  d'ordinateur, FirstLogon) ; `NTL-FOG-123` et `NTL-FOG-124` le signalent. Active Setup, enregistré dans l'image, s'exécute
+  en revanche pour chaque nouvel utilisateur.
 - Le **redémarrage différé** (`shutdown /r /t 30` à la fin de SetupComplete) n'est pas vérifié sur un poste réel.
 - `chcp 65001` dans un `.cmd` : comportement de cmd.exe non garanti (`NTL-POST-016`).
 - **Installateurs Squirrel** (applications installées dans le profil de l'utilisateur) : lancés avec élévation, ils se relancent
