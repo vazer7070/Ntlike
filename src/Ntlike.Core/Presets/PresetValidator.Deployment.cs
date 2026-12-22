@@ -491,13 +491,13 @@ public static partial class PresetValidator
                     + "l'image (fichier de réponses, jonction après installation) peuvent en être extraits.");
             }
 
-            if (w.ImportBootImage && !NetworkEnabled && (Build is null || Build >= 22000))
+            if (w.ImportBootImage && !Has(w.BootImagePath) && !NetworkEnabled && (Build is null || Build >= 22000))
             {
                 Warning(
                     "NTL-WDS-111",
                     "deployment.wds.importBootImage",
                     "WDS refuse le boot.wim du support de Windows 11 (et des versions récentes de Windows Server) : importez le WinPE du kit de "
-                    + "déploiement réseau (deployment.network.enabled).");
+                    + "déploiement réseau (deployment.network.enabled) ou une autre image de démarrage (« bootImagePath »).");
             }
 
             if (w.ImportInstallImage && P.Output?.Compression == CompressionKind.Recovery)

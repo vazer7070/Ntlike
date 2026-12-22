@@ -106,7 +106,7 @@ public class PresetValidatorRuleTests
         ["REG-107 ruche indisponible"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKLM\SAM\Domains")), "registry.operations[0].key"),
         ["REG-107 profil inconnu"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKU\S-1-5-18\Software")), "registry.operations[0].key"),
         ["REG-107 racine inconnue"] = new("NTL-REG-107", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKXX\Software")), "registry.operations[0].key"),
-        ["REG-108 jeu de contrôle en dur"] = new("NTL-REG-108", Error, p => p.Registry.Operations.Add(RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Services\DiagTrack", "Start", 4)), "registry.operations[0].key"),
+        ["REG-108 jeu de contrôle en dur"] = new("NTL-REG-108", Warning, p => p.Registry.Operations.Add(RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Services\DiagTrack", "Start", 4)), "registry.operations[0].key"),
         ["REG-109 DWORD texte"] = new("NTL-REG-109", Error, p => p.Registry.Operations.Add(new RegistryOperation { Key = @"HKLM\SOFTWARE\Test", Name = "A", Data = "abc" }), "registry.operations[0].data"),
         ["REG-109 DWORD trop grand"] = new("NTL-REG-109", Error, p => p.Registry.Operations.Add(new RegistryOperation { Key = @"HKCU\Software\Test", Name = "A", Data = "0x1FFFFFFFF" }), "registry.operations[0].data"),
         ["REG-109 binaire"] = new("NTL-REG-109", Error, p => p.Registry.Operations.Add(new RegistryOperation { Key = @"HKCU\Software\Test", Name = "A", Type = RegistryValueType.Binary, Data = "0g,12" }), "registry.operations[0].data"),

@@ -231,17 +231,35 @@ public class PresetValidatorTests
         Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code is "NTL-COMP-104" or "NTL-COMP-105");
     }
 
-    [Fact]
-    public void Validate_FixedNameWithWdsWithoutAnswerFile_IsNotReported()
+    /// <summary>Le nom fixe n'atteint les postes installés par WDS que si le fichier de réponses est associé ou intégré à l'image.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void Validate_FixedNameWithWds_IsReportedWhenTheAnswerFileReachesTheImage(bool attach, bool embed, bool reported)
     {
         var preset = new Preset();
         preset.Unattend.Enabled = true;
         preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
         preset.Unattend.ComputerName = "PC-01";
+        preset.Unattend.EmbedInImage = embed;
         preset.Deployment.Wds.Enabled = true;
-        preset.Deployment.Wds.AttachUnattend = false;
+        preset.Deployment.Wds.AttachUnattend = attach;
 
-        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code == "NTL-UNATT-149");
+        Assert.Equal(reported, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-UNATT-149"));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(@"C:\Kit\boot.wim", false)]
+    public void Validate_BootImageGivenByTheUser_IsNotTheOneOfTheMedia(string? bootImage, bool reported)
+    {
+        var preset = new Preset();
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.ImportBootImage = true;
+        preset.Deployment.Wds.BootImagePath = bootImage;
+
+        Assert.Equal(reported, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-WDS-111"));
     }
 
     /// <summary>Sans capture, ou si la post-installation est conservée, chaque poste est joint et nommé par le preset.</summary>

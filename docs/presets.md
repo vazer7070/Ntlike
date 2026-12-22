@@ -804,7 +804,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-REG-105` | Avertissement | Fichier de registre : extension .reg attendue. |
 | `NTL-REG-106` | Erreur | Opération de registre sans clé. |
 | `NTL-REG-107` | Erreur | Clé inaccessible hors ligne : seules `HKLM\SOFTWARE`, `HKLM\SYSTEM`, `HKCU` (profil par défaut), `HKU\.DEFAULT` et `HKCR` sont modifiables. |
-| `NTL-REG-108` | Erreur | Jeu de contrôle écrit en dur (`ControlSet001`) : utilisez `CurrentControlSet`, résolu lors de la construction. |
+| `NTL-REG-108` | Avertissement | Jeu de contrôle écrit en dur (`ControlSet001`) : utilisez `CurrentControlSet`, résolu lors de la construction (le jeu actif d'une image capturée peut différer). |
 | `NTL-REG-109` | Erreur | Donnée invalide pour le type de valeur (DWORD, QWORD ou binaire). |
 | `NTL-REG-110` | Avertissement | Réglage qui affaiblit la sécurité (`security.disable-uac`, `security.disable-smartscreen`). |
 | `NTL-REG-111` | Avertissement | `oobe.bypass-nro` n'est plus fiable à partir de la build 26200 : définissez un compte local dans le fichier de réponses. |
@@ -1015,7 +1015,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-WDS-108` | Erreur | Jonction par fichier de réponses avec `attachUnattend` : NTLike n'associe pas à l'image WDS un fichier qui contient le mot de passe de jonction (partage REMINST lisible par tout utilisateur du domaine), les postes ne seraient pas joints. |
 | `NTL-WDS-109` | Avertissement | Mots de passe de comptes dans le fichier de réponses : il n'est pas associé à l'image WDS (REMINST est lisible par tout utilisateur du domaine) ; intégrez-le à l'image ou créez les comptes par la post-installation. |
 | `NTL-WDS-110` | Avertissement | Secrets intégrés à l'image importée dans WDS (fichier de réponses, jonction après installation), lisibles sur REMINST. |
-| `NTL-WDS-111` | Avertissement | WDS refuse le boot.wim du support de Windows 11 : importez le WinPE du kit de déploiement réseau. |
+| `NTL-WDS-111` | Avertissement | WDS refuse le boot.wim du support de Windows 11 : importez le WinPE du kit de déploiement réseau ou une autre image de démarrage (`bootImagePath`). |
 | `NTL-WDS-112` | Erreur | WDS n'importe ni les images ESD (compression `recovery`) ni les images découpées (.swm). |
 | `NTL-WDS-113` | Erreur | Exécution à distance sans serveur WDS. |
 | `NTL-WDS-114` | Erreur | Import (`runImport`) vers un serveur WDS sans `useRemoting`. |

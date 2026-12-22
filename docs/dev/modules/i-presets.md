@@ -227,7 +227,7 @@ post-installation, support, FOG, WDS, kit réseau.
 | `PresetValidator.Components.cs` | `COMP`, `UPD`, `DRV` (motifs ; composants protégés, risqués ou requis par winget : catalogues du module Composants ; chemins de l'image : `ImagePathGuard`). |
 | `PresetValidator.System.cs` | `REG`, `SVC`, `DISM` (langues, clavier, fuseau), `FILE`. |
 | `PresetValidator.Unattend.cs` | `UNATT` (et `NTL-PRESET-026` pour les pilotes de Windows PE). |
-| `PresetValidator.Domain.cs` | `DOM`, `POST`. |
+| `PresetValidator.Domain.cs` | `DOM`, `POST` (règles des modules Unattend, Domain et PostSetup). |
 | `PresetValidator.Deployment.cs` | `MEDIA`, `ISO`, `FOG`, `WDS`, `NET`. |
 
 Principes :
@@ -241,6 +241,36 @@ Principes :
   `NTL-PRESET-023`) ;
 - les risques documentés (WDS mains libres, REMINST lisible, jonction hors ligne en série, jetons FOG, BypassNRO…)
   s'appuient sur les notes de `docs/dev/research/`.
+
+### Accord avec la planification
+
+Le planificateur de chaque module fait autorité ; le validateur donne la même réponse plus tôt, sans accès au disque ni aux
+secrets :
+
+- ce que la planification refuse d'après le preset seul est une **erreur** du validateur ; ce qu'elle corrige ou ignore
+  (nombre de tentatives, dossier des journaux, nom manquant, délai de 0) est un **avertissement** qui dit quelle valeur sera
+  utilisée ;
+- le validateur ne bloque jamais une configuration que la planification prend en charge. Il n'est plus strict que pour des
+  valeurs vides, hors limites ou contradictoires, des suppressions dangereuses et des jonctions qui n'auraient pas lieu ;
+  ces codes sont énumérés dans `PresetPlannerAgreementTests.DeliberatelyStricter` ;
+- une règle partagée n'est écrite qu'une fois et appelée des deux côtés :
+
+| Règle | Implémentation commune |
+|---|---|
+| Nom d'ordinateur (longueur, caractères, noms réservés, chaînes SDDL) et modèles de nom | `Utilities/ComputerNameRules.cs` (aussi repris par le script PowerShell généré) |
+| Groupe de travail, domaine, unité d'organisation, compte de jonction | `UnattendValidation.CheckWorkgroupName`, `CheckDomainName`, `CheckOrganizationalUnit`, `CheckJoinUsername` |
+| Administrateurs locaux du domaine, nouvelles tentatives | `DomainAccountName.TryParse`, `DomainJoinValidator.EffectiveRetryCount`, `EffectiveRetryDelaySeconds` |
+| Paquets, empreintes, URL, dossier des journaux de la post-installation | `PostSetupAnalyzer.IsPackageId`, `IsPackageVersion`, `IsSha256`, `IsSafeHttpsUrl`, `IsRootFolder`, `NormalizeLogDirectory` |
+| Composants protégés, chemins de l'image | `CatalogMatcher.FindProtectedConflicts`, `ImagePathGuard` |
+| Serveur FOG, client, iPXE | `FogServerAddress.TryParse`, `FogClientPlanner.NormalizeSha256`, `FogCertificatePinning.TryNormalizeFingerprint`, `FogIpxe.IsValidBaseUrl`, `FogPxeMenuEntryDefinition.Validate` |
+| WDS et kit réseau | expressions et méthodes internes de `WdsPlanner` et `NetworkKitPlanner` |
+
+`PresetPlannerAgreementTests` passe chaque cas de `PresetValidatorRuleTests` par `PlanBuilder`, dans les deux sens : un
+preset sans erreur du validateur ne doit donner aucune erreur de planification (fichiers présents, secrets disponibles), et
+une erreur du validateur doit être partagée par la planification ou figurer dans la liste ci-dessus.
+
+Codes retirés, à ne pas réutiliser : `NTL-FOG-109` et `NTL-FOG-119` (l'installation du client attend elle-même le réseau ; le
+script de capture demande le jeton manquant), `NTL-WDS-106` (les identifiants du client WDS ne sont jamais écrits).
 
 Ajouter une règle :
 
@@ -278,6 +308,9 @@ LF, copies de `samples/` identiques. Les modèles référencent le schéma par `
 | `PresetSchemaTests` | Schéma publié à jour, structure, valeurs par défaut, énumérations. |
 | `PresetValidatorRuleTests` | Un cas par règle (chaque code du validateur) et couverture des codes. |
 | `PresetValidatorTests` | Propriétés générales : preset par défaut sans problème, preset non modifié, secrets jamais cités, ordre et chemins. |
+| `PresetComponentRulesTests` | Règles des composants alignées sur les catalogues (éléments protégés, risqués, requis par winget). |
+| `PresetPlannerAgreementTests` | Accord avec la planification, dans les deux sens, et configurations qui ne doivent pas être bloquées. |
+| `PresetCatalogIntegrationTests` | Modèles et contexte de validation avec les catalogues intégrés (réglages, langues, fuseaux horaires). |
 | `PresetSampleTests` | Modèles et API `PresetTemplates`. |
 | `PresetDocumentationTests` | Tableaux de codes de `docs/presets.md` (présence, unicité, gravités), jetons, exemples JSON chargés et validés. |
 | `JsonSchemaChecker` | Vérificateur minimal du sous-ensemble de JSON Schema produit par `PresetSchema` (utilisé par les tests). |
@@ -306,8 +339,8 @@ LF, copies de `samples/` identiques. Les modèles référencent le schéma par `
 - `JsonSchemaChecker` (tests) ne couvre que les mots-clés produits par `PresetSchema`.
 - Les vérifications de réglages, langues, fuseaux horaires, build et édition dépendent du contexte fourni par l'appelant ;
   sans contexte, seule la forme est vérifiée.
-- `PresetSampleTests.CanonicalTweaks` fige les identifiants de réglages utilisés par les modèles et la documentation : après
-  fusion avec le module B, vérifier qu'ils existent dans `Catalog/Data/tweaks.json`.
+- `PresetSampleTests.CanonicalTweaks` fige les identifiants de réglages utilisés par les modèles et la documentation ;
+  `PresetCatalogIntegrationTests` vérifie qu'ils existent dans `Catalog/Data/tweaks.json`.
 - Le format des jetons FOG n'est vérifié que pour les jetons en clair (les autres ne sont connus qu'à la construction).
 - `NTL-DOM-124` (nom d'ordinateur non fixe avec une jonction hors ligne) est un rappel de prudence : NTLike ne lit pas le
   fichier `djoin` pour comparer les noms.

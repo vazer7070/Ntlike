@@ -172,11 +172,12 @@ public static partial class PresetValidator
 
             if (second.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) && segments.Length > 2 && ControlSetName().IsMatch(segments[2]))
             {
-                Error(
+                // Conservée telle quelle par la planification : utile seulement si ce jeu de contrôle précis est visé.
+                Warning(
                     "NTL-REG-108",
                     path + ".key",
-                    $"Clé {Show(operation.Key)} : n'écrivez pas « {segments[2]} » en dur, utilisez « CurrentControlSet » (le jeu de contrôle "
-                    + "actif est déterminé à la construction).");
+                    $"Clé {Show(operation.Key)} : utilisez « CurrentControlSet » plutôt que « {segments[2]} » (le jeu de contrôle actif, qui peut "
+                    + "différer dans une image capturée, est déterminé à la construction).");
             }
 
             if (operation.Kind == RegistryOperationKind.SetValue && RegistryDataProblem(operation.Type, operation.Data) is { } dataProblem)

@@ -1,5 +1,6 @@
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Domain;
 using Ntlike.Core.Tests.TestSupport;
@@ -33,6 +34,47 @@ public class PresetPlannerAgreementTests
         Assert.True(
             !refusals.Any(),
             $"« {name} » : accepté par PresetValidator, refusé par la planification :\n" + string.Join("\n", refusals));
+    }
+
+    /// <summary>
+    /// Règles volontairement plus strictes que la planification : valeurs vides, hors limites ou contradictoires, suppressions
+    /// dangereuses, jonctions qui n'auraient pas lieu. Toute autre erreur du validateur doit être un refus de la planification.
+    /// </summary>
+    private static readonly string[] DeliberatelyStricter =
+    [
+        "NTL-COMP-101", "NTL-COMP-110", "NTL-COMP-111", "NTL-COMP-114",
+        "NTL-DISM-101",
+        "NTL-DOM-109", "NTL-DOM-120",
+        "NTL-DRV-101", "NTL-DRV-104", "NTL-DRV-105",
+        "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
+        "NTL-ISO-101", "NTL-ISO-102", "NTL-ISO-103",
+        "NTL-MEDIA-103", "NTL-MEDIA-104",
+        "NTL-POST-118",
+        "NTL-PRESET-022", "NTL-PRESET-023", "NTL-PRESET-025", "NTL-PRESET-026",
+        "NTL-REG-101",
+        "NTL-UNATT-106", "NTL-UNATT-112", "NTL-UNATT-124", "NTL-UNATT-132", "NTL-UNATT-138", "NTL-UNATT-139", "NTL-UNATT-141",
+        "NTL-UPD-101",
+        "NTL-WDS-108", "NTL-WDS-113",
+    ];
+
+    [Fact]
+    public void ValidatorErrorsThatThePlannersDoNotShare_AreDeliberate()
+    {
+        var stricter = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var rule in PresetValidatorRuleTests.RuleCases.Values)
+        {
+            var preset = new Preset { Name = "Accord" };
+            rule.Arrange(preset);
+            var context = Context();
+            var own = PresetValidator.Validate(preset, context);
+            var errors = own.Where(i => i.Severity == IssueSeverity.Error).Select(i => i.Code).ToList();
+            if (errors.Count > 0 && !Plan(preset, context).Except(own).Any(i => i.Severity == IssueSeverity.Error))
+            {
+                stricter.UnionWith(errors);
+            }
+        }
+
+        Assert.Equal(DeliberatelyStricter, stricter);
     }
 
     /// <summary>Configurations documentées du modèle qu'une règle trop stricte rendrait inutilisables.</summary>
@@ -91,6 +133,8 @@ public class PresetPlannerAgreementTests
             p.Deployment.Network.SharePath = @"\\srv01\NTLikeDeploy$";
             p.Deployment.Network.ShareUser = @"CONTOSO\svc-deploy";
         },
+        ["jeu de contrôle explicite dans une clé de registre"] = p =>
+            p.Registry.Operations.Add(RegistryOperation.SetDword(@"HKLM\SYSTEM\ControlSet001\Services\DiagTrack", "Start", 4)),
         ["administrateur local désigné par son nom seul"] = p =>
         {
             p.Domain.Mode = DomainJoinMode.PostSetup;
@@ -114,11 +158,7 @@ public class PresetPlannerAgreementTests
         Assert.DoesNotContain(Plan(preset, Context()), i => i.Severity == IssueSeverity.Error);
     }
 
-    private static PresetValidationContext Context() => new()
-    {
-        IsKnownTweak = _ => false,
-        TargetBuild = 26200,
-    };
+    private static PresetValidationContext Context() => PresetValidationContexts.FromCatalogs(TestContexts.Windows11Pro());
 
     /// <summary>Problèmes du plan : source, outils et fichiers d'entrée présents, secrets disponibles.</summary>
     private static IReadOnlyList<ValidationIssue> Plan(Preset preset, PresetValidationContext context)
