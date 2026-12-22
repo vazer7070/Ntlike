@@ -213,7 +213,7 @@
   - **Confidence that this is a real risk:** M.
 - **D2. fog-agent ImageState path.**
   - The agent still reads `SYSTEM\Setup\State` at origin/HEAD 069e8f3 (2026-12-21, tag v0.1.51): `cmd/fog-agent/setupstate_windows.go:11-14`, and `docs/install-windows.md:168` is unchanged.
-  - No Microsoft primary source in the clones documents either path. The documented path rests on search snippets, plus a third-party script that runs `reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State" /v ImageState` (massgravel `MAS_AIO.cmd:1611`, raw download).
+  - No Microsoft primary source in the clones documents either path. The documented path (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State`, value `ImageState`) rests on search snippets.
   - Keep the disable-before-Sysprep recipe. **Confidence:** M.
 - **D3. SetupComplete timing.**
   - The search snippets still contradict each other.
