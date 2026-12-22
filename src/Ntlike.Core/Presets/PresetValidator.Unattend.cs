@@ -255,7 +255,7 @@ public static partial class PresetValidator
                     else
                     {
                         (string? Deployment, string? Advice) serial =
-                            WdsEnabled && Wds!.AttachUnattend ? ("un déploiement WDS", "« pattern » ou « random »")
+                            WdsEnabled && (Wds!.AttachUnattend || u.EmbedInImage) ? ("un déploiement WDS", "« pattern » ou « random »")
                             : NetworkEnabled ? ("un déploiement par le kit réseau", "« pattern » ou « random »")
                             : FogCaptureKit ? ("une image de référence capturée par FOG", "« random » (le client FOG donne ensuite au poste le nom de son hôte)")
                             : default;

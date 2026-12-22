@@ -899,51 +899,57 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DOM-102` | Erreur | Nom du domaine manquant. |
 | `NTL-DOM-103` | Erreur | Compte de jonction manquant. |
 | `NTL-DOM-104` | Erreur | Mot de passe du compte de jonction manquant. |
-| `NTL-DOM-105` | Erreur | Jonction par fichier de réponses : la forme `DOMAINE\compte` est refusée ; indiquez le nom seul ou l'UPN, et `credentialDomain` si besoin. |
+| `NTL-DOM-105` | Erreur | Compte de jonction refusé : nom seul ou UPN attendu, pas la forme `DOMAINE\compte` ; indiquez le domaine du compte dans `credentialDomain` si besoin. |
 | `NTL-DOM-106` | Erreur | Nom de domaine invalide : nom DNS attendu (`corp.contoso.local`). |
 | `NTL-DOM-107` | Avertissement | Nom de domaine sur un seul niveau : préférez le nom DNS complet. |
-| `NTL-DOM-108` | Avertissement | Unité d'organisation qui n'a pas la forme d'un nom distinctif (`OU=Postes,DC=corp,DC=contoso,DC=local`). |
+| `NTL-DOM-108` | Erreur | Unité d'organisation qui n'a pas la forme d'un nom distinctif terminé par le domaine (`OU=Postes,DC=corp,DC=contoso,DC=local`). |
 | `NTL-DOM-109` | Erreur | Méthode de jonction passant par le fichier de réponses alors qu'il n'est pas produit, ou qu'un fichier personnalisé est utilisé tel quel. |
-| `NTL-DOM-110` | Avertissement | Jonction par fichier de réponses : le mot de passe de jonction y est écrit en clair (il n'est jamais masqué). |
+| `NTL-DOM-110` | Avertissement | Jonction par fichier de réponses : le mot de passe de jonction (ou celui du compte ordinateur créé à l'avance) y est écrit en clair, il n'est jamais masqué. |
 | `NTL-DOM-111` | Erreur | Jonction hors ligne sans fichier (`offlineBlobFile`). |
 | `NTL-DOM-112` | Information | Un fichier de jonction hors ligne correspond à un seul compte ordinateur : un preset (ou un fichier) par poste. |
 | `NTL-DOM-113` | Avertissement | Jonction après installation sans attente du réseau (`postSetup.waitForNetwork`). |
-| `NTL-DOM-114` | Erreur | Jonction après installation : au moins une tentative et un délai positif ou nul attendus. |
-| `NTL-DOM-115` | Erreur | Jonction déléguée au client FOG alors que l'intégration FOG est désactivée. |
-| `NTL-DOM-116` | Erreur | Jonction déléguée au client FOG alors que le client FOG n'est pas installé. |
+| `NTL-DOM-114` | Avertissement | Jonction après installation : de 1 à 100 tentatives et de 0 à 3600 secondes entre deux tentatives ; la valeur est ramenée dans cet intervalle. |
+| `NTL-DOM-115` | Avertissement | Jonction déléguée au client FOG alors que l'intégration FOG est désactivée : le client doit déjà être dans l'image ou être installé autrement. |
+| `NTL-DOM-116` | Avertissement | Jonction déléguée au client FOG, que le preset n'installe pas : le client doit déjà être dans l'image ou être installé autrement. |
 | `NTL-DOM-117` | Information | Jonction par le client FOG : les identifiants ne sont remis qu'à un hôte approuvé dans FOG. |
-| `NTL-DOM-118` | Avertissement | Administrateurs locaux du domaine sans jonction au domaine : ils ne seront pas résolus. |
-| `NTL-DOM-119` | Avertissement | Administrateur local : `DOMAINE\groupe` ou `groupe@domaine` attendu. |
+| `NTL-DOM-118` | Avertissement | Administrateurs locaux du domaine sans jonction réalisée par NTLike (fichier de réponses, hors ligne ou après l'installation) : ils sont ignorés. |
+| `NTL-DOM-119` | Avertissement | Administrateur local ignoré : `DOMAINE\groupe`, `groupe@domaine` ou, si `domain` est renseigné, nom seul attendu. |
 | `NTL-DOM-120` | Erreur | Entrée vide dans la liste des administrateurs locaux. |
 | `NTL-DOM-121` | Information | Paramètres de jonction ignorés par le mode choisi. |
 | `NTL-DOM-122` | Avertissement | Jonction après installation : le mot de passe de jonction est stocké dans l'image jusqu'à la fin de la post-installation. |
 | `NTL-DOM-123` | Avertissement | Jonction hors ligne avec un déploiement en série (WDS, FOG, kit réseau) : tous les postes réutiliseraient le même compte ordinateur. |
 | `NTL-DOM-124` | Information | Jonction hors ligne avec un nom d'ordinateur non fixe : donnez au poste le nom utilisé lors de `djoin /provision /machine`. |
+| `NTL-DOM-125` | Erreur | Domaine du compte de jonction (`credentialDomain`) invalide : nom NetBIOS ou DNS attendu. |
 
 ### Post-installation
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-POST-101` | Erreur | Logiciel sans nom. |
+| `NTL-POST-101` | Avertissement | Logiciel sans nom : les journaux lui donnent un nom générique. |
 | `NTL-POST-102` | Avertissement | Logiciel ou script indiqué plusieurs fois (même nom). |
 | `NTL-POST-103` | Erreur | Logiciel sans fichier d'installation (`source`) ou, pour `command`, sans ligne de commande. |
 | `NTL-POST-104` | Erreur | Paquet winget ou Chocolatey sans identifiant (`packageId`). |
-| `NTL-POST-105` | Avertissement | Téléchargement en http : le fichier peut être altéré en chemin ; utilisez https. |
-| `NTL-POST-106` | Erreur | Adresse de téléchargement non prise en charge (http ou https attendu). |
+| `NTL-POST-105` | Erreur | Téléchargement en http refusé, le fichier pourrait être altéré en chemin : utilisez https ou un fichier local. |
+| `NTL-POST-106` | Erreur | Adresse de téléchargement non prise en charge (https attendu). |
 | `NTL-POST-107` | Avertissement | Extension inattendue pour le type de logiciel. |
 | `NTL-POST-108` | Avertissement | Logiciel qui a besoin du réseau alors que `waitForNetwork` est désactivé. |
-| `NTL-POST-109` | Erreur | Phase `firstLogon` alors que le fichier de réponses n'est pas produit. |
-| `NTL-POST-110` | Avertissement | Phase `firstLogon` avec un fichier de réponses personnalisé : ajoutez-y l'appel du script de première ouverture de session. |
+| `NTL-POST-109` | Avertissement | Phase `firstLogon` sans fichier de réponses produit : elle est lancée par une valeur RunOnce, à la première ouverture de session d'un administrateur seulement. |
+| `NTL-POST-110` | Avertissement | Phase `firstLogon` avec un fichier de réponses personnalisé, que NTLike ne modifie pas : même lancement par RunOnce. |
 | `NTL-POST-111` | Avertissement | Installateur pour la machine (msi, exe, msix, Chocolatey) en phase `everyUserFirstLogon`, qui s'exécute sans élévation. |
-| `NTL-POST-112` | Erreur | Délai maximal d'installation inférieur à 1 minute. |
-| `NTL-POST-113` | Erreur | Aucun code de sortie de réussite. |
-| `NTL-POST-114` | Erreur | Script sans nom. |
+| `NTL-POST-112` | Avertissement | Délai maximal de 0 ou moins : illimité. Un installateur ou un script bloqué bloquerait toute la post-installation. |
+| `NTL-POST-113` | Avertissement | Aucun code de sortie de réussite : seul 0 est accepté. |
+| `NTL-POST-114` | Avertissement | Script sans nom : les journaux lui donnent un nom générique. |
 | `NTL-POST-115` | Erreur | Script sans fichier (`path`) ni contenu (`content`). |
 | `NTL-POST-116` | Avertissement | Script avec un fichier et un contenu : le contenu est utilisé. |
 | `NTL-POST-117` | Avertissement | Extension de script inattendue (.ps1 pour PowerShell, .cmd ou .bat pour cmd). |
 | `NTL-POST-118` | Erreur | Délai d'attente du réseau inférieur à 1 seconde. |
-| `NTL-POST-119` | Erreur | Dossier des journaux sur le poste vide ou relatif. |
-| `NTL-POST-120` | Erreur | `copyWholeFolder` avec une URL : réservé aux fichiers locaux. |
+| `NTL-POST-119` | Avertissement | Dossier des journaux refusé (chemin local absolu, sans accent ni ``& \| < > ^ " !``) : le dossier par défaut est utilisé. |
+| `NTL-POST-120` | Avertissement | `copyWholeFolder` avec une URL : ignoré, seul le fichier est téléchargé. |
+| `NTL-POST-121` | Erreur | Adresse de téléchargement qui contient des identifiants : ils seraient écrits en clair dans l'image. |
+| `NTL-POST-122` | Erreur | Empreinte SHA-256 invalide (64 caractères hexadécimaux attendus). |
+| `NTL-POST-123` | Erreur | Identifiant ou version de paquet winget ou Chocolatey invalide. |
+| `NTL-POST-124` | Erreur | `copyWholeFolder` à la racine d'un lecteur ou d'un partage : tout son contenu serait copié. |
+| `NTL-POST-125` | Erreur | Script d'installation de Chocolatey (`chocolateyBootstrapUrl`) : URL https sans identifiants attendue. |
 
 ### Support, éditions et ISO
 
@@ -957,26 +963,26 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-ISO-106` | Erreur | Jeton `{mount}` dans le chemin de l'ISO (l'image est démontée à ce moment-là) : utilisez `{output}`. |
 | `NTL-ISO-107` | Information | Chemin de l'ISO indiqué alors que la création d'ISO est désactivée. |
 | `NTL-MEDIA-101` | Erreur | Découpage (.swm) impossible avec la compression `recovery` (ESD). |
-| `NTL-MEDIA-102` | Erreur | Taille de découpage hors de 1 à 4095 Mo. |
+| `NTL-MEDIA-102` | Erreur | Taille de découpage inférieure à 1 Mo. |
 | `NTL-MEDIA-103` | Erreur | Édition renommée plusieurs fois (même index). |
 | `NTL-MEDIA-104` | Erreur | Index d'édition à renommer inférieur à 1. |
 | `NTL-MEDIA-105` | Avertissement | Renommage sans nom ni description : sans effet. |
 | `NTL-MEDIA-107` | Avertissement | Traitement de boot.wim activé (`bootImage.enabled`) sans index à traiter (`processWinPE`, `processSetup`). |
 | `NTL-MEDIA-108` | Avertissement | Contournement des exigences matérielles sans traitement du programme d'installation (boot.wim, index 2). |
+| `NTL-MEDIA-109` | Avertissement | Taille de découpage de 4096 Mo ou plus : les fichiers .swm ne tiennent pas sur une clé USB en FAT32. |
 
 ### FOG
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-FOG-101` | Erreur | Adresse du serveur FOG invalide : URL complète attendue (`https://fog.exemple.local/fog`). |
-| `NTL-FOG-102` | Avertissement | Jetons FOG envoyés en http : l'API v1 de FOG refuse les identifiants hors https (sauf réglage contraire du serveur). |
+| `NTL-FOG-101` | Erreur | Adresse du serveur FOG invalide : adresse de l'interface web attendue (`https://fog.exemple.local/fog` ; sans schéma, https est supposé). |
+| `NTL-FOG-102` | Avertissement | Identifiants de l'API FOG envoyés en http : NTLike s'y refuse sans `allowInsecureHttp`, et FOG 1.8 les refuse aussi (sauf réglage contraire du serveur). |
 | `NTL-FOG-103` | Avertissement | Adresse du serveur FOG par défaut (`fog-server`). |
 | `NTL-FOG-104` | Avertissement | Erreurs de certificat ignorées : les jetons pourraient être interceptés. |
 | `NTL-FOG-105` | Avertissement | Jeton FOG en clair de format inattendu (`fog_` suivi de 128 caractères hexadécimaux, ou jeton base64 de l'interface FOG). |
-| `NTL-FOG-106` | Avertissement | Un seul jeton FOG alors que l'API historique exige le jeton d'API et le jeton utilisateur (seul un jeton `fog_…` de l'API v1 suffit à lui seul). |
-| `NTL-FOG-107` | Avertissement | Adresse du serveur pour le client FOG : nom d'hôte ou adresse IP seul attendu. |
-| `NTL-FOG-108` | Avertissement | Client FOG : fichier FOGService.msi attendu. |
-| `NTL-FOG-109` | Avertissement | Client FOG téléchargé pendant la post-installation sans attente du réseau. |
+| `NTL-FOG-106` | Avertissement | Identifiants de l'API FOG incomplets pour la méthode `authMode` : l'API historique exige le jeton d'API et le jeton utilisateur, OAuth l'identifiant et le secret du client (un jeton `fog_…` de l'API v1 suffit à lui seul). |
+| `NTL-FOG-107` | Erreur | Adresse du serveur pour le client FOG : nom d'hôte ou adresse IP seul attendu. |
+| `NTL-FOG-108` | Erreur | Client FOG : paquet .msi attendu. |
 | `NTL-FOG-110` | Erreur | Nom d'image FOG de plus de 40 caractères. |
 | `NTL-FOG-111` | Erreur | Dossier d'image FOG refusé (« / », « \ » ou nom réservé : `.`, `..`, `.chunks`, `.fog-pull`, `postdownloadscripts`, `dev`). |
 | `NTL-FOG-112` | Avertissement | Dossier d'image FOG : lettres, chiffres, « - » et « _ » conseillés. |
@@ -986,44 +992,49 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-116` | Avertissement | Menu iPXE demandé alors que le kit de déploiement réseau n'est pas activé. |
 | `NTL-FOG-117` | Avertissement | Snapins demandés sans logiciel de post-installation activé. |
 | `NTL-FOG-118` | Avertissement | Intégration FOG activée sans rien à produire. |
-| `NTL-FOG-119` | Avertissement | Kit de capture sans jeton : la tâche de capture devra être créée dans l'interface FOG. |
 | `NTL-FOG-120` | Information | Image de référence FOG : ajoutez `system.prevent-device-encryption`, sinon le chiffrement automatique du disque empêcherait la capture. |
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
 | `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
 | `NTL-FOG-123` | Avertissement | Jonction après l'installation avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
 | `NTL-FOG-124` | Avertissement | Modèle de nom avec le kit de capture : seule la machine de référence reçoit ce nom. |
+| `NTL-FOG-125` | Erreur | Client FOG à installer sans paquet : indiquez `clientMsiPath` ou `clientDownloadUrl`. |
+| `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |
+| `NTL-FOG-127` | Erreur | Empreinte SHA-256 du client FOG ou de l'autorité de FOG invalide. |
+| `NTL-FOG-128` | Erreur | Menu iPXE : adresse des fichiers du kit ou nom de l'entrée invalide. |
 
 ### WDS
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-WDS-101` | Erreur | Groupe d'images WDS vide. |
+| `NTL-WDS-101` | Erreur | Groupe d'images WDS vide ou invalide (1 à 64 caractères, sans `\ / : * ? " < > \|`). |
 | `NTL-WDS-102` | Avertissement | Mode « mains libres » : désactivé par défaut depuis les mises à jour d'avril 2026 (CVE-2026-0386), le fichier de réponses client ne sera pas utilisé. |
-| `NTL-WDS-103` | Avertissement | Réactivation du mode « mains libres » sur le serveur : rouvre CVE-2026-0386 (fichier client et identifiants accessibles sans authentification). |
+| `NTL-WDS-103` | Avertissement | Réactivation du mode « mains libres » sur le serveur : rouvre CVE-2026-0386 (fichiers de réponses client accessibles sans authentification). |
 | `NTL-WDS-104` | Avertissement | Réactivation du mode « mains libres » sans fichier de réponses client : sans effet. |
-| `NTL-WDS-105` | Avertissement | Identifiants du fichier de réponses client WDS : ils peuvent être obtenus sans authentification. |
-| `NTL-WDS-106` | Avertissement | Identifiants du fichier de réponses client incomplets. |
+| `NTL-WDS-105` | Avertissement | Identifiants du client WDS ignorés : ils ne sont jamais écrits dans le fichier de réponses client, lisible sans authentification. |
 | `NTL-WDS-107` | Avertissement | `attachUnattend` alors que le fichier de réponses est désactivé. |
-| `NTL-WDS-108` | Erreur | Jonction par fichier de réponses avec le fichier associé à l'image WDS : il est lisible sur le partage REMINST par tout utilisateur authentifié du domaine. |
-| `NTL-WDS-109` | Avertissement | Mots de passe des comptes (seulement masqués) dans le fichier associé à l'image WDS, lisible sur REMINST. |
+| `NTL-WDS-108` | Erreur | Jonction par fichier de réponses avec `attachUnattend` : NTLike n'associe pas à l'image WDS un fichier qui contient le mot de passe de jonction (partage REMINST lisible par tout utilisateur du domaine), les postes ne seraient pas joints. |
+| `NTL-WDS-109` | Avertissement | Mots de passe de comptes dans le fichier de réponses : il n'est pas associé à l'image WDS (REMINST est lisible par tout utilisateur du domaine) ; intégrez-le à l'image ou créez les comptes par la post-installation. |
 | `NTL-WDS-110` | Avertissement | Secrets intégrés à l'image importée dans WDS (fichier de réponses, jonction après installation), lisibles sur REMINST. |
 | `NTL-WDS-111` | Avertissement | WDS refuse le boot.wim du support de Windows 11 : importez le WinPE du kit de déploiement réseau. |
-| `NTL-WDS-112` | Erreur | WDS n'importe pas les images ESD (compression `recovery`). |
+| `NTL-WDS-112` | Erreur | WDS n'importe ni les images ESD (compression `recovery`) ni les images découpées (.swm). |
 | `NTL-WDS-113` | Erreur | Exécution à distance sans serveur WDS. |
+| `NTL-WDS-114` | Erreur | Import (`runImport`) vers un serveur WDS sans `useRemoting`. |
+| `NTL-WDS-115` | Erreur | Serveur, dossier de transit, index, nom d'image ou image de démarrage WDS invalide. |
 
 ### Kit de déploiement réseau
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-NET-101` | Erreur | Partage du kit : chemin réseau `\\serveur\partage` attendu. |
+| `NTL-NET-101` | Erreur | Partage du kit : chemin réseau `\\serveur\partage` attendu (lettres sans accent, chiffres, espaces et `. - _ $`). |
 | `NTL-NET-102` | Avertissement | Partage par défaut (`\\serveur\…`) : indiquez le vôtre. |
-| `NTL-NET-103` | Avertissement | Aucun compte pour le partage (l'accès anonyme est refusé par défaut). |
-| `NTL-NET-104` | Avertissement | Compte du partage sans mot de passe. |
-| `NTL-NET-105` | Avertissement | Le mot de passe du partage est stocké dans le kit WinPE : compte dédié en lecture seule uniquement. |
+| `NTL-NET-103` | Avertissement | Aucun compte pour le partage : le nom d'utilisateur et le mot de passe seront demandés à chaque démarrage du kit. |
+| `NTL-NET-104` | Erreur | `embedSharePassword` sans compte ou sans mot de passe du partage. |
+| `NTL-NET-105` | Avertissement | Le mot de passe du partage est intégré au kit WinPE (`embedSharePassword`) : compte dédié en lecture seule uniquement. |
 | `NTL-NET-106` | Avertissement | Compte du partage : `DOMAINE\compte` ou `SERVEUR\compte` attendu. |
-| `NTL-NET-107` | Avertissement | Kit sans disposition de disque : le disque du poste ne sera pas partitionné. |
+| `NTL-NET-107` | Erreur | Kit sans disposition de disque. |
 | `NTL-NET-108` | Erreur | Numéro de disque négatif ou index d'image inférieur à 1. |
 | `NTL-NET-109` | Erreur | Fichier image : chemin relatif au partage attendu (`Images\install.wim`). |
-| `NTL-NET-110` | Avertissement | Fichier image : extension .wim, .swm ou .esd attendue. |
+| `NTL-NET-110` | Erreur | Fichier image : extension .wim, .swm ou .esd attendue. |
 | `NTL-NET-111` | Information | Kit sans fichier de réponses : les postes s'arrêteront sur les écrans de l'OOBE. |
-| `NTL-NET-112` | Information | Le kit efface entièrement le disque indiqué du poste cible, sans confirmation. |
+| `NTL-NET-112` | Information | Le kit efface entièrement le disque indiqué du poste cible (après confirmation au clavier, sauf si `confirmBeforeWipe` est désactivé). |
+| `NTL-NET-113` | Erreur | Compte du partage, disposition de clavier, composant WinPE ou taille de partition refusé par le kit. |

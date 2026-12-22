@@ -527,14 +527,14 @@ internal static partial class WdsPlanner
     }
 
     [GeneratedRegex(@"^[^\\/:*?""<>|\p{Cc}]{1,64}$", RegexOptions.CultureInvariant)]
-    private static partial Regex WdsName();
+    internal static partial Regex WdsName();
 
     [GeneratedRegex(@"^[^\p{Cc}]{1,128}$", RegexOptions.CultureInvariant)]
-    private static partial Regex WdsImageName();
+    internal static partial Regex WdsImageName();
 
     [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9.-]{0,252}[A-Za-z0-9])?$", RegexOptions.CultureInvariant)]
-    private static partial Regex HostName();
+    internal static partial Regex HostName();
 
     [GeneratedRegex(@"^[A-Za-z]:\\[^""*?<>|\p{Cc}]*$", RegexOptions.CultureInvariant)]
-    private static partial Regex LocalPath();
+    internal static partial Regex LocalPath();
 }

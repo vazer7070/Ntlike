@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -97,8 +98,8 @@ public class PresetValidatorTests
     [Theory]
     [InlineData("api")]
     [InlineData("api-bearer")]
-    [InlineData("user-bearer")]
-    public void Validate_SingleFogTokenThatMaySuffice_IsNotReported(string variant)
+    [InlineData("oauth")]
+    public void Validate_FogCredentialsThatMaySuffice_AreNotReported(string variant)
     {
         var preset = new Preset();
         var fog = preset.Deployment.Fog;
@@ -113,13 +114,27 @@ public class PresetValidatorTests
                 fog.ApiToken = SecretValue.FromPlain(BearerToken);
                 break;
             default:
-                fog.UserToken = SecretValue.FromPlain(BearerToken);
+                fog.OAuthClientId = "ntlike";
+                fog.OAuthClientSecret = SecretValue.FromEnvironment("NTLIKE_FOG_OAUTH_SECRET");
                 break;
         }
 
         var issues = PresetValidator.Validate(preset);
 
         Assert.DoesNotContain(issues, i => i.Code is "NTL-FOG-105" or "NTL-FOG-106");
+        Assert.NotNull(FogCredentials.FromPreset(fog));
+    }
+
+    /// <summary>Un jeton porteur rangé dans « userToken » n'est jamais utilisé : seul « apiToken » est envoyé en porteur.</summary>
+    [Fact]
+    public void Validate_BearerTokenStoredAsUserToken_IsReported()
+    {
+        var preset = new Preset();
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.UserToken = SecretValue.FromPlain(BearerToken);
+
+        Assert.Contains(PresetValidator.Validate(preset), i => i is { Code: "NTL-FOG-106", Path: "deployment.fog.apiToken" });
+        Assert.Null(FogCredentials.FromPreset(preset.Deployment.Fog));
     }
 
     [Fact]

@@ -218,21 +218,33 @@ public class PresetValidatorRuleTests
         ["DOM-103 compte"] = new("NTL-DOM-103", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.Username = null; }, "domain.username"),
         ["DOM-104 mot de passe"] = new("NTL-DOM-104", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.Password = null; }, "domain.password"),
         ["DOM-105 DOMAINE\\compte"] = new("NTL-DOM-105", Error, p => { Join(p, DomainJoinMode.Unattend); p.Domain.Username = @"CORP\svc-join"; }, "domain.username"),
+        ["DOM-105 DOMAINE\\compte après installation"] = new("NTL-DOM-105", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.Username = @"CORP\svc-join"; }, "domain.username"),
         ["DOM-106 nom de domaine"] = new("NTL-DOM-106", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.Domain = "corp_contoso!"; }, "domain.domain"),
         ["DOM-107 domaine à un niveau"] = new("NTL-DOM-107", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.Domain = "CORP"; }, "domain.domain"),
-        ["DOM-108 unité d'organisation"] = new("NTL-DOM-108", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.OrganizationalUnit = "Postes"; }, "domain.organizationalUnit"),
+        ["DOM-108 unité d'organisation"] = new("NTL-DOM-108", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.OrganizationalUnit = "Postes"; }, "domain.organizationalUnit"),
+        ["DOM-108 unité sans domaine"] = new("NTL-DOM-108", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.OrganizationalUnit = "OU=Postes,OU=Paris"; }, "domain.organizationalUnit"),
         ["DOM-109 sans fichier de réponses"] = new("NTL-DOM-109", Error, p => Join(p, DomainJoinMode.Unattend), "domain.mode"),
         ["DOM-109 blob sans fichier de réponses"] = new("NTL-DOM-109", Error, p => { p.Domain.Mode = DomainJoinMode.OfflineBlob; p.Domain.OfflineBlobFile = @"C:\Blobs\PC-01.txt"; }, "domain.mode"),
         ["DOM-110 mot de passe en clair"] = new("NTL-DOM-110", Warning, p => { Unattended(p); Join(p, DomainJoinMode.Unattend); }, "domain.password"),
+        ["DOM-110 mot de passe du compte ordinateur"] = new("NTL-DOM-110", Warning, p =>
+        {
+            Unattended(p);
+            Join(p, DomainJoinMode.Unattend);
+            p.Domain.UnsecureJoin = true;
+            p.Domain.MachinePassword = SecretValue.FromEnvironment("NTLIKE_MACHINE_PASSWORD");
+        }, "domain.machinePassword"),
         ["DOM-111 blob manquant"] = new("NTL-DOM-111", Error, p => { p.Domain.Mode = DomainJoinMode.OfflineBlob; p.Domain.BlobMethod = OfflineBlobMethod.RequestOdj; }, "domain.offlineBlobFile"),
         ["DOM-112 un blob par poste"] = new("NTL-DOM-112", Info, p => { p.Domain.Mode = DomainJoinMode.OfflineBlob; p.Domain.OfflineBlobFile = @"C:\Blobs\PC-01.txt"; }, "domain.offlineBlobFile"),
         ["DOM-113 sans attente du réseau"] = new("NTL-DOM-113", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.PostSetup.WaitForNetwork = false; }, "postSetup.waitForNetwork"),
-        ["DOM-114 tentatives"] = new("NTL-DOM-114", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.RetryCount = 0; }, "domain.retryCount"),
-        ["DOM-115 FOG désactivé"] = new("NTL-DOM-115", Error, p => p.Domain.Mode = DomainJoinMode.FogClient, "domain.mode"),
-        ["DOM-116 client FOG absent"] = new("NTL-DOM-116", Error, p => { p.Domain.Mode = DomainJoinMode.FogClient; Fog(p); p.Deployment.Fog.InstallClient = false; }, "deployment.fog.installClient"),
+        ["DOM-114 tentatives"] = new("NTL-DOM-114", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.RetryCount = 0; }, "domain.retryCount"),
+        ["DOM-114 délai"] = new("NTL-DOM-114", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.RetryDelaySeconds = 3601; }, "domain.retryDelaySeconds"),
+        ["DOM-115 FOG désactivé"] = new("NTL-DOM-115", Warning, p => p.Domain.Mode = DomainJoinMode.FogClient, "domain.mode"),
+        ["DOM-116 client FOG absent"] = new("NTL-DOM-116", Warning, p => { p.Domain.Mode = DomainJoinMode.FogClient; Fog(p); p.Deployment.Fog.InstallClient = false; }, "deployment.fog.installClient"),
         ["DOM-117 approbation FOG"] = new("NTL-DOM-117", Info, p => { p.Domain.Mode = DomainJoinMode.FogClient; Fog(p); }, "domain.mode"),
         ["DOM-118 administrateurs sans jonction"] = new("NTL-DOM-118", Warning, p => p.Domain.LocalAdministrators.Add(@"CORP\Support-Postes"), "domain.localAdministrators"),
-        ["DOM-119 format d'administrateur"] = new("NTL-DOM-119", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.LocalAdministrators.Add("Support-Postes"); }, "domain.localAdministrators[0]"),
+        ["DOM-118 administrateurs avec le client FOG"] = new("NTL-DOM-118", Warning, p => { p.Domain.Mode = DomainJoinMode.FogClient; Fog(p); p.Domain.LocalAdministrators.Add(@"CORP\Support-Postes"); }, "domain.localAdministrators"),
+        ["DOM-119 format d'administrateur"] = new("NTL-DOM-119", Warning, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.LocalAdministrators.Add(@"CORP\Support\Postes"); }, "domain.localAdministrators[0]"),
+        ["DOM-119 nom seul sans domaine"] = new("NTL-DOM-119", Warning, p => { OfflineBlob(p); p.Domain.LocalAdministrators.Add("Support-Postes"); }, "domain.localAdministrators[0]"),
         ["DOM-120 administrateur vide"] = new("NTL-DOM-120", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.LocalAdministrators.Add(""); }, "domain.localAdministrators[0]"),
         ["DOM-121 paramètres ignorés"] = new("NTL-DOM-121", Info, p => p.Domain.Domain = "corp.contoso.local", "domain.mode"),
         ["DOM-122 mot de passe dans l'image"] = new("NTL-DOM-122", Warning, p => Join(p, DomainJoinMode.PostSetup), "domain.password"),
@@ -240,14 +252,15 @@ public class PresetValidatorRuleTests
         ["DOM-123 blob et kit réseau"] = new("NTL-DOM-123", Warning, p => { OfflineBlob(p); Kit(p); }, "domain.mode"),
         ["DOM-123 blob et FOG"] = new("NTL-DOM-123", Warning, p => { OfflineBlob(p); Fog(p); }, "domain.mode"),
         ["DOM-124 nom différent du blob"] = new("NTL-DOM-124", Info, p => { Unattended(p); OfflineBlob(p); }, "unattend.computerNameMode"),
+        ["DOM-125 domaine du compte"] = new("NTL-DOM-125", Error, p => { Join(p, DomainJoinMode.PostSetup); p.Domain.CredentialDomain = @"CORP\svc"; }, "domain.credentialDomain"),
 
         // Post-installation.
-        ["POST-101 sans nom"] = new("NTL-POST-101", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "", Kind = SoftwareKind.Msi, Source = @"C:\Logiciels\a.msi" }), "postSetup.software[0].name"),
+        ["POST-101 sans nom"] = new("NTL-POST-101", Warning, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "", Kind = SoftwareKind.Msi, Source = @"C:\Logiciels\a.msi" }), "postSetup.software[0].name"),
         ["POST-102 doublon"] = new("NTL-POST-102", Warning, p => p.PostSetup.Software.AddRange([Msi("7-Zip"), Msi("7-zip")]), "postSetup.software[1].name"),
         ["POST-103 source manquante"] = new("NTL-POST-103", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Lecteur", Kind = SoftwareKind.Msi }), "postSetup.software[0].source"),
         ["POST-103 commande manquante"] = new("NTL-POST-103", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Commande", Kind = SoftwareKind.Command }), "postSetup.software[0].arguments"),
         ["POST-104 identifiant manquant"] = new("NTL-POST-104", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Firefox", Kind = SoftwareKind.Winget }), "postSetup.software[0].packageId"),
-        ["POST-105 http"] = new("NTL-POST-105", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", "http://exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
+        ["POST-105 http"] = new("NTL-POST-105", Error, p => p.PostSetup.Software.Add(Msi("Lecteur", "http://exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
         ["POST-106 schéma d'URL"] = new("NTL-POST-106", Error, p => p.PostSetup.Software.Add(Msi("Lecteur", "ftp://exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
         ["POST-107 extension"] = new("NTL-POST-107", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", @"C:\Logiciels\lecteur.exe")), "postSetup.software[0].source"),
         ["POST-108 réseau"] = new("NTL-POST-108", Warning, p =>
@@ -255,8 +268,8 @@ public class PresetValidatorRuleTests
             p.PostSetup.WaitForNetwork = false;
             p.PostSetup.Software.Add(new SoftwareItem { Name = "Firefox", Kind = SoftwareKind.Winget, PackageId = "Mozilla.Firefox" });
         }, "postSetup.software[0]"),
-        ["POST-109 firstLogon sans fichier de réponses"] = new("NTL-POST-109", Error, p => p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.FirstLogon)), "postSetup"),
-        ["POST-109 script firstLogon"] = new("NTL-POST-109", Error, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Bureau", Content = "Write-Output 1", Phase = PostSetupPhase.FirstLogon }), "postSetup"),
+        ["POST-109 firstLogon sans fichier de réponses"] = new("NTL-POST-109", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.FirstLogon)), "postSetup"),
+        ["POST-109 script firstLogon"] = new("NTL-POST-109", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Bureau", Content = "Write-Output 1", Phase = PostSetupPhase.FirstLogon }), "postSetup"),
         ["POST-110 firstLogon et fichier personnalisé"] = new("NTL-POST-110", Warning, p =>
         {
             Unattended(p);
@@ -264,25 +277,38 @@ public class PresetValidatorRuleTests
             p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.FirstLogon));
         }, "postSetup"),
         ["POST-111 installateur par utilisateur"] = new("NTL-POST-111", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.EveryUserFirstLogon)), "postSetup.software[0].phase"),
-        ["POST-112 délai"] = new("NTL-POST-112", Error, p => { var s = Msi("Lecteur"); s.TimeoutMinutes = 0; p.PostSetup.Software.Add(s); }, "postSetup.software[0].timeoutMinutes"),
-        ["POST-113 codes de sortie"] = new("NTL-POST-113", Error, p => { var s = Msi("Lecteur"); s.SuccessExitCodes.Clear(); p.PostSetup.Software.Add(s); }, "postSetup.software[0].successExitCodes"),
-        ["POST-114 script sans nom"] = new("NTL-POST-114", Error, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = " ", Content = "Write-Output 1" }), "postSetup.scripts[0].name"),
+        ["POST-112 délai illimité"] = new("NTL-POST-112", Warning, p => { var s = Msi("Lecteur"); s.TimeoutMinutes = 0; p.PostSetup.Software.Add(s); }, "postSetup.software[0].timeoutMinutes"),
+        ["POST-112 délai illimité d'un script"] = new("NTL-POST-112", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Long", Content = "Write-Output 1", TimeoutMinutes = 0 }), "postSetup.scripts[0].timeoutMinutes"),
+        ["POST-113 codes de sortie"] = new("NTL-POST-113", Warning, p => { var s = Msi("Lecteur"); s.SuccessExitCodes.Clear(); p.PostSetup.Software.Add(s); }, "postSetup.software[0].successExitCodes"),
+        ["POST-114 script sans nom"] = new("NTL-POST-114", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = " ", Content = "Write-Output 1" }), "postSetup.scripts[0].name"),
         ["POST-115 script vide"] = new("NTL-POST-115", Error, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Vide" }), "postSetup.scripts[0]"),
         ["POST-116 fichier et contenu"] = new("NTL-POST-116", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Double", Path = @"C:\Scripts\a.ps1", Content = "Write-Output 1" }), "postSetup.scripts[0].path"),
         ["POST-117 extension de script"] = new("NTL-POST-117", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Script", Path = @"C:\Scripts\a.cmd" }), "postSetup.scripts[0].path"),
         ["POST-118 délai réseau"] = new("NTL-POST-118", Error, p => p.PostSetup.NetworkTimeoutSeconds = 0, "postSetup.networkTimeoutSeconds"),
-        ["POST-119 journaux"] = new("NTL-POST-119", Error, p => p.PostSetup.LogDirectory = "Journaux", "postSetup.logDirectory"),
-        ["POST-120 dossier et URL"] = new("NTL-POST-120", Error, p => { var s = Msi("Lecteur", "https://exemple.invalid/lecteur.msi"); s.CopyWholeFolder = true; p.PostSetup.Software.Add(s); }, "postSetup.software[0].copyWholeFolder"),
+        ["POST-119 journaux"] = new("NTL-POST-119", Warning, p => p.PostSetup.LogDirectory = "Journaux", "postSetup.logDirectory"),
+        ["POST-119 journaux avec accent"] = new("NTL-POST-119", Warning, p => p.PostSetup.LogDirectory = @"D:\Déploiement", "postSetup.logDirectory"),
+        ["POST-120 dossier et URL"] = new("NTL-POST-120", Warning, p => { var s = Msi("Lecteur", "https://exemple.invalid/lecteur.msi"); s.CopyWholeFolder = true; p.PostSetup.Software.Add(s); }, "postSetup.software[0].copyWholeFolder"),
+        ["POST-121 identifiants dans l'URL"] = new("NTL-POST-121", Error, p => p.PostSetup.Software.Add(Msi("Lecteur", "https://compte:secret@exemple.invalid/lecteur.msi")), "postSetup.software[0].source"),
+        ["POST-122 empreinte"] = new("NTL-POST-122", Error, p => { var s = Msi("Lecteur"); s.Sha256 = "abc123"; p.PostSetup.Software.Add(s); }, "postSetup.software[0].sha256"),
+        ["POST-123 identifiant de paquet"] = new("NTL-POST-123", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Firefox", Kind = SoftwareKind.Winget, PackageId = "Mozilla Firefox" }), "postSetup.software[0].packageId"),
+        ["POST-123 version de paquet"] = new("NTL-POST-123", Error, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip", Version = "24.9 & calc" }), "postSetup.software[0].version"),
+        ["POST-124 racine du lecteur"] = new("NTL-POST-124", Error, p => { var s = Msi("Lecteur", @"D:\lecteur.msi"); s.CopyWholeFolder = true; p.PostSetup.Software.Add(s); }, "postSetup.software[0].copyWholeFolder"),
+        ["POST-125 script de Chocolatey"] = new("NTL-POST-125", Error, p =>
+        {
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip" });
+            p.PostSetup.ChocolateyBootstrapUrl = "http://exemple.invalid/install.ps1";
+        }, "postSetup.chocolateyBootstrapUrl"),
 
         // Sortie, images de démarrage, ISO.
         ["MEDIA-101 découpage ESD"] = new("NTL-MEDIA-101", Error, p => { p.Output.SplitImage = true; p.Output.Compression = CompressionKind.Recovery; }, "output.splitImage"),
-        ["MEDIA-102 taille de découpage"] = new("NTL-MEDIA-102", Error, p => { p.Output.SplitImage = true; p.Output.SplitSizeMb = 4096; }, "output.splitSizeMb"),
+        ["MEDIA-102 taille de découpage"] = new("NTL-MEDIA-102", Error, p => { p.Output.SplitImage = true; p.Output.SplitSizeMb = 0; }, "output.splitSizeMb"),
         ["MEDIA-103 renommage en double"] = new("NTL-MEDIA-103", Error, p => p.Output.Renames.AddRange([new EditionRename { Index = 6, Name = "A" }, new EditionRename { Index = 6, Name = "B" }]), "output.renames[1].index"),
         ["MEDIA-104 index de renommage"] = new("NTL-MEDIA-104", Error, p => p.Output.Renames.Add(new EditionRename { Index = 0, Name = "A" }), "output.renames[0].index"),
         ["MEDIA-105 renommage vide"] = new("NTL-MEDIA-105", Warning, p => p.Output.Renames.Add(new EditionRename { Index = 1 }), "output.renames[0]"),
         ["MEDIA-107 rien à traiter"] = new("NTL-MEDIA-107", Warning, p => { p.BootImage.Enabled = true; p.BootImage.ProcessWinPE = false; p.BootImage.ProcessSetup = false; }, "bootImage"),
         ["MEDIA-107 WinRE seul"] = new("NTL-MEDIA-107", Warning, p => p.BootImage = new BootImageOptions { Enabled = true, ProcessWinPE = false, ProcessSetup = false, ServiceWinRE = true }, "bootImage"),
         ["MEDIA-108 contournement ignoré"] = new("NTL-MEDIA-108", Warning, p => p.BootImage.BypassHardwareRequirements = true, "bootImage.bypassHardwareRequirements"),
+        ["MEDIA-109 fichiers trop grands pour FAT32"] = new("NTL-MEDIA-109", Warning, p => { p.Output.SplitImage = true; p.Output.SplitSizeMb = 4096; }, "output.splitSizeMb"),
         ["ISO-101 étiquette vide"] = new("NTL-ISO-101", Error, p => { p.Output.CreateIso = true; p.Output.IsoLabel = " "; }, "output.isoLabel"),
         ["ISO-102 étiquette trop longue"] = new("NTL-ISO-102", Error, p => { p.Output.CreateIso = true; p.Output.IsoLabel = new string('A', 33); }, "output.isoLabel"),
         ["ISO-103 caractères interdits"] = new("NTL-ISO-103", Error, p => { p.Output.CreateIso = true; p.Output.IsoLabel = "W11:PRO"; }, "output.isoLabel"),
@@ -292,16 +318,26 @@ public class PresetValidatorRuleTests
         ["ISO-107 chemin ignoré"] = new("NTL-ISO-107", Info, p => p.Output.IsoPath = @"{output}\w11.iso", "output.isoPath"),
 
         // FOG.
-        ["FOG-101 URL invalide"] = new("NTL-FOG-101", Error, p => { Fog(p); p.Deployment.Fog.ServerUrl = "fog.contoso.local"; }, "deployment.fog.serverUrl"),
+        ["FOG-101 URL invalide"] = new("NTL-FOG-101", Error, p => { Fog(p); p.Deployment.Fog.ServerUrl = "ftp://fog.contoso.local/fog"; }, "deployment.fog.serverUrl"),
         ["FOG-102 jetons en http"] = new("NTL-FOG-102", Warning, p => { Fog(p); p.Deployment.Fog.ServerUrl = "http://fog.contoso.local/fog"; p.Deployment.Fog.ApiToken = SecretValue.FromEnvironment("FOG_API"); }, "deployment.fog.serverUrl"),
+        ["FOG-102 secret OAuth en http"] = new("NTL-FOG-102", Warning, p =>
+        {
+            Fog(p);
+            p.Deployment.Fog.ServerUrl = "http://fog.contoso.local/fog";
+            p.Deployment.Fog.OAuthClientId = "ntlike";
+            p.Deployment.Fog.OAuthClientSecret = SecretValue.FromEnvironment("FOG_OAUTH");
+        }, "deployment.fog.serverUrl"),
         ["FOG-103 serveur par défaut"] = new("NTL-FOG-103", Warning, p => { Fog(p); p.Deployment.Fog.ServerUrl = "http://fog-server/fog"; }, "deployment.fog.serverUrl"),
         ["FOG-104 certificats ignorés"] = new("NTL-FOG-104", Warning, p => { Fog(p); p.Deployment.Fog.IgnoreCertificateErrors = true; }, "deployment.fog.ignoreCertificateErrors"),
         ["FOG-105 format de jeton"] = new("NTL-FOG-105", Warning, p => { Fog(p); p.Deployment.Fog.ApiToken = SecretValue.FromPlain("pas un jeton !"); }, "deployment.fog.apiToken"),
         ["FOG-106 jeton historique seul"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.ApiToken = SecretValue.FromPlain("ZmFrZS1sZWdhY3ktYXBpLXRva2Vu"); }, "deployment.fog.userToken"),
         ["FOG-106 jeton utilisateur seul"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.UserToken = SecretValue.FromEnvironment("FOG_USER_TOKEN"); }, "deployment.fog.apiToken"),
-        ["FOG-107 adresse du client"] = new("NTL-FOG-107", Warning, p => { Fog(p); p.Deployment.Fog.ClientServerAddress = "https://fog.contoso.local"; }, "deployment.fog.clientServerAddress"),
-        ["FOG-108 MSI du client"] = new("NTL-FOG-108", Warning, p => { Fog(p); p.Deployment.Fog.ClientMsiPath = @"C:\FOG\client.exe"; }, "deployment.fog.clientMsiPath"),
-        ["FOG-109 téléchargement sans réseau"] = new("NTL-FOG-109", Warning, p => { Fog(p); p.PostSetup.WaitForNetwork = false; }, "deployment.fog.clientMsiPath"),
+        ["FOG-106 porteur sans jeton"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.AuthMode = FogAuthMode.BearerToken; }, "deployment.fog.apiToken"),
+        ["FOG-106 OAuth sans secret"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.AuthMode = FogAuthMode.OAuthClientCredentials; p.Deployment.Fog.OAuthClientId = "ntlike"; }, "deployment.fog.oAuthClientSecret"),
+        ["FOG-106 client OAuth incomplet"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.OAuthClientSecret = SecretValue.FromEnvironment("FOG_OAUTH"); }, "deployment.fog.oAuthClientId"),
+        ["FOG-106 paire historique incomplète"] = new("NTL-FOG-106", Warning, p => { Fog(p); p.Deployment.Fog.AuthMode = FogAuthMode.LegacyTokens; p.Deployment.Fog.ApiToken = SecretValue.FromEnvironment("FOG_API"); }, "deployment.fog.userToken"),
+        ["FOG-107 adresse du client"] = new("NTL-FOG-107", Error, p => { Fog(p); p.Deployment.Fog.ClientServerAddress = "https://fog.contoso.local"; }, "deployment.fog.clientServerAddress"),
+        ["FOG-108 MSI du client"] = new("NTL-FOG-108", Error, p => { Fog(p); p.Deployment.Fog.ClientMsiPath = @"C:\FOG\client.exe"; }, "deployment.fog.clientMsiPath"),
         ["FOG-110 nom d'image"] = new("NTL-FOG-110", Error, p => { Fog(p); p.Deployment.Fog.ImageName = new string('W', 41); }, "deployment.fog.imageName"),
         ["FOG-111 dossier réservé"] = new("NTL-FOG-111", Error, p => { Fog(p); p.Deployment.Fog.ImagePath = "dev"; }, "deployment.fog.imagePath"),
         ["FOG-111 dossier imbriqué"] = new("NTL-FOG-111", Error, p => { Fog(p); p.Deployment.Fog.ImagePath = "images/w11"; }, "deployment.fog.imagePath"),
@@ -313,47 +349,66 @@ public class PresetValidatorRuleTests
         ["FOG-116 iPXE sans kit"] = new("NTL-FOG-116", Warning, p => { Fog(p); p.Deployment.Fog.GenerateIpxeMenu = true; }, "deployment.fog.generateIpxeMenu"),
         ["FOG-117 snapins sans logiciel"] = new("NTL-FOG-117", Warning, p => { Fog(p); p.Deployment.Fog.GenerateSnapins = true; }, "deployment.fog.generateSnapins"),
         ["FOG-118 rien à produire"] = new("NTL-FOG-118", Warning, p => { Fog(p); p.Deployment.Fog.InstallClient = false; p.Deployment.Fog.GenerateCaptureKit = false; }, "deployment.fog"),
-        ["FOG-119 capture sans jeton"] = new("NTL-FOG-119", Warning, p => Fog(p), "deployment.fog.generateCaptureKit"),
         ["FOG-120 chiffrement automatique"] = new("NTL-FOG-120", Info, p => Fog(p), "registry.tweaks"),
         ["FOG-121 système non Windows"] = new("NTL-FOG-121", Warning, p => { Fog(p); p.Deployment.Fog.OsId = 50; }, "deployment.fog.osId"),
         ["FOG-122 système Other"] = new("NTL-FOG-122", Warning, p => { Fog(p); p.Deployment.Fog.OsId = 99; }, "deployment.fog.osId"),
         ["FOG-123 jonction de la seule machine de référence"] = new("NTL-FOG-123", Warning, p => { Fog(p); Join(p, DomainJoinMode.PostSetup); }, "domain.mode"),
         ["FOG-124 modèle de nom de la seule machine de référence"] = new("NTL-FOG-124", Warning, p => { Fog(p); Named(p, ComputerNameMode.Pattern, "PC-{SERIAL:8}"); }, "unattend.computerNameMode"),
+        ["FOG-125 client sans paquet"] = new("NTL-FOG-125", Error, p => { Fog(p); p.Deployment.Fog.ClientMsiPath = null; }, "deployment.fog.clientMsiPath"),
+        ["FOG-126 adresse du paquet"] = new("NTL-FOG-126", Error, p => Download(p, @"\\srv01\fog\fog-agent.msi"), "deployment.fog.clientDownloadUrl"),
+        ["FOG-126 http sans empreinte"] = new("NTL-FOG-126", Error, p => Download(p, "http://fog.contoso.local/fog-agent.msi"), "deployment.fog.clientDownloadUrl"),
+        ["FOG-127 empreinte du paquet"] = new("NTL-FOG-127", Error, p => { Fog(p); p.Deployment.Fog.ClientMsiSha256 = "1234"; }, "deployment.fog.clientMsiSha256"),
+        ["FOG-127 empreinte de l'autorité"] = new("NTL-FOG-127", Error, p => { Fog(p); p.Deployment.Fog.CaFingerprint = "AB:CD"; }, "deployment.fog.caFingerprint"),
+        ["FOG-128 adresse du kit iPXE"] = new("NTL-FOG-128", Error, p => { Fog(p); p.Deployment.Fog.GenerateIpxeMenu = true; p.Deployment.Fog.IpxeFilesBaseUrl = @"\\srv01\kit"; }, "deployment.fog.ipxeFilesBaseUrl"),
+        ["FOG-128 entrée du menu iPXE"] = new("NTL-FOG-128", Error, p => { Fog(p); p.Deployment.Fog.GenerateIpxeMenu = true; p.Deployment.Fog.IpxeMenuEntryName = "Kit NTLike"; }, "deployment.fog.ipxeMenuEntryName"),
 
         // WDS.
         ["WDS-101 groupe vide"] = new("NTL-WDS-101", Error, p => { Wds(p); p.Deployment.Wds.ImageGroup = ""; }, "deployment.wds.imageGroup"),
+        ["WDS-101 groupe invalide"] = new("NTL-WDS-101", Error, p => { Wds(p); p.Deployment.Wds.ImageGroup = "Postes/Paris"; }, "deployment.wds.imageGroup"),
         ["WDS-102 mains libres"] = new("NTL-WDS-102", Warning, p => { Wds(p); p.Deployment.Wds.ConfigureClientUnattend = true; }, "deployment.wds.configureClientUnattend"),
         ["WDS-103 réactivation"] = new("NTL-WDS-103", Warning, p => { Wds(p); p.Deployment.Wds.ConfigureClientUnattend = true; p.Deployment.Wds.AllowHandsFreeOverride = true; }, "deployment.wds.allowHandsFreeOverride"),
         ["WDS-104 réactivation inutile"] = new("NTL-WDS-104", Warning, p => { Wds(p); p.Deployment.Wds.AllowHandsFreeOverride = true; }, "deployment.wds.allowHandsFreeOverride"),
-        ["WDS-105 identifiants exposés"] = new("NTL-WDS-105", Warning, p =>
+        ["WDS-105 identifiants ignorés"] = new("NTL-WDS-105", Warning, p =>
         {
             Wds(p);
             p.Deployment.Wds.ConfigureClientUnattend = true;
             p.Deployment.Wds.ClientUsername = "svc-wds";
             p.Deployment.Wds.ClientPassword = SecretValue.PromptAtBuild();
         }, "deployment.wds.clientPassword"),
-        ["WDS-106 identifiants incomplets"] = new("NTL-WDS-106", Warning, p => { Wds(p); p.Deployment.Wds.ConfigureClientUnattend = true; p.Deployment.Wds.ClientUsername = "svc-wds"; }, "deployment.wds.clientUsername"),
         ["WDS-107 pas de fichier de réponses"] = new("NTL-WDS-107", Warning, p => Wds(p), "deployment.wds.attachUnattend"),
         ["WDS-108 jonction dans ImageUnattend"] = new("NTL-WDS-108", Error, p => { Wds(p); Unattended(p); Join(p, DomainJoinMode.Unattend); }, "domain.mode"),
         ["WDS-109 mots de passe sur REMINST"] = new("NTL-WDS-109", Warning, p => { Wds(p); Unattended(p); p.Unattend.LocalAccounts.Add(Account("Support")); }, "deployment.wds.attachUnattend"),
         ["WDS-110 secrets dans l'image"] = new("NTL-WDS-110", Warning, p => { Wds(p); Join(p, DomainJoinMode.PostSetup); }, "deployment.wds"),
         ["WDS-111 boot.wim de Windows 11"] = new("NTL-WDS-111", Warning, p => { Wds(p); p.Deployment.Wds.ImportBootImage = true; }, "deployment.wds.importBootImage"),
         ["WDS-112 ESD"] = new("NTL-WDS-112", Error, p => { Wds(p); p.Output.Compression = CompressionKind.Recovery; }, "output.compression"),
+        ["WDS-112 images découpées"] = new("NTL-WDS-112", Error, p => { Wds(p); p.Output.SplitImage = true; }, "output.splitImage"),
         ["WDS-113 distant sans serveur"] = new("NTL-WDS-113", Error, p => { Wds(p); p.Deployment.Wds.Server = null; p.Deployment.Wds.UseRemoting = true; }, "deployment.wds.server"),
+        ["WDS-114 import distant"] = new("NTL-WDS-114", Error, p => { Wds(p); p.Deployment.Wds.RunImport = true; }, "deployment.wds.useRemoting"),
+        ["WDS-115 serveur"] = new("NTL-WDS-115", Error, p => { Wds(p); p.Deployment.Wds.Server = @"\\wds01"; }, "deployment.wds.server"),
+        ["WDS-115 dossier de transit"] = new("NTL-WDS-115", Error, p => { Wds(p); p.Deployment.Wds.StagingPath = @"\\wds01\transit"; }, "deployment.wds.stagingPath"),
+        ["WDS-115 index"] = new("NTL-WDS-115", Error, p => { Wds(p); p.Deployment.Wds.InstallImageIndex = 0; }, "deployment.wds.installImageIndex"),
+        ["WDS-115 nom d'image"] = new("NTL-WDS-115", Error, p => { Wds(p); p.Deployment.Wds.InstallImageName = new string('W', 129); }, "deployment.wds.installImageName"),
+        ["WDS-115 image de démarrage"] = new("NTL-WDS-115", Error, p => { Wds(p); p.Deployment.Wds.ImportBootImage = true; p.Deployment.Wds.BootImagePath = @"C:\Kit\boot.iso"; }, "deployment.wds.bootImagePath"),
 
         // Kit de déploiement réseau.
         ["NET-101 chemin non UNC"] = new("NTL-NET-101", Error, p => { Kit(p); p.Deployment.Network.SharePath = @"D:\Deploiement"; }, "deployment.network.sharePath"),
         ["NET-102 partage par défaut"] = new("NTL-NET-102", Warning, p => { Kit(p); p.Deployment.Network.SharePath = @"\\serveur\NTLikeDeploy$"; }, "deployment.network.sharePath"),
         ["NET-103 sans compte"] = new("NTL-NET-103", Warning, p => { Kit(p); p.Deployment.Network.ShareUser = null; }, "deployment.network.shareUser"),
-        ["NET-104 sans mot de passe"] = new("NTL-NET-104", Warning, p => { Kit(p); p.Deployment.Network.SharePassword = null; }, "deployment.network.sharePassword"),
-        ["NET-105 mot de passe dans le kit"] = new("NTL-NET-105", Warning, p => Kit(p), "deployment.network.sharePassword"),
+        ["NET-104 mot de passe absent"] = new("NTL-NET-104", Error, p => { Kit(p); p.Deployment.Network.EmbedSharePassword = true; p.Deployment.Network.SharePassword = null; }, "deployment.network.sharePassword"),
+        ["NET-104 compte absent"] = new("NTL-NET-104", Error, p => { Kit(p); p.Deployment.Network.EmbedSharePassword = true; p.Deployment.Network.ShareUser = null; }, "deployment.network.shareUser"),
+        ["NET-105 mot de passe dans le kit"] = new("NTL-NET-105", Warning, p => { Kit(p); p.Deployment.Network.EmbedSharePassword = true; }, "deployment.network.sharePassword"),
         ["NET-106 format du compte"] = new("NTL-NET-106", Warning, p => { Kit(p); p.Deployment.Network.ShareUser = "svc-deploy"; }, "deployment.network.shareUser"),
-        ["NET-107 sans disposition"] = new("NTL-NET-107", Warning, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.None; }, "deployment.network.diskLayout"),
+        ["NET-107 sans disposition"] = new("NTL-NET-107", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.None; }, "deployment.network.diskLayout"),
         ["NET-108 index d'image"] = new("NTL-NET-108", Error, p => { Kit(p); p.Deployment.Network.ImageIndex = 0; }, "deployment.network.imageIndex"),
         ["NET-109 fichier image absolu"] = new("NTL-NET-109", Error, p => { Kit(p); p.Deployment.Network.ImageFileName = @"C:\Images\install.wim"; }, "deployment.network.imageFileName"),
-        ["NET-110 extension"] = new("NTL-NET-110", Warning, p => { Kit(p); p.Deployment.Network.ImageFileName = @"Images\install.vhdx"; }, "deployment.network.imageFileName"),
+        ["NET-110 extension"] = new("NTL-NET-110", Error, p => { Kit(p); p.Deployment.Network.ImageFileName = @"Images\install.vhdx"; }, "deployment.network.imageFileName"),
         ["NET-111 sans fichier de réponses"] = new("NTL-NET-111", Info, p => Kit(p), "unattend.enabled"),
         ["NET-112 disque effacé"] = new("NTL-NET-112", Info, p => Kit(p), "deployment.network.diskLayout"),
+        ["NET-113 compte"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.ShareUser = @"CONTOSO\déploiement"; }, "deployment.network.shareUser"),
+        ["NET-113 clavier"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.KeyboardLayout = "fr-FR"; }, "deployment.network.keyboardLayout"),
+        ["NET-113 composant WinPE"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.WinPEOptionalComponents.Add("PowerShell"); }, "deployment.network.winPEOptionalComponents[0]"),
+        ["NET-113 partition EFI"] = new("NTL-NET-113", Error, p => { Kit(p); p.Unattend.EfiPartitionSizeMb = 50; }, "unattend.efiPartitionSizeMb"),
+        ["NET-113 partition de récupération"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.UefiGptWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 200; }, "unattend.recoveryPartitionSizeMb"),
     };
 
     public static TheoryData<string> CaseNames => new(Cases.Keys);
@@ -434,6 +489,14 @@ public class PresetValidatorRuleTests
     {
         p.Deployment.Fog.Enabled = true;
         p.Deployment.Fog.ServerUrl = "https://fog.contoso.local/fog";
+        p.Deployment.Fog.ClientMsiPath = @"C:\FOG\fog-agent.msi";
+    }
+
+    private static void Download(Preset p, string url)
+    {
+        Fog(p);
+        p.Deployment.Fog.ClientMsiPath = null;
+        p.Deployment.Fog.ClientDownloadUrl = url;
     }
 
     private static void Wds(Preset p)

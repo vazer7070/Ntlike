@@ -117,7 +117,7 @@ internal static partial class PostSetupAnalyzer
         if (!string.IsNullOrWhiteSpace(item.Sha256))
         {
             var value = item.Sha256.Trim();
-            if (Sha256Regex().IsMatch(value))
+            if (IsSha256(value))
             {
                 sha256 = value.ToUpperInvariant();
             }
@@ -140,7 +140,7 @@ internal static partial class PostSetupAnalyzer
                 return null;
             }
 
-            if (!PackageIdRegex().IsMatch(packageId))
+            if (!IsPackageId(packageId))
             {
                 sink.Add(IssueSeverity.Error, PostSetupIssueCodes.InvalidPackageId, $"{label} : identifiant de paquet {manager} invalide « {packageId} » (lettres, chiffres, « . », « _ », « + » et « - » uniquement).", path + ".packageId");
                 return null;
@@ -151,7 +151,7 @@ internal static partial class PostSetupAnalyzer
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.MsStoreId, $"{label} : « {packageId} » ressemble à un identifiant de la source msstore, inutilisable en SYSTEM ; NTLike interroge uniquement la source winget.", path + ".packageId");
             }
 
-            if (!string.IsNullOrWhiteSpace(item.Version) && !VersionRegex().IsMatch(item.Version.Trim()))
+            if (!string.IsNullOrWhiteSpace(item.Version) && !IsPackageVersion(item.Version))
             {
                 sink.Add(IssueSeverity.Error, PostSetupIssueCodes.InvalidVersion, $"{label} : version invalide « {item.Version.Trim()} ».", path + ".version");
                 return null;
@@ -538,7 +538,7 @@ internal static partial class PostSetupAnalyzer
         }
 
         if (model.Software.Any(s => s.Item.Kind == SoftwareKind.Chocolatey)
-            && (!Uri.TryCreate(model.ChocolateyBootstrapUrl, UriKind.Absolute, out var choco) || !string.Equals(choco.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(choco.UserInfo)))
+            && !IsSafeHttpsUrl(model.ChocolateyBootstrapUrl))
         {
             sink.Add(IssueSeverity.Error, PostSetupIssueCodes.ChocolateyBootstrapNotHttps, "L'URL du script d'installation de Chocolatey doit être une URL https sans identifiants.", "postSetup.chocolateyBootstrapUrl");
         }
@@ -629,16 +629,31 @@ internal static partial class PostSetupAnalyzer
             return PostSetupPaths.DefaultLogDirectory;
         }
 
-        var path = WinPath.TrimTrailingSeparator(WinPath.Normalize(raw));
-        path = MapKnownFolder(path, @"C:\Windows", "%SystemRoot%");
-        path = MapKnownFolder(path, @"C:\ProgramData", "%ProgramData%");
-        if (!IsCmdSafeLogDirectory(path))
+        var path = NormalizeLogDirectory(raw);
+        if (path is null)
         {
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.InvalidLogDirectory, $"Dossier des journaux invalide « {PowerShellLiteral.SingleLine(raw, 120)} » (chemin local absolu, caractères ASCII sans « & | < > ^ \" ! ») : {PostSetupPaths.DefaultLogDirectory} est utilisé.", "postSetup.logDirectory");
             return PostSetupPaths.DefaultLogDirectory;
         }
 
         return path;
+    }
+
+    /// <summary>
+    /// Dossier des journaux utilisable par cmd.exe et PowerShell (dossiers connus remplacés par leur variable) ; null si la
+    /// valeur est refusée : le dossier par défaut est alors utilisé.
+    /// </summary>
+    internal static string? NormalizeLogDirectory(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var path = WinPath.TrimTrailingSeparator(WinPath.Normalize(value.Trim()));
+        path = MapKnownFolder(path, @"C:\Windows", "%SystemRoot%");
+        path = MapKnownFolder(path, @"C:\ProgramData", "%ProgramData%");
+        return IsCmdSafeLogDirectory(path) ? path : null;
     }
 
     private static string MapKnownFolder(string path, string folder, string variable)
@@ -687,7 +702,23 @@ internal static partial class PostSetupAnalyzer
         return WinPath.Combine(presetDirectory, expanded);
     }
 
-    private static bool IsRootFolder(string? folder)
+    /// <summary>Empreinte SHA-256 : 64 caractères hexadécimaux.</summary>
+    internal static bool IsSha256(string value) => Sha256Regex().IsMatch(value.Trim());
+
+    /// <summary>Identifiant de paquet winget ou Chocolatey accepté sur une ligne de commande.</summary>
+    internal static bool IsPackageId(string value) => PackageIdRegex().IsMatch(value.Trim());
+
+    /// <summary>Version de paquet winget ou Chocolatey acceptée sur une ligne de commande.</summary>
+    internal static bool IsPackageVersion(string value) => VersionRegex().IsMatch(value.Trim());
+
+    /// <summary>URL https sans identifiants (<c>https://utilisateur:mot-de-passe@…</c> serait écrit en clair dans l'image).</summary>
+    internal static bool IsSafeHttpsUrl(string? value) =>
+        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
+        && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+        && string.IsNullOrEmpty(uri.UserInfo);
+
+    /// <summary>Racine d'un lecteur ou d'un partage : « copyWholeFolder » en copierait tout le contenu.</summary>
+    internal static bool IsRootFolder(string? folder)
     {
         if (string.IsNullOrEmpty(folder))
         {

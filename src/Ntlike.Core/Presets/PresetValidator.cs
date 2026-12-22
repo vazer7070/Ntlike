@@ -95,6 +95,12 @@ public static partial class PresetValidator
         /// <summary>Le fichier de réponses produit est généré par NTLike (contributions injectées).</summary>
         private bool GeneratedAnswerFile => AnswerFileProduced && !UsesCustomAnswerFile;
 
+        /// <summary>
+        /// Le fichier de réponses généré contient un mot de passe de jonction : compte du domaine, ou compte ordinateur créé à l'avance.
+        /// </summary>
+        private bool JoinPasswordInAnswerFile =>
+            GeneratedAnswerFile && P.Domain is { Mode: DomainJoinMode.Unattend } d && (!d.UnsecureJoin || IsSet(d.MachinePassword));
+
         private bool ProcessesBootWinPE => P.BootImage is { Enabled: true, ProcessWinPE: true };
 
         private bool ProcessesBootSetup => P.BootImage is { Enabled: true, ProcessSetup: true };

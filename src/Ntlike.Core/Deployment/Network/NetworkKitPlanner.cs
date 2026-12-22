@@ -175,7 +175,7 @@ internal static partial class NetworkKitPlanner
         void Info(string code, string message, string path) => DeploymentSupport.IssueOnce(context, IssueSeverity.Info, code, message, path);
 
         var share = (network.SharePath ?? string.Empty).Trim().TrimEnd('\\');
-        if (!UncPath().IsMatch(share))
+        if (!IsSharePath(share))
         {
             Error("NTL-NET-001", $"Partage du kit réseau invalide : « {network.SharePath} » (chemin UNC \\\\serveur\\partage attendu ; lettres, chiffres, espaces et . - _ $ uniquement).", "Deployment.Network.SharePath");
         }
@@ -256,14 +256,14 @@ internal static partial class NetworkKitPlanner
         var unattend = context.Preset.Unattend;
         var efi = unattend.EfiPartitionSizeMb;
         var recovery = unattend.RecoveryPartitionSizeMb;
-        if (network.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery && efi is < 100 or > 4096)
+        if (EfiPartitionSizeProblem(network.DiskLayout, efi) is { } efiProblem)
         {
-            Error("NTL-NET-017", "Taille de la partition EFI invalide (Unattend.EfiPartitionSizeMb : 100 à 4096 Mo ; 260 au moins pour les disques 4Kn).", "Unattend.EfiPartitionSizeMb");
+            Error("NTL-NET-017", efiProblem, "Unattend.EfiPartitionSizeMb");
         }
 
-        if (network.DiskLayout == DiskLayoutKind.UefiGptWithRecovery && recovery is < 300 or > 32768)
+        if (RecoveryPartitionSizeProblem(network.DiskLayout, recovery) is { } recoveryProblem)
         {
-            Error("NTL-NET-017", "Taille de la partition de récupération invalide (Unattend.RecoveryPartitionSizeMb : 300 à 32768 Mo).", "Unattend.RecoveryPartitionSizeMb");
+            Error("NTL-NET-017", recoveryProblem, "Unattend.RecoveryPartitionSizeMb");
         }
 
         var imagePath = ImagePath(context, network, Error, Warning);
@@ -307,11 +307,42 @@ internal static partial class NetworkKitPlanner
             recovery);
     }
 
+    /// <summary>Chemin UNC <c>\\serveur\partage[\dossier]</c> utilisable tel quel dans les scripts du kit (cmd.exe).</summary>
+    internal static bool IsSharePath(string value) => UncPath().IsMatch(value.Trim().TrimEnd('\\'));
+
+    /// <summary>Chemin relatif au partage, sans composant vide, « . » ni « .. ».</summary>
+    internal static bool IsShareRelativePath(string value) =>
+        SafeRelativePath().IsMatch(value) && !value.Split('\\').Any(p => p is "" or "." or "..");
+
+    /// <summary>Nom de paquet d'un composant facultatif WinPE (<c>.cab</c> accepté) ; null s'il est invalide.</summary>
+    internal static string? OptionalComponentName(string? value)
+    {
+        var name = value?.Trim() ?? string.Empty;
+        if (name.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^4];
+        }
+
+        return ComponentName().IsMatch(name) ? name : null;
+    }
+
+    /// <summary>Taille de la partition EFI refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    internal static string? EfiPartitionSizeProblem(DiskLayoutKind layout, int size) =>
+        layout is (DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery) && size is < 100 or > 4096
+            ? "Taille de la partition EFI invalide (Unattend.EfiPartitionSizeMb : 100 à 4096 Mo ; 260 au moins pour les disques 4Kn)."
+            : null;
+
+    /// <summary>Taille de la partition de récupération refusée par le kit ; null si elle convient ou n'est pas utilisée.</summary>
+    internal static string? RecoveryPartitionSizeProblem(DiskLayoutKind layout, int size) =>
+        layout == DiskLayoutKind.UefiGptWithRecovery && size is < 300 or > 32768
+            ? "Taille de la partition de récupération invalide (Unattend.RecoveryPartitionSizeMb : 300 à 32768 Mo)."
+            : null;
+
     private static string? ImagePath(PlanContext context, NetworkDeployOptions network, Action<string, string, string> error, Action<string, string, string> warning)
     {
         var relative = DeploymentLayout.ShareImageRelativePath(network);
         var extension = WinPath.GetExtension(relative).ToLowerInvariant();
-        if (!SafeRelativePath().IsMatch(relative) || relative.Split('\\').Any(p => p is "" or "." or "..") || extension is not (".wim" or ".esd" or ".swm"))
+        if (!IsShareRelativePath(relative) || extension is not (".wim" or ".esd" or ".swm"))
         {
             error("NTL-NET-016", $"ImageFileName invalide : « {network.ImageFileName} » (chemin relatif au partage, fichier .wim, .esd ou .swm ; lettres, chiffres, espaces et . - _ uniquement).", "Deployment.Network.ImageFileName");
             return null;
@@ -389,13 +420,7 @@ internal static partial class NetworkKitPlanner
         var requested = new List<string>();
         foreach (var raw in network.WinPEOptionalComponents)
         {
-            var name = raw?.Trim() ?? string.Empty;
-            if (name.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
-            {
-                name = name[..^4];
-            }
-
-            if (!ComponentName().IsMatch(name))
+            if (OptionalComponentName(raw) is not { } name)
             {
                 DeploymentSupport.IssueOnce(context, IssueSeverity.Error, "NTL-NET-022", $"Composant facultatif WinPE invalide : « {raw} » (nom de paquet de l'ADK attendu, ex. WinPE-WMI).", "Deployment.Network.WinPEOptionalComponents");
                 continue;
@@ -948,16 +973,16 @@ internal static partial class NetworkKitPlanner
     }
 
     [GeneratedRegex(@"^\\\\[A-Za-z0-9._-]+(\\[A-Za-z0-9 ._$-]+)+$", RegexOptions.CultureInvariant)]
-    private static partial Regex UncPath();
+    internal static partial Regex UncPath();
 
     [GeneratedRegex(@"^[A-Za-z0-9 ._@\\-]+$", RegexOptions.CultureInvariant)]
-    private static partial Regex AccountName();
+    internal static partial Regex AccountName();
 
     [GeneratedRegex(@"^[A-Za-z0-9 ._\\-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex SafeRelativePath();
 
     [GeneratedRegex(@"^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{8}$", RegexOptions.CultureInvariant)]
-    private static partial Regex KeyboardLayoutId();
+    internal static partial Regex KeyboardLayoutId();
 
     [GeneratedRegex(@"^WinPE-[A-Za-z0-9-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex ComponentName();
