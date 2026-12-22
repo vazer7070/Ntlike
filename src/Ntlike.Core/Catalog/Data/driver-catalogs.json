@@ -1,0 +1,34 @@
+{
+  "sources": [
+    {
+      "name": "Dell",
+      "format": "dell",
+      "address": "https://downloads.dell.com/catalog/DriverPackCatalog.cab",
+      "hosts": ["dell.com"],
+      "aliases": ["Dell Inc.", "Alienware"],
+      "publishers": ["Dell Inc*", "Dell Technologies*"],
+      "extractArguments": "/s /e={folder}",
+      "exitCodes": [0, 2]
+    },
+    {
+      "name": "HP",
+      "format": "hp",
+      "address": "https://hpia.hpcloud.hp.com/downloads/driverpackcatalog/HPClientDriverPackCatalog.cab",
+      "hosts": ["hp.com"],
+      "aliases": ["HP Inc.", "Hewlett-Packard", "Hewlett Packard"],
+      "publishers": ["HP Inc*", "Hewlett-Packard*", "Hewlett Packard*"],
+      "extractArguments": "/s /e /f {folder}",
+      "exitCodes": [0]
+    },
+    {
+      "name": "Lenovo",
+      "format": "lenovo",
+      "address": "https://download.lenovo.com/cdrt/td/catalogv2.xml",
+      "hosts": ["lenovo.com"],
+      "aliases": ["LENOVO"],
+      "publishers": ["Lenovo*"],
+      "extractArguments": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR={folder} /Extract=\"YES\"",
+      "exitCodes": [0]
+    }
+  ]
+}

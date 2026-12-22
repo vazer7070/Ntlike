@@ -35,4 +35,22 @@ public static class DriverIssueCodes
 
     /// <summary>Motif qui retire tous les pilotes tiers (avertissement).</summary>
     public const string RemovePatternTooBroad = "NTL-DRV-010";
+
+    /// <summary>Pack de constructeur non obtenu (erreur).</summary>
+    public const string PackUnavailable = "NTL-DRV-025";
+
+    /// <summary>Pas de pack pour la version de l'image : le plus proche est utilisé (avertissement).</summary>
+    public const string PackClosestVersion = "NTL-DRV-026";
+
+    /// <summary>Le constructeur ne propose aucun pack Windows PE (avertissement).</summary>
+    public const string PackWithoutWinPE = "NTL-DRV-027";
+
+    /// <summary>Packs téléchargés au lancement (information).</summary>
+    public const string PackToDownload = "NTL-DRV-028";
+
+    /// <summary>Recherche impossible : pack déjà téléchargé ou dernière copie du catalogue (avertissement).</summary>
+    public const string PackLastCopyUsed = "NTL-DRV-029";
+
+    /// <summary>Plusieurs modèles correspondent au nom (erreur).</summary>
+    public const string PackAmbiguous = "NTL-DRV-030";
 }

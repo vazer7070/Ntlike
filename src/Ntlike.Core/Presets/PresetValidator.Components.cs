@@ -208,6 +208,16 @@ public static partial class PresetValidator
                 }
             }
 
+            foreach (var (i, pack) in Items(drivers.Packs))
+            {
+                if (pack.Enabled)
+                {
+                    var path = Index("drivers.packs", i);
+                    CheckDriverPack(pack, path);
+                    CheckTargets(pack.Targets, ProcessesBootWinPE || KitTakesWinPEDrivers, path + ".targets", "NTL-DRV-101", "NTL-DRV-102", $"Le pack de pilotes {Brief(pack.Model ?? string.Empty)}");
+                }
+            }
+
             if (drivers.ForceUnsigned)
             {
                 Report(

@@ -358,6 +358,71 @@
             "additionalProperties": false
           }
         },
+        "packs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "manufacturer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": "string"
+              },
+              "identifiers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "osVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "targets": {
+                "description": "Valeurs combinables, séparées par des virgules : none, install, winRE, bootWinPE, bootSetup, boot, all.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all)(\\s*,\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all))*\\s*$"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15
+                  }
+                ],
+                "default": "install"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              },
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latest": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "forceUnsigned": {
           "type": "boolean",
           "default": false
@@ -3153,6 +3218,68 @@
                       },
                       "path": {
                         "type": "string"
+                      },
+                      "pack": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "manufacturer": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "identifiers": {
+                            "$ref": "#/properties/drivers/properties/packs/items/properties/identifiers"
+                          },
+                          "osVersion": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "targets": {
+                            "description": "Valeurs combinables, séparées par des virgules : none, install, winRE, bootWinPE, bootSetup, boot, all.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all)(\\s*,\\s*(none|install|winRE|bootWinPE|bootSetup|boot|all))*\\s*$"
+                              },
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 15
+                              }
+                            ],
+                            "default": "install"
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "default": true
+                          },
+                          "address": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "sha256": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "latest": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "enabled": {
                         "type": "boolean",

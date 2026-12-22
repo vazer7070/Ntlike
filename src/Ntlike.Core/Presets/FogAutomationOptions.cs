@@ -153,8 +153,11 @@ public sealed class FogModelDrivers
 
     public FogModelMatch Match { get; set; } = FogModelMatch.Exact;
 
-    /// <summary>Dossier des pilotes (.inf) sur l'ordinateur de construction.</summary>
+    /// <summary>Dossier des pilotes (.inf) sur l'ordinateur de construction ; vide avec <see cref="Pack"/>.</summary>
     public string Path { get; set; } = string.Empty;
+
+    /// <summary>Pack du constructeur, téléchargé quand <see cref="Path"/> est vide.</summary>
+    public DriverPackReference? Pack { get; set; }
 
     public bool Enabled { get; set; } = true;
 }

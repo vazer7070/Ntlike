@@ -202,6 +202,9 @@ public sealed class DriverOptions
 {
     public List<DriverSource> Sources { get; set; } = new();
 
+    /// <summary>Packs des constructeurs, téléchargés avant la construction et ajoutés après <see cref="Sources"/>.</summary>
+    public List<DriverPackReference> Packs { get; set; } = new();
+
     /// <summary>Autorise les pilotes non signés (<c>/ForceUnsigned</c>, images x64 uniquement).</summary>
     public bool ForceUnsigned { get; set; }
 
@@ -232,4 +235,39 @@ public sealed class DriverSource
 
     /// <summary>Libellé libre (ex. « Dell Latitude 5450 »).</summary>
     public string? Label { get; set; }
+}
+
+/// <summary>Pack de pilotes d'un modèle, trouvé dans le catalogue de son constructeur ou à une adresse donnée.</summary>
+public sealed class DriverPackReference
+{
+    /// <summary><c>Dell</c>, <c>HP</c>, <c>Lenovo</c>, ou un autre nom avec <see cref="Address"/> ; null = cherché chez tous.</summary>
+    public string? Manufacturer { get; set; }
+
+    /// <summary>Modèle (<c>Latitude 5450</c>).</summary>
+    public string Model { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Identifiants annoncés par le firmware : SKU du système (Dell), produit de la carte mère (HP), type de machine (Lenovo). Ils passent
+    /// avant le nom.
+    /// </summary>
+    public List<string> Identifiers { get; set; } = new();
+
+    /// <summary>
+    /// Version de Windows du pack (<c>11 24H2</c>, <c>10</c>, <c>PE 11</c>) ; null = celle de l'image, sinon la plus proche avant, et
+    /// Windows PE pour les images de démarrage.
+    /// </summary>
+    public string? OsVersion { get; set; }
+
+    public ImageTargets Targets { get; set; } = ImageTargets.Install;
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Adresse d'un pack hors catalogue (.cab, .zip, ou .exe d'un constructeur connu).</summary>
+    public string? Address { get; set; }
+
+    /// <summary>Empreinte SHA-256 du fichier de <see cref="Address"/> ; obligatoire pour une adresse http ou un .exe.</summary>
+    public string? Sha256 { get; set; }
+
+    /// <summary>Cherche un pack plus récent à chaque construction ; sinon celui déjà téléchargé ressert sans réseau.</summary>
+    public bool Latest { get; set; }
 }
