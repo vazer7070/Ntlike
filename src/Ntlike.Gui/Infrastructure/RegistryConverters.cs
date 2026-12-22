@@ -43,7 +43,7 @@ public sealed class FractionConverter : IValueConverter
 
 /// <summary>Gravité (<see cref="IssueSeverity"/> ou <see cref="LogLevel"/>) → glyphe, pour ne pas s'en remettre à la seule couleur.</summary>
 [ValueConversion(typeof(object), typeof(string))]
-public sealed class SeverityToGlyphConverter : IValueConverter
+public sealed class CheckResultToGlyphConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {

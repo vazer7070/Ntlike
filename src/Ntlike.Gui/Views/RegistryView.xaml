@@ -13,7 +13,7 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
+    <infra:CheckResultToGlyphConverter x:Key="SeverityToGlyph" />
     <infra:FractionConverter x:Key="Fraction" />
 
     <Style x:Key="TrimmedCell" TargetType="TextBlock">
@@ -189,8 +189,18 @@
                      ToolTip="{Binding Preview.DestinationDetail}">
             <Run Text="{Binding Preview.Destination, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Preview.DestinationSummary, Mode=OneWay}" />
           </TextBlock>
-          <TextBlock Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
-                     Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}" />
+          <TextBlock Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Margin="0,2,0,0"
+                     Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
         </StackPanel>
       </Grid>
     </DataTemplate>

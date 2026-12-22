@@ -12,6 +12,8 @@ namespace Ntlike.App.ViewModels.Pages;
 /// </summary>
 public sealed partial class RegistryOperationViewModel : ObservableObject
 {
+    private const string PlainSecretRemark = "Cette donnée semble secrète : elle est enregistrée en clair dans le preset, puis dans l'image.";
+
     private readonly Action<RegistryOperationViewModel> _edited;
     private string _key;
     private string _valueName;
@@ -211,13 +213,16 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
     public bool IsValid => KeyError is null && DataError is null;
 
     /// <summary>Gravité affichée dans la liste.</summary>
-    public IssueSeverity Severity => IsValid ? (Preview.IsRefused ? IssueSeverity.Info : Preview.Severity) : IssueSeverity.Error;
+    public IssueSeverity Severity => !IsValid ? IssueSeverity.Error
+        : Preview.IsRefused ? IssueSeverity.Info
+        : Preview.HidesData ? IssueSeverity.Warning
+        : Preview.Severity;
 
     /// <summary>Erreur ou remarque à afficher dans la liste, ou null.</summary>
     public string? Problem => KeyError ?? DataError ?? Remark;
 
-    /// <summary>Remarque sans gravité sur la clé, ou null.</summary>
-    public string? Remark => IsValid ? Preview.Message : null;
+    /// <summary>Remarque qui ne bloque pas la construction (clé à surveiller, secret en clair), ou null.</summary>
+    public string? Remark => !IsValid ? null : Preview.HidesData ? PlainSecretRemark : Preview.Message;
 
     /// <summary>Remplace la clé saisie par sa forme normalisée (<c>HKEY_LOCAL_MACHINE</c> ou <c>HKLM:</c> deviennent <c>HKLM</c>).</summary>
     public void NormalizeKey()

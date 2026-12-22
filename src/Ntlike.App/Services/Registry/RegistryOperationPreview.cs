@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Validation;
 
@@ -51,8 +52,19 @@ public sealed class RegistryOperationPreview
     /// <summary>Type Win32 (ex. <c>REG_DWORD</c>) ; vide si l'opération n'écrit pas de donnée.</summary>
     public string TypeLabel => Operation.Kind == RegistryOperationKind.SetValue ? RegistryValueEncoder.TypeLabel(Operation.Type) : string.Empty;
 
-    /// <summary>Donnée mise en forme sur une ligne ; vide si l'opération n'écrit pas de donnée.</summary>
-    public string Data => Operation.Kind == RegistryOperationKind.SetValue ? FormatData(Operation.Type, Operation.Data) : string.Empty;
+    /// <summary>Donnée mise en forme sur une ligne ; vide si l'opération n'écrit pas de donnée, masquée si elle semble secrète.</summary>
+    public string Data => Operation.Kind != RegistryOperationKind.SetValue ? string.Empty
+        : HidesData ? SecretMasker.Mask
+        : FormatData(Operation.Type, Operation.Data);
+
+    /// <summary>
+    /// Le nom de la valeur évoque un secret (<c>DefaultPassword</c>…) : sa donnée est masquée, comme dans l'aperçu du plan.
+    /// Un nombre n'est jamais un secret (<c>NotifyPasswordReuse</c> est une option).
+    /// </summary>
+    public bool HidesData => Operation.Kind == RegistryOperationKind.SetValue
+        && Operation.Type is not (RegistryValueType.DWord or RegistryValueType.QWord)
+        && !string.IsNullOrEmpty(Operation.Data)
+        && SecretMasker.IsSensitiveName(Operation.Name);
 
     /// <summary>L'opération porte sur une valeur (et non sur la clé elle-même).</summary>
     public bool HasValue => Operation.Kind is RegistryOperationKind.SetValue or RegistryOperationKind.DeleteValue;

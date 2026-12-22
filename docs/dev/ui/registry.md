@@ -84,6 +84,8 @@ La liste partagée désactive la case d'un réglage qui ne s'applique pas, même
   du preset. Une forme copiée d'ailleurs est acceptée et nettoyée : `HKEY_LOCAL_MACHINE\…`, `HKLM:\…`, `dword:0000001f`,
   `hex:01,ff`.
 - Le champ garde le texte tapé ; le preset reçoit la forme normalisée, que le champ prend quand on le quitte.
+- Une donnée dont le nom évoque un secret (`DefaultPassword`…) est masquée dans les tableaux, comme dans l'aperçu du plan, et un
+  avertissement rappelle qu'elle est enregistrée en clair dans le preset, puis dans l'image.
 - **« Importer un .reg… »** ajoute les opérations d'un fichier. `ControlSet001` devient `CurrentControlSet` (le jeu actif de
   l'image) ; les clés refusées ou dont le nom contient « / » ne sont pas reprises, avec la raison.
 - **« Exporter… »** écrit les opérations valides en UTF-16 avec BOM, comme regedit. Le format .reg ne sait pas exprimer

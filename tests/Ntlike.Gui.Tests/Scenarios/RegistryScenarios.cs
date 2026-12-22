@@ -118,6 +118,7 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
             },
             RegistryOperation.DeleteKey(@"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce"),
             new RegistryOperation { Key = @"HKLM\SAM\Domains", Name = "F", Type = RegistryValueType.DWord, Data = "douze" },
+            RegistryOperation.SetString(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultPassword", "secret"),
         ]);
 
         return preset;

@@ -246,6 +246,30 @@ public class RegistryViewModelTests
         Assert.Equal(RegistryOperationPreview.DefaultValueName, operation.Preview.ValueName);
     }
 
+    [Fact]
+    public void ADataThatLooksSecretIsMaskedInTheListAndReported()
+    {
+        using var host = CreateHost();
+        Operations(host).Add(RegistryOperation.SetString(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultPassword", "Azerty123"));
+        Operations(host).Add(RegistryOperation.SetDword(@"HKLM\SOFTWARE\Contoso", "NotifyPasswordReuse", 1));
+        var page = host.Get<RegistryViewModel>();
+
+        var secret = page.Operations[0];
+        Assert.DoesNotContain("Azerty123", secret.Preview.Effect);
+        Assert.Contains("en clair", secret.Remark);
+        Assert.Equal(IssueSeverity.Warning, secret.Severity);
+        Assert.True(secret.IsValid);
+        Assert.Equal("Azerty123", secret.Data);
+
+        // Une option numérique n'est pas un secret, même si son nom y ressemble.
+        Assert.Equal("REG_DWORD = 1", page.Operations[1].Preview.Effect);
+        Assert.Null(page.Operations[1].Remark);
+
+        secret.Data = string.Empty;
+        Assert.Null(secret.Remark);
+        Assert.Equal(IssueSeverity.Info, secret.Severity);
+    }
+
     [Theory]
     [InlineData(RegistryValueType.DWord, "4294967295", "4294967295", true)]
     [InlineData(RegistryValueType.DWord, "4294967296", "4294967296", false)]

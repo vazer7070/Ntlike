@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
-    <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
+    <infra:CheckResultToGlyphConverter x:Key="SeverityToGlyph" />
     <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
 
     <!-- Problème d'un champ (ValidationIssue). -->
