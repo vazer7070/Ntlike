@@ -27,14 +27,15 @@ function Add-Check {
 }
 
 # Contrôle : le bloc renvoie $true (réussite) ou autre chose (affiché comme explication de l'échec).
+# Le bloc lit les variables de l'appelant : celles d'ici ont des noms qu'il n'emploie pas.
 function Confirm-That {
-    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [scriptblock] $Test, [string] $Detail)
+    param([Parameter(Mandatory)] [string] $ConfirmLabel, [Parameter(Mandatory)] [scriptblock] $ConfirmTest, [string] $ConfirmDetail)
     try {
-        $value = & $Test
-        if ($value -is [bool] -and $value) { Add-Check $Name 'OK' $Detail }
-        else { Add-Check $Name 'ECHEC' $(if ($value -is [bool] -or $null -eq $value) { $Detail } else { ($value | Out-String).Trim() }) }
+        $confirmValue = & $ConfirmTest
+        if ($confirmValue -is [bool] -and $confirmValue) { Add-Check $ConfirmLabel 'OK' $ConfirmDetail }
+        else { Add-Check $ConfirmLabel 'ECHEC' $(if ($confirmValue -is [bool] -or $null -eq $confirmValue) { $ConfirmDetail } else { ($confirmValue | Out-String).Trim() }) }
     }
-    catch { Add-Check $Name 'ECHEC' "erreur : $($_.Exception.Message)" }
+    catch { Add-Check $ConfirmLabel 'ECHEC' "erreur : $($_.Exception.Message)" }
 }
 
 function Confirm-Equal {
