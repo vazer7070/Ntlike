@@ -254,14 +254,18 @@ public static partial class PresetValidator
                     }
                     else
                     {
-                        var wdsAnswerFile = WdsEnabled && Wds!.AttachUnattend;
-                        if (wdsAnswerFile || NetworkEnabled)
+                        (string? Deployment, string? Advice) serial =
+                            WdsEnabled && Wds!.AttachUnattend ? ("un déploiement WDS", "« pattern » ou « random »")
+                            : NetworkEnabled ? ("un déploiement par le kit réseau", "« pattern » ou « random »")
+                            : FogCaptureKit ? ("une image de référence capturée par FOG", "« random » (le client FOG donne ensuite au poste le nom de son hôte)")
+                            : default;
+                        if (serial.Deployment is not null)
                         {
                             Warning(
                                 "NTL-UNATT-149",
                                 path,
-                                $"Nom d'ordinateur fixe {Show(name)} avec un déploiement {(wdsAnswerFile ? "WDS" : "par le kit réseau")} : tous les postes "
-                                + "installés porteront ce nom (conflits sur le réseau et dans le domaine). Préférez le mode « pattern » ou « random ».");
+                                $"Nom d'ordinateur fixe {Show(name)} avec {serial.Deployment} : tous les postes installés porteront ce nom "
+                                + $"(conflits sur le réseau et dans le domaine). Préférez le mode {serial.Advice}.");
                         }
 
                         CheckFixedComputerName(name);

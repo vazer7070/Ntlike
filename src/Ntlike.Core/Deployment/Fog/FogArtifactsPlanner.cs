@@ -80,6 +80,7 @@ internal static class FogArtifactsPlanner
             ["PRESET_NAME"] = ScriptText.PsQuote(context.Preset.Name),
             ["DELAY_CLIENT"] = ScriptText.PsBool(fog.DelayClientUntilSetupComplete),
             ["ANSWER_SENSITIVE"] = ScriptText.PsBool(answer.MayContainSecrets),
+            ["CLEAN_ANSWER_FILES"] = ScriptText.PsBool(context.Preset.PostSetup.CleanupAnswerFiles),
             ["SYSPREP_FILE"] = ScriptText.PsQuote(DeploymentLayout.SysprepAnswerFileName),
         });
 
@@ -146,18 +147,44 @@ internal static class FogArtifactsPlanner
         }
 
         s.Append('\n');
+        s.Append("## Post-installation\n\n");
+        s.Append(context.Preset.PostSetup.DeletePayloadWhenDone
+            ? "- Logiciels, scripts et réglages ont été appliqués à la machine de référence : ils font partie de l'image et ne sont pas exécutés de nouveau sur les postes déployés, sauf ceux de la phase `everyUserFirstLogon`.\n"
+            : "- Le preset conserve les scripts de post-installation (`postSetup.deletePayloadWhenDone` désactivé) : `SetupComplete.cmd` les exécutera de nouveau sur chaque poste déployé. Pour l'éviter, supprimez `" + PostSetupPaths.ScriptOnTarget(PostSetupPaths.PostSetupScriptName) + "` de la machine de référence.\n");
+        if (context.Preset.Domain.Mode == DomainJoinMode.PostSetup)
+        {
+            s.Append("- **Jonction au domaine : les postes déployés ne seront pas joints.** Ce preset ne joint que la machine de référence (`domain.mode` = `postSetup`) ; confiez la jonction au client FOG (`fogClient`) ou au fichier de réponses (`unattend`).\n");
+        }
+
+        s.Append('\n');
         s.Append("## Nom des postes déployés\n\n");
+        if (context.Preset.Unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Pattern } && context.Preset.PostSetup.DeletePayloadWhenDone)
+        {
+            s.Append("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence : les postes déployés reçoivent un nom aléatoire, puis celui de leur hôte FOG si le client est installé.\n");
+        }
+
         s.Append("- Si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOG écrit le nom de l'hôte dans le registre du disque déployé, avant le premier démarrage. Il ne l'écrit que dans `ControlSet001` (`CurrentControlSet` n'existe pas hors ligne) et seulement pour une image enregistrée avec un système Windows.\n");
         s.Append("- Avec le système « Other » (99), il n'écrit rien et refuse les images redimensionnables : enregistrez l'image avec 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server).");
         s.Append(osId == FogOperatingSystems.Other ? " **Ce preset demande le système 99** : corrigez `deployment.fog.osId` ou `" + DeploymentLayout.FogImageDefinitionFileName + "` avant de créer l'image.\n" : "\n");
         s.Append("- Il n'est pas vérifié que ce nom survive à la phase specialize d'une image généralisée, qui applique le nom du fichier de réponses : contrôlez le nom d'un premier poste déployé, ou laissez le client FOG le renommer.\n\n");
         s.Append("## Vérifications avant sysprep\n\n");
         s.Append("- BitLocker doit être désactivé sur le volume système (le script le vérifie).\n");
-        s.Append("- En cas d'échec de sysprep, consultez `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log` (applications Microsoft Store installées pour un seul utilisateur, notamment).\n");
+        s.Append("- En cas d'échec de sysprep, consultez `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log` (applications Microsoft Store installées pour un seul utilisateur, notamment).\n\n");
+        s.Append("## Fichier de réponses\n\n");
         if (answer.MayContainSecrets)
         {
-            s.Append("\n## Sécurité\n\n");
-            s.Append("Le fichier de réponses ").Append(answer.SecretsClause).Append(", en clair ou simplement encodés. Windows en garde une copie dans `%WINDIR%\\Panther` : activez le nettoyage des fichiers de réponses de la post-installation et protégez ce kit.\n");
+            s.Append("- Il ").Append(answer.SecretsClause).Append(", en clair ou simplement encodés : protégez ce kit.\n");
+        }
+
+        s.Append("- Avant sysprep, le script supprime les anciennes copies présentes sur la machine de référence : elles seraient capturées avec l'image.\n");
+        if (context.Preset.PostSetup.CleanupAnswerFiles)
+        {
+            s.Append("- Windows garde une copie du fichier dans `%WINDIR%\\Panther` de chaque poste déployé. PostSetup.ps1 ne la supprime pas (il a été exécuté, puis supprimé, sur la machine de référence) : le script ajoute cette suppression à `SetupComplete.cmd`. Si le fichier ouvre une session automatiquement ou contient des commandes de première ouverture de session, une tâche planifiée la fait 30 minutes après l'ouverture de session.\n");
+            s.Append("- Supprimez cette copie vous-même si `SetupComplete.cmd` n'est pas exécuté (clé du canal OEM) ou si vous lancez sysprep à la main (`-SkipSysprep`).\n");
+        }
+        else
+        {
+            s.Append("- Windows garde une copie du fichier dans `%WINDIR%\\Panther` de chaque poste déployé. Le preset a désactivé son nettoyage (`postSetup.cleanupAnswerFiles`) : elle reste sur le disque, avec les secrets qu'elle contient.\n");
         }
 
         return s.ToString();

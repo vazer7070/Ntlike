@@ -229,6 +229,25 @@ public class PresetValidatorTests
         Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code == "NTL-UNATT-149");
     }
 
+    /// <summary>Sans capture, ou si la post-installation est conservée, chaque poste est joint et nommé par le preset.</summary>
+    [Theory]
+    [InlineData(true, true, new[] { "NTL-FOG-123", "NTL-FOG-124" })]
+    [InlineData(true, false, new[] { "NTL-FOG-123" })]
+    [InlineData(false, true, new string[0])]
+    public void Post_setup_join_and_name_pattern_do_not_reach_the_copies_of_a_captured_machine(bool capture, bool deletePayload, string[] expected)
+    {
+        var preset = new Preset { Name = "Référence" };
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.GenerateCaptureKit = capture;
+        preset.Domain.Mode = DomainJoinMode.PostSetup;
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+        preset.Unattend.ComputerName = "PC-{SERIAL:8}";
+        preset.PostSetup.DeletePayloadWhenDone = deletePayload;
+
+        Assert.Equal(expected, PresetValidator.Validate(preset).Select(i => i.Code).Where(c => c is "NTL-FOG-123" or "NTL-FOG-124"));
+    }
+
     [Fact]
     public void Validate_RandomNameWithAsterisk_IsAccepted()
     {

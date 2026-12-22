@@ -177,8 +177,12 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
    variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque ;
 3. client FOG : arrêt du service, suppression de l'identité de l'agent (chaque clone se réinscrit) et, avec
    `DelayClientUntilSetupComplete`, désactivation du service et réactivation depuis `SetupComplete.cmd`, avec le type de
-   démarrage d'origine (`start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`) ;
-4. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
+   démarrage d'origine (`start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`). L'agent attend lui-même la
+   fin de l'installation, mais cela ne suffit pas : il cherche `ImageState` dans `SYSTEM\Setup\State` et la considère comme
+   terminée si la valeur est absente, alors que Windows l'écrit, semble-t-il, dans
+   `SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State` (non vérifié) ;
+4. fichiers de réponses (ci-dessous) ;
+5. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
 
 **Compte** : le script se lance depuis la session d'un administrateur, dans une console élevée, jamais depuis un snapin
 FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
@@ -192,6 +196,23 @@ snapin (`NTL-FOG-020`) et un script ou un logiciel de la phase SetupComplete qui
 ou un `shutdown` situé plus haut donne un avertissement. Le reste du fichier est réécrit octet pour octet et une seconde
 exécution n'ajoute rien. Windows n'exécute pas SetupComplete.cmd avec une clé du canal OEM (`NTL-POST-033`) : le service
 resterait alors désactivé, ce que le README du kit indique.
+
+Les lignes ajoutées supposent que Windows exécute SetupComplete.cmd à chaque déploiement d'une image passée par
+`sysprep /generalize /oobe` (non vérifié sur un poste réel).
+
+**Fichiers de réponses** : la post-installation s'exécute sur la machine de référence, puis PostSetup.ps1 est supprimé ; elle ne
+peut donc pas nettoyer les postes déployés.
+
+- Avant sysprep, les anciennes copies de la machine de référence sont supprimées (mêmes chemins que la post-installation, sauf le
+  fichier passé à sysprep) : elles seraient capturées avec l'image, et une copie de `Panther\Unattend` passerait avant celle de
+  sysprep dans l'ordre de recherche de Windows.
+- Si `PostSetup.CleanupAnswerFiles` est actif, une ligne de SetupComplete.cmd supprime la copie que Windows garde sur chaque
+  poste déployé, avant de réactiver le client FOG (qui peut redémarrer le poste). Si le fichier contient `FirstLogonCommands`,
+  `LogonCommands` ou `AutoLogon`, SetupComplete.cmd crée plutôt une tâche SYSTEM (`\NTLike\AnswerFileCleanup`, à l'ouverture de
+  session + 30 min) qui supprime la copie puis se supprime. Rien n'est ajouté avec `-SkipSysprep`.
+
+**Jonction et noms** : pour la même raison, une jonction `PostSetup` et un modèle de nom (`Pattern`) ne concernent que la machine
+de référence (`NTL-FOG-123`, `NTL-FOG-124`) ; le README du kit le rappelle.
 
 **Nom des postes** : si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOS écrit le nom de l'hôte
 dans la ruche SYSTEM du disque déployé, avant le premier démarrage. Seules les valeurs de `ControlSet001` sont écrites
@@ -396,7 +417,7 @@ kit réseau (étapes, ordre, portées, encodages, fichiers sensibles, validation
 sans dérogation, jamais `-Force` depuis NTLike). Chaque script PowerShell généré est validé pour Windows PowerShell
 5.1 par `ScriptChecks.AssertPowerShell51` (analyse syntaxique par pwsh si présent, obligatoire avec
 `NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec pwsh et des commandes Windows
-simulées (compte SYSTEM refusé, ordre des étapes, lignes insérées dans SetupComplete.cmd). `FogClientTokenTests` exécute
+simulées (compte SYSTEM refusé, ordre des étapes, nettoyage des fichiers de réponses, lignes insérées dans SetupComplete.cmd). `FogClientTokenTests` exécute
 PostSetup.ps1 avec un `msiexec` simulé qui recopie sa ligne de commande dans son journal et sur ses sorties, puis cherche le
 jeton dans tous les fichiers du poste. `ProducedImageTests` construit des plans complets (support ISO, image seule WIM, ESD
 ou SWM ; éditions supprimées ; sorties WIM, ESD et SWM) et vérifie que `autounattend.xml`, l'import WDS et le kit réseau

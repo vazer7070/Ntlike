@@ -501,6 +501,12 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
 - Lancez `prepare-capture.ps1` (kit de capture) depuis la session d'un administrateur, dans une console PowerShell élevée,
   **jamais depuis un snapin FOG**, une tâche planifiée SYSTEM ou SetupComplete : Microsoft ne prend pas en charge sysprep
   sous le compte SYSTEM (Windows 11 24H2 et 25H2, Windows Server 2025). Le script refuse alors de le lancer.
+- La post-installation s'exécute sur la **machine de référence**, puis est supprimée : logiciels et réglages font partie de
+  l'image capturée, mais une jonction en mode `postSetup` et un nom en mode `pattern` ne valent que pour cette machine. Pour les
+  postes déployés, confiez la jonction au client FOG (`fogClient`) ou au fichier de réponses (`unattend`).
+- Le script supprime les anciens fichiers de réponses de la machine de référence avant sysprep et, si `cleanupAnswerFiles` est
+  actif, fait supprimer par `SetupComplete.cmd` la copie que Windows garde sur chaque poste déployé.
+- Si vous n'utilisez que le client FOG, sans capturer d'image, désactivez `generateCaptureKit`.
 
 ### WDS
 
@@ -881,7 +887,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-146` | Avertissement | Langue inconnue du catalogue de langues. |
 | `NTL-UNATT-147` | Avertissement | Fuseau horaire inconnu du catalogue des fuseaux. |
 | `NTL-UNATT-148` | Avertissement | Partition de récupération de moins de 500 Mo : probablement trop petite pour WinRE et ses mises à jour. |
-| `NTL-UNATT-149` | Avertissement | Nom d'ordinateur fixe avec un déploiement WDS (fichier de réponses associé) ou par le kit réseau : tous les postes porteraient le même nom. |
+| `NTL-UNATT-149` | Avertissement | Nom d'ordinateur fixe avec un déploiement WDS (fichier de réponses associé), par le kit réseau ou d'une image capturée par FOG : tous les postes porteraient le même nom. |
 | `NTL-UNATT-150` | Erreur | Nom d'ordinateur d'un seul caractère : un nom d'hôte DNS en compte au moins deux. |
 | `NTL-UNATT-151` | Erreur | Nom d'ordinateur réservé : abréviation SDDL de deux lettres (`BA`, `SY`, `DC`…), `GATEWAY`, `GW`, `TAC` ou mot réservé de Windows (`SERVER`, `DOMAIN`, `USERS`…). |
 
@@ -984,6 +990,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-120` | Information | Image de référence FOG : ajoutez `system.prevent-device-encryption`, sinon le chiffrement automatique du disque empêcherait la capture. |
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
 | `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
+| `NTL-FOG-123` | Avertissement | Jonction après l'installation avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
+| `NTL-FOG-124` | Avertissement | Modèle de nom avec le kit de capture : seule la machine de référence reçoit ce nom. |
 
 ### WDS
 

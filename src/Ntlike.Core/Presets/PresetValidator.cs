@@ -75,6 +75,9 @@ public static partial class PresetValidator
 
         private bool NetworkEnabled => Network?.Enabled == true;
 
+        /// <summary>Une machine de référence est capturée par FOG : les postes déployés sont des copies passées par sysprep.</summary>
+        private bool FogCaptureKit => FogEnabled && Fog!.GenerateCaptureKit;
+
         private bool UnattendEnabled => U?.Enabled == true;
 
         /// <summary>Un fichier personnalisé remplace le fichier généré (utilisé tel quel).</summary>
@@ -87,7 +90,7 @@ public static partial class PresetValidator
                 || U.WriteToMedia
                 || (WdsEnabled && Wds!.AttachUnattend)
                 || NetworkEnabled
-                || (FogEnabled && Fog!.GenerateCaptureKit));
+                || FogCaptureKit);
 
         /// <summary>Le fichier de réponses produit est généré par NTLike (contributions injectées).</summary>
         private bool GeneratedAnswerFile => AnswerFileProduced && !UsesCustomAnswerFile;

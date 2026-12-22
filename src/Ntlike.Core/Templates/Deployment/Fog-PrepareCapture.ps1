@@ -14,7 +14,9 @@
          de FOG ; le jeton d'API est demandé (ou lu dans la variable NTLIKE_FOG_TOKEN) et n'est jamais écrit sur disque ;
       3. préparation du client FOG : arrêt du service, suppression de l'identité de l'agent FOG (chaque clone se
          réinscrit), désactivation et réactivation depuis SetupComplete.cmd si demandé ;
-      4. sysprep /generalize /oobe /shutdown /unattend:<fichier de réponses>.
+      4. fichiers de réponses : suppression des anciennes copies de cette machine et, si le preset la demande, de celle que
+         Windows gardera sur chaque poste déployé (lignes ajoutées à SetupComplete.cmd) ;
+      5. sysprep /generalize /oobe /shutdown /unattend:<fichier de réponses>.
 .PARAMETER CreateCaptureTask
     Crée la tâche de capture de cet ordinateur dans FOG (hôte retrouvé par son adresse MAC, image associée ou créée
     d'après fog-image.json, aucune tâche active).
@@ -48,6 +50,18 @@ $ErrorActionPreference = 'Stop'
 $PresetName = @@PRESET_NAME@@
 $DelayClient = @@DELAY_CLIENT@@
 $AnswerFileIsSensitive = @@ANSWER_SENSITIVE@@
+$CleanAnswerFiles = @@CLEAN_ANSWER_FILES@@
+
+# Copies connues d'un fichier de réponses (programme d'installation de Windows, sysprep).
+$AnswerFileCopies = @(
+    '%SystemRoot%\Panther\unattend.xml'
+    '%SystemRoot%\Panther\unattend-original.xml'
+    '%SystemRoot%\Panther\Unattend\unattend.xml'
+    '%SystemRoot%\Panther\Unattend\autounattend.xml'
+    '%SystemRoot%\System32\Sysprep\unattend.xml'
+    '%SystemDrive%\unattend.xml'
+    '%SystemDrive%\autounattend.xml'
+)
 if ([string]::IsNullOrWhiteSpace($AnswerFile)) {
     $AnswerFile = Join-Path $PSScriptRoot @@SYSPREP_FILE@@
 }
@@ -208,13 +222,14 @@ function New-NtlikeFogCaptureTask {
 }
 
 function Add-NtlikeSetupCompleteCommands {
+    # Ajoute des lignes à SetupComplete.cmd, une seule fois par étiquette (ASCII : elle est écrite dans le fichier).
     param(
-        [Parameter(Mandatory = $true)][string]$Service,
+        [Parameter(Mandatory = $true)][string]$Label,
         [Parameter(Mandatory = $true)][string[]]$Lines
     )
     $directory = Join-Path $env:SystemRoot 'Setup\Scripts'
     $path = Join-Path $directory 'SetupComplete.cmd'
-    $marker = 'rem NTLike : reactivation du service ' + $Service
+    $marker = 'rem NTLike : ' + $Label
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
 
     # Latin-1 : chaque octet du fichier existant est relu puis réécrit tel quel, quelle que soit sa page de codes.
@@ -222,7 +237,7 @@ function Add-NtlikeSetupCompleteCommands {
     $existing = ''
     if (Test-Path -LiteralPath $path) { $existing = $encoding.GetString([IO.File]::ReadAllBytes($path)) }
     if ($existing.Contains($marker)) {
-        Write-NtlikeStep ('SetupComplete.cmd réactive déjà le service ' + $Service + '.')
+        Write-NtlikeStep ('SetupComplete.cmd contient déjà les lignes « ' + $Label + ' ».')
         return
     }
 
@@ -241,7 +256,7 @@ function Add-NtlikeSetupCompleteCommands {
         }
 
         if ($before -match '(?im)^[ \t]*@?(?:exit|shutdown|wpeutil)\b') {
-            Write-NtlikeStep ($path + ' contient exit ou shutdown avant sa dernière ligne : vérifiez que les lignes qui réactivent le service ' + $Service + ' seront exécutées.') -Level Warning
+            Write-NtlikeStep ($path + ' contient exit ou shutdown avant sa dernière ligne : vérifiez que les lignes « ' + $Label + ' » seront exécutées.') -Level Warning
         }
 
         if ($before.Length -gt 0 -and -not $before.EndsWith("`n")) { $before += "`r`n" }
@@ -263,7 +278,7 @@ function Initialize-NtlikeFogClientForCapture {
         }
         if ($DelayClient) {
             Set-Service -Name 'fog-agent' -StartupType Disabled
-            Add-NtlikeSetupCompleteCommands -Service 'fog-agent' -Lines @('sc config fog-agent start= auto >nul', 'net start fog-agent >nul 2>&1')
+            Add-NtlikeSetupCompleteCommands -Label 'reactivation du service fog-agent' -Lines @('sc config fog-agent start= auto >nul', 'net start fog-agent >nul 2>&1')
         }
     }
     if ($null -ne (Get-Service -Name 'FOGService' -ErrorAction SilentlyContinue)) {
@@ -273,11 +288,43 @@ function Initialize-NtlikeFogClientForCapture {
         if ($DelayClient) {
             Set-Service -Name 'FOGService' -StartupType Disabled
             # Le MSI du client historique installe le service en démarrage automatique différé.
-            Add-NtlikeSetupCompleteCommands -Service 'FOGService' -Lines @('sc config FOGService start= delayed-auto >nul', 'net start FOGService >nul 2>&1')
+            Add-NtlikeSetupCompleteCommands -Label 'reactivation du service FOGService' -Lines @('sc config FOGService start= delayed-auto >nul', 'net start FOGService >nul 2>&1')
         }
     }
     if (-not $found) {
         Write-NtlikeStep 'Aucun client FOG installé : les postes déployés n''auront pas de client FOG.' -Level Warning
+    }
+}
+
+function Add-NtlikeAnswerFileCleanup {
+    # PostSetup.ps1 a été exécuté puis supprimé sur la machine de référence : sur les postes déployés, SetupComplete.cmd se charge
+    # donc de la copie du fichier de réponses (mots de passe) que Windows garde dans Panther.
+    if ([IO.File]::ReadAllText($AnswerFile) -notmatch '<(?:\w+:)?(?:FirstLogonCommands|LogonCommands|AutoLogon)\b') {
+        $files = ($AnswerFileCopies | ForEach-Object { '"' + $_ + '"' }) -join ' '
+        $line = 'for %%F in (' + $files + ') do if exist %%F del /f /q %%F'
+    }
+    else {
+        # La première ouverture de session peut encore dépendre du fichier : une tâche SYSTEM le supprime 30 minutes après elle,
+        # puis se supprime. La commande d'une tâche (/tr) est limitée à 262 caractères : caractères génériques, et pas de copie à
+        # la racine du disque (supprimée avant la capture).
+        $task = '\NTLike\AnswerFileCleanup'
+        $commands = @('%SystemRoot%\Panther\unattend*.xml', '%SystemRoot%\Panther\Unattend\*unattend.xml', '%SystemRoot%\System32\Sysprep\unattend.xml') |
+            ForEach-Object { 'del /f /q ' + $_ }
+        $commands += 'schtasks.exe /delete /tn ' + $task + ' /f'
+        $line = 'schtasks.exe /create /tn "' + $task + '" /sc onlogon /delay 0030:00 /ru System /f /tr "cmd.exe /d /c ' + ($commands -join ' & ') + '" >nul 2>&1'
+    }
+    Add-NtlikeSetupCompleteCommands -Label 'suppression du fichier de reponses' -Lines @($line)
+}
+
+function Remove-NtlikeStaleAnswerFiles {
+    # Une ancienne copie serait capturée avec l'image et pourrait passer avant le fichier donné à sysprep (Panther\Unattend).
+    foreach ($copy in $AnswerFileCopies) {
+        $path = [Environment]::ExpandEnvironmentVariables($copy)
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $path = (Resolve-Path -LiteralPath $path).ProviderPath
+        if ($path -eq $AnswerFile) { continue }
+        Remove-Item -LiteralPath $path -Force
+        Write-NtlikeStep ('Ancien fichier de réponses supprimé : ' + $path)
     }
 }
 
@@ -339,10 +386,12 @@ if ($CreateCaptureTask) {
 else {
     Write-NtlikeStep 'Tâche de capture non créée par le script : créez-la dans FOG (hôte > tâches de base > Capture) ou relancez avec -CreateCaptureTask.'
 }
+if ($CleanAnswerFiles -and -not $SkipSysprep) { Add-NtlikeAnswerFileCleanup }
 Initialize-NtlikeFogClientForCapture
 if ($SkipSysprep) {
     Write-NtlikeStep 'Sysprep non lancé (-SkipSysprep).'
     return
 }
+Remove-NtlikeStaleAnswerFiles
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'
 Invoke-NtlikeSysprep

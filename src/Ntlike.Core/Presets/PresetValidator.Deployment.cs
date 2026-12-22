@@ -286,6 +286,28 @@ public static partial class PresetValidator
                     "Image de référence FOG : ajoutez le réglage « system.prevent-device-encryption » pour éviter le chiffrement automatique "
                     + "du disque, qui empêcherait la capture.");
             }
+
+            // Post-installation exécutée sur la machine de référence, puis supprimée : elle ne se répète pas sur les postes déployés.
+            if (f.GenerateCaptureKit && P.Domain?.Mode == DomainJoinMode.PostSetup)
+            {
+                Warning(
+                    "NTL-FOG-123",
+                    "domain.mode",
+                    "Jonction après l'installation avec le kit de capture FOG : seule la machine de référence est jointe, les postes déployés à partir "
+                    + "de son image ne le seront pas. Confiez la jonction au client FOG (« fogClient ») ou au fichier de réponses (« unattend ») ; "
+                    + "si vous ne capturez pas d'image, désactivez « deployment.fog.generateCaptureKit ».");
+            }
+
+            if (f.GenerateCaptureKit && UnattendEnabled && !UsesCustomAnswerFile && U!.ComputerNameMode == ComputerNameMode.Pattern
+                && P.PostSetup?.DeletePayloadWhenDone != false)
+            {
+                Warning(
+                    "NTL-FOG-124",
+                    "unattend.computerNameMode",
+                    "Modèle de nom avec le kit de capture FOG : seule la machine de référence reçoit ce nom, les postes déployés à partir de son image "
+                    + "ont un nom aléatoire jusqu'à ce que le client FOG leur donne celui de leur hôte. Si vous ne capturez pas d'image, désactivez "
+                    + "« deployment.fog.generateCaptureKit ».");
+            }
         }
 
         private void CheckFogToken(SecretValue? token, string path, string what)

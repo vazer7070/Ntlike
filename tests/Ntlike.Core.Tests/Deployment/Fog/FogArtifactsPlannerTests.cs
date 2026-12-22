@@ -114,6 +114,43 @@ public class FogArtifactsPlannerTests
         Assert.True(answer.Sensitive);
         Assert.Contains("$AnswerFileIsSensitive = $true", steps.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content, StringComparison.Ordinal);
         Assert.Contains("NTL-FOG-021", context.Codes(IssueSeverity.Warning));
+        Assert.Contains("- Il contient des mots de passe ou des identifiants, en clair ou simplement encodés : protégez ce kit.\n", steps.OutputFile(@"FOG\CaptureKit\README.md").Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptureKit_ExplainsWhatTheDeployedMachinesDoNotGet()
+    {
+        string Readme(Action<Preset> configure) =>
+            DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset(configure))).ToList().OutputFile(@"FOG\CaptureKit\README.md").Content;
+
+        var plain = Readme(_ => { });
+        Assert.Contains("ne sont pas exécutés de nouveau sur les postes déployés", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("les postes déployés ne seront pas joints", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("Le modèle de nom du preset", plain, StringComparison.Ordinal);
+
+        var combined = Readme(p =>
+        {
+            p.Domain.Mode = DomainJoinMode.PostSetup;
+            p.Unattend.Enabled = true;
+            p.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+            p.Unattend.ComputerName = "PC-{SERIAL}";
+        });
+        Assert.Contains("**Jonction au domaine : les postes déployés ne seront pas joints.**", combined, StringComparison.Ordinal);
+        Assert.Contains("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence", combined, StringComparison.Ordinal);
+
+        var kept = Readme(p => p.PostSetup.DeletePayloadWhenDone = false);
+        Assert.Contains(@"supprimez `%SystemRoot%\Setup\NTLike\Scripts\PostSetup.ps1` de la machine de référence", kept, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "le script ajoute cette suppression à `SetupComplete.cmd`")]
+    [InlineData(false, "Le preset a désactivé son nettoyage (`postSetup.cleanupAnswerFiles`)")]
+    public void CaptureKit_FollowsTheAnswerFileCleanupOfThePreset(bool cleanup, string explanation)
+    {
+        var steps = DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset(p => p.PostSetup.CleanupAnswerFiles = cleanup))).ToList();
+
+        Assert.Contains($"$CleanAnswerFiles = ${(cleanup ? "true" : "false")}", steps.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content, StringComparison.Ordinal);
+        Assert.Contains(explanation, steps.OutputFile(@"FOG\CaptureKit\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -205,6 +205,7 @@ public class PresetValidatorRuleTests
         ["UNATT-147 fuseau inconnu"] = new("NTL-UNATT-147", Warning, p => Unattended(p), "unattend.timeZone", new PresetValidationContext { IsKnownTimeZone = _ => false }),
         ["UNATT-149 nom fixe avec WDS"] = new("NTL-UNATT-149", Warning, p => { Named(p, ComputerNameMode.Fixed, "PC-01"); Wds(p); }, "unattend.computerName"),
         ["UNATT-149 nom fixe avec le kit réseau"] = new("NTL-UNATT-149", Warning, p => { Named(p, ComputerNameMode.Fixed, "PC-01"); Kit(p); }, "unattend.computerName"),
+        ["UNATT-149 nom fixe avec une image FOG"] = new("NTL-UNATT-149", Warning, p => { Named(p, ComputerNameMode.Fixed, "PC-01"); Fog(p); }, "unattend.computerName"),
         ["UNATT-150 un seul caractère"] = new("NTL-UNATT-150", Error, p => Named(p, ComputerNameMode.Fixed, "A"), "unattend.computerName"),
         ["UNATT-151 chaîne SID"] = new("NTL-UNATT-151", Error, p => Named(p, ComputerNameMode.Fixed, "ba"), "unattend.computerName"),
         ["UNATT-151 mot réservé"] = new("NTL-UNATT-151", Error, p => Named(p, ComputerNameMode.Fixed, "SERVER"), "unattend.computerName"),
@@ -316,6 +317,8 @@ public class PresetValidatorRuleTests
         ["FOG-120 chiffrement automatique"] = new("NTL-FOG-120", Info, p => Fog(p), "registry.tweaks"),
         ["FOG-121 système non Windows"] = new("NTL-FOG-121", Warning, p => { Fog(p); p.Deployment.Fog.OsId = 50; }, "deployment.fog.osId"),
         ["FOG-122 système Other"] = new("NTL-FOG-122", Warning, p => { Fog(p); p.Deployment.Fog.OsId = 99; }, "deployment.fog.osId"),
+        ["FOG-123 jonction de la seule machine de référence"] = new("NTL-FOG-123", Warning, p => { Fog(p); Join(p, DomainJoinMode.PostSetup); }, "domain.mode"),
+        ["FOG-124 modèle de nom de la seule machine de référence"] = new("NTL-FOG-124", Warning, p => { Fog(p); Named(p, ComputerNameMode.Pattern, "PC-{SERIAL:8}"); }, "unattend.computerNameMode"),
 
         // WDS.
         ["WDS-101 groupe vide"] = new("NTL-WDS-101", Error, p => { Wds(p); p.Deployment.Wds.ImageGroup = ""; }, "deployment.wds.imageGroup"),
