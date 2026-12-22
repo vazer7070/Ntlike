@@ -36,6 +36,8 @@ $script:NtlLastExitCode = 0
 $script:NtlLastOutput = New-Object System.Collections.Generic.List[string]
 $script:NtlYesAnswer = $null
 $script:NtlFileCounter = 0
+$script:NtlLineEnds = [char[]]@([char]13, [char]10)
+$script:NtlBlanks = [char[]]@([char]32, [char]9)
 $script:NtlRunWatch = [System.Diagnostics.Stopwatch]::StartNew()
 
 # ----- Journal et messages -------------------------------------------------
@@ -335,8 +337,93 @@ function Receive-NtlProcessLine {
     }
 }
 
+# Flux de sortie d'un processus, lu par blocs ; une lecture est lancée d'avance.
+function New-NtlOutputStream {
+    param($Reader, [string]$OutputKind)
+    $buffer = New-Object char[] 4096
+    return @{
+        Reader = $Reader
+        Buffer = $buffer
+        Task = $Reader.ReadAsync($buffer, 0, $buffer.Length)
+        ProgressBars = ($OutputKind -eq 'Dism')
+        Line = ''
+        CarriageReturn = $false
+        CarriageReturnOnEmptyLine = $false
+        AlreadyEmitted = $false
+        AfterProgressBar = $false
+    }
+}
+
+# Lignes complètes d'un bloc de sortie, comme l'exécuteur natif : fin de ligne LF,
+# CRLF ou CR seul ; pas de ligne vide pour CR CR LF ni pour un CR en début de ligne ;
+# une barre de progression de dism.exe est rendue dès qu'elle est complète, et le
+# message qui la suit sur la même ligne forme la ligne suivante.
+function Split-NtlOutput {
+    param([hashtable]$Stream, [AllowEmptyString()][string]$Text)
+    $lines = New-Object System.Collections.Generic.List[string]
+    $position = 0
+    while ($position -lt $Text.Length) {
+        $end = $Text.IndexOfAny($script:NtlLineEnds, $position)
+        if ($end -ne $position) {
+            if ($end -lt 0) {
+                $end = $Text.Length
+            }
+            $part = $Text.Substring($position, $end - $position)
+            $position = $end
+            $Stream['CarriageReturn'] = $false
+            if ($Stream['AfterProgressBar']) {
+                $part = $part.TrimStart($script:NtlBlanks)
+                if ($part.Length -eq 0) {
+                    continue
+                }
+            }
+            $Stream['Line'] += $part
+            $Stream['AlreadyEmitted'] = $false
+            $Stream['AfterProgressBar'] = $false
+            if ($Stream['ProgressBars'] -and $part.Contains(']')) {
+                $bar = [regex]::Match($Stream['Line'], '^\s*\[[=\s]*\d{1,3}(?:[.,]\d+)?\s*%[=\s]*\]')
+                if ($bar.Success) {
+                    $lines.Add($bar.Value)
+                    $Stream['Line'] = $Stream['Line'].Substring($bar.Length).TrimStart($script:NtlBlanks)
+                    $Stream['AlreadyEmitted'] = $Stream['Line'].Length -eq 0
+                    $Stream['AfterProgressBar'] = $Stream['AlreadyEmitted']
+                }
+            }
+            continue
+        }
+        $position++
+        if ($Text[$end] -eq [char]13) {
+            if ($Stream['Line'].Length -gt 0) {
+                $lines.Add($Stream['Line'])
+                $Stream['Line'] = ''
+                $Stream['AlreadyEmitted'] = $true
+                $Stream['CarriageReturnOnEmptyLine'] = $false
+            }
+            else {
+                $Stream['CarriageReturnOnEmptyLine'] = -not $Stream['AlreadyEmitted']
+            }
+            $Stream['CarriageReturn'] = $true
+        }
+        else {
+            if ($Stream['CarriageReturn']) {
+                if ($Stream['CarriageReturnOnEmptyLine']) {
+                    $lines.Add('')
+                }
+            }
+            elseif ($Stream['Line'].Length -gt 0 -or -not $Stream['AlreadyEmitted']) {
+                $lines.Add($Stream['Line'])
+                $Stream['Line'] = ''
+            }
+            $Stream['CarriageReturn'] = $false
+            $Stream['AlreadyEmitted'] = $false
+        }
+        $Stream['AfterProgressBar'] = $false
+    }
+    return ,$lines
+}
+
 # Lance un processus sans interpréteur de commandes : arguments transmis tels
-# quels, sorties lues ligne par ligne, arrêt de l'arborescence au délai maximal.
+# quels, sorties lues au fil de l'eau, arrêt de l'arborescence au délai maximal.
 function Start-NtlProcessCore {
     param(
         [string]$FileName,
@@ -387,46 +474,44 @@ function Start-NtlProcessCore {
         }
         catch {
         }
-        $outTask = $process.StandardOutput.ReadLineAsync()
-        $errTask = $process.StandardError.ReadLineAsync()
+        $streams = @(
+            (New-NtlOutputStream -Reader $process.StandardOutput -OutputKind $OutputKind),
+            (New-NtlOutputStream -Reader $process.StandardError -OutputKind $OutputKind)
+        )
         $deadline = $null
         if ($TimeoutSeconds -gt 0) {
             $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
         }
         $exitedAt = $null
-        while ($null -ne $outTask -or $null -ne $errTask) {
-            $pending = @()
-            if ($null -ne $outTask) {
-                $pending += $outTask
+        $nextCheck = [DateTime]::UtcNow.AddMilliseconds(200)
+        while ($true) {
+            $pending = @($streams | Where-Object { $null -ne $_['Task'] })
+            if ($pending.Count -eq 0) {
+                break
             }
-            if ($null -ne $errTask) {
-                $pending += $errTask
-            }
-            $index = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]]$pending, 200)
+            $tasks = [System.Threading.Tasks.Task[]]@($pending | ForEach-Object { $_['Task'] })
+            $index = [System.Threading.Tasks.Task]::WaitAny($tasks, 200)
             if ($index -ge 0) {
-                $task = $pending[$index]
-                $line = $task.Result
-                if ([object]::ReferenceEquals($task, $outTask)) {
-                    if ($null -eq $line) {
-                        $outTask = $null
-                    }
-                    else {
-                        $outTask = $process.StandardOutput.ReadLineAsync()
-                    }
+                $stream = $pending[$index]
+                $count = $stream['Task'].Result
+                if ($count -gt 0) {
+                    $lines = Split-NtlOutput -Stream $stream -Text (New-Object string($stream['Buffer'], 0, $count))
+                    $stream['Task'] = $stream['Reader'].ReadAsync($stream['Buffer'], 0, $stream['Buffer'].Length)
                 }
                 else {
-                    if ($null -eq $line) {
-                        $errTask = $null
-                    }
-                    else {
-                        $errTask = $process.StandardError.ReadLineAsync()
-                    }
+                    # Fin du flux : dernière ligne sans fin de ligne.
+                    $lines = @($stream['Line'] | Where-Object { $_.Length -gt 0 })
+                    $stream['Task'] = $null
                 }
-                if ($null -ne $line) {
+                foreach ($line in $lines) {
                     Receive-NtlProcessLine -Line $line -Run $run -OutputKind $OutputKind -Quiet:$Quiet
                 }
-                continue
+                # Un programme bavard ne doit empêcher ni l'annulation ni le délai maximal.
+                if ([DateTime]::UtcNow -lt $nextCheck) {
+                    continue
+                }
             }
+            $nextCheck = [DateTime]::UtcNow.AddMilliseconds(200)
             Test-NtlCancel -NoThrow
             if ($script:NtlCancelRequested -and $script:NtlCleanupDepth -eq 0) {
                 $run['Cancelled'] = $true

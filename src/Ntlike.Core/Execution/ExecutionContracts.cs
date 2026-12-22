@@ -15,6 +15,13 @@ public sealed record ProcessRequest(string FileName, string Arguments)
 
     /// <summary>Variables d'environnement ajoutées ou remplacées pour le processus.</summary>
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
+
+    /// <summary>
+    /// Nature de la sortie. <see cref="ProcessOutputKind.Dism"/> : chaque barre de progression de dism.exe est transmise dès
+    /// qu'elle est complète, comme une ligne à part, même si le programme n'a pas encore écrit de fin de ligne ou poursuit par
+    /// un message sur la même ligne (<c>[====100.0%====] The operation completed successfully.</c>).
+    /// </summary>
+    public ProcessOutputKind OutputKind { get; init; }
 }
 
 /// <summary>Résultat d'un processus terminé.</summary>
@@ -32,7 +39,7 @@ public sealed record ProcessResult(int ExitCode, string StandardOutput, string S
 public interface IProcessRunner
 {
     /// <param name="request">Programme et arguments.</param>
-    /// <param name="outputLine">Reçoit chaque ligne de sortie standard et d'erreur, au fil de l'eau.</param>
+    /// <param name="outputLine">Reçoit chaque ligne de sortie standard et d'erreur, au fil de l'eau (un retour chariot seul termine aussi une ligne).</param>
     /// <param name="cancellationToken">Annule et termine l'arborescence de processus.</param>
     Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default);
 }

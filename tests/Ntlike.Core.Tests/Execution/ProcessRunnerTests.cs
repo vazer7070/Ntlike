@@ -1,29 +1,84 @@
 using System.Diagnostics;
 using System.Text;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.Execution;
 
 public sealed class OutputLineSplitterTests
 {
-    [Theory]
-    [InlineData("a\nb\n", new[] { "a", "b" })]
-    [InlineData("a\r\nb\r\n", new[] { "a", "b" })]
-    [InlineData("a\n\nb", new[] { "a", "", "b" })]
-    [InlineData("a\r\n\r\nb", new[] { "a", "", "b" })]
-    [InlineData("10 %\r20 %\r30 %\r\nfin\n", new[] { "10 %", "20 %", "30 %", "fin" })]
-    [InlineData("\r10 %\r", new[] { "10 %" })]
-    [InlineData("abc\r\r\n", new[] { "abc" })]
-    [InlineData("a\r\n\r\r\nb", new[] { "a", "", "b" })]
-    [InlineData("\n", new[] { "" })]
-    [InlineData("\r\n", new[] { "" })]
-    [InlineData("sans fin", new[] { "sans fin" })]
-    [InlineData("", new string[0])]
-    public void Splits_lines_on_lf_crlf_and_lone_cr(string text, string[] expected)
+    /// <summary>Barre de progression telle que dism.exe l'écrit (58 caractères entre les crochets).</summary>
+    internal const string Bar10 = "[=====                     10.0%                           ]";
+    internal const string Bar55 = "[==========================55.5%=                          ]";
+    internal const string Bar100 = "[==========================100.0%==========================]";
+
+    /// <summary>Texte, nature de la sortie (DISM ou ordinaire) et lignes attendues ; aussi vérifiés dans le script exporté.</summary>
+    public static TheoryData<string, bool, string[]> Cases => new()
     {
-        Assert.Equal(expected, Split(text));
-        Assert.Equal(expected, Split(text.Select(c => c.ToString()).ToArray()));
+        { "a\nb\n", false, ["a", "b"] },
+        { "a\r\nb\r\n", false, ["a", "b"] },
+        { "a\n\nb", false, ["a", "", "b"] },
+        { "a\r\n\r\nb", false, ["a", "", "b"] },
+        { "10 %\r20 %\r30 %\r\nfin\n", false, ["10 %", "20 %", "30 %", "fin"] },
+        { "\r10 %\r", false, ["10 %"] },
+        { "abc\r\r\n", false, ["abc"] },
+        { "abc\r\r\ndef\r\r\n", false, ["abc", "def"] },
+        { "a\r\n\r\r\nb", false, ["a", "", "b"] },
+        { "a\r\r\n\r\r\nb", false, ["a", "", "b"] },
+        { "a\r  b\r\n", false, ["a", "  b"] },
+        { "\n", false, [""] },
+        { "\r\n", false, [""] },
+        { "\r\r\n", false, [""] },
+        { "sans fin", false, ["sans fin"] },
+        { "", false, [] },
+
+        // Sortie de dism.exe : retour chariot avant chaque état, message final sur la ligne de la dernière barre.
+        { $"\r{Bar10}\r{Bar55}\r{Bar100} The operation completed successfully.\r\nfin\r\n", true, [Bar10, Bar55, Bar100, "The operation completed successfully.", "fin"] },
+        { $"{Bar10} \r\n\r\n{Bar55} \r\n\r\n", true, [Bar10, "", Bar55, ""] },
+        { $"{Bar10}\r{Bar55}\r\r\nError: 87\r\r\n", true, [Bar10, Bar55, "Error: 87"] },
+        { $"{Bar10}\n{Bar55}\n", true, [Bar10, Bar55] },
+        { $"{Bar10}{Bar55}", true, [Bar10, Bar55] },
+        { $"{Bar10}\t \tsuite", true, [Bar10, "suite"] },
+        { "Pilotes [2]\r\nNom : a[1] b\r\n", true, ["Pilotes [2]", "Nom : a[1] b"] },
+        { $"Copie {Bar10} suite\r\n", true, [$"Copie {Bar10} suite"] },
+
+        // Autre programme : une barre n'est pas une fin de ligne.
+        { $"\r{Bar10}\r{Bar100} terminé.\r\n", false, [Bar10, $"{Bar100} terminé."] },
+        { "[ 10%] Compilation\n", false, ["[ 10%] Compilation"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Splits_lines_on_lf_crlf_and_lone_cr(string text, bool dism, string[] expected)
+    {
+        Assert.Equal(expected, Split(dism, text));
+        Assert.Equal(expected, Split(dism, text.Select(c => c.ToString()).ToArray()));
+        for (var i = 1; i < text.Length; i++)
+        {
+            Assert.Equal(expected, Split(dism, text[..i], text[i..]));
+        }
+    }
+
+    [Fact]
+    public void Progress_bars_and_carriage_returns_are_delivered_without_waiting_for_the_next_character()
+    {
+        var lines = new List<string>();
+        var dism = new OutputLineSplitter(lines.Add, splitProgressBars: true);
+        dism.Write("\r" + Bar10);
+        Assert.Equal([Bar10], lines);
+        dism.Write("\r" + Bar55[..^1]);
+        Assert.Single(lines);
+        dism.Write("]");
+        Assert.Equal([Bar10, Bar55], lines);
+        dism.Write(" ");
+        dism.Flush();
+        Assert.Equal(2, lines.Count);
+
+        lines.Clear();
+        var plain = new OutputLineSplitter(lines.Add);
+        plain.Write("10 %\r");
+        Assert.Equal(["10 %"], lines);
     }
 
     [Fact]
@@ -39,10 +94,12 @@ public sealed class OutputLineSplitterTests
     public void Requires_a_callback() =>
         Assert.Throws<ArgumentNullException>(() => new OutputLineSplitter(null!));
 
-    private static List<string> Split(params string[] chunks)
+    private static List<string> Split(params string[] chunks) => Split(false, chunks);
+
+    private static List<string> Split(bool dism, params string[] chunks)
     {
         var lines = new List<string>();
-        var splitter = new OutputLineSplitter(lines.Add);
+        var splitter = new OutputLineSplitter(lines.Add, dism);
         foreach (var chunk in chunks)
         {
             splitter.Write(chunk);
@@ -79,6 +136,67 @@ public sealed class ProcessRunnerTests
         Assert.Equal("erreur\n", result.StandardError);
         Assert.Equal(["un", "deux", "progression 10%", "progression 20%", "fin"], lines.Where(l => l != "erreur"));
         Assert.Contains("erreur", lines);
+    }
+
+    /// <summary>
+    /// Barre redessinée par un retour chariot (avant ou après chaque état) : chaque état doit arriver avant que le programme
+    /// n'écrive la suite. Le programme attend un accusé de réception, créé par le rappel ; sans lui il échoue (code 9).
+    /// </summary>
+    [Theory]
+    [InlineData(ProcessOutputKind.Dism, "\\r{0}")]
+    [InlineData(ProcessOutputKind.Dism, "{0}\\r")]
+    [InlineData(ProcessOutputKind.Plain, "{0}\\r")]
+    public async Task Progress_redrawn_with_a_carriage_return_is_delivered_as_it_arrives(ProcessOutputKind kind, string format)
+    {
+        if (!ShellAvailable)
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        string[] bars = [OutputLineSplitterTests.Bar10, OutputLineSplitterTests.Bar55, OutputLineSplitterTests.Bar100];
+        var script = string.Concat(bars.Select((bar, i) =>
+            $"printf '{string.Format(System.Globalization.CultureInfo.InvariantCulture, format, bar.Replace("%", "%%", StringComparison.Ordinal))}'; "
+            + $"n=0; while [ ! -e ack{i} ]; do n=$((n+1)); [ $n -gt 200 ] && exit 9; sleep 0.05; done; "))
+            + "printf '\\r\\r\\nfin\\r\\n'";
+        var lines = new List<string>();
+        var request = Sh(script) with { WorkingDirectory = directory.FullName, Timeout = TimeSpan.FromSeconds(60), OutputKind = kind };
+
+        var result = await new ProcessRunner().RunAsync(
+            request,
+            line =>
+            {
+                lines.Add(line);
+                var index = Array.IndexOf(bars, line);
+                if (index >= 0)
+                {
+                    File.WriteAllText(directory.Combine($"ack{index}"), string.Empty);
+                }
+            });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([.. bars, "fin"], lines);
+    }
+
+    [Fact]
+    public async Task Message_following_the_last_progress_bar_is_a_line_of_its_own()
+    {
+        if (!ShellAvailable)
+        {
+            return;
+        }
+
+        var bar = OutputLineSplitterTests.Bar100;
+        var command = $"printf '\\r{bar.Replace("%", "%%", StringComparison.Ordinal)} The operation completed successfully.\\r\\r\\n'";
+        var dism = new List<string>();
+        var plain = new List<string>();
+
+        var result = await new ProcessRunner().RunAsync(Sh(command) with { OutputKind = ProcessOutputKind.Dism }, dism.Add);
+        await new ProcessRunner().RunAsync(Sh(command), plain.Add);
+
+        Assert.Equal([bar, "The operation completed successfully."], dism);
+        Assert.Equal([$"{bar} The operation completed successfully."], plain);
+        Assert.Equal($"\r{bar} The operation completed successfully.\r\r\n", result.StandardOutput);
     }
 
     [Fact]
