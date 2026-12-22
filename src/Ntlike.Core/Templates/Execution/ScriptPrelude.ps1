@@ -650,6 +650,30 @@ function Invoke-NtlProcess {
     throw $message
 }
 
+# Opération que NTLike réalise lui-même (API de FOG, SSH…) : ntlike.exe, avec le preset du plan.
+function Invoke-NtlHosted {
+    param(
+        [Parameter(Mandatory = $true)][string]$Command,
+        [string]$Description
+    )
+    $program = $script:NtlNtlike
+    if (-not $program) {
+        $program = [System.IO.Path]::Combine($PSScriptRoot, 'ntlike.exe')
+        if (-not [System.IO.File]::Exists($program)) {
+            $found = @(Get-Command -Name 'ntlike.exe' -CommandType Application -ErrorAction SilentlyContinue)
+            if ($found.Count -eq 0) {
+                throw ($Description + ' : ntlike.exe introuvable (paramètre -NtlikePath).')
+            }
+            $program = $found[0].Path
+        }
+    }
+    if (-not $script:NtlPreset) {
+        throw ($Description + ' : fichier de preset manquant (paramètre -PresetPath).')
+    }
+    $arguments = $Command + ' ' + (ConvertTo-NtlArgument -Value $script:NtlPreset) + ' --yes'
+    Invoke-NtlProcess -FileName $program -Arguments $arguments -Description $Description
+}
+
 function New-NtlTemporaryPath {
     param([string]$Prefix, [string]$Extension)
     [void][System.IO.Directory]::CreateDirectory($script:NtlTempDirectory)

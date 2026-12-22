@@ -33,6 +33,7 @@ internal static class ActionText
         DisableFeaturesAction features => $"Désactiver les fonctionnalités correspondant à : {Patterns(features.Patterns)}"
                                           + (features.RemovePayload ? " (avec suppression de la charge utile)" : string.Empty),
         DismPatternAction dynamic => $"Supprimer les {DismPatternMatcher.KindLabel(dynamic)} correspondant à : {Patterns(dynamic.Patterns)}",
+        HostedAction hosted => OneLine(hosted.Summary),
         _ => action.GetType().Name,
     };
 
@@ -98,6 +99,9 @@ internal static class ActionText
                     ? "Aucun motif : l'action sera ignorée (avertissement)."
                     : "Résolution à l'exécution : une commande DISM par élément trouvé"
                       + (dynamic.ContinueOnItemError ? " (un échec n'arrête pas les suivants)." : " (le premier échec arrête l'action)."));
+                break;
+            case HostedAction hosted:
+                lines.AddRange(hosted.Details.Select(masker.Apply));
                 break;
         }
 

@@ -74,6 +74,9 @@ public sealed partial class PlanExecutor
                     case DismPatternAction dynamic:
                         await RunDismPatternAsync(context, dynamic, token).ConfigureAwait(false);
                         break;
+                    case HostedAction hosted:
+                        await hosted.RunAsync(new HostedActionContext(this, context), token).ConfigureAwait(false);
+                        break;
                     default:
                         throw new ExecutionActionException($"Type d'action non pris en charge par l'exécuteur : {action.GetType().Name}.");
                 }

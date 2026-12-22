@@ -91,6 +91,9 @@ public sealed class BuildPlan
 
     public string PresetName { get; init; } = string.Empty;
 
+    /// <summary>Fichier du preset (<see cref="BuildRequest.PresetFile"/>), ou null s'il n'est pas enregistré.</summary>
+    public string? PresetFile { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;
 
     public required WorkspaceLayout Layout { get; init; }

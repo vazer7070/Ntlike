@@ -336,6 +336,10 @@ public sealed class PowerShellScriptExporter
 
         private int StepCount => _plan.Steps.Count;
 
+        /// <summary>Vrai si une action est réalisée par ntlike.exe (<see cref="HostedAction"/>).</summary>
+        private bool RunsNtlike =>
+            _plan.Steps.Any(s => s.Actions.Concat(s.Finally).Concat(s.OpensScope?.Rollback ?? []).OfType<HostedAction>().Any());
+
         private List<ValidationIssue> Errors => _plan.Issues.Where(i => i.Severity == IssueSeverity.Error).ToList();
 
         public string Generate()
@@ -469,6 +473,16 @@ public sealed class PowerShellScriptExporter
                 script.Line("    " + HelpText($"À défaut : fichier « {parameter.FileName} » de -SensitiveContentDirectory, sinon saisie masquée au démarrage."));
             }
 
+            if (RunsNtlike)
+            {
+                script.Line(string.Empty);
+                script.Line(".PARAMETER NtlikePath");
+                script.Line("    ntlike.exe ; par défaut, celui du dossier du script, sinon celui du PATH.");
+                script.Line(string.Empty);
+                script.Line(".PARAMETER PresetPath");
+                script.Line("    Fichier du preset transmis à ntlike.exe.");
+            }
+
             if (_plan.HasErrors)
             {
                 script.Line(string.Empty);
@@ -554,6 +568,12 @@ public sealed class PowerShellScriptExporter
                 "[string]$SensitiveContentDirectory",
             };
             parameters.AddRange(_sensitive.Items.Select(s => "[System.Security.SecureString]$" + s.Parameter.Name));
+            if (RunsNtlike)
+            {
+                parameters.Add("[string]$NtlikePath");
+                parameters.Add("[string]$PresetPath = " + Literal(_plan.PresetFile ?? string.Empty));
+            }
+
             if (_plan.HasErrors)
             {
                 parameters.Add("[switch]$AllowPlanErrors");
@@ -581,6 +601,12 @@ public sealed class PowerShellScriptExporter
             script.Line("$script:NtlMountDirectory = " + Literal(_plan.Layout.MountDirectory));
             script.Line("$script:NtlHiveMounts = " + StringArray(OfflineHives.AllMountedRoots));
             script.Line("$script:NtlPlanErrors = " + StringArray(Errors.Select(IssueText)));
+            if (RunsNtlike)
+            {
+                script.Line("$script:NtlNtlike = $NtlikePath");
+                script.Line("$script:NtlPreset = $PresetPath");
+            }
+
             if (StepCount == 0)
             {
                 script.Line("$script:NtlSteps = @()");
@@ -822,6 +848,9 @@ public sealed class PowerShellScriptExporter
                     break;
                 case DismPatternAction dynamic:
                     WriteDismPattern(code, dynamic);
+                    break;
+                case HostedAction hosted:
+                    code.Line($"Invoke-NtlHosted -Command {Literal(hosted.Command)} -Description {Literal(Mask(ActionText.Title(hosted)))}");
                     break;
                 default:
                     code.Line("throw " + Literal($"Type d'action non pris en charge par l'export : {action.GetType().Name}."));

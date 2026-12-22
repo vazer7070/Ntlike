@@ -42,6 +42,7 @@ public sealed class BuildService
     private readonly IRegistryEditor? _registry;
     private readonly ISecretResolver _secrets;
     private readonly IPlanInputs _inputs;
+    private readonly IServiceProvider? _services;
 
     public BuildService(
         ProjectSession session,
@@ -52,7 +53,8 @@ public sealed class BuildService
         IDismService dism,
         ISecretResolver secrets,
         IRegistryEditor? registry = null,
-        IPlanInputs? inputs = null)
+        IPlanInputs? inputs = null,
+        IServiceProvider? services = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -63,6 +65,7 @@ public sealed class BuildService
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
         _registry = registry;
         _inputs = inputs ?? PhysicalPlanInputs.Instance;
+        _services = services;
     }
 
     /// <summary>Outils externes utilisés par la planification, l'exécution et le script exporté.</summary>
@@ -102,6 +105,7 @@ public sealed class BuildService
             Indexes = indexes,
             KnownImages = _session.Editions.ToList(),
             PresetDirectory = _session.PresetPath is { Length: > 0 } presetPath ? WinPath.GetDirectoryName(presetPath) : null,
+            PresetFile = string.IsNullOrEmpty(_session.PresetPath) ? null : _session.PresetPath,
             Timestamp = timestamp,
         };
     }
@@ -215,7 +219,7 @@ public sealed class BuildService
         }
 
         var effective = With(options, (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)));
-        var executor = new PlanExecutor(_runner, _fileSystem, _dism, _tools, _registry);
+        var executor = new PlanExecutor(_runner, _fileSystem, _dism, _tools, _registry, _services);
         return executor.ExecuteAsync(plan, effective, observer, cancellationToken);
     }
 

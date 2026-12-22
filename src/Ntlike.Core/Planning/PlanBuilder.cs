@@ -55,6 +55,7 @@ public sealed class PlanBuilder
         {
             Title = $"NTLike — {preset.Name}",
             PresetName = preset.Name,
+            PresetFile = request.PresetFile,
             Layout = layout,
             CreatedAt = context.Timestamp,
         };

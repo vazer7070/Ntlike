@@ -42,19 +42,27 @@ public sealed partial class PlanExecutor
     private readonly IDismService _dism;
     private readonly IToolLocator _tools;
     private readonly IRegistryEditor? _registry;
+    private readonly IServiceProvider? _services;
 
     /// <param name="runner">Exécution des processus (dism.exe, reg.exe, powershell.exe, takeown.exe…).</param>
     /// <param name="fileSystem">Accès aux fichiers de l'ordinateur de construction.</param>
     /// <param name="dism">Listes DISM pour les actions dynamiques (applications, capacités, fonctionnalités, paquets, pilotes).</param>
     /// <param name="tools">Outils externes (dism.exe, powershell.exe) ; par défaut ceux du PATH.</param>
     /// <param name="registry">Écriture native du registre pour <see cref="ApplyRegistryAction"/> (obligatoire hors simulation si le plan en contient).</param>
-    public PlanExecutor(IProcessRunner runner, IFileSystem fileSystem, IDismService dism, IToolLocator? tools = null, IRegistryEditor? registry = null)
+    public PlanExecutor(
+        IProcessRunner runner,
+        IFileSystem fileSystem,
+        IDismService dism,
+        IToolLocator? tools = null,
+        IRegistryEditor? registry = null,
+        IServiceProvider? services = null)
     {
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _dism = dism ?? throw new ArgumentNullException(nameof(dism));
         _tools = tools ?? DefaultToolLocator.Instance;
         _registry = registry;
+        _services = services;
     }
 
     /// <summary>Attente entre deux tentatives (remplaçable dans les tests).</summary>

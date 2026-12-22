@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -62,6 +63,7 @@ public abstract class PresetSourceSettings : CommandSettings
     /// <param name="presetDirectory">Dossier du preset (jeton <c>{preset}</c>) ; par défaut <see cref="PresetDirectory"/>, sinon celui de <see cref="PresetPath"/>.</param>
     public virtual BuildRequest ToRequest(IReadOnlyList<WimImageInfo>? knownImages = null, string? presetDirectory = null) => new()
     {
+        PresetFile = PresetDirectory is null ? HostPaths.ToAbsolute(PresetPath) : WinPath.Combine(PresetDirectory, Path.GetFileName(PresetPath)),
         SourcePath = Source is null ? string.Empty : HostPaths.ToAbsolute(Source),
         Indexes = Indexes.Distinct().Order().ToList(),
         WorkspaceRoot = HostPaths.ToAbsolute(Workspace),

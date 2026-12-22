@@ -4,7 +4,8 @@ namespace Ntlike.Core.Planning;
 
 /// <summary>
 /// Action élémentaire d'un plan. L'ensemble des types est FERMÉ : l'exécuteur (C#) et l'exportateur PowerShell
-/// savent traiter chacun d'eux. Composez les besoins avec ces types plutôt que d'en créer de nouveaux.
+/// savent traiter chacun d'eux. Composez les besoins avec ces types plutôt que d'en créer de nouveaux ; seule une opération
+/// réalisée par NTLike lui-même (API, SSH…) dérive de <see cref="HostedAction"/>, que tous traitent de la même façon.
 /// Tous les chemins sont des chemins Windows (voir <see cref="Utilities.WinPath"/>).
 /// </summary>
 public abstract record PlanAction

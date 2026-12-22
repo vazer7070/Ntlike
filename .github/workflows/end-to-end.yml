@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; fog : essaie l'API sur un serveur FOG jetable ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; fog : essaie l'API sur un serveur FOG jetable ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, fog, machine]
+        options: [complet, fog, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -56,6 +56,22 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Show-Machine.ps1 -TestVirtualMachine -ImageUrl "${env:EVALUATION}_fr-fr.iso", "${env:EVALUATION}_en-us.iso"
+
+  inventaire:
+    name: Contenu de l'image
+    if: inputs.mode == 'inventaire'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relevé
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          ./tests/EndToEnd/Get-ImageInventory.ps1 -Image $image -WorkDirectory D:\ntlike
 
   fog:
     name: Client FOG sur un serveur jetable

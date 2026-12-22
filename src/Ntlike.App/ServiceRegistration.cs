@@ -53,7 +53,8 @@ public static class ServiceRegistration
             sp.GetRequiredService<IDismService>(),
             sp.GetRequiredService<ISecretResolver>(),
             sp.GetService<IRegistryEditor>(),
-            sp.GetRequiredService<IPlanInputs>()));
+            sp.GetRequiredService<IPlanInputs>(),
+            sp));
         services.AddSingleton<MainViewModel>();
 
         foreach (var module in DiscoverServiceModules())

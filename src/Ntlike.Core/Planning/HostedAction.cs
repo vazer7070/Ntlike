@@ -1,0 +1,55 @@
+using Ntlike.Core.Execution;
+
+namespace Ntlike.Core.Planning;
+
+/// <summary>
+/// Opération que NTLike réalise lui-même (API de FOG, SSH…). Contrairement aux autres actions, elle porte sa description, son
+/// exécution et la commande de même effet pour un script exporté : un module en ajoute une sans modifier l'exécuteur,
+/// l'aperçu ni l'export.
+/// </summary>
+/// <remarks>
+/// Un enregistrement affiche toutes ses propriétés (<c>ToString</c>) : un secret y est tenu dans un type qui ne le restitue pas.
+/// </remarks>
+public abstract record HostedAction : PlanAction
+{
+    /// <summary>Résumé d'une ligne, employé quand <see cref="PlanAction.Description"/> est absente.</summary>
+    public abstract string Summary { get; }
+
+    /// <summary>Détails de l'aperçu et de la simulation, une ligne chacun ; au moins une ligne, jamais de secret.</summary>
+    public abstract IReadOnlyList<string> Details { get; }
+
+    /// <summary>
+    /// Commande de <c>ntlike.exe</c> de même effet, sans le fichier de preset ni <c>--yes</c>, que le script exporté ajoute
+    /// (ex. <c>fog publish</c>).
+    /// </summary>
+    public abstract string Command { get; }
+
+    /// <summary>
+    /// Réalise l'opération. Un échec est une exception, dont le message est montré tel quel ; une réserve passe par
+    /// <see cref="IHostedActionContext.Warn"/>. N'est jamais appelée par une simulation.
+    /// </summary>
+    public abstract Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken);
+}
+
+/// <summary>Moyens donnés à une <see cref="HostedAction"/> pendant l'exécution d'un plan.</summary>
+public interface IHostedActionContext
+{
+    IProcessRunner Processes { get; }
+
+    IFileSystem Files { get; }
+
+    IToolLocator Tools { get; }
+
+    /// <summary>Service de l'application (ou de la doublure d'un test), ou null.</summary>
+    T? GetService<T>()
+        where T : class;
+
+    /// <summary>Ligne montrée à l'utilisateur et écrite au journal (secrets connus masqués).</summary>
+    void Report(string message);
+
+    /// <summary>Progression de l'action, de 0 à 100.</summary>
+    void ReportProgress(double percent);
+
+    /// <summary>Avertissement ajouté au résultat de l'étape.</summary>
+    void Warn(string message);
+}

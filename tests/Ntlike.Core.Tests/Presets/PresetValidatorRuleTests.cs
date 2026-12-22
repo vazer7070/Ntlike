@@ -12,7 +12,7 @@ public class PresetValidatorRuleTests
     private static readonly PresetValidationContext Build26200 = new() { TargetBuild = 26200 };
     private static readonly PresetValidationContext Build26100 = new() { TargetBuild = 26100 };
 
-    private static readonly Dictionary<string, RuleCase> Cases = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, RuleCase> Cases = RuleCaseSources.With(new Dictionary<string, RuleCase>(StringComparer.Ordinal)
     {
         // Général.
         ["PRESET-020 nom vide"] = new("NTL-PRESET-020", Warning, p => p.Name = " ", "name"),
@@ -414,7 +414,7 @@ public class PresetValidatorRuleTests
         ["NET-113 partition système"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.BiosMbr; p.Unattend.SystemPartitionSizeMb = 50; }, "unattend.systemPartitionSizeMb"),
         ["NET-113 partition de récupération BIOS"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.BiosMbrWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 200; }, "unattend.recoveryPartitionSizeMb"),
         ["NET-113 partition de récupération"] = new("NTL-NET-113", Error, p => { Kit(p); p.Deployment.Network.DiskLayout = DiskLayoutKind.UefiGptWithRecovery; p.Unattend.RecoveryPartitionSizeMb = 200; }, "unattend.recoveryPartitionSizeMb"),
-    };
+    });
 
     public static TheoryData<string> CaseNames => new(Cases.Keys);
 
@@ -521,6 +521,4 @@ public class PresetValidatorRuleTests
 
     private static SoftwareItem Msi(string name, string source = @"C:\Logiciels\logiciel.msi", PostSetupPhase phase = PostSetupPhase.SetupComplete) =>
         new() { Name = name, Kind = SoftwareKind.Msi, Source = source, Phase = phase };
-
-    internal sealed record RuleCase(string Code, IssueSeverity Severity, Action<Preset> Arrange, string Path, PresetValidationContext? Context = null);
 }

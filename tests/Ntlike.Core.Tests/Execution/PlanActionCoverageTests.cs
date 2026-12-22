@@ -32,6 +32,7 @@ public sealed class PlanActionCoverageTests
         new DisableFeaturesAction(Mount, ["*Fonction*"]),
         new RemovePackagesAction(Mount, ["*Paquet*"]),
         new RemoveDriversAction(Mount, ["*.inf"]),
+        new SampleHostedAction(),
     ];
 
     public static TheoryData<string> ActionTypes => new(ConcreteTypes().Select(t => t.Name).Order(StringComparer.Ordinal));
@@ -114,7 +115,9 @@ public sealed class PlanActionCoverageTests
     }
 
     private static IEnumerable<Type> ConcreteTypes() =>
-        typeof(PlanAction).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(PlanAction)) && !t.IsAbstract);
+        typeof(PlanAction).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(PlanAction)) && !t.IsSubclassOf(typeof(HostedAction)) && !t.IsAbstract)
+            .Append(typeof(SampleHostedAction));
 
     private static PlanAction Sample(string type) => Samples.Single(s => s.GetType().Name == type);
 
@@ -122,6 +125,22 @@ public sealed class PlanActionCoverageTests
 
     /// <summary>Partie du script propre au plan (après les fonctions communes).</summary>
     private static string Body(string script) => script[script.IndexOf("# Exécution du plan", StringComparison.Ordinal)..];
+
+    /// <summary>Représente toutes les <see cref="HostedAction"/>, traitées de la même façon.</summary>
+    private sealed record SampleHostedAction : HostedAction
+    {
+        public override string Summary => "Publier un exemple";
+
+        public override IReadOnlyList<string> Details => ["Détail d'exemple"];
+
+        public override string Command => "exemple publier";
+
+        public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+        {
+            context.Report("Exemple publié");
+            return Task.CompletedTask;
+        }
+    }
 
     /// <summary>Système simulé où chaque action d'exemple réussit.</summary>
     private sealed class World

@@ -51,6 +51,9 @@ public sealed class BuildRequest
     /// <summary>Dossier du fichier preset (jeton <c>{preset}</c> pour les chemins relatifs du preset) ; null = racine de l'espace de travail.</summary>
     public string? PresetDirectory { get; set; }
 
+    /// <summary>Fichier du preset, que le script exporté transmet à <c>ntlike.exe</c> (<see cref="HostedAction"/>) ; null = demandé au lancement.</summary>
+    public string? PresetFile { get; set; }
+
     /// <summary>Date utilisée dans les noms générés ; null = maintenant (fixer pour des sorties reproductibles).</summary>
     public DateTimeOffset? Timestamp { get; set; }
 

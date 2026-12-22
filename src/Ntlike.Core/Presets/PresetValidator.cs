@@ -134,6 +134,8 @@ public static partial class PresetValidator
             CheckVirtualDisk();
             CheckFog();
             CheckFogAutomation();
+            CheckFogCapture();
+            CheckFogModelDrivers();
             CheckPxe();
             CheckWds();
             CheckNetworkKit();

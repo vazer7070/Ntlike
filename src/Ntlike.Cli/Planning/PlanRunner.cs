@@ -15,14 +15,15 @@ internal sealed class PlanRunner(
     IFileSystem files,
     IDismServiceFactory dism,
     IToolLocator tools,
-    IRegistryEditor registry)
+    IRegistryEditor registry,
+    IServiceProvider services)
 {
     /// <summary>Exécute le plan ; DISM écrit son journal et ses fichiers temporaires dans l'espace de travail du plan.</summary>
     public Task<ExecutionResult> RunAsync(BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var service = dism.Create(new DismServiceOptions { LogPath = plan.Layout.DismLogFile, ScratchDirectory = plan.Layout.ScratchDirectory });
-        return new PlanExecutor(runner, files, service, tools, registry).ExecuteAsync(plan, options, observer, cancellationToken);
+        return new PlanExecutor(runner, files, service, tools, registry, services).ExecuteAsync(plan, options, observer, cancellationToken);
     }
 
     /// <summary>Journal demandé par <c>--log</c>, sinon <c>Logs\ntlike-&lt;date&gt;.log</c> dans l'espace de travail ; aucun pour une simulation.</summary>
