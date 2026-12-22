@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Ntlike.Gui.Infrastructure;
 
@@ -20,4 +23,52 @@ public sealed class WidthToVisibilityConverter : IValueConverter
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>
+/// Empêche la molette de changer la valeur d'une liste déroulante fermée (WPF le fait dès qu'elle a le focus) : le défilement
+/// est transmis au conteneur. Sans cela, faire défiler la page après un choix modifie ce choix en silence.
+/// </summary>
+public static class ComboBoxWheel
+{
+    /// <summary>Vrai pour transmettre la molette au conteneur (<c>infra:ComboBoxWheel.PassThrough="True"</c>).</summary>
+    public static readonly DependencyProperty PassThroughProperty = DependencyProperty.RegisterAttached(
+        "PassThrough", typeof(bool), typeof(ComboBoxWheel), new PropertyMetadata(false, OnPassThroughChanged));
+
+    public static bool GetPassThrough(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(PassThroughProperty);
+    }
+
+    public static void SetPassThrough(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(PassThroughProperty, value);
+    }
+
+    private static void OnPassThroughChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is not ComboBox combo)
+        {
+            return;
+        }
+
+        combo.PreviewMouseWheel -= OnPreviewMouseWheel;
+        if (e.NewValue is true)
+        {
+            combo.PreviewMouseWheel += OnPreviewMouseWheel;
+        }
+    }
+
+    private static void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ComboBox { IsDropDownOpen: false } combo || VisualTreeHelper.GetParent(combo) is not UIElement parent)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = combo });
+    }
 }
