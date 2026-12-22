@@ -105,11 +105,11 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
             return ExitCodes.Success;
         }
 
-        Write(status);
+        Write(status, remote: server is not null);
         return ExitCodes.Success;
     }
 
-    private void Write(WdsStatusJson status)
+    private void Write(WdsStatusJson status, bool remote)
     {
         var table = ConsoleOutput.CreatePropertyTable();
         table.AddTextRow("Serveur", status.Server);
@@ -159,7 +159,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
 
         if (status.Error is not null)
         {
-            console.WriteWarning($"images non lues : {status.Error}" + (host.Elevation.IsElevated ? string.Empty : " (relancez en tant qu'administrateur)"));
+            console.WriteWarning($"images non lues : {status.Error}" + (remote || host.Elevation.IsElevated ? string.Empty : " (relancez en tant qu'administrateur)"));
         }
         else if (status is { Installed: true, ModuleAvailable: false })
         {
