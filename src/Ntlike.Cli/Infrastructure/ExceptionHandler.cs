@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Imaging;
@@ -56,7 +57,7 @@ internal static class ExceptionHandler
         CommandRuntimeException runtime => (ExitCodes.InvalidArguments, "Erreur", ParserMessages.Translate(runtime.Message), ParserMessages.HelpHint),
         CommandAppException app => (ExitCodes.InvalidArguments, "Erreur", ParserMessages.Translate(app.Message), ParserMessages.HelpHint),
         OperationCanceledException => (ExitCodes.Cancelled, "Annulation", "Opération annulée.", null),
-        DismException dism => (ExitCodes.ExecutionFailed, $"DISM a échoué (code {dism.ExitCode})", dism.Message, dism.Explanation),
+        DismException dism => (ExitCodes.ExecutionFailed, $"DISM a échoué ({dism.ErrorCode ?? "code " + dism.ExitCode.ToString(CultureInfo.InvariantCulture)})", dism.Message, dism.Explanation),
         PresetFormatException format => (ExitCodes.ValidationFailed, $"Preset illisible ({format.Code})", format.Message, null),
         SecretResolutionException secret => (ExitCodes.Error, "Secret indisponible", secret.Message, null),
         FogApiException fog => (ExitCodes.RemoteServiceFailed, "Serveur FOG", fog.Message, null),

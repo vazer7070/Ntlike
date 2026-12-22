@@ -1,0 +1,182 @@
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Planning;
+using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Cli.Tests.Commands;
+
+public sealed class ExportScriptCommandTests : IDisposable
+{
+    private const string Source = @"D:\ISO\Win11.iso";
+
+    private readonly CliTestHost _host = new();
+    private readonly TemporaryDirectory _directory = new();
+    private readonly string _script;
+
+    public ExportScriptCommandTests() => _script = _directory.File(Path.Combine("scripts", "construction.ps1"));
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        _directory.Dispose();
+    }
+
+    [Fact]
+    public void Export_WritesAUtf8ScriptWithBomAndPrintsTheNextSteps()
+    {
+        var result = Export(TestPresets.Simple());
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        var bytes = File.ReadAllBytes(_script);
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
+        var script = Encoding.UTF8.GetString(bytes);
+        Assert.Contains("#Requires -RunAsAdministrator", script);
+        Assert.Contains("Poste de test", script);
+        Assert.Contains("Script exporté", result.Output);
+        Assert.Contains("construction.ps1", result.Output);
+        Assert.Contains("powershell.exe -NoProfile -ExecutionPolicy Bypass -File", result.Output);
+        Assert.Contains("-StartAtStep", result.Output);
+        Assert.Contains("0 = succès ; 1 = arrêt ou annulation ; 2 = terminé avec des étapes en échec ; 3 = exécution refusée", result.Output);
+        Assert.DoesNotContain("-SensitiveContentDirectory", result.Output);
+    }
+
+    [Fact]
+    public void Secrets_StayOutOfTheScriptAndOfTheOutput()
+    {
+        var preset = TestPresets.WithSecrets();
+        preset.Unattend.AdministratorPassword = SecretValue.PromptAtBuild();
+
+        var result = Export(preset);
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("Contenus sensibles demandés par le script", result.Output);
+        Assert.Contains("-Sensitive1", result.Output);
+        Assert.Contains("--sensitive-dir", result.Output);
+        AssertNoSecret(result.All);
+        AssertNoSecret(File.ReadAllText(_script));
+        Assert.DoesNotContain(PlaceholderSecretResolver.Placeholder, File.ReadAllText(_script));
+    }
+
+    [Fact]
+    public void SensitiveDirectory_ReceivesTheFilesOfTheScript()
+    {
+        var secrets = _directory.File("secrets");
+
+        var result = Export(TestPresets.WithSecrets(), "--sensitive-dir", secrets);
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        var files = Directory.GetFiles(secrets);
+        Assert.NotEmpty(files);
+        Assert.Contains(files, f => File.ReadAllText(f).Contains(TestPresets.JoinPassword, StringComparison.Ordinal));
+        Assert.Contains("mots de passe en clair", result.Output);
+        Assert.Contains("-SensitiveContentDirectory", result.Output);
+        AssertNoSecret(result.All);
+        AssertNoSecret(File.ReadAllText(_script));
+    }
+
+    [Fact]
+    public void IncludeSecrets_WarnsAndKeepsTheOutputClean()
+    {
+        var result = Export(TestPresets.WithSecrets(), "--include-secrets");
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("le script contient des mots de passe", result.Output);
+        Assert.DoesNotContain("Contenus sensibles demandés", result.Output);
+        AssertNoSecret(result.All);
+    }
+
+    [Fact]
+    public void PlanWithErrors_IsNotExportedUnlessAllowed()
+    {
+        var refused = Export(TestPresets.Invalid());
+        Assert.Equal(ExitCodes.ValidationFailed, refused.ExitCode);
+        Assert.Contains("script non exporté", refused.Errors);
+        Assert.False(File.Exists(_script));
+
+        var allowed = Export(TestPresets.Invalid(), "--allow-errors");
+        Assert.Equal(ExitCodes.ValidationFailed, allowed.ExitCode);
+        Assert.True(File.Exists(_script));
+        Assert.Contains("AllowPlanErrors", File.ReadAllText(_script));
+    }
+
+    [Fact]
+    public void Options_AreAppliedToTheScript()
+    {
+        Export(TestPresets.Simple(), "--no-admin-check", "--no-comments");
+        var compact = File.ReadAllText(_script);
+        Export(TestPresets.Simple());
+
+        Assert.DoesNotContain("#Requires -RunAsAdministrator", compact);
+        Assert.True(compact.Length < File.ReadAllText(_script).Length);
+    }
+
+    [Fact]
+    public void Tools_OfThisComputerAreWrittenUnlessPortable()
+    {
+        using var host = CliTestHost.Windows();
+        host.Services.AddSingleton<IToolLocator>(new AdkTools());
+        var preset = _directory.Save(TestPresets.Simple());
+
+        host.Run("export-script", preset, "--source", Source, "--no-source-info", "-o", _script);
+        Assert.Contains(AdkTools.Dism, File.ReadAllText(_script));
+
+        host.Run("export-script", preset, "--source", Source, "--no-source-info", "-o", _script, "--portable");
+        Assert.DoesNotContain(AdkTools.Dism, File.ReadAllText(_script));
+    }
+
+    [Fact]
+    public void InvalidOptions_GiveExitCode2()
+    {
+        var preset = _directory.Save(TestPresets.Simple());
+
+        var noOutput = _host.Run("export-script", preset, "--source", Source);
+        var wrongExtension = _host.Run("export-script", preset, "--source", Source, "-o", "script.txt");
+        var exclusive = _host.Run("export-script", preset, "--source", Source, "-o", _script, "--include-secrets", "--sensitive-dir", "x");
+
+        Assert.All([noOutput, wrongExtension, exclusive], r => Assert.Equal(ExitCodes.InvalidArguments, r.ExitCode));
+        Assert.Contains("--output est obligatoire", noOutput.Errors);
+        Assert.Contains(".ps1", wrongExtension.Errors);
+        Assert.Contains("s'excluent", exclusive.Errors);
+    }
+
+    [Fact]
+    public void SecretUsage_IsDetectedOutsideSensitiveFiles()
+    {
+        var plan = new BuildPlan { Layout = new WorkspaceLayout(@"C:\NTLike") };
+        plan.Steps.Add(new PlanStep { Id = "a", Title = "A", Actions = { new WriteTextFileAction(@"C:\x", "secret") { Sensitive = true } } });
+        plan.Steps.Add(new PlanStep { Id = "b", Title = "B", Actions = { new RunProcessAction("net.exe", "use secret") } });
+        plan.Steps.Add(new PlanStep { Id = "c", Title = "C", Finally = { new PowerShellAction("'secret'") } });
+        plan.Steps.Add(new PlanStep { Id = "d", Title = "D", OpensScope = new ScopeOpen("s", [new WriteTextFileAction(@"C:\y", "secret")]) });
+        plan.Steps.Add(new PlanStep { Id = "e", Title = "E", Actions = { new MessageAction("rien") } });
+
+        Assert.Equal(["b", "c", "d"], PlanSecretUsage.FindOutsideSensitiveFiles(plan, "secret"));
+    }
+
+    private static void AssertNoSecret(string text) => Assert.All(TestPresets.Secrets, secret =>
+    {
+        Assert.DoesNotContain(secret, text);
+        Assert.DoesNotContain(Convert.ToBase64String(Encoding.UTF8.GetBytes(secret)), text);
+    });
+
+    private CliResult Export(Preset preset, params string[] options) =>
+        _host.Run(["export-script", _directory.Save(preset), "--source", Source, "-o", _script, .. options]);
+
+    /// <summary>Outils de l'ADK installés à leur emplacement habituel.</summary>
+    private sealed class AdkTools : IToolLocator
+    {
+        public const string Dism = @"C:\ADK\DISM\dism.exe";
+
+        public string DismPath => Dism;
+
+        public string RegPath => "reg.exe";
+
+        public string PowerShellPath => "powershell.exe";
+
+        public string? OscdimgPath => @"C:\ADK\Oscdimg\oscdimg.exe";
+
+        public string? WinPEAddonPath => null;
+    }
+}
