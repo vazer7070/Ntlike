@@ -58,7 +58,7 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
         ImageFileName = Text("Fichier", "imageFileName", () => Kit.ImageFileName, v => Kit.ImageFileName = v, @"Images\install.wim");
         ImageIndex = Number("Index", "imageIndex", () => Kit.ImageIndex, v => Kit.ImageIndex = v, 1);
         DiskId = Number("Numéro du disque", "diskId", () => Kit.DiskId, v => Kit.DiskId = v);
-        KeyboardLayout = Text("Clavier", "keyboardLayout", () => Kit.KeyboardLayout, v => Kit.KeyboardLayout = v ?? string.Empty, "040c:0000040c");
+        KeyboardLayout = Text("Clavier", "keyboardLayout", () => Kit.KeyboardLayout, v => Kit.KeyboardLayout = v);
         NetworkTimeoutSeconds = Number("Attente du réseau", "networkTimeoutSeconds", () => Kit.NetworkTimeoutSeconds, v => Kit.NetworkTimeoutSeconds = v);
         Components = Known.Select(c => new NetworkKitComponent(c, this)).ToList();
         OtherComponents = Text("Autres composants", "winPEOptionalComponents", ReadOthers, WriteOthers, "WinPE-WiFi-Package; WinPE-RNDIS");
@@ -159,7 +159,9 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
     public TextFieldViewModel KeyboardLayout { get; }
 
     /// <summary>Nom du clavier, ou null s'il est inconnu.</summary>
-    public string? KeyboardName => InternationalChoices.DescribeInputLocale(Kit.KeyboardLayout);
+    public string? KeyboardName => string.IsNullOrWhiteSpace(Kit.KeyboardLayout)
+        ? "Celui du fichier de réponses"
+        : InternationalChoices.DescribeInputLocale(Kit.KeyboardLayout);
 
     public TextFieldViewModel NetworkTimeoutSeconds { get; }
 
