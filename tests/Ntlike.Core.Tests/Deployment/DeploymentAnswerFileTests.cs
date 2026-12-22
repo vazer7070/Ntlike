@@ -34,6 +34,7 @@ public sealed class DeploymentAnswerFileTests
         p.Deployment.Network.PublishToShare = true;
         p.Deployment.Wds.Enabled = true;
         p.Deployment.Wds.ConfigureClientUnattend = true;
+        p.Deployment.Wds.AttachUnattendSecrets = true;
         p.Unattend.Enabled = true;
         configure?.Invoke(p);
     });
@@ -68,6 +69,26 @@ public sealed class DeploymentAnswerFileTests
             context.Issues.Where(i => i.Code is "NTL-FOG-021" or "NTL-NET-011"),
             i => Assert.Contains(" contient des mots de passe ou des identifiants", i.Message, StringComparison.Ordinal));
         Assert.Equal(2, context.Issues.Count(i => i.Code is "NTL-FOG-021" or "NTL-NET-011"));
+    }
+
+    [Theory]
+    [InlineData("<MachinePassword>x</MachinePassword>")]
+    [InlineData(null)]
+    public void CustomFile_ThatMayHoldPasswords_IsNotGivenToWdsWithoutTheChoice(string? element)
+    {
+        var context = Deploy.Global(
+            AllArtifacts(p =>
+            {
+                p.Unattend.CustomAnswerFile = CustomFile;
+                p.Deployment.Wds.AttachUnattendSecrets = false;
+            }),
+            inputs: element is null ? null : Custom(element));
+
+        var steps = Plan(context);
+
+        Assert.DoesNotContain(steps.ActionsOf<CopyAction>(), c => c.Destination == Deploy.Output + "\\" + WdsImageFile);
+        Assert.Contains("non associé", Assert.Single(context.Issues, i => i.Code == "NTL-WDS-005").Message, StringComparison.Ordinal);
+        Assert.True(CopyTo(steps, FogFile).Sensitive);
     }
 
     [Fact]

@@ -462,15 +462,32 @@ public static partial class PresetValidator
                 }
                 else
                 {
-                    const string detail = "WDS place ce fichier sous REMINST. Pour l'éviter : fichier intégré à l'image, ou jonction et comptes par la post-installation.";
+                    var detail = w.AttachUnattendSecrets
+                        ? "WDS place ce fichier sous REMINST. Pour l'éviter : fichier intégré à l'image, ou jonction et comptes par la post-installation."
+                        : "WDS le placerait sous REMINST, lisible par tout le domaine. « attachUnattendSecrets » l'associe quand même ; sinon : fichier "
+                          + "intégré à l'image, ou jonction et comptes par la post-installation.";
                     if (JoinPasswordInAnswerFile)
                     {
-                        Report(IssueSeverity.Warning, "NTL-WDS-108", "domain.mode", "Tout compte du domaine pourra lire le mot de passe de jonction sur le serveur WDS.", detail);
+                        Report(
+                            IssueSeverity.Warning,
+                            "NTL-WDS-108",
+                            "domain.mode",
+                            w.AttachUnattendSecrets
+                                ? "Tout compte du domaine pourra lire le mot de passe de jonction sur le serveur WDS."
+                                : "Les postes installés par WDS ne seront pas joints : le fichier de réponses, avec son mot de passe, n'est pas associé.",
+                            detail);
                     }
 
                     if (HasUnattendPasswords)
                     {
-                        Report(IssueSeverity.Warning, "NTL-WDS-109", "deployment.wds.attachUnattend", "Tout compte du domaine pourra lire les mots de passe des comptes sur le serveur WDS.", detail);
+                        Report(
+                            IssueSeverity.Warning,
+                            "NTL-WDS-109",
+                            "deployment.wds.attachUnattendSecrets",
+                            w.AttachUnattendSecrets
+                                ? "Tout compte du domaine pourra lire les mots de passe des comptes sur le serveur WDS."
+                                : "Le fichier de réponses, qui contient des mots de passe, ne sera pas associé à l'image WDS.",
+                            detail);
                     }
                 }
             }

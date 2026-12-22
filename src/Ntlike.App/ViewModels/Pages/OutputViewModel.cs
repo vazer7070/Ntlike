@@ -251,7 +251,7 @@ public sealed partial class OutputViewModel : PageViewModel
         new(CompressionKind.Maximum, "Maximale (WIM), recommandée", "Le bon choix dans presque tous les cas : ISO, clé USB, WDS, kit réseau."),
         new(CompressionKind.Fast, "Rapide (WIM)", "Export plus court, fichier plus gros. Pratique pour des essais."),
         new(CompressionKind.None, "Aucune (WIM)", "Export le plus court, fichier très gros. À réserver aux essais."),
-        new(CompressionKind.Recovery, "Récupération (ESD)", "Fichier install.esd, le plus petit, mais très long à produire. Il ne peut plus être monté, ni importé dans WDS."),
+        new(CompressionKind.Recovery, "Récupération (ESD)", "Fichier install.esd, le plus petit, mais très long à produire. Il ne peut plus être monté."),
     ];
 
     public CompressionKind Compression

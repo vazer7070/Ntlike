@@ -254,7 +254,16 @@ internal static partial class WdsPlanner
             {
                 var deployed = DeploymentSupport.DeployedEdition(context, index);
                 var candidate = DeploymentSupport.CreateAnswerFile(context, UnattendScenario.ImageEmbedded, "NTL-WDS-016", includeContributions: true, deployed);
-                if (candidate is not null)
+                if (candidate is { MayContainCredentials: true } && !wds.AttachUnattendSecrets)
+                {
+                    context.Report(
+                        IssueSeverity.Warning,
+                        "NTL-WDS-005",
+                        "Fichier de réponses non associé dans WDS : il contient, ou peut contenir, des mots de passe.",
+                        "Deployment.Wds.AttachUnattendSecrets",
+                        "WDS le placerait sous REMINST, lisible par tout le domaine. « attachUnattendSecrets » l'associe quand même ; sinon : fichier intégré à l'image, ou jonction et comptes par la post-installation.");
+                }
+                else if (candidate is not null)
                 {
                     answer = candidate;
                     answerPath = WinPath.Combine(DeploymentLayout.WdsDirectory(context.Layout), ImageUnattendFileName);
@@ -264,7 +273,7 @@ internal static partial class WdsPlanner
                             IssueSeverity.Warning,
                             "NTL-WDS-005",
                             "WDS place le fichier de réponses et ses mots de passe sous REMINST, lisible par tout le domaine.",
-                            "Deployment.Wds.AttachUnattend",
+                            "Deployment.Wds.AttachUnattendSecrets",
                             "Pour l'éviter : fichier intégré à l'image, ou jonction et comptes par la post-installation.");
                     }
                     else if (candidate.MayContainSecrets)

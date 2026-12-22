@@ -244,11 +244,18 @@ internal static class PresetSummary
         }
 
         yield return Value("Serveur", string.IsNullOrWhiteSpace(options.Server) ? "serveur local" : options.Server);
-        yield return Statement(options.ImportInstallImage, $"Image d'installation importée dans le groupe {options.ImageGroup}{(options.AttachUnattend ? ", avec son fichier de réponses" : string.Empty)}");
+        yield return Statement(options.ImportInstallImage, $"Image d'installation importée dans le groupe {options.ImageGroup}{DescribeAnswerFile(options)}");
         yield return Statement(options.ImportBootImage, "Image de démarrage importée");
         yield return Statement(options.ConfigureClientUnattend, "Mode « mains libres » configuré");
         yield return Statement(true, options.RunImport ? "Import exécuté à la fin de la construction" : "Scripts d'import produits, sans exécution");
     }
+
+    private static string DescribeAnswerFile(WdsOptions options) => options switch
+    {
+        { AttachUnattend: false } => string.Empty,
+        { AttachUnattendSecrets: true } => ", avec son fichier de réponses, mots de passe compris",
+        _ => ", avec son fichier de réponses",
+    };
 
     private static IEnumerable<PresetSummaryGroup?> DescribeNetwork(NetworkDeployOptions options)
     {

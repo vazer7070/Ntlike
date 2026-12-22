@@ -270,7 +270,7 @@ Scripts (Windows PowerShell 5.1, module `WDS` du serveur) :
 
 | Script | Rôle |
 |---|---|
-| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) ; ses mots de passe sont signalés (`NTL-WDS-005`). |
+| `Import-NtlikeInstallImage.ps1` | `ImportInstallImage` (par défaut) : copie du WIM dans `StagingPath` sur le serveur, création du groupe `ImageGroup`, lecture du `NAME` de l'index dans les métadonnées du WIM (exigé par `Import-WdsInstallImage -ImageName`), import, vérification. `NTLike-ImageUnattend.xml` est associé (`-UnattendFile`) ; s'il contient des mots de passe, seulement avec `AttachUnattendSecrets` (`NTL-WDS-005`). |
 | `Import-NtlikeBootImage.ps1` | `ImportBootImage` : WinPE du kit (par défaut) ou `BootImagePath`, `Import-WdsBootImage`, `-SetAsDefault` (`wdsutil /Set-Server /BootImage`, x64). `NTL-WDS-006` à la planification si l'image est le boot.wim d'un support Windows (bloqué par WDS pour Windows 11). |
 | `Set-NtlikeWdsClientUnattend.ps1` | `ConfigureClientUnattend` : copie de `NTLike-WdsClient.xml` dans `RemoteInstall\WdsClientUnattend` et `wdsutil /Set-Server /WdsUnattend /Policy:Enabled` (UEFI x64, BIOS x64 avec `IncludeBiosClients`). |
 
@@ -381,9 +381,9 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
   `AllowHandsFreeFunctionality = 1` uniquement avec la double condition preset + `-Force` manuel ; NTLike ne l'écrit
   jamais lui-même.
 - **REMINST** : WDS place le fichier de réponses de l'image sous `RemoteInstall`, lisible par tout utilisateur du
-  domaine : ses mots de passe (`NTL-WDS-005`) et une clé de produit non publiée (`NTL-WDS-019`) sont signalés.
-  `AttachUnattend = false` évite de l'y placer. Le fichier du client
-  WDS, lisible sans authentification, ne la reçoit jamais (`NTL-UNATT-076`).
+  domaine. Un fichier qui contient des mots de passe n'est donc associé qu'avec `AttachUnattendSecrets` (`NTL-WDS-005`) ; une
+  clé de produit non publiée y est placée et signalée (`NTL-WDS-019`). Le fichier du client WDS, lisible sans
+  authentification, ne la reçoit jamais (`NTL-UNATT-076`).
 - **Fichiers sensibles** : les fichiers qui contiennent ou peuvent contenir un secret sont écrits
   (`WriteTextFileAction`) ou copiés (`CopyAction`) avec `Sensitive = true` et ne sont jamais journalisés : `startnet.cmd` avec
   mot de passe intégré, fichiers de réponses avec secrets, publication du partage qui en contient un. Aucun secret

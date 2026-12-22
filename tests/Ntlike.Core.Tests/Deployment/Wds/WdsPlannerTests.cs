@@ -168,12 +168,30 @@ public class WdsPlannerTests
     }
 
     [Fact]
-    public void ImageAnswerFile_WithPasswords_IsAttachedWithAWarning()
+    public void ImageAnswerFile_WithPasswords_IsNotAttachedUnlessAsked()
     {
         var context = Deploy.Global(WdsPreset(preset: p =>
         {
             p.Unattend.Enabled = true;
             p.Unattend.AdministratorPassword = SecretValue.FromPlain("P@ssw0rd!");
+        }));
+
+        var steps = Plan(context);
+
+        Assert.False(steps.WritesOutputFile(ImageUnattend));
+        Assert.DoesNotContain("NTLike-ImageUnattend.xml", steps.OutputFile(InstallScript).Content, StringComparison.Ordinal);
+        Assert.Contains("non associé", Assert.Single(context.Issues, i => i.Code == "NTL-WDS-005").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(steps.ActionsOf<WriteTextFileAction>(), a => a.Content.Contains("P@ssw0rd!", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ImageAnswerFile_WithPasswords_IsAttachedOnRequestWithAWarning()
+    {
+        var context = Deploy.Global(WdsPreset(preset: p =>
+        {
+            p.Unattend.Enabled = true;
+            p.Unattend.AdministratorPassword = SecretValue.FromPlain("P@ssw0rd!");
+            p.Deployment.Wds.AttachUnattendSecrets = true;
         }));
 
         var steps = Plan(context);

@@ -405,7 +405,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
 | `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |
-| `wds.attachUnattend` | `true` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il est déjà intégré à l'image. |
+| `wds.attachUnattend`, `wds.attachUnattendSecrets` | `true`, `false` | Associe le fichier de réponses à l'image d'installation (`ImageUnattend.xml`), sauf s'il est déjà intégré à l'image ; s'il contient des mots de passe, seulement avec `attachUnattendSecrets`. |
 | `wds.importBootImage`, `wds.bootImagePath`, `wds.bootImageName` | `false`, —, — | Importe une image de démarrage : WinPE du kit de déploiement réseau par défaut, ou un autre fichier .wim. |
 | `wds.stagingPath` | `C:\NTLikeStaging` | Dossier local du serveur WDS où les images sont copiées avant l'import. |
 | `wds.configureClientUnattend`, `wds.includeBiosClients`, `wds.allowHandsFreeOverride` | `false` | Fichier de réponses client WDS (mode « mains libres »), associé aussi aux clients BIOS x64, et réactivation de ce mode sur le serveur : voir [WDS](#wds). |
@@ -641,7 +641,8 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
   fichiers de réponses client du serveur redeviennent accessibles sans authentification, compte du client WDS compris.
   Préférez le kit de déploiement réseau.
 - Le partage REMINST est lisible par tout utilisateur authentifié du domaine : l'image et le fichier de réponses importés
-  dans WDS y livrent leurs mots de passe (jonction, comptes). Désactivez `attachUnattend` pour ne pas y placer ce fichier.
+  dans WDS y livrent leurs mots de passe (jonction, comptes). Un fichier de réponses qui en contient n'est associé à
+  l'image qu'avec `attachUnattendSecrets`.
 - WDS refuse le boot.wim du support de Windows 11 : démarrez les postes sur le WinPE du kit de déploiement réseau.
 - WDS n'importe que des .wim : l'édition d'une image ESD ou découpée est d'abord exportée.
 
@@ -1181,8 +1182,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-WDS-104` | Avertissement | Réactivation du mode « mains libres » sans fichier de réponses client : sans effet. |
 | `NTL-WDS-105` | Avertissement | Compte du client WDS : demandé au démarrage ou, avec `allowHandsFreeOverride`, lisible sans authentification. |
 | `NTL-WDS-107` | Avertissement | `attachUnattend` alors que le fichier de réponses est désactivé. |
-| `NTL-WDS-108` | Avertissement | Le mot de passe de jonction du fichier de réponses associé à l'image est lisible par tout compte du domaine (REMINST). |
-| `NTL-WDS-109` | Avertissement | Les mots de passe des comptes du fichier de réponses associé à l'image sont lisibles par tout compte du domaine (REMINST). |
+| `NTL-WDS-108` | Avertissement | Mot de passe de jonction dans le fichier de réponses : fichier non associé à l'image, donc postes non joints, ou, avec `attachUnattendSecrets`, mot de passe lisible par tout compte du domaine (REMINST). |
+| `NTL-WDS-109` | Avertissement | Mots de passe des comptes dans le fichier de réponses : fichier non associé à l'image ou, avec `attachUnattendSecrets`, mots de passe lisibles par tout compte du domaine (REMINST). |
 | `NTL-WDS-110` | Avertissement | Secrets intégrés à l'image importée dans WDS (fichier de réponses, jonction après installation), lisibles sur REMINST. |
 | `NTL-WDS-111` | Avertissement | WDS refuse le boot.wim du support de Windows 11 : importez le WinPE du kit de déploiement réseau ou une autre image de démarrage (`bootImagePath`). |
 | `NTL-WDS-112` | Information | Image ESD ou découpée : l'édition importée dans WDS est d'abord exportée en .wim. |

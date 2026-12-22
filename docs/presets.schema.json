@@ -2885,6 +2885,10 @@
               "type": "boolean",
               "default": true
             },
+            "attachUnattendSecrets": {
+              "type": "boolean",
+              "default": false
+            },
             "importBootImage": {
               "type": "boolean",
               "default": false
