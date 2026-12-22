@@ -675,7 +675,7 @@ function Invoke-NtlHosted {
     if (-not $script:NtlPreset) {
         throw ($Description + ' : fichier de preset manquant (paramètre -PresetPath).')
     }
-    $arguments = $Command + ' ' + (ConvertTo-NtlArgument -Value $script:NtlPreset) + ' --yes'
+    $arguments = $Command + ' ' + (ConvertTo-NtlArgument -Value $script:NtlPreset) + ' --yes --workspace ' + (ConvertTo-NtlArgument -Value $script:NtlWorkspace)
     Invoke-NtlProcess -FileName $program -Arguments $arguments -Description $Description
 }
 
