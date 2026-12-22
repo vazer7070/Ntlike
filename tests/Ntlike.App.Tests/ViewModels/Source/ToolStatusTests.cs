@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
 
@@ -36,6 +37,22 @@ public sealed class ToolStatusTests
         Assert.Equal(ToolAvailability.Optional, report.Items[3].Availability);
         Assert.Contains("boot.wim", report.Items[3].Summary, StringComparison.Ordinal);
         Assert.True(report.IsAdkInstalled);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Kits\10", @"D:\Kits\10")]
+    [InlineData("  \"D:\\Kits\\10\\\" ", @"D:\Kits\10")]
+    [InlineData(@"D:\Kits\10\Assessment and Deployment Kit", @"D:\Kits\10")]
+    [InlineData(@"D:\Kits\10\assessment and deployment kit\", @"D:\Kits\10")]
+    [InlineData(@"D:\Autre", null)]
+    [InlineData("Kits", null)]
+    [InlineData("  ", null)]
+    [InlineData(null, null)]
+    public void FindsTheKitsRootOfAChosenFolder(string? chosen, string? expected)
+    {
+        var root = AdkFolder.FindKitsRoot(chosen, path => WinPath.EqualsPath(path, @"D:\Kits\10\Assessment and Deployment Kit"));
+
+        Assert.True(expected is null ? root is null : WinPath.EqualsPath(expected, root), $"Obtenu : {root}");
     }
 
     [Fact]

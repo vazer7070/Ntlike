@@ -79,6 +79,34 @@ public sealed class MainWindowTests : IDisposable
         Assert.Contains(_bench.Dialogs.Messages, m => m.Title == "Preset converti");
     }
 
+    [Fact]
+    public void OpensThePresetOfTheCommandLine()
+    {
+        var opened = new List<string>();
+        _files.OnLoad = path =>
+        {
+            opened.Add(path);
+            return new LoadedPreset(new Preset { Name = "Ligne de commande" }, [], 1, false);
+        };
+
+        _main.OpenStartupPreset([]);
+        _main.OpenStartupPreset(["--option", " "]);
+        Assert.Empty(opened);
+
+        _main.OpenStartupPreset(["--option", "poste.ntlike.json", "autre.ntlike.json"]);
+        Assert.Equal([Path.GetFullPath("poste.ntlike.json")], opened);
+        Assert.Equal("Ligne de commande", _main.PresetName);
+    }
+
+    [Fact]
+    public void AWrongStartupPathIsReported()
+    {
+        _main.OpenStartupPreset(["absent\0.json"]);
+
+        Assert.Equal("error", Assert.Single(_bench.Dialogs.Messages).Kind);
+        Assert.Null(_bench.Session.PresetPath);
+    }
+
     // ----- Avis de vérification -----
 
     [Fact]

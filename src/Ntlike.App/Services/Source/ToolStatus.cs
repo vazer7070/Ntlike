@@ -1,4 +1,5 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Services.Source;
 
@@ -54,6 +55,37 @@ public interface IToolStatusProvider
     /// <returns>Faux si l'utilisateur a refusé l'invite du contrôle de compte d'utilisateur.</returns>
     /// <exception cref="InvalidOperationException">La relance n'est pas possible sur cette machine (message français).</exception>
     bool RestartElevated();
+}
+
+/// <summary>Dossier d'un ADK désigné par l'utilisateur (<see cref="AppSettings.AdkRoot"/>).</summary>
+public static class AdkFolder
+{
+    /// <summary>Nom du dossier de l'ADK sous la racine des kits Windows.</summary>
+    public const string Name = "Assessment and Deployment Kit";
+
+    /// <summary>
+    /// Racine des kits correspondant au dossier désigné, qui peut être cette racine ou le dossier « Assessment and Deployment Kit »
+    /// lui-même.
+    /// </summary>
+    /// <param name="chosen">Dossier désigné, ou null.</param>
+    /// <param name="directoryExists">Test d'existence d'un dossier.</param>
+    /// <returns>Null si aucun dossier n'est désigné ou s'il ne contient pas l'ADK.</returns>
+    public static string? FindKitsRoot(string? chosen, Func<string, bool> directoryExists)
+    {
+        ArgumentNullException.ThrowIfNull(directoryExists);
+        if (string.IsNullOrWhiteSpace(chosen))
+        {
+            return null;
+        }
+
+        var root = WinPath.Normalize(chosen.Trim().Trim('"'));
+        if (string.Equals(WinPath.GetFileName(root), Name, StringComparison.OrdinalIgnoreCase) && WinPath.GetDirectoryName(root) is { Length: > 0 } parent)
+        {
+            root = parent;
+        }
+
+        return WinPath.IsRooted(root) && directoryExists(WinPath.Combine(root, Name)) ? root : null;
+    }
 }
 
 /// <summary>

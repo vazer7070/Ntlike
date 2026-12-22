@@ -372,6 +372,19 @@ public sealed class PresetDocumentServiceTests : IDisposable
     }
 
     [Fact]
+    public void ThePropertiesTellTheFileAndTheDates()
+    {
+        _presets.EditProperties();
+        Assert.Equal("Pas encore enregistré.", _bench.PresetDialogs.EditedProperties[0].Details);
+
+        var created = new DateTime(2026, 3, 4, 9, 5, 0, DateTimeKind.Local);
+        _files.OnLoad = _ => new LoadedPreset(new Preset { Name = "Daté", CreatedAt = created, ModifiedAt = created.AddDays(1) }, [], 1, false);
+        _presets.Open(File1);
+        _presets.EditProperties();
+        Assert.Equal($"Fichier : {File1}\nCréé le 4 mars 2026, enregistré le 5 mars 2026 à 09:05.", _bench.PresetDialogs.EditedProperties[1].Details);
+    }
+
+    [Fact]
     public void UnchangedOrCancelledPropertiesDoNotDirtyThePreset()
     {
         _presets.EditProperties();

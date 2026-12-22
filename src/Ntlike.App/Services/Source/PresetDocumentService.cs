@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -45,6 +46,8 @@ public sealed class PresetDocumentService
     public const string FileFilter = "Presets NTLike (*.ntlike.json;*.json)|*.ntlike.json;*.json|Tous les fichiers (*.*)|*.*";
 
     private const int MaxListedIssues = 6;
+
+    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
     private readonly ProjectSession _session;
     private readonly IPresetFileStore _files;
@@ -190,7 +193,7 @@ public sealed class PresetDocumentService
     {
         var preset = _session.Preset;
         var current = new PresetProperties(preset.Name, preset.Description, preset.Author);
-        if (_presetDialogs.EditProperties(current) is not { } edited || string.IsNullOrWhiteSpace(edited.Name))
+        if (_presetDialogs.EditProperties(current with { Details = DescribeFile(preset, _session.PresetPath) }) is not { } edited || string.IsNullOrWhiteSpace(edited.Name))
         {
             return;
         }
@@ -369,6 +372,29 @@ public sealed class PresetDocumentService
 
     private static string ListOf(IReadOnlyList<string> names) =>
         string.Join(", ", names.Take(MaxListedIssues)) + (names.Count > MaxListedIssues ? $" et {names.Count - MaxListedIssues} autre(s)" : string.Empty);
+
+    private static string DescribeFile(Preset preset, string? path)
+    {
+        var lines = new List<string> { path is null ? "Pas encore enregistré." : $"Fichier : {path}" };
+        var dates = new List<string>();
+        if (preset.CreatedAt is { } created)
+        {
+            dates.Add($"créé le {created.LocalDateTime.ToString("d MMMM yyyy", French)}");
+        }
+
+        if (preset.ModifiedAt is { } modified)
+        {
+            dates.Add($"enregistré le {modified.LocalDateTime.ToString("d MMMM yyyy 'à' HH:mm", French)}");
+        }
+
+        if (dates.Count > 0)
+        {
+            var text = string.Join(", ", dates);
+            lines.Add(char.ToUpper(text[0], French) + text[1..] + ".");
+        }
+
+        return string.Join('\n', lines);
+    }
 
     private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

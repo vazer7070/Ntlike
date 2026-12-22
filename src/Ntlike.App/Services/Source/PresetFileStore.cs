@@ -39,7 +39,11 @@ public sealed class PresetFileStore : IPresetFileStore
 public sealed record PresetTemplateChoice(string TemplateId, string Name);
 
 /// <summary>Propriétés générales d'un preset, modifiables dans une boîte de dialogue.</summary>
-public sealed record PresetProperties(string Name, string? Description, string? Author);
+public sealed record PresetProperties(string Name, string? Description, string? Author)
+{
+    /// <summary>Fichier et dates, à titre d'information (français, une ligne par élément) ; ignoré au retour.</summary>
+    public string? Details { get; init; }
+}
 
 /// <summary>Raisons de prévenir l'utilisateur avant d'écrire un fichier de preset.</summary>
 /// <param name="Path">Fichier qui serait écrit.</param>

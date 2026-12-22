@@ -183,6 +183,11 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         set => ApplyAdkRoot(value);
     }
 
+    /// <summary>Explication si le dossier désigné ne contient pas l'ADK, sinon null.</summary>
+    public string? AdkRootWarning => Session.Settings.AdkRoot is { } root && !ContainsAdk(root)
+        ? $"Ce dossier ne contient pas « {AdkFolder.Name} » : il est ignoré, NTLike cherche l'ADK à son emplacement habituel."
+        : null;
+
     public ElevationReport Elevation => _toolStatus.GetElevation();
 
     // ----- Montages laissés de côté -----
@@ -301,7 +306,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     [RelayCommand]
     private void BrowseAdk()
     {
-        if (_dialogs.OpenFolder("Choisir le dossier qui contient « Assessment and Deployment Kit »", Session.Settings.AdkRoot) is { } folder)
+        if (_dialogs.OpenFolder($"Choisir le dossier qui contient « {AdkFolder.Name} »", Session.Settings.AdkRoot) is { } folder)
         {
             AdkRootInput = folder;
         }
@@ -310,9 +315,21 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     [RelayCommand]
     private void RestartElevated()
     {
+        if (Session.IsDirty && !_dialogs.Confirm(
+            "Relancer en administrateur",
+            "Le preset a des modifications non enregistrées : la nouvelle fenêtre ne les reprendra pas. Relancer NTLike et les abandonner ?"))
+        {
+            return;
+        }
+
         try
         {
-            if (!_toolStatus.RestartElevated())
+            if (_toolStatus.RestartElevated())
+            {
+                // L'abandon des modifications vient d'être accepté : la fermeture de cette fenêtre ne doit pas le redemander.
+                Session.IsDirty = false;
+            }
+            else
             {
                 _log.Info("Relance en administrateur annulée.");
             }
@@ -525,10 +542,23 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         ShowTools(refresh: true);
     }
 
+    private bool ContainsAdk(string root)
+    {
+        try
+        {
+            return AdkFolder.FindKitsRoot(root, _fileSystem.DirectoryExists) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     private void ShowTools(bool refresh)
     {
         var report = _toolStatus.GetTools(refresh);
         AdkSummary = report.AdkSummary;
+        OnPropertyChanged(nameof(AdkRootWarning));
         Tools.Clear();
         foreach (var tool in report.Items)
         {

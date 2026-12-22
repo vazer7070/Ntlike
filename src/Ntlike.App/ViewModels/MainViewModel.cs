@@ -250,6 +250,30 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ouvre un preset (utilisé aussi pour la liste des presets récents et la ligne de commande).</summary>
     public void OpenPresetFile(string path) => _presets.Open(path);
 
+    /// <summary>
+    /// Ouvre le preset passé sur la ligne de commande, s'il y en a un : premier argument qui n'est pas une option. Un fichier absent ou
+    /// illisible est signalé comme d'habitude.
+    /// </summary>
+    public void OpenStartupPreset(IEnumerable<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (arguments.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith('-')) is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            path = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // Chemin mal formé : l'ouverture l'expliquera.
+        }
+
+        OpenPresetFile(path);
+    }
+
     [RelayCommand]
     private void SavePreset() => _presets.Save();
 

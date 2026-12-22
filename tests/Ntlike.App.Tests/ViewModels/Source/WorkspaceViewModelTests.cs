@@ -186,6 +186,25 @@ public sealed class WorkspaceViewModelTests
     }
 
     [Fact]
+    public void WarnsAboutAFolderWithoutTheAdk()
+    {
+        using var bench = new SourceTestBench();
+        var page = Page(bench);
+        var changes = new List<string?>();
+        page.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        Assert.Null(page.AdkRootWarning);
+
+        page.AdkRootInput = @"D:\Kits\10";
+        Assert.Contains("Assessment and Deployment Kit", page.AdkRootWarning, StringComparison.Ordinal);
+        Assert.Contains(nameof(WorkspaceViewModel.AdkRootWarning), changes);
+
+        bench.Files.CreateDirectory(@"D:\Kits\10\Assessment and Deployment Kit");
+        Assert.Null(page.AdkRootWarning);
+        page.AdkRootInput = @"D:\Kits\10\Assessment and Deployment Kit\";
+        Assert.Null(page.AdkRootWarning);
+    }
+
+    [Fact]
     public void OpensTheAdkPage()
     {
         using var bench = new SourceTestBench();
@@ -230,6 +249,19 @@ public sealed class WorkspaceViewModelTests
         page.RestartElevatedCommand.Execute(null);
         Assert.Contains("Relance en administrateur annulée.", bench.LogText);
         Assert.Empty(bench.Dialogs.Messages);
+
+        // Modifications non enregistrées : l'abandon est demandé une seule fois, avant la relance.
+        bench.Tools.RestartResult = true;
+        bench.Session.MarkDirty();
+        bench.Dialogs.ConfirmAnswer = false;
+        page.RestartElevatedCommand.Execute(null);
+        Assert.Equal(2, bench.Tools.Restarts);
+        Assert.True(bench.Session.IsDirty);
+        bench.Dialogs.ConfirmAnswer = true;
+        page.RestartElevatedCommand.Execute(null);
+        Assert.Equal(3, bench.Tools.Restarts);
+        Assert.False(bench.Session.IsDirty);
+        bench.Dialogs.Messages.Clear();
 
         bench.Tools.RestartFailure = "Compte non administrateur.";
         page.RestartElevatedCommand.Execute(null);
