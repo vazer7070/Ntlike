@@ -1,0 +1,102 @@
+﻿<#
+.SYNOPSIS
+  Essai complet de NTLike sur une image Windows réelle : préparation, construction, contrôle de l'image, installation.
+.DESCRIPTION
+  À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
+  Rien n'est modifié en dehors du dossier de travail, sauf avec -Wds (rôle WDS) et -Install (Hyper-V, DHCP, NAT) : réservez ces
+  options à une machine jetable.
+.EXAMPLE
+  .\Invoke-FullTest.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_25H2_French_x64.iso -WorkDirectory D:\ntlike -Install
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $Program,
+    [Parameter(Mandatory)] [string] $Image,
+    [int] $Index = 1,
+    [string] $WorkDirectory = 'D:\ntlike',
+    [switch] $Wds,
+    [switch] $Install,
+    [int] $InstallTimeoutMinutes = 60
+)
+. (Join-Path $PSScriptRoot 'Common.ps1')
+$inputs = Join-Path $WorkDirectory 'essai'
+$workspace = Join-Path $WorkDirectory 'espace'
+$report = Join-Path $WorkDirectory 'rapport'
+$preset = Join-Path $inputs 'essai-complet.ntlike.json'
+$iso = Join-Path $workspace 'Output\essai.iso'
+New-Item -ItemType Directory -Force -Path $WorkDirectory, $report | Out-Null
+$failures = 0
+
+if (-not $env:NTLIKE_ESSAI_MOTDEPASSE) { $env:NTLIKE_ESSAI_MOTDEPASSE = 'Essai-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + '-7' }
+if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$($env:NTLIKE_ESSAI_MOTDEPASSE)" }
+
+Write-Section 'Image de départ'
+if ($Image -match '^https://') {
+    $local = Join-Path $WorkDirectory 'source.iso'
+    Save-Download $Image $local
+    $Image = $local
+}
+'{0} : {1:N2} Go' -f $Image, ((Get-Item -LiteralPath $Image).Length / 1GB) | Write-Host
+
+& (Join-Path $PSScriptRoot 'New-TestInputs.ps1') -Directory $inputs
+if ($Wds) {
+    & (Join-Path $PSScriptRoot 'Test-Wds.ps1') -Install
+}
+else {
+    $content = [IO.File]::ReadAllText($preset) | ConvertFrom-Json
+    $content.deployment.wds.runImport = $false
+    [IO.File]::WriteAllText($preset, ($content | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding $false))
+}
+
+Write-Section 'Commandes de lecture'
+foreach ($command in @('version'), @('tools'), @('info', $Image)) {
+    $code = Invoke-Logged $Program $command
+    if ($code -eq 0) { Add-Check "ntlike $($command[0])" 'OK' } else { Add-Check "ntlike $($command[0])" 'ECHEC' "code $code" }
+}
+$common = @($preset, '--source', $Image, '--index', "$Index", '--workspace', $workspace)
+$code = Invoke-Logged $Program (@('validate') + $common)
+Add-Check 'ntlike validate' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "code $code"
+$code = Invoke-Logged $Program (@('plan') + $common + '--commands') -LogFile (Join-Path $report 'plan.txt') -Quiet
+Add-Check 'ntlike plan' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "code $code"
+$exported = Join-Path $report 'construction.ps1'
+$code = Invoke-Logged $Program (@('export-script') + $common + @('--output', $exported))
+Add-Check 'ntlike export-script' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "code $code"
+
+Write-Section 'Construction'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$code = Invoke-Logged $Program (@('build') + $common + @('--yes', '--verbose', '--log', (Join-Path $report 'construction.log'))) -LogFile (Join-Path $report 'construction-console.txt')
+Add-Check 'ntlike build' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N0} min' -f $code, $clock.Elapsed.TotalMinutes)
+Get-ChildItem -LiteralPath (Join-Path $workspace 'Output') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { '{0,14:N0}  {1}' -f $_.Length, $_.FullName } | Write-Host
+$failures += Save-Checks $report 'commandes'
+
+if (Test-Path -LiteralPath $iso) {
+    $arguments = @{ Iso = $iso; Preset = $preset; ReportDirectory = $report }
+    & (Join-Path $PSScriptRoot 'Test-Image.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'controle')
+    $failures += $LASTEXITCODE
+    if ($Wds) {
+        & (Join-Path $PSScriptRoot 'Test-Wds.ps1') -Check -Preset $preset -ReportDirectory $report
+        $failures += $LASTEXITCODE
+    }
+    if ($Install) {
+        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'machine') -TimeoutMinutes $InstallTimeoutMinutes
+        $failures += $LASTEXITCODE
+    }
+}
+else { Write-Host "Pas d'ISO à contrôler : $iso"; $failures++ }
+
+Write-Section 'Bilan'
+$all = foreach ($file in Get-ChildItem -LiteralPath $report -Filter '*.controles.json') {
+    $part = $file.Name -replace '\.controles\.json$', ''
+    foreach ($check in ([IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json)) { [pscustomobject]@{ Partie = $part; Etat = $check.Etat; Nom = $check.Nom; Detail = $check.Detail } }
+}
+$all | Group-Object Partie, Etat | ForEach-Object { '{0,5}  {1}' -f $_.Count, $_.Name } | Write-Host
+if ($env:GITHUB_STEP_SUMMARY) {
+    $lines = @("## Essai complet de NTLike", '', '| Partie | Réussis | Échecs | Ignorés |', '|---|---|---|---|')
+    foreach ($group in $all | Group-Object Partie) {
+        $lines += '| {0} | {1} | {2} | {3} |' -f $group.Name, @($group.Group | Where-Object Etat -eq 'OK').Count, @($group.Group | Where-Object Etat -eq 'ECHEC').Count, @($group.Group | Where-Object Etat -eq 'IGNORE').Count
+    }
+    $lines += ''
+    foreach ($check in $all | Where-Object Etat -eq 'ECHEC') { $lines += '- **{0}** — {1} : {2}' -f $check.Partie, $check.Nom, ("$($check.Detail)" -replace '\r?\n', ' ') }
+    [IO.File]::AppendAllLines($env:GITHUB_STEP_SUMMARY, [string[]]$lines)
+}
+exit [Math]::Min(1, $failures)

@@ -1,0 +1,251 @@
+{
+  "$schema": "../../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Essai complet",
+  "description": "Preset de l'essai de bout en bout (tests/EndToEnd) : il exerce le plus de fonctions possible sur une image Windows réelle.",
+  "author": "NTLike",
+  "components": {
+    "removeAppx": [
+      "Clipchamp.Clipchamp*",
+      "Microsoft.BingNews*",
+      "Microsoft.BingSearch*",
+      "Microsoft.BingWeather*",
+      "Microsoft.GamingApp*",
+      "Microsoft.MicrosoftOfficeHub*",
+      "Microsoft.MicrosoftSolitaireCollection*",
+      "Microsoft.OutlookForWindows*",
+      "Microsoft.PowerAutomateDesktop*",
+      "Microsoft.Todos*",
+      "Microsoft.WindowsFeedbackHub*",
+      "Microsoft.YourPhone*",
+      "Microsoft.ZuneMusic*",
+      "MSTeams*"
+    ],
+    "removeCapabilities": [
+      "App.StepsRecorder*",
+      "MathRecognizer*",
+      "Media.WindowsMediaPlayer*",
+      "Print.Fax.Scan*"
+    ],
+    "disableFeatures": [
+      "WorkFolders-Client"
+    ],
+    "removePaths": [
+      "Windows\\System32\\OneDriveSetup.exe"
+    ]
+  },
+  "features": {
+    "enableFeatures": [
+      "TelnetClient",
+      "NetFx3"
+    ],
+    "featureSource": "{media}\\sources\\sxs"
+  },
+  "drivers": {
+    "sources": [
+      {
+        "path": "{preset}\\Pilotes",
+        "recurse": true,
+        "targets": "all",
+        "label": "Pilotes tiers de la machine d'essai"
+      }
+    ]
+  },
+  "registry": {
+    "tweaks": [],
+    "regFiles": [
+      "{preset}\\essai.reg"
+    ],
+    "operations": [
+      { "key": "HKLM\\SOFTWARE\\NTLike\\Operations", "name": "Nombre", "type": "dWord", "data": "0x2a" },
+      { "key": "HKLM\\SOFTWARE\\NTLike\\Operations", "name": "Liste", "type": "multiString", "data": "un\ndeux" },
+      { "key": "HKCU\\Software\\NTLike\\Operations", "name": "Texte", "type": "string", "data": "profil par défaut" },
+      { "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\ServiceAbsent", "name": "Start", "type": "dWord", "data": "4", "onlyIfKeyExists": true }
+    ]
+  },
+  "services": {
+    "changes": [
+      { "name": "DiagTrack", "startMode": "disabled" },
+      { "name": "MapsBroker", "startMode": "disabled" },
+      { "name": "RemoteRegistry", "startMode": "manual" },
+      { "name": "WSearch", "startMode": "automaticDelayed" }
+    ]
+  },
+  "settings": {
+    "timeZone": "Romance Standard Time",
+    "defaultAppAssociations": "{preset}\\associations.xml",
+    "startLayout": "{preset}\\LayoutModification.json",
+    "oem": {
+      "manufacturer": "Essai NTLike",
+      "model": "Machine virtuelle d'essai",
+      "supportUrl": "https://example.org/support",
+      "supportPhone": "01 23 45 67 89",
+      "supportHours": "9 h à 17 h",
+      "logoPath": "{preset}\\logo.bmp"
+    },
+    "files": [
+      { "source": "{preset}\\Fichiers", "destination": "Essai\\Fichiers" }
+    ],
+    "oemFolder": "{preset}\\oem"
+  },
+  "unattend": {
+    "enabled": true,
+    "writeToMedia": true,
+    "uiLanguage": "fr-FR",
+    "inputLocale": "040c:0000040c",
+    "systemLocale": "fr-FR",
+    "userLocale": "fr-FR",
+    "timeZone": "Romance Standard Time",
+    "editionIndex": 1,
+    "diskLayout": "uefiGptWithRecovery",
+    "diskId": 0,
+    "wipeDisk": true,
+    "bypassHardwareRequirements": true,
+    "disableDynamicUpdate": true,
+    "computerNameMode": "pattern",
+    "computerName": "ESSAI-{RANDOM:5}",
+    "registeredOwner": "Essai",
+    "registeredOrganization": "NTLike",
+    "localAccounts": [
+      {
+        "name": "Testeur",
+        "displayName": "Compte d'essai",
+        "password": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" },
+        "isAdministrator": true
+      },
+      {
+        "name": "Visiteur",
+        "displayName": "Compte standard",
+        "password": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" },
+        "isAdministrator": false
+      }
+    ],
+    "autoLogon": {
+      "enabled": true,
+      "username": "Testeur",
+      "password": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" },
+      "logonCount": 1
+    },
+    "enableRemoteDesktop": true,
+    "specializeCommands": [
+      { "commandLine": "cmd.exe /c echo specialize> C:\\Essai\\specialize.txt", "order": 1, "description": "Témoin de la passe specialize" }
+    ],
+    "firstLogonCommands": [
+      { "commandLine": "cmd.exe /c echo session> C:\\Essai\\premiere-session.txt", "order": 1, "description": "Témoin de la première session" }
+    ]
+  },
+  "domain": {
+    "mode": "workgroup",
+    "workgroup": "ESSAI"
+  },
+  "postSetup": {
+    "software": [
+      {
+        "name": "7-Zip (MSI)",
+        "kind": "msi",
+        "source": "{preset}\\Logiciels\\7z-x64.msi",
+        "phase": "setupComplete",
+        "order": 10
+      },
+      {
+        "name": "7-Zip (EXE)",
+        "kind": "exe",
+        "source": "{preset}\\Logiciels\\7z-x64.exe",
+        "arguments": "/S /D=C:\\Essai\\7-Zip",
+        "phase": "setupComplete",
+        "order": 20
+      },
+      {
+        "name": "Commande directe",
+        "kind": "command",
+        "arguments": "echo commande> C:\\Essai\\commande.txt",
+        "phase": "setupComplete",
+        "order": 30
+      },
+      {
+        "name": "PuTTY (Chocolatey)",
+        "kind": "chocolatey",
+        "packageId": "putty.install",
+        "phase": "setupComplete",
+        "order": 40
+      },
+      {
+        "name": "Notepad++ (winget)",
+        "kind": "winget",
+        "packageId": "Notepad++.Notepad++",
+        "phase": "firstLogon",
+        "order": 50
+      }
+    ],
+    "scripts": [
+      {
+        "name": "Témoin système",
+        "kind": "powerShell",
+        "phase": "setupComplete",
+        "content": "[Security.Principal.WindowsIdentity]::GetCurrent().Name + ' é à ç' | Set-Content -LiteralPath 'C:\\Essai\\systeme.txt' -Encoding UTF8"
+      },
+      {
+        "name": "Témoin première session",
+        "kind": "cmd",
+        "phase": "firstLogon",
+        "content": "@echo off\r\necho %USERNAME%> C:\\Essai\\session-cmd.txt\r\nexit /b 0\r\n"
+      },
+      {
+        "name": "Témoin utilisateur",
+        "kind": "powerShell",
+        "phase": "everyUserFirstLogon",
+        "content": "New-Item -ItemType Directory -Force -Path \"$env:LOCALAPPDATA\\Essai\" | Out-Null\r\n$env:USERNAME | Set-Content -LiteralPath \"$env:LOCALAPPDATA\\Essai\\utilisateur.txt\""
+      }
+    ],
+    "waitForNetwork": true,
+    "networkTimeoutSeconds": 180,
+    "cleanupAnswerFiles": true,
+    "deletePayloadWhenDone": true
+  },
+  "bootImage": {
+    "enabled": true,
+    "processWinPE": true,
+    "processSetup": true,
+    "bypassHardwareRequirements": true,
+    "serviceWinRE": true
+  },
+  "output": {
+    "rebuildImage": true,
+    "compression": "fast",
+    "createIso": true,
+    "isoPath": "{output}\\essai.iso",
+    "isoLabel": "NTLIKE_ESSAI",
+    "isoBootMode": "biosAndUefi",
+    "isoNoPrompt": true
+  },
+  "deployment": {
+    "fog": {
+      "enabled": true,
+      "serverUrl": "https://fog.essai.invalid/fog",
+      "installClient": false,
+      "imageName": "essai-ntlike",
+      "generateCaptureKit": true,
+      "generateIpxeMenu": true,
+      "generateSnapins": true
+    },
+    "wds": {
+      "enabled": true,
+      "imageGroup": "Essai",
+      "installImageName": "Windows 11 Essai",
+      "attachUnattend": false,
+      "importBootImage": true,
+      "bootImageName": "NTLike WinPE Essai",
+      "stagingPath": "D:\\ntlike\\transit",
+      "runImport": true
+    },
+    "network": {
+      "enabled": true,
+      "sharePath": "\\\\serveur-essai\\NTLikeDeploy$",
+      "shareUser": "ESSAI\\lecture",
+      "kitImageSource": "mediaBootImage",
+      "stageImage": true,
+      "confirmBeforeWipe": false,
+      "keyboardLayout": "040c:0000040c"
+    }
+  }
+}

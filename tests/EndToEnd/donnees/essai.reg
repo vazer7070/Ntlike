@@ -1,0 +1,24 @@
+Windows Registry Editor Version 5.00
+
+; Fichier .reg de l'essai complet : un exemple de chaque type de donnée.
+[HKEY_LOCAL_MACHINE\SOFTWARE\NTLike\Essai]
+@="valeur par défaut"
+"Texte"="Accents : é à ç œ € — \"guillemets\" et \\barres\\"
+"Nombre"=dword:0000002a
+"GrandNombre"=hex(b):88,77,66,55,44,33,22,11
+"Binaire"=hex:de,ad,be,ef
+"Extensible"=hex(2):25,00,53,00,79,00,73,00,74,00,65,00,6d,00,52,00,6f,00,6f,\
+  00,74,00,25,00,5c,00,45,00,73,00,73,00,61,00,69,00,00,00
+"Liste"=hex(7):75,00,6e,00,00,00,64,00,65,00,75,00,78,00,00,00,00,00
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\NTLikeEssai]
+"Systeme"=dword:00000001
+
+[HKEY_CURRENT_USER\Software\NTLike\Essai]
+"Utilisateur"="profil par défaut"
+
+[HKEY_USERS\.DEFAULT\Software\NTLike\Essai]
+"EcranOuverture"=dword:00000007
+
+[HKEY_CLASSES_ROOT\.ntlikeessai]
+@="NTLike.Essai"

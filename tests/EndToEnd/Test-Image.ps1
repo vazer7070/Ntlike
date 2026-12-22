@@ -1,0 +1,268 @@
+﻿<#
+.SYNOPSIS
+  Contrôle l'ISO produite sans utiliser NTLike : support, image d'installation, registre hors ligne, images de démarrage et de récupération.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $Iso,
+    [Parameter(Mandatory)] [string] $Preset,
+    [Parameter(Mandatory)] [string] $WorkDirectory,
+    [Parameter(Mandatory)] [string] $ReportDirectory,
+    [int] $Index = 1
+)
+. (Join-Path $PSScriptRoot 'Common.ps1')
+$repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$options = [IO.File]::ReadAllText($Preset, $utf8) | ConvertFrom-Json
+$dism = "$env:SystemRoot\System32\dism.exe"
+$mount = Join-Path $WorkDirectory 'montage'
+$scratch = Join-Path $WorkDirectory 'temporaire'
+New-Item -ItemType Directory -Force -Path $mount, $scratch | Out-Null
+$hives = @{}
+
+function Mount-Hive([string] $Name, [string] $File) {
+    # Copie : l'image est montée en lecture seule et une ruche chargée écrit dans ses journaux.
+    $copy = Join-Path $scratch "$Name.hiv"
+    Copy-Item -LiteralPath $File -Destination $copy -Force
+    & reg.exe load "HKLM\ESSAI_$Name" $copy | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Chargement de la ruche $Name impossible." }
+    $hives[$Name] = $copy
+}
+
+function Dismount-Hives {
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    foreach ($name in @($hives.Keys)) { & reg.exe unload "HKLM\ESSAI_$name" | Out-Null; $hives.Remove($name) }
+}
+
+# Clé « en ligne » vers la ruche copiée, écrite indépendamment du code de NTLike.
+function Convert-Key([string] $Key) {
+    $path = $Key -replace '^HKEY_LOCAL_MACHINE', 'HKLM' -replace '^HKEY_CURRENT_USER', 'HKCU' -replace '^HKEY_CLASSES_ROOT', 'HKCR' -replace '^HKEY_USERS', 'HKU'
+    switch -Regex ($path) {
+        '^HKLM\\SOFTWARE\\(.*)$' { return "ESSAI_SOFTWARE\$($Matches[1])" }
+        '^HKLM\\SYSTEM\\CurrentControlSet\\(.*)$' { return "ESSAI_SYSTEM\$script:controlSet\$($Matches[1])" }
+        '^HKLM\\SYSTEM\\(.*)$' { return "ESSAI_SYSTEM\$($Matches[1])" }
+        '^HKCU\\Software\\Classes(\\|$)' { return $null }
+        '^HKCU\\(.*)$' { return "ESSAI_PROFIL\$($Matches[1])" }
+        '^HKU\\\.DEFAULT\\(.*)$' { return "ESSAI_DEFAULT\$($Matches[1])" }
+        '^HKCR\\(.*)$' { return "ESSAI_SOFTWARE\Classes\$($Matches[1])" }
+    }
+    return $null
+}
+
+function Get-RawValue([string] $Path, [string] $Name) {
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($Path)
+    if ($null -eq $key) { return $null }
+    try {
+        $value = $key.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if ($null -eq $value) { return $null }
+        [pscustomobject]@{ Kind = "$($key.GetValueKind($Name))"; Value = $value }
+    }
+    finally { $key.Close() }
+}
+
+# Différence entre une opération du catalogue et l'image ; $null si elle est bien appliquée.
+function Get-OperationProblem($Operation) {
+    $path = Convert-Key $Operation.key
+    if (-not $path) { return $null }
+    $kind = if ($Operation.kind) { $Operation.kind } else { 'setValue' }
+    $exists = $null -ne [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path)
+    if ($kind -eq 'deleteKey') { return $(if ($exists) { "$($Operation.key) existe encore" }) }
+    if ($kind -eq 'createKey') { return $(if (-not $exists) { "$($Operation.key) absente" }) }
+    $name = "$($Operation.name)"
+    $current = Get-RawValue $path $name
+    if ($kind -eq 'deleteValue') { return $(if ($current) { "$($Operation.key)!$name existe encore" }) }
+    if (-not $current) {
+        if ($Operation.onlyIfKeyExists -and -not $exists) { return $null }
+        return "$($Operation.key)!$name absente"
+    }
+    $type = if ($Operation.type) { "$($Operation.type)" } else { 'dWord' }
+    $expected = "$($Operation.data)"
+    $actual = switch ($type) {
+        'dWord' { ([uint32]([int64]$current.Value -band 0xFFFFFFFFL)).ToString() }
+        'qWord' { ([uint64]$current.Value).ToString() }
+        'multiString' { @($current.Value) -join "`n" }
+        'binary' { (@($current.Value) | ForEach-Object { '{0:x2}' -f $_ }) -join '' }
+        default { "$($current.Value)" }
+    }
+    if ($type -in 'dWord', 'qWord') {
+        if ($expected -match '^0x') { $expected = [Convert]::ToUInt64($expected.Substring(2), 16).ToString() }
+        elseif ($type -eq 'dWord') { $expected = ([uint32]([int64]$expected -band 0xFFFFFFFFL)).ToString() }
+    }
+    if ($type -eq 'binary') { $expected = $expected -replace '[,\s]', '' }
+    if ($current.Kind -ne $type) { return "$($Operation.key)!$name est de type $($current.Kind) au lieu de $type" }
+    if ($actual -ne $expected) { return "$($Operation.key)!$name vaut « $actual » au lieu de « $expected »" }
+    return $null
+}
+
+$disk = $null
+try {
+    Write-Section 'Support'
+    Confirm-That "L'ISO existe" { Test-Path -LiteralPath $Iso } $Iso
+    $disk = Mount-DiskImage -ImagePath $Iso -PassThru
+    $volume = $disk | Get-Volume
+    $media = "$($volume.DriveLetter):\"
+    '{0:N2} Go, étiquette {1}, système de fichiers {2}' -f ((Get-Item -LiteralPath $Iso).Length / 1GB), $volume.FileSystemLabel, $volume.FileSystem | Write-Host
+    Confirm-Equal "Étiquette de l'ISO" $options.output.isoLabel $volume.FileSystemLabel
+    foreach ($file in 'autounattend.xml', 'setup.exe', 'bootmgr', 'bootmgr.efi', 'efi\boot\bootx64.efi', 'boot\etfsboot.com', 'sources\boot.wim', 'sources\install.wim') {
+        Confirm-That "Le support contient $file" { Test-Path -LiteralPath (Join-Path $media $file) }
+    }
+    $answer = Join-Path $media 'autounattend.xml'
+    if (Test-Path -LiteralPath $answer) {
+        Confirm-That 'autounattend.xml est lisible et contient les passes attendues' {
+            $xml = New-Object System.Xml.XmlDocument
+            $xml.Load($answer)
+            $passes = @($xml.DocumentElement.settings | ForEach-Object { $_.pass })
+            Write-Host ('  passes : ' + ($passes -join ', '))
+            ('windowsPE' -in $passes) -and ('specialize' -in $passes) -and ('oobeSystem' -in $passes)
+        }
+        Confirm-That 'Aucun mot de passe en clair dans autounattend.xml' {
+            -not $env:NTLIKE_ESSAI_MOTDEPASSE -or -not [IO.File]::ReadAllText($answer).Contains($env:NTLIKE_ESSAI_MOTDEPASSE)
+        }
+        Write-Host ([IO.File]::ReadAllText($answer) -replace '(?s)(<Value>)[^<]*(</Value>)', '$1***$2')
+    }
+
+    $wim = Join-Path $media 'sources\install.wim'
+    & $dism /English /Get-ImageInfo "/ImageFile:$wim" "/Index:$Index" | Write-Host
+
+    Write-Section "Image d'installation"
+    & $dism /English /Mount-Image "/ImageFile:$wim" "/Index:$Index" "/MountDir:$mount" /ReadOnly /Quiet
+    if ($LASTEXITCODE -ne 0) { throw "Montage impossible ($LASTEXITCODE)." }
+    & $dism /English "/Image:$mount" /Cleanup-Image /CheckHealth | Write-Host
+
+    $appx = @(Get-AppxProvisionedPackage -Path $mount)
+    Write-Host ('Applications provisionnées restantes ({0}) : {1}' -f $appx.Count, (($appx.DisplayName | Sort-Object) -join ', '))
+    foreach ($pattern in $options.components.removeAppx) {
+        Confirm-That "Application retirée : $pattern" { $left = @($appx | Where-Object { $_.DisplayName -like $pattern -or $_.PackageName -like $pattern }); if ($left) { $left.PackageName -join ', ' } else { $true } }
+    }
+    Confirm-That 'Le Microsoft Store est conservé' { @($appx | Where-Object DisplayName -eq 'Microsoft.WindowsStore').Count -eq 1 }
+
+    $capabilities = @(Get-WindowsCapability -Path $mount)
+    foreach ($pattern in $options.components.removeCapabilities) {
+        Confirm-That "Capacité retirée : $pattern" { $left = @($capabilities | Where-Object { $_.Name -like $pattern -and "$($_.State)" -eq 'Installed' }); if ($left) { $left.Name -join ', ' } else { $true } }
+    }
+    $features = @(Get-WindowsOptionalFeature -Path $mount)
+    foreach ($name in $options.components.disableFeatures) {
+        Confirm-That "Fonctionnalité désactivée : $name" { $f = $features | Where-Object FeatureName -eq $name; if (-not $f) { "absente de l'image" } elseif ("$($f.State)" -like '*Disabled*' -or "$($f.State)" -like 'DisablePending*') { $true } else { "état $($f.State)" } }
+    }
+    foreach ($name in $options.features.enableFeatures) {
+        Confirm-That "Fonctionnalité activée : $name" { $f = $features | Where-Object FeatureName -eq $name; if (-not $f) { "absente de l'image" } elseif ("$($f.State)" -like 'Enable*') { $true } else { "état $($f.State)" } }
+    }
+    $expectedDrivers = @(Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $Preset) 'Pilotes') -Recurse -Filter *.inf | ForEach-Object Name | Sort-Object -Unique)
+    $drivers = @(Get-WindowsDriver -Path $mount)
+    foreach ($name in $expectedDrivers) {
+        Confirm-That "Pilote intégré : $name" { @($drivers | Where-Object { (Split-Path -Leaf $_.OriginalFileName) -eq $name }).Count -ge 1 }
+    }
+
+    Write-Section 'Fichiers'
+    foreach ($path in $options.components.removePaths) { Confirm-That "Fichier supprimé : $path" { -not (Test-Path -LiteralPath (Join-Path $mount $path)) } }
+    foreach ($path in 'Essai\Fichiers\lisez-moi.txt', 'Essai\Fichiers\Sous dossier\été.txt', 'Windows\Web\Essai\dossier-windows.txt', 'Essai\racine.txt',
+        'Windows\Setup\Scripts\SetupComplete.cmd', 'Windows\Setup\NTLike\Scripts\PostSetup.ps1', 'Windows\Setup\NTLike\Scripts\FirstLogon.ps1',
+        'Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1', 'Users\Default\AppData\Local\Microsoft\Windows\Shell\LayoutModification.json') {
+        Confirm-That "L'image contient $path" { Test-Path -LiteralPath (Join-Path $mount $path) }
+    }
+    foreach ($script in @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Setup') -Recurse -Filter *.ps1 -ErrorAction SilentlyContinue)) {
+        Confirm-That "Script valide pour Windows PowerShell 5.1 : $($script.Name)" {
+            $result = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "`$e=`$null;`$t=`$null;[void][System.Management.Automation.Language.Parser]::ParseFile('$($script.FullName.Replace("'", "''"))',[ref]`$t,[ref]`$e);if(`$e.Count){`$e|%{`$_.Message}}else{'valide'}"
+            if ("$result" -eq 'valide') { $true } else { "$result" }
+        }
+    }
+    Confirm-That 'Aucun mot de passe en clair dans les scripts copiés' {
+        $found = @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Setup') -Recurse -File | Where-Object { $env:NTLIKE_ESSAI_MOTDEPASSE -and [IO.File]::ReadAllText($_.FullName).Contains($env:NTLIKE_ESSAI_MOTDEPASSE) })
+        if ($found) { $found.FullName -join ', ' } else { $true }
+    }
+
+    Write-Section 'Registre hors ligne'
+    $config = Join-Path $mount 'Windows\System32\config'
+    Mount-Hive 'SOFTWARE' (Join-Path $config 'SOFTWARE')
+    Mount-Hive 'SYSTEM' (Join-Path $config 'SYSTEM')
+    Mount-Hive 'DEFAULT' (Join-Path $config 'DEFAULT')
+    Mount-Hive 'PROFIL' (Join-Path $mount 'Users\Default\NTUSER.DAT')
+    $script:controlSet = 'ControlSet{0:d3}' -f (Get-RawValue 'ESSAI_SYSTEM\Select' 'Current').Value
+    $edition = (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'EditionID').Value
+    $build = [int](Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'CurrentBuildNumber').Value
+    Write-Host "Édition $edition, build $build, jeu de contrôle $script:controlSet"
+
+    $catalog = [IO.File]::ReadAllText((Join-Path $repository 'src\Ntlike.Core\Catalog\Data\tweaks.json'), $utf8) | ConvertFrom-Json
+    foreach ($id in $options.registry.tweaks) {
+        $tweak = $catalog.tweaks | Where-Object id -eq $id
+        if (($tweak.minBuild -and $build -lt $tweak.minBuild) -or ($tweak.maxBuild -and $build -gt $tweak.maxBuild)) { Add-Check "Réglage $id" 'IGNORE' 'hors des versions concernées'; continue }
+        $sets = @(, @($tweak.operations))
+        foreach ($variant in @($tweak.variants)) { if ($variant -and @($variant.editions | Where-Object { $edition -like "$_*" }).Count) { $sets = @(, @($variant.operations)) + $sets } }
+        $problems = @(@($sets[0]) | Where-Object { $_ } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })
+        if (-not $problems) { Add-Check "Réglage $id" 'OK' }
+        elseif ($sets.Count -gt 1 -and -not @(@($sets[-1]) | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })) { Add-Check "Réglage $id" 'ECHEC' "variante générale appliquée au lieu de celle de l'édition $edition" }
+        else { Add-Check "Réglage $id" 'ECHEC' ($problems -join ' ; ') }
+    }
+    foreach ($operation in $options.registry.operations) { Confirm-That "Opération $($operation.key)!$($operation.name)" { $p = Get-OperationProblem $operation; if ($p) { $p } else { $true } } }
+    Confirm-That 'Service absent non créé' { $null -eq [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("ESSAI_SYSTEM\$script:controlSet\Services\ServiceAbsent") }
+    $regFile = @(
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = ''; type = 'string'; data = 'valeur par défaut' },
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'Texte'; type = 'string'; data = 'Accents : é à ç œ € — "guillemets" et \barres\' },
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'Nombre'; type = 'dWord'; data = '42' },
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'GrandNombre'; type = 'qWord'; data = '0x1122334455667788' },
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'Binaire'; type = 'binary'; data = 'deadbeef' },
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'Extensible'; type = 'expandString'; data = '%SystemRoot%\Essai' },
+        @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'Liste'; type = 'multiString'; data = "un`ndeux" },
+        @{ key = 'HKLM\SYSTEM\CurrentControlSet\Control\NTLikeEssai'; name = 'Systeme'; type = 'dWord'; data = '1' },
+        @{ key = 'HKCU\Software\NTLike\Essai'; name = 'Utilisateur'; type = 'string'; data = 'profil par défaut' },
+        @{ key = 'HKU\.DEFAULT\Software\NTLike\Essai'; name = 'EcranOuverture'; type = 'dWord'; data = '7' },
+        @{ key = 'HKCR\.ntlikeessai'; name = ''; type = 'string'; data = 'NTLike.Essai' }
+    )
+    foreach ($item in $regFile) { Confirm-That "Fichier .reg : $($item.key)!$($item.name)" { $p = Get-OperationProblem ([pscustomobject]$item); if ($p) { $p } else { $true } } }
+    $modes = @{ disabled = 4; manual = 3; automatic = 2; automaticDelayed = 2; system = 1; boot = 0 }
+    foreach ($change in $options.services.changes) {
+        $path = "ESSAI_SYSTEM\$script:controlSet\Services\$($change.name)"
+        Confirm-That "Service $($change.name) : $($change.startMode)" {
+            $start = Get-RawValue $path 'Start'
+            if (-not $start) { 'service absent' }
+            elseif ($start.Value -ne $modes[$change.startMode]) { "Start = $($start.Value)" }
+            elseif ($change.startMode -eq 'automaticDelayed' -and (Get-RawValue $path 'DelayedAutostart').Value -ne 1) { 'DelayedAutostart absent' }
+            else { $true }
+        }
+    }
+    Confirm-Equal 'Fabricant OEM' $options.settings.oem.manufacturer (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\OEMInformation' 'Manufacturer').Value
+    Confirm-That 'Logo OEM présent' { $logo = (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\OEMInformation' 'Logo').Value; $file = "$logo" -replace '^(%SystemDrive%|C:)\\', '' -replace '^%SystemRoot%', 'Windows' -replace '^%windir%', 'Windows'; if (Test-Path -LiteralPath (Join-Path $mount $file)) { $true } else { "introuvable : $logo" } }
+    Confirm-Equal 'Fuseau horaire hors ligne' 'Romance Standard Time' (Get-RawValue "ESSAI_SYSTEM\$script:controlSet\Control\TimeZoneInformation" 'TimeZoneKeyName').Value
+    Dismount-Hives
+
+    Write-Section 'Environnement de récupération'
+    $winre = Join-Path $mount 'Windows\System32\Recovery\Winre.wim'
+    Confirm-That 'Winre.wim est présent' { Test-Path -LiteralPath $winre }
+    if (Test-Path -LiteralPath $winre) {
+        $copy = Join-Path $scratch 'Winre.wim'
+        Copy-Item -LiteralPath $winre -Destination $copy -Force
+        Set-ItemProperty -LiteralPath $copy -Name IsReadOnly -Value $false
+        $mountRe = Join-Path $WorkDirectory 'montage-re'
+        New-Item -ItemType Directory -Force -Path $mountRe | Out-Null
+        & $dism /English /Mount-Image "/ImageFile:$copy" /Index:1 "/MountDir:$mountRe" /ReadOnly /Quiet
+        try {
+            $list = @(Get-WindowsDriver -Path $mountRe)
+            foreach ($name in $expectedDrivers) { Confirm-That "Pilote dans WinRE : $name" { @($list | Where-Object { (Split-Path -Leaf $_.OriginalFileName) -eq $name }).Count -ge 1 } }
+        }
+        finally { & $dism /English /Unmount-Image "/MountDir:$mountRe" /Discard /Quiet }
+    }
+    & $dism /English /Unmount-Image "/MountDir:$mount" /Discard /Quiet
+
+    Write-Section 'Images de démarrage'
+    foreach ($bootIndex in 1, 2) {
+        & $dism /English /Mount-Image "/ImageFile:$(Join-Path $media 'sources\boot.wim')" "/Index:$bootIndex" "/MountDir:$mount" /ReadOnly /Quiet
+        if ($LASTEXITCODE -ne 0) { Add-Check "Montage de boot.wim, index $bootIndex" 'ECHEC' "code $LASTEXITCODE"; continue }
+        try {
+            $list = @(Get-WindowsDriver -Path $mount)
+            foreach ($name in $expectedDrivers) { Confirm-That "Pilote dans boot.wim, index $bootIndex : $name" { @($list | Where-Object { (Split-Path -Leaf $_.OriginalFileName) -eq $name }).Count -ge 1 } }
+            if ($bootIndex -eq 2) {
+                Mount-Hive 'SYSTEM' (Join-Path $mount 'Windows\System32\config\SYSTEM')
+                foreach ($value in 'BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck') { Confirm-That "Contournement : $value" { (Get-RawValue 'ESSAI_SYSTEM\Setup\LabConfig' $value).Value -eq 1 } }
+                Dismount-Hives
+            }
+        }
+        finally { & $dism /English /Unmount-Image "/MountDir:$mount" /Discard /Quiet }
+    }
+}
+catch { Add-Check "Déroulement du contrôle de l'image" 'ECHEC' ("{0} ({1})" -f $_.Exception.Message, $_.InvocationInfo.PositionMessage) }
+finally {
+    Dismount-Hives
+    & $dism /English /Unmount-Image "/MountDir:$mount" /Discard /Quiet 2>$null | Out-Null
+    if ($disk) { Dismount-DiskImage -ImagePath $Iso | Out-Null }
+}
+exit [Math]::Min(1, (Save-Checks $ReportDirectory 'image'))

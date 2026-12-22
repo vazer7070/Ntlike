@@ -1,14 +1,32 @@
 name: Essai complet
 
-# Lancement manuel uniquement : ces essais téléchargent une image Windows de plusieurs gigaoctets.
+# Lancement manuel uniquement (onglet Actions) : l'essai télécharge une image d'évaluation de Windows (environ 7 Go), la
+# personnalise, puis l'installe dans une machine virtuelle. Comptez une à deux heures de machine Windows.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "machine : décrit seulement la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; machine : décrit la machine d'essai"
         type: choice
-        options: [machine]
-        default: machine
+        options: [complet, machine]
+        default: complet
+      langue:
+        description: "Langue de l'image d'évaluation"
+        type: choice
+        options: [fr-fr, en-us, de-de, es-es, it-it]
+        default: fr-fr
+      image:
+        description: "Autre image : adresse https d'une ISO de Windows (facultatif)"
+        type: string
+        default: ""
+      wds:
+        description: "Importer aussi les images dans un serveur WDS"
+        type: boolean
+        default: true
+      installer:
+        description: "Installer l'image dans une machine virtuelle"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -18,6 +36,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
   POWERSHELL_TELEMETRY_OPTOUT: "1"
+  # Windows 11 Entreprise 25H2, version d'évaluation de 90 jours (Centre d'évaluation Microsoft).
   EVALUATION: https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE
 
 jobs:
@@ -33,3 +52,33 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Show-Machine.ps1 -TestVirtualMachine -ImageUrl "${env:EVALUATION}_fr-fr.iso", "${env:EVALUATION}_en-us.iso"
+
+  complet:
+    name: Image personnalisée puis installée
+    if: inputs.mode == 'complet'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Essai
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+          WDS: ${{ inputs.wds }}
+          INSTALLER: ${{ inputs.installer }}
+        run: |
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          ./tests/EndToEnd/Invoke-FullTest.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true')
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-complet
+          path: D:\ntlike\rapport
+          retention-days: 14
