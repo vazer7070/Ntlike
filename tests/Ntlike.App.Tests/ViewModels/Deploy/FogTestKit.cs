@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Finish;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
@@ -19,6 +21,7 @@ internal sealed class FogHost : IDisposable
         {
             services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton<IProcessRunner>(Processes);
+            services.AddSingleton<IShellService>(Shell);
             if (canProtect)
             {
                 services.AddSingleton<ISecretProtector, FakeSecretProtector>();
@@ -31,6 +34,8 @@ internal sealed class FogHost : IDisposable
     public TestHost Host { get; }
 
     public FakeFileSystem Files { get; } = new();
+
+    public FakeShell Shell { get; } = new();
 
     public FakeProcessRunner Processes { get; } = new();
 

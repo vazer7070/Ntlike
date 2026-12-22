@@ -281,7 +281,17 @@ public sealed partial class PxeViewModel : PageViewModel
     }
 
     [RelayCommand(CanExecute = nameof(HasGeneratedFolder))]
-    private void OpenGeneratedFolder() => _shell.OpenFolder(GeneratedFolder!);
+    private void OpenGeneratedFolder()
+    {
+        try
+        {
+            _shell.OpenFolder(GeneratedFolder!);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Generate.Fail("PXE", FogErrors.Describe(ex));
+        }
+    }
 
     [RelayCommand]
     private void CopyFile()

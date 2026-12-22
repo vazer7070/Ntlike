@@ -1,9 +1,12 @@
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 
@@ -324,5 +327,125 @@ public class FogServerTests
 
         Assert.NotNull(host.Page.Drivers.Operation.Error);
         Assert.True(host.Page.Drivers.SendCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Drivers_AreSentWithoutABuild_AndTheResultIsShown()
+    {
+        var shell = new FakeSshServer();
+        using var host = SendingHost(shell);
+        var folder = Directory.CreateDirectory("pilotes-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "reseau.inf"), "[Version]");
+            var drivers = Prepare(host, folder.Name);
+
+            await drivers.SendCommand.ExecuteAsync(null);
+
+            Assert.Null(drivers.Operation.Error);
+            Assert.Contains("fichiers envoyés", drivers.Operation.Result, StringComparison.Ordinal);
+            Assert.Contains(shell.Files, f => f.EndsWith("/reseau.inf", StringComparison.Ordinal));
+            Assert.Equal(("fog.exemple.fr", "deploiement", FakeFogAccess.SshKey), (shell.Settings!.Host, shell.Settings.UserName, shell.Settings.HostKeyFingerprint));
+            Assert.Equal("mot-de-passe-ssh", shell.Password);
+            Assert.DoesNotContain("mot-de-passe-ssh", host.Log, StringComparison.Ordinal);
+            Assert.True(drivers.Operation.IsIdle);
+
+            // Un refus du serveur tient sur une ligne et l'envoi peut être relancé.
+            shell.Failure = new FogServerShellException("Clé SSH du serveur refusée.");
+            await drivers.SendCommand.ExecuteAsync(null);
+            Assert.Equal("Clé SSH du serveur refusée.", drivers.Operation.Error);
+            Assert.True(drivers.SendCommand.CanExecute(null));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DriverSending_CanBeCancelled()
+    {
+        var shell = new FakeSshServer { Wait = true };
+        using var host = SendingHost(shell);
+        var folder = Directory.CreateDirectory("pilotes-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var drivers = Prepare(host, folder.Name);
+            var sending = drivers.SendCommand.ExecuteAsync(null);
+            Assert.False(drivers.SendCommand.CanExecute(null));
+            drivers.Operation.CancelCommand.Execute(null);
+            await sending;
+
+            Assert.Null(drivers.Operation.Error);
+            Assert.True(drivers.SendCommand.CanExecute(null));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static FogHost SendingHost(FakeSshServer shell) => new(configure: services =>
+    {
+        services.AddSingleton<IFogServerShellFactory>(shell);
+        services.AddSingleton<IPlanInputs>(NoPlanInputs.Instance);
+    });
+
+    private static FogDriversViewModel Prepare(FogHost host, string folder)
+    {
+        var page = host.Page;
+        page.Server.ServerUrl = FakeFogSite.Url;
+        page.Drivers.AddModel("Latitude 5450", folder);
+        page.Drivers.SshEnabled = true;
+        page.Drivers.SshUserName = "deploiement";
+        page.Drivers.SshPassword.Input = "mot-de-passe-ssh";
+        page.Drivers.SshFingerprint = FakeFogAccess.SshKey;
+        return page.Drivers;
+    }
+
+    /// <summary>Serveur FOG joint par SSH, en mémoire.</summary>
+    private sealed class FakeSshServer : IFogServerShellFactory, IFogServerShell
+    {
+        public FogSshSettings? Settings { get; private set; }
+
+        public string? Password { get; private set; }
+
+        public Exception? Failure { get; set; }
+
+        public bool Wait { get; init; }
+
+        public System.Collections.Concurrent.ConcurrentBag<string> Files { get; } = [];
+
+        public async Task<IFogServerShell> ConnectAsync(FogSshSettings settings, ISecretResolver secrets, CancellationToken cancellationToken)
+        {
+            if (Wait)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            Settings = settings;
+            Password = secrets.Resolve(settings.Password, "SSH");
+            return Failure is null ? this : throw Failure;
+        }
+
+        public Task<IReadOnlyList<FogServerFile>> ListAsync(string directory, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<FogServerFile>>([]);
+
+        public Task CreateDirectoryAsync(string directory, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task UploadAsync(Stream content, string path, DateTime? modifiedUtc, Action<long>? sent, CancellationToken cancellationToken)
+        {
+            sent?.Invoke(content.Length);
+            Files.Add(path);
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(string path, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<FogServerCommandResult> RunAsync(string command, string? input, CancellationToken cancellationToken) =>
+            Task.FromResult(new FogServerCommandResult(0, command.StartsWith("if [", StringComparison.Ordinal) ? "sudo" : string.Empty));
+
+        public void Dispose()
+        {
+        }
     }
 }

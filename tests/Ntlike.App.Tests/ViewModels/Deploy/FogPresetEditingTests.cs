@@ -317,6 +317,11 @@ public class FogPresetEditingTests
         using var host = new FogHost();
         await host.Page.Files.OpenFolderCommand.ExecuteAsync(null);
         Assert.Equal("Dossier absent : il est créé par la construction.", host.Page.Files.Operation.Error);
+
+        host.Files.CreateDirectory(host.Page.Files.Folder);
+        await host.Page.Files.OpenFolderCommand.ExecuteAsync(null);
+        Assert.Null(host.Page.Files.Operation.Error);
+        Assert.Equal(["dossier " + host.Page.Files.Folder], host.Shell.Opened);
     }
 
     /// <summary>Valeurs affichées par une section : propriétés simples et champs composés.</summary>
