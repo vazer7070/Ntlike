@@ -37,8 +37,17 @@
       <TextBlock Text="Code de produit" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,8,0" />
       <TextBox Text="{Binding ProductCode, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Code de produit" />
     </DockPanel>
+    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Détecter par ce code de produit" Command="{Binding DetectProductCommand}"
+            Visibility="{Binding CanDetectProduct, Converter={StaticResource BoolToVisibility}}" />
     <CheckBox Content="Copier tout le dossier" Margin="0,10,0,0" IsChecked="{Binding CopyWholeFolder}"
               Visibility="{Binding LocalSource, Converter={StaticResource BoolToVisibility}}" />
+    <CheckBox Content="Télécharger pendant la construction" Margin="0,10,0,0" IsChecked="{Binding Embed}"
+              ToolTip="Le poste n'a plus besoin du réseau pour ce logiciel" Visibility="{Binding ShowEmbed, Converter={StaticResource BoolToVisibility}}" />
+    <StackPanel Visibility="{Binding IsRegistry, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Vue du Registre" Style="{StaticResource LabelText}" />
+      <ComboBox ItemsSource="{Binding Execution.RegistryViews}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Execution.RegistryView}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Vue du Registre" />
+    </StackPanel>
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -59,7 +68,11 @@
       <post:TextFieldView Grid.Column="2" DataContext="{Binding Timeout}" />
     </Grid>
     <CheckBox Content="Continuer en cas d'échec" Margin="0,10,0,0" IsChecked="{Binding ContinueOnError}" />
-    <Expander Header="Avancé" Margin="0,12,0,0">
+    <post:ExecutionOptionsView DataContext="{Binding Execution}" />
+    <Expander Header="{Binding Detection.Header}">
+      <post:DetectionView DataContext="{Binding Detection}" />
+    </Expander>
+    <Expander Header="Avancé">
       <StackPanel Margin="0,0,0,4">
         <post:TextFieldView DataContext="{Binding Sha256}" />
         <post:TextFieldView DataContext="{Binding CatalogId}" />

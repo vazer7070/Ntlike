@@ -7,8 +7,9 @@
     <TabItem Header="Installation">
       <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-          <Button Content="Fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,16,0" Command="{Binding BrowseFilesCommand}"
+          <Button Content="Fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding BrowseFilesCommand}"
                   ToolTip="Installateurs, scripts et fichiers .reg" />
+          <Button Content="Dossier…" Margin="0,0,16,0" Command="{Binding BrowseFolderCommand}" ToolTip="Ajouter chaque installateur d'un dossier" />
           <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddTextCommand}" />
           <ComboBox Width="150" Margin="0,0,8,0" ItemsSource="{Binding Origins}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Origin}"
                     AutomationProperties.Name="Origine" />
@@ -22,6 +23,10 @@
           <Button DockPanel.Dock="Right" Content="Annuler" Margin="8,0,0,0" Command="{Binding CancelHashCommand}" />
           <TextBlock Text="Calcul de l'empreinte…" VerticalAlignment="Center" />
         </DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}">
+          <Button DockPanel.Dock="Right" Content="Annuler" Margin="8,0,0,0" Command="{Binding CancelScanCommand}" />
+          <TextBlock Text="Lecture des installateurs…" VerticalAlignment="Center" />
+        </DockPanel>
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2*" MinWidth="250" MaxWidth="460" />
@@ -30,7 +35,7 @@
           </Grid.ColumnDefinitions>
           <post:StagedListView DataContext="{Binding List}" />
           <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <ContentControl Content="{Binding List.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+            <ContentControl Content="{Binding List.Detail}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
           </ScrollViewer>
         </Grid>
       </DockPanel>

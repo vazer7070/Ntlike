@@ -58,7 +58,7 @@ public sealed class SecretFieldViewModel : ObservableObject
         m => m switch
         {
             SecretMode.Protected => "Chiffré par Windows",
-            SecretMode.Prompt => "Demandé à la construction",
+            SecretMode.Prompt => "Saisi à la construction",
             SecretMode.Environment => "Variable d'environnement",
             SecretMode.Plain => "En clair dans le preset",
             _ => "Aucun",

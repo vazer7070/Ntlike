@@ -41,6 +41,41 @@ public class PostSetupListTests
         Assert.True(selected);
     }
 
+    [Fact]
+    public void SearchedItemsAreEditedTogether()
+    {
+        var (title, selected, visible, enabled) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get("postinstallation"), new Size(1320, 860));
+            var page = session.Host.Main.Pages.OfType<SoftwareViewModel>().Single();
+            session.Host.Main.SelectedPage = page;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            var window = Application.Current.Windows.OfType<Window>().Last();
+            var rows = Find<ListBox>(Find<StagedListView>(window)!)!;
+
+            page.List.Search = "e";
+            var shown = page.List.Items.Count(i => i.IsMatch);
+            page.List.Search = "exe";
+            rows.SelectAll();
+            WpfHost.Pump(TimeSpan.FromMilliseconds(100));
+            var one = page.List.Selection.Count;
+            page.List.Search = string.Empty;
+            rows.SelectAll();
+            WpfHost.Pump(TimeSpan.FromMilliseconds(100));
+            var batch = Assert.IsType<BatchEditViewModel>(page.List.Detail);
+            var box = Find<BatchEditView>(window);
+            Assert.NotNull(box);
+            batch.Enabled = false;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(50));
+            return (batch.Title, one, shown, page.List.Items.Count(i => i.Enabled));
+        });
+
+        Assert.Equal("5 éléments", title);
+        Assert.Equal(1, selected);
+        Assert.True(visible > 1);
+        Assert.Equal(0, enabled);
+    }
+
     private static string[] Names(SoftwareViewModel page) => page.List.Items.Select(i => i.Name).ToArray();
 
     private static T? Find<T>(DependencyObject root)

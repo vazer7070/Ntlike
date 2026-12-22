@@ -41,30 +41,33 @@
     <post:TextFieldView DataContext="{Binding File}" />
     <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Copier le texte dans le preset" Command="{Binding EmbedCommand}"
             Visibility="{Binding UseFile, Converter={StaticResource BoolToVisibility}}" />
-    <ItemsControl ItemsSource="{Binding Variables}" Focusable="False" Margin="0,8,0,0">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <WrapPanel />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate>
-          <Button Margin="0,0,6,6" Padding="8,2" MinHeight="26"
-                  ToolTip="{Binding Label, StringFormat='Copier : {0}'}" CommandParameter="{Binding Value}"
-                  Command="{Binding Data.CopyVariableCommand, Source={StaticResource Owner}}">
-            <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
-          </Button>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
     <post:TextFieldView DataContext="{Binding Arguments}" />
+    <Expander Header="Variables" Margin="0,12,0,0">
+      <ItemsControl ItemsSource="{Binding Variables}" Focusable="False">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Margin="0,0,6,6" Padding="8,2" MinHeight="26"
+                    ToolTip="{Binding Label, StringFormat='Copier : {0}'}" CommandParameter="{Binding Value}"
+                    Command="{Binding Data.CopyVariableCommand, Source={StaticResource Owner}}">
+              <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Expander>
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="12" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <post:TextFieldView DataContext="{Binding Timeout}" />
+      <post:TextFieldView DataContext="{Binding SuccessExitCodes}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Timeout}" />
     </Grid>
     <CheckBox Content="Continuer en cas d'échec" Margin="0,10,0,0" IsChecked="{Binding ContinueOnError}" />
   </StackPanel>

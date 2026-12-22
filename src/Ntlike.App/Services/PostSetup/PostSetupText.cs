@@ -12,14 +12,14 @@ internal static partial class PostSetupText
 
     public static IReadOnlyList<Choice<ScriptKind>> ScriptKinds { get; } = Choices.ForEnum<ScriptKind>(k => k switch
     {
-        ScriptKind.Cmd => "Commandes (.cmd)",
+        ScriptKind.Cmd => "cmd",
         ScriptKind.Registry => "Registre (.reg)",
         _ => "PowerShell",
     });
 
     public static IReadOnlyList<Choice<BuildCommandKind>> CommandKinds { get; } = Choices.ForEnum<BuildCommandKind>(k => k switch
     {
-        BuildCommandKind.Cmd => "Commandes (.cmd)",
+        BuildCommandKind.Cmd => "cmd",
         BuildCommandKind.Dism => "DISM",
         _ => "PowerShell",
     });

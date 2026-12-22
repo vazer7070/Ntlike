@@ -307,21 +307,25 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <Border x:Name="Box"
-                      Width="18"
-                      Height="18"
-                      VerticalAlignment="Top"
-                      Background="{TemplateBinding Background}"
-                      BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="1"
-                      CornerRadius="4"
-                      SnapsToDevicePixels="True">
-                <Grid>
-                  <Path x:Name="Mark" Data="M 3.5,8.2 L 6.8,11.4 L 12.6,4.9" Stroke="White" StrokeThickness="1.8"
-                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Hidden" />
-                  <Rectangle x:Name="Dash" Width="8" Height="2" Fill="White" Visibility="Hidden" />
-                </Grid>
-              </Border>
+              <!-- Le texte invisible donne la hauteur de la première ligne du contenu : la case y est centrée. -->
+              <Grid VerticalAlignment="Top">
+                <TextBlock x:Name="FirstLine" Text=" " Width="0" Visibility="Hidden" />
+                <Border x:Name="Box"
+                        Width="18"
+                        Height="18"
+                        VerticalAlignment="Center"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        SnapsToDevicePixels="True">
+                  <Grid>
+                    <Path x:Name="Mark" Data="M 3.5,8.2 L 6.8,11.4 L 12.6,4.9" Stroke="White" StrokeThickness="1.8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Hidden" />
+                    <Rectangle x:Name="Dash" Width="8" Height="2" Fill="White" Visibility="Hidden" />
+                  </Grid>
+                </Border>
+              </Grid>
               <ContentPresenter x:Name="Label"
                                 Grid.Column="1"
                                 Margin="8,0,0,0"
@@ -342,6 +346,7 @@
           <ControlTemplate.Triggers>
             <Trigger Property="HasContent" Value="False">
               <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="FirstLine" Property="Visibility" Value="Collapsed" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
@@ -389,9 +394,13 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <Grid Width="18" Height="18" VerticalAlignment="Top">
-                <Ellipse x:Name="Circle" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1" />
-                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="White" Visibility="Hidden" />
+              <!-- Même alignement que la case à cocher. -->
+              <Grid VerticalAlignment="Top">
+                <TextBlock x:Name="FirstLine" Text=" " Width="0" Visibility="Hidden" />
+                <Grid Width="18" Height="18" VerticalAlignment="Center">
+                  <Ellipse x:Name="Circle" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1" />
+                  <Ellipse x:Name="Dot" Width="8" Height="8" Fill="White" Visibility="Hidden" />
+                </Grid>
               </Grid>
               <ContentPresenter x:Name="Label"
                                 Grid.Column="1"
@@ -413,6 +422,7 @@
           <ControlTemplate.Triggers>
             <Trigger Property="HasContent" Value="False">
               <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="FirstLine" Property="Visibility" Value="Collapsed" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Circle" Property="Stroke" Value="{StaticResource AccentBrush}" />

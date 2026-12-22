@@ -68,6 +68,13 @@ public sealed class DetectionViewModel : ObservableObject
         }
     }
 
+    /// <summary>Choix de la liste déroulante, où une valeur null (« Aucune ») ne peut pas être cherchée.</summary>
+    public Choice<DetectionKind?> SelectedKind
+    {
+        get => Kinds.First(k => k.Value == Kind);
+        set => Kind = value is null ? Kind : value.Value;
+    }
+
     /// <summary>Titre du groupe replié.</summary>
     public string Header => Detection is { } detection ? $"Détection ({PostSetupText.LabelOf(PostSetupText.DetectionKinds, detection.Kind)})" : "Détection";
 
@@ -130,6 +137,7 @@ public sealed class DetectionViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(Kind));
+        OnPropertyChanged(nameof(SelectedKind));
         OnPropertyChanged(nameof(RegistryView));
     }
 

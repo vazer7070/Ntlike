@@ -93,9 +93,24 @@ public partial class StagedListView : UserControl
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (List.SelectedItem is { } item)
+        if (DataContext is not StagedListViewModel list)
         {
-            List.ScrollIntoView(item);
+            return;
+        }
+
+        // « Tout sélectionner » et une plage prennent aussi les éléments masqués par la recherche.
+        var selected = List.SelectedItems.OfType<StagedItemViewModel>().ToList();
+        var hidden = selected.Where(i => !i.IsMatch).ToList();
+        if (hidden.Count > 0 && hidden.Count < selected.Count)
+        {
+            hidden.ForEach(List.SelectedItems.Remove);
+            return;
+        }
+
+        list.Select(selected);
+        if (selected is [var single])
+        {
+            List.ScrollIntoView(single);
         }
     }
 

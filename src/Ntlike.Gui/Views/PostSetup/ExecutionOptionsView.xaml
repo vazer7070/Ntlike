@@ -1,0 +1,22 @@
+<UserControl x:Class="Ntlike.Gui.Views.PostSetup.ExecutionOptionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Options communes à un logiciel et à un script (DataContext : ExecutionOptionsViewModel). -->
+  <StackPanel>
+    <Expander Header="Exécution" Margin="0,12,0,0">
+      <StackPanel>
+        <TextBlock Text="Redémarrage" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
+        <ComboBox ItemsSource="{Binding Restarts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding RestartAfter}"
+                  infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Redémarrage" />
+        <post:TextFieldView DataContext="{Binding WorkingDirectory}" />
+        <post:SecretFieldView DataContext="{Binding SecretArguments}" />
+      </StackPanel>
+    </Expander>
+    <Expander Header="{Binding Conditions.Header}">
+      <post:ConditionsView DataContext="{Binding Conditions}" Margin="0,-8,0,0" />
+    </Expander>
+  </StackPanel>
+</UserControl>
