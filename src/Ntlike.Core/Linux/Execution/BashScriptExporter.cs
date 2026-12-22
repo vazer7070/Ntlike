@@ -103,6 +103,10 @@ public sealed class BashScriptExporter
                 text.Append(CultureInfo.InvariantCulture, $"    mkdir -p -- \"$(dirname -- {LinuxShell.HostPath(copy.Destination)})\" && cp -R -- {LinuxShell.HostPath(copy.Source)} {LinuxShell.HostPath(copy.Destination)} || return 1\n");
                 break;
 
+            case LinuxDownloadAction download:
+                text.Append(CultureInfo.InvariantCulture, $"    {download.Bash} || return 1\n");
+                break;
+
             case HostedAction { Command: { } command }:
                 // Prototype : le fichier du preset et --workspace restent à ajouter, comme dans Invoke-NtlHosted.
                 text.Append(CultureInfo.InvariantCulture, $"    ntlike {command} --yes || return 1\n");

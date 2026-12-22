@@ -81,7 +81,7 @@ public abstract class LinuxMedia
 
     /// <summary>Les mêmes étapes, en fichiers à joindre au support, sous <see cref="PayloadFolder"/>.</summary>
     protected static IReadOnlyList<LinuxFile> Payload(LinuxPlanContext context, IEnumerable<LinuxStep> steps) => LinuxPayload
-        .Files(steps.Select(s => context.Script(s)))
+        .Files(context, steps)
         .Select(f => new LinuxFile { Path = $"{PayloadFolder}/{f.Path}", Content = f.Content, Source = f.Source, Mode = f.Mode, Sensitive = f.Sensitive })
         .ToList();
 

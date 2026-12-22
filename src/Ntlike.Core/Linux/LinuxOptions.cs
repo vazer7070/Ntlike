@@ -1,6 +1,7 @@
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Files;
+using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
@@ -67,6 +68,9 @@ public sealed class LinuxOptions
 
     /// <summary>Scripts de l'utilisateur.</summary>
     public LinuxScriptOptions Scripts { get; set; } = new();
+
+    /// <summary>Déroulement du premier démarrage.</summary>
+    public LinuxFirstBootOptions FirstBoot { get; set; } = new();
 
     /// <summary>Installation sans question : réponses de l'installeur.</summary>
     public LinuxInstallOptions Install { get; set; } = new();

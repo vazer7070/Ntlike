@@ -8,6 +8,7 @@ public static class LinuxPages
 {
     private static readonly IssuePage Packages = new(nameof(LinuxPackagesViewModel), "Paquets");
     private static readonly IssuePage Network = new(nameof(LinuxNetworkViewModel), "Réseau et sécurité");
+    private static readonly IssuePage Software = new(nameof(LinuxSoftwareViewModel), "Logiciels");
 
     /// <summary>Une ligne par module, dans l'ordre de <see cref="Core.Linux.LinuxModules.All"/>.</summary>
     internal static readonly (string Section, string Domain, IssuePage Page)[] All =
@@ -26,8 +27,9 @@ public static class LinuxPages
         ("desktop", "LDSK", new IssuePage(nameof(LinuxDesktopViewModel), "Bureau")),
         ("files", "LFIC", new IssuePage(nameof(LinuxFilesViewModel), "Fichiers")),
         ("domain", "LDOM", new IssuePage(nameof(LinuxDomainViewModel), "Domaine")),
-        ("software", "LSOF", new IssuePage(nameof(LinuxSoftwareViewModel), "Logiciels")),
+        ("software", "LSOF", Software),
         ("scripts", "LSCR", new IssuePage(nameof(LinuxScriptsViewModel), "Scripts")),
+        ("firstBoot", "LFBT", Software),
         ("install", "LINS", new IssuePage(nameof(LinuxInstallViewModel), "Installation")),
         ("media", "LMED", new IssuePage(nameof(LinuxMediaViewModel), "Support")),
         ("output", "LOUT", new IssuePage(nameof(LinuxOutputViewModel), "Sortie")),
