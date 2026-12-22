@@ -73,7 +73,7 @@ internal static class ExecutionReport
 
         if (result.RebootRequired && !result.WhatIf)
         {
-            console.WriteNote("Des opérations en attente seront finalisées au premier démarrage de l'image (code 3010) : l'ordinateur de construction n'a pas à redémarrer.");
+            console.WriteNote("Opérations finalisées au premier démarrage de l'image (code 3010).");
         }
     }
 

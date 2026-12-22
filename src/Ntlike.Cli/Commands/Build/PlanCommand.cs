@@ -14,7 +14,7 @@ namespace Ntlike.Cli.Commands.Build;
 internal class PlanPreparationSettings : BuildSettings
 {
     [CommandOption("--no-source-info")]
-    [Description("Ne lit pas les éditions de la source avec DISM (plus rapide ; contrôles d'édition et d'architecture non effectués). Sans effet hors Windows, où elles ne sont jamais lues.")]
+    [Description("Ne lit pas les éditions de la source.")]
     public bool NoSourceInfo { get; set; }
 }
 
@@ -24,7 +24,7 @@ internal sealed class PlanCommand(IAnsiConsole console, ErrorConsole errors, Pla
     internal sealed class Settings : PlanPreparationSettings
     {
         [CommandOption("-c|--commands")]
-        [Description("Détaille chaque action : lignes de commande, scripts, opérations de registre (secrets masqués).")]
+        [Description("Détaille chaque action.")]
         public bool Commands { get; set; }
 
         [CommandOption("--json")]
@@ -36,7 +36,7 @@ internal sealed class PlanCommand(IAnsiConsole console, ErrorConsole errors, Pla
         public string? Output { get; set; }
 
         [CommandOption("--resolve-secrets")]
-        [Description("Lit réellement les secrets du preset (variables d'environnement, DPAPI, saisie) au lieu de valeurs fictives, pour vérifier qu'ils sont disponibles. Leurs valeurs ne sont jamais affichées.")]
+        [Description("Lit les secrets du preset, au lieu de valeurs fictives.")]
         public bool ResolveSecrets { get; set; }
 
         [CommandOption("--strict")]

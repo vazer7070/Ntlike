@@ -61,7 +61,7 @@ internal abstract class FogServerSettings : CommandSettings
     public string? TokenVariable { get; set; }
 
     [CommandOption("--user-token-env <VARIABLE>")]
-    [Description("Variable d'environnement du jeton de l'utilisateur (ancienne authentification à deux jetons).")]
+    [Description("Variable d'environnement du jeton de l'utilisateur (ancien FOG).")]
     public string? UserTokenVariable { get; set; }
 
     [CommandOption("--ca-fingerprint <SHA256>")]

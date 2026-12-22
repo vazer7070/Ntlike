@@ -248,7 +248,7 @@ public sealed class ArtifactCommandTests : IDisposable
         Assert.True(Directory.Exists(OutputFile("Share/Images")));
         Assert.Contains("copype", File.ReadAllText(OutputFile(DeploymentLayout.ReadmeFileName)));
         Assert.Contains(@"Images\install.swm", File.ReadAllText(OutputFile("Share/Scripts/" + DeploymentLayout.DeployScriptFileName)));
-        Assert.Contains("« ntlike build » s'en charge", result.Output);
+        Assert.Contains("construit par « ntlike build »", result.Output);
         Assert.DoesNotContain("NTL-NET-008", result.Output);
         Assert.DoesNotContain("NTL-NET-026", result.Output);
     }

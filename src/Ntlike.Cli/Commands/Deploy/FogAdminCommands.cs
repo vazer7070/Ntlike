@@ -413,7 +413,7 @@ internal sealed class FogRegistrationSetCommand(IAnsiConsole console, ErrorConso
     internal sealed class Settings : FogTaskSettings
     {
         [CommandArgument(0, "<identifiant>")]
-        [Description("Identifiant du profil (minuscules, chiffres et tirets) ; il est créé s'il n'existe pas.")]
+        [Description("Identifiant (minuscules, chiffres et tirets) ; créé s'il n'existe pas.")]
         public string Slug { get; set; } = string.Empty;
 
         [CommandOption("-n|--name <NOM>")]
@@ -535,7 +535,7 @@ internal sealed class FogApiCommand(IAnsiConsole console, ErrorConsole errors, F
         public string? Action { get; set; }
 
         [CommandOption("--data <JSON>")]
-        [Description("Corps JSON, ou @fichier ; sans cette option, l'entrée standard redirigée est lue.")]
+        [Description("Corps JSON, ou @fichier. Par défaut : l'entrée standard redirigée.")]
         public string? Data { get; set; }
 
         [CommandOption("--filter <CHAMP=VALEUR>")]

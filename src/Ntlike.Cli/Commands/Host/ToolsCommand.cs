@@ -90,19 +90,10 @@ internal sealed class ToolsCommand(IAnsiConsole console, IHostEnvironment host, 
 
         table.AddTextRow("reg.exe", tools.RegPath);
         table.AddTextRow("Windows PowerShell", tools.PowerShellPath);
-        table.AddTextRow("oscdimg", tools.OscdimgPath ?? "absent : l'ISO sera créé avec IMAPI2 (plus lent)");
-        table.AddTextRow("WinPE de l'ADK", tools.WinPEAddonPath ?? "absent : le kit réseau et le menu iPXE utiliseront le boot.wim du support");
+        table.AddTextRow("oscdimg", tools.OscdimgPath ?? "absent : IMAPI2 est utilisé");
+        table.AddTextRow("WinPE de l'ADK", tools.WinPEAddonPath ?? "absent : boot.wim du support");
         table.AddTextRow("ADK", DescribeAdk(tools.Adk));
         console.WriteFull(table);
-
-        if (!elevation.IsWindows)
-        {
-            console.WriteNote("Hors Windows, NTLike prépare et contrôle les presets, affiche les plans, exporte des scripts et génère les fichiers de déploiement ; la construction d'une image exige Windows.");
-        }
-        else if (!tools.Adk.IsInstalled)
-        {
-            console.WriteNote("L'ADK est facultatif : il apporte oscdimg, un DISM parfois plus récent et WinPE (module complémentaire). https://learn.microsoft.com/windows-hardware/get-started/adk-install");
-        }
 
         return ExitCodes.Success;
     }

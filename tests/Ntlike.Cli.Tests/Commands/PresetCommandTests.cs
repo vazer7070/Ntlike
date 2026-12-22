@@ -46,7 +46,7 @@ public sealed class PresetCommandTests : IDisposable
         Assert.Contains(path, result.Output);
         Assert.Equal("poste-atelier", PresetSerializer.LoadFile(path).Preset.Name);
         Assert.NotEqual(0xEF, File.ReadAllBytes(path)[0]);
-        Assert.Contains("ntlike validate", result.Errors);
+        Assert.Empty(result.Errors);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public sealed class PresetCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("NTL-PRESET-010", result.Errors);
-        Assert.Contains("ne sont pas repris", result.Errors);
+        Assert.Contains("non repris", result.Errors);
         var loaded = PresetSerializer.LoadFile(target);
         Assert.Empty(loaded.Issues);
         Assert.Equal(PresetSerializer.Save(loaded.Preset), File.ReadAllText(target));
@@ -276,7 +276,7 @@ public sealed class PresetCommandTests : IDisposable
         Assert.Equal(PresetSchema.Generate(), text.Output);
         Assert.Equal(ExitCodes.Success, file.ExitCode);
         Assert.Equal(Encoding.UTF8.GetBytes(PresetSchema.Generate()), File.ReadAllBytes(path));
-        Assert.Contains("$schema", file.Errors);
+        Assert.Empty(file.Errors);
     }
 
     /// <summary>Preset dont toutes les sections changent quelque chose.</summary>

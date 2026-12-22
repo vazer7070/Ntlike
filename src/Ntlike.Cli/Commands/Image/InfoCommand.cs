@@ -97,7 +97,7 @@ internal sealed class ImageListCommand(IAnsiConsole console, IHostEnvironment ho
         public int[] Indexes { get; set; } = [];
 
         [CommandOption("--details")]
-        [Description("Lit aussi l'édition, l'architecture, la version et les langues de chaque index (une commande DISM par index).")]
+        [Description("Édition, architecture, version et langues de chaque index.")]
         public bool Details { get; set; }
 
         [CommandOption("--json")]

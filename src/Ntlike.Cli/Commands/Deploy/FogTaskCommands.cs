@@ -412,7 +412,7 @@ internal abstract class FogTaskCreationSettings : FogTaskSettings
     public string? Cron { get; set; }
 
     [CommandOption("--replace")]
-    [Description("Avec --group : remplace les tâches en attente au lieu de laisser ces hôtes de côté.")]
+    [Description("Avec --group : remplace les tâches en attente (sinon ces hôtes sont ignorés).")]
     public bool Replace { get; set; }
 
     [CommandOption("--wait")]

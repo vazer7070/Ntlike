@@ -22,24 +22,24 @@ internal sealed class SecretProtectCommand(
     internal sealed class Settings : CommandSettings
     {
         [CommandOption("--stdin")]
-        [Description("Lit le secret sur l'entrée standard (un saut de ligne final est ignoré) au lieu de le demander.")]
+        [Description("Lit le secret sur l'entrée standard.")]
         public bool StandardInput { get; set; }
 
         [CommandOption("--scope <PORTEE>")]
-        [Description("Portée du chiffrement DPAPI : CurrentUser (compte Windows courant, sur cet ordinateur).")]
+        [Description("CurrentUser : ce compte Windows, sur cet ordinateur.")]
         [DefaultValue(CurrentUser)]
         public string Scope { get; set; } = CurrentUser;
 
         public override ValidationResult Validate() => string.Equals(Scope?.Trim(), CurrentUser, StringComparison.OrdinalIgnoreCase)
             ? ValidationResult.Success()
-            : ValidationResult.Error($"Portée non disponible : « {Scope} ». Seule la portée CurrentUser est prise en charge ; pour un secret utilisable sur plusieurs ordinateurs, utilisez une variable d'environnement.");
+            : ValidationResult.Error($"Portée non disponible : « {Scope} ». Seule CurrentUser existe.");
     }
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         host.RequireWindows(
             "Le chiffrement d'un secret (DPAPI)",
-            "Sur un autre système, faites lire le secret dans une variable d'environnement : { \"storage\": \"environment\", \"data\": \"NOM_DE_LA_VARIABLE\" }, ou faites-le demander à la construction : { \"storage\": \"prompt\" }.");
+            "Dans le preset : { \"storage\": \"environment\", \"data\": \"NOM_DE_LA_VARIABLE\" }, ou { \"storage\": \"prompt\" }.");
         var protector = protectors.FirstOrDefault(p => p.IsAvailable)
                         ?? throw new CliException(ExitCodes.Error, "Aucun protecteur de secrets n'est disponible sur cet ordinateur.");
         var text = settings.StandardInput ? ReadStandardInput(cancellationToken) : Prompt(cancellationToken);
@@ -49,7 +49,6 @@ internal sealed class SecretProtectCommand(
         }
 
         console.WriteJson(SecretValue.FromProtected(protector.Id, protector.Protect(text)));
-        errors.Console.WriteNote("Collez cet objet dans le preset à la place du secret (ex. \"password\": { … }). Il n'est déchiffrable que par ce compte Windows, sur cet ordinateur.");
         return ExitCodes.Success;
     }
 
@@ -130,7 +129,7 @@ internal sealed class SecretCheckCommand(IAnsiConsole console, IHostEnvironment 
         public string PresetPath { get; set; } = string.Empty;
 
         [CommandOption("--decrypt")]
-        [Description("Vérifie que les secrets chiffrés sont déchiffrables par ce compte, sur cet ordinateur (leur valeur n'est pas affichée).")]
+        [Description("Vérifie que les secrets chiffrés sont déchiffrables ici.")]
         public bool Decrypt { get; set; }
 
         [CommandOption("--strict")]
@@ -168,11 +167,6 @@ internal sealed class SecretCheckCommand(IAnsiConsole console, IHostEnvironment 
         }
 
         console.WriteFull(table);
-        if (plain > 0)
-        {
-            console.WriteWarning($"{plain} secret(s) en clair dans le preset : utilisez « ntlike secret protect » (Windows), une variable d'environnement ou la saisie à la construction, et ne partagez pas ce fichier.");
-        }
-
         return valid ? ExitCodes.Success : ExitCodes.ValidationFailed;
     }
 

@@ -68,7 +68,7 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         public string? Architecture { get; set; }
 
         [CommandOption("--edition <EDITION>")]
-        [Description("Famille d'éditions (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition (Professional).")]
+        [Description("Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition.")]
         public string? Edition { get; set; }
 
         [CommandOption("--catalog <ADRESSE>")]

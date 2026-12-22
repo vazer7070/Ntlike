@@ -51,7 +51,7 @@ internal sealed class PresetShowCommand(IAnsiConsole console, ErrorConsole error
         public string PresetPath { get; set; } = string.Empty;
 
         [CommandOption("--json")]
-        [Description("Sortie JSON (sections actives, réglages, propriétés qui contiennent un secret).")]
+        [Description("Sortie JSON.")]
         public bool Json { get; set; }
     }
 
@@ -165,7 +165,7 @@ internal sealed class PresetUpgradeCommand(IAnsiConsole console, ErrorConsole er
         public string PresetPath { get; set; } = string.Empty;
 
         [CommandOption("-o|--output <FICHIER>")]
-        [Description("Fichier à écrire. Sans cette option, le preset est remplacé s'il doit être converti ; l'original est conservé avec l'extension .bak.")]
+        [Description("Fichier à écrire. Par défaut : le preset est remplacé, l'original gardé en .bak.")]
         public string? Output { get; set; }
 
         [CommandOption("--force")]
@@ -228,7 +228,7 @@ internal sealed class PresetUpgradeCommand(IAnsiConsole console, ErrorConsole er
         OutputFiles.WriteBytes(path, PresetSerializer.SaveToUtf8Bytes(preset), sensitive: PresetSecrets.HasPlainSecrets(preset));
 
     private static void WriteLosses(IAnsiConsole errors) =>
-        errors.WriteNote("Les commentaires, la propriété $schema et les propriétés inconnues ne sont pas repris dans le fichier enregistré.");
+        errors.WriteNote("Commentaires et propriétés inconnues non repris.");
 
     private static string FreeBackupName(string path)
     {
@@ -243,12 +243,12 @@ internal sealed class PresetUpgradeCommand(IAnsiConsole console, ErrorConsole er
 }
 
 /// <summary>Produit le schéma JSON des presets.</summary>
-internal sealed class PresetSchemaCommand(IAnsiConsole console, ErrorConsole errors) : Command<PresetSchemaCommand.Settings>
+internal sealed class PresetSchemaCommand(IAnsiConsole console) : Command<PresetSchemaCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
     {
         [CommandOption("-o|--output <FICHIER>")]
-        [Description("Fichier à écrire (remplacé s'il existe). Sans cette option, le schéma est écrit sur la sortie standard.")]
+        [Description("Fichier à écrire. Par défaut : sortie standard.")]
         public string? Output { get; set; }
     }
 
@@ -263,7 +263,6 @@ internal sealed class PresetSchemaCommand(IAnsiConsole console, ErrorConsole err
 
         var path = OutputFiles.WriteText(settings.Output, schema);
         console.WriteMarkupLine($"Schéma JSON des presets : [bold]{path}[/]");
-        errors.Console.WriteNote("Ajoutez au preset la propriété \"$schema\" avec le chemin de ce fichier pour profiter de la saisie assistée dans un éditeur.");
         return ExitCodes.Success;
     }
 }

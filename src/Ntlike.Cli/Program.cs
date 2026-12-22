@@ -82,7 +82,7 @@ public static class Program
         config.SetExceptionHandler((exception, resolver) => ExceptionHandler.Handle(exception, resolver, errors));
 
         config.AddCommand<PlanCommand>("plan")
-            .WithDescription("Construit le plan d'un preset et l'affiche, sans rien exécuter.")
+            .WithDescription("Affiche le plan d'un preset, sans rien exécuter.")
             .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--index", "6")
             .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--commands")
             .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--json", "-o", "plan.json");
@@ -94,7 +94,7 @@ public static class Program
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--what-if");
 
         config.AddCommand<ExportScriptCommand>("export-script")
-            .WithDescription("Exporte le plan d'un preset en script Windows PowerShell 5.1 autonome (.ps1).")
+            .WithDescription("Exporte le plan d'un preset en script PowerShell autonome.")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--portable", "--preset-dir", @"D:\Presets")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--sensitive-dir", @"E:\Secrets");
@@ -124,13 +124,13 @@ public static class Program
                 .WithExample("preset", "upgrade", "ancien.ntlike.json")
                 .WithExample("preset", "upgrade", "ancien.ntlike.json", "-o", "nouveau.ntlike.json");
             preset.AddCommand<PresetSchemaCommand>("schema")
-                .WithDescription("Produit le schéma JSON des presets, pour les éditeurs et les contrôles automatiques.")
+                .WithDescription("Écrit le schéma JSON des presets.")
                 .WithExample("preset", "schema", "-o", "presets.schema.json");
         });
 
         config.AddBranch("catalog", catalog =>
         {
-            catalog.SetDescription("Consulte les catalogues intégrés : réglages, services, composants de Windows et logiciels.");
+            catalog.SetDescription("Réglages, services, composants et logiciels connus de NTLike.");
             catalog.AddCommand<CatalogListCommand>("list")
                 .WithDescription("Liste les entrées d'un catalogue.")
                 .WithExample("catalog", "list", "tweaks", "--category", "confidentialité")
@@ -146,7 +146,7 @@ public static class Program
         {
             unattend.SetDescription("Génère les fichiers de réponses de Windows (autounattend.xml, unattend.xml).");
             unattend.AddCommand<UnattendGenerateCommand>("generate")
-                .WithDescription("Génère le fichier de réponses d'un preset, sans construire d'image.")
+                .WithDescription("Génère le fichier de réponses d'un preset.")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "-o", "autounattend.xml")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--scenario", "sysprep", "--build", "26100", "-o", "sysprep.xml")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--no-secrets");
@@ -234,7 +234,7 @@ public static class Program
                     .WithDescription("Attend la fin d'une tâche ; code de sortie 8 en cas d'échec ou d'annulation.")
                     .WithExample("fog", "task", "wait", "45", "--preset", "poste.ntlike.json", "--timeout", "120");
                 task.AddCommand<FogTaskCancelCommand>("cancel")
-                    .WithDescription("Annule une tâche, celles d'un hôte ou d'un groupe, une tâche planifiée ou une session multicast.")
+                    .WithDescription("Annule une tâche, celles d'un hôte ou d'un groupe, ou une tâche planifiée.")
                     .WithExample("fog", "task", "cancel", "45", "--preset", "poste.ntlike.json", "--yes")
                     .WithExample("fog", "task", "cancel", "--host", "PC-001", "--preset", "poste.ntlike.json")
                     .WithExample("fog", "task", "cancel", "--scheduled", "7", "--preset", "poste.ntlike.json");
@@ -279,7 +279,7 @@ public static class Program
                 .WithExample("fog", "api", "get", "host", "--filter", "name=PC-001", "--preset", "poste.ntlike.json")
                 .WithExample("fog", "api", "put", "setting", "12", "--data", "@reglage.json", "--preset", "poste.ntlike.json");
             fog.AddCommand<FogArtifactsCommand>("artifacts")
-                .WithDescription("Génère le kit de capture, l'entrée de menu iPXE et les snapins FOG d'un preset, sans construire d'image.")
+                .WithDescription("Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset.")
                 .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog")
                 .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog", "--only", "capture-kit");
         });
@@ -288,11 +288,11 @@ public static class Program
         {
             wds.SetDescription("Windows Deployment Services : scripts d'un preset et état du serveur.");
             wds.AddCommand<WdsStatusCommand>("status")
-                .WithDescription("Affiche l'état d'un serveur WDS, sans rien modifier : service, mode mains libres, images (Windows).")
+                .WithDescription("Affiche l'état et les images d'un serveur WDS (Windows).")
                 .WithExample("wds", "status")
                 .WithExample("wds", "status", "--server", "wds01.exemple.local", "--json");
             wds.AddCommand<WdsScriptsCommand>("scripts")
-                .WithDescription("Génère les scripts et fichiers de réponses WDS d'un preset, sans construire d'image.")
+                .WithDescription("Génère les scripts et fichiers de réponses WDS d'un preset.")
                 .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds")
                 .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds", "--target-dir", @"D:\NTLike\WDS");
         });
@@ -314,7 +314,7 @@ public static class Program
         {
             kit.SetDescription("Kit de déploiement réseau : WinPE qui applique l'image depuis un partage.");
             kit.AddCommand<NetworkKitCommand>("generate")
-                .WithDescription("Génère le partage et les scripts du kit de déploiement réseau d'un preset, sans construire d'image.")
+                .WithDescription("Génère le partage et les scripts du kit d'un preset.")
                 .WithExample("network-kit", "generate", "poste.ntlike.json", "-o", "kit");
         });
 
@@ -337,7 +337,7 @@ public static class Program
         });
 
         config.AddCommand<InfoCommand>("info")
-            .WithDescription("Affiche les éditions d'une source : ISO, dossier de support, WIM, ESD ou SWM (Windows, administrateur).")
+            .WithDescription("Affiche les éditions d'une source (Windows, administrateur).")
             .WithExample("info", @"D:\ISO\Win11.iso")
             .WithExample("info", @"E:\", "--index", "6", "--json");
 
@@ -352,11 +352,11 @@ public static class Program
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage")
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage", "--read-only");
             image.AddCommand<ImageInventoryCommand>("inventory")
-                .WithDescription("Liste ce que contient une image montée : applications, services, tâches, pilotes, paquets…")
+                .WithDescription("Liste le contenu d'une image montée : applications, services, tâches, pilotes, paquets.")
                 .WithExample("image", "inventory", @"C:\Montage", "--only", "apps,services")
                 .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json");
             image.AddCommand<ImageUnmountCommand>("unmount")
-                .WithDescription("Démonte une image, en enregistrant (--commit) ou en abandonnant (--discard) les modifications.")
+                .WithDescription("Démonte une image, avec (--commit) ou sans (--discard) ses modifications.")
                 .WithExample("image", "unmount", "--dir", @"C:\Montage", "--commit");
             image.AddCommand<ImageMountedCommand>("mounted")
                 .WithDescription("Affiche les images montées et leur état.")
@@ -373,14 +373,14 @@ public static class Program
         {
             iso.SetDescription("Crée des ISO d'installation de Windows.");
             iso.AddCommand<IsoCreateCommand>("create")
-                .WithDescription("Crée un ISO amorçable à partir d'un dossier de support Windows (Windows, administrateur).")
+                .WithDescription("Crée un ISO amorçable (Windows, administrateur).")
                 .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--label", "WIN11_PERSO")
                 .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--boot", "uefi", "--certificate", "uefica2023");
         });
 
         config.AddBranch("secret", secret =>
         {
-            secret.SetDescription("Chiffre les secrets des presets et vérifie leur disponibilité, sans jamais les afficher.");
+            secret.SetDescription("Chiffre et contrôle les secrets des presets.");
             secret.AddCommand<SecretProtectCommand>("protect")
                 .WithDescription("Chiffre un secret (DPAPI, Windows) et affiche l'objet JSON à coller dans un preset.")
                 .WithExample("secret", "protect")

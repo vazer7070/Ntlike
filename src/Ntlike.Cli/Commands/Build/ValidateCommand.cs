@@ -41,15 +41,15 @@ internal sealed class ValidateCommand(IAnsiConsole console, ErrorConsole errors,
     internal sealed class Settings : PlanPreparationSettings
     {
         [CommandOption("--json")]
-        [Description("Sortie JSON (validité, nombre de problèmes par gravité, liste des problèmes).")]
+        [Description("Sortie JSON.")]
         public bool Json { get; set; }
 
         [CommandOption("--strict")]
-        [Description("Les avertissements donnent aussi le code de sortie 3.")]
+        [Description("Un avertissement donne aussi le code de sortie 3.")]
         public bool Strict { get; set; }
 
         [CommandOption("--resolve-secrets")]
-        [Description("Avec --source : lit réellement les secrets du preset au lieu de valeurs fictives, pour vérifier qu'ils sont disponibles.")]
+        [Description("Avec --source : lit les secrets du preset, au lieu de valeurs fictives.")]
         public bool ResolveSecrets { get; set; }
 
         /// <summary>Sans source, seul le preset est contrôlé.</summary>

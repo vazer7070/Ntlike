@@ -13,7 +13,7 @@ internal sealed record DownloadResultJson(string Path, LibraryState State, long 
 internal abstract class DownloadFileSettings : CommandSettings
 {
     [CommandOption("-o|--output <CHEMIN>")]
-    [Description("Dossier, ou fichier à créer. Par défaut : dossier Images de l'espace de travail (C:\\NTLike).")]
+    [Description("Dossier ou fichier. Par défaut : Images de l'espace de travail (C:\\NTLike).")]
     public string? Output { get; set; }
 
     [CommandOption("--no-prepare")]

@@ -18,11 +18,11 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<catalogue>")]
-        [Description("tweaks (réglages du registre), services, appx (applications), capabilities (capacités), features (fonctionnalités), packages (paquets) ou software (logiciels).")]
+        [Description("tweaks, services, appx, capabilities, features, packages ou software.")]
         public string Kind { get; set; } = string.Empty;
 
         [CommandOption("--search <TEXTE>")]
-        [Description("Mots recherchés dans l'identifiant, le nom, la description, la catégorie, les remarques et les étiquettes (casse et accents ignorés).")]
+        [Description("Entrées qui contiennent ces mots.")]
         public string? Search { get; set; }
 
         [CommandOption("--category <CATEGORIE>")]
@@ -108,7 +108,7 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         public string Kind { get; set; } = string.Empty;
 
         [CommandArgument(1, "<id>")]
-        [Description("Identifiant de l'entrée (« ntlike catalog list »), ou son nom technique (nom du service, de l'application…).")]
+        [Description("Identifiant ou nom technique (service, application…).")]
         public string Id { get; set; } = string.Empty;
 
         [CommandOption("--json")]

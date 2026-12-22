@@ -40,20 +40,19 @@ public sealed class UnattendCommandTests : IDisposable
         Assert.Equal(["windowsPE", "specialize", "oobeSystem"], Passes(result.Output));
         Assert.Contains(UnattendPassword.Encode(TestPresets.AccountPassword), result.Output);
         Assert.Contains("contient des secrets", result.Errors);
-        Assert.Contains("« ntlike build » les ajoute à l'image", result.Errors);
+        Assert.Contains("ajoutés à l'image par « ntlike build »", result.Errors);
         Assert.All(TestPresets.Secrets, s => Assert.DoesNotContain(s, result.Errors));
         Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), result.Errors);
     }
 
     [Fact]
-    public void Output_WritesTheExactBytesAndSaysWhereToPutThem()
+    public void Output_WritesTheExactBytesAndWarnsAboutSecrets()
     {
         var path = _directory.File("reponses/perso.xml");
         var result = _host.Run("unattend", "generate", _directory.Save(TestPresets.WithSecrets()), "-o", path);
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains(Path.GetFullPath(path), result.Output);
-        Assert.Contains("autounattend.xml", result.Output);
         Assert.Contains("contient des secrets", result.Output);
         Assert.All(TestPresets.Secrets, s => Assert.DoesNotContain(s, result.All));
         var bytes = File.ReadAllBytes(path);
@@ -100,7 +99,6 @@ public sealed class UnattendCommandTests : IDisposable
         var result = _host.Run("unattend", "generate", _directory.Save(preset));
 
         Assert.Equal(["specialize", "oobeSystem"], Passes(result.Output));
-        Assert.Contains("Panther", result.Errors);
     }
 
     [Fact]
@@ -145,7 +143,7 @@ public sealed class UnattendCommandTests : IDisposable
         Assert.Contains(UnattendGenerateCommand.PlaceholderBlob, result.Output);
         Assert.Contains(UnattendPassword.Encode(PlaceholderSecretResolver.Placeholder, UnattendPasswordKind.AdministratorPassword), result.Output);
         Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), result.Output);
-        Assert.Contains("n'est pas utilisable tel quel", result.Errors);
+        Assert.Contains("inutilisable tel quel", result.Errors);
     }
 
     [Fact]

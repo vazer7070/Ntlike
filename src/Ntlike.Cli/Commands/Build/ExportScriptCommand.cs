@@ -20,11 +20,11 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         public string? Output { get; set; }
 
         [CommandOption("--portable")]
-        [Description("Utilise les outils du PATH au lieu des chemins de cet ordinateur. Toujours le cas hors Windows.")]
+        [Description("Utilise les outils du PATH au lieu des chemins de cet ordinateur.")]
         public bool Portable { get; set; }
 
         [CommandOption("--sensitive-dir <DOSSIER>")]
-        [Description("Écrit les contenus sensibles, en clair, dans ce dossier (paramètre -SensitiveContentDirectory du script).")]
+        [Description("Écrit les secrets, en clair, dans ce dossier (-SensitiveContentDirectory du script).")]
         public string? SensitiveDirectory { get; set; }
 
         [CommandOption("--include-secrets")]
@@ -40,7 +40,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         public bool NoAdminCheck { get; set; }
 
         [CommandOption("--allow-errors")]
-        [Description("Exporte malgré les erreurs de planification (paramètre -AllowPlanErrors du script).")]
+        [Description("Exporte malgré les erreurs du plan.")]
         public bool AllowErrors { get; set; }
 
         [CommandOption("--strict")]

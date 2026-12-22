@@ -80,7 +80,7 @@ public class BuildSettings : PresetSourceSettings
     public bool InPlace { get; set; }
 
     [CommandOption("--iso <CHEMIN>")]
-    [Description("ISO à créer (prioritaire sur le preset). {output} : dossier Output de l'espace de travail.")]
+    [Description("ISO à créer. {output} : dossier Output de l'espace de travail.")]
     public string? IsoOutput { get; set; }
 
     [CommandOption("--mounted <DOSSIER>")]

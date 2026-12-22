@@ -164,7 +164,7 @@ internal sealed class NetworkKitCommand(IAnsiConsole console, ErrorConsole error
         network.PublishToShare = false;
         if (network.KitImageSource != NetworkKitImageSource.None)
         {
-            notes.Add("WinPE du kit non construit : « ntlike build » s'en charge.");
+            notes.Add("WinPE du kit : construit par « ntlike build ».");
             network.KitImageSource = NetworkKitImageSource.None;
         }
     }

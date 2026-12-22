@@ -24,7 +24,7 @@ internal sealed class IsoCreateCommand(
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<dossier>")]
-        [Description("Dossier de support Windows : contenu d'un ISO d'installation (boot, efi, sources…).")]
+        [Description("Contenu d'un support d'installation (boot, efi, sources…).")]
         public string Folder { get; set; } = string.Empty;
 
         [CommandOption("-o|--output <FICHIER>")]
@@ -32,7 +32,7 @@ internal sealed class IsoCreateCommand(
         public string? Output { get; set; }
 
         [CommandOption("--label <ETIQUETTE>")]
-        [Description("Étiquette du volume : 32 caractères au plus, lettres sans accent, chiffres, « _ » et « - » (15 caractères sans l'ADK).")]
+        [Description("Étiquette du volume (32 caractères au plus, 15 sans l'ADK).")]
         [DefaultValue("NTLIKE_WIN")]
         public string Label { get; set; } = "NTLIKE_WIN";
 
@@ -42,12 +42,12 @@ internal sealed class IsoCreateCommand(
         public string Boot { get; set; } = "bios-uefi";
 
         [CommandOption("--certificate <CHOIX>")]
-        [Description("Fichiers de démarrage UEFI : auto (certificat 2023 si boot.wim les fournit), pca2011 (fichiers d'origine) ou uefica2023 (imposé). Sauf avec pca2011, les fichiers 2023 sont copiés dans le dossier de support.")]
+        [Description("Démarrage UEFI : auto (2023 si le support le permet), pca2011 ou uefica2023.")]
         [DefaultValue("auto")]
         public string Certificate { get; set; } = "auto";
 
         [CommandOption("--no-prompt")]
-        [Description("Démarre en UEFI sans attendre l'appui sur une touche (« Press any key to boot from CD or DVD »).")]
+        [Description("Démarre sans attendre l'appui sur une touche (UEFI).")]
         public bool NoPrompt { get; set; }
 
         [CommandOption("-w|--workspace <DOSSIER>")]
@@ -56,7 +56,7 @@ internal sealed class IsoCreateCommand(
         public string Workspace { get; set; } = @"C:\NTLike";
 
         [CommandOption("--what-if")]
-        [Description("Simule la création : chaque action est décrite, aucune n'est exécutée. Possible sur tout système.")]
+        [Description("Affiche les actions, sans les exécuter.")]
         public bool WhatIf { get; set; }
 
         [CommandOption("--verbose")]
@@ -64,7 +64,7 @@ internal sealed class IsoCreateCommand(
         public bool Verbose { get; set; }
 
         [CommandOption("--log <FICHIER>")]
-        [Description("Journal de l'exécution. Par défaut : Logs\\ntlike-<date>.log dans l'espace de travail ; aucun pour une simulation.")]
+        [Description("Journal. Par défaut : Logs\\ntlike-<date>.log dans l'espace de travail.")]
         public string? LogFile { get; set; }
 
         internal IsoBootMode? BootMode => Boot?.Trim().ToLowerInvariant() switch
@@ -188,7 +188,7 @@ internal sealed class IsoCreateCommand(
         IPlanInputs inputs = NoPlanInputs.Instance;
         if (host.ToLocalPath(folder) is null)
         {
-            console.WriteNote($"Dossier de support inaccessible depuis ce système, contenu non vérifié : {folder}");
+            console.WriteNote($"Contenu non vérifié, dossier inaccessible ici : {folder}");
         }
         else
         {

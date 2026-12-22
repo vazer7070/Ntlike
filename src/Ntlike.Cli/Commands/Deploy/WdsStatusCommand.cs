@@ -76,7 +76,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
     internal sealed class Settings : CommandSettings
     {
         [CommandOption("--server <NOM>")]
-        [Description("Serveur WDS à interroger en PowerShell à distance (WinRM). Par défaut : cet ordinateur.")]
+        [Description("Serveur interrogé par WinRM. Par défaut : cet ordinateur.")]
         public string? Server { get; set; }
 
         [CommandOption("--json")]
@@ -154,7 +154,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
 
         if (status.HandsFree == WdsHandsFreeMode.Allowed)
         {
-            console.WriteWarning("tout ordinateur du réseau local peut récupérer les fichiers de réponses servis aux clients WDS, identifiants compris (CVE-2026-0386). Mettez la valeur AllowHandsFreeFunctionality à 0.");
+            console.WriteWarning("fichiers de réponses lisibles par tout le réseau local (CVE-2026-0386) : mettez AllowHandsFreeFunctionality à 0.");
         }
 
         if (status.Error is not null)
@@ -163,7 +163,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
         }
         else if (status is { Installed: true, ModuleAvailable: false })
         {
-            console.WriteNote("Images non lues : le module PowerShell WDS n'est pas installé (Install-WindowsFeature WDS -IncludeManagementTools).");
+            console.WriteNote("Images non lues : Install-WindowsFeature WDS -IncludeManagementTools.");
         }
     }
 
