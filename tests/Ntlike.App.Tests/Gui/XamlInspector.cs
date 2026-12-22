@@ -39,6 +39,16 @@ public static partial class XamlInspector
             .Select(e => (string?)e.Attribute(XamlNs + "Key"))
             .OfType<string>();
 
+    /// <summary>Dictionnaires de ressources du projet fusionnés dans un fichier (<c>&lt;ResourceDictionary Source="Autre.xaml" /&gt;</c>).</summary>
+    public static IEnumerable<string> MergedFiles(string file, XDocument document) =>
+        document.Descendants()
+            .Where(e => e.Name.LocalName == "ResourceDictionary")
+            .Select(e => (string?)e.Attribute("Source"))
+            .OfType<string>()
+            .Where(s => !s.StartsWith('/') && !s.Contains(':', StringComparison.Ordinal))
+            .Select(s => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, s.Replace('/', Path.DirectorySeparatorChar))))
+            .Where(File.Exists);
+
     /// <summary>Références <c>{StaticResource X}</c> / <c>{DynamicResource X}</c> (clés simples uniquement).</summary>
     public static IEnumerable<(XamlUse Use, string Key)> ResourceReferences(string file, XDocument document)
     {
