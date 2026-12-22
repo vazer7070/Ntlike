@@ -260,20 +260,20 @@ public sealed partial class FogWebSession : IDisposable
 
     // ----- Stockage -----
 
-    /// <summary>Place disponible du dossier des images d'un nœud ; null si FOG ne la donne pas.</summary>
+    /// <summary>Place disponible du dossier des images d'un nœud ; null si le nœud ne répond pas.</summary>
     public async Task<FogDiskSpace?> ReadDiskSpaceAsync(FogStorageNode node, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (string.IsNullOrWhiteSpace(node.Path))
+        if (node.Id is not { } id)
         {
             return null;
         }
 
         try
         {
-            var path = Uri.EscapeDataString(Convert.ToBase64String(Encoding.UTF8.GetBytes(node.Path)));
-            using var document = await GetJsonAsync("status/freespace.php?path=" + path, cancellationToken).ConfigureAwait(false);
-            return document.RootElement.ValueKind == JsonValueKind.Object
+            // Le serveur interroge le nœud ; status/freespace.php ne parle que de la machine qui répond.
+            using var document = await GetJsonAsync("management/index.php?node=home&sub=diskusage&id=" + Number(id), cancellationToken).ConfigureAwait(false);
+            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.TryGetProperty("error", out _)
                 && Size(document.RootElement, "free") is { } free && Size(document.RootElement, "used") is { } used
                 ? new FogDiskSpace(free, used)
                 : null;

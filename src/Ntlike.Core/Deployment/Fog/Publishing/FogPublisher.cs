@@ -618,9 +618,18 @@ public sealed partial class FogPublisher : IDisposable
             var name = RequireDomain();
             var unit = domain.OrganizationalUnit?.Trim() ?? string.Empty;
             var user = JoinUser(domain) ?? string.Empty;
-            var outdated = hosts
-                .Where(h => h.UseAd != "1" || !Same(h.AdDomain, name) || !Same(h.AdOu, unit) || !Same(h.AdUser, user))
-                .ToList();
+            var outdated = new List<int>();
+            for (var i = 0; i < ids.Count; i++)
+            {
+                // Une liste d'hôtes ne donne pas leurs réglages Active Directory.
+                Report((double)i / ids.Count);
+                var host = await Client.GetHostAsync(ids[i], cancellationToken).ConfigureAwait(false);
+                if (host is not null && (host.UseAd != "1" || !Same(host.AdDomain, name) || !Same(host.AdOu, unit) || !Same(host.AdUser, user)))
+                {
+                    outdated.Add(ids[i]);
+                }
+            }
+
             if (outdated.Count == 0)
             {
                 return;
@@ -631,7 +640,7 @@ public sealed partial class FogPublisher : IDisposable
             {
                 var json = new JsonObject();
                 FogRequestJson.AddAd(json, true, name, unit, user, domain.Password, owner._secrets);
-                await Client.JoinAsync(FogClasses.Host, outdated.Select(h => h.Id!.Value).ToList(), json, cancellationToken).ConfigureAwait(false);
+                await Client.JoinAsync(FogClasses.Host, outdated, json, cancellationToken).ConfigureAwait(false);
             }
         }
 

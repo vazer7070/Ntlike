@@ -446,6 +446,10 @@ public sealed class FogStorageNode : FogEntity
     /// <summary>Le nœud accepte les captures.</summary>
     [JsonPropertyName("acceptUpload")]
     public bool? AcceptUpload { get; set; }
+
+    /// <summary>Le nœud répond ; donné par sa fiche, pas par la liste.</summary>
+    [JsonPropertyName("online")]
+    public bool? Online { get; set; }
 }
 
 /// <summary>Système d'exploitation FOG (<c>/os</c>).</summary>
