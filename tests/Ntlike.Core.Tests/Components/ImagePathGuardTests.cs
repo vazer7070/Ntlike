@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.Components;
 
@@ -63,6 +64,57 @@ public class ImagePathGuardTests
 
         Assert.Equal(ImagePathVerdict.Invalid, check.Verdict);
         Assert.Null(check.RelativePath);
+    }
+
+    [Theory]
+    [InlineData(@"Users\All Users", "ProgramData")]
+    [InlineData(@"\users\ALL USERS\Microsoft\Windows\Start Menu\Programs\Contoso.lnk", @"ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso.lnk")]
+    [InlineData(@"Users\All Users\Contoso\*.tmp", @"ProgramData\Contoso\*.tmp")]
+    [InlineData(@"Users\Default User\Contoso", @"Users\Default\Contoso")]
+    [InlineData(@"Documents and Settings\Default User\My Documents\My Music\a.mp3", @"Users\Default\Music\a.mp3")]
+    [InlineData(@"ProgramData\Application Data\Application Data\Contoso", @"ProgramData\Contoso")]
+    [InlineData(@"ProgramData\Start Menu\Programs\Contoso", @"ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso")]
+    [InlineData(@"Users\Default\Local Settings\Temp", @"Users\Default\AppData\Local\Temp")]
+    [InlineData(@"Users\Default\AppData\Local\Application Data\Contoso", @"Users\Default\AppData\Local\Contoso")]
+    [InlineData(@"Users\Public\Documents\My Pictures", @"Users\Public\Pictures")]
+    [InlineData(@"Programmes\Contoso", @"Program Files\Contoso")]
+    [InlineData(@"ProgramData\Bureau\*.lnk", @"Users\Public\Desktop\*.lnk")]
+    [InlineData(@"Users\Default\Menu Démarrer\Programs", @"Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu\Programs")]
+    public void Refuses_CompatibilityLinksAndNamesTheRealPath(string input, string realPath)
+    {
+        // Jonctions de Windows (Documents and Settings, All Users…) : leur cible est un chemin absolu (C:\ProgramData…), qui
+        // peut être un dossier de l'ordinateur qui construit l'image.
+        var check = ImagePathGuard.Check(input);
+
+        Assert.Equal(ImagePathVerdict.Invalid, check.Verdict);
+        Assert.Null(check.RelativePath);
+        Assert.Contains("lien de compatibilité de Windows", check.Problem, StringComparison.Ordinal);
+        Assert.EndsWith($"« {realPath} »", check.Problem, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"ProgramData\Contoso")]
+    [InlineData(@"ProgramData\Desktop Tools")]
+    [InlineData(@"Users\Public\Desktop\*.lnk")]
+    [InlineData(@"Users\Public\Documents\*")]
+    [InlineData(@"Users\Default\AppData\Local\Temp")]
+    [InlineData(@"Users\All Users.old")]
+    public void Allows_RealFoldersNextToCompatibilityLinks(string input)
+    {
+        var check = ImagePathGuard.Check(input);
+
+        Assert.True(check.IsAllowed, check.Problem);
+        Assert.Equal(input, check.RelativePath);
+    }
+
+    [Fact]
+    public void CompatibilityLinks_LeadToRealPaths()
+    {
+        Assert.All(ImagePathGuard.CompatibilityLinks, link =>
+        {
+            Assert.DoesNotContain(ImagePathGuard.CompatibilityLinks.Keys, l => WinPath.IsUnder(link.Value, l));
+            Assert.False(link.Key.StartsWith('\\') || link.Key.EndsWith('\\') || link.Value.StartsWith('\\') || link.Value.EndsWith('\\'));
+        });
     }
 
     [Fact]

@@ -189,11 +189,52 @@ public class ComponentPlannerTests
         ScriptChecks.AssertPowerShell51(script);
     }
 
+    [Fact]
+    public void RemovePaths_WildcardScriptRemovesLinksWithoutTouchingTheirTarget()
+    {
+        if (!Dism.Planning.PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        var preset = new Preset();
+        preset.Components.RemovePaths = [@"Users\Public\Documents\Con*"];
+        var context = TestContexts.Create(preset);
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+        using var ps = new Dism.Planning.PowerShellHarness();
+
+        // Dossier de l'ordinateur (hors de l'image), visé par une jonction de l'image et par un lien vers un fichier.
+        var outside = ps.CreateFile("à conserver", "host", "données.txt");
+        ps.CreateFile("x", "image", "Contoso", "a.txt");
+        ps.CreateFile("x", "image", "Contoso.txt");
+        var kept = ps.CreateFile("x", "image", "autre.txt");
+        var folderLink = Directory.CreateSymbolicLink(ps.PathOf("image", "Con-dossier"), ps.PathOf("host")).FullName;
+        var fileLink = File.CreateSymbolicLink(ps.PathOf("image", "Con-fichier"), outside).FullName;
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script
+            .Replace(@"'C:\NTLike\Mount\Install\Users\Public\Documents'", $"'{ps.PathOf("image")}'", StringComparison.Ordinal)
+            .Replace("'icacls.exe'", $"'{ps.FakeDism}'", StringComparison.Ordinal);
+
+        var run = ps.RunScript(script);
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal([kept], Directory.GetFileSystemEntries(ps.PathOf("image")));
+        Assert.Equal("à conserver", File.ReadAllText(outside));
+
+        // icacls : propriétaire puis droits de chaque élément ; les liens eux-mêmes (/L), sans parcourir leur cible (/T).
+        var folder = ps.PathOf("image", "Contoso");
+        Assert.Equal(
+            new[] { folder, folderLink, fileLink, ps.PathOf("image", "Contoso.txt") }.SelectMany(p => new[] { p, p }).Order(StringComparer.Ordinal),
+            run.Calls.Select(c => c[0]).Order(StringComparer.Ordinal));
+        Assert.All(run.Calls, c => Assert.Contains("/L", c));
+        Assert.All(run.Calls, c => Assert.Equal(c[0] == folder, c.Contains("/T")));
+    }
+
     [Theory]
     [InlineData(@"Windows\System32", ComponentIssueCodes.CriticalRemovePath)]
     [InlineData(@"Windows\WinSxS\*", ComponentIssueCodes.CriticalRemovePath)]
     [InlineData(@"..\Windows\Temp", ComponentIssueCodes.InvalidRemovePath)]
     [InlineData(@"C:\Windows\Temp", ComponentIssueCodes.InvalidRemovePath)]
+    [InlineData(@"Users\All Users\Contoso", ComponentIssueCodes.InvalidRemovePath)]
     public void RemovePaths_RefusesCriticalOrInvalidPaths(string path, string code)
     {
         var preset = new Preset();

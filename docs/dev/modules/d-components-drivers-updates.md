@@ -115,7 +115,10 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 
 - refusé (`NTL-COMP-004`) : chemin absolu (lecteur, flux de données alternatif), réseau, jeton, éléments `.` et `..`,
   caractères interdits ou de contrôle, noms de périphériques réservés, noms courts 8.3, espaces ou points en bordure,
-  jokers ailleurs que dans le dernier élément ;
+  jokers ailleurs que dans le dernier élément, liens de compatibilité de Windows (`ImagePathGuard.CompatibilityLinks` :
+  `Documents and Settings`, `Users\All Users`, `ProgramData\Start Menu`…, dont les noms français). La cible de ces jonctions
+  est un chemin absolu (`C:\ProgramData`) : dans une image montée, elle peut être un dossier de l'ordinateur. Le message
+  indique le chemin réel à utiliser ;
 - refusé (`NTL-COMP-005`) : racine de l'image, dossiers indispensables et leurs parents (`Windows`, `System32`,
   `SysWOW64`, pilotes, `Program Files`, `ProgramData`, profils… : leur contenu reste supprimable), arborescences entières
   (`Windows\WinSxS`, `Windows\servicing`, `Windows\System32\config`, `DriverStore`, `Boot`, `EFI`…), fichiers critiques
@@ -125,7 +128,8 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 Les chemins acceptés produisent un avertissement unique (`NTL-COMP-006`, aucun contrôle de dépendances). Un chemin exact
 devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Un joker dans le dernier élément devient
 un script PowerShell 5.1 qui énumère le dossier parent, prend possession par le SID du groupe Administrateurs
-(`*S-1-5-32-544`, indépendant de la langue) et supprime chaque élément correspondant.
+(`*S-1-5-32-544`, indépendant de la langue) et supprime chaque élément correspondant ; d'un lien (jonction, lien
+symbolique), seul le lien est modifié (`icacls /L`) et supprimé, jamais sa cible.
 
 ## Ajouts : fonctionnalités, capacités, applications
 
@@ -386,8 +390,9 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 - Aucun accès direct au disque à la planification : toutes les lectures passent par `IPlanInputs` ; les fichiers INF
   sont des données non fiables, analysées sans évaluation ni exécution (un fichier est lu en entier en mémoire).
 - Les composants protégés ne peuvent pas être supprimés, même par un motif large ; un motif sans partie fixe est refusé.
-- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, noms 8.3 qui pourraient contourner les
-  contrôles) et les emplacements indispensables ; la suppression par joker reste confinée au dossier parent indiqué.
+- `removePaths` refuse les chemins hors de l'image (absolus, `..`, UNC, liens de compatibilité de Windows, noms 8.3 qui
+  pourraient contourner les contrôles) et les emplacements indispensables ; la suppression par joker reste confinée au
+  dossier parent indiqué et ne suit aucun lien.
 - Les scripts PowerShell générés (copie des points de contrôle, suppression par joker) ciblent Windows PowerShell 5.1,
   utilisent `-LiteralPath`, des littéraux entre apostrophes échappés et des fins de ligne CRLF ; ils sont validés par
   les tests. Les sorties d'erreur d'`icacls` n'interrompent pas le script (comportement de PowerShell 5.1 avec sortie

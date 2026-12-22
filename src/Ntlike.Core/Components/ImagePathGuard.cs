@@ -10,7 +10,7 @@ public enum ImagePathVerdict
     /// <summary>Chemin accepté (la suppression reste dangereuse : aucun contrôle de dépendances).</summary>
     Allowed,
 
-    /// <summary>Chemin mal formé (absolu, <c>..</c>, caractères interdits…).</summary>
+    /// <summary>Chemin mal formé (absolu, <c>..</c>, caractères interdits…) ou qui passe par un lien de compatibilité.</summary>
     Invalid,
 
     /// <summary>Chemin indispensable au système ou à NTLike (ou dossier qui en contient un).</summary>
@@ -34,8 +34,9 @@ public sealed record ImagePathCheck(string? Input, string? RelativePath, ImagePa
 /// <summary>
 /// Contrôle des chemins à supprimer dans une image montée (<c>components.removePaths</c>) : le chemin doit être relatif à la
 /// racine de l'image, sans <c>..</c>, sans jeton, sans nom court 8.3 ambigu ni joker ailleurs que dans le dernier élément,
-/// et ne doit viser ni contenir aucun élément indispensable (Windows, System32, WinSxS, ruches du registre, fichiers
-/// d'amorçage, WebView2, dossiers utilisés par NTLike…).
+/// sans passer par un lien de compatibilité de Windows (<see cref="CompatibilityLinks"/>), et ne doit viser ni contenir
+/// aucun élément indispensable (Windows, System32, WinSxS, ruches du registre, fichiers d'amorçage, WebView2, dossiers
+/// utilisés par NTLike…).
 /// </summary>
 /// <remarks>Filet de sécurité, pas une garantie : une suppression acceptée peut toujours casser l'image.</remarks>
 public static partial class ImagePathGuard
@@ -126,6 +127,59 @@ public static partial class ImagePathGuard
         @"Users\Default\NTUSER.DAT",
     ];
 
+    /// <summary>
+    /// Liens de compatibilité créés par Windows (jonctions et lien symbolique), avec le chemin réel dans l'image, tous deux
+    /// relatifs à sa racine. Leur cible est un chemin absolu (<c>C:\ProgramData</c>, <c>C:\Users</c>…) : dans une image montée,
+    /// un chemin qui les traverse peut donc désigner un dossier de l'ordinateur, et échapperait aux listes d'éléments
+    /// indispensables. Noms communs à toutes les langues, puis ceux ajoutés par les images françaises.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> CompatibilityLinks { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Documents and Settings"] = "Users",
+        [@"Users\All Users"] = "ProgramData",
+        [@"Users\Default User"] = @"Users\Default",
+        [@"ProgramData\Application Data"] = "ProgramData",
+        [@"ProgramData\Desktop"] = @"Users\Public\Desktop",
+        [@"ProgramData\Documents"] = @"Users\Public\Documents",
+        [@"ProgramData\Start Menu"] = @"ProgramData\Microsoft\Windows\Start Menu",
+        [@"ProgramData\Templates"] = @"ProgramData\Microsoft\Windows\Templates",
+        [@"Users\Default\Application Data"] = @"Users\Default\AppData\Roaming",
+        [@"Users\Default\Cookies"] = @"Users\Default\AppData\Local\Microsoft\Windows\INetCookies",
+        [@"Users\Default\Local Settings"] = @"Users\Default\AppData\Local",
+        [@"Users\Default\My Documents"] = @"Users\Default\Documents",
+        [@"Users\Default\NetHood"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Network Shortcuts",
+        [@"Users\Default\PrintHood"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Printer Shortcuts",
+        [@"Users\Default\Recent"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Recent",
+        [@"Users\Default\SendTo"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\SendTo",
+        [@"Users\Default\Start Menu"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu",
+        [@"Users\Default\Templates"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Templates",
+        [@"Users\Default\AppData\Local\Application Data"] = @"Users\Default\AppData\Local",
+        [@"Users\Default\AppData\Local\History"] = @"Users\Default\AppData\Local\Microsoft\Windows\History",
+        [@"Users\Default\AppData\Local\Temporary Internet Files"] = @"Users\Default\AppData\Local\Microsoft\Windows\INetCache",
+        [@"Users\Default\Documents\My Music"] = @"Users\Default\Music",
+        [@"Users\Default\Documents\My Pictures"] = @"Users\Default\Pictures",
+        [@"Users\Default\Documents\My Videos"] = @"Users\Default\Videos",
+        [@"Users\Public\Documents\My Music"] = @"Users\Public\Music",
+        [@"Users\Public\Documents\My Pictures"] = @"Users\Public\Pictures",
+        [@"Users\Public\Documents\My Videos"] = @"Users\Public\Videos",
+
+        ["Programmes"] = "Program Files",
+        [@"ProgramData\Bureau"] = @"Users\Public\Desktop",
+        [@"ProgramData\Menu Démarrer"] = @"ProgramData\Microsoft\Windows\Start Menu",
+        [@"ProgramData\Modèles"] = @"ProgramData\Microsoft\Windows\Templates",
+        [@"Users\Default\Menu Démarrer"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu",
+        [@"Users\Default\Mes documents"] = @"Users\Default\Documents",
+        [@"Users\Default\Modèles"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Templates",
+        [@"Users\Default\Voisinage d'impression"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Printer Shortcuts",
+        [@"Users\Default\Voisinage réseau"] = @"Users\Default\AppData\Roaming\Microsoft\Windows\Network Shortcuts",
+        [@"Users\Default\Documents\Ma musique"] = @"Users\Default\Music",
+        [@"Users\Default\Documents\Mes images"] = @"Users\Default\Pictures",
+        [@"Users\Default\Documents\Mes vidéos"] = @"Users\Default\Videos",
+        [@"Users\Public\Documents\Ma musique"] = @"Users\Public\Music",
+        [@"Users\Public\Documents\Mes images"] = @"Users\Public\Pictures",
+        [@"Users\Public\Documents\Mes vidéos"] = @"Users\Public\Videos",
+    };
+
     private static readonly string[] Tokens = ["{mount}", "{media}", "{workspace}", "{temp}", "{output}", "{preset}"];
 
     private static readonly string[] ReservedNames =
@@ -180,6 +234,13 @@ public static partial class ImagePathGuard
         }
 
         var relative = string.Join('\\', segments);
+        if (CompatibilityLinkOf(relative) is { } link)
+        {
+            return Invalid(
+                path,
+                $"« {link} » est un lien de compatibilité de Windows, dont la cible peut être un dossier de cet ordinateur : indiquez le chemin réel dans l'image, « {FollowCompatibilityLinks(relative)} »");
+        }
+
         var protectedPaths = CriticalFolders.Concat(CriticalTrees).Concat(CriticalFiles).ToList();
         var leaf = segments[^1];
         if (!Wildcard.HasWildcards(leaf))
@@ -222,6 +283,20 @@ public static partial class ImagePathGuard
         }
 
         return new ImagePathCheck(path, relative, ImagePathVerdict.Allowed, null);
+    }
+
+    /// <summary>Lien de compatibilité que <paramref name="relative"/> désigne ou traverse, ou null.</summary>
+    private static string? CompatibilityLinkOf(string relative) => CompatibilityLinks.Keys.FirstOrDefault(l => WinPath.IsUnder(relative, l));
+
+    /// <summary>Chemin réel dans l'image : liens de compatibilité remplacés par leur cible, de proche en proche.</summary>
+    private static string FollowCompatibilityLinks(string relative)
+    {
+        while (CompatibilityLinkOf(relative) is { } link)
+        {
+            relative = CompatibilityLinks[link] + relative[link.Length..];
+        }
+
+        return relative;
     }
 
     /// <summary>Premier élément de <paramref name="path"/> sous <paramref name="parent"/> (racine si vide), ou null s'il n'est pas dessous.</summary>
