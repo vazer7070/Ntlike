@@ -40,6 +40,7 @@ public static class AdditionsPlanner
         private readonly List<PlanAction> _registryActions = [];
         private readonly List<PlanAction> _files = [];
         private readonly List<object?> _binaries = [];
+        private readonly SortedSet<string> _restricted = new(StringComparer.Ordinal);
 
         public IReadOnlyList<PlanStep> Build()
         {
@@ -81,6 +82,11 @@ public static class AdditionsPlanner
 
             if (_files.Count > 0)
             {
+                foreach (var folder in _restricted.Reverse())
+                {
+                    _files.InsertRange(0, RestrictedFolder(context.InImage(PayloadConventions.InImage(PayloadFolder, folder))));
+                }
+
                 steps.Add(new PlanStep
                 {
                     Id = context.StepId("additions.files"),
@@ -155,13 +161,14 @@ public static class AdditionsPlanner
                     }
                 }
 
-                if (pfx && content is not null && !CertificateFiles.CanOpenPfx(content, password))
+                if (pfx && content is not null && !IsPlaceholder(password) && !CertificateFiles.CanOpenPfx(content, password))
                 {
                     Report(IssueSeverity.Warning, AdditionIssues.SecretInvalid, $"{ShortText.Path(name, 60)} ne s'ouvre pas avec ce mot de passe.", path + ".password");
                 }
 
                 var file = Payload("Certificates", deferred.Count, WinPath.GetExtension(source));
                 _files.Add(new CopyAction(source, context.InImage(file.InImage)) { Description = "Certificat " + name, Sensitive = pfx });
+                Restrict("Certificates", pfx);
                 deferred.Add(new PsObject(
                     ("Label", name),
                     ("File", file.Name),
@@ -196,7 +203,9 @@ public static class AdditionsPlanner
                         continue;
                     }
 
-                    _files.Add(new CopyAction(source, context.InImage(file.InImage)) { Description = "Profil Wi-Fi " + label, Sensitive = text is null || WifiProfiles.ContainsKey(text) });
+                    var secret = text is null || WifiProfiles.ContainsKey(text);
+                    _files.Add(new CopyAction(source, context.InImage(file.InImage)) { Description = "Profil Wi-Fi " + label, Sensitive = secret });
+                    Restrict("Wifi", secret);
                 }
                 else
                 {
@@ -210,7 +219,7 @@ public static class AdditionsPlanner
                             continue;
                         }
 
-                        if (!WifiProfiles.IsKey(key, item.Security))
+                        if (!IsPlaceholder(key) && !WifiProfiles.IsKey(key, item.Security))
                         {
                             Report(IssueSeverity.Error, AdditionIssues.SecretInvalid, $"Clé Wi-Fi de {ShortText.Quote(item.Ssid)} : 8 à 63 caractères ASCII attendus.", path + ".key");
                             continue;
@@ -223,6 +232,7 @@ public static class AdditionsPlanner
                         Encoding = TextFileEncoding.Utf8,
                         Sensitive = key is not null,
                     });
+                    Restrict("Wifi", key is not null);
                 }
 
                 profiles.Add(new PsObject(("Label", label), ("File", file.Name)));
@@ -715,6 +725,29 @@ public static class AdditionsPlanner
         }
 
         private void Report(IssueSeverity severity, string code, string message, string path) => context.AddOnce(severity, code, message, path);
+
+        private bool IsPlaceholder(string? secret) => secret is not null && context.Secrets.IsPlaceholder(secret);
+
+        /// <summary>Un dossier qui contient un secret n'est lisible que par SYSTEM et les administrateurs.</summary>
+        private void Restrict(string folder, bool secret)
+        {
+            if (secret)
+            {
+                _restricted.Add(folder);
+            }
+        }
+
+        private IEnumerable<PlanAction> RestrictedFolder(string path) =>
+        [
+            new CreateDirectoryAction(path),
+            new RunProcessAction(
+                context.Tools.IcaclsPath,
+                CommandLine.QuoteAlways(path) + " /inheritance:r /grant:r " + CommandLine.QuoteAlways("*S-1-5-18:(OI)(CI)F") + " " + CommandLine.QuoteAlways("*S-1-5-32-544:(OI)(CI)F"))
+            {
+                Description = "Réserver le dossier à SYSTEM et aux administrateurs",
+                AllowFailure = true,
+            },
+        ];
 
         private static (string Name, string InImage) Payload(string folder, int index, string extension)
         {

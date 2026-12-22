@@ -180,6 +180,8 @@ public sealed partial class AnswerFileService
 
             return MaskedSecrets.Instance.Resolve(secret, purpose);
         }
+
+        public bool IsPlaceholder(string value) => MaskedSecrets.Instance.IsPlaceholder(value);
     }
 
     /// <summary>Second passage : valeurs obtenues ; les secrets des autres sections restent masqués.</summary>
@@ -193,5 +195,7 @@ public sealed partial class AnswerFileService
             secret is not null && _values.TryGetValue((secret.Storage, secret.Protector, secret.Data, purpose), out var value)
                 ? value
                 : MaskedSecrets.Instance.Resolve(secret, purpose);
+
+        public bool IsPlaceholder(string value) => MaskedSecrets.Instance.IsPlaceholder(value);
     }
 }

@@ -55,4 +55,7 @@ public sealed class RecordingSecretResolver : ISecretResolver
 
         return value;
     }
+
+    /// <inheritdoc />
+    public bool IsPlaceholder(string value) => _inner.IsPlaceholder(value);
 }

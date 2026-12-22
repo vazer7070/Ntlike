@@ -17,12 +17,12 @@ public class AdditionsPlannerTests
     private const string Mount = @"C:\NTLike\Mount\Install";
     private const string Payload = Mount + @"\Windows\Setup\NTLike\Additions\";
 
-    private static PlanContext Context(Action<AdditionOptions>? additions = null, AppearanceOptions? appearance = null, InMemoryPlanInputs? inputs = null)
+    private static PlanContext Context(Action<AdditionOptions>? additions = null, AppearanceOptions? appearance = null, InMemoryPlanInputs? inputs = null, ISecretResolver? secrets = null)
     {
         var preset = new Preset { Name = "Test" };
         additions?.Invoke(preset.Additions);
         preset.Settings.Appearance = appearance ?? new AppearanceOptions();
-        return TestContexts.Create(preset, inputs: inputs ?? new InMemoryPlanInputs());
+        return TestContexts.Create(preset, inputs: inputs ?? new InMemoryPlanInputs(), secrets: secrets);
     }
 
     /// <summary>Planifie et vérifie les invariants communs : plan bien formé, scripts valides, messages courts.</summary>
@@ -47,6 +47,21 @@ public class AdditionsPlannerTests
 
         Assert.All(context.Issues, i => Assert.InRange(i.Message.Length, 1, 120));
         return (steps, actions);
+    }
+
+    /// <summary>Le dossier est réservé à SYSTEM et aux administrateurs avant d'y écrire <paramref name="secret"/>.</summary>
+    private static void AssertRestricted(List<PlanAction> actions, string folder, PlanAction secret)
+    {
+        var access = Assert.Single(actions.OfType<RunProcessAction>(), a => a.Arguments.Contains("/inheritance:r", StringComparison.Ordinal));
+        Assert.StartsWith($"\"{Payload}{folder}\" ", access.Arguments);
+        Assert.True(actions.IndexOf(access) < actions.IndexOf(secret));
+    }
+
+    private sealed class PlaceholderSecrets : ISecretResolver
+    {
+        public string? Resolve(SecretValue? secret, string purpose) => "******";
+
+        public bool IsPlaceholder(string value) => value == "******";
     }
 
     private static List<RegistryOperation> Registry(IEnumerable<PlanAction> actions) => actions.OfType<ApplyRegistryAction>().SelectMany(a => a.Operations).ToList();
@@ -86,6 +101,7 @@ public class AdditionsPlannerTests
         Assert.Equal(@"HKLM\NTLIKE_SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\" + CertificateFiles.Thumbprint(der), operation.Key);
         var copy = Assert.Single(actions.OfType<CopyAction>());
         Assert.Equal((Payload + @"Certificates\01.pfx", true), (copy.Destination, copy.Sensitive));
+        AssertRestricted(actions, "Certificates", copy);
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
         Assert.True(hook.ContainsSecret);
         Assert.Contains("Password = 'p''wd'", hook.PowerShell);
@@ -125,6 +141,23 @@ public class AdditionsPlannerTests
     }
 
     [Fact]
+    public void Placeholder_secrets_are_not_judged()
+    {
+        var context = Context(
+            a =>
+            {
+                a.Certificates.Add(new CertificateAddition { Path = @"D:\b.pfx", Password = SecretValue.FromPlain("y") });
+                a.WifiProfiles.Add(new WifiProfileAddition { Ssid = "Atelier", Key = SecretValue.FromPlain("court") });
+            },
+            inputs: new InMemoryPlanInputs().AddBytes(@"D:\b.pfx", AdditionFormatTests.Certificate(password: "x")),
+            secrets: new PlaceholderSecrets());
+
+        Plan(context);
+
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
     public void Wifi_key_only_exists_in_a_sensitive_file()
     {
         var context = Context(a =>
@@ -137,6 +170,7 @@ public class AdditionsPlannerTests
 
         var files = actions.OfType<WriteTextFileAction>().ToList();
         Assert.Equal([true, false], files.Select(f => f.Sensitive));
+        AssertRestricted(actions, "Wifi", files[0]);
         Assert.Contains("motdepasse", files[0].Content);
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
         Assert.Equal(PostSetupHookStage.Early, hook.Stage);

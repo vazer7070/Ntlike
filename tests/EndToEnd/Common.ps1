@@ -107,6 +107,32 @@ function Initialize-TestNetwork([string[]] $DnsServer = @('1.1.1.1', '8.8.8.8'))
     Write-Host "Réseau 192.168.77.0/24 : DHCP et traduction d'adresses prêts (DNS : $($DnsServer -join ', '))."
 }
 
+# Mémoire à donner à une machine virtuelle : ce qui est demandé, réduit à ce que l'hôte peut encore fournir.
+function Get-VmMemory([Parameter(Mandatory)] [int] $Wanted, [int] $Minimum = 2048, [int] $Reserve = 400) {
+    [GC]::Collect()
+    $os = Get-CimInstance Win32_OperatingSystem
+    $free = [int]($os.FreePhysicalMemory / 1KB)
+    $megabytes = [Math]::Max($Minimum, [Math]::Min($Wanted, [Math]::Floor(($free - $Reserve) / 128) * 128))
+    Write-Host ('Mémoire : {0:N0} Mo libres sur {1:N0} ; {2:N0} Mo pour la machine virtuelle.' -f $free, ($os.TotalVisibleMemorySize / 1KB), $megabytes)
+    if ($megabytes -lt $Wanted) {
+        Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 | ForEach-Object { '  {0,6:N0} Mo  {1}' -f ($_.WorkingSet64 / 1MB), $_.ProcessName } | Write-Host
+    }
+    [int] $megabytes
+}
+
+# Démarre une machine virtuelle en réduisant sa mémoire tant que l'hôte n'en a pas assez.
+function Start-TestMachine([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [int] $Megabytes, [int] $Minimum = 1536) {
+    while ($true) {
+        Set-VMMemory -VMName $Name -StartupBytes ($Megabytes * 1MB)
+        try { Start-VM -Name $Name -ErrorAction Stop; Write-Host "Machine $Name démarrée avec $Megabytes Mo."; return }
+        catch {
+            if ("$($_.Exception.Message)" -notmatch '0x8007000E|memory|mémoire' -or $Megabytes - 256 -lt $Minimum) { throw }
+            $Megabytes -= 256
+            Start-Sleep -Seconds 5
+        }
+    }
+}
+
 # Attend que le contrôleur de domaine d'essai publie ses enregistrements et que le compte de jonction puisse s'authentifier.
 function Wait-DomainController([int] $TimeoutMinutes = 20) {
     $limit = (Get-Date).AddMinutes($TimeoutMinutes)

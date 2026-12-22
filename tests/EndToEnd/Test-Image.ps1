@@ -25,7 +25,7 @@ $hives = @{}
 
 function Mount-Hive([string] $Name, [string] $File) {
     # Copie : l'image est montée en lecture seule et une ruche chargée écrit dans ses journaux.
-    $copy = Join-Path $scratch "$Name.hiv"
+    $copy = Join-Path $scratch ('{0}-{1}.hiv' -f $Name, [Guid]::NewGuid().ToString('N').Substring(0, 8))
     Copy-Item -LiteralPath $File -Destination $copy -Force
     & reg.exe load "HKLM\ESSAI_$Name" $copy | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Chargement de la ruche $Name impossible." }
@@ -33,8 +33,16 @@ function Mount-Hive([string] $Name, [string] $File) {
 }
 
 function Dismount-Hives {
-    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
-    foreach ($name in @($hives.Keys)) { & reg.exe unload "HKLM\ESSAI_$name" | Out-Null; $hives.Remove($name) }
+    foreach ($name in @($hives.Keys)) {
+        foreach ($attempt in 1..10) {
+            [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+            & reg.exe unload "HKLM\ESSAI_$name" 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        if ($LASTEXITCODE -ne 0) { Write-Host "Ruche ESSAI_$name encore chargée." }
+        $hives.Remove($name)
+    }
 }
 
 # Clé « en ligne » vers la ruche copiée, écrite indépendamment du code de NTLike.
@@ -195,7 +203,10 @@ try {
     Confirm-Removed "Pilotes d'origine retirés (magasin)" $store $inbox
     Confirm-That "Pilote d'origine conservé : mdmgen.inf" { ('mdmgen.inf' -in $inf) -and ('mdmgen.inf' -in $store) }
     $hosts = [IO.File]::ReadAllLines((Join-Path $mount 'Windows\System32\drivers\etc\hosts'))
-    foreach ($entry in $options.additions.hosts) { Confirm-That "Fichier hosts : $($entry.address)" { @($hosts | Where-Object { ($_ -split '\s+' | Where-Object { $_ }) -join ' ' -eq "$($entry.address) $($entry.names -join ' ')" }).Count -eq 1 } }
+    foreach ($entry in $options.additions.hosts) {
+        $known = @(foreach ($line in $hosts) { $words = @(($line -replace '#.*$', '').Trim() -split '\s+'); if ($words[0] -eq $entry.address) { $words | Select-Object -Skip 1 } })
+        Confirm-That "Fichier hosts : $($entry.address)" { $missing = @($entry.names | Where-Object { $known -notcontains $_ }); if ($missing) { "absent : $($missing -join ', ')" } else { $true } }
+    }
     $shell = New-Object -ComObject WScript.Shell
     $places = @{ publicDesktop = 'Users\Public\Desktop'; startMenu = 'ProgramData\Microsoft\Windows\Start Menu\Programs'; startup = 'ProgramData\Microsoft\Windows\Start Menu\Programs\Startup' }
     foreach ($shortcut in $options.additions.shortcuts) {
@@ -222,9 +233,14 @@ try {
             if ("$result" -eq 'valide') { $true } else { "$result" }
         }
     }
-    Confirm-That 'Aucun mot de passe en clair dans les scripts copiés' {
-        $found = @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Setup') -Recurse -File | Where-Object { $env:NTLIKE_ESSAI_MOTDEPASSE -and [IO.File]::ReadAllText($_.FullName).Contains($env:NTLIKE_ESSAI_MOTDEPASSE) })
-        if ($found) { $found.FullName -join ', ' } else { $true }
+    Confirm-That 'Mots de passe : seulement dans des dossiers réservés à SYSTEM et aux administrateurs' {
+        $exposed = foreach ($file in Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Setup') -Recurse -File) {
+            $text = [IO.File]::ReadAllText($file.FullName)
+            if (-not @($env:NTLIKE_ESSAI_MOTDEPASSE, $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE | Where-Object { $_ -and $text.Contains($_) }).Count) { continue }
+            $readers = @((Get-Acl -LiteralPath $file.FullName).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544' })
+            if ($readers) { '{0} ({1})' -f $file.FullName.Substring($mount.Length), ($readers -join ', ') } else { Write-Host "  réservé : $($file.FullName.Substring($mount.Length))" }
+        }
+        if ($exposed) { $exposed -join ' ; ' } else { $true }
     }
 
     Write-Section 'Registre hors ligne'
@@ -260,6 +276,7 @@ try {
     foreach ($id in $options.registry.tweaks) {
         $tweak = $catalog.tweaks | Where-Object id -eq $id
         if (($tweak.minBuild -and $build -lt $tweak.minBuild) -or ($tweak.maxBuild -and $build -gt $tweak.maxBuild)) { Add-Check "Réglage $id" 'IGNORE' 'hors des versions concernées'; continue }
+        if ($tweak.editions -and -not @($tweak.editions | Where-Object { $edition -like "$_*" -or ($_ -eq 'Client' -and $edition -notlike 'Server*') }).Count) { Add-Check "Réglage $id" 'IGNORE' 'hors des éditions concernées'; continue }
         $sets = @(, @($tweak.operations))
         foreach ($variant in @($tweak.variants)) { if ($variant -and @($variant.editions | Where-Object { $edition -like "$_*" }).Count) { $sets = @(, @($variant.operations)) + $sets } }
         $problems = @(@($sets[0]) | Where-Object { $_ } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })

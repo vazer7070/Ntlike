@@ -31,6 +31,8 @@ internal sealed class ProbeSecretResolver : ISecretResolver
         return placeholder;
     }
 
+    public bool IsPlaceholder(string value) => _placeholders.ContainsValue(value);
+
     /// <summary>Clés des secrets dont la valeur fictive figure dans <paramref name="steps"/>, en clair ou encodée pour un fichier de réponses.</summary>
     public IReadOnlySet<string> FindUsed(IEnumerable<PlanStep> steps)
     {
@@ -61,4 +63,6 @@ internal sealed class SelectiveSecretResolver(IReadOnlySet<string> used, ISecret
 {
     public string? Resolve(SecretValue? secret, string purpose) =>
         secret is not null && used.Contains(ProbeSecretResolver.Key(secret, purpose)) ? real.Resolve(secret, purpose) : probe.Resolve(secret, purpose);
+
+    public bool IsPlaceholder(string value) => probe.IsPlaceholder(value) || real.IsPlaceholder(value);
 }

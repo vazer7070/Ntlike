@@ -65,11 +65,12 @@ try {
     $disk = Join-Path $WorkDirectory 'disque.vhdx'
     if (Test-Path -LiteralPath $disk) { Remove-Item -LiteralPath $disk -Force }
     if ($VirtualDisk) { New-VHD -Path $disk -ParentPath $VirtualDisk -Differencing | Out-Null } else { New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null }
+    $MemoryMegabytes = Get-VmMemory $MemoryMegabytes
     New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -SwitchName $script:NetworkName -Path $WorkDirectory | Out-Null
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
     if (-not $VirtualDisk) { Add-VMDvdDrive -VMName $name -Path $Iso }
     Set-VMFirmware -VMName $name -FirstBootDevice $(if ($VirtualDisk) { Get-VMHardDiskDrive -VMName $name } else { Get-VMDvdDrive -VMName $name }) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
-    Start-VM -Name $name
+    Start-TestMachine $name $MemoryMegabytes
     $started = Get-Date
     $limit = $started.AddMinutes($TimeoutMinutes)
 

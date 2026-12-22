@@ -379,6 +379,8 @@ public sealed class BuildService
 
             return PreviewSecret;
         }
+
+        public bool IsPlaceholder(string value) => value == PreviewSecret || inner.IsPlaceholder(value);
     }
 
     /// <summary>Résolveur d'un plan à exécuter : réponses déjà saisies, sans nouvelle question depuis un autre thread.</summary>

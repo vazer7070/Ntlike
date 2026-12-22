@@ -77,6 +77,9 @@ public interface ISecretResolver
     /// <param name="purpose">Libellé lisible (ex. « Mot de passe du compte de jonction ») utilisé pour la saisie et les erreurs.</param>
     /// <exception cref="SecretResolutionException">Le secret ne peut pas être résolu.</exception>
     string? Resolve(SecretValue? secret, string purpose);
+
+    /// <summary>Vrai si <paramref name="value"/> tient lieu du secret (aperçu, vérification) : son contenu ne doit pas être jugé.</summary>
+    bool IsPlaceholder(string value) => false;
 }
 
 public sealed class SecretResolutionException : Exception

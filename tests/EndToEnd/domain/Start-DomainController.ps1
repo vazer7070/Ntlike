@@ -52,7 +52,7 @@ finally { Dismount-VHD -Path $seed }
 Write-Section 'Contrôleur de domaine : machine virtuelle'
 Initialize-TestNetwork -DnsServer $script:DomainControllerAddress
 New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -SwitchName $script:NetworkName -Path $WorkDirectory | Out-Null
-Set-VM -Name $name -ProcessorCount ([Math]::Max(1, [Environment]::ProcessorCount - 1)) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
+Set-VM -Name $name -ProcessorCount ([Math]::Max(1, [Environment]::ProcessorCount - 1)) -DynamicMemory -MemoryMinimumBytes 512MB -MemoryMaximumBytes ($MemoryMegabytes * 1MB) -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
 Set-VMFirmware -VMName $name -EnableSecureBoot Off
 Add-VMHardDiskDrive -VMName $name -Path $seed
 Start-VM -Name $name

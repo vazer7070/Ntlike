@@ -85,6 +85,8 @@ internal sealed class SecretSession
                 throw;
             }
         }
+
+        public bool IsPlaceholder(string value) => inner.IsPlaceholder(value);
     }
 }
 
@@ -98,4 +100,6 @@ internal sealed class PlaceholderSecretResolver : ISecretResolver
     public const string Placeholder = "Secret-non-resolu-1";
 
     public string? Resolve(SecretValue? secret, string purpose) => secret is null || secret.IsEmpty ? null : Placeholder;
+
+    public bool IsPlaceholder(string value) => value == Placeholder;
 }

@@ -72,4 +72,6 @@ internal sealed class MaskedSecrets : ISecretResolver
     public static MaskedSecrets Instance { get; } = new();
 
     public string? Resolve(SecretValue? secret, string purpose) => secret is null || secret.IsEmpty ? null : BuildService.PreviewSecret;
+
+    public bool IsPlaceholder(string value) => value == BuildService.PreviewSecret;
 }
