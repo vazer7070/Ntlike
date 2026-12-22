@@ -186,6 +186,13 @@ public sealed partial class FogHostFormViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
+        if (Image.Error is not null)
+        {
+            Operation.Clear();
+            Operation.Fail(Title, new FogError("Image inconnue de FOG."));
+            return;
+        }
+
         var newGroups = Groups.Names.Except(_context.Connection.Lists.Groups.Select(g => g.Name), StringComparer.OrdinalIgnoreCase).Any();
         var done = IsNew
             ? await Operation.RunAsync("Création du poste", (_, token) => CreateAsync(_context.Connection.Require(), token))

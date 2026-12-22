@@ -81,7 +81,6 @@ public sealed partial class FogDriverModelRow : ObservableObject
 public sealed partial class FogDriversViewModel : FogSectionViewModel
 {
     private IReadOnlyList<string> _serverModels = [];
-    private bool _isVisible;
 
     public FogDriversViewModel(FogContext context)
         : base(context)
@@ -308,15 +307,10 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
         _serverModels = [];
         RefreshKnownModels();
         base.OnConnectionChanged();
-        if (_isVisible)
-        {
-            _ = ReadServerModelsAsync();
-        }
     }
 
     public override void OnVisibleChanged(bool isVisible)
     {
-        _isVisible = isVisible;
         OnPropertyChanged(nameof(SshHostPlaceholder));
         if (isVisible && _serverModels.Count == 0)
         {

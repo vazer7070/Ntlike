@@ -201,7 +201,15 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanUseTargets))]
-    private void Launch() => Panel = new FogHostTaskViewModel(Context, this, Targets);
+    private void Launch()
+    {
+        var form = new FogHostTaskViewModel(Context, this, Targets);
+        form.Launched += (_, _) => TaskLaunched?.Invoke(this, EventArgs.Empty);
+        Panel = form;
+    }
+
+    /// <summary>Une tâche vient d'être lancée.</summary>
+    internal event EventHandler? TaskLaunched;
 
     [RelayCommand(CanExecute = nameof(CanUseServer))]
     private void Import() => Panel = new FogHostImportViewModel(Context, this);

@@ -134,7 +134,7 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
     internal void RefreshLists()
     {
         var lists = _context.Connection.Lists;
-        var others = lists.TaskTypes.Where(t => !Common.Contains(t.Id)).Select(t => new Choice<int>(t.Id, Label(t))).OrderBy(t => t.Label, StringComparer.CurrentCultureIgnoreCase);
+        var others = lists.TaskTypes.Where(t => !Common.Contains(t.Id)).Select(t => new Choice<int>(t.Id, TypeLabel(t))).OrderBy(t => t.Label, StringComparer.CurrentCultureIgnoreCase);
         var wanted = Common.Select(t => new Choice<int>(t, FogTaskTypes.Describe(t))).Concat(others).ToList();
         if (!wanted.SequenceEqual(TaskTypes))
         {
@@ -156,6 +156,11 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
         FogTaskSchedule? schedule;
         try
         {
+            if (((HasImage ? Image.Error : null) ?? (NeedsSnapin ? Snapin.Error : null)) is { } typo)
+            {
+                throw new ArgumentException(typo);
+            }
+
             schedule = Schedule();
             options = Options();
             var group = !string.IsNullOrWhiteSpace(_group);
@@ -256,7 +261,7 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
     private FogNamed? Known(string? group) => _context.Connection.Lists.Groups.FirstOrDefault(g => string.Equals(g.Name, group?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Libellé français d'un type connu, sinon celui du serveur.</summary>
-    private static string Label(FogNamed type)
+    internal static string TypeLabel(FogNamed type)
     {
         var text = FogTaskTypes.Describe(type.Id);
         return text.StartsWith("Tâche de type", StringComparison.Ordinal) ? type.Name : text;
