@@ -81,3 +81,65 @@ function Save-Download([Parameter(Mandatory)] [string] $Url, [Parameter(Mandator
     if ($LASTEXITCODE -ne 0) { throw "Téléchargement impossible ($LASTEXITCODE) : $Url" }
     Move-Item -LiteralPath "$Path.partiel" -Destination $Path
 }
+
+# Réseau des machines virtuelles de l'essai : commutateur interne, traduction d'adresses et DHCP sur cet ordinateur.
+$script:NetworkName = 'ntlike-essai'
+$script:NetworkGateway = '192.168.77.1'
+$script:DomainName = 'essai.ntlike.test'
+$script:DomainControllerAddress = '192.168.77.10'
+
+function Initialize-TestNetwork([string[]] $DnsServer = @('1.1.1.1', '8.8.8.8')) {
+    $alias = "vEthernet ($script:NetworkName)"
+    if (-not (Get-VMSwitch -Name $script:NetworkName -ErrorAction SilentlyContinue)) { New-VMSwitch -Name $script:NetworkName -SwitchType Internal | Out-Null }
+    $adapter = Get-NetAdapter -Name $alias
+    if (-not (Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress $script:NetworkGateway -ErrorAction SilentlyContinue)) {
+        New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress $script:NetworkGateway -PrefixLength 24 | Out-Null
+    }
+    if (-not (Get-NetNat -Name $script:NetworkName -ErrorAction SilentlyContinue)) { New-NetNat -Name $script:NetworkName -InternalIPInterfaceAddressPrefix 192.168.77.0/24 | Out-Null }
+    Install-WindowsFeature DHCP -IncludeManagementTools | Out-Null
+    if (-not (Get-DhcpServerv4Scope -ScopeId 192.168.77.0 -ErrorAction SilentlyContinue)) {
+        Add-DhcpServerv4Scope -Name $script:NetworkName -StartRange 192.168.77.50 -EndRange 192.168.77.99 -SubnetMask 255.255.255.0
+    }
+    Set-DhcpServerv4OptionValue -ScopeId 192.168.77.0 -Router $script:NetworkGateway -DnsServer $DnsServer -Force
+    Set-DhcpServerv4Binding -InterfaceAlias $alias -BindingState $true
+    Restart-Service DHCPServer
+    Write-Host "Réseau 192.168.77.0/24 : DHCP et traduction d'adresses prêts (DNS : $($DnsServer -join ', '))."
+}
+
+# Attend que le contrôleur de domaine d'essai publie ses enregistrements et que le compte de jonction puisse s'authentifier.
+function Wait-DomainController([int] $TimeoutMinutes = 20) {
+    $limit = (Get-Date).AddMinutes($TimeoutMinutes)
+    $reason = ''
+    while ((Get-Date) -lt $limit) {
+        try {
+            $null = Resolve-DnsName "_ldap._tcp.dc._msdcs.$script:DomainName" -Type SRV -Server $script:DomainControllerAddress -DnsOnly -ErrorAction Stop
+            $null = Find-DomainComputer '*'
+            return $true
+        }
+        catch { $reason = $_.Exception.Message; Start-Sleep -Seconds 10 }
+    }
+    foreach ($log in 'installation.log', 'domaine.log') {
+        Write-Host "--- Contrôleur de domaine : $log"
+        try {
+            $text = (New-Object Net.WebClient).DownloadString("http://${script:DomainControllerAddress}:8099/$log")
+            ($text -split "`n" | Select-Object -Last 60) -join "`n" | Write-Host
+        }
+        catch { Write-Host "Illisible : $($_.Exception.Message)" }
+    }
+    throw "Contrôleur de domaine indisponible après $TimeoutMinutes min : $reason"
+}
+
+# Comptes ordinateurs de l'unité d'organisation « Postes », lus avec le compte de jonction.
+function Find-DomainComputer([string] $Name) {
+    $root = New-Object System.DirectoryServices.DirectoryEntry "LDAP://$script:DomainControllerAddress/OU=Postes,DC=essai,DC=ntlike,DC=test", 'ESSAI\jonction', $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE
+    try {
+        $searcher = New-Object System.DirectoryServices.DirectorySearcher $root, "(&(objectCategory=computer)(name=$Name))", @('name', 'dNSHostName', 'distinguishedName', 'operatingSystem', 'userAccountControl')
+        foreach ($entry in $searcher.FindAll()) {
+            [pscustomobject]@{
+                Nom = "$($entry.Properties['name'])"; NomDns = "$($entry.Properties['dnshostname'])"
+                Chemin = "$($entry.Properties['distinguishedname'])"; Systeme = "$($entry.Properties['operatingsystem'])"
+            }
+        }
+    }
+    finally { $root.Dispose() }
+}

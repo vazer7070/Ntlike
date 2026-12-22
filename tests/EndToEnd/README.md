@@ -10,13 +10,16 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. |
+| `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
 
 ## Dans GitHub Actions
 
 Onglet **Actions** > **Essai complet** > **Run workflow**. L'essai n'est jamais lancé automatiquement : il dure une à deux
-heures, et les minutes Windows comptent double dans le quota d'un dépôt privé. L'image est la version d'évaluation de
+heures, et les minutes Windows comptent double dans le quota d'un dépôt privé. Avec « Joindre le poste installé à un domaine
+d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d'organisation, le canal sécurisé, les
+administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO.
 
 ## Sur une machine de test
@@ -24,11 +27,11 @@ Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accept
 Dans une console PowerShell ouverte en administrateur :
 
 ```powershell
-.\tests\EndToEnd\Invoke-FullTest.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\essai -Install
+.\tests\EndToEnd\Invoke-FullTest.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\essai -Install -Domain
 ```
 
-`-Install` et `-Wds` configurent la machine (Hyper-V, DHCP, NAT, rôle WDS) : utilisez une machine jetable. Sans ces options,
-seul le dossier de travail est modifié.
+`-Install`, `-Domain` et `-Wds` configurent la machine (Hyper-V, DHCP, NAT, rôle WDS) : utilisez une machine jetable. Sans ces
+options, seul le dossier de travail est modifié.
 
 ## Serveur FOG jetable
 

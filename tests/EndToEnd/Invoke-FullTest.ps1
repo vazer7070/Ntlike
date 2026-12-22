@@ -4,7 +4,8 @@
 .DESCRIPTION
   À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
   Rien n'est modifié en dehors du dossier de travail, sauf avec -Wds (rôle WDS) et -Install (Hyper-V, DHCP, NAT) : réservez ces
-  options à une machine jetable.
+  options à une machine jetable. -Domain ajoute un contrôleur de domaine d'essai (Samba, dans une machine virtuelle) que le poste
+  installé doit rejoindre.
 .EXAMPLE
   .\Invoke-FullTest.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_25H2_French_x64.iso -WorkDirectory D:\ntlike -Install
 #>
@@ -16,6 +17,7 @@ param(
     [string] $WorkDirectory = 'D:\ntlike',
     [switch] $Wds,
     [switch] $Install,
+    [switch] $Domain,
     [int] $InstallTimeoutMinutes = 60
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -28,7 +30,10 @@ New-Item -ItemType Directory -Force -Path $WorkDirectory, $report | Out-Null
 $failures = 0
 
 if (-not $env:NTLIKE_ESSAI_MOTDEPASSE) { $env:NTLIKE_ESSAI_MOTDEPASSE = 'Essai-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + '-7' }
-if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$($env:NTLIKE_ESSAI_MOTDEPASSE)" }
+if ($Domain -and -not $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE) { $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE = 'Jonction-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + '-7' }
+foreach ($secret in $env:NTLIKE_ESSAI_MOTDEPASSE, $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE) {
+    if ($env:GITHUB_ACTIONS -and $secret) { Write-Host "::add-mask::$secret" }
+}
 
 Write-Section 'Image de départ'
 if ($Image -match '^https://') {
@@ -39,12 +44,20 @@ if ($Image -match '^https://') {
 '{0} : {1:N2} Go' -f $Image, ((Get-Item -LiteralPath $Image).Length / 1GB) | Write-Host
 
 & (Join-Path $PSScriptRoot 'New-TestInputs.ps1') -Directory $inputs
-if ($Wds) {
-    & (Join-Path $PSScriptRoot 'Test-Wds.ps1') -Install
+if ($Wds) { & (Join-Path $PSScriptRoot 'Test-Wds.ps1') -Install }
+if ($Domain) {
+    try { & (Join-Path $PSScriptRoot 'domain\Start-DomainController.ps1') -WorkDirectory (Join-Path $WorkDirectory 'domaine') }
+    catch { Add-Check "Contrôleur de domaine d'essai" 'ECHEC' $_.Exception.Message }
 }
-else {
+if ($Domain -or -not $Wds) {
     $content = [IO.File]::ReadAllText($preset) | ConvertFrom-Json
-    $content.deployment.wds.runImport = $false
+    if (-not $Wds) { $content.deployment.wds.runImport = $false }
+    if ($Domain) {
+        $content.domain = [pscustomobject]@{
+            mode = 'postSetup'; domain = $script:DomainName; organizationalUnit = 'OU=Postes,DC=essai,DC=ntlike,DC=test'
+            username = 'jonction'; password = @{ storage = 'environment'; data = 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE' }; localAdministrators = @('ESSAI\Support')
+        }
+    }
     [IO.File]::WriteAllText($preset, ($content | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding $false))
 }
 
@@ -78,7 +91,7 @@ if (Test-Path -LiteralPath $iso) {
         $failures += $LASTEXITCODE
     }
     if ($Install) {
-        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'machine') -TimeoutMinutes $InstallTimeoutMinutes
+        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'machine') -TimeoutMinutes $InstallTimeoutMinutes -MemoryMegabytes $(if ($Domain) { 3584 } else { 4096 })
         $failures += $LASTEXITCODE
     }
 }

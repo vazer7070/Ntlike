@@ -1,0 +1,7 @@
+version: 2
+ethernets:
+  lan:
+    match: { name: "e*" }
+    addresses: [@@ADRESSE@@/24]
+    routes: [{ to: default, via: @@PASSERELLE@@ }]
+    nameservers: { addresses: [@@DNS@@] }

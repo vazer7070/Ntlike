@@ -1,0 +1,55 @@
+#cloud-config
+# Contrôleur de domaine d'essai : Samba AD sur Ubuntu 24.04. Les valeurs @@…@@ sont remplacées par Start-DomainController.ps1.
+hostname: dc1
+fqdn: dc1.essai.ntlike.test
+manage_etc_hosts: false
+ssh_pwauth: false
+disable_root: true
+package_update: true
+package_upgrade: false
+packages: [samba-ad-dc, samba-ad-provision, ldb-tools, winbind]
+write_files:
+  - path: /root/domaine.sh
+    permissions: "0700"
+    content: |
+      #!/bin/bash
+      # Crée le domaine essai.ntlike.test, l'unité d'organisation Postes et le compte « jonction », qui n'a que la délégation
+      # nécessaire (créer et gérer les ordinateurs de cette unité).
+      set -euo pipefail
+      exec > >(tee -a /srv/journal/domaine.log /dev/console) 2>&1
+      trap 'echo "NTLIKE-DOMAINE : échec ligne $LINENO"' ERR
+      export HOME=/root
+      base='DC=essai,DC=ntlike,DC=test'
+      printf '127.0.0.1 localhost\n@@ADRESSE@@ dc1.essai.ntlike.test dc1\n' > /etc/hosts
+      systemctl disable --now smbd nmbd winbind 2>/dev/null || true
+      systemctl mask smbd nmbd winbind
+      mkdir -p /etc/systemd/resolved.conf.d
+      printf '[Resolve]\nDNSStubListener=no\n' > /etc/systemd/resolved.conf.d/domaine.conf
+      systemctl restart systemd-resolved
+      rm -f /etc/samba/smb.conf
+      samba-tool domain provision --server-role=dc --use-rfc2307 --dns-backend=SAMBA_INTERNAL \
+        --realm=ESSAI.NTLIKE.TEST --domain=ESSAI --adminpass='@@ADMINISTRATEUR@@' --host-ip=@@ADRESSE@@ \
+        --option='interfaces = lo @@ADRESSE@@/24' --option='bind interfaces only = yes' --option='dns forwarder = @@DNS@@'
+      cp /var/lib/samba/private/krb5.conf /etc/krb5.conf
+      rm -f /etc/resolv.conf
+      printf 'nameserver 127.0.0.1\nsearch essai.ntlike.test\n' > /etc/resolv.conf
+      systemctl unmask samba-ad-dc
+      systemctl enable --now samba-ad-dc
+      for i in $(seq 120); do samba-tool domain info 127.0.0.1 > /dev/null 2>&1 && break; sleep 1; done
+      samba-tool ou create "OU=Postes,$base"
+      samba-tool user create jonction '@@JONCTION@@' --description='Compte de jonction délégué'
+      samba-tool user setexpiry jonction --noexpiry
+      samba-tool group add Support --description='Administrateurs locaux des postes'
+      samba-tool user create technicien '@@JONCTION@@'
+      samba-tool group addmembers Support technicien
+      sid=$(ldbsearch -H /var/lib/samba/private/sam.ldb '(sAMAccountName=jonction)' objectSid | sed -n 's/^objectSid: //p')
+      # bf967a86-… : classe « computer ». Création et suppression dans l'unité, contrôle total des ordinateurs qu'elle contient.
+      class=bf967a86-0de6-11d0-a285-00aa003049e2
+      samba-tool dsacl set --objectdn="OU=Postes,$base" --sddl="(OA;CI;CCDC;$class;;$sid)(OA;CIIO;GA;;$class;$sid)"
+      echo 'NTLIKE-DOMAINE : prêt'
+runcmd:
+  # Journaux lisibles depuis l'hôte (Wait-DomainController les affiche en cas d'échec) : http://@@ADRESSE@@:8099/
+  - [mkdir, -p, /srv/journal]
+  - [ln, -s, /var/log/cloud-init-output.log, /srv/journal/installation.log]
+  - [systemd-run, --unit=journal, python3, -m, http.server, "8099", --directory, /srv/journal]
+  - [/root/domaine.sh]

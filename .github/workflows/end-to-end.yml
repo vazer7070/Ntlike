@@ -27,6 +27,10 @@ on:
         description: "Installer l'image dans une machine virtuelle"
         type: boolean
         default: true
+      domaine:
+        description: "Joindre le poste installé à un domaine d'essai (Samba AD)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -100,9 +104,10 @@ jobs:
           IMAGE: ${{ inputs.image }}
           WDS: ${{ inputs.wds }}
           INSTALLER: ${{ inputs.installer }}
+          DOMAINE: ${{ inputs.domaine }}
         run: |
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          ./tests/EndToEnd/Invoke-FullTest.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true')
+          ./tests/EndToEnd/Invoke-FullTest.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4

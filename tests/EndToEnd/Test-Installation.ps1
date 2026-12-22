@@ -4,6 +4,7 @@
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
+  Si le preset joint un domaine, celui-ci doit être le domaine d'essai (domain\Start-DomainController.ps1).
   L'écran est imprimé dans le journal (JPEG en base64) à chaque changement notable.
 #>
 [CmdletBinding()]
@@ -13,14 +14,14 @@ param(
     [Parameter(Mandatory)] [string] $WorkDirectory,
     [Parameter(Mandatory)] [string] $ReportDirectory,
     [int] $TimeoutMinutes = 60,
-    [int] $MemoryGigabytes = 4,
+    [int] $MemoryMegabytes = 4096,
     [switch] $KeepMachine
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $name = 'ntlike-essai'
-$network = 'ntlike-essai'
 $options = [IO.File]::ReadAllText($Preset, (New-Object System.Text.UTF8Encoding $false)) | ConvertFrom-Json
 $account = $options.unattend.localAccounts[0].name
+$joins = "$($options.domain.mode)" -eq 'postSetup'
 $password = ConvertTo-SecureString $env:NTLIKE_ESSAI_MOTDEPASSE -AsPlainText -Force
 $credential = New-Object System.Management.Automation.PSCredential $account, $password
 $screens = Join-Path $ReportDirectory 'ecrans'
@@ -47,20 +48,11 @@ function Invoke-Guest([scriptblock] $Block, [object[]] $Arguments = @()) {
 try {
     Write-Section 'Réseau de la machine virtuelle'
     try {
-        if (-not (Get-VMSwitch -Name $network -ErrorAction SilentlyContinue)) { New-VMSwitch -Name $network -SwitchType Internal | Out-Null }
-        $adapter = Get-NetAdapter -Name "vEthernet ($network)"
-        if (-not (Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress 192.168.77.1 -ErrorAction SilentlyContinue)) {
-            New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress 192.168.77.1 -PrefixLength 24 | Out-Null
+        if ($joins) {
+            Initialize-TestNetwork -DnsServer $script:DomainControllerAddress
+            Confirm-That "Contrôleur de domaine d'essai prêt" { Wait-DomainController }
         }
-        if (-not (Get-NetNat -Name $network -ErrorAction SilentlyContinue)) { New-NetNat -Name $network -InternalIPInterfaceAddressPrefix 192.168.77.0/24 | Out-Null }
-        Install-WindowsFeature DHCP -IncludeManagementTools | Out-Null
-        if (-not (Get-DhcpServerv4Scope -ScopeId 192.168.77.0 -ErrorAction SilentlyContinue)) {
-            Add-DhcpServerv4Scope -Name $network -StartRange 192.168.77.50 -EndRange 192.168.77.99 -SubnetMask 255.255.255.0
-            Set-DhcpServerv4OptionValue -ScopeId 192.168.77.0 -Router 192.168.77.1 -DnsServer 1.1.1.1, 8.8.8.8 -Force
-        }
-        Set-DhcpServerv4Binding -InterfaceAlias "vEthernet ($network)" -BindingState $true
-        Restart-Service DHCPServer
-        Write-Host 'Réseau 192.168.77.0/24 : DHCP et NAT prêts.'
+        else { Initialize-TestNetwork }
     }
     catch { Write-Host "Réseau incomplet (la machine sera installée sans Internet) : $($_.Exception.Message)" }
 
@@ -68,7 +60,7 @@ try {
     $disk = Join-Path $WorkDirectory 'disque.vhdx'
     if (Test-Path -LiteralPath $disk) { Remove-Item -LiteralPath $disk -Force }
     New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null
-    New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryGigabytes * 1GB) -VHDPath $disk -SwitchName $network -Path $WorkDirectory | Out-Null
+    New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -SwitchName $script:NetworkName -Path $WorkDirectory | Out-Null
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
     Add-VMDvdDrive -VMName $name -Path $Iso
     Set-VMFirmware -VMName $name -FirstBootDevice (Get-VMDvdDrive -VMName $name) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
@@ -110,12 +102,13 @@ try {
         $sid = (Get-LocalUser -Name $env:USERNAME).SID.Value
         $explorer = "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
         [ordered]@{
-            Ordinateur = $env:COMPUTERNAME; Groupe = $cs.Workgroup; DansUnDomaine = $cs.PartOfDomain
+            Ordinateur = $env:COMPUTERNAME; Groupe = $cs.Workgroup; DansUnDomaine = $cs.PartOfDomain; Domaine = $cs.Domain
+            CanalSecurise = $(if ($cs.PartOfDomain) { try { Test-ComputerSecureChannel } catch { $_.Exception.Message } })
             Systeme = $os.Caption; Version = $os.Version; Langues = @($os.MUILanguages); Proprietaire = $os.RegisteredUser; Organisation = $os.Organization
             Culture = (Get-Culture).Name; LangueSysteme = (Get-WinSystemLocale).Name; Fuseau = (Get-TimeZone).Id
             Clavier = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Keyboard Layout\Preload" -ErrorAction SilentlyContinue).'1')"
             Comptes = @(Get-LocalUser | ForEach-Object { '{0} ({1}) {2}' -f $_.Name, $_.FullName, $(if ($_.Enabled) { 'actif' } else { 'désactivé' }) })
-            Administrateurs = @(Get-LocalGroupMember -SID 'S-1-5-32-544' | ForEach-Object Name)
+            Administrateurs = @(Get-CimInstance -Query "ASSOCIATORS OF {Win32_Group.Domain='$env:COMPUTERNAME',Name='$((Get-LocalGroup -SID 'S-1-5-32-544').Name)'} WHERE AssocClass=Win32_GroupUser" | ForEach-Object { "$($_.Domain)\$($_.Name)" })
             Partitions = @(Get-Partition -DiskNumber 0 | ForEach-Object { '{0}: {1} {2:N0} Mo {3}' -f $_.PartitionNumber, $_.Type, ($_.Size / 1MB), $_.DriveLetter })
             Recuperation = (& reagentc.exe /info | Out-String)
             Applications = @(Get-AppxPackage -AllUsers | ForEach-Object Name | Sort-Object -Unique)
@@ -132,7 +125,7 @@ try {
             Taches = @(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
             Adresses = @(Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object IPAddress)
             ErreursInstallation = "$(Get-Content 'C:\Windows\Panther\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)$(Get-Content 'C:\Windows\Panther\UnattendGC\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)"
-            Journaux = @(Get-ChildItem 'C:\Windows\Logs\NTLike' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object { [ordered]@{ Nom = $_.Name; Texte = (Read-Log $_.FullName) } })
+            Journaux = @(Get-ChildItem 'C:\Windows\Logs\NTLike', 'C:\Windows\debug\netsetup.log' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object { [ordered]@{ Nom = $_.Name; Texte = (Read-Log $_.FullName) } })
         } | ConvertTo-Json -Depth 6
     }
     $facts = "$json" | ConvertFrom-Json
@@ -144,7 +137,22 @@ try {
     foreach ($log in $facts.Journaux) { Write-Host ''; Write-Host "--- $($log.Nom)"; Write-Host $log.Texte }
 
     Confirm-That "Nom de l'ordinateur" { if ($facts.Ordinateur -match '^ESSAI-[A-Z0-9]{5}$') { $true } else { $facts.Ordinateur } } $facts.Ordinateur
-    Confirm-Equal 'Groupe de travail' $options.domain.workgroup $facts.Groupe
+    if ($joins) {
+        Confirm-Equal 'Poste membre du domaine' $options.domain.domain $facts.Domaine
+        Confirm-Equal 'Canal sécurisé avec le domaine' $true $facts.CanalSecurise
+        Confirm-That "Compte ordinateur dans l'unité d'organisation, sous son nom définitif" {
+            $computers = @(Find-DomainComputer '*')
+            $found = $computers | Where-Object { $_.Nom -eq $facts.Ordinateur -and $_.Chemin -eq "CN=$($facts.Ordinateur),$($options.domain.organizationalUnit)" -and $_.NomDns -eq "$($facts.Ordinateur).$($options.domain.domain)" }
+            if ($found -and $computers.Count -eq 1) { $true } else { ($computers | ForEach-Object { "$($_.Chemin) ($($_.NomDns))" }) -join ' ; ' }
+        }
+        foreach ($group in $options.domain.localAdministrators) { Confirm-That "Administrateur local venu du domaine : $group" { if ($group -in $facts.Administrateurs) { $true } else { $facts.Administrateurs -join ', ' } } }
+        Confirm-That 'Session ouverte avec un compte du domaine' {
+            $user = New-Object System.Management.Automation.PSCredential 'ESSAI\technicien', (ConvertTo-SecureString $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE -AsPlainText -Force)
+            $who = "$(Invoke-Command -VMName $name -Credential $user -ScriptBlock { [Security.Principal.WindowsIdentity]::GetCurrent().Name } -ErrorAction Stop)"
+            if ($who -eq 'ESSAI\technicien') { $true } else { $who }
+        }
+    }
+    else { Confirm-Equal 'Groupe de travail' $options.domain.workgroup $facts.Groupe }
     Confirm-That 'Édition Entreprise' { if ($facts.Systeme -match 'Entreprise|Enterprise') { $true } else { $facts.Systeme } } $facts.Systeme
     Confirm-Equal 'Paramètres régionaux' $options.unattend.userLocale $facts.Culture
     Confirm-Equal 'Langue du système' $options.unattend.systemLocale $facts.LangueSysteme
@@ -175,7 +183,25 @@ try {
             if ($steps) { ($steps | ForEach-Object { "$($_.name) : $($_.message)" }) -join ' ; ' } else { $true }
         }
     }
-    Confirm-That "Aucun mot de passe dans les journaux" { @($facts.Journaux | Where-Object { $_.Texte -and $_.Texte.Contains($env:NTLIKE_ESSAI_MOTDEPASSE) }).Count -eq 0 }
+    foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') {
+        $value = [Environment]::GetEnvironmentVariable($secret)
+        if (-not $value) { continue }
+        Confirm-That "Mot de passe absent des fichiers du poste : $secret" {
+            $found = @(Invoke-Guest {
+                param([string] $Value)
+                # En clair, en UTF-16 ou encodé (base64 d'un texte UTF-16, comme dans un fichier de réponses).
+                $latin = [Text.Encoding]::GetEncoding(28591)
+                $forms = $Value, $latin.GetString([Text.Encoding]::Unicode.GetBytes($Value)), [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Value.Substring(0, $Value.Length - $Value.Length % 3)))
+                Get-ChildItem 'C:\Windows\Setup', 'C:\Windows\Panther', 'C:\Windows\Logs\NTLike', 'C:\Windows\debug', 'C:\Windows\Temp', 'C:\Windows\System32\Sysprep', 'C:\ProgramData\NTLike' -Recurse -File -Force -ErrorAction SilentlyContinue |
+                    Where-Object Length -lt 20MB | ForEach-Object {
+                        $file = $_.FullName
+                        try { $text = $latin.GetString([IO.File]::ReadAllBytes($file)) } catch { return }
+                        if (@($forms | Where-Object { $text.Contains($_) }).Count -gt 0) { $file }
+                    }
+            } @($value))
+            if ($found) { $found -join ', ' } else { $true }
+        }
+    }
 }
 catch {
     Show-Screen 'erreur' -Always
