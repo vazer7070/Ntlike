@@ -117,6 +117,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 |---|---|---|---|---|
 | `HomeViewModel` | Accueil | Source | 0 | — |
 | `SourceViewModel` | Source | Source | 10 | — |
+| `DownloadViewModel` | Télécharger | Source | 15 | — |
 | `WorkspaceViewModel` | Espace de travail | Source | 20 | — |
 | `ComponentsViewModel` | Composants | Remove | 10 | `components` : ensembles, applications, applications système, capacités, paquets, `trimComponentStore` |
 | `TasksViewModel` | Tâches planifiées | Remove | 20 | `components.removeTasks`, `components.disableTasks`, `additions.tasks` |
