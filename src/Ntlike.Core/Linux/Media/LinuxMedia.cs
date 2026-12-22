@@ -76,7 +76,7 @@ public abstract class LinuxMedia
         TargetLabel = work.Target.Name,
         IsLongRunning = step.IsLongRunning,
         OnFailure = step.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
-        Actions = [new LinuxScriptAction(context.Script(step)) { Description = step.Title, Lines = step.Lines }],
+        Actions = [new LinuxScriptAction(context.Script(step, step.Place)) { Description = step.Title, Lines = step.Lines }],
     });
 
     /// <summary>Les mêmes étapes, en fichiers à joindre au support, sous <see cref="PayloadFolder"/>.</summary>
