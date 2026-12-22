@@ -65,14 +65,15 @@ foreach ($name in @($drivers.Keys | Sort-Object)) {
     }
 }
 
-# Identifiants de matériel et fichiers : une valeur par .inf ; une clé sans plus aucun pilote est supprimée.
-function Clear-NtlDriverReference {
+# Identifiants de matériel : une valeur par .inf ; une clé qui n'a plus aucun pilote est supprimée.
+function Clear-NtlDeviceId {
     param([string]$Key)
-    foreach ($child in [Ntlike.Offline.Registry]::SubKeys($Key)) {
-        Clear-NtlDriverReference -Key ($Key + '\' + $child)
+    $children = @([Ntlike.Offline.Registry]::SubKeys($Key))
+    foreach ($child in $children) {
+        Clear-NtlDeviceId -Key ($Key + '\' + $child)
     }
     $found = @([Ntlike.Offline.Registry]::ValueNames($Key) | Where-Object { $gone.ContainsKey($_) })
-    if ($found.Count -eq 0) {
+    if ($found.Count -eq 0 -and $children.Count -eq 0) {
         return
     }
     foreach ($value in $found) {
@@ -85,15 +86,20 @@ function Clear-NtlDriverReference {
 
 if ($gone.Count -gt 0) {
     foreach ($database in $databases) {
-        foreach ($list in @('DeviceIds', 'DriverFiles')) {
-            try {
-                foreach ($child in [Ntlike.Offline.Registry]::SubKeys($database + '\' + $list)) {
-                    Clear-NtlDriverReference -Key ($database + '\' + $list + '\' + $child)
+        try {
+            foreach ($child in [Ntlike.Offline.Registry]::SubKeys($database + '\DeviceIds')) {
+                Clear-NtlDeviceId -Key ($database + '\DeviceIds\' + $child)
+            }
+            # Fichiers : la valeur par défaut nomme le .inf.
+            foreach ($file in [Ntlike.Offline.Registry]::SubKeys($database + '\DriverFiles')) {
+                $owner = [string][Ntlike.Offline.Registry]::Read($database + '\DriverFiles\' + $file, '')
+                if ($owner -and $gone.ContainsKey($owner)) {
+                    [void][Ntlike.Offline.Registry]::DeleteKey($database + '\DriverFiles\' + $file)
                 }
             }
-            catch {
-                Write-NtlWarning ($list + ' : ' + $_.Exception.GetBaseException().Message)
-            }
+        }
+        catch {
+            Write-NtlWarning ('Base de pilotes : ' + $_.Exception.GetBaseException().Message)
         }
     }
 }

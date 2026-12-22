@@ -486,7 +486,7 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   NTLike ne le fait pas (domaine du registre), l'effet de `/ResetBase` peut donc différer selon les versions (non vérifié).
 - **Suppressions** : les motifs sont résolus à l'exécution ; la planification ne peut signaler que les composants connus du
   catalogue et de `CriticalContent`.
-- **Ensembles** : noms relevés dans Windows 11 25H2 (Professionnel, x64) ; ceux de Windows 10 et de Windows Server viennent des
+- **Ensembles** : noms relevés dans Windows 11 Entreprise 25H2 (x64) ; ceux de Windows 10 et de Windows Server viennent des
   catalogues et de listes publiques, sans contrôle sur une image.
 - **Tâches désactivées** : une tâche créée après la post-installation ne l'est pas ; quelques tâches protégées refusent d'être
   désactivées (avertissement dans le journal).

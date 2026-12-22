@@ -78,6 +78,22 @@ public class PresetPlannerAgreementTests
         Assert.Equal(DeliberatelyStricter, stricter);
     }
 
+    /// <summary>Une phrase courte à l'écran ; l'explication est dans <see cref="ValidationIssue.Detail"/>.</summary>
+    [Fact]
+    public void MessagesOfComponentsUpdatesAndDrivers_AreShort()
+    {
+        string[] prefixes = ["NTL-COMP-", "NTL-UPD-", "NTL-DRV-"];
+        var issues = PresetValidatorRuleTests.RuleCases.Values.SelectMany(rule =>
+        {
+            var preset = new Preset { Name = "Accord" };
+            rule.Arrange(preset);
+            return Plan(preset, Context());
+        }).Where(i => prefixes.Any(p => i.Code.StartsWith(p, StringComparison.Ordinal))).Distinct().ToList();
+
+        Assert.NotEmpty(issues);
+        Assert.All(issues, i => Assert.True(i.Message.Length <= 120 && !i.Message.Contains('\n') && i.Message.EndsWith('.'), $"{i.Code} ({i.Message.Length}) : {i.Message}"));
+    }
+
     /// <summary>Configurations documentées du modèle qu'une règle trop stricte rendrait inutilisables.</summary>
     private static readonly Dictionary<string, Action<Preset>> Supported = new(StringComparer.Ordinal)
     {

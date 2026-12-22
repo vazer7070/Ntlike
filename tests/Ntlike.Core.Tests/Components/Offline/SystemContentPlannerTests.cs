@@ -7,6 +7,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Dism.Planning;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Platform.Windows;
@@ -248,6 +249,8 @@ public class SystemContentPlannerTests
         image.AddText(database + @"DeviceIds\PRINTENUM\LocalPrintQueue", "prnms009.inf", "x");
         image.AddText(database + @"DeviceIds\GenDisk", "disk.inf", "x");
         image.AddText(database + @"DeviceIds\GenDisk", "prnms009.inf", "x");
+        image.AddText(database + @"DriverFiles\MSXPSINC.GPD", string.Empty, "prnms009.inf");
+        image.AddText(database + @"DriverFiles\disk.sys", string.Empty, "disk.inf");
 
         var context = TestContexts.Create(new Preset { Drivers = { RemoveInboxDrivers = ["*", "!disk.inf"] } });
         var result = image.Run(Assert.Single(DriverPlanner.AddDrivers(context)));
@@ -259,7 +262,8 @@ public class SystemContentPlannerTests
         Assert.Contains(@"Windows\System32\DriverStore\FileRepository\" + disk, result.Files);
         Assert.DoesNotContain(result.Files.Concat(result.Registry), l => l.Contains("prnms009", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(database + "DeviceIds\\GenDisk\tdisk.inf\tx", result.Registry);
-        Assert.DoesNotContain(database + @"DeviceIds\PRINTENUM\LocalPrintQueue", result.Registry);
+        Assert.DoesNotContain(result.Registry, l => l.StartsWith(database + @"DeviceIds\PRINTENUM", StringComparison.Ordinal));
+        Assert.Equal([database + @"DriverFiles\disk.sys"], result.Registry.Where(l => l.StartsWith(database + @"DriverFiles\", StringComparison.Ordinal) && !l.Contains('\t')));
         Assert.Contains(database + @"DriverPackages\" + third, result.Registry);
     }
 
@@ -342,6 +346,34 @@ public class SystemContentPlannerTests
         }
     }
 
+    /// <summary>Tailles et positions de <c>WIN32_FIND_DATAW</c>, <c>FILE_BASIC_INFO</c> et <c>TOKEN_PRIVILEGES</c> (winbase.h, winnt.h).</summary>
+    [Fact]
+    public void NativeStructures_HaveTheLayoutOfWindows()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        var run = ps.RunScript(SystemScripts.Template("Common.ps1") + """
+
+            $flags = [System.Reflection.BindingFlags]'NonPublic'
+            $find = [Ntlike.Offline.Files].GetNestedType('FindData', $flags)
+            $basic = [Ntlike.Offline.Files].GetNestedType('BasicInfo', $flags)
+            $token = [Ntlike.Offline.Registry].GetNestedType('TokenPrivileges', $flags)
+            foreach ($type in @($find, $basic, $token)) {
+                'R:' + [System.Runtime.InteropServices.Marshal]::SizeOf([type]$type)
+            }
+            foreach ($field in @('CreationTime', 'ReparseTag', 'Name')) {
+                'R:' + [System.Runtime.InteropServices.Marshal]::OffsetOf($find, $field)
+            }
+            """);
+
+        run.AssertSucceeded();
+        Assert.Equal(["592", "40", "16", "4", "36", "44"], run.Results);
+    }
+
     [WindowsFact]
     public void NativeFunctions_RemoveWhatBelongsToTrustedInstaller()
     {
@@ -384,10 +416,15 @@ public class SystemContentPlannerTests
                 New-Item -ItemType Directory -Path (Join-Path $protected 'sous') | Out-Null
                 Set-Content -LiteralPath (Join-Path $protected 'sous\a.txt') -Value 'x'
                 (Get-Item -LiteralPath (Join-Path $protected 'sous\a.txt')).IsReadOnly = $true
-                & icacls.exe $protected /setowner 'NT SERVICE\TrustedInstaller' /T /C /Q | Out-Null
-                & icacls.exe $protected /inheritance:r /grant 'NT SERVICE\TrustedInstaller:(OI)(CI)F' /C /Q | Out-Null
+                $outside = Join-Path $PSScriptRoot 'ailleurs'
+                New-Item -ItemType Directory -Path $outside | Out-Null
+                Set-Content -LiteralPath (Join-Path $outside 'b.txt') -Value 'x'
+                New-Item -ItemType Junction -Path (Join-Path $protected 'lien') -Value $outside | Out-Null
+                & icacls.exe (Join-Path $protected 'sous') /setowner 'NT SERVICE\TrustedInstaller' /T /C /Q | Out-Null
+                & icacls.exe (Join-Path $protected 'sous') /inheritance:r /grant 'NT SERVICE\TrustedInstaller:(OI)(CI)F' /C /Q | Out-Null
                 'R:' + (Remove-NtlItem -Path $protected)
                 'R:' + (Test-Path -LiteralPath $protected)
+                'R:' + (Test-Path -LiteralPath (Join-Path $outside 'b.txt'))
                 """,
                 new UTF8Encoding(true));
             var start = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
@@ -403,7 +440,7 @@ public class SystemContentPlannerTests
 
             Assert.True(process.ExitCode == 0, output + error.Result);
             Assert.Equal(
-                ["R:7", "R:x+y", "R:B", "R:True", "R:False", "R:True", "R:False"],
+                ["R:7", "R:x+y", "R:B", "R:True", "R:False", "R:True", "R:False", "R:True"],
                 output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("R:", StringComparison.Ordinal)));
         }
         finally

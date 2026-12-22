@@ -336,17 +336,20 @@ namespace Ntlike.Offline
     public static class Files
     {
         private const uint DeleteAccess = 0x00010000;
+        private const uint WriteAttributes = 0x00000100;
         private const uint ShareAll = 7;
         private const uint OpenExisting = 3;
         private const uint BackupSemantics = 0x02000000;
         private const uint OpenReparsePoint = 0x00200000;
         private const uint ReadOnly = 0x1;
+        private const uint Normal = 0x80;
         private const uint Directory = 0x10;
         private const uint ReparsePoint = 0x400;
-        private const uint InvalidAttributes = 0xFFFFFFFF;
+        // Étiquettes qui désignent un autre emplacement (jonction, lien symbolique), à la différence de celle des images montées.
+        private const uint NameSurrogate = 0x20000000;
         private static readonly IntPtr InvalidHandle = new IntPtr(-1);
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)]
         private struct FindData
         {
             public uint Attributes;
@@ -355,12 +358,22 @@ namespace Ntlike.Offline
             public long LastWriteTime;
             public uint SizeHigh;
             public uint SizeLow;
-            public uint Reserved0;
+            public uint ReparseTag;
             public uint Reserved1;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
             public string Name;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
             public string ShortName;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BasicInfo
+        {
+            public long CreationTime;
+            public long LastAccessTime;
+            public long LastWriteTime;
+            public long ChangeTime;
+            public uint Attributes;
         }
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -370,13 +383,10 @@ namespace Ntlike.Offline
         private static extern bool SetFileInformationByHandle(IntPtr handle, int infoClass, ref byte info, int size);
 
         [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileInformationByHandle(IntPtr handle, int infoClass, ref BasicInfo info, int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
-
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern uint GetFileAttributesW(string name);
-
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool SetFileAttributesW(string name, uint attributes);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern IntPtr FindFirstFileW(string name, out FindData data);
@@ -392,31 +402,28 @@ namespace Ntlike.Offline
         {
             Registry.EnablePrivileges();
             string full = path.StartsWith("\\\\", StringComparison.Ordinal) ? path : "\\\\?\\" + path;
-            uint attributes = GetFileAttributesW(full);
-            if (attributes == InvalidAttributes)
+            foreach (FindData item in Find(full))
             {
-                Throw(path);
+                Delete(full, item);
             }
-
-            Delete(full, attributes);
         }
 
-        private static void Delete(string path, uint attributes)
+        private static void Delete(string path, FindData item)
         {
-            if ((attributes & Directory) != 0 && (attributes & ReparsePoint) == 0)
+            bool link = (item.Attributes & ReparsePoint) != 0 && (item.ReparseTag & NameSurrogate) != 0;
+            if ((item.Attributes & Directory) != 0 && !link)
             {
-                foreach (KeyValuePair<string, uint> child in Children(path))
+                foreach (FindData child in Find(path + "\\*"))
                 {
-                    Delete(path + "\\" + child.Key, child.Value);
+                    if (child.Name != "." && child.Name != "..")
+                    {
+                        Delete(path + "\\" + child.Name, child);
+                    }
                 }
             }
 
-            if ((attributes & ReadOnly) != 0)
-            {
-                SetFileAttributesW(path, attributes & ~ReadOnly);
-            }
-
-            IntPtr handle = CreateFileW(path, DeleteAccess, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+            bool readOnly = (item.Attributes & ReadOnly) != 0;
+            IntPtr handle = CreateFileW(path, readOnly ? DeleteAccess | WriteAttributes : DeleteAccess, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
             if (handle == InvalidHandle)
             {
                 Throw(path);
@@ -424,6 +431,16 @@ namespace Ntlike.Offline
 
             try
             {
+                if (readOnly)
+                {
+                    BasicInfo info = new BasicInfo();
+                    info.Attributes = Normal;
+                    if (!SetFileInformationByHandle(handle, 0, ref info, Marshal.SizeOf(typeof(BasicInfo))))
+                    {
+                        Throw(path);
+                    }
+                }
+
                 byte delete = 1;
                 if (!SetFileInformationByHandle(handle, 4, ref delete, 1))
                 {
@@ -436,11 +453,11 @@ namespace Ntlike.Offline
             }
         }
 
-        private static List<KeyValuePair<string, uint>> Children(string path)
+        private static List<FindData> Find(string path)
         {
-            List<KeyValuePair<string, uint>> result = new List<KeyValuePair<string, uint>>();
+            List<FindData> result = new List<FindData>();
             FindData data;
-            IntPtr find = FindFirstFileW(path + "\\*", out data);
+            IntPtr find = FindFirstFileW(path, out data);
             if (find == InvalidHandle)
             {
                 Throw(path);
@@ -450,10 +467,7 @@ namespace Ntlike.Offline
             {
                 do
                 {
-                    if (data.Name != "." && data.Name != "..")
-                    {
-                        result.Add(new KeyValuePair<string, uint>(data.Name, data.Attributes));
-                    }
+                    result.Add(data);
                 }
                 while (FindNextFileW(find, out data));
             }
@@ -516,9 +530,10 @@ function Write-NtlSummary {
     }
 }
 
+# Jonction ou lien symbolique. L'attribut ReparsePoint ne suffit pas : les fichiers d'une image montée le portent aussi.
 function Test-NtlLink {
     param($Item)
-    return [bool]($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+    return [bool]($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and @('Junction', 'SymbolicLink') -contains $Item.LinkType
 }
 
 # Supprime un fichier ou un dossier de l'image, sans suivre les liens ; $false s'il n'existe pas.
