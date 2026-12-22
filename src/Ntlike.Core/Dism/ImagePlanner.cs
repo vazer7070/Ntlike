@@ -300,7 +300,8 @@ public static partial class ImagePlanner
 
     /// <summary>
     /// Démonte <see cref="PlanContext.Target"/> en enregistrant (ferme la portée). WinRE : enregistrement, export
-    /// (réduction de taille) puis remise en place de Winre.wim avec ses attributs. Image déjà montée : enregistrement
+    /// (réduction de taille) puis remise en place de Winre.wim avec ses attributs, et conservation du fichier traité pour
+    /// les autres éditions (<see cref="ImageTarget.SharedImageFile"/>). Image déjà montée : enregistrement
     /// (<c>/Commit-Image</c>) sans démontage.
     /// </summary>
     public static IEnumerable<PlanStep> Unmount(PlanContext context)
@@ -367,7 +368,8 @@ public static partial class ImagePlanner
                     ("NtlWinRe", target.ImageFile),
                     ("NtlWorkDir", work),
                     ("NtlWorkCopy", copy),
-                    ("NtlMountDir", target.MountDirectory)),
+                    ("NtlMountDir", target.MountDirectory),
+                    ("NtlShared", target.SharedImageFile)),
                 DismCommand.Create(context, DismArgs.MountImage(copy, target.Index, target.MountDirectory), $"Montage de la copie de {target.Label}"),
             ],
             OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, work)),
@@ -412,10 +414,54 @@ public static partial class ImagePlanner
                     Template("WinReCopyBack.ps1"),
                     ("NtlExport", export),
                     ("NtlWinRe", target.ImageFile),
-                    ("NtlWorkDir", work)),
+                    ("NtlWorkDir", work),
+                    ("NtlShared", target.SharedImageFile)),
             ],
             ClosesScope = new ScopeClose(target.ScopeId),
         };
+    }
+
+    /// <summary>Winre.wim traité avec la première édition d'un groupe, conservé le temps de traiter les autres.</summary>
+    internal static string SharedWinRE(PlanContext context, WinREGroup group) =>
+        GlobalTemp(context, WinPath.Combine($"winre-{group.ServicedIndex.ToString(CultureInfo.InvariantCulture)}", "winre.wim"));
+
+    /// <summary>
+    /// Pour les éditions d'un groupe autres que la première : recopie du Winre.wim déjà traité dans l'édition montée
+    /// (<see cref="PlanContext.Target"/>), avec les attributs du fichier remplacé. À l'exécution, une édition dont le
+    /// Winre.wim d'origine est différent garde le sien (avertissement).
+    /// </summary>
+    internal static IEnumerable<PlanStep> ReuseWinRE(PlanContext context, WinREGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(group);
+        var target = context.RequireTarget();
+        AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-036",
+            $"WinRE est traité une seule fois, avec l'édition {group.ServicedIndex}, puis recopié dans "
+            + (group.ReusedBy.Count > 1 ? $"les éditions {string.Join(", ", group.ReusedBy)}" : $"l'édition {group.ReusedBy[0]}")
+            + ". À l'exécution, une édition dont le fichier Winre.wim d'origine est différent garde le sien (avertissement dans le journal).",
+            "bootImage.serviceWinRE");
+        return
+        [
+            new PlanStep
+            {
+                Id = context.StepId("winre.copy"),
+                Title = $"Copie de Winre.wim déjà traité avec l'édition {group.ServicedIndex}",
+                Phase = PlanPhase.Unmount,
+                TargetLabel = target.Label,
+                Actions =
+                [
+                    Script(
+                        context,
+                        "Remplacement de Winre.wim par la version déjà traitée, si l'original est identique (attributs conservés)",
+                        "copie du Winre.wim déjà traité",
+                        Template("WinReReuse.ps1"),
+                        ("NtlShared", SharedWinRE(context, group)),
+                        ("NtlWinRe", WinPath.InImage(target.MountDirectory, ImagePaths.WinRE)),
+                        ("NtlServicedEdition", group.ServicedIndex),
+                        ("NtlLastUse", group.IsLastUse(target.Index))),
+                ],
+            },
+        ];
     }
 
     private static PlanStep CheckMountedStep(PlanContext context, ImageTarget target) => new()

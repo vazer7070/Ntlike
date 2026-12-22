@@ -44,17 +44,18 @@ internal static class DismPlanKit
             steps.AddRange(ImagePlanner.Mount(context));
             if (preset.BootImage.ServiceWinRE)
             {
-                context.Target = new ImageTarget
+                var group = WinREGroup.For(request, index);
+                if (group.ServicedIndex == index)
                 {
-                    Kind = ImageTargetKind.WinRE,
-                    ImageFile = WinPath.InImage(target.MountDirectory, ImagePaths.WinRE),
-                    Index = 1,
-                    Name = "Windows RE",
-                    MountDirectory = layout.MountDirectoryFor(ImageTargetKind.WinRE),
-                };
-                steps.AddRange(ImagePlanner.Mount(context));
-                steps.AddRange(ImagePlanner.Unmount(context));
-                context.Target = target;
+                    context.Target = PlanBuilder.WinRETarget(context, target, group);
+                    steps.AddRange(ImagePlanner.Mount(context));
+                    steps.AddRange(ImagePlanner.Unmount(context));
+                    context.Target = target;
+                }
+                else
+                {
+                    steps.AddRange(ImagePlanner.ReuseWinRE(context, group));
+                }
             }
 
             steps.AddRange(ImagePlanner.ApplySettings(context));

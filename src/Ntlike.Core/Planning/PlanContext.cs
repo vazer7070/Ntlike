@@ -137,6 +137,7 @@ public sealed class PlanContext
     public const string SecretIssueCode = "NTL-SECRET-001";
 
     private int _sequence;
+    private int _lastEditionOrdinal;
 
     public PlanContext(Preset preset, BuildRequest request, WorkspaceLayout layout, ISecretResolver secrets, IToolLocator? tools = null, IPlanInputs? inputs = null)
     {
@@ -202,6 +203,24 @@ public sealed class PlanContext
     /// <summary>Image en cours de traitement ; null pour les étapes globales.</summary>
     public ImageTarget? Target { get; set; }
 
+    /// <summary>
+    /// Rang (à partir de 1) de l'édition d'install.wim en cours, dans l'ordre de traitement du plan ; 0 hors d'une édition
+    /// (étapes globales, boot.wim). Il ne change pas pendant le traitement du Winre.wim de l'édition.
+    /// </summary>
+    public int EditionOrdinal { get; private set; }
+
+    /// <summary>Nombre d'éditions d'install.wim traitées par le plan.</summary>
+    public int EditionCount => PlanBuilder.ResolveEditions(Request).Count;
+
+    /// <summary>
+    /// L'édition en cours est la première du plan : moment où faire ce qui ne doit l'être qu'une fois pour toutes les
+    /// éditions (ex. mise à jour dynamique du programme d'installation, dans le support).
+    /// </summary>
+    public bool IsFirstEdition => EditionOrdinal == 1;
+
+    /// <summary>L'édition en cours est la dernière du plan.</summary>
+    public bool IsLastEdition => EditionOrdinal > 0 && EditionOrdinal == EditionCount;
+
     public PlanContributions Contributions { get; private set; } = new();
 
     /// <summary>Contributions de la dernière édition traitée (pour l'autounattend du support).</summary>
@@ -212,11 +231,24 @@ public sealed class PlanContext
     public ImageTarget RequireTarget() =>
         Target ?? throw new InvalidOperationException("Cette étape nécessite une image cible (PlanContext.Target).");
 
-    /// <summary>Démarre le traitement d'une édition d'install.wim : nouvelle cible et contributions vierges.</summary>
+    /// <summary>
+    /// Démarre le traitement d'une édition d'install.wim : nouvelle cible, contributions vierges et rang de l'édition
+    /// (<see cref="EditionOrdinal"/>), déduit de sa place parmi les éditions demandées. Sert aussi aux images de boot.wim,
+    /// qui n'ont pas de rang.
+    /// </summary>
     public void BeginEdition(ImageTarget target)
     {
+        ArgumentNullException.ThrowIfNull(target);
         Target = target;
         Contributions = new PlanContributions();
+        EditionOrdinal = 0;
+        if (target.Kind == ImageTargetKind.Install)
+        {
+            // Une édition absente de la demande (cible construite à la main) est placée à la suite des précédentes.
+            var position = PlanBuilder.ResolveEditions(Request).ToList().FindIndex(e => e.Index == target.Index);
+            EditionOrdinal = position >= 0 ? position + 1 : _lastEditionOrdinal + 1;
+            _lastEditionOrdinal = EditionOrdinal;
+        }
     }
 
     /// <summary>
@@ -231,6 +263,7 @@ public sealed class PlanContext
         }
 
         Target = null;
+        EditionOrdinal = 0;
     }
 
     /// <summary>Identifiant d'étape unique, préfixé par la portée de la cible courante.</summary>

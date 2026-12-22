@@ -99,6 +99,7 @@ public class MountTests
         Assert.Equal($"'{work}'", copyOut.Variable("NtlWorkDir"));
         Assert.Equal($@"'{work}\winre.wim'", copyOut.Variable("NtlWorkCopy"));
         Assert.Equal(@"'C:\NTLike\Mount\WinRE'", copyOut.Variable("NtlMountDir"));
+        Assert.Equal("$null", copyOut.Variable("NtlShared"));
         Assert.Contains("Copy-Item -LiteralPath $NtlWinRe -Destination $NtlWorkCopy", copyOut.Body(), StringComparison.Ordinal);
         Assert.Equal(
             $@"/Mount-Image /ImageFile:""{work}\winre.wim"" /Index:1 /MountDir:""C:\NTLike\Mount\WinRE"" {Log}",
@@ -116,8 +117,47 @@ public class MountTests
         var copyBack = Assert.IsType<PowerShellAction>(unmount.Actions[3]);
         Assert.Equal($@"'{work}\winre-export.wim'", copyBack.Variable("NtlExport"));
         Assert.Equal($"'{original}'", copyBack.Variable("NtlWinRe"));
-        Assert.Contains("[System.IO.File]::SetAttributes($NtlWinRe, $attributes)", copyBack.Body(), StringComparison.Ordinal);
+        Assert.Equal("$null", copyBack.Variable("NtlShared"));
+        Assert.Contains("Copy-NtlikeKeepingAttributes -Source $NtlExport -Destination $NtlWinRe", copyBack.Body(), StringComparison.Ordinal);
+        Assert.Contains("[System.IO.File]::SetAttributes($Destination, $attributes)", copyBack.Script, StringComparison.Ordinal);
         Assert.Equal("winre#1", unmount.ClosesScope?.ScopeId);
+    }
+
+    [Fact]
+    public void WinRE_IsKeptThenCopiedIntoTheOtherEditionsOfItsGroup()
+    {
+        var request = TestContexts.IsoRequest(6, 4, 1);
+        request.KnownImages = Editions();
+        var context = TestContexts.Create(request: request, index: 6);
+        var install = context.RequireTarget();
+        var group = WinREGroup.For(request, 6);
+        Assert.Equal((6, "4,1"), (group.ServicedIndex, string.Join(",", group.ReusedBy)));
+
+        const string shared = @"C:\NTLike\Temp\global\winre-6\winre.wim";
+        context.Target = PlanBuilder.WinRETarget(context, install, group);
+        Assert.Equal(shared, context.Target.SharedImageFile);
+        var serviced = ImagePlanner.Mount(context).Concat(ImagePlanner.Unmount(context)).ToList();
+        Assert.All(serviced.Scripts(), s => Assert.Equal($"'{shared}'", s.Variable("NtlShared")));
+
+        var copies = new List<PlanStep>();
+        foreach (var index in new[] { 4, 1 })
+        {
+            context.BeginEdition(new ImageTarget { Kind = ImageTargetKind.Install, ImageFile = context.InstallImagePath, Index = index, MountDirectory = @"C:\NTLike\Mount\Install" });
+            copies.Add(Assert.Single(ImagePlanner.ReuseWinRE(context, group)));
+        }
+
+        Assert.Equal(["install#4:winre.copy", "install#1:winre.copy"], copies.Select(s => s.Id[..s.Id.LastIndexOf(':')]));
+        Assert.All(copies, s => Assert.Equal("Copie de Winre.wim déjà traité avec l'édition 6", s.Title));
+        Assert.All(copies, s => Assert.Equal(FailurePolicy.Abort, s.OnFailure));
+        Assert.All(copies, s => Assert.Null(s.OpensScope));
+        var scripts = copies.Select(s => Assert.IsType<PowerShellAction>(Assert.Single(s.Actions))).ToList();
+        Assert.All(scripts, s => Assert.Equal($"'{shared}'", s.Variable("NtlShared")));
+        Assert.All(scripts, s => Assert.Equal(@"'C:\NTLike\Mount\Install\Windows\System32\Recovery\Winre.wim'", s.Variable("NtlWinRe")));
+        Assert.All(scripts, s => Assert.Equal("6", s.Variable("NtlServicedEdition")));
+
+        // Le fichier partagé est supprimé par la dernière édition qui l'utilise.
+        Assert.Equal(["$false", "$true"], scripts.Select(s => s.Variable("NtlLastUse")));
+        Assert.Single(context.IssuesOf("NTL-DISM-036"));
     }
 
     [Fact]

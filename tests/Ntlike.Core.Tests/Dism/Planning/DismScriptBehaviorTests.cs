@@ -372,7 +372,8 @@ public class DismScriptBehaviorTests
             ("NtlWinRe", winre),
             ("NtlWorkDir", ps.PathOf("Temp", "winre")),
             ("NtlWorkCopy", ps.PathOf("Temp", "winre", "winre.wim")),
-            ("NtlMountDir", ps.PathOf("Mount", "WinRE")));
+            ("NtlMountDir", ps.PathOf("Mount", "WinRE")),
+            ("NtlShared", null));
         var body = EmbeddedTemplates.ReadText("Dism/WinReCopyOut.ps1") + "\nWrite-Output 'R:ok'";
 
         var missing = ps.Run(body, variables: variables);
@@ -396,7 +397,7 @@ public class DismScriptBehaviorTests
         var export = ps.CreateFile("réduit", "Temp", "winre", "winre-export.wim");
         ps.CreateFile("copie", "Temp", "winre", "winre.wim");
         var winre = ps.CreateFile("original", "Mount", "Install", "Windows", "System32", "Recovery", "Winre.wim");
-        var variables = Vars(("NtlExport", export), ("NtlWinRe", winre), ("NtlWorkDir", ps.PathOf("Temp", "winre")));
+        var variables = Vars(("NtlExport", export), ("NtlWinRe", winre), ("NtlWorkDir", ps.PathOf("Temp", "winre")), ("NtlShared", null));
         var body = EmbeddedTemplates.ReadText("Dism/WinReCopyBack.ps1") + "\nWrite-Output 'R:ok'";
 
         var run = ps.Run(body, variables: variables);
@@ -406,6 +407,109 @@ public class DismScriptBehaviorTests
         Assert.Equal("réduit", File.ReadAllText(winre));
         Assert.False(Directory.Exists(ps.PathOf("Temp", "winre")));
         Assert.Equal("Export de Winre.wim introuvable : " + export, again.Failure);
+    }
+
+    private static string WinRE(PowerShellHarness ps, string edition) =>
+        ps.PathOf("Mount", edition, "Windows", "System32", "Recovery", "Winre.wim");
+
+    private static PowerShellRun ReuseWinRE(PowerShellHarness ps, string edition, bool lastUse) => ps.Run(
+        EmbeddedTemplates.ReadText("Dism/WinReReuse.ps1") + "\nWrite-Output 'R:ok'",
+        variables: Vars(
+            ("NtlShared", ps.PathOf("Temp", "winre-6", "winre.wim")),
+            ("NtlWinRe", WinRE(ps, edition)),
+            ("NtlServicedEdition", 6),
+            ("NtlLastUse", lastUse)));
+
+    [Fact]
+    public void WinRe_ServicedOnce_IsReusedOnlyByIdenticalEditions()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        using var ps = new PowerShellHarness();
+        string[] recovery = ["Windows", "System32", "Recovery", "Winre.wim"];
+        ps.CreateFile("original", ["Mount", "6", .. recovery]);
+        ps.CreateFile("original", ["Mount", "4", .. recovery]);
+        ps.CreateFile("autre version", ["Mount", "3", .. recovery]);
+        ps.CreateFile("original", ["Mount", "1", .. recovery]);
+        var shared = ps.PathOf("Temp", "winre-6", "winre.wim");
+        ps.CreateFile("reste d'une construction interrompue", "Temp", "winre-6", "ancien.wim");
+
+        // Première édition : l'empreinte de l'original est conservée (le script s'arrête ensuite sur le volume non NTFS)…
+        ps.Run(
+            EmbeddedTemplates.ReadText("Dism/WinReCopyOut.ps1"),
+            variables: Vars(
+                ("NtlWinRe", WinRE(ps, "6")),
+                ("NtlWorkDir", ps.PathOf("Temp", "winre")),
+                ("NtlWorkCopy", ps.PathOf("Temp", "winre", "winre.wim")),
+                ("NtlMountDir", ps.PathOf("Mount", "WinRE")),
+                ("NtlShared", shared)));
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("original"u8)), File.ReadAllText(shared + ".sha256"));
+        Assert.Equal([shared + ".sha256"], Directory.GetFiles(ps.PathOf("Temp", "winre-6")));
+
+        // … puis le fichier traité est remis en place et conservé.
+        var export = ps.CreateFile("traité", "Temp", "winre", "winre-export.wim");
+        var back = ps.Run(
+            EmbeddedTemplates.ReadText("Dism/WinReCopyBack.ps1") + "\nWrite-Output 'R:ok'",
+            variables: Vars(("NtlExport", export), ("NtlWinRe", WinRE(ps, "6")), ("NtlWorkDir", ps.PathOf("Temp", "winre")), ("NtlShared", shared)));
+        back.AssertSucceeded();
+        Assert.Equal("traité", File.ReadAllText(WinRE(ps, "6")));
+        Assert.Equal("traité", File.ReadAllText(shared));
+        Assert.False(Directory.Exists(ps.PathOf("Temp", "winre")));
+
+        // Original identique : remplacé. Original différent ou absent : conservé, avec un avertissement.
+        var same = ReuseWinRE(ps, "4", lastUse: false);
+        same.AssertSucceeded();
+        Assert.Equal("traité", File.ReadAllText(WinRE(ps, "4")));
+        Assert.DoesNotContain("WARNING", same.Output, StringComparison.OrdinalIgnoreCase);
+
+        var different = ReuseWinRE(ps, "3", lastUse: false);
+        different.AssertSucceeded();
+        Assert.Equal("autre version", File.ReadAllText(WinRE(ps, "3")));
+        Assert.Contains("Winre.wim de cette édition est différent de celui de l'édition 6", different.Output, StringComparison.Ordinal);
+
+        var missing = ReuseWinRE(ps, "2", lastUse: false);
+        missing.AssertSucceeded();
+        Assert.False(File.Exists(WinRE(ps, "2")));
+        Assert.Contains("Winre.wim absent de cette édition", missing.Output, StringComparison.Ordinal);
+
+        // Dernière utilisation : le dossier partagé disparaît.
+        ReuseWinRE(ps, "1", lastUse: true).AssertSucceeded();
+        Assert.Equal("traité", File.ReadAllText(WinRE(ps, "1")));
+        Assert.False(Directory.Exists(ps.PathOf("Temp", "winre-6")));
+
+        var tooLate = ReuseWinRE(ps, "1", lastUse: true);
+        Assert.Equal("Winre.wim traité avec l'édition 6 introuvable : " + shared, tooLate.Failure);
+    }
+
+    [Fact]
+    public void CopyKeepingAttributes_PreservesTheAttributesOfTheDestination()
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        // Hors Windows, seul l'attribut lecture seule est représentable ; système et caché suivent le même chemin.
+        using var ps = new PowerShellHarness();
+        var source = ps.CreateFile("nouveau", "source.wim");
+        var destination = ps.CreateFile("ancien", "destination.wim");
+        File.SetAttributes(destination, FileAttributes.ReadOnly);
+
+        var run = ps.Run(
+            """
+            Copy-NtlikeKeepingAttributes -Source $NtlSource -Destination $NtlDestination
+            Write-Output ('R:' + (Get-Item -LiteralPath $NtlDestination).IsReadOnly)
+            """,
+            variables: Vars(("NtlSource", source), ("NtlDestination", destination)));
+
+        run.AssertSucceeded();
+        Assert.Equal(["True"], run.Results);
+        Assert.Equal("nouveau", File.ReadAllText(destination));
+        Assert.False(File.GetAttributes(source).HasFlag(FileAttributes.ReadOnly));
+        File.SetAttributes(destination, FileAttributes.Normal);
     }
 
     private static string MountedInfo(string mountDir, string readWrite, string status) =>

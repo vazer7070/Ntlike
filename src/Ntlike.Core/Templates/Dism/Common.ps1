@@ -146,6 +146,35 @@ function Move-NtlikeFile {
     }
 }
 
+# Empreinte SHA-256 d'un fichier. Classes .NET plutôt que Get-FileHash : ce dernier est une fonction de module, absente
+# si powershell.exe hérite du PSModulePath de PowerShell 7.
+function Get-NtlikeFileHash {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $algorithm = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        return ([System.BitConverter]::ToString($algorithm.ComputeHash($stream)) -replace '-', '')
+    }
+    finally {
+        $stream.Dispose()
+        $algorithm.Dispose()
+    }
+}
+
+# Remplace le contenu de Destination par celui de Source en conservant les attributs de Destination (système, caché...).
+function Copy-NtlikeKeepingAttributes {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination)
+    $attributes = [System.IO.FileAttributes]::Normal
+    if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+        $attributes = [System.IO.File]::GetAttributes($Destination)
+        [System.IO.File]::SetAttributes($Destination, [System.IO.FileAttributes]::Normal)
+    }
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    [System.IO.File]::SetAttributes($Destination, $attributes)
+}
+
 # Fichier image présent et modifiable.
 function Assert-NtlikeImageFile {
     param([Parameter(Mandatory = $true)][string]$Path)

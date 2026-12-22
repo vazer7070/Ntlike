@@ -124,7 +124,9 @@ internal static class UpdateScheduler
         {
             case ImageTargetKind.Install:
                 PlanInstall(context, options, applicable, manual, schedule);
-                if (IsFirstEdition(context, target))
+
+                // La mise à jour du support n'est faite qu'une fois, avec la première édition traitée.
+                if (context.IsFirstEdition)
                 {
                     PlanSetupDynamicUpdate(context, files.Where(f => f.Kind == UpdateKind.SetupDynamicUpdate).ToList(), schedule);
                 }
@@ -864,13 +866,6 @@ internal static class UpdateScheduler
             Files = setupUpdates.OrderBy(f => f.KbNumber ?? 0).ThenBy(f => f.PresetIndex).ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList(),
             Phase = PlanPhase.Media,
         });
-    }
-
-    /// <summary>La mise à jour du support n'est faite qu'une fois, avec la première édition traitée.</summary>
-    private static bool IsFirstEdition(PlanContext context, ImageTarget target)
-    {
-        var editions = PlanBuilder.ResolveEditions(context.Request);
-        return editions.Count == 0 || editions[0].Index == target.Index;
     }
 
     // ----- Aides -----

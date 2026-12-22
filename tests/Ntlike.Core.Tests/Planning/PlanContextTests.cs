@@ -75,6 +75,46 @@ public class PlanContextTests
     }
 
     [Fact]
+    public void EditionOrdinal_FollowsTheRequestedOrder()
+    {
+        var context = TestContexts.Create(request: TestContexts.IsoRequest(6, 4, 1), kind: null);
+        ImageTarget Install(int index) => new() { Kind = ImageTargetKind.Install, ImageFile = context.InstallImagePath, Index = index, MountDirectory = @"C:\NTLike\Mount\Install" };
+
+        Assert.Equal((0, 3, false, false), (context.EditionOrdinal, context.EditionCount, context.IsFirstEdition, context.IsLastEdition));
+
+        context.BeginEdition(Install(6));
+        Assert.Equal((1, true, false), (context.EditionOrdinal, context.IsFirstEdition, context.IsLastEdition));
+
+        // Winre.wim de l'édition : son rang ne change pas.
+        context.Target = new ImageTarget { Kind = ImageTargetKind.WinRE, ImageFile = "winre.wim", Index = 1, MountDirectory = @"C:\NTLike\Mount\WinRE" };
+        Assert.True(context.IsFirstEdition);
+        context.EndEdition();
+        Assert.Equal((0, false), (context.EditionOrdinal, context.IsFirstEdition));
+
+        context.BeginEdition(Install(4));
+        Assert.Equal((2, false, false), (context.EditionOrdinal, context.IsFirstEdition, context.IsLastEdition));
+        context.BeginEdition(Install(1));
+        Assert.Equal((3, false, true), (context.EditionOrdinal, context.IsFirstEdition, context.IsLastEdition));
+
+        // boot.wim n'est pas une édition.
+        context.BeginEdition(new ImageTarget { Kind = ImageTargetKind.BootWinPE, ImageFile = "boot.wim", Index = 1, MountDirectory = @"C:\NTLike\Mount\Boot" });
+        Assert.Equal((0, false, false), (context.EditionOrdinal, context.IsFirstEdition, context.IsLastEdition));
+    }
+
+    [Fact]
+    public void EditionOrdinal_CountsKnownEditionsAndUnlistedTargets()
+    {
+        var all = TestContexts.IsoRequest();
+        all.KnownImages = [TestContexts.Windows11Pro(1), TestContexts.Windows11Pro(2)];
+        Assert.Equal(1, TestContexts.Create(request: all, index: 1).EditionOrdinal);
+        Assert.Equal(2, TestContexts.Create(request: all, index: 2).EditionOrdinal);
+
+        // Cible hors de la demande (construite à la main) : à la suite des précédentes.
+        var context = TestContexts.Create(request: TestContexts.IsoRequest(1), index: 9);
+        Assert.True(context.IsFirstEdition);
+    }
+
+    [Fact]
     public void FinalInstallImage_IsKeptByTheFinalization()
     {
         var context = TestContexts.Create(new Preset { Name = "Test" }, kind: null);
