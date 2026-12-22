@@ -361,7 +361,11 @@ public sealed class FogModelDriversTests : IDisposable
             await Assert.ThrowsAsync<FogServerShellException>(() => FogServerShell.ConnectAsync(settings with { KeyFile = Path.Combine(_root.FullName, "host"), Password = null }, SecretResolver.Basic, timeout.Token));
 
             using var shell = await FogServerShell.ConnectAsync(settings, SecretResolver.Basic, timeout.Token);
-            Assert.Equal(new FogServerCommandResult(3, "reçu"), await shell.RunAsync("read line; echo \"$line\"; exit 3", "reçu", timeout.Token));
+            // Répété : une fin de saisie envoyée après la fin de la commande ferait couper la connexion par sshd.
+            for (var i = 0; i < 200; i++)
+            {
+                Assert.Equal(new FogServerCommandResult(3, "reçu"), await shell.RunAsync("read line; echo \"$line\"; exit 3", "reçu", timeout.Token));
+            }
             if (!Environment.IsPrivilegedProcess)
             {
                 return;

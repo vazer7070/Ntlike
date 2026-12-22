@@ -255,7 +255,8 @@ public sealed class FogServerShell : IFogServerShell
         var execution = run.ExecuteAsync(cancellationToken);
         if (input is not null)
         {
-            await using var stream = run.CreateInputStream();
+            // Jamais fermé ici : la fin de saisie peut croiser la fin de la commande, et OpenSSH coupe alors la connexion.
+            var stream = run.CreateInputStream();
             await stream.WriteAsync(Encoding.UTF8.GetBytes(input + "\n"), cancellationToken).ConfigureAwait(false);
             await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
