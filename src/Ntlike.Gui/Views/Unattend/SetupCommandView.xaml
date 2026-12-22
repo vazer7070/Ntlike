@@ -1,0 +1,26 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.SetupCommandView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Commande de l'installation (DataContext : SetupCommandViewModel). -->
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <TextBlock Text="Commande" Style="{StaticResource LabelText}" />
+    <TextBox DataContext="{Binding CommandLine}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}"
+             FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" AutomationProperties.Name="Commande" />
+    <post:FieldIssueLine DataContext="{Binding CommandLine.Issue}" />
+    <post:TextFieldView DataContext="{Binding Description}" />
+    <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
+    <ComboBox ItemsSource="{Binding Passes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Pass}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Moment" />
+    <StackPanel Visibility="{Binding CanReboot, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Redémarrage" Style="{StaticResource LabelText}" />
+      <ComboBox ItemsSource="{Binding Reboots}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding WillReboot}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Redémarrage" ToolTip="WillReboot" />
+    </StackPanel>
+    <CheckBox Content="Attend une saisie de l'utilisateur" Margin="0,12,0,0" IsChecked="{Binding RequiresUserInput}" ToolTip="RequiresUserInput"
+              Visibility="{Binding IsFirstLogon, Converter={StaticResource BoolToVisibility}}" />
+  </StackPanel>
+</UserControl>

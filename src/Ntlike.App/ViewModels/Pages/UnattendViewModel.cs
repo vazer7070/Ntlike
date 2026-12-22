@@ -154,7 +154,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
 
     protected override void ShowIssues(IReadOnlyList<ValidationIssue> issues)
     {
-        IReadOnlyList<ValidationIssue> rest = issues.Where(i => i.Path?.StartsWith("unattend", StringComparison.OrdinalIgnoreCase) == true).ToList();
+        IReadOnlyList<ValidationIssue> rest = issues.Where(i => i.Path?.StartsWith("unattend", StringComparison.OrdinalIgnoreCase) == true).Select(ForPage).ToList();
         foreach (var section in _sections)
         {
             rest = section.ShowIssues(rest);
@@ -239,6 +239,9 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
             list.AddRange(items.OfType<SetupCommandViewModel>().Where(i => i.Pass == pass).Select(i => (UnattendCommand)i.Model));
         }
     }
+
+    /// <summary>Un fichier existant remplace toute la page : la remarque n'est pas propre à son champ.</summary>
+    private static ValidationIssue ForPage(ValidationIssue issue) => issue.Code == "NTL-UNATT-103" ? issue with { Path = "unattend" } : issue;
 
     private LocatedIssue? Locate(ValidationIssue issue)
     {

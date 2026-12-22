@@ -1,0 +1,65 @@
+<UserControl x:Class="Ntlike.Gui.Views.UnattendView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <DockPanel>
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+      <CheckBox Content="Créer le fichier de réponses" Margin="0,4,28,4" IsChecked="{Binding IsEnabled}" />
+      <CheckBox Content="Sur le support" Margin="0,4,20,4" IsChecked="{Binding WriteToMedia}" ToolTip="autounattend.xml à la racine" />
+      <CheckBox Content="Dans l'image" Margin="0,4" IsChecked="{Binding EmbedInImage}" ToolTip="Windows\Panther\unattend.xml" />
+    </WrapPanel>
+    <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding PageIssue}" />
+    <TabControl SelectedIndex="{Binding SelectedTab}" Margin="0,8,0,0">
+      <TabItem Header="Général">
+        <unattend:GeneralSectionView DataContext="{Binding General}" />
+      </TabItem>
+      <TabItem Header="Disque">
+        <unattend:DiskSectionView DataContext="{Binding Disk}" />
+      </TabItem>
+      <TabItem Header="Comptes">
+        <unattend:AccountsSectionView DataContext="{Binding Accounts}" />
+      </TabItem>
+      <TabItem Header="Système">
+        <unattend:WindowsSectionView DataContext="{Binding Windows}" />
+      </TabItem>
+      <TabItem Header="Commandes">
+        <DockPanel>
+          <Button DockPanel.Dock="Top" Content="Nouvelle commande" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,0,0,8" Command="{Binding AddCommandCommand}" />
+          <Grid>
+          <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="2*" MinWidth="230" MaxWidth="400" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="3*" />
+          </Grid.ColumnDefinitions>
+            <unattend:PassList DataContext="{Binding Commands}" />
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+              <ContentControl Content="{Binding Commands.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,12,8" />
+            </ScrollViewer>
+          </Grid>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="XML">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="Nouveau fragment" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding AddFragmentCommand}" />
+            <Button Content="Importer…" Command="{Binding ImportFragmentsCommand}" ToolTip="Composants ou fichier de réponses complet" />
+          </StackPanel>
+          <Grid>
+          <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="2*" MinWidth="230" MaxWidth="400" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="3*" />
+          </Grid.ColumnDefinitions>
+            <unattend:PassList DataContext="{Binding Fragments}" />
+            <ContentControl Grid.Column="2" Content="{Binding Fragments.Selected}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          </Grid>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Aperçu">
+        <unattend:AnswerFilePreviewView DataContext="{Binding Preview}" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

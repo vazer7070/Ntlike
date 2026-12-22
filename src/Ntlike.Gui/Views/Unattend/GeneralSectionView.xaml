@@ -1,0 +1,84 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.GeneralSectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:shared="clr-namespace:Ntlike.Gui.Views.Shared"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="0,4,12,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="820" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <!-- Onglet « Général » (DataContext : GeneralSectionViewModel). -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Édition installée" Style="{StaticResource LabelText}" />
+            <ComboBox ItemsSource="{Binding Editions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Edition}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Édition installée" />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <post:TextFieldView DataContext="{Binding EditionIndex}" />
+            <post:TextFieldView DataContext="{Binding EditionName}" />
+          </StackPanel>
+        </Grid>
+        <Grid>
+          <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+          <unattend:SuggestedFieldView DataContext="{Binding ProductKey}" />
+          <CheckBox Grid.Column="2" Content="Clé KMS de Windows Server sans clé saisie" Margin="0,36,0,0" VerticalAlignment="Top"
+                    IsChecked="{Binding AutoProductKey}" ToolTip="Clé publiée par Microsoft ; un serveur KMS l'active" />
+        </Grid>
+        <unattend:ComputerNameView DataContext="{Binding ComputerName}" />
+        <TextBlock Text="Langue et région" Style="{StaticResource SectionTitleText}" Margin="0,20,0,0" />
+        <ItemsControl ItemsSource="{Binding Languages}" Focusable="False" Margin="0,0,-16,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <unattend:SuggestedFieldView Margin="0,0,16,0" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Installation" Style="{StaticResource SectionTitleText}" Margin="0,20,0,0" />
+        <CheckBox Content="Ignorer la configuration requise de Windows 11" Margin="0,12,0,4" IsChecked="{Binding BypassHardwareRequirements}"
+                  ToolTip="TPM, démarrage sécurisé, processeur, mémoire et stockage" />
+        <post:FieldIssueLine DataContext="{Binding BypassHardwareIssue.Issue}" />
+        <CheckBox Content="Accepter la licence" Margin="0,4" IsChecked="{Binding AcceptEula}" />
+        <CheckBox Content="Sans mise à jour pendant l'installation" Margin="0,4" IsChecked="{Binding DisableDynamicUpdate}" />
+        <Expander Header="Avancé" Margin="0,12,0,0">
+          <StackPanel Margin="0,4,0,0">
+            <post:TextFieldView DataContext="{Binding CustomFile}" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
+                <ComboBox ItemsSource="{Binding Architectures}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Architecture}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Architecture" />
+                <post:FieldIssueLine DataContext="{Binding ArchitectureIssue.Issue}" />
+              </StackPanel>
+            </Grid>
+            <shared:PathListEditorView DataContext="{Binding Drivers}" Margin="0,12,0,0" />
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

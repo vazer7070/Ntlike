@@ -1,0 +1,83 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.AccountsSectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="0,4,12,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="820" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <!-- Onglet « Comptes » (DataContext : AccountsSectionViewModel). -->
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Ajouter un compte" Command="{Binding AddAccountCommand}" />
+          <TextBlock Text="Comptes locaux" Style="{StaticResource SectionTitleText}" Margin="0" VerticalAlignment="Center" />
+        </DockPanel>
+        <post:FieldIssueLine DataContext="{Binding AccountsIssue.Issue}" />
+        <TextBlock Text="Aucun compte" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                   Visibility="{Binding Accounts.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+        <ItemsControl ItemsSource="{Binding Accounts}" Focusable="False" Margin="0,8,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource CardBorder}" Padding="16,4,16,14">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="12" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="12" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <post:TextFieldView DataContext="{Binding Name}" />
+                    <post:TextFieldView Grid.Column="2" DataContext="{Binding DisplayName}" />
+                    <post:TextFieldView Grid.Column="4" DataContext="{Binding Description}" />
+                  </Grid>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <unattend:SecretFieldView DataContext="{Binding Password}" />
+                    <CheckBox Grid.Column="1" Content="Administrateur" Margin="16,35,8,0" VerticalAlignment="Top" IsChecked="{Binding IsAdministrator}" />
+                    <Button Grid.Column="2" Style="{StaticResource ToolbarButton}" Margin="0,28,0,0" VerticalAlignment="Top" CommandParameter="{Binding}"
+                            Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            ToolTip="Retirer" AutomationProperties.Name="Retirer">
+                      <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="14" />
+                    </Button>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Compte Administrateur" Style="{StaticResource SectionTitleText}" Margin="0,12,0,0" />
+        <CheckBox Content="Activer" Margin="0,12,0,0" IsChecked="{Binding EnableBuiltInAdministrator}" />
+        <unattend:SecretFieldView DataContext="{Binding AdministratorPassword}" />
+        <TextBlock Text="Ouverture de session automatique" Style="{StaticResource SectionTitleText}" Margin="0,20,0,0" />
+        <CheckBox Content="Activer" Margin="0,12,0,0" IsChecked="{Binding AutoLogon}" />
+        <StackPanel Visibility="{Binding AutoLogon, Converter={StaticResource BoolToVisibility}}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <post:TextFieldView DataContext="{Binding AutoLogonUser}" />
+            <post:TextFieldView Grid.Column="2" DataContext="{Binding AutoLogonDomain}" />
+            <post:TextFieldView Grid.Column="4" DataContext="{Binding AutoLogonCount}" />
+          </Grid>
+          <unattend:SecretFieldView DataContext="{Binding AutoLogonPassword}" />
+        </StackPanel>
+        <CheckBox Content="Masquer les mots de passe dans le fichier" Margin="0,24,0,0" IsChecked="{Binding HidePasswords}"
+                  ToolTip="Encodage de Windows (base64), pas un chiffrement" />
+        <post:FieldIssueLine DataContext="{Binding HidePasswordsIssue.Issue}" />
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

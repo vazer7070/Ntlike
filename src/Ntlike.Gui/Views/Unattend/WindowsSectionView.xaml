@@ -1,0 +1,76 @@
+<UserControl x:Class="Ntlike.Gui.Views.Unattend.WindowsSectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="0,4,12,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="820" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <!-- Onglet « Système » (DataContext : WindowsSectionViewModel). -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Écrans passés" Style="{StaticResource SectionTitleText}" Margin="0,4,0,0" />
+            <CheckBox Content="Licence" Margin="0,12,0,4" IsChecked="{Binding HideEulaPage}" />
+            <CheckBox Content="Compte Microsoft" Margin="0,4" IsChecked="{Binding HideOnlineAccountScreens}" />
+            <CheckBox Content="Création d'un compte local" Margin="0,4" IsChecked="{Binding HideLocalAccountScreen}" />
+            <post:FieldIssueLine DataContext="{Binding LocalAccountScreenIssue.Issue}" />
+            <CheckBox Content="Connexion Wi-Fi" Margin="0,4" IsChecked="{Binding HideWirelessSetup}" />
+            <CheckBox Content="Enregistrement du fabricant" Margin="0,4" IsChecked="{Binding HideOemRegistration}" />
+            <CheckBox Content="Continuer sans Internet" Margin="0,4" IsChecked="{Binding BypassNetworkRequirement}" ToolTip="BypassNRO" />
+            <post:FieldIssueLine DataContext="{Binding NetworkIssue.Issue}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Windows" Style="{StaticResource SectionTitleText}" Margin="0,4,0,0" />
+            <CheckBox Content="Bureau à distance" Margin="0,12,0,4" IsChecked="{Binding EnableRemoteDesktop}" />
+            <CheckBox Content="Authentification réseau exigée (NLA)" Margin="24,4,0,4" IsChecked="{Binding RemoteDesktopRequireNla}" />
+            <post:FieldIssueLine DataContext="{Binding RemoteDesktopIssue.Issue}" />
+            <CheckBox Content="Désactiver le contrôle de compte (UAC)" Margin="0,4" IsChecked="{Binding DisableUac}" />
+            <post:FieldIssueLine DataContext="{Binding UacIssue.Issue}" />
+            <CheckBox Content="Sans activation automatique" Margin="0,4" IsChecked="{Binding SkipAutoActivation}" />
+            <CheckBox Content="Désactiver le programme d'amélioration" Margin="0,4" IsChecked="{Binding DisableCeip}" ToolTip="CEIP" />
+          </StackPanel>
+        </Grid>
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Confidentialité et mises à jour" Style="{StaticResource LabelText}" />
+            <ComboBox ItemsSource="{Binding ProtectionLevels}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ProtectYourPc}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Confidentialité et mises à jour" ToolTip="ProtectYourPC" />
+            <post:FieldIssueLine DataContext="{Binding ProtectionIssue.Issue}" />
+          </StackPanel>
+        </Grid>
+        <Grid>
+          <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+          <post:TextFieldView DataContext="{Binding Owner}" />
+          <post:TextFieldView Grid.Column="2" DataContext="{Binding Organization}" />
+        </Grid>
+        <Expander Header="Sysprep" Margin="0,16,0,0">
+          <StackPanel Margin="0,4,0,0">
+            <CheckBox Content="Copier le profil d'Administrateur vers le profil par défaut" Margin="0,4" IsChecked="{Binding CopyProfile}" ToolTip="CopyProfile, en mode audit" />
+            <CheckBox Content="Conserver les pilotes installés" Margin="0,4" IsChecked="{Binding PersistAllDeviceInstalls}" ToolTip="PersistAllDeviceInstalls, pour un matériel identique" />
+            <CheckBox Content="Conserver les périphériques absents" Margin="0,4" IsChecked="{Binding DoNotCleanUpNonPresentDevices}" ToolTip="DoNotCleanUpNonPresentDevices" />
+            <CheckBox Content="Conserver l'état d'activation" Margin="0,4" IsChecked="{Binding SkipRearm}" ToolTip="SkipRearm" />
+            <post:FieldIssueLine DataContext="{Binding SysprepIssue.Issue}" />
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

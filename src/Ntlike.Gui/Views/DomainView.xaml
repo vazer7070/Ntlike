@@ -1,0 +1,68 @@
+<UserControl x:Class="Ntlike.Gui.Views.DomainView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:shared="clr-namespace:Ntlike.Gui.Views.Shared"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="0,4,12,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="820" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <Grid DataContext="{Binding Join}">
+          <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Jonction" Style="{StaticResource LabelText}" />
+            <ComboBox ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Mode}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Jonction" />
+            <post:FieldIssueLine DataContext="{Binding ModeIssue.Issue}" />
+          </StackPanel>
+          <post:TextFieldView Grid.Column="2" DataContext="{Binding Workgroup}" />
+        </Grid>
+        <post:FieldIssueLine DataContext="{Binding PageIssue}" />
+        <StackPanel Visibility="{Binding Join.HasDomain, Converter={StaticResource BoolToVisibility}}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <post:TextFieldView DataContext="{Binding Join.DomainName}" />
+            <Button Grid.Column="1" Content="{Binding TestText}" Margin="8,28,0,0" VerticalAlignment="Top" Command="{Binding TestCommand}"
+                    ToolTip="Cherche un contrôleur dans le DNS et ouvre sa connexion LDAP" />
+          </Grid>
+          <TextBlock DataContext="{Binding TestOutcome}" Text="{Binding Message}" ToolTip="{Binding Detail}" Margin="0,4,0,0"
+                     Visibility="{Binding Converter={StaticResource NullToVisibility}}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsSuccess}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+        <unattend:DomainSectionView DataContext="{Binding Join}" />
+        <Expander Header="Créer le fichier de jonction" Margin="0,12,0,0" Visibility="{Binding Join.IsOffline, Converter={StaticResource BoolToVisibility}}">
+          <unattend:OfflineJoinView DataContext="{Binding Offline}" />
+        </Expander>
+        <StackPanel Visibility="{Binding Join.HasComputer, Converter={StaticResource BoolToVisibility}}">
+          <unattend:ComputerNameView DataContext="{Binding ComputerName}" />
+        </StackPanel>
+        <StackPanel Visibility="{Binding Join.HasDomain, Converter={StaticResource BoolToVisibility}}">
+          <shared:StringListEditorView DataContext="{Binding Join.Administrators}" Margin="0,16,0,0" />
+          <post:FieldIssueLine DataContext="{Binding Join.AdministratorsIssue.Issue}" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>
