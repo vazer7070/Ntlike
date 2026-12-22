@@ -166,6 +166,34 @@ public sealed class DeleteOwnershipTests : IDisposable
     }
 
     [Fact]
+    public async Task Icacls_comes_from_the_tool_locator_in_both_modes()
+    {
+        const string icacls = @"C:\Windows\System32\icacls.exe";
+        const string target = @"C:\NTLike\Mount\Install\Windows\notepad.exe";
+        var files = new InMemoryFileSystem();
+        files.AddFile(target);
+        var plan = TestPlans.Plan(TestPlans.Step("suppression", new DeletePathAction(target) { TakeOwnership = true }));
+
+        var result = await new PlanExecutor(_runner, files, new FakeDismService(), new TestTools { IcaclsPath = icacls }).ExecuteAsync(plan);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal($"{icacls} \"{target}\" /grant *S-1-5-32-544:F /C /Q", _runner.CommandLines[^1]);
+
+        if (!Available())
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Documents);
+        var run = RunWithRecordedCommands(
+            TestPlans.Plan(TestPlans.Step("suppression", new DeletePathAction(Documents) { TakeOwnership = true })),
+            "function Test-Links { return 0 }",
+            icacls);
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.StartsWith($"{icacls} \"{Documents}\"", Lines(_directory.Combine("commandes.log"))[^1]);
+    }
+
+    [Fact]
     public void Exported_script_removes_the_links_before_any_recursive_command()
     {
         if (!Available() || !CreateImage())
@@ -235,9 +263,10 @@ public sealed class DeleteOwnershipTests : IDisposable
     }
 
     /// <summary>Exécute le script exporté ; chaque commande est consignée, suivie du nombre de liens restants, sans être lancée.</summary>
-    private ScriptRun RunWithRecordedCommands(BuildPlan plan, string functions)
+    private ScriptRun RunWithRecordedCommands(BuildPlan plan, string functions, string icacls = "icacls.exe")
     {
-        var script = new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { RequireAdministrator = false, Tools = Tools() });
+        var tools = new TestTools { PowerShellPath = Pwsh, IcaclsPath = icacls };
+        var script = new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { RequireAdministrator = false, Tools = tools });
         return RunLocal(
             InsertBeforePlan(script, functions + $$"""
 

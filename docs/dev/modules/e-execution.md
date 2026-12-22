@@ -41,7 +41,7 @@ var executor = new PlanExecutor(
     runner: new ProcessRunner(),          // IProcessRunner
     fileSystem: new PhysicalFileSystem(), // IFileSystem
     dism: dismService,                    // IDismService (listes des actions dynamiques)
-    tools: toolLocator,                   // IToolLocator : dism.exe, powershell.exe (défaut : PATH)
+    tools: toolLocator,                   // IToolLocator : dism.exe, reg.exe, powershell.exe, icacls.exe (défaut : PATH)
     registry: registryEditor);            // IRegistryEditor (obligatoire hors simulation si le plan écrit le registre ;
                                           // sert aussi à trouver les ruches résiduelles, voir 1.10)
 

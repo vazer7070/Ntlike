@@ -1040,7 +1040,7 @@ function Grant-NtlOwnership {
     }
     $grant += ' /C /Q'
     Invoke-NtlProcess -FileName 'takeown.exe' -Arguments $takeown -Description ('Prendre possession de ' + $Path) -AllowFailure
-    Invoke-NtlProcess -FileName 'icacls.exe' -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
+    Invoke-NtlProcess -FileName $script:NtlIcacls -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
 }
 
 # takeown /R et icacls /T suivent les liens, or la cible des jonctions d'une image

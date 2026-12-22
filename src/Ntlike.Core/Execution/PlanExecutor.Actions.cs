@@ -401,7 +401,7 @@ public sealed partial class PlanExecutor
             }, token).ConfigureAwait(false);
 
             var icacls = CommandLine.QuoteAlways(path) + " /grant *S-1-5-32-544:F" + (recurse ? " /T" : string.Empty) + " /C /Q";
-            await RunProcessAsync(context, new RunProcessAction("icacls.exe", icacls)
+            await RunProcessAsync(context, new RunProcessAction(_owner._tools.IcaclsPath, icacls)
             {
                 Description = $"Accorder le contrôle total aux Administrateurs sur {path}",
                 AllowFailure = true,
