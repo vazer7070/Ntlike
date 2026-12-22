@@ -338,7 +338,7 @@ public class FogLiveServerTests
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("@echo off\r\nexit /b 0\r\n"));
 
         var snapin = await client.UploadSnapinAsync(
-            new FogSnapinUpload { Name = name, Description = "Envoyé par NTLike", RunWith = "cmd.exe", RunWithArgs = "/c \"[FOG_SNAPIN_PATH]\\essai.cmd\"", TimeoutSeconds = 600 },
+            new FogSnapinUpload { Name = name, Description = "Envoyé par NTLike", RunWith = "cmd.exe", RunWithArgs = "/c \"[FOG_SNAPIN_PATH]\\essai.cmd\"", TimeoutSeconds = 600, ReturnCodes = FogSnapinReturnCodes.FromSuccessCodes([0, 3010]) },
             content,
             Unique("essai") + ".cmd");
 
@@ -349,6 +349,10 @@ public class FogLiveServerTests
         Assert.Equal("/c \"[FOG_SNAPIN_PATH]\\essai.cmd\"", read.RunWithArgs);
         Assert.Equal(600, read.Timeout);
         Assert.Equal(content.ToArray().Length, read.Size);
+        Assert.True(read.IsEnabled);
+        Assert.True(read.ToReplicate);
+        Assert.Equal("windows", read.Os);
+        Assert.Equal("0=success\n1618=retry\n3010=reboot", read.ReturnCodes);
     }
 
     [LiveFogFact]

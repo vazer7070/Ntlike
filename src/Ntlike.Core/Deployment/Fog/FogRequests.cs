@@ -494,6 +494,18 @@ public sealed class FogSnapinUpload
     /// <summary>Exécuter avant l'installation des logiciels (champ <c>beforeSoftware</c>, sa présence vaut 1).</summary>
     public bool BeforeSoftware { get; init; }
 
+    /// <summary>Snapin actif (champ <c>isEnabled</c>, sa présence vaut 1). FOG crée un snapin désactivé si le champ manque.</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>Copie vers les autres nœuds du groupe de stockage (champ <c>toReplicate</c>, sa présence vaut 1).</summary>
+    public bool Replicate { get; init; } = true;
+
+    /// <summary>Système des postes concernés (champ <c>os</c>) : <c>windows</c>, <c>linux</c> ou <c>darwin</c> ; vide = tous.</summary>
+    public string? OperatingSystem { get; init; } = "windows";
+
+    /// <summary>Table des codes de retour (champ <c>returnCodes</c>, voir <see cref="FogSnapinReturnCodes"/>) ; null = table par défaut de FOG.</summary>
+    public string? ReturnCodes { get; init; }
+
     internal IEnumerable<KeyValuePair<string, string>> ToFields()
     {
         yield return new("snapin", Name);
@@ -537,6 +549,48 @@ public sealed class FogSnapinUpload
         {
             yield return new("beforeSoftware", "1");
         }
+
+        if (Enabled)
+        {
+            yield return new("isEnabled", "1");
+        }
+
+        if (Replicate)
+        {
+            yield return new("toReplicate", "1");
+        }
+
+        if (!string.IsNullOrWhiteSpace(OperatingSystem))
+        {
+            yield return new("os", OperatingSystem);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ReturnCodes))
+        {
+            yield return new("returnCodes", ReturnCodes);
+        }
+    }
+}
+
+/// <summary>
+/// Table des codes de retour d'un snapin (champ <c>returnCodes</c> de FOG 1.8) : une ligne <c>code=classe</c> par code, avec les
+/// classes <c>success</c>, <c>reboot</c> (installé, redémarrer pour finir), <c>retry</c>, <c>reboot_rerun</c> et <c>failed</c>.
+/// Elle remplace la table par défaut de FOG ; un code absent de la table est un échec, sauf 0.
+/// </summary>
+public static class FogSnapinReturnCodes
+{
+    /// <summary>Table qui accepte ces codes. Comme FOG par défaut, 1641 et 3010 demandent un redémarrage et 1618 (une autre installation est en cours) un nouvel essai.</summary>
+    /// <param name="successCodes">Codes de retour d'une installation réussie.</param>
+    public static string FromSuccessCodes(IEnumerable<int> successCodes)
+    {
+        ArgumentNullException.ThrowIfNull(successCodes);
+        var table = new SortedDictionary<int, string> { [1618] = "retry" };
+        foreach (var code in successCodes)
+        {
+            table[code] = code is 1641 or 3010 ? "reboot" : "success";
+        }
+
+        return string.Join('\n', table.Select(e => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{e.Key}={e.Value}")));
     }
 }
 

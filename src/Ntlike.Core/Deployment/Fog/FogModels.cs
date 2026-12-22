@@ -311,7 +311,7 @@ public sealed class FogSnapin : FogEntity
     [JsonPropertyName("beforeSoftware")]
     public bool? BeforeSoftware { get; set; }
 
-    /// <summary>Systèmes d'exploitation ciblés (champ FOG <c>os</c>).</summary>
+    /// <summary>Système des postes concernés (<c>windows</c>, <c>linux</c>, <c>darwin</c> ; vide = tous).</summary>
     [JsonPropertyName("os")]
     public string? Os { get; set; }
 
@@ -319,7 +319,7 @@ public sealed class FogSnapin : FogEntity
     [JsonPropertyName("timeout")]
     public int? Timeout { get; set; }
 
-    /// <summary>Codes de retour considérés comme un succès (liste séparée par des virgules).</summary>
+    /// <summary>Table des codes de retour, une ligne <c>code=classe</c> par code (voir <see cref="FogSnapinReturnCodes"/>) ; vide = table par défaut de FOG.</summary>
     [JsonPropertyName("returnCodes")]
     public string? ReturnCodes { get; set; }
 

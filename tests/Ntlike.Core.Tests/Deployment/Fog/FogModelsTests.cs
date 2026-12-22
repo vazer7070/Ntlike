@@ -277,7 +277,7 @@ public class FogModelsTests
     {
         var fields = new FogSnapinUpload { Name = "S", Args = "/quiet", StorageGroupId = 2, Action = "eteindre" }.ToFields().ToList();
 
-        Assert.Equal(["snapin", "packtype", "args", "storagegroup"], fields.Select(f => f.Key));
+        Assert.Equal(["snapin", "packtype", "args", "storagegroup", "isEnabled", "toReplicate", "os"], fields.Select(f => f.Key));
         Assert.Equal("0", fields[1].Value);
     }
 }

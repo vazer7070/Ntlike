@@ -776,6 +776,7 @@ public class FogApiClientTests
                 TimeoutSeconds = 1800,
                 Action = "reboot",
                 BeforeSoftware = true,
+                ReturnCodes = FogSnapinReturnCodes.FromSuccessCodes([0, 3010, 1641, 2]),
             },
             content,
             "NTLike-7zip.zip");
@@ -786,7 +787,7 @@ public class FogApiClientTests
         Assert.Contains("Content-Disposition: form-data; name=\"snapinfile\"; filename=\"NTLike-7zip.zip\"\r\n", request.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("filename*", request.Body, StringComparison.Ordinal);
         Assert.Contains("PK-fake-zip", request.Body, StringComparison.Ordinal);
-        foreach (var (field, value) in new[] { ("snapin", "NTLike-7zip"), ("description", "7-Zip"), ("packtype", "1"), ("rw", "cmd.exe"), ("rwa", "/c \"[FOG_SNAPIN_PATH]\\install.cmd\""), ("timeout", "1800"), ("action", "reboot"), ("beforeSoftware", "1") })
+        foreach (var (field, value) in new[] { ("snapin", "NTLike-7zip"), ("description", "7-Zip"), ("packtype", "1"), ("rw", "cmd.exe"), ("rwa", "/c \"[FOG_SNAPIN_PATH]\\install.cmd\""), ("timeout", "1800"), ("action", "reboot"), ("beforeSoftware", "1"), ("isEnabled", "1"), ("toReplicate", "1"), ("os", "windows"), ("returnCodes", "0=success\n2=success\n1618=retry\n1641=reboot\n3010=reboot") })
         {
             Assert.Contains($"Content-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n", request.Body, StringComparison.Ordinal);
         }
@@ -794,6 +795,26 @@ public class FogApiClientTests
         Assert.DoesNotContain("name=\"args\"", request.Body, StringComparison.Ordinal);
         Assert.True(content.CanRead, "Le flux de l'appelant ne doit pas être fermé.");
     }
+
+    [Fact]
+    public async Task UploadSnapin_OmitsTheFlagsThatAreOff_BecauseFogOnlyTestsTheirPresence()
+    {
+        _server.OnJson(HttpMethod.Post, "snapin/createwithfile", """{"id":8}""", HttpStatusCode.Created);
+        using var client = Client();
+        using var content = new MemoryStream([1]);
+
+        await client.UploadSnapinAsync(new FogSnapinUpload { Name = "S", Enabled = false, Replicate = false, OperatingSystem = null }, content, "s.cmd");
+
+        var body = _server.Requests.Single().Body;
+        Assert.All(new[] { "isEnabled", "toReplicate", "beforeSoftware", "os", "returnCodes" }, f => Assert.DoesNotContain($"name=\"{f}\"", body, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(new int[0], "1618=retry")]
+    [InlineData(new[] { 0 }, "0=success\n1618=retry")]
+    [InlineData(new[] { 0, 1618, -1 }, "-1=success\n0=success\n1618=success")]
+    public void SnapinReturnCodes_FollowTheClassesOfFog(int[] codes, string expected) =>
+        Assert.Equal(expected, FogSnapinReturnCodes.FromSuccessCodes(codes));
 
     [Fact]
     public async Task UploadSnapin_RetriesWithRewoundStream()
