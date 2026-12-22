@@ -237,7 +237,7 @@ Les commandes `fog test`, `fog images`, `fog hosts` et `fog task …` trouvent l
 | `--server <URL>` | Adresse du serveur, par exemple `https://fog.exemple.local/fog`. |
 | `--token-env <VARIABLE>` | Nom de la variable d'environnement qui contient le jeton d'API. Sans jeton connu, il est demandé en saisie masquée. |
 | `--user-token-env <VARIABLE>` | Variable du jeton de l'utilisateur, pour l'ancienne authentification à deux jetons (avec `--token-env`). |
-| `--ca-fingerprint <SHA256>` | Empreinte de l'autorité de certification de FOG, à épingler : évite de l'installer dans Windows. |
+| `--ca-fingerprint <SHA256>` | Empreinte de l'autorité de certification de FOG, à épingler : évite de l'installer sur cet ordinateur. |
 | `--allow-http` | Accepte d'envoyer les jetons en clair à un serveur HTTP (déconseillé ; FOG 1.8 les refuse sauf réglage contraire). |
 | `--json` | Sortie JSON. |
 
@@ -437,7 +437,7 @@ Construit l'image décrite par le preset. Le déroulement est toujours le même 
 
 1. contrôle du système et des droits (Windows, administrateur) ;
 2. lecture des éditions de la source et des secrets ;
-3. affichage des problèmes et d'un résumé ; le moindre plan en erreur est refusé ;
+3. affichage des problèmes et d'un résumé ; un plan qui contient une erreur est refusé ;
 4. demande de confirmation, sauf avec `--yes` ;
 5. exécution, étape par étape ; après un échec, les images montées sont démontées sans enregistrer ;
 6. tableau récapitulatif (résultat, durée, avertissements), journaux, dossier des fichiers produits et, après un échec,
@@ -495,7 +495,8 @@ ntlike export-script poste.ntlike.json --source D:\ISO\Win11.iso -o construction
 Par défaut, le script ne contient **aucun secret** : les fichiers sensibles (fichier de réponses avec des mots de passe,
 par exemple) y sont remplacés par un paramètre. La commande les énumère, puis affiche les étapes suivantes. Fournissez-les
 au choix par un dossier (`--sensitive-dir` à l'export, `-SensitiveContentDirectory` à l'exécution), par des paramètres
-`SecureString` ou par la saisie masquée que propose le script (contenu d'une seule ligne).
+`SecureString` (script appelé depuis une session PowerShell) ou par la saisie masquée que propose le script (contenu d'une
+seule ligne).
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File construction.ps1 -SensitiveContentDirectory E:\Secrets
@@ -609,7 +610,8 @@ ntlike unattend generate poste.ntlike.json --scenario sysprep --build 26100 -o s
 ntlike unattend generate poste.ntlike.json --no-secrets
 ```
 
-- Le fichier contient les mots de passe des comptes, encodés mais **non chiffrés** : NTLike le rappelle. Protégez-le.
+- Le fichier contient les mots de passe des comptes, au mieux encodés, **jamais chiffrés** : NTLike le rappelle.
+  Protégez-le.
 - Les actions de post-installation du preset (logiciels, scripts, jonction après l'installation) n'y sont pas : elles
   exigent des fichiers placés dans l'image par `build`.
 - Si le preset fournit son propre fichier (`unattend.customAnswerFile`), celui-ci est contrôlé puis copié tel quel ; `-o`
@@ -838,6 +840,8 @@ ntlike wds scripts poste.ntlike.json -o wds --target-dir D:\NTLike\WDS
 Lancez ensuite les scripts dans Windows PowerShell 5.1, en administrateur, sur le serveur WDS : le fichier `README.md`
 généré les explique. L'import automatique du preset (`deployment.wds.runImport`) n'est exécuté que par `build`.
 
+Codes de sortie : 0 (fichiers écrits), 3 (erreurs ou secret indisponible : rien n'est écrit).
+
 ## Kit de déploiement réseau
 
 ### `ntlike network-kit generate`
@@ -858,6 +862,8 @@ ntlike network-kit generate poste.ntlike.json -o kit
 
 Rien n'est copié sur le partage : la commande indique où placer les fichiers et l'image. `Share\Scripts\deploy.cmd` efface
 le disque du poste : essayez-le d'abord sur une machine de test.
+
+Codes de sortie : 0 (fichiers écrits), 3 (erreurs ou secret indisponible : rien n'est écrit).
 
 ## Sources et images
 
@@ -1106,5 +1112,6 @@ switch ($LASTEXITCODE) {
 - `$ErrorActionPreference` n'arrête pas un script après l'échec d'un programme : testez toujours `$LASTEXITCODE`.
 - Conservez comme artefacts le journal (`--log`) et le plan (`ntlike plan … --json -o plan.json`) : les secrets y sont
   masqués.
-- Après un arrêt brutal de l'agent, une image peut rester montée : `ntlike image cleanup` au début de la chaîne nettoie les
-  points de montage orphelins.
+- Après un arrêt brutal de l'agent, une image peut rester montée et bloquer la construction suivante :
+  `ntlike image mounted --json` la signale, `ntlike image unmount --dir <DOSSIER> --discard` la démonte et
+  `ntlike image cleanup` supprime les points de montage orphelins.
