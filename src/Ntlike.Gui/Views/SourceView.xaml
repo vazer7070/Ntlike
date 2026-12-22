@@ -163,7 +163,7 @@
               <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,10"
                          Text="Cochez « Traiter » pour les éditions à personnaliser ; chacune allonge l'application d'autant. La ligne sélectionnée est l'édition à monter ci-dessous." />
               <DataGrid x:Name="EditionsGrid" ItemsSource="{Binding Editions}" SelectedItem="{Binding SelectedEdition}" SelectionMode="Single" IsReadOnly="True"
-                        MaxHeight="340" PreviewMouseWheel="OnGridMouseWheel" AutomationProperties.Name="Éditions de la source">
+                        MaxHeight="1000" PreviewMouseWheel="OnGridMouseWheel" AutomationProperties.Name="Éditions de la source">
                 <DataGrid.Columns>
                   <DataGridTemplateColumn Header="Traiter" Width="60" CanUserResize="False">
                     <DataGridTemplateColumn.CellTemplate>

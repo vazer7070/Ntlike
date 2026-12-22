@@ -444,8 +444,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     private void ApplyRoot(string? value)
     {
         var check = _checker.Check(value);
+        var changed = check.IsUsable && !WinPath.EqualsPath(check.Path, EffectiveRoot);
         _rootInput = check.IsUsable ? check.Path : value?.Trim() ?? string.Empty;
-        if (check.IsUsable && !WinPath.EqualsPath(check.Path, EffectiveRoot))
+        if (changed)
         {
             Session.Settings.WorkspaceRoot = check.Path;
             SaveSettings();
@@ -455,6 +456,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(RootInput));
         OnPropertyChanged(nameof(EffectiveRoot));
         ShowRoot(check);
+
+        // Les montages à nettoyer sont ceux du dossier de travail : la liste dépend de lui.
+        if (changed && RefreshLeftoversCommand.CanExecute(null))
+        {
+            RefreshLeftoversCommand.Execute(null);
+        }
     }
 
     private void ShowRoot(WorkspaceCheck check)

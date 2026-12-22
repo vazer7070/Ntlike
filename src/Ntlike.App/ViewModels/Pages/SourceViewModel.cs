@@ -52,7 +52,13 @@ public sealed partial class EditionRowViewModel : ObservableObject
 
     public string EditionId => _info.EditionId ?? Unread;
 
-    public string Architecture => _info.HasDetails ? SourceDiagnostics.ArchitectureText(_info.Architecture) : Unread;
+    /// <summary>« x64 », « ARM64 »…, ou « ? » si DISM ne l'indique pas (la page affiche alors un avertissement).</summary>
+    public string Architecture => _info switch
+    {
+        { HasDetails: false } => Unread,
+        { Architecture: ImageArchitecture.Unknown } => "?",
+        _ => SourceDiagnostics.ArchitectureText(_info.Architecture),
+    };
 
     /// <summary>Build et révision (ex. <c>26100.1742</c>).</summary>
     public string Build => _info switch
