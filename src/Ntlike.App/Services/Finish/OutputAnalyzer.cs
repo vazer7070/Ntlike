@@ -55,13 +55,21 @@ public sealed class OutputAnalyzer
             return new OutputAnalysis { Issues = issues, Iso = _build.ResolveIsoOutput(), IsExported = IsExported(output) };
         }
 
-        var processed = PlanBuilder.ResolveEditions(context.Request).Select(e => e.Index).ToList();
-        var final = ImagePlanner.DescribeFinalInstallImage(context);
+        FinalInstallImage? final = null;
+        try
+        {
+            final = ImagePlanner.DescribeFinalInstallImage(context);
 
-        // Même ordre que PlanBuilder ; les étapes sont ignorées, seuls les problèmes signalés comptent.
-        Discard(ImagePlanner.PrepareInstallImage(context));
-        Discard(ImagePlanner.FinalizeInstallImage(context));
-        Discard(MediaPlanner.CreateIso(context));
+            // Même ordre que PlanBuilder ; les étapes sont ignorées, seuls les problèmes signalés comptent.
+            Discard(ImagePlanner.PrepareInstallImage(context));
+            Discard(ImagePlanner.FinalizeInstallImage(context));
+            Discard(MediaPlanner.CreateIso(context));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            // Une saisie inattendue ne doit pas fermer la page : la construction du plan (page « Appliquer ») donnera l'erreur.
+        }
+
         foreach (var issue in context.Issues.Where(IsOutputIssue))
         {
             if (!issues.Any(known => Covers(known, issue)))
@@ -75,7 +83,7 @@ public sealed class OutputAnalyzer
             Issues = issues,
             FinalImage = final,
             Iso = _build.ResolveIsoOutput(),
-            ProcessedEditions = processed,
+            ProcessedEditions = PlanBuilder.ResolveEditions(context.Request).Select(e => e.Index).ToList(),
             IsImageFileSource = context.MediaRoot is null,
             IsExported = IsExported(output),
         };

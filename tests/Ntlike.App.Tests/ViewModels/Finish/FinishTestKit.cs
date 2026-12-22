@@ -64,11 +64,11 @@ internal sealed class FinishHost : IDisposable
     public T Get<T>()
         where T : notnull => Host.Get<T>();
 
-    /// <summary>Source ISO dont les éditions sont connues (1 Famille, 5 Professionnel, 6 Éducation).</summary>
+    /// <summary>Source ISO dont les éditions sont connues (1 Famille, 2 Professionnel, 3 Éducation).</summary>
     public void OpenSource(string path = @"D:\ISO\Win11.iso", params int[] selected)
     {
         Session.SourcePath = path;
-        foreach (var (index, name) in new[] { (1, "Windows 11 Famille"), (5, "Windows 11 Professionnel"), (6, "Windows 11 Éducation") })
+        foreach (var (index, name) in new[] { (1, "Windows 11 Famille"), (2, "Windows 11 Professionnel"), (3, "Windows 11 Éducation") })
         {
             Session.Editions.Add(new WimImageInfo { Index = index, Name = name, Description = name, Build = 26100, Architecture = ImageArchitecture.Amd64 });
         }

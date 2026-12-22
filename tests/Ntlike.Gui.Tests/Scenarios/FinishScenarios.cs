@@ -20,6 +20,17 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             preset.BootImage.Enabled = true;
             preset.BootImage.ProcessWinPE = false;
             preset.BootImage.BypassHardwareRequirements = true;
+            preset.Output.Renames.Add(new EditionRename { Index = 6, Name = "Windows 11 Poste standard", Description = "Configuration du service informatique" });
+            preset.Output.Renames.Add(new EditionRename { Index = 9, Name = "Windows 11 Poste nomade" });
+            preset.Output.RemoveOtherEditions = true;
+            preset.Output.Compression = CompressionKind.Recovery;
+            preset.Output.SplitImage = true;
+            preset.Output.CreateIso = true;
+            preset.Output.IsoPath = @"{output}\Poste-standard-2026.iso";
+            preset.Output.IsoLabel = "Poste standard 2026";
+            preset.Output.IsoBootMode = IsoBootMode.UefiOnly;
+            preset.Output.IsoBootCertificate = IsoBootCertificate.UefiCa2023;
+            preset.Output.IsoNoPrompt = true;
             host.Session.LoadPreset(preset, @"C:\Presets\poste-standard.ntlike.json");
             SampleImage.Mount(host, dism);
         }),
