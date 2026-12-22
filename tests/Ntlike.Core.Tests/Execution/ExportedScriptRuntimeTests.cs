@@ -365,7 +365,18 @@ public sealed class ExportedScriptRuntimeTests
         }
 
         using var directory = new TempDirectory();
-        var cases = OutputLineSplitterTests.Cases.Select(row => (Text: (string)row[0], Dism: (bool)row[1], Lines: (string[])row[2])).ToList();
+        var cases = OutputLineSplitterTests.Cases.Select(row => (Text: (string)row[0], Dism: (bool)row[1], Lines: (IReadOnlyList<string>)(string[])row[2])).ToList();
+
+        // Combinaisons tirées au sort (graine fixe), comparées au découpage natif.
+        var random = new Random(20261222);
+        string[] parts = ["a", " ", "\t", "\r", "\n", "\r\n", "]", "Error: 87", OutputLineSplitterTests.Bar10, OutputLineSplitterTests.Bar100];
+        for (var i = 0; i < 200; i++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(2, 9)).Select(_ => parts[random.Next(parts.Length)]));
+            var dism = random.Next(3) > 0;
+            cases.Add((text, dism, OutputLineSplitterTests.Split(dism, text)));
+        }
+
         var script = new StringBuilder(EmbeddedTemplates.ReadText(PowerShellScriptExporter.PreludeTemplate).TrimStart('\uFEFF')).Append("""
 
             function Test-Split {

@@ -19,6 +19,9 @@ namespace Ntlike.Core.Execution;
 /// </remarks>
 public sealed class PhysicalFileSystem : IFileSystem
 {
+    /// <summary><c>ERROR_DIR_NOT_EMPTY</c> sous forme de HRESULT.</summary>
+    private const int DirectoryNotEmpty = unchecked((int)0x80070091);
+
     public bool FileExists(string path) => File.Exists(path);
 
     public bool DirectoryExists(string path) => Directory.Exists(path);
@@ -150,6 +153,90 @@ public sealed class PhysicalFileSystem : IFileSystem
             ShouldRecursePredicate = (ref FileSystemEntry entry) => (entry.Attributes & FileAttributes.ReparsePoint) == 0,
         };
         return enumerable.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Un point d'analyse dont la cible est illisible est considéré comme un lien ; un chemin absent n'en est pas un.</remarks>
+    public bool IsLink(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+            {
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: false) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Sans effet si le chemin est absent, est un fichier ou est lui-même un lien.</remarks>
+    public string? DeleteLinks(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        return Directory.Exists(directory) && !IsLink(directory) ? DeleteLinks(new DirectoryInfo(directory)) : null;
+    }
+
+    private static string? DeleteLinks(DirectoryInfo directory)
+    {
+        var children = new List<DirectoryInfo>();
+        try
+        {
+            foreach (var entry in directory.EnumerateFileSystemInfos("*", NoRecursion).ToList())
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) == 0)
+                {
+                    if (entry is DirectoryInfo child)
+                    {
+                        children.Add(child);
+                    }
+                }
+                else if (entry is DirectoryInfo link)
+                {
+                    try
+                    {
+                        // Sans récursion : seul un lien (ou un dossier vide) peut être supprimé ainsi.
+                        DeleteDirectoryLink(link.FullName);
+                    }
+                    catch (IOException ex) when (ex.HResult == DirectoryNotEmpty)
+                    {
+                        // Point d'analyse d'une autre nature (fichiers à la demande…) : dossier ordinaire.
+                        children.Add(link);
+                    }
+                }
+                else if (IsLink(entry))
+                {
+                    File.Delete(entry.FullName);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return directory.FullName;
+        }
+
+        foreach (var child in children)
+        {
+            if (DeleteLinks(child) is { } refused)
+            {
+                return refused;
+            }
+        }
+
+        return null;
     }
 
     private static void CopyFile(string source, string destination, bool overwrite)

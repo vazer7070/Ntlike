@@ -622,6 +622,8 @@ public sealed class TestTools : IToolLocator
 
     public string PowerShellPath { get; init; } = "powershell.exe";
 
+    public string IcaclsPath { get; init; } = "icacls.exe";
+
     public string? OscdimgPath { get; init; }
 
     public string? WinPEAddonPath { get; init; }

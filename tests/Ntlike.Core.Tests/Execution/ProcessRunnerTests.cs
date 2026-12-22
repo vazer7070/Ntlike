@@ -39,6 +39,7 @@ public sealed class OutputLineSplitterTests
         { $"{Bar10}\r{Bar55}\r\r\nError: 87\r\r\n", true, [Bar10, Bar55, "Error: 87"] },
         { $"{Bar10}\n{Bar55}\n", true, [Bar10, Bar55] },
         { $"{Bar10}{Bar55}", true, [Bar10, Bar55] },
+        { $"{Bar10}{Bar55}\t{Bar100} Error: 87\r\n", true, [Bar10, Bar55, Bar100, "Error: 87"] },
         { $"{Bar10}\t \tsuite", true, [Bar10, "suite"] },
         { "Pilotes [2]\r\nNom : a[1] b\r\n", true, ["Pilotes [2]", "Nom : a[1] b"] },
         { $"Copie {Bar10} suite\r\n", true, [$"Copie {Bar10} suite"] },
@@ -96,7 +97,7 @@ public sealed class OutputLineSplitterTests
 
     private static List<string> Split(params string[] chunks) => Split(false, chunks);
 
-    private static List<string> Split(bool dism, params string[] chunks)
+    internal static List<string> Split(bool dism, params string[] chunks)
     {
         var lines = new List<string>();
         var splitter = new OutputLineSplitter(lines.Add, dism);
