@@ -26,8 +26,12 @@ $inputs = Split-Path -Parent $Preset
 $options = [IO.File]::ReadAllText($Preset, (New-Object System.Text.UTF8Encoding $false)) | ConvertFrom-Json
 $account = $options.unattend.localAccounts[0].name
 $joins = "$($options.domain.mode)" -eq 'postSetup'
-$password = ConvertTo-SecureString $env:NTLIKE_ESSAI_MOTDEPASSE -AsPlainText -Force
-$credential = New-Object System.Management.Automation.PSCredential $account, $password
+function New-Credential([string] $User, [string] $Secret) { New-Object System.Management.Automation.PSCredential $User, (ConvertTo-SecureString $Secret -AsPlainText -Force) }
+# « .\compte » désigne toujours le compte local ; sans « .\ », un poste membre d'un domaine cherche le compte dans le domaine.
+$credentials = New-Object System.Collections.Generic.List[pscredential]
+$credentials.Add((New-Credential ".\$account" $env:NTLIKE_ESSAI_MOTDEPASSE))
+$credentials.Add((New-Credential $account $env:NTLIKE_ESSAI_MOTDEPASSE))
+if ($joins) { $credentials.Add((New-Credential 'ESSAI\technicien' $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE)) }
 $part = if ($VirtualDisk) { 'disque-virtuel' } else { 'installation' }
 $screens = Join-Path $ReportDirectory "ecrans-$part"
 New-Item -ItemType Directory -Force -Path $screens, $WorkDirectory | Out-Null
@@ -46,8 +50,53 @@ function Show-Screen([string] $Label, [switch] $Always) {
     Write-Host '##FIN'
 }
 
+# Exécute un bloc dans la machine avec le premier compte accepté ; celui-ci est essayé d'abord la fois suivante.
 function Invoke-Guest([scriptblock] $Block, [object[]] $Arguments = @()) {
-    Invoke-Command -VMName $name -Credential $credential -ScriptBlock $Block -ArgumentList $Arguments -ErrorAction Stop
+    $refusal = $null
+    foreach ($credential in @($credentials)) {
+        try { $result = Invoke-Command -VMName $name -Credential $credential -ScriptBlock $Block -ArgumentList $Arguments -ErrorAction Stop }
+        catch {
+            if ("$($_.Exception.Message)" -notmatch 'credential|identification') { throw }
+            if (-not $refusal) { $refusal = $_ }
+            continue
+        }
+        if ($credential -ne $credentials[0]) {
+            Write-Host "Compte utilisé pour les sessions : $($credential.UserName)"
+            [void]$credentials.Remove($credential)
+            $credentials.Insert(0, $credential)
+        }
+        return $result
+    }
+    throw $refusal
+}
+
+# Ce que Windows dit de lui-même à Hyper-V, sans ouvrir de session : nom, version, adresse.
+function Show-GuestIdentity {
+    try {
+        $computer = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "ElementName='$name'"
+        foreach ($item in (Get-CimAssociatedInstance -InputObject $computer -ResultClassName Msvm_KvpExchangeComponent).GuestIntrinsicExchangeItems) {
+            $values = @{}
+            foreach ($property in ([xml]$item).INSTANCE.PROPERTY) { $values[$property.NAME] = $property.VALUE }
+            if ($values.Name -in 'FullyQualifiedDomainName', 'OSName', 'OSBuildNumber', 'NetworkAddressIPv4') { Write-Host "  $($values.Name) : $($values.Data)" }
+        }
+    }
+    catch { Write-Host "  Informations de la machine illisibles : $($_.Exception.Message)" }
+}
+
+# Aucune session possible : les journaux sont lus sur le disque de la machine arrêtée.
+function Show-DiskLogs {
+    Stop-VM -Name $name -TurnOff -Force -ErrorAction SilentlyContinue
+    $number = (Mount-DiskImage -ImagePath $disk -Access ReadOnly -PassThru | Get-DiskImage).Number
+    try {
+        $root = Get-Partition -DiskNumber $number | Where-Object DriveLetter | ForEach-Object { "$($_.DriveLetter):\" } | Where-Object { Test-Path -LiteralPath "${_}Windows\System32" } | Select-Object -First 1
+        if (-not $root) { Write-Host 'Aucune installation de Windows sur le disque de la machine.'; return }
+        $files = Get-ChildItem -Path "${root}Windows\Logs\NTLike\*", "${root}Windows\debug\netsetup.log", "${root}Windows\Panther\setuperr.log", "${root}Windows\Panther\UnattendGC\setuperr.log" -File -ErrorAction SilentlyContinue
+        foreach ($file in $files) { Write-Host ''; Write-Host "--- $($file.FullName) ($($file.LastWriteTime.ToString('HH:mm:ss')))"; Get-Content -LiteralPath $file.FullName -Tail 120 -Encoding UTF8 | Write-Host }
+        Write-Host ''
+        Write-Host '--- Ouvertures de session refusées'
+        Get-WinEvent -FilterHashtable @{ Path = "${root}Windows\System32\winevt\Logs\Security.evtx"; Id = 4625 } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { '{0:HH:mm:ss} {1}\{2} : {3} {4}, type {5}' -f $_.TimeCreated, $_.Properties[6].Value, $_.Properties[5].Value, ('0x{0:X8}' -f $_.Properties[7].Value), ('0x{0:X8}' -f $_.Properties[9].Value), $_.Properties[10].Value } | Write-Host
+    }
+    finally { Dismount-DiskImage -ImagePath $disk | Out-Null }
 }
 
 try {
@@ -76,6 +125,7 @@ try {
 
     Write-Section 'Installation sans intervention'
     $session = $false
+    $done = $false
     $lastPicture = [datetime]::MinValue
     $lastState = ''
     while ((Get-Date) -lt $limit) {
@@ -89,14 +139,25 @@ try {
         if ("$($vm.Heartbeat)" -notlike 'Ok*') { continue }
         try {
             $done = Invoke-Guest { Test-Path -LiteralPath 'C:\Windows\Logs\NTLike\FirstLogon.result.json' }
+            $lastSession = Get-Date
             if (-not $session) { $session = $true; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
             if ($done) { Write-Host ('{0,5:N1} min : première ouverture de session terminée' -f $minutes); break }
         }
-        catch { if ($session) { Write-Host ('{0,5:N1} min : session interrompue ({1})' -f $minutes, $_.Exception.Message) } }
+        catch {
+            if (-not $session) { continue }
+            Write-Host ('{0,5:N1} min : session interrompue ({1})' -f $minutes, $_.Exception.Message)
+            if (((Get-Date) - $lastSession).TotalMinutes -ge 12) { Write-Host 'Plus aucune session depuis 12 minutes : arrêt.'; break }
+        }
     }
     Show-Screen 'fin' -Always
     Confirm-That 'Windows est installé et la première session est terminée' { [bool]$done } ('en {0:N0} min' -f ((Get-Date) - $started).TotalMinutes)
-    if (-not $session) { throw "Aucune session possible avec le compte $account." }
+    Show-GuestIdentity
+    try { [void](Invoke-Guest { $env:COMPUTERNAME }) }
+    catch {
+        $reason = $_.Exception.Message
+        Show-DiskLogs
+        throw "Aucune session possible sur le poste : $reason"
+    }
 
     Write-Section 'Redémarrage'
     Start-Sleep -Seconds 60
@@ -116,11 +177,12 @@ try {
     Write-Section 'Contrôle du poste'
     Start-Sleep -Seconds 60
     $json = Invoke-Guest {
+        param([string] $Account)
         $ProgressPreference = 'SilentlyContinue'
         function Read-Log([string] $Path) { if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path) } }
         $cs = Get-CimInstance Win32_ComputerSystem
         $os = Get-CimInstance Win32_OperatingSystem
-        $sid = (Get-LocalUser -Name $env:USERNAME).SID.Value
+        $sid = (Get-LocalUser -Name $Account).SID.Value
         $explorer = "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
         [ordered]@{
             Ordinateur = $env:COMPUTERNAME; Groupe = $cs.Workgroup; DansUnDomaine = $cs.PartOfDomain; Domaine = $cs.Domain
@@ -171,7 +233,7 @@ try {
             ErreursInstallation = "$(Get-Content 'C:\Windows\Panther\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)$(Get-Content 'C:\Windows\Panther\UnattendGC\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)"
             Journaux = @(Get-ChildItem 'C:\Windows\Logs\NTLike', 'C:\Windows\debug\netsetup.log' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object { [ordered]@{ Nom = $_.Name; Texte = (Read-Log $_.FullName) } })
         } | ConvertTo-Json -Depth 6
-    }
+    } @($account)
     $facts = "$json" | ConvertFrom-Json
     [IO.File]::WriteAllText((Join-Path $ReportDirectory "poste-$part.json"), "$json", (New-Object System.Text.UTF8Encoding $false))
     foreach ($property in $facts.PSObject.Properties) {
@@ -191,7 +253,7 @@ try {
         }
         foreach ($group in $options.domain.localAdministrators) { Confirm-That "Administrateur local venu du domaine : $group" { if ($group -in $facts.Administrateurs) { $true } else { $facts.Administrateurs -join ', ' } } }
         Confirm-That 'Session ouverte avec un compte du domaine' {
-            $user = New-Object System.Management.Automation.PSCredential 'ESSAI\technicien', (ConvertTo-SecureString $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE -AsPlainText -Force)
+            $user = New-Credential 'ESSAI\technicien' $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE
             $who = "$(Invoke-Command -VMName $name -Credential $user -ScriptBlock { [Security.Principal.WindowsIdentity]::GetCurrent().Name } -ErrorAction Stop)"
             if ($who -eq 'ESSAI\technicien') { $true } else { $who }
         }

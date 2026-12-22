@@ -22,17 +22,28 @@ $mount = Join-Path $WorkDirectory 'montage'
 $scratch = Join-Path $WorkDirectory 'temporaire'
 New-Item -ItemType Directory -Force -Path $mount, $scratch | Out-Null
 $hives = @{}
+$openKeys = New-Object System.Collections.Generic.List[Microsoft.Win32.RegistryKey]
 
 function Mount-Hive([string] $Name, [string] $File) {
     # Copie : l'image est montée en lecture seule et une ruche chargée écrit dans ses journaux.
     $copy = Join-Path $scratch ('{0}-{1}.hiv' -f $Name, [Guid]::NewGuid().ToString('N').Substring(0, 8))
     Copy-Item -LiteralPath $File -Destination $copy -Force
-    & reg.exe load "HKLM\ESSAI_$Name" $copy | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Chargement de la ruche $Name impossible." }
+    (Get-Item -LiteralPath $copy -Force).Attributes = 'Normal'
+    $answer = & reg.exe load "HKLM\ESSAI_$Name" $copy 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Chargement de la ruche $Name impossible : $answer" }
     $hives[$Name] = $copy
 }
 
+# Clé lue plus tard : elle reste ouverte jusqu'au déchargement des ruches, qu'une clé oubliée empêcherait.
+function Open-Key([string] $Path) {
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($Path)
+    if ($null -ne $key) { $openKeys.Add($key) }
+    $key
+}
+
 function Dismount-Hives {
+    foreach ($key in $openKeys) { $key.Close() }
+    $openKeys.Clear()
     foreach ($name in @($hives.Keys)) {
         foreach ($attempt in 1..10) {
             [GC]::Collect(); [GC]::WaitForPendingFinalizers()
@@ -40,7 +51,7 @@ function Dismount-Hives {
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Milliseconds 500
         }
-        if ($LASTEXITCODE -ne 0) { Write-Host "Ruche ESSAI_$name encore chargée." }
+        if ($LASTEXITCODE -ne 0) { Add-Check "Déchargement de la ruche $name" 'ECHEC' 'ruche encore chargée' }
         $hives.Remove($name)
     }
 }
@@ -88,7 +99,7 @@ function Get-OperationProblem($Operation) {
     $path = Convert-Key $Operation.key
     if (-not $path) { return $null }
     $kind = if ($Operation.kind) { $Operation.kind } else { 'setValue' }
-    $exists = $null -ne [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path)
+    $exists = $null -ne (Open-Key $path)
     if ($kind -eq 'deleteKey') { return $(if ($exists) { "$($Operation.key) existe encore" }) }
     if ($kind -eq 'createKey') { return $(if (-not $exists) { "$($Operation.key) absente" }) }
     $name = "$($Operation.name)"
@@ -262,13 +273,13 @@ try {
     Write-Host "$($tree.Count) tâches planifiées restantes"
     Confirm-Removed 'Tâches retirées (arborescence)' $tree $taskPatterns { $_.Chemin }
     $known = @($tree | ForEach-Object Id)
-    $orphans = @(@([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("$schedule\Tasks").GetSubKeyNames()) | ForEach-Object { [pscustomobject]@{ Id = $_; Chemin = "$((Get-RawValue "$schedule\Tasks\$_" 'Path').Value)" } } | Where-Object { $_.Id.TrimEnd([char]0) -notin $known })
+    $orphans = @(@((Open-Key "$schedule\Tasks").GetSubKeyNames()) | ForEach-Object { [pscustomobject]@{ Id = $_; Chemin = "$((Get-RawValue "$schedule\Tasks\$_" 'Path').Value)" } } | Where-Object { $_.Id.TrimEnd([char]0) -notin $known })
     Confirm-Removed 'Tâches retirées (définitions)' $orphans $taskPatterns { $_.Chemin }
     Confirm-That 'Tâche conservée par « ! »' { @($tree | Where-Object Chemin -eq '\Microsoft\Windows\Shell\IndexerAutomaticMaintenance').Count -eq 1 }
-    foreach ($set in @([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SYSTEM').GetSubKeyNames() | Where-Object { $_ -like 'ControlSet*' })) {
-        Confirm-Removed "Services retirés ($set)" @([Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("ESSAI_SYSTEM\$set\Services").GetSubKeyNames()) (Get-RemovalPatterns $options 'removeServices' $build)
+    foreach ($set in @((Open-Key 'ESSAI_SYSTEM').GetSubKeyNames() | Where-Object { $_ -like 'ControlSet*' })) {
+        Confirm-Removed "Services retirés ($set)" @((Open-Key "ESSAI_SYSTEM\$set\Services").GetSubKeyNames()) (Get-RemovalPatterns $options 'removeServices' $build)
     }
-    $inboxApps = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\InboxApplications')
+    $inboxApps = Open-Key 'ESSAI_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\InboxApplications'
     Confirm-Removed 'Applications système retirées (registre)' @($inboxApps.GetSubKeyNames()) (Get-RemovalPatterns $options 'removeSystemApps' $build)
     Write-Host "Édition $edition, build $build, jeu de contrôle $script:controlSet"
 
@@ -285,7 +296,7 @@ try {
         else { Add-Check "Réglage $id" 'ECHEC' ($problems -join ' ; ') }
     }
     foreach ($operation in $options.registry.operations) { Confirm-That "Opération $($operation.key)!$($operation.name)" { $p = Get-OperationProblem $operation; if ($p) { $p } else { $true } } }
-    Confirm-That 'Service absent non créé' { $null -eq [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("ESSAI_SYSTEM\$script:controlSet\Services\ServiceAbsent") }
+    Confirm-That 'Service absent non créé' { $null -eq (Open-Key "ESSAI_SYSTEM\$script:controlSet\Services\ServiceAbsent") }
     $regFile = @(
         @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = ''; type = 'string'; data = 'valeur par défaut' },
         @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = 'Texte'; type = 'string'; data = 'Accents : é à ç œ € — "guillemets" et \barres\' },
@@ -319,7 +330,7 @@ try {
     Confirm-Equal 'Commande « registryLoaded »' 'registryLoaded' (Get-RawValue 'ESSAI_SOFTWARE\NTLike\Commande' 'Etape').Value
     $root = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [IO.File]::ReadAllBytes((Join-Path $inputs 'Certificats\racine.cer')))
     Confirm-That 'Certificat racine' { $null -ne (Get-RawValue "ESSAI_SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\$($root.Thumbprint)" 'Blob') }
-    $rules = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("ESSAI_SYSTEM\$script:controlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules")
+    $rules = Open-Key "ESSAI_SYSTEM\$script:controlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"
     foreach ($rule in $options.additions.firewallRules) {
         Confirm-That "Règle du pare-feu : $($rule.name)" { $line = @($rules.GetValueNames() | ForEach-Object { "$($rules.GetValue($_))" } | Where-Object { $_.Contains("|Name=$($rule.name)|") }); if ($line.Count -eq 1) { Write-Host "  $($line[0])"; $true } else { "$($line.Count) valeur(s)" } }
     }
@@ -337,7 +348,7 @@ try {
             ((Get-RawValue $path 'ImagePath').Value -eq $service.commandLine) -and ((Get-RawValue $path 'Start').Value -eq $modes[$service.startMode]) -and ((Get-RawValue $path 'ObjectName').Value -eq 'NT AUTHORITY\LocalService')
         }
     }
-    $fonts = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts')
+    $fonts = Open-Key 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
     Confirm-That 'Police déclarée' { $names = @($fonts.GetValueNames() | Where-Object { "$($fonts.GetValue($_))" -eq 'DejaVuSansMono.ttf' }); if ($names.Count -eq 1) { Write-Host "  $($names[0])"; $true } else { "$($names.Count) valeur(s)" } }
     Confirm-Equal "Stratégie de l'ordinateur" 1 (Get-RawValue 'ESSAI_SOFTWARE\Policies\NTLike\Essai' 'Ordinateur').Value
     Confirm-That "Stratégies visibles dans l'éditeur (Registry.pol)" { (Test-Path -LiteralPath (Join-Path $mount 'Windows\System32\GroupPolicy\Machine\Registry.pol')) -and (Test-Path -LiteralPath (Join-Path $mount 'Windows\System32\GroupPolicy\User\Registry.pol')) }
