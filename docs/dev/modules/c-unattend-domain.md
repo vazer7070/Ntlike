@@ -239,7 +239,7 @@ fois au plan).
 | `Unattend` | `UnattendedJoin` dans la passe specialize du fichier généré (identifiants en clair, NTL-DOM-014 ; ou `UnsecureJoin`, NTL-DOM-023) | sans fichier généré : NTL-DOM-013 ; fichier personnalisé : NTL-DOM-029 |
 | `OfflineBlob` + `Unattend` | blob inséré dans `Identification/Provisioning/AccountData` (specialize) | blob lu par `Inputs` (NTL-DOM-008 à 010) ; entrées non lisibles : NTL-DOM-033 |
 | `OfflineBlob` + `RequestOdj` | étape `djoin /requestodj /loadfile … /windowspath <montage>\Windows` ; le blob n'est jamais copié dans l'image (NTL-DOM-031) | blob non UTF-16 : NTL-DOM-034 ; extrait des administrateurs locaux si demandé |
-| `PostSetup` | extrait final secret : attente du réseau, découverte d'un contrôleur (SRV DNS puis `nltest /dsgetdc`), `Add-Computer` avec unité d'organisation, renommage et nouvelles tentatives, administrateurs locaux, redémarrage | secret indisponible : NTL-SECRET-001 ; sans redémarrage : NTL-DOM-035 |
+| `PostSetup` | extrait final secret : attente du réseau, découverte d'un contrôleur (SRV DNS, puis TCP 389 et 445), renommage, `Add-Computer` avec unité d'organisation et nouvelles tentatives, administrateurs locaux, redémarrage (§ 4.5) | secret indisponible : NTL-SECRET-001 ; sans redémarrage : NTL-DOM-035 |
 | `FogClient` | rien : le client FOG (module Déploiement) joint le poste avec les paramètres AD de l'hôte | NTL-DOM-017, 022, 027 |
 
 Comptes de jonction : un UPN (`nom@domaine`) est utilisé tel quel ; sinon `CredentialDomain\nom` (domaine du compte,
@@ -250,8 +250,7 @@ NetBIOS ou DNS, par défaut le domaine joint). Administrateurs locaux (`LocalAdm
 ### 4.5 Extraits de post-installation
 
 Tous en Windows PowerShell 5.1, exécutés en SYSTEM dans le script principal du module Post-installation ; des
-fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Invoke-NtlikeProcess` et
-`Request-NtlikeReboot`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
+fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork` et `Request-NtlikeReboot`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
 insérés dans le script principal) et préfixent leurs variables par `$ntl`.
 
 | Libellé (constante de `DomainPlanner`) | Étape | Ordre | Secret | Redémarrage |
@@ -262,7 +261,41 @@ insérés dans le script principal) et préfixent leurs variables par `$ntl`.
 | `WorkgroupLabel` « Groupe de travail » | `Final` | `JoinHookOrder` (-100) | non | si le groupe change |
 
 L'extrait de jonction met les variables du mot de passe à `$null` après usage ; le script qui l'inclut est écrit
-`Sensitive` et supprimé du poste par le module Post-installation (`ContainsSecret`).
+`Sensitive` et supprimé du poste par le module Post-installation (`ContainsSecret`). Il ne contient aucun des mots qui font
+journaliser d'office un bloc de script par Windows PowerShell (événement 4104, lisible par tout utilisateur connecté) :
+`ScriptChecks.AssertNoAutomaticScriptLogging` le vérifie. Si une stratégie active la journalisation des blocs de script, le
+mot de passe de jonction figure en revanche dans le journal d'événements du poste.
+
+**Déroulement de la jonction** (`DomainJoinScripts.PostSetupJoin`), sans dépendance à la langue de Windows (aucune sortie
+d'outil n'est lue : ni `nltest`, ni `netdom`, dont les textes sont traduits) :
+
+1. Contrôleurs de domaine : `Resolve-DnsName` sur `_ldap._tcp.dc._msdcs.<domaine>` (SRV), avec les tentatives et le délai du
+   preset, puis connexion TCP aux ports 389 et 445. Sans réponse, un avertissement est journalisé et la jonction est tentée :
+   Windows choisit lui-même son contrôleur.
+2. Nom : `Rename-Computer`, puis `Add-Computer` avec `Options = JoinWithNewName, AccountCreate` (exemple 10 de la
+   documentation d'`Add-Computer`) : le poste est joint directement sous son nom définitif, avec un seul redémarrage.
+   `Add-Computer -NewName` joindrait le poste sous son nom provisoire, puis renommerait le compte dans l'annuaire : après une
+   réinstallation, ce renommage échoue parce que l'ancien compte du poste existe encore (2224), et les tentatives suivantes
+   échouent parce que le poste est déjà membre du domaine. Un membre d'un autre domaine n'est pas renommé avant la jonction ;
+   un renommage impossible arrête la jonction.
+3. Erreurs : `Add-Computer` ne donne que le texte traduit du code. L'extrait le compare aux textes que le même processus
+   obtient pour les codes connus (`Win32Exception`) ; à défaut, il lit le code dans les lignes ajoutées à
+   `%SystemRoot%\debug\netsetup.log`, qui n'est jamais traduit.
+
+| Code | Traitement |
+|---|---|
+| 2732 (0xaac, `NERR_AccountReuseBlockedByPolicy`) | définitif : aucune nouvelle tentative, les conditions de réutilisation sont expliquées dans le journal |
+| 1326, 1330, 1331, 1907, 1909 (identifiants refusés, compte expiré, désactivé ou verrouillé) | définitif : insister verrouillerait le compte de jonction |
+| 8557 (quota de comptes ordinateurs ou droit manquant) | définitif |
+| 2224 (`NERR_UserExists`) | une tentative supplémentaire, non décomptée, sans `AccountCreate` ni unité d'organisation (le compte reste où il est) |
+| autres | nouvelle tentative après `RetryDelaySeconds`, `RetryCount` fois au plus |
+
+**Réutilisation d'un compte ordinateur** (durcissement du 11 octobre 2022, KB5020276, « Failure when you use an existing
+computer account to join a domain ») : Windows ne l'accepte que si l'utilisateur qui joint le poste a **créé** le compte, si le
+compte a été créé par un membre des groupes Admins du domaine, Administrateurs de l'entreprise ou Administrateurs, ou si le
+propriétaire du compte figure dans la stratégie de groupe « Domain controller: Allow computer account re-use during domain
+join » (mises à jour du 14 mars 2023 ou ultérieures sur les postes et les contrôleurs). Être propriétaire du compte ne suffit
+donc pas.
 
 ### 4.6 Modèle de nom (`ComputerNameMode.Pattern`)
 
@@ -282,13 +315,13 @@ Qui renomme :
 | Jonction | Renommage |
 |---|---|
 | `None`, `Workgroup` | extrait `Early` « Nom de l'ordinateur » : `Rename-Computer -NewName … -Force` puis redémarrage ; un renommage déjà en attente est conservé ; un membre d'un domaine n'est pas renommé |
-| `PostSetup` | l'extrait de jonction (`Add-Computer -NewName`), le renommage en attente éventuel étant prioritaire |
+| `PostSetup` | l'extrait de jonction (`Rename-Computer` avant la jonction, § 4.5), le renommage en attente éventuel étant prioritaire |
 | `Unattend`, `OfflineBlob`, `FogClient` | aucun (NTL-DOM-020 : renommer un membre du domaine exige des identifiants ; NTL-DOM-011 : nom du blob ; NTL-DOM-027 : FOG impose le nom) |
 
 Un modèle invalide est une erreur (NTL-UNATT-010) et aucun extrait n'est ajouté ; un fichier personnalisé ou
 `Unattend.Enabled = false` désactive le renommage. Les mêmes règles valent pour l'extrait de jonction : un nom fixe ou un
 modèle invalide (NTL-UNATT-010, NTL-UNATT-011), ou ceux d'une section `unattend` désactivée ou remplacée par un fichier
-personnalisé, ne sont jamais passés à `Add-Computer -NewName` ; le poste est joint sous son nom actuel (ou en attente).
+personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel (ou en attente).
 
 ## 5. Nom de l'ordinateur
 
@@ -479,8 +512,11 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 ## 10. Limites connues
 
 - Les fichiers produits sont validés par des tests de structure et de contenu, pas par le programme d'installation de
-  Windows (aucun Windows dans l'environnement de test) ; les extraits PowerShell ne sont vérifiés que syntaxiquement
-  (AST de `pwsh`, constructions PowerShell 7 refusées) et la fonction de nom par modèle n'est exécutée qu'avec `pwsh`.
+  Windows (aucun Windows dans l'environnement de test) ; la syntaxe des extraits PowerShell est vérifiée (AST de `pwsh`,
+  constructions PowerShell 7 refusées), la jonction et le nom par modèle sont exécutés par `pwsh` avec des commandes simulées,
+  jamais sur un vrai domaine.
+- Administrateurs locaux ajoutés juste après la jonction, avant le redémarrage : la résolution des noms du domaine peut
+  échouer ; l'échec est journalisé comme un avertissement et n'annule pas la jonction.
 - Windows 11 24H2 et suivants : des échecs de `DiskConfiguration`/`InstallTo` sont signalés par la communauté
   (NTL-UNATT-045) ; non reproduits ici.
 - Partition de récupération en tête (exemple Microsoft) : les mises à jour de WinRE ne peuvent pas l'agrandir ; ses
@@ -535,4 +571,6 @@ Demandes d'évolution :
 - planificateurs : placement, sensibilité, fichier personnalisé, sélection de l'édition, contributions, jonction par
   mode, extraits (syntaxe PowerShell 5.1 via `ScriptChecks.AssertPowerShell51`, absence d'`exit`), renommage par
   modèle, décodage des blobs djoin ;
-- fonction de nom par modèle exécutée par `pwsh` quand il est installé (valeurs matérielles vides hors Windows).
+- fonction de nom par modèle exécutée par `pwsh` quand il est installé (valeurs matérielles vides hors Windows) ;
+- jonction exécutée par `pwsh` avec des commandes simulées (`DomainJoinScriptTests`) : ordre renommage puis jonction, codes
+  2732 et 2224, erreurs définitives et passagères, code lu dans `netsetup.log`, test des ports sans outil.

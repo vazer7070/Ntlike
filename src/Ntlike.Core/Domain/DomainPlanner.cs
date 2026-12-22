@@ -20,7 +20,7 @@ namespace Ntlike.Core.Domain;
 /// (<see cref="OfflineBlobMethod.Unattend"/>), ou <c>djoin /requestodj /loadfile … /windowspath …</c> appliqué à l'image
 /// montée (<see cref="OfflineBlobMethod.RequestOdj"/>) ; le blob n'est jamais copié dans l'image.</item>
 /// <item><see cref="DomainJoinMode.PostSetup"/> : extrait SetupComplete (secret) qui attend le réseau, découvre un
-/// contrôleur de domaine, joint le poste avec <c>Add-Computer</c> (renommage compris) et demande un redémarrage.</item>
+/// contrôleur de domaine, renomme le poste, le joint sous ce nom avec <c>Add-Computer</c> et demande un redémarrage.</item>
 /// <item><see cref="DomainJoinMode.FogClient"/> : validation seulement ; le module Déploiement installe le client FOG.</item>
 /// <item>Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) sans jonction ou en groupe de travail : extrait SetupComplete
 /// initial qui calcule le nom et renomme le poste (<c>Rename-Computer</c>, redémarrage).</item>

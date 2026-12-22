@@ -453,6 +453,21 @@ Un nom fixe avec un déploiement en série (WDS, kit réseau) donnerait le même
 Pour la jonction par fichier de réponses, indiquez le compte seul (`svc-jonction`) ou sous forme d'UPN
 (`svc-jonction@corp.contoso.local`), avec `credentialDomain` si son domaine diffère ; la forme `DOMAINE\compte` est refusée.
 
+**Poste réinstallé sous le même nom.** Son compte ordinateur existe déjà dans le domaine. Depuis les mises à jour du
+11 octobre 2022 (KB5020276), Windows n'accepte de le réutiliser que dans l'un de ces cas :
+
+- le compte de jonction a lui-même **créé** ce compte ordinateur ;
+- le compte ordinateur a été créé par un membre des groupes Admins du domaine, Administrateurs de l'entreprise ou
+  Administrateurs ;
+- le propriétaire du compte ordinateur figure dans la stratégie de groupe « Domain controller: Allow computer account
+  re-use during domain join » (mises à jour du 14 mars 2023 ou ultérieures sur les postes et les contrôleurs de domaine).
+
+Être propriétaire du compte ne suffit pas. Sinon, la jonction échoue avec l'erreur 2732 (`0xaac`) : utilisez toujours le même
+compte de jonction, supprimez l'ancien compte ordinateur avant la réinstallation ou configurez cette stratégie. Cette règle
+de Windows vaut pour tous les modes. En mode `postSetup`, NTLike arrête les tentatives et explique cette erreur dans le journal
+de la post-installation ; il arrête aussi les tentatives si les identifiants sont refusés, pour ne pas verrouiller le compte de
+jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`.
+
 ## Déploiement : FOG, WDS et kit réseau
 
 ### FOG
