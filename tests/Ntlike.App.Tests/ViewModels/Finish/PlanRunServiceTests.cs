@@ -1,0 +1,284 @@
+using Ntlike.App.Services;
+using Ntlike.App.Services.Finish;
+using Ntlike.Core.Planning;
+
+namespace Ntlike.App.Tests.ViewModels.Finish;
+
+public class PlanRunServiceTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task Run_FollowsEveryStep_AndKeepsTheResult()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        host.Runner.Answer("/Mount-Image", 0, "[====      40.0%      ]", "The operation completed successfully.");
+        var plan = SamplePlans.Edition(host.Workspace, SamplePlans.Step("apps", "Suppression des applications", new MessageAction("Rien à supprimer") { Level = MessageLevel.Warning }));
+
+        var run = await service.RunAsync(plan, new PlanRunOptions());
+
+        Assert.Same(run, service.Current);
+        Assert.False(service.IsRunning);
+        Assert.Equal(PlanRunState.SucceededWithWarnings, run.State);
+        Assert.Equal(
+            [RunStepStatus.Succeeded, RunStepStatus.Succeeded, RunStepStatus.Warning, RunStepStatus.Succeeded, RunStepStatus.Succeeded],
+            run.Steps.Select(s => s.Status));
+        Assert.Equal(100, run.OverallProgress);
+        Assert.Equal(["Rien à supprimer"], run.Warnings);
+        Assert.Equal("Rien à supprimer", run.Steps[2].Details);
+        Assert.Null(run.Error);
+        Assert.Null(run.ResumeStep);
+        Assert.Contains(run.Output, l => l is { Kind: RunLineKind.Step, Text: "Étape 2/5 : Montage de l'édition" });
+        Assert.Contains(run.Output, l => l.Kind == RunLineKind.Output && l.Text.Contains("completed successfully", StringComparison.Ordinal));
+        Assert.Equal(4, host.Runner.Commands.Count);
+
+        // Journal complet dans le dossier Logs de l'espace de travail, et trace dans l'historique et le journal d'activité.
+        Assert.EndsWith(".log", run.LogFile, StringComparison.Ordinal);
+        Assert.Contains("Montage de l'édition", File.ReadAllText(run.LogFile!), StringComparison.Ordinal);
+        var summary = Assert.Single(service.History);
+        Assert.Equal((run.LogFile, PlanRunState.SucceededWithWarnings), (summary.LogFile, summary.State));
+        Assert.Contains(host.Get<ActivityLog>().Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Rien à supprimer", StringComparison.Ordinal));
+        Assert.False(host.Get<BusyService>().IsBusy);
+    }
+
+    [Fact]
+    public async Task Run_AppliesTheEngineEventsOnTheUiThread()
+    {
+        using var host = new FinishHost(useQueue: true);
+        var service = host.Get<PlanRunService>();
+        var gate = host.Runner.Hold("/Mount-Image");
+
+        var task = service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
+        await gate.Reached;
+
+        // Le moteur a avancé sur un autre thread ; rien n'est visible tant que l'interface n'a pas traité ses messages.
+        var run = service.Current!;
+        Assert.All(run.Steps, s => Assert.Equal(RunStepStatus.Pending, s.Status));
+        Assert.True(host.Queue.Pending > 0);
+
+        host.Queue.Drain();
+        Assert.Equal(RunStepStatus.Succeeded, run.Steps[0].Status);
+        Assert.Equal(RunStepStatus.Running, run.Steps[1].Status);
+        Assert.Equal("Étape 2 sur 4", run.PositionText);
+        Assert.Equal("DISM /Mount-Image", run.CurrentAction);
+        Assert.Equal(25, run.OverallProgress);
+        Assert.StartsWith("Étape 2 sur 4", host.Get<BusyService>().Message, StringComparison.Ordinal);
+
+        gate.Release();
+        await host.Queue.PumpUntilAsync(task);
+        Assert.Equal(PlanRunState.Succeeded, run.State);
+    }
+
+    [Fact]
+    public async Task Output_IsBounded_AndThousandsOfLinesKeepTheirOrder()
+    {
+        using var host = new FinishHost(useQueue: true);
+        var lines = Enumerable.Range(1, PlanRun.MaxOutputLines + 1500).Select(i => $"ligne {i}").ToArray();
+        host.Runner.Answer("/Export-Image", 0, lines);
+
+        var task = host.Get<PlanRunService>().RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
+        await host.Queue.PumpUntilAsync(task);
+
+        var run = await task;
+        Assert.Equal(PlanRun.MaxOutputLines, run.Output.Count);
+        var numbers = run.Output.Where(l => l.Text.StartsWith("ligne ", StringComparison.Ordinal)).Select(l => int.Parse(l.Text[6..], null)).ToList();
+        Assert.Equal(lines.Length, numbers[^1]);
+        Assert.Equal(numbers.Order(), numbers);
+        Assert.Equal(RunLineKind.Success, run.Output[^1].Kind);
+    }
+
+    [Fact]
+    public async Task Cancel_StopsTheCommand_AndUnmountsWithoutSaving()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        var gate = host.Runner.Hold("/Remove-ProvisionedAppxPackage");
+        var plan = SamplePlans.Edition(host.Workspace, SamplePlans.Step("apps", "Suppression des applications", SamplePlans.Dism("/Image:C:\\M /Remove-ProvisionedAppxPackage /PackageName:X")));
+
+        var task = service.RunAsync(plan, new PlanRunOptions());
+        await gate.Reached;
+        Assert.True(service.IsRunning);
+        Assert.True(service.Current!.CanCancel);
+
+        Assert.True(service.Cancel());
+        Assert.False(service.Cancel());
+        var run = await task.WaitAsync(Timeout);
+
+        Assert.True(gate.WasKilled);
+        Assert.Equal(PlanRunState.Cancelled, run.State);
+        Assert.Equal(RunStepStatus.Cancelled, run.Steps[2].Status);
+        Assert.Equal([RunStepStatus.NotRun, RunStepStatus.NotRun], run.Steps.Skip(3).Select(s => s.Status));
+        Assert.Contains(@"/Unmount-Image /MountDir:C:\M /Discard", host.Runner.Commands);
+        Assert.DoesNotContain(@"/Unmount-Image /MountDir:C:\M /Commit", host.Runner.Commands);
+        Assert.Same(run.Steps[1], run.ResumeStep);
+        Assert.Same(run.Steps[2], run.CurrentStep);
+        Assert.True(run.OverallProgress < 100);
+        Assert.Equal(LogLevel.Warning, host.Get<ActivityLog>().Entries[^1].Level);
+    }
+
+    [Fact]
+    public async Task Cancel_DuringAMount_WaitsForItsEnd()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        var gate = host.Runner.Hold("/Mount-Image");
+
+        var task = service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
+        await gate.Reached;
+        Assert.True(service.Current!.IsUninterruptible);
+        Assert.False(service.Current.CanCancel);
+
+        // Course entre le clic et le début du montage : la demande est retenue, jamais appliquée au milieu.
+        Assert.True(service.Cancel());
+        Assert.True(service.Current.IsCancelling);
+        Assert.False(gate.WasKilled);
+        gate.Release();
+        var run = await task.WaitAsync(Timeout);
+
+        Assert.False(gate.WasKilled);
+        Assert.Equal(PlanRunState.Cancelled, run.State);
+        Assert.Equal(RunStepStatus.Succeeded, run.Steps[1].Status);
+        Assert.Contains(@"/Unmount-Image /MountDir:C:\M /Discard", host.Runner.Commands);
+        Assert.DoesNotContain("/Export-Image", host.Runner.Commands);
+    }
+
+    [Fact]
+    public async Task Failure_IsReported_AndResumesAtTheMount()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        host.Runner.Answer("/Add-Driver", 2, "Error: 2");
+        var plan = SamplePlans.Edition(host.Workspace, SamplePlans.Step("drivers", "Ajout des pilotes", SamplePlans.Dism("/Image:C:\\M /Add-Driver")));
+
+        var run = await service.RunAsync(plan, new PlanRunOptions());
+
+        Assert.Equal(PlanRunState.Failed, run.State);
+        Assert.Equal(RunStepStatus.Failed, run.Steps[2].Status);
+        Assert.Contains("Ajout des pilotes", run.Error, StringComparison.Ordinal);
+        Assert.Same(run.Steps[1], run.ResumeStep);
+        Assert.Equal(LogLevel.Error, host.Get<ActivityLog>().Entries[^1].Level);
+
+        // Reprise : les étapes déjà faites sont ignorées.
+        host.Runner.Commands.Clear();
+        var resumed = await service.RunAsync(plan, new PlanRunOptions { StartAtStepId = run.ResumeStep!.Step.Id, ContinueOnError = true });
+        Assert.Equal(RunStepStatus.Skipped, resumed.Steps[0].Status);
+        Assert.Equal(PlanRunState.CompletedWithErrors, resumed.State);
+        Assert.Contains("/Export-Image", host.Runner.Commands);
+        Assert.Equal(2, service.History.Count);
+        Assert.Equal(PlanRunState.CompletedWithErrors, service.History[0].State);
+    }
+
+    [Fact]
+    public async Task Simulation_RunsNothing_AndWritesNoLog()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+
+        var run = await service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions { WhatIf = true });
+
+        Assert.Empty(host.Runner.Commands);
+        Assert.Null(run.LogFile);
+        Assert.Equal(PlanRunState.Succeeded, run.State);
+        Assert.Equal("Simulation réussie", run.StateText);
+        Assert.Contains(run.Output, l => l.Text.StartsWith("[Simulation]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RefusedPlan_LeavesEveryStepNotRun()
+    {
+        using var host = new FinishHost();
+        var plan = SamplePlans.Edition(host.Workspace);
+        plan.Issues.Add(new(Core.Validation.IssueSeverity.Error, "NTL-TEST-001", "Preset à corriger"));
+
+        var run = await host.Get<PlanRunService>().RunAsync(plan, new PlanRunOptions());
+
+        Assert.Equal(PlanRunState.Failed, run.State);
+        Assert.All(run.Steps, s => Assert.Equal(RunStepStatus.NotRun, s.Status));
+        Assert.Contains("Preset à corriger", run.Error, StringComparison.Ordinal);
+        Assert.Empty(host.Runner.Commands);
+    }
+
+    [Fact]
+    public async Task UnexpectedError_EndsTheRun()
+    {
+        using var host = new FinishHost();
+        host.Session.Preset.Unattend.Enabled = true;
+        host.OpenSource();
+        var service = host.Get<PlanRunService>();
+        var preview = host.Get<BuildService>().CreatePreviewPlan();
+
+        // Un plan d'aperçu ne s'exécute pas : BuildService lève une exception, que le suivi doit absorber.
+        var run = await service.RunAsync(preview, new PlanRunOptions());
+
+        Assert.Equal(PlanRunState.Failed, run.State);
+        Assert.Contains("aperçu", run.Error, StringComparison.Ordinal);
+        Assert.False(service.IsRunning);
+    }
+
+    [Fact]
+    public async Task OnlyOneRunAtATime()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        var gate = host.Runner.Hold("/Cleanup-Mountpoints");
+        var plan = SamplePlans.Edition(host.Workspace);
+        var first = service.RunAsync(plan, new PlanRunOptions());
+        await gate.Reached;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync(plan, new PlanRunOptions()));
+        Assert.True(service.IsRunning);
+
+        gate.Release();
+        Assert.Equal(PlanRunState.Succeeded, (await first.WaitAsync(Timeout)).State);
+    }
+
+    [Fact]
+    public async Task Closing_AsksDuringARun_ThenWaitsForTheRollback()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        var lifetime = host.Get<AppLifetime>();
+        Assert.True(lifetime.CanClose());
+
+        var gate = host.Runner.Hold("/Export-Image");
+        var task = service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
+        await gate.Reached;
+
+        host.Dialogs.ConfirmAnswer = false;
+        Assert.False(lifetime.CanClose());
+        Assert.True(service.Current!.CanCancel);
+        Assert.Contains("démontée sans enregistrer", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+
+        host.Dialogs.ConfirmAnswer = true;
+        Assert.True(lifetime.CanClose());
+        Assert.Empty(await lifetime.ShutdownAsync(Timeout));
+        Assert.True(task.IsCompleted || (await Task.WhenAny(task, Task.Delay(Timeout))) == task);
+        Assert.Equal(PlanRunState.Cancelled, (await task).State);
+    }
+
+    [Fact]
+    public async Task Closing_IsRefusedDuringAMount()
+    {
+        using var host = new FinishHost();
+        var service = host.Get<PlanRunService>();
+        var gate = host.Runner.Hold("/Mount-Image");
+        var task = service.RunAsync(SamplePlans.Edition(host.Workspace), new PlanRunOptions());
+        await gate.Reached;
+
+        Assert.False(host.Get<AppLifetime>().CanClose());
+        Assert.Equal("warning", Assert.Single(host.Dialogs.Messages).Kind);
+        Assert.False(service.Current!.IsCancelling);
+
+        gate.Release();
+        Assert.Equal(PlanRunState.Succeeded, (await task.WaitAsync(Timeout)).State);
+    }
+
+    [Theory]
+    [InlineData(0.2, "moins d'une seconde")]
+    [InlineData(42, "42 s")]
+    [InlineData(120, "2 min")]
+    [InlineData(750, "12 min 30 s")]
+    [InlineData(3905, "1 h 05 min")]
+    public void Duration_IsReadable(double seconds, string expected) => Assert.Equal(expected, FinishText.Duration(TimeSpan.FromSeconds(seconds)));
+}

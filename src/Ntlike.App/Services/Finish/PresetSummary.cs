@@ -92,7 +92,7 @@ public static class PresetSummary
         var boot = preset.BootImage;
         Add(
             IssuePages.BootImage,
-            boot is { Enabled: true } && (boot.ProcessWinPE || boot.ProcessSetup) ? "boot.wim modifié" : null,
+            boot is { Enabled: true } && (boot.ProcessWinPE || boot.ProcessSetup) ? "image boot.wim modifiée" : null,
             boot.ServiceWinRE ? "Windows RE modifié" : null,
             boot is { Enabled: true, ProcessSetup: true, BypassHardwareRequirements: true } ? "exigences matérielles contournées" : null);
         Add(IssuePages.Output, DescribeOutput(preset.Output));
