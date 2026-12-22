@@ -290,6 +290,30 @@ public class AdditionsPlannerTests
         Assert.Equal("1", Data(actions, @"HKLM\NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", "UseDefaultTile"));
     }
 
+    [Fact]
+    public void Complete_plan_changes_the_edition_first_and_adds_before_post_setup()
+    {
+        var preset = new Preset { Name = "Test" };
+        preset.Settings.Edition = "Enterprise";
+        preset.Additions.Hosts.Add(new HostsEntry { Address = "10.0.0.1", Names = { "serveur" } });
+        preset.Additions.Tasks.Add(new ScheduledTaskAddition { Name = "Inventaire", Program = "inv.exe" });
+        preset.Additions.EnvironmentVariables.Add(new EnvironmentVariableAddition { Name = "SITE", Value = "Lyon" });
+        preset.Commands.Add(new BuildCommandItem { Name = "Ruches", Content = "Get-Date", Stage = BuildStage.RegistryLoaded });
+        var request = TestContexts.IsoRequest(6);
+        request.KnownImages.Add(TestContexts.Windows11Pro());
+
+        var plan = new PlanBuilder(inputs: new InMemoryPlanInputs().AddText(@"D:\ISO\Win11_25H2_French_x64.iso", "x")).Build(preset, request);
+
+        Assert.DoesNotContain(plan.Issues, i => i.Severity == IssueSeverity.Error);
+        PlanAssert.WellFormed(plan.Steps);
+        var titles = plan.Steps.Select(s => s.Title).ToList();
+        int Position(string text) => titles.FindIndex(t => t.Contains(text, StringComparison.OrdinalIgnoreCase));
+        int[] order = [Position("Édition et clé"), Position("commandes libres"), Position("Ajouts à Windows : fichiers"), Position("Ajouts à Windows : registre")];
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+        Assert.Contains(plan.Steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>(), a => a.Content.Contains("Register-ScheduledTask", StringComparison.Ordinal));
+    }
+
     [PowerShellFact]
     public void Hosts_and_local_policy_scripts_complete_the_existing_files()
     {

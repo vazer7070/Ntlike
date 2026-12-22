@@ -351,8 +351,7 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 
 - Raccourcis, règles de pare-feu et certificats suivent la documentation et des données réelles ; leur lecture par l'Explorateur et le
   service de pare-feu n'a pas été essayée sur un poste.
-- Certificats du magasin `Disallowed` et apparence imposée sur l'édition Famille : `PersonalizationCSP` n'est pas documenté pour
-  une écriture directe.
+- Apparence imposée sur les éditions Famille et Professionnel : l'écriture directe de `PersonalizationCSP` n'est pas documentée.
 - Un profil Wi-Fi n'est ajouté que si une carte est présente pendant la post-installation.
 
 - **UCPD** (24H2 et suivants) : l'export PowerShell du plan passe par `reg.exe`, que UCPD filtre ; il ne peut pas écrire
