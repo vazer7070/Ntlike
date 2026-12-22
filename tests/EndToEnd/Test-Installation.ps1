@@ -138,7 +138,11 @@ try {
         if (((Get-Date) - $lastPicture).TotalSeconds -ge 150) { Show-Screen ('{0:000}-min' -f [int]$minutes); $lastPicture = Get-Date }
         if ("$($vm.Heartbeat)" -notlike 'Ok*') { continue }
         try {
-            $done = Invoke-Guest { Test-Path -LiteralPath 'C:\Windows\Logs\NTLike\FirstLogon.result.json' }
+            $done = Invoke-Guest {
+                # Écrit à chaque passage : la première session n'est terminée que si aucun redémarrage n'est en attente.
+                $result = 'C:\Windows\Logs\NTLike\FirstLogon.result.json'
+                (Test-Path -LiteralPath $result) -and -not ([IO.File]::ReadAllText($result) | ConvertFrom-Json).restartPending
+            }
             $lastSession = Get-Date
             if (-not $session) { $session = $true; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
             if ($done) { Write-Host ('{0,5:N1} min : première ouverture de session terminée' -f $minutes); break }
@@ -199,6 +203,7 @@ try {
             Services = @(Get-Service SysMain, RemoteRegistry, WSearch, TermService -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)=$($_.StartType)" })
             Pilotes = @(Get-WindowsDriver -Online | ForEach-Object { Split-Path -Leaf $_.OriginalFileName })
             Logiciels = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" })
+            RegistreImporte = "$((Get-ItemProperty 'HKLM:\SOFTWARE\NTLike\Essai' -ErrorAction SilentlyContinue).'Importé')|$((Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\NTLike\Essai' -ErrorAction SilentlyContinue).Vue)"
             BureauDistance = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').fDenyTSConnections
             ExtensionsVisibles = (Get-ItemProperty $explorer -ErrorAction SilentlyContinue).HideFileExt
             Essai = @(Get-ChildItem 'C:\Essai' -Recurse -File -ErrorAction SilentlyContinue | Where-Object Length -lt 1000 | ForEach-Object { '{0} : {1}' -f $_.FullName, "$(Get-Content -LiteralPath $_.FullName -TotalCount 1 -Encoding UTF8)" })
@@ -328,6 +333,23 @@ try {
             if ($steps) { ($steps | ForEach-Object { "$($_.name) : $($_.message)" }) -join ' ; ' } else { $true }
         }
     }
+    $results = @{}
+    foreach ($log in $facts.Journaux | Where-Object Nom -like '*.result.json') { $results[($log.Nom -replace '\.result\.json$', '')] = $log.Texte | ConvertFrom-Json }
+    $witness = { param([string] $File) $line = @($facts.Essai | Where-Object { $_ -like "*\$File : *" })[0]; if ($line) { $line.Substring($line.IndexOf(' : ') + 3).Trim() } }
+    foreach ($skipped in @{ Nom = 'Condition refusée'; Raison = 'condition non remplie' }, @{ Nom = '7-Zip (déjà présent)'; Raison = 'déjà présent' }) {
+        Confirm-That "Ignoré : $($skipped.Nom)" {
+            $step = $results['PostSetup'].steps | Where-Object name -eq $skipped.Nom
+            if ($step.status -eq 'Skipped' -and $step.message -like "*$($skipped.Raison)*") { $true } else { "$($step.status) : $($step.message)" }
+        }
+    }
+    Confirm-That 'Condition refusée : rien exécuté' { $null -eq (& $witness 'condition-refusee.txt') }
+    foreach ($file in 'condition-remplie.txt', 'avant-redemarrage.txt', 'avant-session.txt', 'archive.7z') { Confirm-That "Témoin $file" { $null -ne (& $witness $file) } }
+    $starts = @(1..3 | ForEach-Object { & $witness "demarrage-$_.txt" })
+    Confirm-That 'Redémarrages au milieu des logiciels' { $starts.Count -eq 3 -and $starts[0] -lt $starts[1] -and $starts[1] -lt $starts[2] } ($starts -join ', ')
+    Confirm-Equal 'Redémarrages de la phase système' 2 $results['PostSetup'].restarts
+    Confirm-Equal 'Redémarrages de la première session' 1 $results['FirstLogon'].restarts
+    Confirm-Equal 'Argument secret reçu en entier' $env:NTLIKE_ESSAI_MOTDEPASSE.Length (& $witness 'secret.txt')
+    Confirm-Equal 'Fichiers .reg importés (64 bits|32 bits)' 'valeur é|32' $facts.RegistreImporte
     foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') {
         $value = [Environment]::GetEnvironmentVariable($secret)
         if (-not $value) { continue }

@@ -228,7 +228,7 @@
       "enabled": true,
       "username": "Testeur",
       "password": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" },
-      "logonCount": 1
+      "logonCount": 2
     },
     "enableRemoteDesktop": true,
     "specializeCommands": [
@@ -256,7 +256,16 @@
         "kind": "msi",
         "source": "{preset}\\Logiciels\\7z-x64.msi",
         "phase": "setupComplete",
-        "order": 10
+        "order": 10,
+        "detection": { "kind": "msi", "productCode": "{00000000-0000-0000-0000-000000000000}" }
+      },
+      {
+        "name": "7-Zip (déjà présent)",
+        "kind": "msi",
+        "source": "{preset}\\Logiciels\\7z-x64.msi",
+        "phase": "setupComplete",
+        "order": 12,
+        "detection": { "kind": "msi", "productCode": "{00000000-0000-0000-0000-000000000000}" }
       },
       {
         "name": "7-Zip (EXE)",
@@ -264,7 +273,8 @@
         "source": "{preset}\\Logiciels\\7z-x64.exe",
         "arguments": "/S /D=C:\\Essai\\7-Zip",
         "phase": "setupComplete",
-        "order": 20
+        "order": 20,
+        "detection": { "kind": "file", "path": "C:\\Essai\\7-Zip\\7z.exe", "minimumVersion": "25.0" }
       },
       {
         "name": "Commande directe",
@@ -272,6 +282,69 @@
         "arguments": "echo commande> C:\\Essai\\commande.txt",
         "phase": "setupComplete",
         "order": 30
+      },
+      {
+        "name": "Démarrage 1",
+        "kind": "command",
+        "arguments": "powershell.exe -NoProfile -Command \"(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')\" > C:\\Essai\\demarrage-1.txt",
+        "phase": "setupComplete",
+        "order": 32
+      },
+      {
+        "name": "Condition refusée",
+        "kind": "command",
+        "arguments": "echo non> C:\\Essai\\condition-refusee.txt",
+        "phase": "setupComplete",
+        "order": 33,
+        "conditions": { "manufacturers": [ "Constructeur absent" ] }
+      },
+      {
+        "name": "Condition remplie",
+        "kind": "command",
+        "arguments": "echo oui> C:\\Essai\\condition-remplie.txt",
+        "phase": "setupComplete",
+        "order": 34,
+        "conditions": { "architectures": [ "amd64" ], "editions": [ "Enterprise*" ], "minimumBuild": 22000, "manufacturers": [ "Microsoft*" ], "computerKinds": [ "virtualMachine" ], "computerNames": [ "ESSAI-*" ] }
+      },
+      {
+        "name": "Redémarrage demandé",
+        "kind": "command",
+        "arguments": "echo avant> C:\\Essai\\avant-redemarrage.txt & exit 3010",
+        "phase": "setupComplete",
+        "order": 35,
+        "restartAfter": "whenRequested"
+      },
+      {
+        "name": "Démarrage 2",
+        "kind": "command",
+        "arguments": "powershell.exe -NoProfile -Command \"(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')\" > C:\\Essai\\demarrage-2.txt",
+        "phase": "setupComplete",
+        "order": 36,
+        "restartAfter": "always"
+      },
+      {
+        "name": "Démarrage 3",
+        "kind": "command",
+        "arguments": "powershell.exe -NoProfile -Command \"(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')\" > C:\\Essai\\demarrage-3.txt",
+        "phase": "setupComplete",
+        "order": 37
+      },
+      {
+        "name": "7zr (adresse intégrée)",
+        "kind": "exe",
+        "source": "https://www.7-zip.org/a/7zr.exe",
+        "embed": true,
+        "arguments": "a C:\\Essai\\archive.7z C:\\Windows\\win.ini",
+        "phase": "setupComplete",
+        "order": 38
+      },
+      {
+        "name": "Everything (winget intégré)",
+        "kind": "winget",
+        "packageId": "voidtools.Everything",
+        "embed": true,
+        "phase": "setupComplete",
+        "order": 39
       },
       {
         "name": "PuTTY (Chocolatey)",
@@ -296,9 +369,41 @@
         "content": "[Security.Principal.WindowsIdentity]::GetCurrent().Name + ' é à ç' | Set-Content -LiteralPath 'C:\\Essai\\systeme.txt' -Encoding UTF8"
       },
       {
+        "name": "Argument secret",
+        "kind": "powerShell",
+        "phase": "setupComplete",
+        "order": 1,
+        "content": "param([string]$Valeur)\r\n$Valeur.Length | Set-Content -LiteralPath 'C:\\Essai\\secret.txt' -Encoding ASCII",
+        "secretArguments": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" }
+      },
+      {
+        "name": "Registre 64 bits",
+        "kind": "registry",
+        "phase": "setupComplete",
+        "order": 2,
+        "content": "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\NTLike\\Essai]\r\n\"Importé\"=\"valeur é\"\r\n"
+      },
+      {
+        "name": "Registre 32 bits",
+        "kind": "registry",
+        "phase": "setupComplete",
+        "order": 3,
+        "registryView": "bits32",
+        "content": "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\NTLike\\Essai]\r\n\"Vue\"=\"32\"\r\n"
+      },
+      {
+        "name": "Redémarrage de la session",
+        "kind": "cmd",
+        "phase": "firstLogon",
+        "order": 10,
+        "content": "@echo off\r\necho avant> C:\\Essai\\avant-session.txt\r\nexit /b 0\r\n",
+        "restartAfter": "always"
+      },
+      {
         "name": "Témoin première session",
         "kind": "cmd",
         "phase": "firstLogon",
+        "order": 20,
         "content": "@echo off\r\necho %USERNAME%> C:\\Essai\\session-cmd.txt\r\nexit /b 0\r\n"
       },
       {

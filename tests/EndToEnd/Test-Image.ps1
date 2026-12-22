@@ -238,6 +238,15 @@ try {
         'Essai\partout.txt', 'Essai\commande-imageMounted.txt', 'Essai\commande-registryLoaded.txt', 'Essai\commande-cmd.txt') {
         Confirm-That "L'image contient $path" { Test-Path -LiteralPath (Join-Path $mount $path) }
     }
+    $payload = Join-Path $mount 'Windows\Setup\NTLike\Software'
+    foreach ($software in $options.postSetup.software | Where-Object embed) {
+        Confirm-That "Logiciel téléchargé pendant la construction : $($software.name)" {
+            if ($software.source) { return @(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter (Split-Path -Leaf ([uri]$software.source).AbsolutePath)).Count -eq 1 }
+            $packages = @(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'ntlike-package.json' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) | ConvertFrom-Json })
+            $package = $packages | Where-Object id -eq $software.packageId
+            if (@($package.installers).Count -ge 1) { Write-Host ('  {0} {1} : {2}' -f $package.id, $package.version, (($package.installers | ForEach-Object { "$($_.file) $($_.arguments)" }) -join ' ; ')); $true } else { "paquets trouvés : $($packages.id -join ', ')" }
+        }
+    }
     foreach ($script in @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Setup') -Recurse -Filter *.ps1 -ErrorAction SilentlyContinue)) {
         Confirm-That "Script valide pour Windows PowerShell 5.1 : $($script.Name)" {
             $result = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "`$e=`$null;`$t=`$null;[void][System.Management.Automation.Language.Parser]::ParseFile('$($script.FullName.Replace("'", "''"))',[ref]`$t,[ref]`$e);if(`$e.Count){`$e|%{`$_.Message}}else{'valide'}"

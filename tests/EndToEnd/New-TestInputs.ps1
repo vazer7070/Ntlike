@@ -125,6 +125,17 @@ $short = $SevenZipVersion.Replace('.', '')
 Save-Download "https://www.7-zip.org/a/7z$short-x64.msi" (Join-Path $Directory 'Logiciels\7z-x64.msi')
 Save-Download "https://www.7-zip.org/a/7z$short-x64.exe" (Join-Path $Directory 'Logiciels\7z-x64.exe')
 
+# Code de produit d'un .msi, lu dans sa table Property (l'objet COM n'a pas de description de type : appels par réflexion).
+function Get-ProductCode([string] $Path) {
+    $call = { param($Object, [string] $Member, [string] $Kind, $Arguments) $Object.GetType().InvokeMember($Member, $Kind, $null, $Object, $Arguments) }
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = & $call $installer 'OpenDatabase' 'InvokeMethod' @($Path, 0)
+    $view = & $call $database 'OpenView' 'InvokeMethod' @(, 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''')
+    [void](& $call $view 'Execute' 'InvokeMethod' $null)
+    $record = & $call $view 'Fetch' 'InvokeMethod' $null
+    & $call $record 'StringData' 'GetProperty' @(, 1)
+}
+
 Write-Section 'Preset'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $catalog = [IO.File]::ReadAllText((Join-Path $repository 'src\Ntlike.Core\Catalog\Data\tweaks.json'), $utf8) | ConvertFrom-Json
@@ -137,6 +148,11 @@ foreach ($tweak in $catalog.tweaks) {
 }
 $preset = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'essai-complet.ntlike.json'), $utf8) | ConvertFrom-Json
 $preset.registry.tweaks = @($chosen)
+foreach ($software in $preset.postSetup.software | Where-Object { $_.kind -eq 'msi' -and $_.detection }) {
+    $software.detection.productCode = try { Get-ProductCode ($software.source.Replace('{preset}', $Directory)) }
+    catch { Write-Host "Code de produit illisible ($($_.Exception.Message)) : celui que 7-Zip publie."; "{23170F69-40C1-2702-$short-000001000000}" }
+    Write-Host "$($software.name) : code de produit $($software.detection.productCode)"
+}
 $preset.PSObject.Properties.Remove('$schema')
 if ($Variant -eq 'extreme') {
     # Tout ce que le catalogue sait retirer, toutes les applications, puis le magasin de composants réduit.
