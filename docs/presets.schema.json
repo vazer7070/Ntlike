@@ -1873,7 +1873,8 @@
                   "winget",
                   "chocolatey",
                   "powerShell",
-                  "command"
+                  "command",
+                  "registry"
                 ],
                 "default": "exe"
               },
@@ -1951,6 +1952,194 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretArguments": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "workingDirectory": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conditions": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "architectures": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "unknown",
+                        "x86",
+                        "amd64",
+                        "arm64"
+                      ]
+                    }
+                  },
+                  "editions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "minimumBuild": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "maximumBuild": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "manufacturers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "computerKinds": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "laptop",
+                        "desktop",
+                        "virtualMachine"
+                      ]
+                    }
+                  },
+                  "computerNames": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "restartAfter": {
+                "enum": [
+                  "atEnd",
+                  "whenRequested",
+                  "always"
+                ],
+                "default": "atEnd"
+              },
+              "registryView": {
+                "enum": [
+                  "bits64",
+                  "bits32"
+                ],
+                "default": "bits64"
+              },
+              "detection": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "msi",
+                      "file",
+                      "registry",
+                      "script"
+                    ],
+                    "default": "msi"
+                  },
+                  "productCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "registryKey": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "valueName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "valueData": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "registryView": {
+                    "enum": [
+                      "bits64",
+                      "bits32"
+                    ],
+                    "default": "bits64"
+                  },
+                  "minimumVersion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "embed": {
+                "type": "boolean",
+                "default": false
               }
             },
             "additionalProperties": false
@@ -1979,7 +2168,8 @@
               "kind": {
                 "enum": [
                   "powerShell",
-                  "cmd"
+                  "cmd",
+                  "registry"
                 ],
                 "default": "powerShell"
               },
@@ -2016,6 +2206,96 @@
               "containsSecret": {
                 "type": "boolean",
                 "default": false
+              },
+              "secretArguments": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "workingDirectory": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conditions": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "architectures": {
+                    "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/architectures"
+                  },
+                  "editions": {
+                    "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/editions"
+                  },
+                  "minimumBuild": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "maximumBuild": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "manufacturers": {
+                    "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/manufacturers"
+                  },
+                  "models": {
+                    "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/models"
+                  },
+                  "computerKinds": {
+                    "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/computerKinds"
+                  },
+                  "computerNames": {
+                    "$ref": "#/properties/postSetup/properties/software/items/properties/conditions/properties/computerNames"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "restartAfter": {
+                "enum": [
+                  "atEnd",
+                  "whenRequested",
+                  "always"
+                ],
+                "default": "atEnd"
+              },
+              "registryView": {
+                "enum": [
+                  "bits64",
+                  "bits32"
+                ],
+                "default": "bits64"
               }
             },
             "additionalProperties": false
@@ -2040,6 +2320,10 @@
         "rebootWhenDone": {
           "type": "boolean",
           "default": false
+        },
+        "maximumRestarts": {
+          "type": "integer",
+          "default": 10
         },
         "logDirectory": {
           "type": "string",

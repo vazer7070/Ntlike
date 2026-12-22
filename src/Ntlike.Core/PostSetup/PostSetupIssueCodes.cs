@@ -6,7 +6,7 @@ public static class PostSetupIssueCodes
     /// <summary>Erreur : fichier source local introuvable (entrées lisibles).</summary>
     public const string SourceNotFound = "NTL-POST-001";
 
-    /// <summary>Erreur : URL source autre que https.</summary>
+    /// <summary>Erreur : adresse source qui n'est ni https ni http. Avertissement : adresse http sans empreinte.</summary>
     public const string SourceNotHttps = "NTL-POST-002";
 
     /// <summary>Erreur : source obligatoire (Msi, Exe, Msix, PowerShell) absente.</summary>
@@ -105,7 +105,7 @@ public static class PostSetupIssueCodes
     /// <summary>Avertissement : extrait contribué vide (ignoré).</summary>
     public const string EmptyHook = "NTL-POST-034";
 
-    /// <summary>Erreur : URL d'installation de Chocolatey autre que https.</summary>
+    /// <summary>Erreur : adresse d'installation de Chocolatey inutilisable. Avertissement : adresse http.</summary>
     public const string ChocolateyBootstrapNotHttps = "NTL-POST-035";
 
     /// <summary>Avertissement : winget indisponible sur cette build (Windows Server 2022, Windows 10 antérieur à 1809).</summary>

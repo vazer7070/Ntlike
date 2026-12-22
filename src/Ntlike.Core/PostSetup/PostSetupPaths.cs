@@ -67,6 +67,9 @@ public static class PostSetupPaths
     /// <summary>Avancement de PostSetup.ps1 pendant un redémarrage intermédiaire ; absent le reste du temps.</summary>
     public const string PostSetupResumeStateOnTarget = PayloadConventions.RootCmdExpression + @"\State\PostSetup.resume.json";
 
+    /// <summary>Place des arguments secrets dans les arguments.</summary>
+    public const string SecretPlaceholder = "{secret}";
+
     /// <summary>Description du paquet récupéré à la construction, dans son dossier <c>Software\NN-nom</c>.</summary>
     public const string EmbeddedPackageFileName = "ntlike-package.json";
 

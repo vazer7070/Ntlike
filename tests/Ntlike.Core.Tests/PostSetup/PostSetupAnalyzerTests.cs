@@ -16,7 +16,8 @@ public class PostSetupAnalyzerTests
     [Theory]
     [InlineData(PostSetupIssueCodes.SourceNotFound, IssueSeverity.Error, "source-introuvable")]
     [InlineData(PostSetupIssueCodes.SourceNotFound, IssueSeverity.Error, "dossier-introuvable")]
-    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Error, "url-http")]
+    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Warning, "url-http")]
+    [InlineData(PostSetupIssueCodes.SourceNotHttps, IssueSeverity.Error, "url-ftp")]
     [InlineData(PostSetupIssueCodes.SourceRequired, IssueSeverity.Error, "source-absente")]
     [InlineData(PostSetupIssueCodes.PackageIdRequired, IssueSeverity.Error, "paquet-sans-id")]
     [InlineData(PostSetupIssueCodes.SourceIgnored, IssueSeverity.Warning, "source-ignoree")]
@@ -58,7 +59,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-autologon")]
     [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Info, "cle-oem")]
     [InlineData(PostSetupIssueCodes.EmptyHook, IssueSeverity.Warning, "extrait-vide")]
-    [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Error, "chocolatey-http")]
+    [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Warning, "chocolatey-http")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-2022")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-1803")]
     [InlineData(PostSetupIssueCodes.ElevationRequiredForEveryUser, IssueSeverity.Warning, "installation-machine-utilisateur")]
@@ -139,7 +140,7 @@ public class PostSetupAnalyzerTests
 
     [Theory]
     [InlineData("source-introuvable")]
-    [InlineData("url-http")]
+    [InlineData("url-ftp")]
     [InlineData("paquet-sans-id")]
     [InlineData("sha256")]
     [InlineData("url-identifiants")]
@@ -350,6 +351,9 @@ public class PostSetupAnalyzerTests
                 break;
             case "url-http":
                 Add(Exe("HTTP", "http://download.example.org/setup.exe"));
+                break;
+            case "url-ftp":
+                Add(Exe("FTP", "ftp://download.example.org/setup.exe"));
                 break;
             case "source-absente":
                 Add(new SoftwareItem { Name = "MSI", Kind = SoftwareKind.Msi });

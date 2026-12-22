@@ -250,10 +250,15 @@ internal static partial class PostSetupAnalyzer
         string fileName;
         if (LooksLikeUrl(source))
         {
-            if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
             {
-                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.SourceNotHttps, $"{label} : seules les URL https sont acceptées.", path + ".source");
+                sink.Add(IssueSeverity.Error, PostSetupIssueCodes.SourceNotHttps, $"{label} : adresse https ou fichier local attendu.", path + ".source");
                 return null;
+            }
+
+            if (uri.Scheme == Uri.UriSchemeHttp && sha256 is null)
+            {
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SourceNotHttps, $"{label} : adresse http sans empreinte, le fichier peut être modifié en chemin.", path + ".source");
             }
 
             if (!string.IsNullOrEmpty(uri.UserInfo))
@@ -604,9 +609,13 @@ internal static partial class PostSetupAnalyzer
         }
 
         if (model.Software.Any(s => s.Item.Kind == SoftwareKind.Chocolatey)
-            && !IsSafeHttpsUrl(model.ChocolateyBootstrapUrl))
+            && ChocolateyAddressSeverity(model.ChocolateyBootstrapUrl) is { } severity)
         {
-            sink.Add(IssueSeverity.Error, PostSetupIssueCodes.ChocolateyBootstrapNotHttps, "L'URL du script d'installation de Chocolatey doit être une URL https sans identifiants.", "postSetup.chocolateyBootstrapUrl");
+            sink.Add(
+                severity,
+                PostSetupIssueCodes.ChocolateyBootstrapNotHttps,
+                severity == IssueSeverity.Error ? "Script de Chocolatey : adresse https sans identifiants attendue." : "Script de Chocolatey : adresse http, le script peut être modifié en chemin.",
+                "postSetup.chocolateyBootstrapUrl");
         }
 
         if (model.NeedsPostSetup && context.Target?.Info is { } info && !string.IsNullOrWhiteSpace(info.EditionId))
@@ -777,11 +786,16 @@ internal static partial class PostSetupAnalyzer
     /// <summary>Version de paquet winget ou Chocolatey acceptée sur une ligne de commande.</summary>
     internal static bool IsPackageVersion(string value) => VersionRegex().IsMatch(value.Trim());
 
-    /// <summary>URL https sans identifiants (<c>https://utilisateur:mot-de-passe@…</c> serait écrit en clair dans l'image).</summary>
-    internal static bool IsSafeHttpsUrl(string? value) =>
-        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
-        && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-        && string.IsNullOrEmpty(uri.UserInfo);
+    /// <summary>Adresse du script de Chocolatey : null si elle convient, avertissement en http, erreur si elle est inutilisable.</summary>
+    internal static IssueSeverity? ChocolateyAddressSeverity(string? value)
+    {
+        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) || uri.UserInfo.Length > 0)
+        {
+            return IssueSeverity.Error;
+        }
+
+        return uri.Scheme == Uri.UriSchemeHttp ? IssueSeverity.Warning : null;
+    }
 
     /// <summary>Racine d'un lecteur ou d'un partage : « copyWholeFolder » en copierait tout le contenu.</summary>
     internal static bool IsRootFolder(string? folder)

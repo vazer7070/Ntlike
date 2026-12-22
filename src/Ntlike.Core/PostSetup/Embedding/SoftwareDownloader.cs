@@ -110,7 +110,7 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         {
             File.Delete(destination);
             var result = await files.DownloadAsync(
-                new DownloadRequest { Address = download.Url!, Destination = destination, Sha256 = download.Sha256 },
+                new DownloadRequest { Address = download.Url!, Destination = destination, Sha256 = download.Sha256, AllowInsecure = true },
                 progress is null ? null : new DirectProgress(progress),
                 cancellationToken).ConfigureAwait(false);
             report($"SHA-256 : {result.Sha256}" + (result.IsVerified ? " (vérifiée)" : string.Empty));

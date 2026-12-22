@@ -88,7 +88,7 @@ public class PresetPlannerAgreementTests
     [Fact]
     public void MessagesOfComponentsUpdatesAndDrivers_AreShort()
     {
-        string[] prefixes = ["NTL-COMP-", "NTL-UPD-", "NTL-DRV-"];
+        string[] prefixes = ["NTL-COMP-", "NTL-UPD-", "NTL-DRV-", "NTL-POST-"];
         var issues = PresetValidatorRuleTests.RuleCases.Values.SelectMany(rule =>
         {
             var preset = new Preset { Name = "Accord" };

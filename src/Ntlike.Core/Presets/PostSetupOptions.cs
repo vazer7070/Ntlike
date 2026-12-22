@@ -342,6 +342,6 @@ public sealed class PostSetupOptions
     /// </summary>
     public bool WingetUseClientModule { get; set; }
 
-    /// <summary>Script d'installation de Chocolatey téléchargé si choco.exe est absent du poste (https uniquement).</summary>
+    /// <summary>Script d'installation de Chocolatey téléchargé si choco.exe est absent du poste.</summary>
     public string ChocolateyBootstrapUrl { get; set; } = "https://community.chocolatey.org/install.ps1";
 }
