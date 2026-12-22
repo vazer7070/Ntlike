@@ -24,8 +24,6 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     private readonly DownloadQueue _queue;
     private readonly IDownloadCatalogs _catalogs;
-    private readonly SourceInspector _inspector;
-    private readonly ImageBrowseService _browse;
     private readonly BuildService _build;
     private readonly PlanRunService _runs;
     private readonly IDialogService _dialogs;
@@ -50,8 +48,6 @@ public sealed partial class DownloadViewModel : PageViewModel
         ProjectSession session,
         DownloadQueue queue,
         IDownloadCatalogs catalogs,
-        SourceInspector inspector,
-        ImageBrowseService browse,
         BuildService build,
         PlanRunService runs,
         PageOperation operation,
@@ -65,8 +61,6 @@ public sealed partial class DownloadViewModel : PageViewModel
     {
         _queue = queue;
         _catalogs = catalogs;
-        _inspector = inspector;
-        _browse = browse;
         _build = build;
         _runs = runs;
         Operation = operation;
@@ -124,7 +118,7 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     private bool IsIdle => Operation.IsIdle;
 
-    private bool CanStart => Choice.CanDownload || (Choice.HasVersions && Choice.PageAddress is not null);
+    private bool CanStart => Choice.CanStart;
 
     private bool CanAddAddress => !string.IsNullOrWhiteSpace(Address);
 
@@ -224,35 +218,13 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     // ----- Images présentes -----
 
-    /// <summary>Ouvre l'image comme source du projet et affiche la page « Source ».</summary>
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    private async Task UseAsync(LibraryRowViewModel? row)
+    /// <summary>Ouvre l'image comme source du projet sur la page « Source ».</summary>
+    [RelayCommand]
+    private void Use(LibraryRowViewModel? row)
     {
-        if (row is null)
+        if (row is not null)
         {
-            return;
-        }
-
-        const string title = "Utiliser l'image";
-        if (MissingHost("L'ouverture d'une image") is { } missing)
-        {
-            _dialogs.ShowWarning(title, missing);
-            return;
-        }
-
-        if (!WinPath.EqualsPath(row.Path, Session.SourcePath) && !await ReleaseMountedImageAsync().ConfigureAwait(true))
-        {
-            return;
-        }
-
-        var isOpen = await Operation.RunAsync("Ouverture de l'image…", title, async (progress, token) =>
-        {
-            var inspection = await _inspector.LoadAsync(row.Path, progress, token).ConfigureAwait(true);
-            _log.Success($"Source chargée : {inspection.Path}.");
-        }).ConfigureAwait(true);
-        if (isOpen)
-        {
-            _messenger.Send(new NavigateToPageNamedRequest("SourceViewModel"));
+            _messenger.Send(new OpenSourceRequest(row.Path));
         }
     }
 
@@ -431,23 +403,6 @@ public sealed partial class DownloadViewModel : PageViewModel
         }
     }
 
-    private async Task<bool> ReleaseMountedImageAsync()
-    {
-        if (Session.Mounted is not { } mounted)
-        {
-            return true;
-        }
-
-        var question = $"Démonter « {mounted.DisplayName} » et changer de source ?" + (mounted.ReadOnly ? string.Empty : " Ses modifications seront perdues.");
-        if (!_dialogs.Confirm("Image montée", question, isDanger: !mounted.ReadOnly))
-        {
-            return false;
-        }
-
-        await Operation.RunAsync("Démontage…", "Démonter l'image", (progress, token) => _browse.UnmountAsync(commit: false, progress, token)).ConfigureAwait(true);
-        return Session.Mounted is null;
-    }
-
     private string? MissingHost(string action) =>
         !_host.IsWindows ? action + " demande Windows."
         : !_host.IsElevated ? action + " demande de relancer NTLike en administrateur."
@@ -490,7 +445,7 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     private void OnChoiceChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(DownloadChoiceViewModel.CanDownload) or nameof(DownloadChoiceViewModel.HasVersions) or nameof(DownloadChoiceViewModel.PageAddress))
+        if (e.PropertyName == nameof(DownloadChoiceViewModel.CanStart))
         {
             StartCommand.NotifyCanExecuteChanged();
         }
@@ -504,7 +459,6 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     private void NotifyCommands()
     {
-        UseCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         CreateIsoCommand.NotifyCanExecuteChanged();
         StartCommand.NotifyCanExecuteChanged();

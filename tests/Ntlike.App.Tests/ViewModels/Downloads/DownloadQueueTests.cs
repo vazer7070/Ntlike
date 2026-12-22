@@ -30,6 +30,39 @@ public class DownloadQueueTests
     });
 
     [Fact]
+    public void Status_bar_follows_the_download() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        var activity = Assert.Single(bench.Source.Host.Main.Activities.OfType<DownloadActivity>());
+        var changes = new HashSet<string?>();
+        activity.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        Assert.Equal((false, null, null), (activity.IsActive, activity.Text, activity.Percent));
+
+        bench.Server.Gate.Reset();
+        bench.Queue.Add(bench.Serve("a.iso"), null, false);
+        await UiLoop.UntilAsync(() => activity.Percent >= 50);
+        Assert.Equal((true, "a.iso"), (activity.IsActive, activity.Text));
+        Assert.Equal(["IsActive", "Percent", "Text"], changes.Order(StringComparer.Ordinal));
+        bench.Source.Host.Main.ShowActivityCommand.Execute(activity);
+        Assert.Same(bench.Page, bench.Source.Host.Main.SelectedPage);
+
+        bench.Server.Gate.Set();
+        await bench.Queue.WhenIdleAsync();
+        Assert.False(activity.IsActive);
+    });
+
+    [Fact]
+    public void Unfinished_downloads_are_back_when_the_window_opens() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Queue.Library.Add(bench.Serve("a.iso"));
+        await bench.Source.Host.Main.InitializeAsync();
+        Assert.Equal(DownloadItemState.Paused, Assert.Single(bench.Queue.Items).State);
+        Assert.Equal(1, bench.Queue.PendingCount);
+        Assert.Empty(bench.Server.Requests);
+    });
+
+    [Fact]
     public void One_download_runs_at_a_time() => UiLoop.Run(async loop =>
     {
         using var bench = new DownloadBench(loop);
