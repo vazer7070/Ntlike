@@ -137,6 +137,7 @@ run_step() {   # $1 = nom, $2 = script
   ( umask 022
     exec env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=dumb \
       NTLIKE_FILES="$private/files" NTLIKE_SECRETS="$private/secrets" NTLIKE_WORK="$work" \
+      ${SUDO_UID:+NTLIKE_OWNER="$SUDO_UID:${SUDO_GID:-$SUDO_UID}"} \
       setsid /bin/bash "$2" ) </dev/null 2>&1 3<&- 4<&- &
   step=$!
   # Veille sur l'entrée pendant l'étape : « cancel » (10), fermeture (11), autre chose (12)

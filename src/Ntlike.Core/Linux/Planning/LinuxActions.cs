@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Planning;
 
@@ -16,29 +17,50 @@ public sealed record OpenLinuxSessionAction : HostedAction
 
     public override string? Command => null;
 
-    /// <summary>Système présent, droits, programmes : tout est contrôlé avant la première étape.</summary>
+    /// <summary>Image source, dont la taille donne la place nécessaire à la construction.</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Système présent, droits, programmes, place : tout est contrôlé avant la première étape.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
-        var missing = new List<string>();
-        await using var session = await Sessions(context).Host.OpenAsync(cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(context);
+        var host = Sessions(context).Host;
+        var lines = new List<string>();
+        await using var session = await host.OpenAsync(context.Warn, cancellationToken).ConfigureAwait(false);
         var script = new LinuxScript
         {
             Name = "tools",
             Place = LinuxPlace.Host,
-            Body = "for name in \"$@\"; do command -v \"$name\" >/dev/null || printf '%s\\n' \"$name\"; done",
+            Body = "for name in \"$@\"; do command -v \"$name\" >/dev/null || printf 'missing=%s\\n' \"$name\"; done\n"
+                + "printf 'free=%s\\n' \"$(df --output=avail -B1 -- \"$NTL_SESSION\" | tail -n 1 | tr -d ' ')\"",
             Arguments = Tools,
         };
-        await session.RunAsync(script, missing.Add, cancellationToken).ConfigureAwait(false);
+        await session.RunAsync(script, lines.Add, cancellationToken).ConfigureAwait(false);
+        var missing = Values("missing=").ToList();
         if (missing.Count > 0)
         {
-            context.Fail($"{Sessions(context).Host.Name} : {(missing.Count == 1 ? "programme absent" : "programmes absents")} ({string.Join(", ", missing)}).");
+            context.Fail($"{host.Name} : {(missing.Count == 1 ? "programme absent" : "programmes absents")} ({string.Join(", ", missing)}).");
         }
+
+        // Couches dépliées, modifiées, compressées, puis nouvelle image : environ trois fois la source.
+        var free = Values("free=").Select(v => long.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var size) ? size : (long?)null).FirstOrDefault();
+        if (host.DiskFreeSpace is { } disk)
+        {
+            free = Math.Min(free ?? long.MaxValue, disk);
+        }
+
+        if (free is { } available && Source is not null && new FileInfo(OperatingSystem.IsWindows() ? Source : Source.Replace('\\', '/')) is { Exists: true } source && available < source.Length * 3)
+        {
+            context.Warn($"{host.Name} : {DownloadText.Size(available)} libres, environ {DownloadText.Size(source.Length * 3)} nécessaires.");
+        }
+
+        IEnumerable<string> Values(string name) => lines.Where(l => l.StartsWith(name, StringComparison.Ordinal)).Select(l => l[name.Length..].Trim());
     }
 
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return Sessions(context).OpenAsync(cancellationToken);
+        return Sessions(context).OpenAsync(context.Warn, cancellationToken);
     }
 
     internal static LinuxSessions Sessions(IHostedActionContext context) =>

@@ -1,0 +1,265 @@
+using System.Globalization;
+using System.Net.Sockets;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Security;
+using Renci.SshNet;
+using Renci.SshNet.Common;
+
+namespace Ntlike.Core.Linux.Hosts;
+
+/// <summary>
+/// Machine Linux jointe par SSH, en root ou par <c>sudo</c>. Rien n'y est installé : le programme de session est envoyé à chaque ouverture.
+/// La clé de la machine est comparée à l'empreinte enregistrée avant tout envoi d'identifiant.
+/// </summary>
+public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
+{
+    private readonly LinuxSshSettings _settings;
+    private readonly ISecretResolver _secrets;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private SshClient? _client;
+
+    /// <summary>Mot de passe attendu par <c>sudo</c> ; vide s'il n'en demande pas ; null tant que rien n'est su.</summary>
+    private string? _sudo;
+
+    private bool _isRoot;
+
+    public SshLinuxHost(LinuxSshSettings settings, ISecretResolver secrets, string workDirectory = "/var/tmp/ntlike")
+        : base(NameOf(settings), workDirectory)
+    {
+        _settings = settings;
+        _secrets = secrets;
+    }
+
+    public override string? Problem => !_settings.IsConfigured ? "Machine SSH à indiquer"
+        : FogServerShell.NormalizeFingerprint(_settings.HostKeyFingerprint) is null ? "Clé SSH de la machine à accepter"
+        : null;
+
+    private string Host => _settings.Host!.Trim();
+
+    private string User => string.IsNullOrWhiteSpace(_settings.UserName) ? "root" : _settings.UserName.Trim();
+
+    /// <summary>Empreinte que présente la machine, sans s'authentifier.</summary>
+    /// <exception cref="LinuxHostException">Machine injoignable.</exception>
+    public static async Task<string> ReadHostKeyAsync(LinuxSshSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        try
+        {
+            return await FogServerShell.ReadHostKeyAsync(settings.Host!.Trim(), settings.Port, cancellationToken).ConfigureAwait(false);
+        }
+        catch (FogServerShellException ex)
+        {
+            throw new LinuxHostException(ex.Message, ex) { State = LinuxHostState.SshUnreachable };
+        }
+    }
+
+    public override string ScriptCommand(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var target = $"{User}@{Host}";
+        var port = _settings.Port.ToString(CultureInfo.InvariantCulture);
+        var remote = "/tmp/" + path.Split('/', '\\')[^1].Replace(' ', '-');
+        return $"scp -P {port} \"{path}\" {target}:{remote} && ssh -t -p {port} {target} {(User == "root" ? string.Empty : "sudo ")}bash {remote}";
+    }
+
+    public override async Task<ILinuxSession> OpenAsync(Action<string>? output, CancellationToken cancellationToken) =>
+        new SshLinuxSession(this, await OpenShellAsync(output, cancellationToken).ConfigureAwait(false));
+
+    public async ValueTask DisposeAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _client?.Dispose();
+            _client = null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    protected override async Task<ILinuxTransport> ConnectAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
+            await PrepareRightsAsync(client, cancellationToken).ConfigureAwait(false);
+            var sudo = _isRoot ? string.Empty : _sudo!.Length > 0 ? "sudo -k -S -p '' -- " : "sudo -n -- ";
+            var transport = new SshTransport(client, sudo + "/bin/bash " + string.Join(' ', arguments.Select(LinuxShell.Quote)));
+            if (!_isRoot && _sudo is { Length: > 0 } password)
+            {
+                // Lu par sudo sur l'entrée, avant tout le reste : jamais sur une ligne de commande.
+                await transport.Input.WriteAsync(System.Text.Encoding.UTF8.GetBytes(password + "\n"), cancellationToken).ConfigureAwait(false);
+                await transport.Input.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return transport;
+        }
+        catch (Exception ex) when (IsConnectionFailure(ex))
+        {
+            throw Unreachable(ex);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    protected internal override LinuxHostException Failure(string text, int? exitCode)
+    {
+        if (!_isRoot && exitCode == 1)
+        {
+            _sudo = null;
+            return new LinuxHostException($"sudo refuse le mot de passe ou les droits de {User}.") { State = LinuxHostState.RightsMissing };
+        }
+
+        return base.Failure(text, exitCode);
+    }
+
+    private static string NameOf(LinuxSshSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.IsConfigured ? $"SSH ({settings.Host!.Trim()})" : "SSH";
+    }
+
+    private static bool IsConnectionFailure(Exception ex) => ex is SshException or SocketException or IOException or ObjectDisposedException;
+
+    private LinuxHostException Unreachable(Exception ex) =>
+        new($"Machine SSH injoignable : {Host}:{_settings.Port.ToString(CultureInfo.InvariantCulture)} ({ex.Message})", ex) { State = LinuxHostState.SshUnreachable };
+
+    private async Task<SshClient> ClientAsync(CancellationToken cancellationToken)
+    {
+        if (_client is { IsConnected: true } known)
+        {
+            return known;
+        }
+
+        _client?.Dispose();
+        _client = null;
+        if (!_settings.IsConfigured)
+        {
+            throw new LinuxHostException(LinuxHostStates.Message(LinuxHostState.SshNotConfigured)) { State = LinuxHostState.SshNotConfigured };
+        }
+
+        if (FogServerShell.NormalizeFingerprint(_settings.HostKeyFingerprint) is not { } expected)
+        {
+            var key = await ReadHostKeyAsync(_settings, cancellationToken).ConfigureAwait(false);
+            throw new LinuxHostException($"Clé SSH de {Host} à accepter : {key}") { State = LinuxHostState.SshKeyUnknown, HostKey = key };
+        }
+
+        var password = Secret(_settings.Password, $"Mot de passe de {User}@{Host}") ?? string.Empty;
+        using var key1 = OpenKey();
+        using var interactive = new KeyboardInteractiveAuthenticationMethod(User);
+        interactive.AuthenticationPrompt += (_, e) =>
+        {
+            foreach (var prompt in e.Prompts)
+            {
+                prompt.Response = password;
+            }
+        };
+        var methods = new List<AuthenticationMethod>();
+        if (key1 is not null)
+        {
+            methods.Add(new PrivateKeyAuthenticationMethod(User, key1));
+        }
+
+        if (password.Length > 0 || key1 is null)
+        {
+            methods.Add(new PasswordAuthenticationMethod(User, password));
+            methods.Add(interactive);
+        }
+
+        string? changed = null;
+        var client = new SshClient(new ConnectionInfo(Host, _settings.Port, User, [.. methods]) { Timeout = TimeSpan.FromSeconds(30) })
+        {
+            // Une liaison perdue se voit ainsi sans attendre la fin d'une étape muette.
+            KeepAliveInterval = TimeSpan.FromSeconds(15),
+        };
+        client.HostKeyReceived += (_, e) =>
+        {
+            e.CanTrust = string.Equals("SHA256:" + e.FingerPrintSHA256, expected, StringComparison.Ordinal);
+            changed = e.CanTrust ? null : "SHA256:" + e.FingerPrintSHA256;
+        };
+        try
+        {
+            await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            return _client = client;
+        }
+        catch (Exception ex)
+        {
+            client.Dispose();
+            throw ex switch
+            {
+                _ when changed is not null => new LinuxHostException($"La clé SSH de {Host} a changé : {changed}. Connexion refusée.", ex)
+                {
+                    State = LinuxHostState.SshKeyChanged,
+                    HostKey = changed,
+                },
+                SshAuthenticationException => new LinuxHostException($"{Host} refuse le compte {User}.", ex) { State = LinuxHostState.SshRefused },
+                _ when IsConnectionFailure(ex) => Unreachable(ex),
+                _ => ex,
+            };
+        }
+    }
+
+    private string? Secret(SecretValue? value, string purpose)
+    {
+        try
+        {
+            return _secrets.Resolve(value, purpose);
+        }
+        catch (SecretResolutionException ex)
+        {
+            throw new LinuxHostException(ex.Message, ex) { State = LinuxHostState.SshRefused };
+        }
+    }
+
+    private PrivateKeyFile? OpenKey()
+    {
+        if (string.IsNullOrWhiteSpace(_settings.KeyFile))
+        {
+            return null;
+        }
+
+        var file = _settings.KeyFile.Trim();
+        try
+        {
+            var phrase = Secret(_settings.KeyPassphrase, "Phrase de la clé SSH");
+            return string.IsNullOrEmpty(phrase) ? new PrivateKeyFile(file) : new PrivateKeyFile(file, phrase);
+        }
+        catch (Exception ex) when (ex is SshException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            throw new LinuxHostException($"Clé privée illisible : {file} ({ex.Message})", ex) { State = LinuxHostState.SshRefused };
+        }
+    }
+
+    /// <summary>
+    /// Root, sudo sans mot de passe ou sudo avec : à savoir d'avance, un mot de passe envoyé pour rien serait pris pour la suite du programme.
+    /// </summary>
+    private async Task PrepareRightsAsync(SshClient client, CancellationToken cancellationToken)
+    {
+        if (_isRoot || _sudo is not null)
+        {
+            return;
+        }
+
+        using var command = client.CreateCommand("/bin/sh -c 'id -u; command -v sudo >/dev/null 2>&1 || exit 3; sudo -k -n true 2>/dev/null || exit 4'");
+        await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        if (command.Result.Split('\n').Any(l => l.Trim() == "0"))
+        {
+            _isRoot = true;
+            return;
+        }
+
+        _sudo = command.ExitStatus switch
+        {
+            0 => string.Empty,
+            4 => Secret(_settings.Password, $"Mot de passe de {User}@{Host}") is { Length: > 0 } password
+                ? password
+                : throw new LinuxHostException($"sudo demande le mot de passe de {User} sur {Host}.") { State = LinuxHostState.RightsMissing },
+            _ => throw new LinuxHostException($"{User} n'est pas root et sudo est absent de {Host}.") { State = LinuxHostState.RightsMissing },
+        };
+    }
+}
