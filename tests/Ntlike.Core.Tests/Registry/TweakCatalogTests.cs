@@ -43,7 +43,7 @@ public class TweakCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(e.Name), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Description), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Category), e.Id);
-            Assert.Contains("Réf. ", e.Notes ?? string.Empty);
+            Assert.True(!string.IsNullOrWhiteSpace(e.Source) || e.Notes?.Contains("Réf. R", StringComparison.Ordinal) == true, e.Id);
         });
     }
 

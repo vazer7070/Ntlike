@@ -51,9 +51,8 @@ le retour, rien ne gêne le démontage. L'instance peut être partagée.
 
 ## Textes
 
-Langues essayées : celles de l'interface de l'image, l'anglais, puis toute langue présente. Le satellite
-`.mui` passe avant le fichier lui-même. `ResolveTextAsync` rend null si la ressource est introuvable ; un texte ordinaire est
-rendu tel quel.
+Le satellite `.mui` est cherché dans les langues de l'interface de l'image, puis en anglais ; le fichier lui-même vient ensuite.
+`ResolveTextAsync` rend null si la ressource est introuvable ; un texte ordinaire est rendu tel quel.
 
 ## Tâches planifiées
 

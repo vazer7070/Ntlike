@@ -32,7 +32,7 @@ public class ServiceCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(e.Name), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Category), e.Id);
             Assert.False(string.IsNullOrWhiteSpace(e.Description), e.Id);
-            Assert.Contains("Réf.", e.Notes ?? string.Empty);
+            Assert.True(!string.IsNullOrWhiteSpace(e.Source) || e.Notes?.Contains("Réf.", StringComparison.Ordinal) == true, e.Id);
             foreach (var operation in RegistryPlanner.BuildServiceOperations(e.ServiceName, e.SuggestedStartMode ?? ServiceStartMode.Disabled))
             {
                 var translation = OfflineRegistryTranslator.TranslateKey(operation.Key);

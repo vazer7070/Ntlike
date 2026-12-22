@@ -103,6 +103,7 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 | `conflicts` | Réglages incompatibles (`NTL-REG-015`, le dernier appliqué l'emporte). |
 | `revert` | Valeurs de Windows, quand supprimer celles du réglage ne suffit pas. |
 | `irreversible` | Le réglage ne peut pas être annulé dans l'image. |
+| `source` | Origine de l'information, non affichée. |
 | `recommended` | Sélection proposée par défaut dans l'interface. |
 | `applyWarning` | Mise en garde affichée à la sélection (`NTL-REG-016`). |
 
@@ -110,7 +111,8 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
   (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 274 entrées réparties en 20 catégories.
 - `GetRevertOperations()` rend les valeurs de Windows : opérations de `revert`, puis suppression des autres valeurs écrites et
   des clés créées. Liste vide si `irreversible`.
-- Chaque entrée cite sa source dans `notes` sous la forme « Réf. Rnn » (tableau 4 de `docs/dev/research/catalogs.md`).
+- Chaque entrée cite sa source dans `source`, ou dans `notes` sous la forme « Réf. Rnn » (tableau 4 de
+  `docs/dev/research/catalogs.md`).
   Seuls des faits sourcés y figurent ; les données viennent de notes de recherche, aucun code tiers n'est copié.
 - Résolution (`TweakEntry.Resolve(build, info)`) : plage de builds (`NTL-REG-011`), éditions et variantes. Édition
   inconnue : la variante par défaut (la plus sûre) est appliquée et les restrictions ne sont pas vérifiées (`NTL-REG-012`).

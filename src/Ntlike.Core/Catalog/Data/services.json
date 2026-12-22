@@ -337,7 +337,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : partage de connexion limité (FTP)."
+      "notes": "Sans lui : partage de connexion limité (FTP).",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dhcp",
@@ -348,7 +349,8 @@
       "category": "Réseau et partage",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'adresse IP automatique : aucun déploiement PXE ni réseau sans adresse fixe. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus d'adresse IP automatique : aucun déploiement PXE ni réseau sans adresse fixe. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dnscache",
@@ -359,7 +361,8 @@
       "category": "Réseau et partage",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : stratégies DNS (NRPT, DoH) et noms mDNS perdus ; VPN et applications du Store perturbés. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : stratégies DNS (NRPT, DoH) et noms mDNS perdus ; VPN et applications du Store perturbés. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dot3svc",
@@ -370,7 +373,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de réseau câblé protégé par 802.1X. À passer en automatique si le commutateur l'exige."
+      "notes": "Sans lui : plus de réseau câblé protégé par 802.1X. À passer en automatique si le commutateur l'exige.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "eaphost",
@@ -381,7 +385,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de Wi-Fi d'entreprise, de 802.1X ni de VPN EAP."
+      "notes": "Sans lui : plus de Wi-Fi d'entreprise, de 802.1X ni de VPN EAP.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "fdphost",
@@ -392,7 +397,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : le dossier Réseau ne montre plus les autres machines."
+      "notes": "Sans lui : le dossier Réseau ne montre plus les autres machines.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "fdrespub",
@@ -403,7 +409,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : l'ordinateur n'apparaît plus dans le dossier Réseau des autres."
+      "notes": "Sans lui : l'ordinateur n'apparaît plus dans le dossier Réseau des autres.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ikeext",
@@ -414,7 +421,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'IPsec ni de VPN IKEv2 ou L2TP. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus d'IPsec ni de VPN IKEv2 ou L2TP. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "iphlpsvc",
@@ -425,7 +433,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de DirectAccess, de « netsh interface portproxy » ni de tunnel IPv6 ; WSL perturbé."
+      "notes": "Sans lui : plus de DirectAccess, de « netsh interface portproxy » ni de tunnel IPv6 ; WSL perturbé.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ipxlatcfgsvc",
@@ -436,7 +445,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'accès IPv4 sur un réseau mobile IPv6 seul."
+      "notes": "Sans lui : plus d'accès IPv4 sur un réseau mobile IPv6 seul.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "lanmanserver",
@@ -447,7 +457,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de partage ni d'accès à C$ et ADMIN$ : déploiement à distance (PsExec, SCCM) impossible."
+      "notes": "Sans lui : plus de partage ni d'accès à C$ et ADMIN$ : déploiement à distance (PsExec, SCCM) impossible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "lanmanworkstation",
@@ -458,7 +469,8 @@
       "category": "Réseau et partage",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de lecteurs réseau, de jonction ni d'ouverture de session au domaine. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus de lecteurs réseau, de jonction ni d'ouverture de session au domaine. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "lmhosts",
@@ -469,7 +481,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de noms NetBIOS. Sans effet quand NetBIOS est déjà coupé."
+      "notes": "Sans lui : plus de noms NetBIOS. Sans effet quand NetBIOS est déjà coupé.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "msiscsi",
@@ -481,7 +494,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de cible iSCSI."
+      "notes": "Sans lui : plus de cible iSCSI.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ncasvc",
@@ -493,7 +507,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'état DirectAccess dans l'interface."
+      "notes": "Sans lui : plus d'état DirectAccess dans l'interface.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ncdautosetup",
@@ -505,7 +520,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : imprimantes et téléviseurs du réseau à ajouter à la main."
+      "notes": "Sans lui : imprimantes et téléviseurs du réseau à ajouter à la main.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "netman",
@@ -516,7 +532,8 @@
       "category": "Réseau et partage",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : cartes réseau absentes du Panneau de configuration. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : cartes réseau absentes du Panneau de configuration. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "netprofm",
@@ -527,7 +544,8 @@
       "category": "Réseau et partage",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : icône du réseau fausse, applications qui se croient hors ligne."
+      "notes": "Sans lui : icône du réseau fausse, applications qui se croient hors ligne.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "netsetupsvc",
@@ -538,7 +556,8 @@
       "category": "Réseau et partage",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : cartes réseau impossibles à installer. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : cartes réseau impossibles à installer. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "nlasvc",
@@ -549,7 +568,8 @@
       "category": "Réseau et partage",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : profil Domaine du pare-feu non reconnu ; stratégies de groupe perturbées."
+      "notes": "Sans lui : profil Domaine du pare-feu non reconnu ; stratégies de groupe perturbées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "nsi",
@@ -560,7 +580,8 @@
       "category": "Réseau et partage",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de réseau."
+      "notes": "Sans lui : plus de réseau.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "peerdistsvc",
@@ -572,7 +593,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de cache BranchCache (SCCM, WSUS, serveurs de fichiers)."
+      "notes": "Sans lui : plus de cache BranchCache (SCCM, WSUS, serveurs de fichiers).",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "policyagent",
@@ -583,7 +605,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : règles IPsec ignorées. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : règles IPsec ignorées. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "rasauto",
@@ -595,7 +618,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de connexion automatique à la demande."
+      "notes": "Sans lui : plus de connexion automatique à la demande.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "rasman",
@@ -606,7 +630,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de VPN de Windows."
+      "notes": "Sans lui : plus de VPN de Windows.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "remoteaccess",
@@ -617,7 +642,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Nécessaire à un serveur VPN ou à un routeur."
+      "notes": "Nécessaire à un serveur VPN ou à un routeur.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "sstpsvc",
@@ -628,7 +654,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de VPN SSTP ; RasMan dépend de ce service."
+      "notes": "Sans lui : plus de VPN SSTP ; RasMan dépend de ce service.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "tapisrv",
@@ -639,7 +666,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de modem ni de logiciel TAPI ; bloque le serveur de routage et d'accès distant."
+      "notes": "Sans lui : plus de modem ni de logiciel TAPI ; bloque le serveur de routage et d'accès distant.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wcmsvc",
@@ -650,7 +678,8 @@
       "category": "Réseau et partage",
       "risk": "risky",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de Wi-Fi (WlanSvc en dépend)."
+      "notes": "Sans lui : plus de Wi-Fi (WlanSvc en dépend).",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wcncsvc",
@@ -662,7 +691,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'association WPS."
+      "notes": "Sans lui : plus d'association WPS.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "webclient",
@@ -674,7 +704,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de lecteur WebDAV ni d'ouverture SharePoint dans l'Explorateur. Réduit les attaques par relais NTLM."
+      "notes": "Sans lui : plus de lecteur WebDAV ni d'ouverture SharePoint dans l'Explorateur. Réduit les attaques par relais NTLM.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wfdsconmgrsvc",
@@ -685,7 +716,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de Miracast."
+      "notes": "Sans lui : plus de Miracast.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "winhttpautoproxysvc",
@@ -696,7 +728,8 @@
       "category": "Réseau et partage",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Préférer DisableWpad pour couper WPAD : Assistance IP et Gestionnaire des connexions dépendent de ce service. Microsoft déconseille de le désactiver."
+      "notes": "Préférer DisableWpad pour couper WPAD : Assistance IP et Gestionnaire des connexions dépendent de ce service. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wlansvc",
@@ -707,7 +740,8 @@
       "category": "Réseau et partage",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de Wi-Fi. Sans effet sur un poste sans carte Wi-Fi."
+      "notes": "Sans lui : plus de Wi-Fi. Sans effet sur un poste sans carte Wi-Fi.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wlpasvc",
@@ -719,7 +753,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de gestion des eSIM."
+      "notes": "Sans lui : plus de gestion des eSIM.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wwansvc",
@@ -730,7 +765,8 @@
       "category": "Réseau et partage",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de réseau mobile."
+      "notes": "Sans lui : plus de réseau mobile.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "mcmsvc",
@@ -741,7 +777,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. image Windows 11 26200. Sans effet sur un poste sans modem mobile."
+      "notes": "Sans effet sur un poste sans modem mobile.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "snmptrap",
@@ -753,7 +790,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : logiciels de supervision SNMP locaux sans alerte."
+      "notes": "Sans lui : logiciels de supervision SNMP locaux sans alerte.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wpnservice",
@@ -1062,7 +1100,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de son."
+      "notes": "Sans lui : plus de son.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "audioendpointbuilder",
@@ -1073,7 +1112,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de son."
+      "notes": "Sans lui : plus de son.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "bluetoothuserservice",
@@ -1085,7 +1125,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : fonctions Bluetooth de la session absentes."
+      "notes": "Sans lui : fonctions Bluetooth de la session absentes.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "deviceassociationservice",
@@ -1096,7 +1137,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'ajout de périphérique Bluetooth ou sans fil."
+      "notes": "Sans lui : plus d'ajout de périphérique Bluetooth ou sans fil.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "deviceassociationbrokersvc",
@@ -1108,7 +1150,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : association depuis une application impossible."
+      "notes": "Sans lui : association depuis une application impossible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "deviceinstall",
@@ -1119,7 +1162,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : aucun périphérique installé. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : aucun périphérique installé. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "devicepickerusersvc",
@@ -1131,7 +1175,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de choix d'écran sans fil."
+      "notes": "Sans lui : plus de choix d'écran sans fil.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "devicesflowusersvc",
@@ -1143,7 +1188,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'association depuis les Paramètres."
+      "notes": "Sans lui : plus d'association depuis les Paramètres.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "devquerybroker",
@@ -1154,7 +1200,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : périphériques non trouvés par les applications. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : périphériques non trouvés par les applications. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dsmsvc",
@@ -1165,7 +1212,8 @@
       "category": "Périphériques",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : pilotes de Windows Update non installés. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : pilotes de Windows Update non installés. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "plugplay",
@@ -1176,7 +1224,8 @@
       "category": "Périphériques",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows instable."
+      "notes": "Sans lui : Windows instable.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "hidserv",
@@ -1187,7 +1236,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : touches de volume et boutons spéciaux inactifs. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : touches de volume et boutons spéciaux inactifs. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "penservice",
@@ -1200,7 +1250,8 @@
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : bouton du stylet sans effet."
+      "notes": "Sans lui : bouton du stylet sans effet.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "printnotify",
@@ -1210,7 +1261,8 @@
       "description": "Boîtes de dialogue des pilotes d'impression.",
       "category": "Périphériques",
       "risk": "safe",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : fenêtres du fabricant absentes."
+      "notes": "Sans lui : fenêtres du fabricant absentes.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "printworkflowusersvc",
@@ -1222,7 +1274,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications d'impression du fabricant en panne."
+      "notes": "Sans lui : applications d'impression du fabricant en panne.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "printdeviceconfigurationservice",
@@ -1232,7 +1285,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : ajout d'imprimantes modernes perturbé."
+      "notes": "Sans lui : ajout d'imprimantes modernes perturbé.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "mcpmanagementservice",
@@ -1242,7 +1296,8 @@
       "category": "Périphériques",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus d'Impression universelle."
+      "notes": "Sans lui : plus d'Impression universelle.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "printscanbrokerservice",
@@ -1252,7 +1307,8 @@
       "category": "Périphériques",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : impression protégée en panne."
+      "notes": "Sans lui : impression protégée en panne.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "shellhwdetection",
@@ -1263,7 +1319,8 @@
       "category": "Périphériques",
       "risk": "safe",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'exécution automatique."
+      "notes": "Sans lui : plus d'exécution automatique.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wiarpc",
@@ -1274,7 +1331,8 @@
       "category": "Périphériques",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : bouton du scanneur sans effet."
+      "notes": "Sans lui : bouton du scanneur sans effet.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wpdbusenum",
@@ -1285,7 +1343,8 @@
       "category": "Périphériques",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : stratégies des supports amovibles et synchronisation MTP inactives."
+      "notes": "Sans lui : stratégies des supports amovibles et synchronisation MTP inactives.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "frameservermonitor",
@@ -1295,7 +1354,8 @@
       "category": "Périphériques",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : caméra non relancée après une erreur."
+      "notes": "Sans lui : caméra non relancée après une erreur.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "gameinputsvc",
@@ -1305,7 +1365,8 @@
       "category": "Périphériques",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : certains jeux ne voient plus la manette."
+      "notes": "Sans lui : certains jeux ne voient plus la manette.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "remoteregistry",
@@ -1565,7 +1626,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : fichiers hors connexion et redirection de dossiers mis en cache perdus."
+      "notes": "Sans lui : fichiers hors connexion et redirection de dossiers mis en cache perdus.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "fhsvc",
@@ -1576,7 +1638,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'historique des fichiers. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus d'historique des fichiers. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "sdrsvc",
@@ -1587,7 +1650,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : sauvegarde du Panneau de configuration indisponible."
+      "notes": "Sans lui : sauvegarde du Panneau de configuration indisponible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "smphost",
@@ -1598,7 +1662,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Get-Disk et Gestion du stockage en erreur : le script de disque d'un déploiement échoue."
+      "notes": "Sans lui : Get-Disk et Gestion du stockage en erreur : le script de disque d'un déploiement échoue.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "storsvc",
@@ -1609,7 +1674,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "risky",
       "clientDefault": "automaticDelayed",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications du Store et Paramètres > Stockage en erreur."
+      "notes": "Sans lui : applications du Store et Paramètres > Stockage en erreur.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "svsvc",
@@ -1620,7 +1686,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : erreurs du disque signalées plus tard. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : erreurs du disque signalées plus tard. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "swprv",
@@ -1631,7 +1698,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : points de restauration et sauvegardes impossibles."
+      "notes": "Sans lui : points de restauration et sauvegardes impossibles.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "tieringengineservice",
@@ -1642,7 +1710,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : espaces de stockage à niveaux non optimisés."
+      "notes": "Sans lui : espaces de stockage à niveaux non optimisés.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vds",
@@ -1653,7 +1722,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : DiskPart et Gestion des disques en panne."
+      "notes": "Sans lui : DiskPart et Gestion des disques en panne.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wbengine",
@@ -1664,7 +1734,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : wbadmin inutilisable."
+      "notes": "Sans lui : wbadmin inutilisable.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "workfolderssvc",
@@ -1676,7 +1747,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de Dossiers de travail."
+      "notes": "Sans lui : plus de Dossiers de travail.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "refsdedupsvc",
@@ -1686,7 +1758,8 @@
       "category": "Stockage et sauvegarde",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : volumes ReFS non dédupliqués."
+      "notes": "Sans lui : volumes ReFS non dédupliqués.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "tzautoupdate",
@@ -1857,7 +1930,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : AppLocker n'est plus appliqué. À passer en automatique pour l'utiliser. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : AppLocker n'est plus appliqué. À passer en automatique pour l'utiliser. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "appinfo",
@@ -1868,7 +1942,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus aucun programme ne démarre en administrateur. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus aucun programme ne démarre en administrateur. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "bdesvc",
@@ -1879,7 +1954,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : BitLocker impossible à gérer ; lecteurs chiffrés non déverrouillés automatiquement. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : BitLocker impossible à gérer ; lecteurs chiffrés non déverrouillés automatiquement. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "bfe",
@@ -1890,7 +1966,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de pare-feu, d'IPsec ni de WSL. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus de pare-feu, d'IPsec ni de WSL. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "certpropsvc",
@@ -1901,7 +1978,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : connexion par carte à puce perturbée. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : connexion par carte à puce perturbée. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "credentialenrollmentmanagerusersvc",
@@ -1913,7 +1991,8 @@
       "risk": "risky",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : clés d'accès et Windows Hello perturbés. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : clés d'accès et Windows Hello perturbés. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "cryptsvc",
@@ -1924,7 +2003,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : mises à jour, pilotes et programmes signés refusés. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : mises à jour, pilotes et programmes signés refusés. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "efs",
@@ -1935,7 +2015,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : fichiers chiffrés illisibles. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : fichiers chiffrés illisibles. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "keyiso",
@@ -1946,7 +2027,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : HTTPS, Wi-Fi d'entreprise et Windows Hello en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : HTTPS, Wi-Fi d'entreprise et Windows Hello en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "localkdc",
@@ -1956,7 +2038,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : comptes locaux limités à NTLM à distance."
+      "notes": "Sans lui : comptes locaux limités à NTLM à distance.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "mpssvc",
@@ -1967,7 +2050,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de pare-feu ; applications du Store et mises à jour en erreur. Couper plutôt les profils par stratégie. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus de pare-feu ; applications du Store et mises à jour en erreur. Couper plutôt les profils par stratégie. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "naturalauthentication",
@@ -1978,7 +2062,8 @@
       "category": "Sécurité et identité",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de verrouillage dynamique."
+      "notes": "Sans lui : plus de verrouillage dynamique.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "netlogon",
@@ -1989,7 +2074,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : poste joint au domaine inutilisable. Sans effet hors domaine."
+      "notes": "Sans lui : poste joint au domaine inutilisable. Sans effet hors domaine.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ngcctnrsvc",
@@ -2000,7 +2086,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de code PIN ni de Windows Hello."
+      "notes": "Sans lui : plus de code PIN ni de Windows Hello.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ngcsvc",
@@ -2011,7 +2098,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de code PIN ni de Windows Hello."
+      "notes": "Sans lui : plus de code PIN ni de Windows Hello.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "samss",
@@ -2022,7 +2110,8 @@
       "category": "Sécurité et identité",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows inutilisable. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : Windows inutilisable. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "scpolicysvc",
@@ -2033,7 +2122,8 @@
       "category": "Sécurité et identité",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : stratégie de retrait ignorée."
+      "notes": "Sans lui : stratégie de retrait ignorée.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "scdeviceenum",
@@ -2044,7 +2134,8 @@
       "category": "Sécurité et identité",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : lecteurs invisibles pour les applications du Store et le bureau à distance."
+      "notes": "Sans lui : lecteurs invisibles pour les applications du Store et le bureau à distance.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "seclogon",
@@ -2055,7 +2146,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de « runas » ; certains installeurs échouent. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus de « runas » ; certains installeurs échouent. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "securityhealthservice",
@@ -2066,7 +2158,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : état de la protection inconnu ; icône en erreur. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : état de la protection inconnu ; icône en erreur. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "tokenbroker",
@@ -2077,7 +2170,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : connexion à Office, Teams, OneDrive et au Store impossible."
+      "notes": "Sans lui : connexion à Office, Teams, OneDrive et au Store impossible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vaultsvc",
@@ -2088,7 +2182,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : mots de passe des partages et du bureau à distance non retenus. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : mots de passe des partages et du bureau à distance non retenus. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "webthreatdefsvc",
@@ -2098,7 +2193,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de protection contre l'hameçonnage."
+      "notes": "Sans lui : plus de protection contre l'hameçonnage.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "webthreatdefusersvc",
@@ -2109,7 +2205,8 @@
       "risk": "caution",
       "clientDefault": "automatic",
       "isUserServiceTemplate": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de protection contre l'hameçonnage."
+      "notes": "Sans lui : plus de protection contre l'hameçonnage.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "wephostsvc",
@@ -2120,7 +2217,8 @@
       "category": "Sécurité et identité",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : stratégies EAS non évaluées avec un chiffrement tiers."
+      "notes": "Sans lui : stratégies EAS non évaluées avec un chiffrement tiers.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wlidsvc",
@@ -2131,7 +2229,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de compte Microsoft, d'Insider ni d'inscription Autopilot ; licences numériques non retrouvées."
+      "notes": "Sans lui : plus de compte Microsoft, d'Insider ni d'inscription Autopilot ; licences numériques non retrouvées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wpcmonsvc",
@@ -2143,7 +2242,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : contrôle parental non appliqué."
+      "notes": "Sans lui : contrôle parental non appliqué.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wscsvc",
@@ -2154,7 +2254,8 @@
       "category": "Sécurité et identité",
       "risk": "risky",
       "clientDefault": "automaticDelayed",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : antivirus tiers non reconnu : Defender peut rester actif en double. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : antivirus tiers non reconnu : Defender peut rester actif en double. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "cloudidsvc",
@@ -2164,7 +2265,8 @@
       "category": "Sécurité et identité",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : restrictions de locataire Entra ID non appliquées."
+      "notes": "Sans lui : restrictions de locataire Entra ID non appliquées.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "appmgmt",
@@ -2175,7 +2277,8 @@
       "category": "Applications et Store",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'installation de MSI par stratégie de groupe."
+      "notes": "Sans lui : plus d'installation de MSI par stratégie de groupe.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "appreadiness",
@@ -2186,7 +2289,8 @@
       "category": "Applications et Store",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications non inscrites pour les nouveaux comptes ; première session en erreur. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : applications non inscrites pour les nouveaux comptes ; première session en erreur. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "appxsvc",
@@ -2197,7 +2301,8 @@
       "category": "Applications et Store",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications du Store, menu Démarrer et Paramètres non installés pour les nouveaux comptes."
+      "notes": "Sans lui : applications du Store, menu Démarrer et Paramètres non installés pour les nouveaux comptes.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "camsvc",
@@ -2208,7 +2313,8 @@
       "category": "Applications et Store",
       "risk": "risky",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : autorisations perdues ; applications du Store bloquées."
+      "notes": "Sans lui : autorisations perdues ; applications du Store bloquées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "clipsvc",
@@ -2219,7 +2325,8 @@
       "category": "Applications et Store",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications achetées refusées ; activation numérique en échec."
+      "notes": "Sans lui : applications achetées refusées ; activation numérique en échec.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "consentuxusersvc",
@@ -2231,7 +2338,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : demandes d'accès non affichées."
+      "notes": "Sans lui : demandes d'accès non affichées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "entappsvc",
@@ -2242,7 +2350,8 @@
       "category": "Applications et Store",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications d'Intune non installées."
+      "notes": "Sans lui : applications d'Intune non installées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "licensemanager",
@@ -2253,7 +2362,8 @@
       "category": "Applications et Store",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications du Store refusées."
+      "notes": "Sans lui : applications du Store refusées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "pushtoinstall",
@@ -2265,7 +2375,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'installation à distance depuis le Store."
+      "notes": "Sans lui : plus d'installation à distance depuis le Store.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "staterepository",
@@ -2276,7 +2387,8 @@
       "category": "Applications et Store",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications du Store, Démarrer et Paramètres en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : applications du Store, Démarrer et Paramètres en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "assignedaccessmanagersvc",
@@ -2287,7 +2399,8 @@
       "category": "Applications et Store",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : mode kiosque inutilisable. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : mode kiosque inutilisable. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "embeddedmode",
@@ -2298,7 +2411,8 @@
       "category": "Applications et Store",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications en arrière-plan non démarrées. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : applications en arrière-plan non démarrées. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "aarsvc",
@@ -2310,7 +2424,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'assistant activé à la voix. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus d'assistant activé à la voix. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "axinstsv",
@@ -2322,7 +2437,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : contrôles ActiveX à installer en administrateur."
+      "notes": "Sans lui : contrôles ActiveX à installer en administrateur.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "captureservice",
@@ -2334,7 +2450,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : outil Capture et partage d'écran en panne."
+      "notes": "Sans lui : outil Capture et partage d'écran en panne.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "cbdhsvc",
@@ -2346,7 +2463,8 @@
       "risk": "safe",
       "clientDefault": "automaticDelayed",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'historique (Win+V)."
+      "notes": "Sans lui : plus d'historique (Win+V).",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "cloudbackuprestoresvc",
@@ -2359,7 +2477,8 @@
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de sauvegarde Windows dans le cloud."
+      "notes": "Sans lui : plus de sauvegarde Windows dans le cloud.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "npsmsvc",
@@ -2371,7 +2490,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : commandes de lecture absentes des réglages rapides."
+      "notes": "Sans lui : commandes de lecture absentes des réglages rapides.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "udkusersvc",
@@ -2383,7 +2503,8 @@
       "risk": "risky",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : interface de Windows 11 perturbée."
+      "notes": "Sans lui : interface de Windows 11 perturbée.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "p9rdrservice",
@@ -2395,7 +2516,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isUserServiceTemplate": true,
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'accès à \\\\wsl$."
+      "notes": "Sans lui : plus d'accès à \\\\wsl$.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "displayenhancementservice",
@@ -2406,7 +2528,8 @@
       "category": "Affichage et interface",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : luminosité non réglable. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : luminosité non réglable. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dispbrokerdesktopsvc",
@@ -2417,7 +2540,8 @@
       "category": "Affichage et interface",
       "risk": "risky",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : écrans multiples et bureau à distance perturbés. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : écrans multiples et bureau à distance perturbés. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "fontcache",
@@ -2428,7 +2552,8 @@
       "category": "Affichage et interface",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : affichage du texte plus lent. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : affichage du texte plus lent. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "graphicsperfsvc",
@@ -2439,7 +2564,8 @@
       "category": "Affichage et interface",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : mesures graphiques absentes. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : mesures graphiques absentes. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "themes",
@@ -2450,7 +2576,8 @@
       "category": "Affichage et interface",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : apparence classique incomplète ; thèmes d'accessibilité impossibles."
+      "notes": "Sans lui : apparence classique incomplète ; thèmes d'accessibilité impossibles.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "textinputmanagementservice",
@@ -2460,7 +2587,8 @@
       "category": "Affichage et interface",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. image Windows 11 26200. Sans lui : saisie impossible dans Démarrer, Recherche et Paramètres."
+      "notes": "Sans lui : saisie impossible dans Démarrer, Recherche et Paramètres.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "lxpsvc",
@@ -2471,7 +2599,8 @@
       "category": "Affichage et interface",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : langues impossibles à ajouter. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : langues impossibles à ajouter. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "warpjitsvc",
@@ -2482,7 +2611,8 @@
       "category": "Affichage et interface",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications protégées sans carte graphique en erreur."
+      "notes": "Sans lui : applications protégées sans carte graphique en erreur.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "perceptionsimulation",
@@ -2494,7 +2624,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : simulateur HoloLens inutilisable."
+      "notes": "Sans lui : simulateur HoloLens inutilisable.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dmenrollmentsvc",
@@ -2505,7 +2636,8 @@
       "category": "Gestion et diagnostic",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'inscription MDM ni Autopilot."
+      "notes": "Sans lui : plus d'inscription MDM ni Autopilot.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dcsvc",
@@ -2515,7 +2647,8 @@
       "category": "Gestion et diagnostic",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : stratégies MDM déclaratives ignorées."
+      "notes": "Sans lui : stratégies MDM déclaratives ignorées.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "inventorysvc",
@@ -2526,7 +2659,8 @@
       "risk": "safe",
       "clientDefault": "automaticDelayed",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus d'inventaire de compatibilité."
+      "notes": "Sans lui : plus d'inventaire de compatibilité.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "gpsvc",
@@ -2537,7 +2671,8 @@
       "category": "Gestion et diagnostic",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : ouverture de session et stratégies en échec. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : ouverture de session et stratégies en échec. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "pla",
@@ -2548,7 +2683,8 @@
       "category": "Gestion et diagnostic",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : collectes programmées impossibles. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : collectes programmées impossibles. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "perfhost",
@@ -2559,7 +2695,8 @@
       "category": "Gestion et diagnostic",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : compteurs 32 bits illisibles à distance. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : compteurs 32 bits illisibles à distance. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wmiapsrv",
@@ -2570,7 +2707,8 @@
       "category": "Gestion et diagnostic",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : compteurs WMI absents des outils. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : compteurs WMI absents des outils. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wecsvc",
@@ -2581,7 +2719,8 @@
       "category": "Gestion et diagnostic",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : collecte d'événements centralisée impossible sur ce poste. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : collecte d'événements centralisée impossible sur ce poste. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wercplsupport",
@@ -2592,7 +2731,8 @@
       "category": "Gestion et diagnostic",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : rapports de problèmes illisibles."
+      "notes": "Sans lui : rapports de problèmes illisibles.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "whesvc",
@@ -2602,7 +2742,8 @@
       "category": "Gestion et diagnostic",
       "risk": "caution",
       "clientDefault": "automaticDelayed",
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de traces de diagnostic des lenteurs."
+      "notes": "Sans lui : plus de traces de diagnostic des lenteurs.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "troubleshootingsvc",
@@ -2614,7 +2755,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de corrections automatiques."
+      "notes": "Sans lui : plus de corrections automatiques.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wmansvc",
@@ -2625,7 +2767,8 @@
       "category": "Gestion et diagnostic",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : packages d'approvisionnement et Autopilot en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : packages d'approvisionnement et Autopilot en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "hpatchmon",
@@ -2635,7 +2778,8 @@
       "category": "Gestion et diagnostic",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : correctifs à chaud non surveillés."
+      "notes": "Sans lui : correctifs à chaud non surveillés.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "hvhost",
@@ -2646,7 +2790,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : compteurs Hyper-V absents."
+      "notes": "Sans lui : compteurs Hyper-V absents.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmicguestinterface",
@@ -2657,7 +2802,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Copy-VMFile impossible."
+      "notes": "Sans lui : Copy-VMFile impossible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmicheartbeat",
@@ -2668,7 +2814,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : état de la machine inconnu de l'hôte."
+      "notes": "Sans lui : état de la machine inconnu de l'hôte.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmickvpexchange",
@@ -2679,7 +2826,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : adresse IP et nom absents du gestionnaire Hyper-V."
+      "notes": "Sans lui : adresse IP et nom absents du gestionnaire Hyper-V.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmicrdv",
@@ -2690,7 +2838,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : bureaux virtuels RDS en panne."
+      "notes": "Sans lui : bureaux virtuels RDS en panne.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmicshutdown",
@@ -2701,7 +2850,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : arrêt propre depuis l'hôte impossible."
+      "notes": "Sans lui : arrêt propre depuis l'hôte impossible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmictimesync",
@@ -2712,7 +2862,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : heure de la machine non corrigée par l'hôte."
+      "notes": "Sans lui : heure de la machine non corrigée par l'hôte.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmicvmsession",
@@ -2723,7 +2874,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : PowerShell Direct impossible."
+      "notes": "Sans lui : PowerShell Direct impossible.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "vmicvss",
@@ -2734,7 +2886,8 @@
       "category": "Hyper-V (machine virtuelle)",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : sauvegardes de l'hôte moins sûres."
+      "notes": "Sans lui : sauvegardes de l'hôte moins sûres.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "brokerinfrastructure",
@@ -2745,7 +2898,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows inutilisable. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : Windows inutilisable. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "comsysapp",
@@ -2756,7 +2910,8 @@
       "category": "Système",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications COM+ et certaines sauvegardes en échec. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : applications COM+ et certaines sauvegardes en échec. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "coremessagingregistrar",
@@ -2767,7 +2922,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : interface en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : interface en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dcomlaunch",
@@ -2778,7 +2934,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows ne démarre plus. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : Windows ne démarre plus. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dssvc",
@@ -2789,7 +2946,8 @@
       "category": "Système",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : partage entre applications en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : partage entre applications en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "eventlog",
@@ -2800,7 +2958,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus de journaux ; planificateur et réseau en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus de journaux ; planificateur et réseau en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "eventsystem",
@@ -2811,7 +2970,8 @@
       "category": "Système",
       "risk": "risky",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : SENS, COM+ et clichés instantanés en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : SENS, COM+ et clichés instantanés en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "ktmrm",
@@ -2822,7 +2982,8 @@
       "category": "Système",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : transactions distribuées du noyau impossibles. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : transactions distribuées du noyau impossibles. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "lsm",
@@ -2833,7 +2994,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'ouverture de session. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus d'ouverture de session. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "msdtc",
@@ -2844,7 +3006,8 @@
       "category": "Système",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications qui utilisent MSDTC (SQL Server, COM+) en erreur."
+      "notes": "Sans lui : applications qui utilisent MSDTC (SQL Server, COM+) en erreur.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "msiserver",
@@ -2855,7 +3018,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus aucun logiciel MSI installé ni supprimé. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus aucun logiciel MSI installé ni supprimé. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "mskeyboardfilter",
@@ -2866,7 +3030,8 @@
       "category": "Système",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). À passer en automatique pour bloquer des touches."
+      "notes": "À passer en automatique pour bloquer des touches.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "dialogblockingservice",
@@ -2877,7 +3042,8 @@
       "category": "Système",
       "risk": "safe",
       "clientDefault": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans effet s'il reste désactivé."
+      "notes": "Sans effet s'il reste désactivé.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "power",
@@ -2888,7 +3054,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : mise en veille et boutons d'alimentation en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : mise en veille et boutons d'alimentation en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "profsvc",
@@ -2899,7 +3066,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : plus d'ouverture de session. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : plus d'ouverture de session. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "rpceptmapper",
@@ -2910,7 +3078,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows ne démarre plus. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : Windows ne démarre plus. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "rpcss",
@@ -2921,7 +3090,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows ne démarre plus. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : Windows ne démarre plus. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "rpclocator",
@@ -2933,7 +3103,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans effet connu."
+      "notes": "Sans effet connu.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "schedule",
@@ -2944,7 +3115,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : maintenance, mises à jour et outils NTLike après installation en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : maintenance, mises à jour et outils NTLike après installation en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "sens",
@@ -2955,7 +3127,8 @@
       "category": "Système",
       "risk": "risky",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : synchronisation et ouverture de session de certains logiciels perturbées."
+      "notes": "Sans lui : synchronisation et ouverture de session de certains logiciels perturbées.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "sppsvc",
@@ -2966,7 +3139,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automaticDelayed",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : Windows non activé. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : Windows non activé. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "systemeventsbroker",
@@ -2977,7 +3151,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : planificateur et applications en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : planificateur et applications en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "timebrokersvc",
@@ -2988,7 +3163,8 @@
       "category": "Système",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : tâches des applications non lancées. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : tâches des applications non lancées. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "trustedinstaller",
@@ -2999,7 +3175,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : mises à jour, rôles et DISM en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : mises à jour, rôles et DISM en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "usermanager",
@@ -3010,7 +3187,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : applications du Store et ouverture de session en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : applications du Store et ouverture de session en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "w32time",
@@ -3021,7 +3199,8 @@
       "category": "Système",
       "risk": "risky",
       "clientDefault": "manual",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : heure fausse : Kerberos et jonction au domaine refusés au-delà de cinq minutes. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : heure fausse : Kerberos et jonction au domaine refusés au-delà de cinq minutes. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "winmgmt",
@@ -3032,7 +3211,8 @@
       "category": "Système",
       "risk": "dangerous",
       "clientDefault": "automatic",
-      "notes": "Réf. learn.microsoft.com (Windows IoT Enterprise). Sans lui : outils d'administration, SCCM et stratégies en panne. Microsoft déconseille de le désactiver."
+      "notes": "Sans lui : outils d'administration, SCCM et stratégies en panne. Microsoft déconseille de le désactiver.",
+      "source": "learn.microsoft.com (Windows IoT Enterprise)"
     },
     {
       "id": "wlms",
@@ -3042,7 +3222,8 @@
       "category": "Système",
       "risk": "caution",
       "clientDefault": "automatic",
-      "notes": "Réf. image Windows 11 26200. Présent dans les éditions d'évaluation seulement."
+      "notes": "Présent dans les éditions d'évaluation seulement.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "adpsvc",
@@ -3052,7 +3233,8 @@
       "category": "Système",
       "risk": "caution",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Effet non documenté."
+      "notes": "Effet non documenté.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "zthelper",
@@ -3062,7 +3244,8 @@
       "category": "Système",
       "risk": "safe",
       "clientDefault": "manual",
-      "notes": "Réf. image Windows 11 26200. Sans lui : ZTDNS inutilisable."
+      "notes": "Sans lui : ZTDNS inutilisable.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "usbstor",
@@ -3073,7 +3256,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : clés et disques USB refusés. Windows peut le réactiver à l'installation d'un nouveau périphérique : préférer la stratégie de stockage amovible."
+      "notes": "Sans lui : clés et disques USB refusés. Windows peut le réactiver à l'installation d'un nouveau périphérique : préférer la stratégie de stockage amovible.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "uaspstor",
@@ -3084,7 +3268,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : disques USB UASP refusés ; à couper avec USBSTOR."
+      "notes": "Sans lui : disques USB UASP refusés ; à couper avec USBSTOR.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "cdrom",
@@ -3095,7 +3280,8 @@
       "risk": "caution",
       "clientDefault": "system",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : lecteurs CD et DVD absents, images ISO non montées."
+      "notes": "Sans lui : lecteurs CD et DVD absents, images ISO non montées.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "sfloppy",
@@ -3107,7 +3293,8 @@
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : lecteurs de disquettes SuperDisk absents."
+      "notes": "Sans lui : lecteurs de disquettes SuperDisk absents.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "flpydisk",
@@ -3119,7 +3306,8 @@
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : disquettes illisibles."
+      "notes": "Sans lui : disquettes illisibles.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "fdc",
@@ -3131,7 +3319,8 @@
       "clientDefault": "manual",
       "suggestedStartMode": "disabled",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : disquettes illisibles."
+      "notes": "Sans lui : disquettes illisibles.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "parport",
@@ -3142,7 +3331,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de port parallèle."
+      "notes": "Sans lui : plus de port parallèle.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "serial",
@@ -3153,7 +3343,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de port série : console et appareils industriels muets."
+      "notes": "Sans lui : plus de port série : console et appareils industriels muets.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "beep",
@@ -3165,7 +3356,8 @@
       "clientDefault": "system",
       "suggestedStartMode": "disabled",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de signal sonore du haut-parleur."
+      "notes": "Sans lui : plus de signal sonore du haut-parleur.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "bthusb",
@@ -3176,7 +3368,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de Bluetooth, clavier et souris compris."
+      "notes": "Sans lui : plus de Bluetooth, clavier et souris compris.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "cldflt",
@@ -3187,7 +3380,8 @@
       "risk": "caution",
       "clientDefault": "automatic",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : OneDrive ne se synchronise plus."
+      "notes": "Sans lui : OneDrive ne se synchronise plus.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "ucpd",
@@ -3198,7 +3392,8 @@
       "risk": "caution",
       "clientDefault": "automatic",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : associations et réglages de la barre des tâches modifiables par script."
+      "notes": "Sans lui : associations et réglages de la barre des tâches modifiables par script.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "lltdio",
@@ -3210,7 +3405,8 @@
       "clientDefault": "automatic",
       "suggestedStartMode": "disabled",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : carte du réseau absente."
+      "notes": "Sans lui : carte du réseau absente.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "rspndr",
@@ -3222,7 +3418,8 @@
       "clientDefault": "automatic",
       "suggestedStartMode": "disabled",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : poste absent de la carte du réseau."
+      "notes": "Sans lui : poste absent de la carte du réseau.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "mslldp",
@@ -3233,7 +3430,8 @@
       "risk": "safe",
       "clientDefault": "automatic",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : commutateurs sans information LLDP ; réseau convergé (DCB) perturbé."
+      "notes": "Sans lui : commutateurs sans information LLDP ; réseau convergé (DCB) perturbé.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "netbt",
@@ -3244,7 +3442,8 @@
       "risk": "caution",
       "clientDefault": "system",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de NetBIOS ; port 445 non affecté."
+      "notes": "Sans lui : plus de NetBIOS ; port 445 non affecté.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "mrxdav",
@@ -3255,7 +3454,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : WebClient ne démarre plus."
+      "notes": "Sans lui : WebClient ne démarre plus.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "ndu",
@@ -3266,7 +3466,8 @@
       "risk": "safe",
       "clientDefault": "automatic",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : colonne Réseau de l'historique des applications vide."
+      "notes": "Sans lui : colonne Réseau de l'historique des applications vide.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "peauth",
@@ -3277,7 +3478,8 @@
       "risk": "caution",
       "clientDefault": "automatic",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : films et vidéos protégés illisibles."
+      "notes": "Sans lui : films et vidéos protégés illisibles.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "xboxgip",
@@ -3288,7 +3490,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : manettes Xbox filaires absentes."
+      "notes": "Sans lui : manettes Xbox filaires absentes.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "ipnat",
@@ -3299,7 +3502,8 @@
       "risk": "safe",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : partage de connexion en panne."
+      "notes": "Sans lui : partage de connexion en panne.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "tcpip6",
@@ -3310,7 +3514,8 @@
       "risk": "dangerous",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. support.microsoft.com 929852. Préférer DisabledComponents. Couper le pilote peut empêcher le réseau de démarrer."
+      "notes": "Préférer DisabledComponents. Couper le pilote peut empêcher le réseau de démarrer.",
+      "source": "support.microsoft.com 929852"
     },
     {
       "id": "srv2",
@@ -3321,7 +3526,8 @@
       "risk": "caution",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : service Serveur arrêté."
+      "notes": "Sans lui : service Serveur arrêté.",
+      "source": "image Windows 11 26200"
     },
     {
       "id": "kbdclass",
@@ -3332,7 +3538,8 @@
       "risk": "dangerous",
       "clientDefault": "manual",
       "isDriver": true,
-      "notes": "Réf. image Windows 11 26200. Sans lui : plus de clavier."
+      "notes": "Sans lui : plus de clavier.",
+      "source": "image Windows 11 26200"
     }
   ]
 }
