@@ -600,7 +600,7 @@ Propriétés qui contiennent un secret :
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
 | `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
-| `deployment.wds.clientPassword` | Mot de passe du client WDS (ignoré : jamais écrit dans un fichier). |
+| `deployment.wds.clientPassword` | Mot de passe du client WDS (écrit dans le fichier de réponses du client seulement avec `allowHandsFreeOverride`). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
 Où se retrouvent les secrets une fois la construction faite :
