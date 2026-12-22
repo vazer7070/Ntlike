@@ -64,6 +64,13 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             ShowRun(host, RunStage.Failed);
         }),
 
+        // Exécution arrêtée par les vérifications qui la précèdent.
+        new("verifications", static (host, _) =>
+        {
+            OpenIso(host);
+            ShowRun(host, RunStage.ChecksFailed);
+        }),
+
         // Deux éditions et WinRE : tous les choix d'une exécution.
         new("editions", static (host, _) =>
         {
@@ -78,6 +85,7 @@ internal sealed class FinishScenarios : IGuiScenarioSource
     {
         Running,
         Failed,
+        ChecksFailed,
         Succeeded,
     }
 
@@ -115,6 +123,30 @@ internal sealed class FinishScenarios : IGuiScenarioSource
         runs.IsRunning = stage == RunStage.Running;
 
         var results = new List<StepResult>();
+        if (stage == RunStage.ChecksFailed)
+        {
+            var checks = new PlanStep { Id = PlanExecutor.ChecksStepId, Title = "Vérifications", Phase = PlanPhase.Prepare };
+            string[] problems = ["Le jeton de l'API n'est pas accepté par FOG.", "La clé SSH de fog.exemple.fr a changé."];
+            string[] warnings = [@"Espace libre sur C: : 41,2 Go, environ 58 Go nécessaires."];
+            run.OnWarning(warnings[0]);
+            run.OnStepStarted(checks);
+            run.OnStepCompleted(checks, StepOutcome.Failed, TimeSpan.FromSeconds(6), string.Join(Environment.NewLine, problems), warnings);
+            foreach (var step in plan.Steps)
+            {
+                run.OnStepCompleted(step, StepOutcome.NotRun, TimeSpan.Zero, null, []);
+            }
+
+            End(new ExecutionResult
+            {
+                Duration = TimeSpan.FromSeconds(6),
+                Error = string.Join(" ", problems),
+                ErrorCode = ExecutionErrorCodes.ChecksFailed,
+                FailedStepId = checks.Id,
+                ResumeStepId = plan.Steps[0].Id,
+            });
+            return;
+        }
+
         var stopAt = stage == RunStage.Succeeded ? plan.Steps.Count : plan.Steps.FindIndex(s => s.Phase == PlanPhase.Registry);
         for (var i = 0; i < stopAt; i++)
         {
