@@ -175,25 +175,18 @@
                    AutomationProperties.Name="Commentaire" />
         </DockPanel>
 
-        <TextBlock Grid.Row="6" Text="Destination" VerticalAlignment="Top" Margin="0,8,0,0" />
-        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
-          <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                     ToolTip="{Binding Preview.DestinationDetail}">
-            <Run Text="{Binding Preview.Destination, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Preview.DestinationSummary, Mode=OneWay}" />
-          </TextBlock>
-          <TextBlock Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Margin="0,2,0,0"
-                     Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
-        </StackPanel>
+        <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Remark, Converter={StaticResource FrenchSpacing}}" Margin="0,6,0,0"
+                   Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                  <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
       </Grid>
     </DataTemplate>
     </ResourceDictionary>
@@ -326,7 +319,7 @@
                      Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
 
           <TreeView Grid.Row="3" ItemsSource="{Binding Nodes}" ItemContainerStyle="{StaticResource KeyTreeItem}" SelectedItemChanged="OnNodeSelected"
-                    Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" Padding="0,4"
+                    Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" Padding="0,4"
                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Clés">
             <TreeView.ItemTemplate>
               <HierarchicalDataTemplate ItemsSource="{Binding Children}" ItemContainerStyle="{StaticResource KeyTreeItem}">
@@ -394,22 +387,7 @@
         </Grid.RowDefinitions>
 
         <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-            <Button Content="Ajouter" Command="{Binding RegFiles.AddCommand}" />
-            <Button Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRegFilesCommand}" />
-          </StackPanel>
-          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\regles.reg"
-                   AutomationProperties.Name="Chemin d'un fichier .reg">
-            <TextBox.InputBindings>
-              <KeyBinding Key="Enter" Command="{Binding RegFiles.AddCommand}" />
-            </TextBox.InputBindings>
-          </TextBox>
-        </DockPanel>
-        <TextBlock Grid.Row="1" Text="{Binding RegFiles.Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
-                   Visibility="{Binding RegFiles.Error, Converter={StaticResource NullToVisibility}}" />
-
-        <DockPanel Grid.Row="2" Margin="0,8,0,4">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Top"
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0"
                       Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
             <Button Style="{StaticResource ToolbarButton}" Command="{Binding MoveFileUpCommand}" ToolTip="Appliquer plus tôt" AutomationProperties.Name="Monter">
               <TextBlock Text="&#xE74A;" Style="{StaticResource IconText}" FontSize="14" />
@@ -424,8 +402,21 @@
               <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" />
             </Button>
           </StackPanel>
-          <ProgressBar Style="{StaticResource BusyLine}" VerticalAlignment="Bottom" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+            <Button Content="Ajouter" Command="{Binding RegFiles.AddCommand}" />
+            <Button Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRegFilesCommand}" />
+          </StackPanel>
+          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{}{preset}\regles.reg"
+                   AutomationProperties.Name="Chemin d'un fichier .reg">
+            <TextBox.InputBindings>
+              <KeyBinding Key="Enter" Command="{Binding RegFiles.AddCommand}" />
+            </TextBox.InputBindings>
+          </TextBox>
         </DockPanel>
+        <TextBlock Grid.Row="1" Text="{Binding RegFiles.Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"
+                   Visibility="{Binding RegFiles.Error, Converter={StaticResource NullToVisibility}}" />
+
+        <ProgressBar Grid.Row="2" Margin="0,4" Style="{StaticResource BusyLine}" />
 
         <ListBox Grid.Row="3" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" ItemTemplate="{StaticResource FileTemplate}"
                  MaxHeight="{Binding ActualHeight, ElementName=Root, Converter={StaticResource Fraction}, ConverterParameter=0.24}"

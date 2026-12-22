@@ -28,7 +28,7 @@
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <Grid.Resources>
-            <Style TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+            <Style TargetType="TextBlock">
               <Setter Property="VerticalAlignment" Value="Center" />
               <Setter Property="Margin" Value="0,0,16,0" />
             </Style>
@@ -112,15 +112,17 @@
             <DataGridTemplateColumn Header="Risque" Width="88" SortMemberPath="Risk">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}"
-                                    Visibility="{Binding Risk, Converter={StaticResource NullToVisibility}}" />
+                  <!-- Un ContentPresenter prend son contenu pour contexte : la visibilité se règle autour de lui. -->
+                  <Border Visibility="{Binding Risk, Converter={StaticResource NullToVisibility}}">
+                    <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" />
+                  </Border>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="Démarrage" Width="176" SortMemberPath="Mode">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ComboBox Margin="0,2" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode}"
+                  <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode}"
                             infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>

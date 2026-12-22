@@ -49,7 +49,6 @@
       <!-- Réglage sélectionné (TweakDetails). -->
       <DataTemplate x:Key="DetailsTemplate">
         <StackPanel>
-          <TextBlock Text="{Binding Row.Name}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" Margin="0,0,0,6" />
           <TextBlock Text="{Binding Row.Description, Converter={StaticResource FrenchSpacing}}" TextWrapping="Wrap" Margin="0,0,0,10"
                      Visibility="{Binding Row.Description, Converter={StaticResource NullToVisibility}}" />
           <ItemsControl ItemsSource="{Binding Warnings}" Focusable="False" Visibility="{Binding Warnings.Count, Converter={StaticResource CountToVisibility}}" Margin="0,0,0,6">
@@ -68,6 +67,7 @@
                      AutomationProperties.Name="Script sur le poste installé" />
           </Expander>
           <Button Content="Copier dans Registre" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" ToolTip="Remplace le réglage par ses opérations, modifiables une par une"
+                  Visibility="{Binding Lines.Count, Converter={StaticResource CountToVisibility}}"
                   Command="{Binding DataContext.CopyToRegistryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
         </StackPanel>
       </DataTemplate>
@@ -135,8 +135,8 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="Catégorie" Width="1.5*" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
-                            Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
+        <DataGridTextColumn Header="Catégorie" Width="1.3*" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
+                            Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=1150}" />
         <DataGridTextColumn Header="Dans l'image" Width="104" Binding="{Binding ImageLabel, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
                             Visibility="{Binding Data.HasImageState, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
         <DataGridTemplateColumn Header="Risque" Width="88" SortMemberPath="Risk">
@@ -152,11 +152,13 @@
                Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
 
     <!-- Fenêtre large : détail à droite de la liste. -->
-    <Border Grid.Row="3" Grid.Column="1" Width="330" Margin="16,0,0,0" Padding="16,14,4,14" Style="{StaticResource CardBorder}"
+    <Border Grid.Row="3" Grid.Column="1" Width="310" Margin="16,0,0,0" Padding="16,14,4,14" Style="{StaticResource CardBorder}"
             Visibility="{Binding ActualWidth, ElementName=Root, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Margin="0,0,12,0" Focusable="False"
-                        Visibility="{Binding Details, Converter={StaticResource NullToVisibility}}" />
+        <StackPanel Margin="0,0,12,0" Visibility="{Binding Details, Converter={StaticResource NullToVisibility}}">
+          <TextBlock Text="{Binding DetailsHeader}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <ContentControl Content="{Binding Details}" ContentTemplate="{StaticResource DetailsTemplate}" Focusable="False" />
+        </StackPanel>
       </ScrollViewer>
     </Border>
 

@@ -67,7 +67,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         _inspector = inspector;
         _editions = editions;
 
-        Edition = Field("Édition", null, EditionChoices.Editions(null), (s, v) =>
+        Edition = Field("Nouvelle édition", null, EditionChoices.Editions(null), (s, v) =>
         {
             s.Edition = v;
             RefreshEditionChoices();

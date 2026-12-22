@@ -17,6 +17,12 @@
         </DockPanel>
       </DataTemplate>
 
+      <Style x:Key="FieldLabel" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,12,0" />
+      </Style>
+
       <!-- Valeur proposée par une liste (InternationalChoice). -->
       <DataTemplate x:Key="ChoiceTemplate">
         <DockPanel>
@@ -33,14 +39,18 @@
             <ColumnDefinition Width="260" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,7,12,0" />
-          <ComboBox Grid.Column="1" VerticalAlignment="Top" IsEditable="True" MaxDropDownHeight="340" TextSearch.TextPath="Value"
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" />
+          <ComboBox Grid.Column="1" IsEditable="True" MaxDropDownHeight="340" TextSearch.TextPath="Value"
                     ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ChoiceTemplate}"
                     Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" infra:ComboBoxWheel.PassThrough="True"
                     ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Label}" />
-          <StackPanel Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Description, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource CaptionText}"
-                       Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
+          <TextBlock Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Text="{Binding Description, Converter={StaticResource FrenchSpacing}}"
+                     Style="{StaticResource CaptionText}" Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2">
             <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource IssueTemplate}" Focusable="False" />
             <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,2,0,0" Command="{Binding UseSuggestionCommand}"
                     Visibility="{Binding SuggestionText, Converter={StaticResource NullToVisibility}}">
@@ -62,18 +72,12 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <TextBlock Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" />
           <TextBox Grid.Column="1" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Example}" AutomationProperties.Name="{Binding Label}" />
           <Button Grid.Column="2" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseCommand}" />
           <ItemsControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource IssueTemplate}" Focusable="False" />
         </Grid>
       </DataTemplate>
-
-      <Style x:Key="FieldLabel" TargetType="TextBlock">
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="Margin" Value="0,0,12,0" />
-      </Style>
     </ResourceDictionary>
   </UserControl.Resources>
 
@@ -167,15 +171,16 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="170" />
                 <ColumnDefinition Width="260" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="140" />
-                <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
               <TextBlock Text="Mode" Style="{StaticResource FieldLabel}" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding PowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PowerPlan}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Mode d'alimentation" />
-              <TextBlock Grid.Column="2" Text="Veille prolongée" Style="{StaticResource FieldLabel}" Margin="16,0,12,0" />
-              <ComboBox Grid.Column="3" ItemsSource="{Binding HibernateModes}" DisplayMemberPath="Label" SelectedItem="{Binding Hibernate}"
+              <TextBlock Grid.Row="1" Text="Veille prolongée" Style="{StaticResource FieldLabel}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" ItemsSource="{Binding HibernateModes}" DisplayMemberPath="Label" SelectedItem="{Binding Hibernate}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Veille prolongée" />
             </Grid>
             <ContentControl Content="{Binding DisplayTimeoutAc}" ContentTemplate="{StaticResource FieldTemplate}" Focusable="False" />
