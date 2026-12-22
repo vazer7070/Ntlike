@@ -1128,17 +1128,22 @@ public static partial class ImagePlanner
         {
             Script(
                 context,
-                $"Suppression des anciens fichiers {stem}*.swm",
+                $"Suppression des parties d'un découpage précédent ({stem}.swm, {stem}2.swm…)",
                 "suppression des anciens fichiers découpés",
                 """
                 New-NtlikeDirectory -Path $NtlDirectory
                 foreach ($part in @(Get-ChildItem -LiteralPath $NtlDirectory -Filter $NtlFilter -File -Force)) {
+                    if ($part.Name -notmatch $NtlPartPattern) {
+                        Write-Warning ('Fichier d''une autre image conservé : ' + $part.FullName + '. Le motif ' + $NtlFilter + ' de l''image découpée le désigne aussi : déplacez-le avant de déployer cette image.')
+                        continue
+                    }
                     $part.IsReadOnly = $false
                     Remove-Item -LiteralPath $part.FullName -Force
                 }
                 """,
                 ("NtlDirectory", directory),
-                ("NtlFilter", stem + "*.swm")),
+                ("NtlFilter", stem + "*.swm"),
+                ("NtlPartPattern", "^" + Regex.Escape(stem) + @"[0-9]*\.swm$")),
             DismCommand.Create(
                 context,
                 DismArgs.SplitImage(layout.WorkingImage, layout.FinalImage, Math.Max(1, context.Preset.Output.SplitSizeMb)),

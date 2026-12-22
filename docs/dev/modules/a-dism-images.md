@@ -227,8 +227,9 @@ Ordre des opérations :
    éditions traitées si `RemoveOtherEditions` ; sinon toutes les éditions connues (`BuildRequest.KnownImages`),
    vérifiées à l'exécution avant l'export (`Assert-NtlikeImageIndexes`) ; sinon (éditions inconnues) toutes les
    éditions trouvées à l'exécution. Compression : `Output.Compression` (ESD : `recovery`).
-3. **Découpage** (`install.split`) : anciens `<nom>*.swm` supprimés, `/Split-Image /FileSize:<SplitSizeMb>`, puis
-   suppression du .wim de travail lorsqu'il appartient à NTLike.
+3. **Découpage** (`install.split`) : parties d'un découpage précédent supprimées (`<nom>.swm`, `<nom>2.swm`… seulement :
+   un autre fichier désigné par `<nom>*.swm`, par exemple une autre image du dossier Output, est conservé avec un
+   avertissement), `/Split-Image /FileSize:<SplitSizeMb>`, puis suppression du .wim de travail lorsqu'il appartient à NTLike.
 
 Après la finalisation, `context.InstallImagePath` désigne le fichier final (install.esd ou première partie .swm le
 cas échéant).
