@@ -1,4 +1,3 @@
-using System.IO.Enumeration;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -21,6 +20,12 @@ public sealed class PhysicalFileSystem : IFileSystem
 {
     /// <summary><c>ERROR_DIR_NOT_EMPTY</c> sous forme de HRESULT.</summary>
     private const int DirectoryNotEmpty = unchecked((int)0x80070091);
+
+    /// <summary><c>ERROR_SHARING_VIOLATION</c> sous forme de HRESULT.</summary>
+    private const int SharingViolation = unchecked((int)0x80070020);
+
+    /// <summary><c>EWOULDBLOCK</c> : même refus hors Windows.</summary>
+    private const int WouldBlock = 11;
 
     public bool FileExists(string path) => File.Exists(path);
 
@@ -88,7 +93,7 @@ public sealed class PhysicalFileSystem : IFileSystem
         var directory = new DirectoryInfo(path);
         if (directory.Exists)
         {
-            if (IsLink(directory))
+            if (FileTree.IsLink(directory))
             {
                 DeleteDirectoryLink(directory.FullName);
                 return;
@@ -111,7 +116,7 @@ public sealed class PhysicalFileSystem : IFileSystem
         var file = new FileInfo(path);
         if (file.Exists)
         {
-            if (!IsLink(file))
+            if (!FileTree.IsLink(file))
             {
                 ClearReadOnly(path);
             }
@@ -137,22 +142,7 @@ public sealed class PhysicalFileSystem : IFileSystem
             return [];
         }
 
-        var pattern = string.IsNullOrEmpty(searchPattern) || searchPattern == "*.*" ? "*" : searchPattern;
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = recurse,
-            IgnoreInaccessible = true,
-            AttributesToSkip = 0,
-            MatchType = MatchType.Simple,
-            MatchCasing = MatchCasing.CaseInsensitive,
-            ReturnSpecialDirectories = false,
-        };
-        var enumerable = new FileSystemEnumerable<string>(directory, (ref FileSystemEntry entry) => entry.ToFullPath(), options)
-        {
-            ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && Wildcard.IsMatch(entry.FileName.ToString(), pattern),
-            ShouldRecursePredicate = (ref FileSystemEntry entry) => (entry.Attributes & FileAttributes.ReparsePoint) == 0,
-        };
-        return enumerable.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        return FileTree.Files(directory, string.IsNullOrEmpty(searchPattern) || searchPattern == "*.*" ? "*" : searchPattern, recurse);
     }
 
     /// <inheritdoc />
@@ -160,26 +150,7 @@ public sealed class PhysicalFileSystem : IFileSystem
     public bool IsLink(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        try
-        {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
-            {
-                return false;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-
-        try
-        {
-            return File.ResolveLinkTarget(path, returnFinalTarget: false) is not null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return true;
-        }
+        return FileTree.IsLink(path);
     }
 
     /// <inheritdoc />
@@ -188,6 +159,21 @@ public sealed class PhysicalFileSystem : IFileSystem
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         return Directory.Exists(directory) && !IsLink(directory) ? DeleteLinks(new DirectoryInfo(directory)) : null;
+    }
+
+    /// <inheritdoc />
+    public IDisposable? TryLock(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        EnsureParentDirectory(path);
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException ex) when (ex.HResult is SharingViolation or WouldBlock)
+        {
+            return null;
+        }
     }
 
     private static string? DeleteLinks(DirectoryInfo directory)
@@ -213,11 +199,11 @@ public sealed class PhysicalFileSystem : IFileSystem
                     }
                     catch (IOException ex) when (ex.HResult == DirectoryNotEmpty)
                     {
-                        // Point d'analyse d'une autre nature (fichiers à la demande…) : dossier ordinaire.
+                        // Point d'analyse d'une autre nature (image montée, fichiers à la demande…) : dossier ordinaire.
                         children.Add(link);
                     }
                 }
-                else if (IsLink(entry))
+                else if (FileTree.IsLink(entry))
                 {
                     File.Delete(entry.FullName);
                 }
@@ -287,7 +273,7 @@ public sealed class PhysicalFileSystem : IFileSystem
         foreach (var subdirectory in Directory.EnumerateDirectories(source, "*", NoRecursion))
         {
             var info = new DirectoryInfo(subdirectory);
-            if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || IsLink(info))
+            if (FileTree.IsLink(info))
             {
                 // Les jonctions et liens de dossiers ne sont pas suivis.
                 continue;
@@ -309,7 +295,7 @@ public sealed class PhysicalFileSystem : IFileSystem
     {
         foreach (var entry in root.EnumerateFileSystemInfos("*", NoRecursion))
         {
-            if (IsLink(entry))
+            if (FileTree.IsLink(entry))
             {
                 // Ne jamais modifier la cible d'un lien.
                 continue;
@@ -320,15 +306,12 @@ public sealed class PhysicalFileSystem : IFileSystem
                 entry.Attributes &= ~FileAttributes.ReadOnly;
             }
 
-            if (entry is DirectoryInfo child && (child.Attributes & FileAttributes.ReparsePoint) == 0)
+            if (entry is DirectoryInfo child)
             {
                 ClearReadOnlyTree(child);
             }
         }
     }
-
-    /// <summary>Lien symbolique ou jonction (point d'analyse « substitut de nom »).</summary>
-    private static bool IsLink(FileSystemInfo info) => info.LinkTarget is not null;
 
     private static void DeleteDirectoryLink(string path)
     {

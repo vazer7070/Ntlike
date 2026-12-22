@@ -111,6 +111,7 @@ internal sealed class BuildCommand(
                 StartAtStepId = settings.StartAt,
                 ResumeInOpenScopes = settings.ResumeInOpenScopes,
                 KeepTemporaryFiles = settings.KeepTemporaryFiles,
+                LockFile = runner.LockFile,
                 SensitiveValues = prepared.Secrets.Values,
             },
             new ConsoleExecutionObserver(console, settings.Verbose, masker, settings.WhatIf),

@@ -32,6 +32,12 @@ public interface IToolLocator
     /// <summary>icacls.exe (droits des fichiers de l'image) ; par défaut résolu via le PATH.</summary>
     string IcaclsPath => "icacls.exe";
 
+    /// <summary>takeown.exe (propriétaire des fichiers de l'image) ; par défaut résolu via le PATH.</summary>
+    string TakeownPath => "takeown.exe";
+
+    /// <summary>cmd.exe ; par défaut résolu via le PATH.</summary>
+    string CommandProcessorPath => "cmd.exe";
+
     /// <summary>
     /// Version de fichier du dism.exe retenu, ou null si elle est inconnue. Permet d'avertir qu'une image est plus récente
     /// que l'outil (service non pris en charge).

@@ -129,21 +129,7 @@ public sealed class PhysicalPlanInputs : IPlanInputs
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {
-        if (!Directory.Exists(directory))
-        {
-            return [];
-        }
-
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = recurse,
-            MatchCasing = MatchCasing.CaseInsensitive,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-        };
-        return Directory.EnumerateFiles(directory, searchPattern, options)
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return Directory.Exists(directory) ? FileTree.Files(directory, searchPattern, recurse) : [];
     }
 }
 

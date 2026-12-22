@@ -62,6 +62,12 @@ public sealed class WindowsToolLocator : IToolLocator
     public string IcaclsPath => Tools.IcaclsPath;
 
     /// <inheritdoc />
+    public string TakeownPath => Tools.TakeownPath;
+
+    /// <inheritdoc />
+    public string CommandProcessorPath => Tools.CommandProcessorPath;
+
+    /// <inheritdoc />
     public string? OscdimgPath => Tools.OscdimgPath;
 
     /// <inheritdoc />

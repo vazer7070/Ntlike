@@ -32,7 +32,8 @@ namespace Ntlike.Core.Execution;
 /// demandé (<see cref="ExecutionOptions.LogFile"/>) est écrit.</item>
 /// <item>Ruches résiduelles : une ruche <c>HKLM\NTLIKE_*</c> restée chargée après une exécution interrompue est déchargée au
 /// début du plan (si son fichier se trouve dans le dossier de montage de l'espace de travail) et avant tout
-/// <c>reg load</c> sous le même nom. Deux exécutions simultanées sur le même ordinateur ne sont pas prises en charge.</item>
+/// <c>reg load</c> sous le même nom. Deux exécutions simultanées sur le même ordinateur sont empêchées par
+/// <see cref="ExecutionOptions.LockFile"/>.</item>
 /// </list>
 /// </remarks>
 public sealed partial class PlanExecutor
@@ -121,6 +122,7 @@ public sealed partial class PlanExecutor
         private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
         private string? _yesAnswer;
         private bool _logErrorReported;
+        private IDisposable? _lock;
 
         public Run(PlanExecutor owner, BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellation)
         {
@@ -137,7 +139,11 @@ public sealed partial class PlanExecutor
 
         private int StepCount => _plan.Steps.Count;
 
-        public void Dispose() => _log.Dispose();
+        public void Dispose()
+        {
+            _lock?.Dispose();
+            _log.Dispose();
+        }
 
         public async Task<ExecutionResult> ExecuteAsync()
         {
@@ -153,7 +159,7 @@ public sealed partial class PlanExecutor
                                         + (WhatIf ? " — simulation, aucune action ne sera exécutée." : "."));
             try
             {
-                if (CheckIssues() && ResolveStart() is var start and >= 0)
+                if (CheckIssues() && TakeLock() && ResolveStart() is var start and >= 0)
                 {
                     await RunStepsAsync(start).ConfigureAwait(false);
                 }
@@ -195,6 +201,32 @@ public sealed partial class PlanExecutor
                 ExecutionErrorCodes.PlanHasErrors,
                 $"Le plan contient {ActionText.Count(errors.Count, "erreur", "erreurs")} de validation : exécution refusée ({details}). Corriger le preset ou forcer l'exécution.");
             return false;
+        }
+
+        /// <summary>Refuse l'exécution si une autre est en cours sur cet ordinateur.</summary>
+        private bool TakeLock()
+        {
+            if (WhatIf || string.IsNullOrWhiteSpace(_options.LockFile))
+            {
+                return true;
+            }
+
+            try
+            {
+                _lock = _owner._fileSystem.TryLock(_options.LockFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log(ExecutionLogLevel.Warning, $"Verrou {_options.LockFile} indisponible : {ex.Message}");
+                return true;
+            }
+
+            if (_lock is null)
+            {
+                Refuse(ExecutionErrorCodes.AlreadyRunning, "Une autre construction est en cours sur cet ordinateur.");
+            }
+
+            return _lock is not null;
         }
 
         /// <summary>Index de la première étape à exécuter, ou -1 si la reprise est refusée.</summary>

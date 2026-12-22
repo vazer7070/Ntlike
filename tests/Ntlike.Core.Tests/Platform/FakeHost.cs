@@ -31,7 +31,9 @@ internal sealed class FakeHost
             .File($@"C:\Windows\{systemFolder}\WindowsPowerShell\v1.0\powershell.exe")
             .File($@"C:\Windows\{systemFolder}\djoin.exe")
             .File($@"C:\Windows\{systemFolder}\expand.exe")
-            .File($@"C:\Windows\{systemFolder}\icacls.exe");
+            .File($@"C:\Windows\{systemFolder}\icacls.exe")
+            .File($@"C:\Windows\{systemFolder}\takeown.exe")
+            .File($@"C:\Windows\{systemFolder}\cmd.exe");
         return host;
     }
 

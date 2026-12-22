@@ -68,6 +68,8 @@ jobs:
           NTLIKE_GUI_SNAPSHOTS: ${{ github.workspace }}/GuiSnapshots
           # Création réelle d'un petit ISO avec IMAPI2 (sans oscdimg).
           NTLIKE_RUN_IMAPI_TESTS: "1"
+          # Petite image capturée puis montée par DISM.
+          NTLIKE_RUN_DISM_TESTS: "1"
         run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
       - name: Publish GUI (NTLikeGui.exe)
         run: dotnet publish src/Ntlike.Gui/Ntlike.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64

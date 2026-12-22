@@ -218,7 +218,10 @@ public sealed class BuildService
             throw new InvalidOperationException("Ce plan est un aperçu (secrets non saisis) : reconstruisez-le avant de l'exécuter.");
         }
 
-        var effective = With(options, (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)));
+        var effective = With(
+            options,
+            (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)),
+            (nameof(ExecutionOptions.LockFile), options.LockFile ?? ExecutionOptions.MachineLockFile));
         var executor = new PlanExecutor(_runner, _fileSystem, _dism, _tools, _registry, _services);
         return executor.ExecuteAsync(plan, effective, observer, cancellationToken);
     }

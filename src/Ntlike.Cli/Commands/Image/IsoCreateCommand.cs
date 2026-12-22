@@ -145,7 +145,7 @@ internal sealed class IsoCreateCommand(
         var logFile = runner.ResolveLogFile(settings.LogFile, plan, settings.WhatIf);
         var result = await runner.RunAsync(
             plan,
-            new ExecutionOptions { WhatIf = settings.WhatIf, LogFile = logFile },
+            new ExecutionOptions { WhatIf = settings.WhatIf, LogFile = logFile, LockFile = runner.LockFile },
             new ConsoleExecutionObserver(console, settings.Verbose, simulation: settings.WhatIf),
             cancellationToken).ConfigureAwait(false);
         console.WriteRawLine();

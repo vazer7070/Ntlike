@@ -12,6 +12,7 @@ $script:NtlTempDirectory = $null
 $script:NtlSensitiveDirectory = $null
 $script:NtlTranscriptStarted = $false
 $script:NtlScopes = New-Object System.Collections.ArrayList
+$script:NtlLock = $null
 $script:NtlResults = New-Object System.Collections.ArrayList
 $script:NtlRollbackErrors = New-Object System.Collections.ArrayList
 $script:NtlFailedSteps = New-Object System.Collections.ArrayList
@@ -612,9 +613,9 @@ function Invoke-NtlProcess {
             $failure = 'délai maximal dépassé (' + $TimeoutSeconds + ' s) : processus arrêté'
         }
         elseif ($SuccessExitCodes -contains $run['ExitCode']) {
-            if ($run['ExitCode'] -eq 3010) {
+            if (@(3010, 1641) -contains $run['ExitCode']) {
                 $script:NtlRebootRequired = $true
-                Write-NtlLog -Message 'Code 3010 : un redémarrage est requis pour finaliser l''opération.'
+                Write-NtlLog -Message ('Code ' + $run['ExitCode'] + ' : un redémarrage est requis pour finaliser l''opération.')
             }
             Write-NtlLog -Message ('Terminé : code ' + $run['ExitCode'] + ' en ' + (Format-NtlDuration -Duration $run['Duration']) + '.') -NoConsole
             $script:NtlLastProcessOk = $true
@@ -769,10 +770,15 @@ function Clear-NtlReadOnly {
     }
 }
 
-function Test-NtlReparsePoint {
+# Lien symbolique ou jonction. L'attribut « point d'analyse » ne suffit pas : dans une image montée
+# par DISM, les éléments que personne n'a encore ouverts le portent aussi.
+function Test-NtlLink {
     param([string]$Path)
     try {
-        return (([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+        if (([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+            return $false
+        }
+        return (@('SymbolicLink', 'Junction') -contains (Get-Item -LiteralPath $Path -Force).LinkType)
     }
     catch {
         return $false
@@ -922,7 +928,7 @@ function Copy-NtlDirectory {
     }
     if ($Recurse) {
         foreach ($directory in [System.IO.Directory]::GetDirectories($Source)) {
-            if (Test-NtlReparsePoint -Path $directory) {
+            if (Test-NtlLink -Path $directory) {
                 continue
             }
             Copy-NtlDirectory -Source $directory -Destination ([System.IO.Path]::Combine($Destination, [System.IO.Path]::GetFileName($directory))) -Recurse $Recurse -Overwrite $Overwrite
@@ -979,7 +985,7 @@ function Get-NtlYesAnswer {
     }
     $answer = 'Y'
     try {
-        Invoke-NtlProcess -FileName 'cmd.exe' -Arguments '/d /c "choice <nul 2>nul"' -Description 'Lire la réponse affirmative localisée' -SuccessExitCodes @(0, 1, 2, 255) -AllowFailure -Quiet
+        Invoke-NtlProcess -FileName $script:NtlCommandProcessor -Arguments '/d /c "choice <nul 2>nul"' -Description 'Lire la réponse affirmative localisée' -SuccessExitCodes @(0, 1, 2, 255) -AllowFailure -Quiet
         $prompt = [regex]::Match(($script:NtlLastOutput -join "`n"), '\[(\p{L}),\p{L}\]\?')
         if ($prompt.Success) {
             $answer = $prompt.Groups[1].Value.ToUpperInvariant()
@@ -1002,10 +1008,35 @@ function Clear-NtlReadOnlyTree {
     }
     foreach ($directory in [System.IO.Directory]::GetDirectories($Path)) {
         Clear-NtlReadOnly -Path $directory
-        if (-not (Test-NtlReparsePoint -Path $directory)) {
+        if (-not (Test-NtlLink -Path $directory)) {
             Clear-NtlReadOnlyTree -Path $directory
         }
     }
+}
+
+# Suppression d'un dossier et de son contenu. La méthode récursive de .NET Framework ne descend pas dans
+# un sous-dossier marqué « point d'analyse », même s'il n'est pas un lien : ceux-là sont vidés un par un.
+function Remove-NtlTree {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    try {
+        [System.IO.Directory]::Delete($Path, $true)
+        return
+    }
+    catch [System.IO.IOException] {
+        # 0x80070091 : dossier non vide.
+        if ($_.Exception.GetBaseException().HResult -ne -2147024751) {
+            throw
+        }
+    }
+    foreach ($directory in [System.IO.Directory]::GetDirectories($Path)) {
+        if (Test-NtlLink -Path $directory) {
+            [System.IO.Directory]::Delete($directory, $false)
+        }
+        else {
+            Remove-NtlTree -Path $directory
+        }
+    }
+    [System.IO.Directory]::Delete($Path, $false)
 }
 
 # Liens (jonctions, liens symboliques) d'un dossier à supprimer : retirés à tous les
@@ -1028,7 +1059,7 @@ function Remove-NtlLinks {
                     [System.IO.Directory]::Delete($item.FullName, $false)
                 }
                 catch [System.IO.IOException] {
-                    # 0x80070091 (dossier non vide) : point d'analyse d'une autre nature, dossier ordinaire.
+                    # 0x80070091 (dossier non vide) : point d'analyse d'une autre nature (image montée), dossier ordinaire.
                     if ($_.Exception.GetBaseException().HResult -ne -2147024751) {
                         throw
                     }
@@ -1063,7 +1094,7 @@ function Grant-NtlOwnership {
         $grant += ' /T'
     }
     $grant += ' /C /Q'
-    Invoke-NtlProcess -FileName 'takeown.exe' -Arguments $takeown -Description ('Prendre possession de ' + $Path) -AllowFailure
+    Invoke-NtlProcess -FileName $script:NtlTakeown -Arguments $takeown -Description ('Prendre possession de ' + $Path) -AllowFailure
     Invoke-NtlProcess -FileName $script:NtlIcacls -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
 }
 
@@ -1108,10 +1139,7 @@ function Remove-NtlPath {
         throw ('Chemin introuvable : ' + $Path)
     }
     # D'un lien, seul le lien est supprimé : takeown et icacls pourraient changer sa cible.
-    $isLink = Test-NtlReparsePoint -Path $Path
-    if ($isLink -and $isFile) {
-        $isLink = (Get-Item -LiteralPath $Path -Force).LinkType -eq 'SymbolicLink'
-    }
+    $isLink = Test-NtlLink -Path $Path
     if ($TakeOwnership -and -not $isLink) {
         if ($isDirectory -and $Recurse) {
             Grant-NtlTreeOwnership -Path $Path
@@ -1131,11 +1159,14 @@ function Remove-NtlPath {
         [System.IO.Directory]::Delete($Path, $false)
     }
     else {
+        Clear-NtlReadOnly -Path $Path
         if ($Recurse) {
             Clear-NtlReadOnlyTree -Path $Path
+            Remove-NtlTree -Path $Path
         }
-        Clear-NtlReadOnly -Path $Path
-        [System.IO.Directory]::Delete($Path, $Recurse)
+        else {
+            [System.IO.Directory]::Delete($Path, $false)
+        }
     }
     Write-NtlLog -Message ('Supprimé : ' + $Path) -NoConsole
 }
@@ -1974,6 +2005,27 @@ function Set-NtlRefused {
     }
 }
 
+# Verrou commun à NTLike et à ses scripts (ExecutionOptions.MachineLockFile), rendu par Close-NtlRun : deux
+# constructions simultanées chargeraient les mêmes ruches.
+function Enter-NtlLock {
+    if (-not $env:ProgramData) {
+        return $true
+    }
+    try {
+        $folder = [System.IO.Path]::Combine($env:ProgramData, 'NTLike')
+        [void][System.IO.Directory]::CreateDirectory($folder)
+        $script:NtlLock = New-Object System.IO.FileStream([System.IO.Path]::Combine($folder, 'construction.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None, 1, [System.IO.FileOptions]::DeleteOnClose)
+    }
+    catch {
+        # 0x80070020 (fichier tenu par un autre programme) ; 11 : même refus hors Windows.
+        if (@(-2147024864, 11) -contains $_.Exception.GetBaseException().HResult) {
+            return $false
+        }
+        Write-NtlLog -Message ('Verrou indisponible : ' + (Get-NtlErrorText $_)) -Level Warning
+    }
+    return $true
+}
+
 function Initialize-NtlRun {
     param([switch]$AllowPlanErrors)
     if ($LogPath) {
@@ -2011,6 +2063,10 @@ function Initialize-NtlRun {
             return
         }
         Write-NtlLog -Message ('Exécution forcée malgré les erreurs du plan : ' + $details) -Level Warning
+    }
+    if (-not (Enter-NtlLock)) {
+        Set-NtlRefused -Message 'Une autre construction est en cours sur cet ordinateur.'
+        return
     }
     if ($StartAtStep) {
         $wanted = $StartAtStep.Trim()
@@ -2086,6 +2142,9 @@ function Close-NtlRun {
     }
     if (-not $script:NtlCompleted -and -not $script:NtlRefused -and $script:NtlExitCode -eq 0) {
         $script:NtlExitCode = 1
+    }
+    if ($null -ne $script:NtlLock) {
+        $script:NtlLock.Dispose()
     }
     $script:NtlRunWatch.Stop()
     Write-NtlLog -Message ''

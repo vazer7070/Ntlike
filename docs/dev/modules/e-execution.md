@@ -41,7 +41,7 @@ var executor = new PlanExecutor(
     runner: new ProcessRunner(),          // IProcessRunner
     fileSystem: new PhysicalFileSystem(), // IFileSystem
     dism: dismService,                    // IDismService (listes des actions dynamiques)
-    tools: toolLocator,                   // IToolLocator : dism.exe, reg.exe, powershell.exe, icacls.exe (défaut : PATH)
+    tools: toolLocator,                   // IToolLocator : dism.exe, reg.exe, powershell.exe, icacls.exe… (défaut : PATH)
     registry: registryEditor);            // IRegistryEditor (obligatoire hors simulation si le plan écrit le registre ;
                                           // sert aussi à trouver les ruches résiduelles, voir 1.10)
 
@@ -55,7 +55,9 @@ ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, ca
 
 1. **Journal** : ouvert si `ExecutionOptions.LogFile` est renseigné (voir 1.8).
 2. **Erreurs de planification** : un plan dont `HasErrors` est vrai est **refusé** (`NTL-EXEC-001`), sauf
-   `AllowPlanWithErrors` (l'exécution est alors forcée, avec un avertissement).
+   `AllowPlanWithErrors` (l'exécution est alors forcée, avec un avertissement). **Verrou** : `LockFile` est tenu pendant toute
+   l'exécution ; s'il l'est déjà, refus `NTL-EXEC-007`. L'application, la commande et les scripts exportés utilisent le même
+   (`ExecutionOptions.MachineLockFile`), car deux constructions simultanées chargeraient les mêmes ruches.
 3. **Point de départ** (`StartAtStepId`) : identifiant exact, sinon comparaison insensible à la casse si elle désigne une
    seule étape ; introuvable → refus `NTL-EXEC-002`. Les étapes précédentes sont `Skipped`. Reprendre **à l'intérieur
    d'une portée** dont l'étape d'ouverture serait ignorée est refusé (`NTL-EXEC-003`), sauf `ResumeInOpenScopes` :
@@ -102,7 +104,7 @@ englobantes.
 | `Error`, `ErrorCode` | Raison de l'échec global (français, secrets masqués) et son code `NTL-EXEC-*`. |
 | `FailedStepId` | Première étape en échec (ou étape annulée). |
 | `ResumeStepId` | Reprise sûre : l'étape d'ouverture de la portée englobante la plus externe (son retour arrière a annulé les modifications), sinon l'étape en échec. À passer tel quel à `StartAtStepId`. |
-| `RebootRequired` | Une commande a renvoyé 3010, accepté comme code de succès (DISM). Pour une image hors ligne, l'opération est finalisée au premier démarrage de l'image ; l'ordinateur de construction n'a pas à redémarrer. |
+| `RebootRequired` | Une commande a renvoyé 3010 ou 1641, accepté comme code de succès. Pour une image hors ligne, l'opération est finalisée au premier démarrage de l'image ; l'ordinateur de construction n'a pas à redémarrer. |
 | `RollbackErrors` | Erreurs des retours arrière. |
 | `Warnings` | Tous les avertissements des étapes. |
 
@@ -120,6 +122,7 @@ pas pu être ouverte alors que le plan continue).
 | `NTL-EXEC-004` | `StepFailed` | Arrêt sur échec, après retour arrière. | 1 |
 | `NTL-EXEC-005` | `Cancelled` | Annulation, après retour arrière. | 1 |
 | `NTL-EXEC-006` | `CompletedWithErrors` | Plan terminé, étapes facultatives (ou poursuivies) en échec. | 2 |
+| `NTL-EXEC-007` | `AlreadyRunning` | Autre exécution en cours sur cet ordinateur (`ExecutionOptions.LockFile`). | 3 |
 
 Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que le script (0 succès, 1 arrêt ou annulation,
 2 terminé avec échecs, 3 refus) donne un comportement identique quel que soit le mode d'exécution.
@@ -131,7 +134,7 @@ Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que 
 - Séquence d'une étape exécutée : `StepStarted` → (`ActionStarted` → `Output`/`Progress`/`Warning`…)* → `StepCompleted`.
 - Étapes ignorées (`Skipped`) ou non exécutées (`NotRun`) : **seulement** `StepCompleted`, sans `StepStarted`. Chaque étape
   reçoit exactement un `StepCompleted`, dans l'ordre du plan.
-- Refus avant la première étape (`NTL-EXEC-001` à `003`) : **aucun** appel d'étape ; `ExecutionResult.Error` décrit le refus
+- Refus avant la première étape (`NTL-EXEC-001` à `003` et `007`) : **aucun** appel d'étape ; `ExecutionResult.Error` décrit le refus
   et `Steps` contient une entrée `NotRun` par étape.
 - `Output` et `Warning` reçoivent des textes **déjà masqués**. `ActionStarted` reçoit l'action brute : pour l'afficher,
   utiliser `PlanTextRenderer.DescribeAction(action, masker)` (jamais `RunProcessAction.Arguments` directement).
@@ -248,7 +251,9 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
   `recurse` : `IOException`.
 - **Liens symboliques et jonctions jamais suivis** (copie, suppression, énumération, retrait de la lecture seule) : un lien
   est supprimé lui-même, sa cible reste intacte. Une jonction d'une image Windows ne peut donc pas entraîner la copie ou la
-  suppression de fichiers extérieurs.
+  suppression de fichiers extérieurs. Un lien se reconnaît à sa cible, jamais à l'attribut `ReparsePoint` seul : dans une image
+  montée par DISM, les éléments que personne n'a encore ouverts le portent aussi (`FileTree`, et `Test-NtlLink` dans les
+  scripts exportés).
 - `IsLink` : le chemin est lui-même une jonction ou un lien symbolique (les autres points d'analyse, fichiers à la demande ou
   d'une image montée par exemple, n'en sont pas). `DeleteLinks` : supprime les liens d'un dossier à tous les niveaux sans les
   suivre ; retourne le premier dossier qui refuse, `null` s'il n'en reste aucun. Ces deux membres d'`IFileSystem` ont une
@@ -401,7 +406,7 @@ commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments`
 | `PlanExecutor(runner, fileSystem, dism, tools?, registry?)` | Exécuteur ; `ExecuteAsync(plan, options?, observer?, token)` exécute ou simule un plan et renvoie un `ExecutionResult` (jamais d'exception pour un échec du plan). |
 | `ExecutionOptions` | `WhatIf`, `ContinueOnError`, `LogFile`, `StartAtStepId`, `AllowPlanWithErrors`, `ResumeInOpenScopes`, `SensitiveValues`, `KeepTemporaryFiles`. |
 | `ExecutionResult`, `StepResult`, `StepOutcome` | Résultat global et par étape (voir 1.3). |
-| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `006`. |
+| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `007`. |
 | `IExecutionObserver`, `NullExecutionObserver` | Événements d'exécution (voir 1.5). |
 | `ProcessRunner` (`IProcessRunner`) | Processus réels ; `DefaultOutputEncoding`, `OutputEncoding`, constructeur avec `Encoding`. |
 | `ProcessRequest`, `ProcessResult` | Demande (programme, arguments quotés, dossier, délai, environnement, nature de la sortie) et résultat (code, sorties, durée, `TimedOut`). |
@@ -449,6 +454,10 @@ Recommandations d'intégration :
 - `DeleteOwnershipTests` : prise de possession d'un dossier qui contient de vrais liens (exécuteur et script) : aucun lien ne
   reste au lancement des commandes récursives, cible intacte, dossiers qui refusent. Un test propre à Windows lance les vrais
   `takeown` et `icacls` et compare les droits de la cible d'une jonction avant et après.
+- `MountedImageTests` : petite image capturée puis montée par le vrai DISM (Windows, administrateur, `NTLIKE_RUN_DISM_TESTS=1`,
+  défini par la CI) : lecture, copie et suppression par l'exécuteur, le script exporté et un motif, puis contrôle de l'image
+  enregistrée.
+- `ExecutionLockTests` : verrou exclusif, partagé entre l'exécuteur et un script exporté.
 - `PowerShellScriptExporterTests` : validité **PowerShell 5.1** (`ScriptChecks.AssertPowerShell51`, analyse par l'AST de
   `pwsh`), déterminisme, en-tête, paramètres, secrets absents par défaut (y compris en Base64), littéraux piégés, registre,
   actions dynamiques, données sensibles signalées.
@@ -461,7 +470,7 @@ Recommandations d'intégration :
 - `ExecutionHelpersTests` : `DismOutput`, `PlanScopes`, `SecretMasker`, `TextFileEncodings`, `ActionText`,
   `RegistryOperationCheck`, `DismPatternMatcher`, `PowerShellCode`, `RecordingSecretResolver`.
 
-Aucun test n'exige Windows, DISM ni les droits d'administrateur.
+Les tests qui exigent Windows, DISM ou les droits d'administrateur sont ignorés ailleurs.
 
 ## 8. Limites connues
 

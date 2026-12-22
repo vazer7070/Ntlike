@@ -26,6 +26,9 @@ internal sealed class PlanRunner(
         return new PlanExecutor(runner, files, service, tools, registry, services).ExecuteAsync(plan, options, observer, cancellationToken);
     }
 
+    /// <summary>Verrou des exécutions sur cet ordinateur (<see cref="ExecutionOptions.LockFile"/>).</summary>
+    public string? LockFile => ExecutionOptions.MachineLockFile is { } path ? host.ToLocalPath(path) : null;
+
     /// <summary>Journal demandé par <c>--log</c>, sinon <c>Logs\ntlike-&lt;date&gt;.log</c> dans l'espace de travail ; aucun pour une simulation.</summary>
     public string? ResolveLogFile(string? requested, BuildPlan plan, bool whatIf)
     {

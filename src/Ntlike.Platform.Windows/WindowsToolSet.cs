@@ -53,6 +53,12 @@ public sealed record WindowsToolSet
     /// <summary>icacls.exe du système (nom seul si le dossier système est inconnu).</summary>
     public string IcaclsPath { get; init; } = "icacls.exe";
 
+    /// <summary>takeown.exe du système (nom seul si le dossier système est inconnu).</summary>
+    public string TakeownPath { get; init; } = "takeown.exe";
+
+    /// <summary>cmd.exe du système (nom seul si le dossier système est inconnu).</summary>
+    public string CommandProcessorPath { get; init; } = "cmd.exe";
+
     /// <summary>oscdimg.exe de l'ADK ou null (repli IMAPI2).</summary>
     public string? OscdimgPath { get; init; }
 
@@ -139,6 +145,8 @@ public sealed record WindowsToolSet
             DjoinPath = SystemTool(probe, systemDirectory, "djoin.exe"),
             ExpandPath = SystemTool(probe, systemDirectory, "expand.exe"),
             IcaclsPath = SystemTool(probe, systemDirectory, "icacls.exe"),
+            TakeownPath = SystemTool(probe, systemDirectory, "takeown.exe"),
+            CommandProcessorPath = SystemTool(probe, systemDirectory, "cmd.exe"),
             OscdimgPath = adk.OscdimgPath,
             WinPEAddonPath = adk.WinPEAddonPath,
             Adk = adk,

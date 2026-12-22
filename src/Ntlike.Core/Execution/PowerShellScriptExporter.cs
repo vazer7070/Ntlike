@@ -598,6 +598,8 @@ public sealed class PowerShellScriptExporter
             script.Line("$script:NtlReg = " + Literal(_tools.RegPath));
             script.Line("$script:NtlPowerShell = " + Literal(_tools.PowerShellPath));
             script.Line("$script:NtlIcacls = " + Literal(_tools.IcaclsPath));
+            script.Line("$script:NtlTakeown = " + Literal(_tools.TakeownPath));
+            script.Line("$script:NtlCommandProcessor = " + Literal(_tools.CommandProcessorPath));
             script.Line("$script:NtlMountDirectory = " + Literal(_plan.Layout.MountDirectory));
             script.Line("$script:NtlHiveMounts = " + StringArray(OfflineHives.AllMountedRoots));
             script.Line("$script:NtlPlanErrors = " + StringArray(Errors.Select(IssueText)));

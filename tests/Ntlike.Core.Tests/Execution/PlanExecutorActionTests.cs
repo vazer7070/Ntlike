@@ -58,14 +58,16 @@ public sealed class PlanExecutorActionTests
         Assert.Equal("Outil capricieux : code de sortie 1 (après 3 tentatives)", step.Error);
     }
 
-    [Fact]
-    public async Task Success_exit_codes_and_reboot_required()
+    [Theory]
+    [InlineData(3010)]
+    [InlineData(1641)]
+    public async Task Success_exit_codes_and_reboot_required(int code)
     {
-        _runner.On("pending", FakeProcessRunner.Exit(3010));
+        _runner.On("pending", FakeProcessRunner.Exit(code));
         _runner.On("custom", FakeProcessRunner.Exit(1));
 
         var result = await Execute(
-            new RunProcessAction("dism.exe", "pending") { SuccessExitCodes = [0, 3010] },
+            new RunProcessAction("dism.exe", "pending") { SuccessExitCodes = [0, code] },
             new RunProcessAction("robocopy.exe", "custom") { SuccessExitCodes = [0, 1, 2, 3] });
 
         Assert.True(result.Success);

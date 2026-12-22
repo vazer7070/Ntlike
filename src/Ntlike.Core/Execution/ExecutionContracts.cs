@@ -80,6 +80,11 @@ public interface IFileSystem
     /// être supprimé (accès refusé…).
     /// </returns>
     string? DeleteLinks(string directory) => null;
+
+    /// <summary>Ouvre un fichier en exclusivité, créé au besoin et supprimé à la libération ; null si un autre programme le tient.</summary>
+    /// <exception cref="IOException">Fichier impossible à créer.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    IDisposable? TryLock(string path) => Stream.Null;
 }
 
 /// <summary>Options d'exécution d'un plan.</summary>
@@ -123,6 +128,20 @@ public sealed class ExecutionOptions
 
     /// <summary>Conserve les scripts temporaires (.ps1 des actions PowerShell) même en cas de succès (diagnostic).</summary>
     public bool KeepTemporaryFiles { get; init; }
+
+    /// <summary>
+    /// Fichier tenu pendant une exécution réelle : s'il l'est déjà, l'exécution est refusée
+    /// (<see cref="ExecutionErrorCodes.AlreadyRunning"/>). Null : aucun verrou.
+    /// </summary>
+    public string? LockFile { get; init; }
+
+    /// <summary>
+    /// Verrou commun à tous les programmes de cet ordinateur, scripts exportés compris : deux constructions simultanées
+    /// chargeraient les mêmes ruches <c>HKLM\NTLIKE_*</c>. Null hors Windows.
+    /// </summary>
+    public static string? MachineLockFile { get; } = OperatingSystem.IsWindows()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NTLike", "construction.lock")
+        : null;
 }
 
 /// <summary>Issue d'une étape.</summary>
@@ -182,7 +201,7 @@ public sealed class ExecutionResult
     public TimeSpan Duration { get; set; }
 
     /// <summary>
-    /// Au moins une commande a renvoyé le code 3010 (redémarrage requis). Pour une image hors ligne, les opérations en
+    /// Au moins une commande a renvoyé le code 3010 (redémarrage requis) ou 1641 (redémarrage lancé). Pour une image hors ligne, les opérations en
     /// attente sont finalisées au premier démarrage de l'image ; l'ordinateur de construction n'a pas à redémarrer.
     /// </summary>
     public bool RebootRequired { get; set; }
@@ -234,6 +253,9 @@ public static class ExecutionErrorCodes
 
     /// <summary>Plan terminé, mais des étapes facultatives (ou poursuivies) ont échoué.</summary>
     public const string CompletedWithErrors = "NTL-EXEC-006";
+
+    /// <summary>Une autre exécution est en cours sur cet ordinateur (<see cref="ExecutionOptions.LockFile"/>).</summary>
+    public const string AlreadyRunning = "NTL-EXEC-007";
 }
 
 /// <summary>Observateur des événements d'exécution (interface graphique, console).</summary>
@@ -243,8 +265,8 @@ public static class ExecutionErrorCodes
 /// <see cref="StepCompleted"/> est aussi appelée, sans <see cref="StepStarted"/> préalable, pour les étapes ignorées
 /// (<see cref="StepOutcome.Skipped"/>) et non exécutées (<see cref="StepOutcome.NotRun"/>) : chaque étape reçoit alors
 /// exactement un appel, dans l'ordre du plan. Exception : quand l'exécution est refusée avant la première étape (codes
-/// <see cref="ExecutionErrorCodes.PlanHasErrors"/>, <see cref="ExecutionErrorCodes.ResumeStepNotFound"/> et
-/// <see cref="ExecutionErrorCodes.ResumeInsideScope"/>), aucune méthode d'étape n'est appelée ; le refus est décrit par
+/// <see cref="ExecutionErrorCodes.PlanHasErrors"/>, <see cref="ExecutionErrorCodes.ResumeStepNotFound"/>,
+/// <see cref="ExecutionErrorCodes.ResumeInsideScope"/> et <see cref="ExecutionErrorCodes.AlreadyRunning"/>), aucune méthode d'étape n'est appelée ; le refus est décrit par
 /// <see cref="ExecutionResult.Error"/> et <see cref="ExecutionResult.Steps"/> contient une entrée
 /// <see cref="StepOutcome.NotRun"/> par étape.
 /// </remarks>

@@ -90,6 +90,8 @@ public class WindowsToolLocatorTests
         Assert.Equal(@"C:\Windows\Sysnative\djoin.exe", locator.DjoinPath);
         Assert.Equal(@"C:\Windows\Sysnative\expand.exe", locator.ExpandPath);
         Assert.Equal(@"C:\Windows\Sysnative\icacls.exe", locator.IcaclsPath);
+        Assert.Equal(@"C:\Windows\Sysnative\takeown.exe", locator.TakeownPath);
+        Assert.Equal(@"C:\Windows\Sysnative\cmd.exe", locator.CommandProcessorPath);
     }
 
     [Fact]
@@ -120,6 +122,7 @@ public class WindowsToolLocatorTests
         Assert.Equal(@"C:\Windows\System32\icacls.exe", locator.IcaclsPath);
         Assert.Equal(new Version(10, 0, 26100, 1), locator.DismVersion);
         Assert.Equal(("djoin.exe", "expand.exe", "icacls.exe"), (fallback.DjoinPath, fallback.ExpandPath, fallback.IcaclsPath));
+        Assert.Equal(("takeown.exe", "cmd.exe"), (fallback.TakeownPath, fallback.CommandProcessorPath));
         Assert.Null(fallback.DismVersion);
     }
 

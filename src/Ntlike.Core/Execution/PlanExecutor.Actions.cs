@@ -150,10 +150,10 @@ public sealed partial class PlanExecutor
                     }
                     else if (successCodes.Contains(result.ExitCode))
                     {
-                        if (result.ExitCode == 3010)
+                        if (result.ExitCode is 3010 or 1641)
                         {
                             _result.RebootRequired = true;
-                            Note("Code 3010 : un redémarrage est requis pour finaliser l'opération.");
+                            Note($"Code {result.ExitCode} : un redémarrage est requis pour finaliser l'opération.");
                         }
 
                         Log(ExecutionLogLevel.Info, $"Terminé : code {result.ExitCode} en {ActionText.Duration(result.Duration)}.");
@@ -398,7 +398,7 @@ public sealed partial class PlanExecutor
                 takeown += " /R /D " + await GetYesAnswerAsync(token).ConfigureAwait(false);
             }
 
-            await RunProcessAsync(context, new RunProcessAction("takeown.exe", takeown)
+            await RunProcessAsync(context, new RunProcessAction(_owner._tools.TakeownPath, takeown)
             {
                 Description = $"Prendre possession de {path}",
                 AllowFailure = true,
@@ -427,7 +427,7 @@ public sealed partial class PlanExecutor
             try
             {
                 var result = await _owner._runner.RunAsync(
-                    new ProcessRequest("cmd.exe", "/d /c \"choice <nul 2>nul\"") { Timeout = TimeSpan.FromSeconds(30) },
+                    new ProcessRequest(_owner._tools.CommandProcessorPath, "/d /c \"choice <nul 2>nul\"") { Timeout = TimeSpan.FromSeconds(30) },
                     null,
                     token).ConfigureAwait(false);
                 var match = ChoicePrompt().Match(result.StandardOutput ?? string.Empty);
