@@ -76,6 +76,14 @@ public sealed class RegistryOperationPreview
     /// <summary>Destination précise : clé hors ligne et fichier de ruche, ou explication.</summary>
     public string DestinationDetail => DescribeDestination(Translation);
 
+    /// <summary>Destination précise sur une ligne : clé dans la ruche hors ligne, ou script de première ouverture de session.</summary>
+    public string DestinationSummary => Translation.Destination switch
+    {
+        RegistryKeyDestination.OfflineHive => Translation.OfflineKey ?? string.Empty,
+        RegistryKeyDestination.UserClassesAtFirstLogon => "script exécuté à la première ouverture de session de chaque utilisateur",
+        _ => string.Empty,
+    };
+
     /// <summary>Remarque « seulement si la clé existe », ou null.</summary>
     public string? Condition => Operation.OnlyIfKeyExists ? "seulement si la clé existe déjà" : null;
 

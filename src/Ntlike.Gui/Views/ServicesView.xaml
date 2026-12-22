@@ -114,12 +114,13 @@
         <TextBlock Text="{Binding NewServiceError}" Style="{StaticResource ErrorText}" Margin="0,6,0,0"
                    Visibility="{Binding NewServiceError, Converter={StaticResource NullToVisibility}}" />
         <TextBlock Style="{StaticResource CaptionText}" Margin="0,6,0,0"
-                   Text="Le nom court est celui de la clé sous HKLM\SYSTEM\CurrentControlSet\Services ; services.msc l'affiche sous « Nom du service ». S'il n'existe pas dans l'image, la modification est ignorée." />
+                   Text="Le nom court est celui de la clé sous HKLM\SYSTEM\CurrentControlSet\Services ; services.msc l'affiche sous «&#160;Nom du service&#160;». S'il n'existe pas dans l'image, la modification est ignorée." />
       </StackPanel>
     </Border>
 
     <!-- Services -->
-    <DataGrid Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" IsReadOnly="True">
+    <DataGrid Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" IsReadOnly="True"
+              infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Services">
       <DataGrid.Columns>
         <DataGridTemplateColumn Header="Service" Width="2*" MinWidth="150" SortMemberPath="Name">
           <DataGridTemplateColumn.CellTemplate>

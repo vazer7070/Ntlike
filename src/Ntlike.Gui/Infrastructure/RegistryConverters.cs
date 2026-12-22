@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -23,6 +24,19 @@ public sealed class WidthToVisibilityConverter : IValueConverter
         var isWide = width >= Math.Abs(limit);
         return isWide == (limit >= 0) ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>
+/// Part d'une dimension (<c>ConverterParameter=0.25</c>), pour limiter la hauteur d'une liste selon la taille de la fenêtre :
+/// <c>MaxHeight="{Binding ActualHeight, ElementName=Root, Converter={StaticResource Fraction}, ConverterParameter=0.25}"</c>.
+/// </summary>
+[ValueConversion(typeof(double), typeof(double))]
+public sealed class FractionConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double size && size > 0 ? size * System.Convert.ToDouble(parameter, CultureInfo.InvariantCulture) : double.PositiveInfinity;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
@@ -88,5 +102,66 @@ public static class ComboBoxWheel
 
         e.Handled = true;
         parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = combo });
+    }
+}
+
+/// <summary>Garde visible l'élément sélectionné d'une liste, y compris quand la sélection vient de la page (élément ajouté, déplacé).</summary>
+public static class SelectionScroll
+{
+    /// <summary>Vrai pour faire défiler la liste jusqu'à l'élément sélectionné (<c>infra:SelectionScroll.IsEnabled="True"</c>).</summary>
+    public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
+        "IsEnabled", typeof(bool), typeof(SelectionScroll), new PropertyMetadata(false, OnIsEnabledChanged));
+
+    public static bool GetIsEnabled(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(IsEnabledProperty);
+    }
+
+    public static void SetIsEnabled(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(IsEnabledProperty, value);
+    }
+
+    private static void OnIsEnabledChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is not Selector selector)
+        {
+            return;
+        }
+
+        selector.SelectionChanged -= OnSelectionChanged;
+        selector.Loaded -= OnLoaded;
+        if (e.NewValue is true)
+        {
+            selector.SelectionChanged += OnSelectionChanged;
+            selector.Loaded += OnLoaded;
+        }
+    }
+
+    private static void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // L'événement remonte aussi des listes contenues dans la grille (listes déroulantes des cellules).
+        if (ReferenceEquals(sender, e.OriginalSource))
+        {
+            ScrollToSelection(sender);
+        }
+    }
+
+    /// <summary>La sélection a pu changer avant l'affichage de la liste, par exemple dans un onglet encore fermé.</summary>
+    private static void OnLoaded(object sender, RoutedEventArgs e) => ScrollToSelection(sender);
+
+    private static void ScrollToSelection(object sender)
+    {
+        switch (sender)
+        {
+            case DataGrid { SelectedItem: { } item } grid:
+                grid.ScrollIntoView(item);
+                break;
+            case ListBox { SelectedItem: { } item } list:
+                list.ScrollIntoView(item);
+                break;
+        }
     }
 }

@@ -124,7 +124,13 @@ public sealed class RegFileInspector
 
         // Un fichier qui contient une erreur de syntaxe est ignoré en entier par la planification : ne rien laisser croire.
         List<RegistryOperationPreview> operations = [];
-        if (!parsed.HasErrors)
+        if (parsed.HasErrors)
+        {
+            messages.Add(new RegFileMessage(
+                IssueSeverity.Info,
+                "Ces erreurs bloquent la construction : corrigez le fichier, puis relancez la vérification."));
+        }
+        else
         {
             operations.AddRange(parsed.Operations.Select(o => RegistryOperationPreview.Create(o, forwardSlashIsSeparator: false)));
             if (operations.Count == 0)
@@ -136,6 +142,12 @@ public sealed class RegFileInspector
                 .Where(o => o.Message is not null)
                 .Select(o => new RegFileMessage(o.Severity, o.Message!))
                 .Distinct());
+            if (operations.Any(o => o.IsRefused))
+            {
+                messages.Add(new RegFileMessage(
+                    IssueSeverity.Info,
+                    "Une seule clé refusée suffit à bloquer la construction : corrigez le fichier, ou convertissez-le en opérations pour l'écarter."));
+            }
         }
 
         return new RegFileInspection

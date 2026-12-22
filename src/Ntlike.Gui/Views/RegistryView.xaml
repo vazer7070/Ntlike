@@ -5,6 +5,7 @@
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
     <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
+    <infra:FractionConverter x:Key="Fraction" />
 
     <Style x:Key="TrimmedCell" TargetType="TextBlock">
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -48,14 +49,13 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <DockPanel Margin="0,12,0,6">
+        <DockPanel Margin="0,10,0,8">
           <Button DockPanel.Dock="Right" Content="Convertir en opérations…" Margin="12,0,0,0"
                   Command="{Binding DataContext.ConvertFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                   ToolTip="Remplace le fichier par ses opérations, modifiables une par une. Les clés refusées sont écartées." />
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding FileName}" Style="{StaticResource LabelText}" Margin="0" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
+          <TextBlock Style="{StaticResource LabelText}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+            <Run Text="Contenu de" /> <Run Text="{Binding FileName, Mode=OneWay}" />
+          </TextBlock>
         </DockPanel>
 
         <!-- Remarques : au-dessus des opérations, ou à leur place quand le fichier n'a pas pu être lu. -->
@@ -177,7 +177,7 @@
         <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
           <TextBlock Style="{StaticResource CaptionText}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                      ToolTip="{Binding Preview.DestinationDetail}">
-            <Run Text="{Binding Preview.Destination, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Preview.DestinationDetail, Mode=OneWay}" />
+            <Run Text="{Binding Preview.Destination, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Preview.DestinationSummary, Mode=OneWay}" />
           </TextBlock>
           <TextBlock Text="{Binding Remark}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
                      Visibility="{Binding Remark, Converter={StaticResource NullToVisibility}}" />
@@ -203,7 +203,7 @@
             <Button Content="Ajouter" Command="{Binding RegFiles.AddCommand}" />
             <Button Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseRegFilesCommand}" />
           </StackPanel>
-          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Chemin d'un fichier .reg, ex. {}{preset}\regles.reg"
+          <TextBox Text="{Binding RegFiles.NewItem, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Chemin d'un fichier .reg, ex. {preset}\regles.reg"
                    AutomationProperties.Name="Chemin d'un fichier .reg"
                    ToolTip="Chemin complet sur ce PC ou sur le réseau. {preset} désigne le dossier du preset, {workspace} l'espace de travail.">
             <TextBox.InputBindings>
@@ -234,8 +234,10 @@
                      Text="Appliqués dans l'ordre de la liste, après les réglages et avant les opérations personnalisées. HKEY_CURRENT_USER y désigne le profil par défaut des nouveaux utilisateurs." />
         </DockPanel>
 
-        <ListBox Grid.Row="3" MaxHeight="152" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" ItemTemplate="{StaticResource FileTemplate}"
-                 AutomationProperties.Name="Fichiers .reg" Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
+        <ListBox Grid.Row="3" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" ItemTemplate="{StaticResource FileTemplate}"
+                 MaxHeight="{Binding ActualHeight, ElementName=Root, Converter={StaticResource Fraction}, ConverterParameter=0.24}"
+                 infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Fichiers .reg"
+                 Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
           <ListBox.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding RemoveFileCommand}" />
           </ListBox.InputBindings>
@@ -288,7 +290,7 @@
         </DockPanel>
 
         <DataGrid Grid.Row="1" ItemsSource="{Binding Operations}" SelectedItem="{Binding SelectedOperation}" IsReadOnly="True" SelectionMode="Single"
-                  CanUserSortColumns="False" AutomationProperties.Name="Opérations personnalisées"
+                  CanUserSortColumns="False" infra:SelectionScroll.IsEnabled="True" AutomationProperties.Name="Opérations personnalisées"
                   Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}}">
           <DataGrid.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding RemoveOperationCommand}" />

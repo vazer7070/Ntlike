@@ -36,6 +36,7 @@ public sealed partial class RegistryViewModel : PageViewModel
     private readonly PresetSectionValidator _validator;
     private CancellationTokenSource? _checkCancellation;
     private bool _isActive;
+    private int _pendingWork;
 
     public RegistryViewModel(
         ProjectSession session,
@@ -214,7 +215,7 @@ public sealed partial class RegistryViewModel : PageViewModel
     /// Remplace un fichier .reg par ses opérations, modifiables une par une. C'est aussi le moyen d'écarter les clés refusées
     /// d'un fichier, puisqu'une seule suffit à bloquer la construction.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(HasSelectedFile))]
+    [RelayCommand(CanExecute = nameof(CanConvertFile))]
     private Task ConvertFileAsync() => RunAsync("Conversion du fichier .reg", async () =>
     {
         if (SelectedFile is not { } file)
@@ -242,6 +243,8 @@ public sealed partial class RegistryViewModel : PageViewModel
         SelectedTab = OperationsTab;
         ReportImport(import, file.FileName);
     });
+
+    private bool CanConvertFile() => SelectedFile is { HasOperations: true };
 
     private List<string> PresetFiles => Session.Preset.Registry.RegFiles;
 
@@ -332,33 +335,38 @@ public sealed partial class RegistryViewModel : PageViewModel
 
     private async Task CheckFilesAsync(IReadOnlyList<RegFileRowViewModel> rows, CancellationToken cancellationToken)
     {
-        foreach (var row in rows)
+        BeginWork();
+        try
         {
-            RegFileInspection inspection;
-            try
+            foreach (var row in rows)
             {
-                inspection = await _inspector.InspectAsync(row.Path, cancellationToken).ConfigureAwait(true);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                // Un fichier illisible ne doit pas empêcher de vérifier les suivants.
-                inspection = new RegFileInspection
+                RegFileInspection inspection;
+                try
                 {
-                    Path = row.Path,
-                    Messages = [new RegFileMessage(IssueSeverity.Error, $"Lecture impossible : {ex.Message}")],
-                };
-            }
+                    inspection = await _inspector.InspectAsync(row.Path, cancellationToken).ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Un fichier illisible ne doit pas empêcher de vérifier les suivants.
+                    inspection = new RegFileInspection
+                    {
+                        Path = row.Path,
+                        Messages = [new RegFileMessage(IssueSeverity.Error, $"Lecture impossible : {ex.Message}")],
+                    };
+                }
 
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
+                cancellationToken.ThrowIfCancellationRequested();
+                row.Apply(inspection, _validator.Validate($"registry.regFiles[{Files.IndexOf(row)}]"));
+                ConvertFileCommand.NotifyCanExecuteChanged();
             }
-
-            row.Apply(inspection, _validator.Validate($"registry.regFiles[{Files.IndexOf(row)}]"));
+        }
+        catch (OperationCanceledException)
+        {
+            // Page quittée ou liste modifiée : une autre vérification prend le relais.
+        }
+        finally
+        {
+            EndWork();
         }
     }
 
@@ -604,7 +612,7 @@ public sealed partial class RegistryViewModel : PageViewModel
     /// <summary>Exécute une opération longue : occupation signalée, erreurs journalisées et affichées.</summary>
     private async Task RunAsync(string label, Func<Task> action)
     {
-        IsBusy = true;
+        BeginWork();
         try
         {
             using (_busy.Begin($"{label}…"))
@@ -619,7 +627,11 @@ public sealed partial class RegistryViewModel : PageViewModel
         }
         finally
         {
-            IsBusy = false;
+            EndWork();
         }
     }
+
+    private void BeginWork() => IsBusy = ++_pendingWork > 0;
+
+    private void EndWork() => IsBusy = --_pendingWork > 0;
 }

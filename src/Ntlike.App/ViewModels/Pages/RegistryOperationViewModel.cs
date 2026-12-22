@@ -195,7 +195,7 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
         RegistryValueType.MultiString => "Liste de textes : un élément par ligne.",
         RegistryValueType.DWord => "Nombre décimal (0 à 4294967295) ou hexadécimal (0x…).",
         RegistryValueType.QWord => "Nombre décimal ou hexadécimal (0x…, 16 chiffres au plus).",
-        _ => "Octets en hexadécimal : 01,ff,00 ou 01ff00. Le texte « hex:… » d'un fichier .reg est accepté.",
+        _ => "Octets en hexadécimal : 01,ff,00 ou 01ff00 (texte « hex:… » d'un fichier .reg accepté).",
     };
 
     /// <summary>Exemple affiché dans le champ vide.</summary>
@@ -246,7 +246,7 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
         }
 
         return !Preview.Translation.IsSupported || (Operation.Kind == RegistryOperationKind.DeleteKey && Preview.IsRefused)
-            ? Preview.Message
+            ? WithoutKey(Preview.Message)
             : ErrorAt(issues, ".key");
     }
 
@@ -264,7 +264,21 @@ public sealed partial class RegistryOperationViewModel : ObservableObject
 
         // La clé est vérifiée à part : seule la donnée est jugée ici.
         var problem = RegistryValueEncoder.Validate(OfflineRegistryTranslator.WithKey(Operation, "HKLM"));
-        return problem is null ? ErrorAt(issues, ".data") : $"{char.ToUpperInvariant(problem[0])}{problem[1..]} {DataHint}";
+        return problem is null ? ErrorAt(issues, ".data") : $"Donnée invalide. {DataHint}";
+    }
+
+    /// <summary>Raison d'un refus sans le rappel de la clé (« Clé de registre « … » refusée : »), inutile à côté du champ.</summary>
+    private static string? WithoutKey(string? message)
+    {
+        const string marker = " refusée : ";
+        var index = message?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
+        if (index < 0 || !message!.StartsWith("Clé de registre", StringComparison.Ordinal))
+        {
+            return message;
+        }
+
+        var reason = message[(index + marker.Length)..];
+        return reason.Length == 0 ? message : char.ToUpperInvariant(reason[0]) + reason[1..];
     }
 
     private static string? ErrorAt(IEnumerable<ValidationIssue> issues, string pathSuffix) =>
