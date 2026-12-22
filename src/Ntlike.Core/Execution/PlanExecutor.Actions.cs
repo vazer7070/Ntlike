@@ -347,13 +347,39 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"{ActionText.Title(action)} : chemin introuvable ({action.Path}).");
             }
 
-            if (action.TakeOwnership)
+            // D'un lien (jonction, lien symbolique), seul le lien est supprimé : takeown et icacls changeraient sa cible.
+            if (action.TakeOwnership && !Files.IsLink(action.Path))
             {
-                await TakeOwnershipAsync(context, action.Path, isDirectory && action.Recurse, token).ConfigureAwait(false);
+                var recurse = isDirectory && action.Recurse && await RemoveLinksAsync(context, action.Path, token).ConfigureAwait(false);
+                await TakeOwnershipAsync(context, action.Path, recurse, token).ConfigureAwait(false);
             }
 
             Files.Delete(action.Path, action.Recurse);
             Log(ExecutionLogLevel.Info, $"Supprimé : {action.Path}");
+        }
+
+        /// <summary>
+        /// Avant une prise de possession récursive, supprime les liens contenus dans le dossier (qui va être supprimé).
+        /// <c>takeown /R</c> et <c>icacls /T</c> les suivraient ; or la cible des jonctions d'une image Windows est un chemin
+        /// absolu (<c>C:\Users\Public\Music</c>…) : le propriétaire et les droits de dossiers de cet ordinateur seraient changés.
+        /// </summary>
+        /// <returns>Faux s'il reste un lien : aucune commande récursive ne doit alors être lancée.</returns>
+        private async Task<bool> RemoveLinksAsync(StepContext context, string path, CancellationToken token)
+        {
+            var granted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (Files.DeleteLinks(path) is { } refused)
+            {
+                if (!granted.Add(refused))
+                {
+                    AddWarning(context, $"Un lien (jonction) contenu dans {refused} n'a pas pu être supprimé : les droits du contenu de {path} ne sont pas modifiés, car ces commandes suivraient le lien hors de l'image.");
+                    return false;
+                }
+
+                // Dossier protégé : droits sur ce seul dossier, puis nouvelle tentative.
+                await TakeOwnershipAsync(context, refused, recurse: false, token).ConfigureAwait(false);
+            }
+
+            return true;
         }
 
         /// <summary>

@@ -984,6 +984,89 @@ function Clear-NtlReadOnlyTree {
     }
 }
 
+# Liens (jonctions, liens symboliques) d'un dossier à supprimer : retirés à tous les
+# niveaux, sans les suivre ni toucher à leur cible. Retourne une chaîne vide s'il n'en
+# reste aucun, sinon le premier dossier illisible ou dont un lien n'a pas pu être retiré.
+function Remove-NtlLinks {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $children = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($item in (New-Object System.IO.DirectoryInfo($Path)).GetFileSystemInfos()) {
+            $isFolder = $item -is [System.IO.DirectoryInfo]
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+                if ($isFolder) {
+                    $children.Add($item.FullName)
+                }
+            }
+            elseif ($isFolder) {
+                try {
+                    # Sans récursion : seul un lien (ou un dossier vide) peut être supprimé ainsi.
+                    [System.IO.Directory]::Delete($item.FullName, $false)
+                }
+                catch [System.IO.IOException] {
+                    # 0x80070091 (dossier non vide) : point d'analyse d'une autre nature, dossier ordinaire.
+                    if ($_.Exception.GetBaseException().HResult -ne -2147024751) {
+                        throw
+                    }
+                    $children.Add($item.FullName)
+                }
+            }
+            elseif ($item.LinkType -eq 'SymbolicLink') {
+                [System.IO.File]::Delete($item.FullName)
+            }
+        }
+    }
+    catch {
+        return $Path
+    }
+    foreach ($child in $children) {
+        $refused = Remove-NtlLinks -Path $child
+        if ($refused) {
+            return $refused
+        }
+    }
+    return ''
+}
+
+# Groupe Administrateurs désigné par son SID : indépendant de la langue. Échecs
+# tolérés : la suppression qui suit signale la vraie erreur.
+function Grant-NtlOwnership {
+    param([Parameter(Mandatory = $true)][string]$Path, [switch]$Recurse)
+    $takeown = '/F ' + (ConvertTo-NtlArgument -Value $Path) + ' /A'
+    $grant = (ConvertTo-NtlArgument -Value $Path) + ' /grant *S-1-5-32-544:F'
+    if ($Recurse) {
+        $takeown += ' /R /D ' + (Get-NtlYesAnswer)
+        $grant += ' /T'
+    }
+    $grant += ' /C /Q'
+    Invoke-NtlProcess -FileName 'takeown.exe' -Arguments $takeown -Description ('Prendre possession de ' + $Path) -AllowFailure
+    Invoke-NtlProcess -FileName 'icacls.exe' -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
+}
+
+# takeown /R et icacls /T suivent les liens, or la cible des jonctions d'une image
+# Windows est un chemin absolu (« C:\Users\Public\Music »...) : le propriétaire et les
+# droits de dossiers de cet ordinateur seraient changés. Les liens du dossier, qui va
+# être supprimé, sont donc retirés d'abord ; s'il en reste un, rien n'est récursif.
+function Grant-NtlTreeOwnership {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $granted = @{}
+    while ($true) {
+        $refused = Remove-NtlLinks -Path $Path
+        if (-not $refused) {
+            Grant-NtlOwnership -Path $Path -Recurse
+            return
+        }
+        if ($granted.ContainsKey($refused)) {
+            Add-NtlWarning -Message ('Un lien (jonction) contenu dans ' + $refused + ' n''a pas pu être supprimé : les droits du contenu de ' + $Path + ' ne sont pas modifiés, car ces commandes suivraient le lien hors de l''image.')
+            Grant-NtlOwnership -Path $Path
+            return
+        }
+        # Dossier protégé : droits sur ce seul dossier, puis nouvelle tentative.
+        $granted[$refused] = $true
+        Grant-NtlOwnership -Path $refused
+    }
+}
+
 function Remove-NtlPath {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -1000,23 +1083,26 @@ function Remove-NtlPath {
         }
         throw ('Chemin introuvable : ' + $Path)
     }
-    if ($TakeOwnership) {
-        # Groupe Administrateurs désigné par son SID : indépendant de la langue.
-        $takeown = '/F ' + (ConvertTo-NtlArgument -Value $Path) + ' /A'
-        $grant = (ConvertTo-NtlArgument -Value $Path) + ' /grant *S-1-5-32-544:F'
+    # D'un lien, seul le lien est supprimé : takeown et icacls changeraient sa cible.
+    $isLink = Test-NtlReparsePoint -Path $Path
+    if ($isLink -and $isFile) {
+        $isLink = (Get-Item -LiteralPath $Path -Force).LinkType -eq 'SymbolicLink'
+    }
+    if ($TakeOwnership -and -not $isLink) {
         if ($isDirectory -and $Recurse) {
-            $takeown += ' /R /D ' + (Get-NtlYesAnswer)
-            $grant += ' /T'
+            Grant-NtlTreeOwnership -Path $Path
         }
-        $grant += ' /C /Q'
-        Invoke-NtlProcess -FileName 'takeown.exe' -Arguments $takeown -Description ('Prendre possession de ' + $Path) -AllowFailure
-        Invoke-NtlProcess -FileName 'icacls.exe' -Arguments $grant -Description ('Accorder le contrôle total aux Administrateurs sur ' + $Path) -AllowFailure
+        else {
+            Grant-NtlOwnership -Path $Path
+        }
     }
     if ($isFile) {
-        Clear-NtlReadOnly -Path $Path
+        if (-not $isLink) {
+            Clear-NtlReadOnly -Path $Path
+        }
         [System.IO.File]::Delete($Path)
     }
-    elseif (Test-NtlReparsePoint -Path $Path) {
+    elseif ($isLink) {
         # Jonction ou lien symbolique : seul le lien est supprimé, jamais sa cible.
         [System.IO.Directory]::Delete($Path, $false)
     }

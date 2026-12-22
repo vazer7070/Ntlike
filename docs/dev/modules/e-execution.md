@@ -155,7 +155,7 @@ reprise impossible) s'appliquent aussi en simulation.
 | `WriteTextFileAction` | Représentabilité vérifiée **avant** toute écriture (ASCII strict). `Overwrite = false` : fichier existant conservé. Dossier parent créé. `Sensitive` : contenu jamais journalisé ; une erreur d'encodage ne cite pas le caractère fautif. |
 | `CopyAction` | Fichier (destination = chemin complet) ou dossier (contenu copié, sous-dossiers si `Recurse`). `Overwrite = false` : fichiers existants conservés. Source absente : échec. `Sensitive` : copie identique, mais le journal et l'aperçu signalent un contenu sensible, jamais journalisé. |
 | `CreateDirectoryAction` | Création récursive. |
-| `DeletePathAction` | `IgnoreMissing` ; `TakeOwnership` : `takeown /F … /A [/R /D <oui localisé>]` puis `icacls … /grant *S-1-5-32-544:F [/T] /C /Q` (groupe Administrateurs par SID), échecs tolérés. La réponse « oui » de `takeown /D` dépend de la langue : elle est lue une fois dans l'invite de `choice` (`[O,N]?` → `O`), `Y` à défaut. |
+| `DeletePathAction` | `IgnoreMissing` ; `TakeOwnership` : `takeown /F … /A [/R /D <oui localisé>]` puis `icacls … /grant *S-1-5-32-544:F [/T] /C /Q` (groupe Administrateurs par SID), échecs tolérés. La réponse « oui » de `takeown /D` dépend de la langue : elle est lue une fois dans l'invite de `choice` (`[O,N]?` → `O`), `Y` à défaut. Ces commandes récursives suivent les liens, or les jonctions d'une image ont une cible absolue (`C:\Users\Public\Music`…), donc un dossier de l'ordinateur de construction : les liens du dossier sont supprimés **avant** (`IFileSystem.DeleteLinks`, avec prise de possession non récursive des seuls dossiers qui refusent) ; s'il en reste un, avertissement et aucune commande récursive. Chemin qui est lui-même un lien : seul le lien est supprimé, sans `takeown` ni `icacls`. |
 | `MessageAction` | `Info` → `Output` ; `Warning` → avertissement de l'étape. |
 | `ApplyRegistryAction` | Toutes les opérations sont **validées d'abord** (clé vide, racine inconnue, données DWORD/QWORD/binaires invalides) : une seule invalide fait échouer l'action sans rien écrire (message : numéro de l'opération, description masquée, cause). Puis `IRegistryEditor` (absent ou indisponible → échec explicite), jeton `{ControlSet}` résolu par la valeur `Select\Current` de chaque ruche SYSTEM (`ControlSetResolver`, journalisé), `Apply(operations, Verify)` ; ses avertissements deviennent ceux de l'étape. |
 | `UnhidePackagesAction` | `IRegistryEditor.UnhidePackages(SoftwareMountKey, token)` (absent ou indisponible → échec explicite) : chaque paquet CBS de la ruche SOFTWARE montée reçoit `Visibility = 1` et perd sa sous-clé `Owners`. Une ligne de bilan (nombre de paquets, valeurs modifiées, sous-clés supprimées). Les paquets non modifiés sont détaillés dans le journal et résumés en un avertissement ; l'action n'échoue que si aucun paquet n'est trouvé ou modifiable. Voir `b-registry-files.md`. |
@@ -247,6 +247,10 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
 - **Liens symboliques et jonctions jamais suivis** (copie, suppression, énumération, retrait de la lecture seule) : un lien
   est supprimé lui-même, sa cible reste intacte. Une jonction d'une image Windows ne peut donc pas entraîner la copie ou la
   suppression de fichiers extérieurs.
+- `IsLink` : le chemin est lui-même une jonction ou un lien symbolique (les autres points d'analyse, fichiers à la demande ou
+  d'une image montée par exemple, n'en sont pas). `DeleteLinks` : supprime les liens d'un dossier à tous les niveaux sans les
+  suivre ; retourne le premier dossier qui refuse, `null` s'il n'en reste aucun. Ces deux membres d'`IFileSystem` ont une
+  implémentation par défaut sans effet : une doublure ou une autre implémentation reste compatible.
 - `EnumerateFiles` : motif `*`/`?` insensible à la casse (`*.*` ou vide = tous), chemins complets triés, dossier absent →
   liste vide.
 
@@ -435,6 +439,8 @@ Recommandations d'intégration :
   programme attend un accusé de réception), arguments MSVCRT, délai et arborescence, annulation, encodages, descendant
   détaché ; `OutputLineSplitterTests` : découpage sur tous les cas de fin de ligne, quelles que soient les limites des blocs.
 - `PhysicalFileSystemTests` : octets exacts, lecture seule, fusion de dossiers, liens non suivis, énumération.
+- `DeleteOwnershipTests` : prise de possession d'un dossier qui contient de vrais liens (exécuteur et script) : aucun lien ne
+  reste au lancement des commandes récursives, cible intacte, dossiers qui refusent.
 - `PowerShellScriptExporterTests` : validité **PowerShell 5.1** (`ScriptChecks.AssertPowerShell51`, analyse par l'AST de
   `pwsh`), déterminisme, en-tête, paramètres, secrets absents par défaut (y compris en Base64), littéraux piégés, registre,
   actions dynamiques, données sensibles signalées.
@@ -453,7 +459,8 @@ Aucun test n'exige Windows, DISM ni les droits d'administrateur.
 
 - Rien n'est testé sur un vrai Windows avec dism.exe, reg.exe ou takeown.exe dans cet environnement : les comportements
   propres à Windows (page de code OEM, `taskkill`, jonctions NTFS, réponse localisée de `takeown`, privilèges) sont
-  implémentés d'après la documentation et vérifiés seulement par analogie sous Linux.
+  implémentés d'après la documentation et vérifiés seulement par analogie sous Linux. Le fait que `takeown /R` et `icacls /T`
+  suivent les liens n'a pas été mesuré : le code s'en protège dans tous les cas.
 - Le code de sortie 3010 n'est pas vérifiable à l'exécution réelle sous Linux (codes tronqués à 8 bits) ; il est couvert
   par les doublures.
 - Script exporté : import du registre par `reg.exe` (refus UCPD et TrustedInstaller possibles, `Verify` non reproduit) ;

@@ -63,6 +63,23 @@ public interface IFileSystem
     void Delete(string path, bool recurse);
 
     IEnumerable<string> EnumerateFiles(string directory, string searchPattern, bool recurse);
+
+    /// <summary>
+    /// Vrai si le chemin est lui-même un lien (jonction, lien symbolique). Dans une image Windows, la cible d'une jonction est
+    /// un chemin absolu (<c>C:\ProgramData</c>, <c>C:\Users\Public\Music</c>…) : une fois l'image montée, c'est un dossier de
+    /// l'ordinateur de construction.
+    /// </summary>
+    bool IsLink(string path) => false;
+
+    /// <summary>
+    /// Supprime les liens (jonctions, liens symboliques) contenus dans un dossier, à tous les niveaux, sans les suivre ni
+    /// toucher à leur cible.
+    /// </summary>
+    /// <returns>
+    /// Null s'il ne reste aucun lien ; sinon le premier dossier dont le contenu n'a pas pu être lu, ou dont un lien n'a pas pu
+    /// être supprimé (accès refusé…).
+    /// </returns>
+    string? DeleteLinks(string directory) => null;
 }
 
 /// <summary>Options d'exécution d'un plan.</summary>
