@@ -2,6 +2,26 @@
 #
 # Un motif suit l'arborescence : « * » et « ? » valent pour un nom, « ** » pour tous les niveaux.
 
+# ntl_write CHEMIN DROITS CONTENU
+ntl_write() {
+    local path=$NTL_TARGET$1
+    mkdir -p -- "$(dirname -- "$path")"
+    printf '%s' "$3" >"$path"
+    chmod -- "$2" "$path"
+}
+
+# ntl_copy ENTRÉE CHEMIN : fichier ou dossier de l'ordinateur, visible sous $NTL_DIR/inputs.
+ntl_copy() {
+    local from=$NTL_DIR/inputs/$1 path=$NTL_TARGET$2
+    mkdir -p -- "$(dirname -- "$path")"
+    if [ -d "$from" ]; then
+        mkdir -p -- "$path"
+        cp -R --preserve=mode,timestamps,links -- "$from/." "$path/"
+    else
+        cp --preserve=mode,timestamps -- "$from" "$path"
+    fi
+}
+
 # Dossiers en mémoire du système : ce qui y est écrit disparaît, rien n'y est retiré.
 ntl_files_volatile() { case $1 in /proc | /proc/* | /sys | /sys/* | /dev | /dev/* | /run | /run/*) return 0 ;; *) return 1 ;; esac }
 
@@ -409,6 +429,11 @@ ntl_files_remove() {
     done
     ntl_files_batch rm -rf --one-file-system -- "${list[@]}" || true
     for path in "${list[@]}"; do if [ -e "$path" ] || [ -L "$path" ]; then ntl_warn "Non retiré : $path"; fi; done
+}
+
+# ntl_files_replace CHEMIN LIGNE… : vide un chemin que l'étape va remplir ; les lignes « ! » gardent ce qu'elles désignent.
+ntl_files_replace() {
+    if [ -e "$1" ] || [ -L "$1" ]; then ntl_files_remove "$@"; fi
 }
 
 # Contenu d'un dossier retiré dont une partie est gardée, ajouté à « list » de l'appelant.
