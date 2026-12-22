@@ -104,6 +104,27 @@ public class RegistryBrowserViewModelTests
     }
 
     [Fact]
+    public async Task AMissingKeyIsLookedForAgainWhenTheImageIsReadAgain()
+    {
+        const string added = @"HKLM\SOFTWARE\Fabrikam";
+        var inventory = SampleImage();
+        using var host = CreateHost(inventory);
+        var browser = (await ShowAsync(host, Contoso)).Browser;
+        browser.Address = added;
+        await browser.GoCommand.ExecuteAsync(null);
+
+        await browser.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Clé absente de l'image.", browser.Error);
+        Assert.Equal(["SOFTWARE", "SYSTEM"], browser.Nodes[0].Children.Select(c => c!.Name));
+
+        inventory.AddKey(added);
+        await browser.RefreshCommand.ExecuteAsync(null);
+        Assert.Null(browser.Error);
+        Assert.Equal(added, browser.KeyPath);
+        Assert.Equal("Fabrikam", browser.SelectedNode?.Name);
+    }
+
+    [Fact]
     public async Task AValueOfTheImageIsChangedThroughAnOperation()
     {
         using var host = CreateHost(SampleImage());
