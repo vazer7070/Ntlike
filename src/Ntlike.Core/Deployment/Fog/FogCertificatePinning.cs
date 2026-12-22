@@ -123,8 +123,9 @@ public static class FogCertificatePinning
     public static RemoteCertificateValidationCallback CreateCallback(string fingerprint, X509Certificate2? pinnedRoot = null)
     {
         var pin = NormalizeFingerprint(fingerprint);
-        return (_, certificate, chain, errors) =>
+        return (sender, certificate, chain, errors) =>
         {
+            errors = CompleteNameCheck(sender, certificate, errors);
             using var leaf = certificate is null ? null : new X509Certificate2(certificate);
             var presented = chain?.ChainElements.Select(e => e.Certificate).Skip(1).ToList() ?? [];
             if (chain is not null)
@@ -134,6 +135,41 @@ public static class FogCertificatePinning
 
             return Validate(leaf, presented, errors, pin, pinnedRoot);
         };
+    }
+
+    /// <summary>
+    /// Ajoute <see cref="SslPolicyErrors.RemoteCertificateNameMismatch"/> quand le nom ne correspond pas et que la pile TLS ne l'a pas dit :
+    /// Windows ne contrôle pas le nom d'un certificat dont la chaîne est incomplète, le cas d'une autorité épinglée.
+    /// </summary>
+    internal static SslPolicyErrors CompleteNameCheck(object sender, X509Certificate? certificate, SslPolicyErrors errors)
+    {
+        if (certificate is null || (sender as SslStream)?.TargetHostName is not { Length: > 0 } host)
+        {
+            return errors;
+        }
+
+        using var leaf = new X509Certificate2(certificate);
+        return CompleteNameCheck(leaf, host, errors);
+    }
+
+    /// <inheritdoc cref="CompleteNameCheck(object, X509Certificate?, SslPolicyErrors)"/>
+    internal static SslPolicyErrors CompleteNameCheck(X509Certificate2 certificate, string host, SslPolicyErrors errors)
+    {
+        const SslPolicyErrors name = SslPolicyErrors.RemoteCertificateNameMismatch;
+        if (errors == SslPolicyErrors.None || errors.HasFlag(name))
+        {
+            return errors;
+        }
+
+        try
+        {
+            return certificate.MatchesHostname(host) ? errors : errors | name;
+        }
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
+        {
+            // Nom du serveur ou liste des noms du certificat illisibles : rien ne prouve que c'est le bon serveur.
+            return errors | name;
+        }
     }
 
     /// <summary>Charge un certificat PEM ou DER (contenu d'un fichier <c>ca.cert.pem</c> / <c>ca.cert.der</c>).</summary>
