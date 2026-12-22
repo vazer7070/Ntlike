@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
@@ -31,6 +32,8 @@ public static class CliServices
         services.AddSingleton<SourceInspector>();
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<DeploymentArtifacts>();
+        services.AddSingleton<IFogClientFactory, FogClientFactory>();
+        services.AddSingleton<FogConnector>();
         return services;
     }
 }

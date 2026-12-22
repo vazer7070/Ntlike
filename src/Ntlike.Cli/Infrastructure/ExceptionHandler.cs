@@ -56,6 +56,7 @@ internal static class ExceptionHandler
         CliException cli => (cli.ExitCode, "Erreur", cli.Message, cli.Advice),
         CommandRuntimeException runtime => (ExitCodes.InvalidArguments, "Erreur", ParserMessages.Translate(runtime.Message), ParserMessages.HelpHint),
         CommandAppException app => (ExitCodes.InvalidArguments, "Erreur", ParserMessages.Translate(app.Message), ParserMessages.HelpHint),
+        OperationCanceledException { InnerException: TimeoutException } => (ExitCodes.RemoteServiceFailed, "Délai dépassé", "le serveur n'a pas répondu à temps.", null),
         OperationCanceledException => (ExitCodes.Cancelled, "Annulation", "Opération annulée.", null),
         DismException dism => (ExitCodes.ExecutionFailed, $"DISM a échoué ({dism.ErrorCode ?? "code " + dism.ExitCode.ToString(CultureInfo.InvariantCulture)})", dism.Message, dism.Explanation),
         PresetFormatException format => (ExitCodes.ValidationFailed, $"Preset illisible ({format.Code})", format.Message, null),

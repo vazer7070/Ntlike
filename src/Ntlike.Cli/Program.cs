@@ -134,6 +134,42 @@ public static class Program
         config.AddBranch("fog", fog =>
         {
             fog.SetDescription("FOG Project : artefacts de déploiement d'un preset, consultation et tâches du serveur.");
+            fog.AddCommand<FogTestCommand>("test")
+                .WithDescription("Teste la connexion au serveur FOG : réponse, version, chiffrement et validité du jeton.")
+                .WithExample("fog", "test", "poste.ntlike.json")
+                .WithExample("fog", "test", "--server", "https://fog.exemple.local/fog", "--token-env", "FOG_JETON");
+            fog.AddCommand<FogImagesCommand>("images")
+                .WithDescription("Liste les images du serveur FOG.")
+                .WithExample("fog", "images", "poste.ntlike.json")
+                .WithExample("fog", "images", "--server", "https://fog.exemple.local/fog", "--token-env", "FOG_JETON", "--json");
+            fog.AddCommand<FogHostsCommand>("hosts")
+                .WithDescription("Liste les hôtes du serveur FOG, ou trouve celui qui porte une adresse MAC.")
+                .WithExample("fog", "hosts", "poste.ntlike.json", "--search", "PC-")
+                .WithExample("fog", "hosts", "poste.ntlike.json", "--mac", "AA-BB-CC-DD-EE-FF", "--json");
+            fog.AddBranch("task", task =>
+            {
+                task.SetDescription("Crée, suit et annule les tâches de capture et de déploiement du serveur FOG.");
+                task.AddCommand<FogTaskListCommand>("list")
+                    .WithDescription("Liste les tâches actives.")
+                    .WithExample("fog", "task", "list", "--preset", "poste.ntlike.json");
+                task.AddCommand<FogTaskShowCommand>("show")
+                    .WithDescription("Affiche l'état et l'avancement d'une tâche.")
+                    .WithExample("fog", "task", "show", "45", "--preset", "poste.ntlike.json");
+                task.AddCommand<FogTaskCaptureCommand>("capture")
+                    .WithDescription("Crée une tâche de capture : l'image de l'hôte est remplacée par le contenu de son disque.")
+                    .WithExample("fog", "task", "capture", "PC-REFERENCE", "--preset", "poste.ntlike.json", "--wait");
+                task.AddCommand<FogTaskDeployCommand>("deploy")
+                    .WithDescription("Crée une tâche de déploiement : le disque de l'hôte est effacé et remplacé par son image.")
+                    .WithExample("fog", "task", "deploy", "PC-001", "--preset", "poste.ntlike.json")
+                    .WithExample("fog", "task", "deploy", "AA-BB-CC-DD-EE-FF", "--preset", "poste.ntlike.json", "--no-snapins", "--yes");
+                task.AddCommand<FogTaskWaitCommand>("wait")
+                    .WithDescription("Attend la fin d'une tâche ; le code de sortie est 8 si elle échoue ou si elle est annulée.")
+                    .WithExample("fog", "task", "wait", "45", "--preset", "poste.ntlike.json", "--timeout", "120");
+                task.AddCommand<FogTaskCancelCommand>("cancel")
+                    .WithDescription("Annule une tâche, ou la tâche active d'un hôte.")
+                    .WithExample("fog", "task", "cancel", "45", "--preset", "poste.ntlike.json")
+                    .WithExample("fog", "task", "cancel", "--host", "PC-001", "--preset", "poste.ntlike.json");
+            });
             fog.AddCommand<FogArtifactsCommand>("artifacts")
                 .WithDescription("Génère le kit de capture, l'entrée de menu iPXE et les snapins FOG d'un preset, sans construire d'image.")
                 .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog")

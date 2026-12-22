@@ -106,7 +106,7 @@ internal sealed class BuildCommand(
             return ExitCodes.ValidationFailed;
         }
 
-        if (!settings.WhatIf && !settings.Yes && !await ConfirmAsync(prepared.Plan, cancellationToken).ConfigureAwait(false))
+        if (!settings.WhatIf && !settings.Yes && !await Confirmation.AskAsync(console, $"Exécuter ces {prepared.Plan.Steps.Count} étapes ?", cancellationToken).ConfigureAwait(false))
         {
             errors.Console.WriteWarning("construction abandonnée : rien n'a été exécuté.");
             return ExitCodes.Cancelled;
@@ -201,18 +201,6 @@ internal sealed class BuildCommand(
         table.AddTextRow("Étapes", plan.Steps.Count.ToString(CultureInfo.InvariantCulture) + (longSteps > 0 ? $" (dont {longSteps} longues)" : string.Empty));
         table.AddTextRow("Mode", settings.WhatIf ? "simulation (rien n'est exécuté)" : "exécution");
         console.WriteFull(table);
-    }
-
-    private async Task<bool> ConfirmAsync(BuildPlan plan, CancellationToken cancellationToken)
-    {
-        var prompt = new ConfirmationPrompt(Markup.Escape($"Exécuter ces {plan.Steps.Count} étapes ?"))
-        {
-            Yes = 'o',
-            No = 'n',
-            DefaultValue = false,
-            InvalidChoiceMessage = "[red]Répondez par o (oui) ou n (non).[/]",
-        };
-        return await prompt.ShowAsync(console, cancellationToken).ConfigureAwait(false);
     }
 
     private string? ResolveLogFile(Settings settings, BuildPlan plan)
