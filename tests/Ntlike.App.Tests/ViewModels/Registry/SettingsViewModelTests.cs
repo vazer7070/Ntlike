@@ -415,9 +415,12 @@ public class SettingsViewModelTests
         if (severity is null)
         {
             Assert.Empty(page.OemLogo.Messages);
+            Assert.Equal(LogLevel.Success, page.OemLogo.EffectStatus);
         }
         else
         {
+            // Pas de coche verte à côté d'une remarque, même si le fichier est copié quand même.
+            Assert.Equal(LogLevel.Info, page.OemLogo.EffectStatus);
             var message = Assert.Single(page.OemLogo.Messages);
             Assert.Equal(severity, message.Severity);
             Assert.Contains(text!, message.Message);

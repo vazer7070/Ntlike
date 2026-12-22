@@ -46,8 +46,8 @@ public abstract class CheckedInput : ObservableObject
     /// <summary>Ce qui sera fait dans l'image, « Vérification… » pendant le contrôle, ou null s'il n'y a rien à annoncer.</summary>
     public string? Effect => _isPending ? "Vérification…" : _check.Effect;
 
-    /// <summary>Gravité de <see cref="Effect"/>, pour son icône.</summary>
-    public LogLevel EffectStatus => _isPending ? LogLevel.Debug : IsActive ? LogLevel.Success : LogLevel.Info;
+    /// <summary>Gravité de <see cref="Effect"/>, pour son icône : une coche verte seulement s'il n'y a aucune remarque.</summary>
+    public LogLevel EffectStatus => _isPending ? LogLevel.Debug : IsActive && Messages.Count == 0 ? LogLevel.Success : LogLevel.Info;
 
     /// <summary>Contrôle en cours, ou terminé.</summary>
     internal Task Completion { get; private set; } = Task.CompletedTask;

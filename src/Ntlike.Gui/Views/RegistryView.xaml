@@ -77,7 +77,8 @@
           <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource MessageTemplate}" Focusable="False" />
         </ScrollViewer>
         <DataGrid Grid.Row="2" ItemsSource="{Binding Operations}" IsReadOnly="True" SelectionMode="Single" CanUserSortColumns="False"
-                  Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}}">
+                  Visibility="{Binding HasOperations, Converter={StaticResource BoolToVisibility}}"
+                  AutomationProperties.Name="Opérations du fichier .reg">
           <DataGrid.Columns>
             <DataGridTemplateColumn Width="30">
               <DataGridTemplateColumn.CellTemplate>

@@ -203,16 +203,16 @@
                 <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
               <TextBlock Text="Fabricant" VerticalAlignment="Center" />
-              <TextBox Grid.Column="1" Margin="0,4,16,4" Text="{Binding Manufacturer, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. Contoso" />
+              <TextBox Grid.Column="1" Margin="0,4,16,4" Text="{Binding Manufacturer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fabricant" infra:Placeholder.Text="ex. Contoso" />
               <TextBlock Grid.Column="2" Text="Modèle" VerticalAlignment="Center" />
-              <TextBox Grid.Column="3" Margin="0,4" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. Poste bureautique" />
+              <TextBox Grid.Column="3" Margin="0,4" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modèle" infra:Placeholder.Text="ex. Poste bureautique" />
               <TextBlock Grid.Row="1" Text="Téléphone" VerticalAlignment="Center" />
-              <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,16,4" Text="{Binding SupportPhone, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. 01 23 45 67 89" />
+              <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,16,4" Text="{Binding SupportPhone, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Téléphone du support" infra:Placeholder.Text="ex. 01 23 45 67 89" />
               <TextBlock Grid.Row="1" Grid.Column="2" Text="Horaires" VerticalAlignment="Center" />
-              <TextBox Grid.Row="1" Grid.Column="3" Margin="0,4" Text="{Binding SupportHours, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. 8 h à 18 h" />
-              <TextBlock Grid.Row="2" Text="Site du support" VerticalAlignment="Center" />
+              <TextBox Grid.Row="1" Grid.Column="3" Margin="0,4" Text="{Binding SupportHours, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Horaires du support" infra:Placeholder.Text="ex. 8 h à 18 h" />
+              <TextBlock Grid.Row="2" Text="Site du support" VerticalAlignment="Top" Margin="0,11,0,0" />
               <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4">
-                <TextBox Text="{Binding SupportUrl, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="ex. https://support.contoso.example" />
+                <TextBox Text="{Binding SupportUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Site du support" infra:Placeholder.Text="ex. https://support.contoso.example" />
                 <TextBlock Text="{Binding SupportUrlProblem, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding SupportUrlProblem, Converter={StaticResource NullToVisibility}}" />
               </StackPanel>
