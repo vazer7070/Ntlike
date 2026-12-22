@@ -322,11 +322,15 @@ public sealed class BuildService
         return plan;
     }
 
-    private PlanContext? CreateContext() =>
+    /// <summary>Contexte neuf pour la source de la session, ou null sans source.</summary>
+    internal PlanContext? CreateContext() =>
         string.IsNullOrWhiteSpace(_session.SourcePath) ? null : CreateContext(CreateRequest());
 
-    /// <summary>Contexte pour les calculs sans plan : aucun secret n'y est résolu et aucun fichier n'y est lu.</summary>
-    private PlanContext CreateContext(BuildRequest request) =>
+    /// <summary>
+    /// Contexte neuf pour interroger les planificateurs sans construire de plan : aucun secret n'y est résolu et aucun
+    /// fichier n'y est lu.
+    /// </summary>
+    internal PlanContext CreateContext(BuildRequest request) =>
         new(_session.Preset, request, new WorkspaceLayout(request.WorkspaceRoot), SecretResolver.Basic, _tools);
 
     private ScriptExportOptions CompleteOptions(BuildPlan plan, ScriptExportOptions? options)
