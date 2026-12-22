@@ -1,7 +1,18 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
+using Ntlike.Gui.Infrastructure;
 using Ntlike.Gui.Tests.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Scenarios;
@@ -89,4 +100,187 @@ internal sealed class SourceScenarios : IGuiScenarioSource
 
     private static MountedImageInfo Mounted(string directory, string image, int index, bool readWrite, string status) =>
         new() { MountDir = directory, ImageFile = image, Index = index, ReadWrite = readWrite, Status = status };
+}
+
+/// <summary>Boîtes de dialogue des presets et dépôt de fichiers dans la vraie fenêtre.</summary>
+public sealed class SourceWindowTests
+{
+    private const string LongPath = @"\\fichiers.contoso.lan\deploiement\presets\postes-accueil-et-salles-de-reunion-2026.ntlike.json";
+
+    private static readonly PresetProperties Properties = new("Postes de l'accueil", "Sans applications grand public.", null)
+    {
+        Details = $"Fichier : {LongPath}\nCréé le 4 mars 2026, enregistré le 5 mars 2026 à 09:05.",
+    };
+
+    private static readonly PresetSaveWarning Warning = new(
+        LongPath,
+        ["Ce fichier contient des propriétés que cette version de NTLike ne connaît pas ; elles seront perdues : components.futur.", "Le preset contient des mots de passe en clair."],
+        ReplacesFile: true);
+
+    [Fact]
+    public void TheTemplateDialogOffersEveryTemplate()
+    {
+        var templates = PresetTemplates.List();
+        var (choice, problems) = Answer(d => d.ChooseTemplate(templates), dialog =>
+        {
+            var list = Find<ListBox>(dialog);
+            Assert.Equal(templates.Count, list.Items.Count);
+            Assert.Equal(templates[0].Name, Find<TextBox>(dialog).Text);
+            list.SelectedIndex = 1;
+            Assert.Equal(templates[1].Name, Find<TextBox>(dialog).Text);
+
+            // Un nom saisi n'est pas remplacé par celui du modèle choisi ensuite ; sans nom, rien ne peut être créé.
+            Find<TextBox>(dialog).Text = string.Empty;
+            Assert.False(Button(dialog, "Créer le preset").IsEnabled);
+            Find<TextBox>(dialog).Text = "  Postes 2026 ";
+            list.SelectedIndex = 2;
+            Click(dialog, "Créer le preset");
+        });
+
+        Assert.Equal(new PresetTemplateChoice(templates[2].Id, "Postes 2026"), choice);
+        Assert.Empty(problems);
+    }
+
+    [Fact]
+    public void ThePropertiesDialogReturnsTheEditedTexts()
+    {
+        var (edited, problems) = Answer(d => d.EditProperties(Properties), dialog =>
+        {
+            var fields = LayoutAudit.VisibleElements(dialog).OfType<TextBox>().ToList();
+            Assert.Equal(["Postes de l'accueil", string.Empty, "Sans applications grand public."], fields.Select(f => f.Text));
+            fields[0].Text = " ";
+            Assert.False(Button(dialog, "OK").IsEnabled);
+            fields[0].Text = "Accueil";
+            fields[1].Text = "Service informatique";
+            Click(dialog, "OK");
+        });
+
+        Assert.Equal(new PresetProperties("Accueil", "Sans applications grand public.", "Service informatique"), edited);
+        Assert.Empty(problems);
+    }
+
+    [Theory]
+    [InlineData("Enregistrer sous…", true, PresetSaveChoice.SaveAs)]
+    [InlineData("Enregistrer quand même", true, PresetSaveChoice.Save)]
+    [InlineData("Enregistrer quand même", false, PresetSaveChoice.Save)]
+    [InlineData(null, true, PresetSaveChoice.Cancel)]
+    public void TheSaveWarningReturnsTheDecision(string? button, bool replacesFile, PresetSaveChoice expected)
+    {
+        var (choice, problems) = Answer<PresetSaveChoice?>(d => d.ConfirmSave(Warning with { ReplacesFile = replacesFile }), dialog =>
+        {
+            // Le bouton par défaut ne perd jamais rien.
+            var safe = LayoutAudit.VisibleElements(dialog).OfType<Button>().Single(b => b.IsDefault);
+            Assert.Equal(replacesFile ? "Enregistrer sous…" : "Annuler", safe.Content);
+            if (button is not null)
+            {
+                Click(dialog, button);
+            }
+        });
+
+        Assert.Equal(expected, choice);
+        Assert.Empty(problems);
+    }
+
+    /// <summary>
+    /// Message envoyé par l'Explorateur à une fenêtre élevée : la page reçoit le dépôt par ses événements WPF habituels. Vérifie aussi que
+    /// le constructeur interne de WPF utilisé par <see cref="ElevatedFileDrop"/> existe toujours.
+    /// </summary>
+    [Fact]
+    public void AFileDroppedByWindowsReachesThePage()
+    {
+        var (source, errors) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get(GuiScenario.Empty), new Size(1320, 860));
+            session.Host.Main.SelectedPage = session.Host.Get<SourceViewModel>();
+            WpfHost.Pump(TimeSpan.FromMilliseconds(150));
+
+            var window = Application.Current.Windows.OfType<MainWindow>().Single();
+            Assert.True(ElevatedFileDrop.Attach(window));
+            Assert.True(PostMessage(new WindowInteropHelper(window).Handle, 0x0233, CreateDrop(700, 400, SampleImage.MediaRoot), IntPtr.Zero));
+            WpfHost.PumpWhile(() => session.Host.Session.SourcePath is null, TimeSpan.FromSeconds(5));
+            WpfHost.PumpWhile(() => session.Host.Main.Busy.IsBusy, TimeSpan.FromSeconds(5));
+            return (session.Host.Session.SourcePath, session.TakeExceptions());
+        });
+
+        Assert.Empty(errors);
+        Assert.Equal(SampleImage.MediaRoot, source);
+    }
+
+    /// <summary>Ouvre une boîte modale, laisse <paramref name="act"/> y répondre, puis la ferme si elle est encore ouverte.</summary>
+    /// <returns>La réponse de la boîte et ses défauts : liaisons fausses, textes coupés.</returns>
+    private static (T? Result, List<string> Problems) Answer<T>(Func<WpfPresetDialogs, T?> show, Action<Window> act) => WpfHost.Run(() =>
+    {
+        var problems = new List<string>();
+        Exception? failure = null;
+        using var listener = BindingErrorListener.Attach();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        timer.Tick += (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsVisible && w.GetType().Namespace == "Ntlike.Gui.Dialogs") is not { } dialog)
+            {
+                return;
+            }
+
+            timer.Stop();
+            try
+            {
+                problems.AddRange(LayoutAudit.Inspect((FrameworkElement)dialog.Content));
+                act(dialog);
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+
+            if (dialog.IsVisible)
+            {
+                dialog.Close();
+            }
+        };
+        timer.Start();
+        var result = show(new WpfPresetDialogs());
+        timer.Stop();
+        problems.AddRange(listener.TakeErrors());
+        return failure is null ? (result, problems) : throw new InvalidOperationException("Échec dans la boîte de dialogue : " + failure.Message, failure);
+    });
+
+    private static T Find<T>(Window dialog)
+        where T : FrameworkElement => LayoutAudit.VisibleElements(dialog).OfType<T>().First();
+
+    private static Button Button(Window dialog, string text) =>
+        LayoutAudit.VisibleElements(dialog).OfType<Button>().Single(b => text.Equals(b.Content));
+
+    private static void Click(Window dialog, string text) => Button(dialog, text).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    /// <summary>Mémoire partagée d'un <c>WM_DROPFILES</c> : structure DROPFILES, puis les chemins terminés par deux zéros.</summary>
+    private static IntPtr CreateDrop(int x, int y, params string[] files)
+    {
+        const int HeaderSize = 20;
+        const uint Movable = 2;
+        var paths = Encoding.Unicode.GetBytes(string.Join('\0', files) + "\0\0");
+        var memory = GlobalAlloc(Movable, (nuint)(HeaderSize + paths.Length));
+        var data = GlobalLock(memory);
+        Marshal.WriteInt32(data, 0, HeaderSize);
+        Marshal.WriteInt32(data, 4, x);
+        Marshal.WriteInt32(data, 8, y);
+        Marshal.WriteInt32(data, 12, 0);
+        Marshal.WriteInt32(data, 16, 1);
+        Marshal.Copy(paths, 0, data + HeaderSize, paths.Length);
+        _ = GlobalUnlock(memory);
+        return memory;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GlobalAlloc(uint flags, nuint size);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GlobalLock(IntPtr memory);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalUnlock(IntPtr memory);
 }

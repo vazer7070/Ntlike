@@ -15,6 +15,7 @@ public partial class PresetPropertiesDialog : Window
         DescriptionField.Text = current.Description ?? string.Empty;
         DetailsText.Text = current.Details ?? string.Empty;
         DetailsText.Visibility = string.IsNullOrEmpty(current.Details) ? Visibility.Collapsed : Visibility.Visible;
+        CheckName();
         Loaded += (_, _) =>
         {
             NameField.Focus();
@@ -33,7 +34,9 @@ public partial class PresetPropertiesDialog : Window
             : null;
     }
 
-    private void OnNameChanged(object sender, TextChangedEventArgs e)
+    private void OnNameChanged(object sender, TextChangedEventArgs e) => CheckName();
+
+    private void CheckName()
     {
         var isValid = !string.IsNullOrWhiteSpace(NameField.Text);
         OkButton.IsEnabled = isValid;

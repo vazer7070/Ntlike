@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Nouveau preset depuis un modèle"
         Width="700"
-        Height="600"
+        Height="680"
         MinWidth="520"
         MinHeight="400"
         ResizeMode="CanResize"
@@ -25,8 +25,13 @@
                Text="Un modèle est un point de départ : ses options sont copiées dans un nouveau preset, où tout reste modifiable. Adaptez au minimum les noms de serveurs, de domaine et les comptes." />
 
     <!-- CanContentScroll="False" : les descriptions n'ont pas la même hauteur, le défilement au pixel évite les sauts. -->
-    <ListBox x:Name="TemplateList" Grid.Row="1" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Modèles"
+    <ListBox x:Name="TemplateList" Grid.Row="1" ScrollViewer.CanContentScroll="False" TextSearch.TextPath="Name" AutomationProperties.Name="Modèles"
              SelectionChanged="OnTemplateChanged" MouseDoubleClick="OnDoubleClick">
+      <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+        </Style>
+      </ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate>
         <DataTemplate>
           <StackPanel Margin="0,3">
