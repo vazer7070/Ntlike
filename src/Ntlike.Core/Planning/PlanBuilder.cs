@@ -88,6 +88,8 @@ public sealed class PlanBuilder
 
             context.BeginEdition(target);
             Add(ImagePlanner.Mount(context));
+            Add(ImagePlanner.SetEdition(context));
+            target = context.Target!;
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));

@@ -211,7 +211,7 @@ public static partial class UnattendValidation
 
         return ProductKeyPattern().IsMatch(NormalizeProductKey(key))
             ? null
-            : "la clé de produit doit comporter cinq groupes de cinq lettres ou chiffres (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)";
+            : "cinq groupes de cinq lettres ou chiffres attendus (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)";
     }
 
     /// <summary>Clé de produit en majuscules, sans espaces autour.</summary>

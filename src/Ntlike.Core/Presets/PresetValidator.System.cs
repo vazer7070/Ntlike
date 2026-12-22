@@ -306,6 +306,16 @@ public static partial class PresetValidator
             CheckInputLocale(settings.InputLocale, "settings.inputLocale", "NTL-DISM-102");
             CheckTimeZone(settings.TimeZone, "settings.timeZone", "NTL-DISM-103", "NTL-DISM-106");
 
+            if (Has(settings.Edition) && !settings.Edition.Trim().All(char.IsAsciiLetterOrDigit))
+            {
+                Error("NTL-DISM-160", "settings.edition", $"Édition invalide : {Brief(settings.Edition)} (identifiant attendu, ex. Professional).");
+            }
+
+            if (Has(settings.ProductKey) && !ProductKeyFormat().IsMatch(settings.ProductKey.Trim()))
+            {
+                Error("NTL-DISM-161", "settings.productKey", "Clé de produit invalide : XXXXX-XXXXX-XXXXX-XXXXX-XXXXX attendu.");
+            }
+
             if (Has(settings.DefaultAppAssociations) && !WinPath.GetExtension(settings.DefaultAppAssociations.Trim()).Equals(".xml", StringComparison.OrdinalIgnoreCase))
             {
                 Warning("NTL-DISM-104", "settings.defaultAppAssociations", "Associations d'applications : fichier .xml attendu.");

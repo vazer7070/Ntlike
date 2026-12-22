@@ -8,10 +8,13 @@ public static partial class PresetValidator
     private sealed partial class Checker
     {
         /// <summary>Erreur dont l'explication figure dans <see cref="ValidationIssue.Detail"/>.</summary>
-        private void ErrorDetailed(string code, string path, string message, string? detail) => ReportDetailed(IssueSeverity.Error, code, path, message, detail);
+        private void ErrorDetailed(string code, string path, string message, string? detail = null) => ReportDetailed(IssueSeverity.Error, code, path, message, detail);
 
         /// <summary>Avertissement dont l'explication figure dans <see cref="ValidationIssue.Detail"/>.</summary>
-        private void WarningDetailed(string code, string path, string message, string? detail) => ReportDetailed(IssueSeverity.Warning, code, path, message, detail);
+        private void WarningDetailed(string code, string path, string message, string? detail = null) => ReportDetailed(IssueSeverity.Warning, code, path, message, detail);
+
+        /// <summary>Information dont l'explication figure dans <see cref="ValidationIssue.Detail"/>.</summary>
+        private void InfoDetailed(string code, string path, string message, string? detail = null) => ReportDetailed(IssueSeverity.Info, code, path, message, detail);
 
         private void ReportDetailed(IssueSeverity severity, string code, string path, string message, string? detail)
         {

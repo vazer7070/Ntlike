@@ -1,12 +1,16 @@
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Files;
 
-/// <summary>Noms et chemins raccourcis pour tenir dans un message de 120 caractères ; la valeur entière va dans le détail.</summary>
+/// <summary>Noms, chemins et messages ramenés à la longueur d'un message ; la suite va dans le détail.</summary>
 internal static class ShortText
 {
-    /// <summary>Longueur maximale d'un message (voir <see cref="Validation.ValidationIssue"/>).</summary>
+    /// <summary>Longueur maximale d'un message (voir <see cref="ValidationIssue"/>).</summary>
     public const int MaxMessageLength = 120;
+
+    /// <summary>Séparateurs où couper un message, du plus naturel au moins naturel.</summary>
+    private static readonly string[] Boundaries = [". ", " : ", " ; ", " ("];
 
     /// <summary>Texte entre guillemets, coupé à la fin au-delà de <paramref name="max"/> caractères.</summary>
     public static string Quote(string? value, int max = 40) => "« " + Cut(value, max) + " »";
@@ -32,7 +36,49 @@ internal static class ShortText
         return "…" + (separator > 0 && separator < tail.Length - 1 ? tail[separator..] : tail);
     }
 
-    /// <summary>Message ramené à <see cref="MaxMessageLength"/> caractères ; le texte entier est rendu en détail s'il a été coupé.</summary>
-    public static (string Message, string? Detail) Fit(string message, string? detail = null) =>
-        message.Length <= MaxMessageLength ? (message, detail) : (Cut(message, MaxMessageLength), detail is null ? message : message + " " + detail);
+    /// <summary>
+    /// Message ramené à <see cref="MaxMessageLength"/> caractères : la première phrase (ou proposition) reste, la suite passe au
+    /// début du détail. Sans coupure naturelle, le message est tronqué et le texte entier est rendu en détail.
+    /// </summary>
+    public static (string Message, string? Detail) Fit(string message, string? detail = null)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (message.Length <= MaxMessageLength)
+        {
+            return (message, detail);
+        }
+
+        string Join(string rest) => string.IsNullOrWhiteSpace(detail) ? rest : rest + " " + detail;
+        foreach (var boundary in Boundaries)
+        {
+            var position = message.LastIndexOf(boundary, MaxMessageLength - 1, StringComparison.Ordinal);
+            if (position < 24)
+            {
+                continue;
+            }
+
+            if (boundary == " (")
+            {
+                return (message[..position].TrimEnd() + ".", Join(message[(position + 1)..].Trim()));
+            }
+
+            var rest = message[(position + boundary.Length)..].Trim();
+            return (message[..position].TrimEnd() + ".", Join(char.ToUpperInvariant(rest[0]) + rest[1..]));
+        }
+
+        return (Cut(message, MaxMessageLength), Join(message));
+    }
+
+    /// <summary>Problème dont le message respecte la longueur maximale (<see cref="Fit(string, string?)"/>).</summary>
+    public static ValidationIssue Fit(ValidationIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        if (issue.Message.Length <= MaxMessageLength)
+        {
+            return issue;
+        }
+
+        var (message, detail) = Fit(issue.Message, issue.Detail);
+        return issue with { Message = message, Detail = detail };
+    }
 }
