@@ -152,29 +152,28 @@ public static partial class PresetValidator
 
             if (!FogServerAddress.TryParse(f.ServerUrl, out var server))
             {
-                Error("NTL-FOG-101", "deployment.fog.serverUrl", $"Adresse du serveur FOG {Show(f.ServerUrl)} invalide : adresse de l'interface web attendue (ex. « https://fog.exemple.local/fog »).");
+                Error("NTL-FOG-101", "deployment.fog.serverUrl", $"Adresse du serveur FOG {Show(f.ServerUrl)} invalide (ex. « https://fog.exemple.local/fog »).");
             }
             else
             {
                 if (!server.IsHttps && (IsSet(f.ApiToken) || IsSet(f.UserToken) || IsSet(f.OAuthClientSecret)))
                 {
-                    Warning(
+                    FogWarning(
                         "NTL-FOG-102",
                         "deployment.fog.serverUrl",
-                        "Les identifiants de l'API FOG transiteraient en clair (http) : "
-                        + (f.AllowInsecureHttp ? "« allowInsecureHttp » l'autorise, mais " : "NTLike ne les envoie pas sans « allowInsecureHttp », et ")
-                        + "FOG 1.8 les refuse hors https (sauf FOG_API_ALLOW_HTTP=1 sur le serveur). Utilisez une adresse https.");
+                        f.AllowInsecureHttp ? "Les identifiants de l'API FOG passent en clair (http)." : "NTLike n'envoie pas les identifiants de l'API FOG en http.",
+                        "Utilisez une adresse https. En http, il faut « allowInsecureHttp » dans le preset et FOG_API_ALLOW_HTTP=1 sur un serveur FOG 1.8.");
                 }
 
                 if (server.Host.Equals("fog-server", StringComparison.OrdinalIgnoreCase))
                 {
-                    Warning("NTL-FOG-103", "deployment.fog.serverUrl", "Adresse du serveur FOG par défaut (« fog-server ») : indiquez celle de votre serveur.");
+                    Warning("NTL-FOG-103", "deployment.fog.serverUrl", "« fog-server » est l'adresse par défaut : indiquez celle de votre serveur FOG.");
                 }
             }
 
             if (f.IgnoreCertificateErrors)
             {
-                Warning("NTL-FOG-104", "deployment.fog.ignoreCertificateErrors", "Les erreurs de certificat sont ignorées : un tiers pourrait intercepter les jetons. Installez plutôt le certificat du serveur.");
+                Warning("NTL-FOG-104", "deployment.fog.ignoreCertificateErrors", "Certificat de FOG non vérifié : un tiers pourrait intercepter les jetons.");
             }
 
             CheckFogToken(f.ApiToken, "deployment.fog.apiToken", "jeton d'API");
@@ -196,7 +195,7 @@ public static partial class PresetValidator
                 if (imagePath.Any(char.IsControl) || imagePath.IndexOfAny(['/', '\\']) >= 0
                     || FogReservedImagePaths.Contains(imagePath, StringComparer.OrdinalIgnoreCase))
                 {
-                    Error("NTL-FOG-111", "deployment.fog.imagePath", $"Dossier d'image FOG {Show(imagePath)} refusé : nom de dossier simple attendu (ni « / », ni nom réservé).");
+                    Error("NTL-FOG-111", "deployment.fog.imagePath", $"Dossier d'image FOG {Show(imagePath)} refusé : nom simple attendu, sans « / » ni nom réservé.");
                 }
                 else if (!FogPortableImagePath().IsMatch(imagePath))
                 {
@@ -208,20 +207,19 @@ public static partial class PresetValidator
             {
                 if (!FogOsIds.Contains(osId))
                 {
-                    Error("NTL-FOG-113", "deployment.fog.osId", $"Identifiant de système FOG {Number(osId)} inconnu (9 = Windows 10, 10 = Windows 11, 11 = Windows Server).");
+                    Error("NTL-FOG-113", "deployment.fog.osId", $"Système FOG {Number(osId)} inconnu (9 = Windows 10, 10 = Windows 11, 11 = Windows Server).");
                 }
                 else if (osId == FogOtherOsId)
                 {
-                    Warning(
+                    FogWarning(
                         "NTL-FOG-122",
                         "deployment.fog.osId",
-                        "Système FOG 99 (« Other ») : FOG n'écrit alors aucun nom d'ordinateur dans le registre du disque déployé (le réglage "
-                        + "FOG_CHANGE_HOSTNAME_EARLY reste sans effet) et refuse de capturer ou de déployer une image redimensionnable (type 1, "
-                        + "celui utilisé par défaut). Indiquez 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server).");
+                        "Système FOG 99 (« Other ») : pas de nom d'ordinateur, et images redimensionnables refusées.",
+                        "9 = Windows 10, 10 = Windows 11, 11 = Windows Server.");
                 }
                 else if (!FogWindowsOsIds.Contains(osId))
                 {
-                    Warning("NTL-FOG-121", "deployment.fog.osId", $"Identifiant de système FOG {Number(osId)} : 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server) attendu pour une image Windows récente.");
+                    Warning("NTL-FOG-121", "deployment.fog.osId", $"Système FOG {Number(osId)} : 9 (Windows 10), 10 (Windows 11) ou 11 (Windows Server) attendu.");
                 }
             }
 
@@ -242,62 +240,60 @@ public static partial class PresetValidator
 
             if (f.GenerateIpxeMenu && !NetworkEnabled)
             {
-                Warning("NTL-FOG-116", "deployment.fog.generateIpxeMenu", "L'entrée de menu iPXE démarre le kit de déploiement réseau, qui n'est pas activé (deployment.network.enabled).");
+                Warning("NTL-FOG-116", "deployment.fog.generateIpxeMenu", "L'entrée de menu iPXE démarre le kit de déploiement réseau, qui n'est pas activé.");
             }
 
-            if (f.GenerateIpxeMenu)
+            if (f.GenerateIpxeMenu || f.Publish is { Enabled: true, UploadWinPE: true })
             {
                 if (Has(f.IpxeFilesBaseUrl) && !FogIpxe.IsValidBaseUrl(f.IpxeFilesBaseUrl))
                 {
-                    Error("NTL-FOG-128", "deployment.fog.ipxeFilesBaseUrl", $"Adresse des fichiers du kit pour iPXE {Show(f.IpxeFilesBaseUrl)} invalide : URL http(s) ou variable iPXE « ${{…}} », en ASCII et sans espace.");
+                    Error("NTL-FOG-128", "deployment.fog.ipxeFilesBaseUrl", $"Adresse du kit pour iPXE {Show(f.IpxeFilesBaseUrl)} invalide : URL http(s) sans espace, ou « ${{…}} ».");
                 }
 
-                var name = f.IpxeMenuEntryName?.Trim() ?? string.Empty;
-                if (new FogPxeMenuEntryDefinition { Name = name, Params = FogIpxe.WimbootScript() }.Validate() is { Count: > 0 } problems)
+                if (FogEntryProblem(f) is { } problem)
                 {
-                    Error("NTL-FOG-128", "deployment.fog.ipxeMenuEntryName", "Entrée du menu iPXE : " + problems[0]);
+                    Error("NTL-FOG-128", "deployment.fog.ipxeMenuEntryName", "Entrée du menu iPXE : " + problem);
                 }
             }
 
             if (f.GenerateSnapins && !Items(P.PostSetup?.Software).Any(s => s.Item.Enabled))
             {
-                Warning("NTL-FOG-117", "deployment.fog.generateSnapins", "Génération de snapins FOG sans logiciel de post-installation activé.");
+                Warning("NTL-FOG-117", "deployment.fog.generateSnapins", "Snapins FOG sans logiciel de post-installation activé.");
             }
 
-            if (!f.InstallClient && !f.GenerateCaptureKit && !f.GenerateIpxeMenu && !f.GenerateSnapins)
+            if (!f.InstallClient && !f.GenerateCaptureKit && !f.GenerateIpxeMenu && !f.GenerateSnapins
+                && f.Publish?.Enabled != true && f.Capture?.Enabled != true && f.ModelDrivers?.Enabled != true)
             {
-                Warning("NTL-FOG-118", "deployment.fog", "Intégration FOG activée sans rien à produire (client, kit de capture, menu iPXE ou snapins).");
+                Warning("NTL-FOG-118", "deployment.fog", "Intégration FOG activée sans rien à produire ni à publier.");
             }
 
             if (f.GenerateCaptureKit && !Items(P.Registry?.Tweaks).Any(t => string.Equals(t.Item.Trim(), "system.prevent-device-encryption", StringComparison.OrdinalIgnoreCase)))
             {
-                Info(
-                    "NTL-FOG-120",
-                    "registry.tweaks",
-                    "Image de référence FOG : ajoutez le réglage « system.prevent-device-encryption » pour éviter le chiffrement automatique "
-                    + "du disque, qui empêcherait la capture.");
+                _issues.Add(new ValidationIssue(IssueSeverity.Info, "NTL-FOG-120", "Le chiffrement automatique du disque empêcherait la capture par FOG.")
+                {
+                    Path = "registry.tweaks",
+                    Detail = "Le réglage « system.prevent-device-encryption » l'évite.",
+                });
             }
 
             // Post-installation exécutée sur la machine de référence, puis supprimée : elle ne se répète pas sur les postes déployés.
             if (f.GenerateCaptureKit && P.Domain?.Mode == DomainJoinMode.PostSetup)
             {
-                Warning(
+                FogWarning(
                     "NTL-FOG-123",
                     "domain.mode",
-                    "Jonction après l'installation avec le kit de capture FOG : seule la machine de référence est jointe, les postes déployés à partir "
-                    + "de son image ne le seront pas. Confiez la jonction au client FOG (« fogClient ») ou au fichier de réponses (« unattend ») ; "
-                    + "si vous ne capturez pas d'image, désactivez « deployment.fog.generateCaptureKit ».");
+                    "Jonction après l'installation : seule la machine de référence est jointe, pas les postes déployés.",
+                    "Confiez la jonction au client FOG (« fogClient ») ou au fichier de réponses (« unattend »).");
             }
 
             if (f.GenerateCaptureKit && UnattendEnabled && !UsesCustomAnswerFile && U!.ComputerNameMode == ComputerNameMode.Pattern
                 && P.PostSetup?.DeletePayloadWhenDone != false)
             {
-                Warning(
+                FogWarning(
                     "NTL-FOG-124",
                     "unattend.computerNameMode",
-                    "Modèle de nom avec le kit de capture FOG : seule la machine de référence reçoit ce nom, les postes déployés à partir de son image "
-                    + "ont un nom aléatoire jusqu'à ce que le client FOG leur donne celui de leur hôte. Si vous ne capturez pas d'image, désactivez "
-                    + "« deployment.fog.generateCaptureKit ».");
+                    "Modèle de nom : seule la machine de référence le reçoit, pas les postes déployés par FOG.",
+                    "Un poste déployé prend le nom de son hôte FOG.");
             }
         }
 
@@ -306,24 +302,24 @@ public static partial class PresetValidator
         {
             const string api = "deployment.fog.apiToken";
             const string user = "deployment.fog.userToken";
-            void Missing(string path, string message) => Warning("NTL-FOG-106", path, message + " : les commandes NTLike qui utilisent l'API FOG échoueraient.");
+            void Missing(string path, string message) => FogWarning("NTL-FOG-106", path, message, "Les commandes qui utilisent l'API de FOG échoueraient.");
 
             switch (f.AuthMode)
             {
                 case FogAuthMode.BearerToken when !IsSet(f.ApiToken):
-                    Missing(api, "Authentification par jeton porteur sans jeton d'API");
+                    Missing(api, "Authentification par jeton porteur sans jeton d'API.");
                     break;
 
                 case FogAuthMode.OAuthClientCredentials when !Has(f.OAuthClientId):
-                    Missing("deployment.fog.oAuthClientId", "Authentification OAuth sans identifiant de client");
+                    Missing("deployment.fog.oAuthClientId", "Authentification OAuth sans identifiant de client.");
                     break;
 
                 case FogAuthMode.OAuthClientCredentials when !IsSet(f.OAuthClientSecret):
-                    Missing("deployment.fog.oAuthClientSecret", "Authentification OAuth sans secret de client");
+                    Missing("deployment.fog.oAuthClientSecret", "Authentification OAuth sans secret de client.");
                     break;
 
                 case FogAuthMode.LegacyTokens when !IsSet(f.ApiToken) || !IsSet(f.UserToken):
-                    Missing(IsSet(f.ApiToken) ? user : api, "Authentification historique sans les deux jetons (fog-api-token et fog-user-token)");
+                    Missing(IsSet(f.ApiToken) ? user : api, "Authentification historique : jeton d'API et jeton utilisateur attendus.");
                     break;
 
                 case FogAuthMode.Auto when Has(f.OAuthClientId) && IsSet(f.OAuthClientSecret):
@@ -332,17 +328,17 @@ public static partial class PresetValidator
                 case FogAuthMode.Auto when Has(f.OAuthClientId) != IsSet(f.OAuthClientSecret):
                     Missing(
                         Has(f.OAuthClientId) ? "deployment.fog.oAuthClientSecret" : "deployment.fog.oAuthClientId",
-                        "Client OAuth incomplet (identifiant et secret attendus ensemble)");
+                        "Client OAuth incomplet : identifiant et secret attendus.");
                     break;
 
                 case FogAuthMode.Auto when IsSet(f.UserToken) && !IsSet(f.ApiToken):
-                    Missing(api, "Jeton utilisateur sans jeton d'API (l'API historique exige les deux)");
+                    Missing(api, "Jeton utilisateur sans jeton d'API : l'API historique exige les deux.");
                     break;
 
                 // Un jeton d'API seul et illisible ici (variable, saisie, DPAPI) peut être un jeton « fog_… » de l'API v1, qui suffit.
                 case FogAuthMode.Auto when !IsSet(f.UserToken) && f.ApiToken is { Storage: SecretStorage.Plain } plain
                     && IsSet(plain) && !FogBearerToken().IsMatch(plain.Data!.Trim()):
-                    Missing(user, "Jeton d'API de l'API historique sans jeton utilisateur (seul un jeton « fog_… » de l'API v1 suffit à lui seul)");
+                    Missing(user, "Jeton d'API sans jeton utilisateur : seul un jeton « fog_… » suffit à lui seul.");
                     break;
             }
         }
@@ -355,7 +351,7 @@ public static partial class PresetValidator
             const string hash = "deployment.fog.clientMsiSha256";
             if (Has(f.ClientServerAddress) && (f.ClientServerAddress.Contains("://", StringComparison.Ordinal) || f.ClientServerAddress.Trim().Any(c => c is '/' or '\\' or '"' || char.IsWhiteSpace(c))))
             {
-                Error("NTL-FOG-107", "deployment.fog.clientServerAddress", $"Adresse du client {Show(f.ClientServerAddress)} : nom d'hôte ou adresse IP seul attendu (sans http:// ni chemin).");
+                Error("NTL-FOG-107", "deployment.fog.clientServerAddress", $"Adresse du client {Show(f.ClientServerAddress)} : nom d'hôte ou adresse IP seul attendu.");
             }
 
             if (Has(f.ClientMsiPath))
@@ -370,7 +366,7 @@ public static partial class PresetValidator
                 Error(
                     "NTL-FOG-125",
                     msi,
-                    "Client FOG à installer sans paquet : indiquez le MSI (« clientMsiPath ») ou son adresse (« clientDownloadUrl »), ou désactivez « installClient ».");
+                    "Client FOG à installer sans paquet : indiquez le fichier MSI ou son adresse.");
             }
             else if (!IsHttpUrl(f.ClientDownloadUrl, out var address))
             {
@@ -378,17 +374,17 @@ public static partial class PresetValidator
             }
             else if (address!.Scheme == Uri.UriSchemeHttp && !Has(f.ClientMsiSha256))
             {
-                Error("NTL-FOG-126", url, "Téléchargement du client FOG en http non chiffré : utilisez https, ou indiquez l'empreinte du MSI (« clientMsiSha256 »).");
+                Error("NTL-FOG-126", url, "Client FOG téléchargé en http : utilisez https ou indiquez l'empreinte du MSI.");
             }
 
             if (Has(f.ClientMsiSha256) && FogClientPlanner.NormalizeSha256(f.ClientMsiSha256) is null)
             {
-                Error("NTL-FOG-127", hash, "Empreinte du MSI du client FOG invalide : SHA-256 attendu (64 caractères hexadécimaux).");
+                Error("NTL-FOG-127", hash, "Empreinte du client FOG invalide : 64 caractères hexadécimaux attendus (SHA-256).");
             }
 
             if (f.ClientKind == FogClientKind.Agent && Has(f.CaFingerprint) && !FogCertificatePinning.TryNormalizeFingerprint(f.CaFingerprint, out _))
             {
-                Error("NTL-FOG-127", "deployment.fog.caFingerprint", "Empreinte de l'autorité de FOG invalide : SHA-256 attendu (64 caractères hexadécimaux, « : » accepté).");
+                Error("NTL-FOG-127", "deployment.fog.caFingerprint", "Empreinte de l'autorité de FOG invalide : 64 caractères hexadécimaux attendus (SHA-256).");
             }
         }
 
@@ -399,7 +395,7 @@ public static partial class PresetValidator
                 var value = token.Data!.Trim();
                 if (!FogBearerToken().IsMatch(value) && !FogLegacyToken().IsMatch(value))
                 {
-                    Warning("NTL-FOG-105", path, $"Format de {what} FOG inattendu : « fog_ » suivi de 128 caractères hexadécimaux (API v1) ou jeton base64 copié depuis l'interface FOG.");
+                    Warning("NTL-FOG-105", path, $"Format de {what} FOG inattendu : « fog_ » et 128 caractères hexadécimaux, ou jeton base64.");
                 }
             }
         }

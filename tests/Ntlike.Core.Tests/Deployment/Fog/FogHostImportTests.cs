@@ -1,0 +1,130 @@
+using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog;
+
+namespace Ntlike.Core.Tests.Deployment.Fog;
+
+/// <summary>Import d'hôtes depuis un fichier CSV.</summary>
+public sealed class FogHostImportTests : IDisposable
+{
+    private readonly FogServerModel _server = new();
+    private readonly FogApiClient _client;
+
+    public FogHostImportTests() => _client = _server.Client();
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _server.Dispose();
+    }
+
+    [Theory]
+    [InlineData("Nom;Adresse MAC;Salle\nPC-1;02:00:00:00:00:01;A\n", ';', true, 0, 1)]
+    [InlineData("\uFEFF\"primac\",\"name\"\r\n\"02:00:00:00:00:01\",\"PC-1\"\r\n", ',', true, 1, 0)]
+    [InlineData("PC-1\t02-00-00-00-00-01\n", '\t', false, 0, 1)]
+    public void Csv_IsUnderstoodFromItsContent(string text, char separator, bool header, int name, int mac)
+    {
+        var csv = FogHostCsv.Parse(text);
+        var mapping = csv.SuggestMapping();
+
+        Assert.Equal((separator, header, 1), (csv.Separator, csv.HasHeader, csv.Rows.Count));
+        Assert.Equal((name, mac), (mapping[FogHostField.Name], mapping[FogHostField.Macs]));
+    }
+
+    [Fact]
+    public void Csv_KeepsQuotedSeparatorsAndLineNumbers()
+    {
+        var csv = FogHostCsv.Parse("nom,mac,description\n\"PC-1\",020000000001,\"Accueil, \"\"rez\"\"\nde chaussée\"\n\nPC-2,020000000002,\n");
+
+        Assert.Equal([2, 5], csv.Rows.Select(r => r.Line));
+        Assert.Equal("Accueil, \"rez\"\nde chaussée", csv.Rows[0].Cells[2]);
+        Assert.Empty(FogHostCsv.Parse(string.Empty).Rows);
+    }
+
+    [Fact]
+    public async Task Check_ReportsEveryUnusableLine_WithoutWriting()
+    {
+        _server.Add("image", new JsonObject { ["name"] = "W11" }, id: 3);
+        var rows = await CheckAsync("""
+            nom;mac;image
+            PC-1;02:00:00:00:00:01;W11
+            PC-1;02:00:00:00:00:02;
+            PC-3;02:00:00:00:00:01;
+            PC-4;02:00:00:00:00;
+            NOM-DE-POSTE-TROP-LONG;02:00:00:00:00:05;
+            PC-6;02:00:00:00:00:06;W12
+            PC-7;;
+            ;02:00:00:00:00:08;
+            """);
+
+        Assert.Equal(FogHostImportAction.Create, rows[0].Action);
+        Assert.Equal(3, rows[0].ImageId);
+        Assert.All(rows.Take(7).Skip(1), r => Assert.Equal(FogHostImportAction.Invalid, r.Action));
+        Assert.Equal(["à la ligne 2", "à la ligne 2", "invalide", "dépasse 15", "« W12 »", "aucune adresse"], rows.Take(7).Skip(1).Zip(["à la ligne 2", "à la ligne 2", "invalide", "dépasse 15", "« W12 »", "aucune adresse"], (r, t) => r.Problem!.Contains(t, StringComparison.Ordinal) ? t : r.Problem));
+        Assert.Equal("020000000008", rows[7].Name);
+        Assert.Empty(_server.Writes);
+    }
+
+    [Fact]
+    public async Task Import_CreatesTheHostsAndTheirGroups_ThenLeavesThemAlone()
+    {
+        const string text = "nom;mac;groupe\nPC-1;02:00:00:00:00:01;Salle 1\nPC-2;02:00:00:00:00:02;Salle 1\n";
+        var seen = new List<FogHostImportResult>();
+
+        var results = await FogHostImporter.ApplyAsync(_client, await CheckAsync(text), new Recorder(seen));
+
+        Assert.All(results, r => Assert.Null(r.Error));
+        Assert.Equal(results, seen);
+        Assert.Single(_server.All("group"));
+        Assert.Equal(2, _server.All("host").Count);
+        Assert.All(await CheckAsync(text), r => Assert.Equal(FogHostImportAction.Skip, r.Action));
+    }
+
+    [Fact]
+    public async Task Update_AddsTheNewAddressesAndGroups()
+    {
+        var host = _server.Add("host", new JsonObject { ["name"] = "PC-1", ["macs"] = new JsonArray("02:00:00:00:00:01") });
+        _server.Add("macaddressassociation", new JsonObject { ["mac"] = "02:00:00:00:00:01", ["hostID"] = host });
+
+        var rows = await CheckAsync("nom;mac;description;groupe\nACCUEIL;02:00:00:00:00:01 02:00:00:00:00:0A;Bureau;Salle 1\n", update: true);
+        Assert.Equal((FogHostImportAction.Update, host), (rows[0].Action, rows[0].ExistingId));
+        Assert.Null(Assert.Single(await FogHostImporter.ApplyAsync(_client, rows)).Error);
+
+        var saved = Assert.Single(_server.All("host"));
+        Assert.Equal(("ACCUEIL", "Bureau"), (saved["name"]!.ToString(), saved["description"]!.ToString()));
+        Assert.Equal(["02:00:00:00:00:01", "02:00:00:00:00:0a"], saved["macs"]!.AsArray().Select(m => m!.ToString()));
+        Assert.Equal(host, (int)Assert.Single(_server.All("groupassociation"))["hostID"]!);
+    }
+
+    [Fact]
+    public async Task OneRefusedHost_DoesNotStopTheOthers()
+    {
+        var rows = await CheckAsync("PC-1;02:00:00:00:00:01\nPC-2;02:00:00:00:00:02\n");
+        var first = true;
+        _server.Intercept = r =>
+        {
+            if (r.Method != HttpMethod.Post || !first)
+            {
+                return null;
+            }
+
+            first = false;
+            return FakeFogServer.Problem(System.Net.HttpStatusCode.Conflict, "resource.duplicate", "Conflict");
+        };
+
+        var results = await FogHostImporter.ApplyAsync(_client, rows);
+
+        Assert.Contains("existe déjà", results[0].Error, StringComparison.Ordinal);
+        Assert.Null(results[1].Error);
+    }
+
+    private Task<IReadOnlyList<FogHostImportRow>> CheckAsync(string text, bool update = false)
+    {
+        var csv = FogHostCsv.Parse(text);
+        return FogHostImporter.CheckAsync(_client, csv, new FogHostImportOptions { Mapping = csv.SuggestMapping(), UpdateExisting = update });
+    }
+
+    private sealed class Recorder(List<FogHostImportResult> results) : IProgress<FogHostImportResult>
+    {
+        public void Report(FogHostImportResult value) => results.Add(value);
+    }
+}

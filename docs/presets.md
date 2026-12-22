@@ -387,6 +387,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.clientServerAddress`, `fog.clientHttps`, `fog.clientTray` | —, `false`, `false` | Nom ou adresse IP du serveur pour le client (absent : celui de `serverUrl`), https même si `serverUrl` est en http, icône de notification (client historique). |
 | `fog.delayClientUntilSetupComplete` | `true` | Installe le client en dernier ; avec le kit de capture, désactive son service avant sysprep et le réactive au premier démarrage de chaque poste (évite un renommage ou une jonction prématurés). |
 | `fog.imageName`, `fog.imagePath`, `fog.osId`, `fog.imageTypeId`, `fog.partitionTypeId`, `fog.storageGroupId` | — | Définition de l'image dans FOG (nom de 40 caractères au plus, dossier, système, type d'image, type de partition, groupe de stockage). |
+| `fog.imageCompression` | — | Compression de la capture, de 0 à 22 ; — = réglage du serveur. |
 | `fog.generateCaptureKit` | `true` | Kit de capture : fichier de réponses de sysprep et script de préparation (client, tâche de capture par l'API, sysprep). |
 | `fog.generateIpxeMenu`, `fog.generateSnapins` | `false` | Entrée de menu iPXE qui démarre le kit réseau ; snapins FOG créés à partir des logiciels de post-installation. |
 | `fog.ipxeFilesBaseUrl` | `${boot-url}/ntlike` | Adresse du dossier qui publie les fichiers du kit (`BCD`, `boot.sdi`, `boot.wim`) ; par défaut, dossier `ntlike` à la racine web de FOG. |
@@ -395,13 +396,17 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
+| `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes. |
+| `fog.publish.groupActiveDirectory` | `false` | Donne aux hôtes de ces groupes la jonction au domaine de `domain`, faite par le client FOG. |
+| `fog.publish.userName`, `fog.publish.password` | — | Compte de l'interface web de FOG, pour ce que l'API ne permet pas : envoyer un WinPE et donner des groupes à un profil d'inscription. |
 | `fog.registration.enabled`, `fog.registration.slug`, `fog.registration.name` | `false`, `ntlike`, — | Profil d'inscription : un poste inconnu qui démarre par le réseau s'inscrit et se déploie sans intervention. |
-| `fog.registration.nameMask`, `fog.registration.nextNumber` | `PC-{SYSSERIAL}`, `1` | Nom des postes : `{SYSSERIAL}` (numéro de série) ou `***` (numéro à trois chiffres), et premier numéro. |
+| `fog.registration.nameMask`, `fog.registration.nextNumber` | `PC-{SYSSERIAL}`, `1` | Nom des postes : `{SYSSERIAL}` (numéro de série), `***` (numéro à trois chiffres) ou `MAC` ; premier numéro. Un nom avec `*` crée un profil d'inscription ; les autres emploient l'inscription rapide de FOG. |
 | `fog.registration.deployImmediately`, `fog.registration.addMenuEntry`, `fog.registration.defaultForUnknownHosts` | `true`, `true`, `false` | Déploie l'image après l'inscription ; entrée du menu PXE ; entrée choisie par défaut, sans aucune touche. |
-| `fog.registration.groups`, `fog.registration.productKey` | `[]`, — | Groupes rejoints et clé de produit enregistrée sur l'hôte. |
+| `fog.registration.groups` | `[]` | Groupes rejoints par le poste. |
+| `fog.registration.useFirmwareProductKey`, `fog.registration.productKey` | `false`, — | Enregistre sur l'hôte la clé de produit du firmware ; FOG n'accepte pas d'autre clé à l'inscription. |
 | `fog.menu.enabled`, `fog.menu.timeoutSeconds`, `fog.menu.defaultEntry` | `false`, —, — | Applique les réglages du menu PXE : durée d'affichage et entrée par défaut. |
 | `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu : un poste sans tâche démarre sur son disque. |
-| `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `refind_efi`, `exit`). |
+| `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `grub_first_hdd`, `grub_first_cdrom`, `grub_first_found_windows`, `refind_efi`, `exit`). |
 | `fog.capture.enabled`, `fog.capture.hostName`, `fog.capture.virtualSwitch` | `false`, `NTLIKE-CAPTURE`, — | Capture automatique dans une machine Hyper-V jetable, sans sysprep ; commutateur relié au réseau de FOG (absent : premier commutateur externe). |
 | `fog.capture.memoryMb`, `fog.capture.diskSizeGb`, `fog.capture.editionIndex` | `4096`, `40`, — | Mémoire et disque de la machine ; édition capturée dans l'image produite. |
 | `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Délai maximal ; suppression de la machine et de l'hôte à la fin. |
@@ -593,6 +598,7 @@ Propriétés qui contiennent un secret :
 | `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
+| `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
 | `deployment.wds.clientPassword` | Mot de passe du client WDS (ignoré : jamais écrit dans un fichier). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
@@ -1298,6 +1304,28 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-143` | Avertissement | Compte SSH absent, ou sans mot de passe ni clé. |
 | `NTL-FOG-144` | Avertissement | Empreinte SSH du serveur FOG absente : rien n'est envoyé avant son enregistrement. |
 | `NTL-FOG-145` | Erreur | Empreinte SSH non valide (`SHA256:` et 43 caractères attendus). |
+| `NTL-FOG-201` | Erreur | Compression de l'image FOG hors de 0 à 22. |
+| `NTL-FOG-202` | Avertissement | Inscription des postes ou menu PXE sans `fog.publish.enabled` : ils ne sont appliqués qu'à la publication. |
+| `NTL-FOG-203` | Avertissement | Publication FOG sans jeton d'API ni client OAuth. |
+| `NTL-FOG-204` | Avertissement | Envoi de snapins sans logiciel de post-installation activé. |
+| `NTL-FOG-205` | Avertissement | Envoi du WinPE sans kit de déploiement réseau. |
+| `NTL-FOG-206` | Avertissement | Envoi du WinPE sans compte de l'interface web de FOG ; seule l'entrée de menu est créée, si `ipxeFilesBaseUrl` est renseigné. |
+| `NTL-FOG-207` | Avertissement | Compte de l'interface web de FOG incomplet. |
+| `NTL-FOG-208` | Erreur | Nom de groupe FOG vide ou de plus de 50 caractères. |
+| `NTL-FOG-209` | Avertissement | Réglages Active Directory de FOG demandés sans `domain.domain`. |
+| `NTL-FOG-210` | Avertissement | Réglages de groupe FOG sans groupe. |
+| `NTL-FOG-211` | Erreur | Identifiant du profil d'inscription : minuscules, chiffres et tirets, 64 au maximum. |
+| `NTL-FOG-212` | Erreur | Premier numéro négatif. |
+| `NTL-FOG-213` | Erreur | Modèle de nom des postes vide. |
+| `NTL-FOG-214` | Avertissement | Modèle de nom que Windows refuserait (plus de 15 caractères, caractère interdit ou chiffres seuls). |
+| `NTL-FOG-215` | Avertissement | Modèle de nom sans jeton (deuxième poste refusé), ou avec `{SYSSERIAL}` et `*` ensemble. |
+| `NTL-FOG-216` | Avertissement | Groupes d'un profil d'inscription sans compte de l'interface web de FOG. |
+| `NTL-FOG-217` | Avertissement | Plusieurs groupes sans numéro dans le nom : FOG n'accepte que le premier. |
+| `NTL-FOG-218` | Avertissement | Clé de produit d'inscription ignorée : FOG n'enregistre que celle du firmware. |
+| `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question. |
+| `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
+| `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
+| `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |
 
 ### Démarrage réseau (PXE)
 

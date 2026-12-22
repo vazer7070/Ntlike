@@ -83,6 +83,44 @@ public static class FogTaskTypes
 
     /// <summary>Mise à jour de la liste de révocation Secure Boot (DBX).</summary>
     public const int SecureBootDbxUpdate = 32;
+
+    /// <summary>Libellé français d'un type de tâche.</summary>
+    public static string Describe(int? taskTypeId) => taskTypeId switch
+    {
+        Deploy => "Déploiement",
+        Capture => "Capture",
+        Debug => "Console de dépannage",
+        Memtest => "Test de la mémoire",
+        TestDisk => "Récupération de partitions (TestDisk)",
+        DiskSurfaceTest => "Test de la surface du disque",
+        Recover => "Récupération de fichiers",
+        Multicast => "Déploiement multicast",
+        HardwareInventory => "Inventaire matériel",
+        PasswordReset => "Réinitialisation d'un mot de passe",
+        AllSnapins => "Tous les snapins",
+        SingleSnapin => "Un snapin",
+        WakeUp => "Réveil par le réseau",
+        DeployDebug => "Déploiement avec console",
+        CaptureDebug => "Capture avec console",
+        DeployNoSnapins => "Déploiement sans snapins",
+        FastWipe => "Effacement rapide du disque",
+        NormalWipe => "Effacement du disque",
+        FullWipe => "Effacement complet du disque",
+        EnrollSecureBootKey => "Inscription de la clé Secure Boot",
+        EnrollSecureBootTest => "Essai d'inscription de la clé Secure Boot",
+        PerformanceTest => "Test de performance",
+        DiskDiagnostics => "Diagnostic du disque",
+        FirmwareInventory => "Inventaire des firmwares",
+        FirmwareUpdate => "Mise à jour des firmwares",
+        NetworkDiscovery => "Découverte du réseau",
+        SecureBootDbxUpdate => "Mise à jour de la liste de révocation Secure Boot",
+        null => "Tâche inconnue",
+        _ => "Tâche de type " + taskTypeId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>La tâche efface ou remplace le contenu du disque du poste.</summary>
+    public static bool ErasesDisk(int taskTypeId) =>
+        taskTypeId is Deploy or Multicast or DeployDebug or DeployNoSnapins or FastWipe or NormalWipe or FullWipe;
 }
 
 /// <summary>États des tâches FOG (table <c>taskStates</c>). « No Report » n'a pas d'identifiant fixe (le chercher par nom).</summary>

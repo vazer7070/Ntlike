@@ -119,7 +119,7 @@ public sealed record FogApiClientOptions
     /// <summary>Reçoit les avertissements (français, sans secret).</summary>
     public Action<string>? Warning { get; init; }
 
-    /// <summary>Délai maximal d'une requête HTTP (100 secondes par défaut).</summary>
+    /// <summary>Délai maximal d'une requête HTTP (100 secondes par défaut), allongé selon la taille d'un fichier envoyé.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(100);
 
     /// <summary>Nouvelles tentatives sur 429 / 503 (en respectant <c>Retry-After</c>).</summary>

@@ -262,7 +262,7 @@ public class FogApiClientTests
     {
         Assert.Throws<InvalidOperationException>(() => Client(OAuth(), url: "http://fog.example.test/fog"));
         using var client = Client(OAuth(), url: "http://fog.example.test/fog", allowInsecure: true);
-        Assert.Contains(_warnings, w => w.Contains("oauth/token", StringComparison.Ordinal));
+        Assert.Contains(_warnings, w => w.Contains("OAuth", StringComparison.Ordinal));
     }
 
     // ----- Erreurs et nouvelles tentatives -----

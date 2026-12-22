@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Ntlike.Core.Deployment.Fog;
 
@@ -446,6 +447,10 @@ public sealed class FogStorageNode : FogEntity
     /// <summary>Le nœud accepte les captures.</summary>
     [JsonPropertyName("acceptUpload")]
     public bool? AcceptUpload { get; set; }
+
+    /// <summary>Le nœud répond ; donné par sa fiche, pas par la liste.</summary>
+    [JsonPropertyName("online")]
+    public bool? Online { get; set; }
 }
 
 /// <summary>Système d'exploitation FOG (<c>/os</c>).</summary>
@@ -489,7 +494,7 @@ public sealed class FogImagePartitionType : FogEntity
 }
 
 /// <summary>Tâche FOG (<c>/task</c>) : état et progression.</summary>
-public sealed class FogTask : FogEntity
+public sealed partial class FogTask : FogEntity
 {
     /// <summary>Nom de la tâche.</summary>
     [JsonPropertyName("name")]
@@ -558,6 +563,29 @@ public sealed class FogTask : FogEntity
     /// <summary>Volume déjà copié (texte FOG).</summary>
     [JsonPropertyName("dataCopied")]
     public string? DataCopied { get; set; }
+
+    /// <summary>Nom de l'hôte ; donné par les listes.</summary>
+    [JsonIgnore]
+    public string? HostName => LinkText("hostLink");
+
+    /// <summary>Nom de l'image ; donné par les listes.</summary>
+    [JsonIgnore]
+    public string? ImageName => LinkText("imageLink");
+
+    /// <summary>Texte d'un lien de FOG : <c>&lt;a href="…"&gt;(38) - SALLE1-07&lt;/a&gt;</c>.</summary>
+    private string? LinkText(string name)
+    {
+        if (Extra is null || !Extra.TryGetValue(name, out var link) || link.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var match = LinkName().Match(link.GetString()!);
+        return match.Success ? System.Net.WebUtility.HtmlDecode(match.Groups[1].Value) : null;
+    }
+
+    [GeneratedRegex(@">\(\d+\) - ([^<]*)<", RegexOptions.CultureInvariant)]
+    private static partial Regex LinkName();
 
     /// <summary>Volume total (texte FOG).</summary>
     [JsonPropertyName("dataTotal")]
@@ -698,6 +726,10 @@ public sealed class FogPxeMenuEntry : FogEntity
     /// <summary>Média WinPE téléversé dans FOG (Imaging → Boot → WinPE Boot Media).</summary>
     [JsonPropertyName("winpeID")]
     public int? WinpeId { get; set; }
+
+    /// <summary>Sous-menu qui contient l'entrée ; null = menu principal. Seule une entrée du menu principal peut être choisie par défaut.</summary>
+    [JsonPropertyName("parent")]
+    public int? Parent { get; set; }
 }
 
 /// <summary>Informations publiques du serveur (<c>/system/info</c>, sans authentification).</summary>

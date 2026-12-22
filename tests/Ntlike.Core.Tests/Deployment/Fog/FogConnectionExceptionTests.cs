@@ -29,7 +29,7 @@ public sealed class FogConnectionExceptionTests : IDisposable
         var error = await FailureAsync($"https://localhost:{Port}/fog");
 
         Assert.True(error.IsCertificateError);
-        Assert.Contains("CaFingerprint", error.Message, StringComparison.Ordinal);
+        Assert.Contains("empreinte de l'autorité", error.Message, StringComparison.Ordinal);
         Assert.Contains("FOG Configuration > Certificates", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("SSL", error.Message, StringComparison.Ordinal);
         Assert.IsType<HttpRequestException>(error.InnerException);

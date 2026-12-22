@@ -20,7 +20,7 @@ namespace Ntlike.Core.Deployment.Fog;
 /// <see cref="FogConnectionException"/> ; nouvelles tentatives sur 429/503.
 /// Aucun jeton n'est journalisé ni inclus dans les messages.
 /// </summary>
-public sealed class FogApiClient : IDisposable
+public sealed partial class FogApiClient : IDisposable
 {
     private static readonly HashSet<int> ImageTaskTypes =
     [
@@ -30,6 +30,9 @@ public sealed class FogApiClient : IDisposable
 
     /// <summary>Nombre maximal de pages lues pour une liste complète (garde-fou).</summary>
     internal const int MaxPages = 200;
+
+    /// <summary>Débit d'envoi en dessous duquel un transfert est abandonné, en octets par seconde.</summary>
+    private const long MinimumUploadRate = 128 * 1024;
 
     private readonly HttpClient _http;
     private readonly FogApiClientOptions _options;
@@ -52,26 +55,23 @@ public sealed class FogApiClient : IDisposable
             if (!options.AllowInsecureHttp)
             {
                 throw new InvalidOperationException(
-                    $"Le serveur FOG {options.Server} est en HTTP : les identifiants d'API ne sont envoyés qu'en HTTPS. "
-                    + "Utilisez une URL https:// (recommandé) ou activez AllowInsecureHttp en connaissance de cause.");
+                    $"{options.Server} : NTLike n'envoie les identifiants de l'API qu'en HTTPS, sauf avec « allowInsecureHttp ».");
             }
 
-            Warn($"Identifiants d'API envoyés en clair (HTTP) au serveur FOG {options.Server} : ils peuvent être interceptés. "
-                + "FOG 1.8 les refuse d'ailleurs (auth.tls_required) sauf configuration explicite du serveur.");
+            Warn($"Identifiants de l'API envoyés en clair (HTTP) à {options.Server}.");
             if (options.Credentials is FogOAuthClientCredentials)
             {
-                Warn("FOG refuse toujours le point oauth/token en HTTP : utilisez HTTPS pour l'authentification OAuth.");
+                Warn("FOG refuse l'authentification OAuth en HTTP.");
             }
         }
 
         if (options.IgnoreCertificateErrors && options.EffectivePinnedFingerprint is null && handler is null)
         {
-            Warn("La vérification du certificat du serveur FOG est désactivée (IgnoreCertificateErrors) : connexion exposée à l'usurpation. "
-                + "Préférez l'épinglage de la racine de FOG (CaFingerprint).");
+            Warn("Certificat du serveur FOG non vérifié.");
         }
 
         var effectiveHandler = handler ?? RecordCertificateErrors(CreateHandler(options));
-        _http = new HttpClient(effectiveHandler, handler is null || disposeHandler) { Timeout = options.RequestTimeout };
+        _http = new HttpClient(effectiveHandler, handler is null || disposeHandler) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.TryParseAdd(options.UserAgent);
     }
 
@@ -149,10 +149,7 @@ public sealed class FogApiClient : IDisposable
     public static async Task<FogPublishedAuthority> ReadPublishedAuthorityAsync(FogServerAddress server, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
     {
         using var certificate = await DownloadCaAsync(server, handler, cancellationToken).ConfigureAwait(false);
-        return new FogPublishedAuthority(
-            FogCertificatePinning.ComputeFingerprint(certificate),
-            certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false),
-            certificate.NotAfter.ToUniversalTime());
+        return Describe(certificate);
     }
 
     /// <summary>
@@ -173,7 +170,7 @@ public sealed class FogApiClient : IDisposable
             var actual = FogCertificatePinning.ComputeFingerprint(certificate);
             certificate.Dispose();
             throw new FogCertificateException(
-                $"L'empreinte de l'autorité publiée par {server} ({actual}) ne correspond pas à l'empreinte épinglée : connexion refusée.");
+                $"L'autorité publiée par {server} n'a pas l'empreinte attendue : {actual}.");
         }
 
         return certificate;
@@ -197,12 +194,12 @@ public sealed class FogApiClient : IDisposable
         catch (HttpRequestException ex)
         {
             var reason = ex.StatusCode is { } status ? $"réponse {(int)status}" : FogConnectionException.FromRequest(server, ex).Message;
-            throw new FogCertificateException($"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {reason}", ex);
+            throw new FogCertificateException($"Certificat de l'autorité de FOG non téléchargé : {reason}", ex);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             throw new FogCertificateException(
-                $"Impossible de télécharger le certificat de l'autorité de FOG ({server.CaCertificateDerUri}) : {FogConnectionException.FromTimeout(server, http.Timeout, ex).Message}", ex);
+                $"Certificat de l'autorité de FOG non téléchargé : {FogConnectionException.FromTimeout(server, http.Timeout, ex).Message}", ex);
         }
 
         try
@@ -250,7 +247,7 @@ public sealed class FogApiClient : IDisposable
 
     /// <summary>Une page d'images (<c>GET image</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogImage>> ListImagesAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
-        ListAsync<FogImage>("image", query, cancellationToken);
+        ListRouteAsync<FogImage>("image", query, cancellationToken);
 
     /// <summary>Images dont le nom contient le texte donné (<c>GET image/search/{terme}</c>).</summary>
     public Task<FogPage<FogImage>> SearchImagesAsync(string term, CancellationToken cancellationToken = default) =>
@@ -280,13 +277,13 @@ public sealed class FogApiClient : IDisposable
     }
 
     /// <summary>Supprime une image (<c>DELETE image/{id}</c>).</summary>
-    public Task DeleteImageAsync(int id, CancellationToken cancellationToken = default) => DeleteAsync("image/" + Id(id), cancellationToken);
+    public Task DeleteImageAsync(int id, CancellationToken cancellationToken = default) => DeleteRouteAsync("image/" + Id(id), cancellationToken);
 
     // ----- Hôtes -----
 
     /// <summary>Une page d'hôtes (<c>GET host</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogHost>> ListHostsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
-        ListAsync<FogHost>("host", query, cancellationToken);
+        ListRouteAsync<FogHost>("host", query, cancellationToken);
 
     /// <summary>Hôtes dont le nom ou l'adresse MAC contient le texte donné (<c>GET host/search/{terme}</c>).</summary>
     public Task<FogPage<FogHost>> SearchHostsAsync(string term, CancellationToken cancellationToken = default) =>
@@ -307,7 +304,7 @@ public sealed class FogApiClient : IDisposable
     public async Task<FogHost?> FindHostByMacAsync(string mac, CancellationToken cancellationToken = default)
     {
         var normalized = FogMacAddress.Normalize(mac);
-        var page = await ListAsync<FogMacAddressAssociation>("macaddressassociation", new FogQuery().Where("mac", normalized), cancellationToken).ConfigureAwait(false);
+        var page = await ListRouteAsync<FogMacAddressAssociation>("macaddressassociation", new FogQuery().Where("mac", normalized), cancellationToken).ConfigureAwait(false);
         var association = page.Data.FirstOrDefault(a =>
             a.Pending != true && a.HostId is > 0
             && (a.Mac is null || string.Equals(FogMacAddress.TryNormalize(a.Mac, out var m) ? m : a.Mac, normalized, StringComparison.OrdinalIgnoreCase)));
@@ -330,13 +327,13 @@ public sealed class FogApiClient : IDisposable
     }
 
     /// <summary>Supprime un hôte (<c>DELETE host/{id}</c>).</summary>
-    public Task DeleteHostAsync(int id, CancellationToken cancellationToken = default) => DeleteAsync("host/" + Id(id), cancellationToken);
+    public Task DeleteHostAsync(int id, CancellationToken cancellationToken = default) => DeleteRouteAsync("host/" + Id(id), cancellationToken);
 
     // ----- Groupes, snapins, stockage, référentiels -----
 
     /// <summary>Une page de groupes (<c>GET group</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogGroup>> ListGroupsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
-        ListAsync<FogGroup>("group", query, cancellationToken);
+        ListRouteAsync<FogGroup>("group", query, cancellationToken);
 
     /// <summary>Groupe par identifiant ; null si absent.</summary>
     public Task<FogGroup?> GetGroupAsync(int id, CancellationToken cancellationToken = default) =>
@@ -348,7 +345,7 @@ public sealed class FogApiClient : IDisposable
 
     /// <summary>Une page de snapins (<c>GET snapin</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogSnapin>> ListSnapinsAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
-        ListAsync<FogSnapin>("snapin", query, cancellationToken);
+        ListRouteAsync<FogSnapin>("snapin", query, cancellationToken);
 
     /// <summary>Snapin par nom exact (insensible à la casse) ; null si absent.</summary>
     public Task<FogSnapin?> FindSnapinByNameAsync(string name, CancellationToken cancellationToken = default) =>
@@ -356,31 +353,31 @@ public sealed class FogApiClient : IDisposable
 
     /// <summary>Groupes de stockage (<c>GET storagegroup</c>, première page).</summary>
     public Task<FogPage<FogStorageGroup>> ListStorageGroupsAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogStorageGroup>("storagegroup", null, cancellationToken);
+        ListRouteAsync<FogStorageGroup>("storagegroup", null, cancellationToken);
 
     /// <summary>Nœuds de stockage (<c>GET storagenode</c>, première page).</summary>
     public Task<FogPage<FogStorageNode>> ListStorageNodesAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogStorageNode>("storagenode", null, cancellationToken);
+        ListRouteAsync<FogStorageNode>("storagenode", null, cancellationToken);
 
     /// <summary>Systèmes d'exploitation connus (<c>GET os</c>, première page).</summary>
     public Task<FogPage<FogOperatingSystem>> ListOperatingSystemsAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogOperatingSystem>("os", null, cancellationToken);
+        ListRouteAsync<FogOperatingSystem>("os", null, cancellationToken);
 
     /// <summary>Types d'image (<c>GET imagetype</c>, première page).</summary>
     public Task<FogPage<FogImageType>> ListImageTypesAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogImageType>("imagetype", null, cancellationToken);
+        ListRouteAsync<FogImageType>("imagetype", null, cancellationToken);
 
     /// <summary>Types de partition d'image (<c>GET imagepartitiontype</c>, première page).</summary>
     public Task<FogPage<FogImagePartitionType>> ListImagePartitionTypesAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogImagePartitionType>("imagepartitiontype", null, cancellationToken);
+        ListRouteAsync<FogImagePartitionType>("imagepartitiontype", null, cancellationToken);
 
     /// <summary>Types de tâche (<c>GET tasktype</c>, première page).</summary>
     public Task<FogPage<FogTaskType>> ListTaskTypesAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogTaskType>("tasktype", null, cancellationToken);
+        ListRouteAsync<FogTaskType>("tasktype", null, cancellationToken);
 
     /// <summary>États de tâche (<c>GET taskstate</c>, première page).</summary>
     public Task<FogPage<FogTaskState>> ListTaskStatesAsync(CancellationToken cancellationToken = default) =>
-        ListAsync<FogTaskState>("taskstate", null, cancellationToken);
+        ListRouteAsync<FogTaskState>("taskstate", null, cancellationToken);
 
     /// <summary>
     /// Crée un snapin avec son fichier (<c>POST snapin/createwithfile</c>, multipart, champ <c>snapinfile</c>).
@@ -390,47 +387,27 @@ public sealed class FogApiClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(upload);
         ArgumentNullException.ThrowIfNull(content);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        if (fileName.Any(c => c is < (char)0x20 or > (char)0x7E or '"' or '\\' or '/'))
-        {
-            throw new ArgumentException("Le nom du fichier du snapin doit être en ASCII imprimable, sans guillemet ni séparateur de dossier.", nameof(fileName));
-        }
-
+        CheckSnapinFileName(fileName);
         var start = content.CanSeek ? content.Position : 0;
         var attempts = 0;
         return SendForJsonAsync<FogSnapin>(
             () =>
             {
-                if (attempts++ > 0)
-                {
-                    if (!content.CanSeek)
-                    {
-                        throw new InvalidOperationException("Nouvelle tentative impossible : le flux du snapin ne peut pas être relu.");
-                    }
-
-                    content.Position = start;
-                }
-
-                // Noms entre guillemets et pas de « filename* » : forme attendue par l'analyseur multipart de PHP.
+                Rewind(content, start, attempts++);
                 var form = new MultipartFormDataContent();
                 foreach (var (name, value) in upload.ToFields())
                 {
-                    var field = new StringContent(value, Encoding.UTF8);
-                    field.Headers.ContentType = null;
-                    field.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data") { Name = "\"" + name + "\"" };
-                    form.Add(field);
+                    form.Add(TextPart(name, value));
                 }
 
-                var file = new StreamContent(new NonClosingStream(content));
-                file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-                file.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data") { Name = "\"snapinfile\"", FileName = "\"" + fileName + "\"" };
-                form.Add(file);
+                form.Add(FilePart("snapinfile", fileName, content));
                 var request = NewRequest(HttpMethod.Post, "snapin/createwithfile");
                 request.Content = form;
                 AddIdempotencyKey(request);
                 return request;
             },
-            cancellationToken);
+            cancellationToken,
+            content.CanSeek ? content.Length - start : 0);
     }
 
     // ----- Tâches -----
@@ -442,7 +419,7 @@ public sealed class FogApiClient : IDisposable
     /// <summary>Tâches actives (en file, enregistrées ou en cours) : <c>GET task/current</c>.</summary>
     public async Task<IReadOnlyList<FogTask>> ListActiveTasksAsync(CancellationToken cancellationToken = default)
     {
-        var tasks = await ListAllAsync<FogTask>("task/current", null, cancellationToken).ConfigureAwait(false);
+        var tasks = await ListAllRouteAsync<FogTask>("task/current", null, cancellationToken).ConfigureAwait(false);
         return tasks.Where(t => t.StateId is null || FogTaskStates.IsActive(t.StateId)).ToList();
     }
 
@@ -572,7 +549,7 @@ public sealed class FogApiClient : IDisposable
 
     /// <summary>Une page d'entrées du menu iPXE (<c>GET pxemenuoptions</c>) selon les critères donnés.</summary>
     public Task<FogPage<FogPxeMenuEntry>> ListPxeMenuEntriesAsync(FogQuery? query = null, CancellationToken cancellationToken = default) =>
-        ListAsync<FogPxeMenuEntry>("pxemenuoptions", query, cancellationToken);
+        ListRouteAsync<FogPxeMenuEntry>("pxemenuoptions", query, cancellationToken);
 
     /// <summary>Entrée du menu iPXE par nom exact (insensible à la casse) ; null si absente.</summary>
     public Task<FogPxeMenuEntry?> FindPxeMenuEntryAsync(string name, CancellationToken cancellationToken = default) =>
@@ -609,11 +586,11 @@ public sealed class FogApiClient : IDisposable
 
     internal static bool UsesImage(int taskTypeId) => ImageTaskTypes.Contains(taskTypeId);
 
-    private async Task EnsureHostTaskPreconditionsAsync(int hostId, int taskTypeId, CancellationToken cancellationToken)
+    private async Task EnsureHostTaskPreconditionsAsync(int hostId, int taskTypeId, CancellationToken cancellationToken, bool imageGiven = false)
     {
         var host = await GetHostAsync(hostId, cancellationToken).ConfigureAwait(false)
             ?? throw new FogPreconditionException(FogPreconditionReason.HostNotFound, $"L'hôte FOG n° {hostId} est introuvable.");
-        if (UsesImage(taskTypeId))
+        if (UsesImage(taskTypeId) && !imageGiven)
         {
             if (!host.HasImage)
             {
@@ -630,7 +607,7 @@ public sealed class FogApiClient : IDisposable
         {
             throw new FogPreconditionException(
                 FogPreconditionReason.HostHasActiveTask,
-                $"L'hôte FOG « {host.Name} » a déjà une tâche active (n° {existing.Id}, {FogTaskStates.Describe(existing.StateId)}) : annulez-la ou attendez sa fin.",
+                $"L'hôte FOG « {host.Name} » a déjà une tâche active (n° {existing.Id}, {FogTaskStates.Describe(existing.StateId)}).",
                 existing.Id);
         }
     }
@@ -706,7 +683,7 @@ public sealed class FogApiClient : IDisposable
         }
     }
 
-    private Task<FogPage<T>> ListAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
+    private Task<FogPage<T>> ListRouteAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
     {
         var queryString = query?.ToQueryString();
         return ListPathAsync<T>(string.IsNullOrEmpty(queryString) ? route : route + "?" + queryString, cancellationToken);
@@ -773,11 +750,11 @@ public sealed class FogApiClient : IDisposable
     /// s'il reste sur l'API du serveur (indispensable en mode curseur, où <c>page.start</c> est nul) ; sinon la page
     /// suivante est demandée par décalage (<c>start</c>).
     /// </summary>
-    private async Task<List<T>> ListAllAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
+    private async Task<List<T>> ListAllRouteAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
     {
         var items = new List<T>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        var page = await ListAsync<T>(route, query, cancellationToken).ConfigureAwait(false);
+        var page = await ListRouteAsync<T>(route, query, cancellationToken).ConfigureAwait(false);
         var offset = query?.Start ?? 0;
         for (var count = 1; ; count++)
         {
@@ -800,7 +777,7 @@ public sealed class FogApiClient : IDisposable
             }
             else
             {
-                page = await ListAsync<T>(route, (query ?? new FogQuery()).CopyWithStart(offset), cancellationToken).ConfigureAwait(false);
+                page = await ListRouteAsync<T>(route, (query ?? new FogQuery()).CopyWithStart(offset), cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -815,10 +792,10 @@ public sealed class FogApiClient : IDisposable
         var text = term.Trim();
         if (text.Any(char.IsAsciiLetterOrDigit) && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or ':' or '@'))
         {
-            return await ListAsync<T>(route + "/search/" + text, null, cancellationToken).ConfigureAwait(false);
+            return await ListRouteAsync<T>(route + "/search/" + text, null, cancellationToken).ConfigureAwait(false);
         }
 
-        var all = await ListAllAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
+        var all = await ListAllRouteAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
         var found = all.FindAll(item => texts(item).Any(value => value?.Contains(text, StringComparison.OrdinalIgnoreCase) == true));
         return new FogPage<T> { Data = found, Page = new FogPageInfo { Start = 0, Returned = found.Count } };
     }
@@ -832,17 +809,17 @@ public sealed class FogApiClient : IDisposable
         {
             try
             {
-                candidates = (await ListAsync<T>(route, new FogQuery().Where("name", name), cancellationToken).ConfigureAwait(false)).Data;
+                candidates = (await ListRouteAsync<T>(route, new FogQuery().Where("name", name), cancellationToken).ConfigureAwait(false)).Data;
             }
             catch (FogApiException ex) when (ex.Code == FogProblemCodes.RequestUnknownFilter || ex.StatusCode == HttpStatusCode.UnprocessableEntity)
             {
-                candidates = await ListAllAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
+                candidates = await ListAllRouteAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
             }
         }
         else
         {
             // Les jokers et séparateurs du filtre seraient interprétés : filtrage local.
-            candidates = await ListAllAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
+            candidates = await ListAllRouteAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
         }
 
         return candidates.FirstOrDefault(item => string.Equals(getName(item), name, StringComparison.OrdinalIgnoreCase));
@@ -869,13 +846,13 @@ public sealed class FogApiClient : IDisposable
             },
             cancellationToken);
 
-    private async Task<T> SendForJsonAsync<T>(Func<HttpRequestMessage> factory, CancellationToken cancellationToken)
+    private async Task<T> SendForJsonAsync<T>(Func<HttpRequestMessage> factory, CancellationToken cancellationToken, long uploadBytes = 0)
     {
-        using var response = await SendAsync(factory, authenticate: true, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(factory, authenticate: true, cancellationToken, uploadBytes).ConfigureAwait(false);
         return await ReadJsonAsync<T>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task DeleteAsync(string route, CancellationToken cancellationToken)
+    private async Task DeleteRouteAsync(string route, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(() => NewRequest(HttpMethod.Delete, route), authenticate: true, cancellationToken).ConfigureAwait(false);
     }
@@ -919,7 +896,7 @@ public sealed class FogApiClient : IDisposable
     /// Envoie une requête (recréée à chaque tentative) : authentification, nouvelle tentative sur 429/503 en respectant
     /// <c>Retry-After</c>, renouvellement unique d'un jeton OAuth refusé (401), traduction des erreurs.
     /// </summary>
-    private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> factory, bool authenticate, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> factory, bool authenticate, CancellationToken cancellationToken, long uploadBytes = 0)
     {
         var retries = 0;
         var renewed = false;
@@ -931,7 +908,7 @@ public sealed class FogApiClient : IDisposable
                 await AuthenticateAsync(request, cancellationToken).ConfigureAwait(false);
             }
 
-            var response = await SendOnceAsync(request, cancellationToken).ConfigureAwait(false);
+            var response = await SendOnceAsync(request, cancellationToken, uploadBytes).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 return response;
@@ -946,7 +923,7 @@ public sealed class FogApiClient : IDisposable
                         response.StatusCode,
                         null,
                         "Redirection",
-                        $"Le serveur FOG redirige la requête ({response.Headers.Location}) : l'API est peut-être désactivée (FOG_API_ENABLED) ou l'URL est incorrecte.");
+                        $"FOG redirige vers {response.Headers.Location} : API désactivée ou adresse incorrecte.");
                 }
 
                 error = await FogApiException.FromResponseAsync(response, cancellationToken).ConfigureAwait(false);
@@ -976,21 +953,29 @@ public sealed class FogApiClient : IDisposable
         }
     }
 
-    /// <summary>Une seule requête ; un échec de connexion est expliqué en français (<see cref="FogConnectionException"/>).</summary>
-    private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Une seule requête ; un échec de connexion est expliqué en français (<see cref="FogConnectionException"/>). Le délai est
+    /// allongé d'une seconde par <see cref="MinimumUploadRate"/> octets envoyés.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, CancellationToken cancellationToken, long uploadBytes = 0)
     {
         _refusedCertificate = null;
+        var timeout = _options.RequestTimeout == Timeout.InfiniteTimeSpan
+            ? Timeout.InfiniteTimeSpan
+            : _options.RequestTimeout + TimeSpan.FromSeconds(uploadBytes / MinimumUploadRate);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
         try
         {
-            return await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
         }
         catch (HttpRequestException ex)
         {
             throw FogConnectionException.FromRequest(_options.Server, ex, _refusedCertificate?.Errors, _options.EffectivePinnedFingerprint is not null);
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw FogConnectionException.FromTimeout(_options.Server, _http.Timeout, ex);
+            throw FogConnectionException.FromTimeout(_options.Server, timeout, ex);
         }
     }
 

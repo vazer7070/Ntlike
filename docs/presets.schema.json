@@ -2531,6 +2531,12 @@
                 "null"
               ]
             },
+            "imageCompression": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "generateCaptureKit": {
               "type": "boolean",
               "default": true
@@ -2585,6 +2591,52 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "groupKernelArguments": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "groupActiveDirectory": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "userName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "password": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "storage": {
+                      "enum": [
+                        "plain",
+                        "protected",
+                        "environment",
+                        "prompt"
+                      ],
+                      "default": "plain"
+                    },
+                    "data": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "protector": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "additionalProperties": false
@@ -2631,6 +2683,10 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "useFirmwareProductKey": {
+                  "type": "boolean",
+                  "default": false
                 },
                 "productKey": {
                   "type": [
