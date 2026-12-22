@@ -122,23 +122,19 @@ internal static class FogArtifactsPlanner
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
         s.Append("1. Déployez l'image sur une machine de référence enregistrée dans FOG, puis personnalisez-la.\n");
         s.Append("2. Copiez ce dossier sur une clé USB ou un partage, **pas sur le disque capturé**.\n");
-        s.Append("3. Dans une console PowerShell d'administrateur : `powershell.exe -ExecutionPolicy Bypass -File .\\").Append(DeploymentLayout.CaptureScriptFileName).Append(" -CreateCaptureTask`. ");
-        s.Append("Le jeton d'API de FOG est demandé, ou lu dans `NTLIKE_FOG_TOKEN`. Sans `-CreateCaptureTask`, créez la tâche dans FOG.\n");
+        s.Append("3. Dans une console PowerShell d'administrateur : `powershell.exe -ExecutionPolicy Bypass -File .\\").Append(DeploymentLayout.CaptureScriptFileName)
+            .Append(" -CreateCaptureTask`. Sans `-CreateCaptureTask`, créez la tâche dans FOG.\n");
         s.Append("4. La machine s'arrête (`-Reboot` pour redémarrer) : démarrez-la par le réseau ; FOG capture l'image « ").Append(imageName).Append(" ».\n\n");
-        s.Append("**Ne lancez jamais ce script, ni sysprep, depuis un snapin FOG, une tâche planifiée SYSTEM ou `SetupComplete.cmd`** : ");
-        s.Append("sous le compte système, sysprep laisse des applications non inscrites sur Windows 11 24H2 et 25H2 et sur Windows Server 2025.\n\n");
-        s.Append("| Fichier | Contenu |\n|---|---|\n");
-        s.Append("| `").Append(DeploymentLayout.CaptureScriptFileName).Append("` | Prépare la machine puis lance sysprep |\n");
-        s.Append("| `").Append(DeploymentLayout.SysprepAnswerFileName).Append("` | Réponses de `sysprep /generalize /oobe /shutdown /unattend:` |\n");
-        s.Append("| `").Append(DeploymentLayout.FogImageDefinitionFileName).Append("` | Définition de l'image, créée par le script si elle manque |\n\n");
+        s.Append("**Jamais depuis un snapin FOG, une tâche SYSTEM ou `SetupComplete.cmd`** : sysprep n'est pas pris en charge sous le compte système.\n\n");
+        s.Append("Échec de sysprep : `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log`.\n\n");
 
         s.Append("## Postes déployés\n\n");
         if (osId == FogOperatingSystems.Other)
         {
-            s.Append("- **Ce preset demande le système 99** : FOG n'écrira aucun nom de poste et refusera une image redimensionnable ; corrigez `deployment.fog.osId`.\n");
+            s.Append("- **Ce preset demande le système 99** : FOG n'écrira aucun nom de poste et refusera une image redimensionnable ; choisissez-en un autre sur la page « FOG ».\n");
         }
 
-        s.Append("- FOG écrit le nom de l'hôte avant le premier démarrage si `FOG_CHANGE_HOSTNAME_EARLY` est actif ; sinon, le client FOG renomme le poste.\n");
+        s.Append("- Nom du poste : écrit par FOG avant le premier démarrage si `FOG_CHANGE_HOSTNAME_EARLY` est actif, sinon par le client FOG.\n");
         if (preset.Unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Pattern } && preset.PostSetup.DeletePayloadWhenDone)
         {
             s.Append("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence.\n");
@@ -146,12 +142,12 @@ internal static class FogArtifactsPlanner
 
         if (preset.Domain.Mode == DomainJoinMode.PostSetup)
         {
-            s.Append("- **Jonction au domaine : les postes déployés ne seront pas joints** (`domain.mode` = `postSetup`) ; utilisez `fogClient` ou `unattend`.\n");
+            s.Append("- **Jonction au domaine : les postes déployés ne seront pas joints** par la post-installation ; choisissez le client FOG ou le fichier de réponses.\n");
         }
 
         s.Append(preset.PostSetup.DeletePayloadWhenDone
-            ? "- La post-installation fait partie de l'image : elle n'est pas exécutée de nouveau, sauf la phase `everyUserFirstLogon`.\n"
-            : "- La post-installation sera exécutée de nouveau sur chaque poste ; pour l'éviter, supprimez `" + PostSetupPaths.ScriptOnTarget(PostSetupPaths.PostSetupScriptName) + "` de la machine de référence.\n");
+            ? "- La post-installation n'est pas exécutée de nouveau, sauf à la première ouverture de session de chaque utilisateur.\n"
+            : "- La post-installation est exécutée de nouveau sur chaque poste ; sinon, supprimez `" + PostSetupPaths.ScriptOnTarget(PostSetupPaths.PostSetupScriptName) + "` de la machine de référence.\n");
         if (fog.DelayClientUntilSetupComplete)
         {
             s.Append("- Le client FOG est désactivé avant sysprep, puis réactivé par `SetupComplete.cmd` ; Windows n'exécute pas ce fichier avec une clé OEM.\n");
@@ -160,13 +156,12 @@ internal static class FogArtifactsPlanner
         s.Append("\n## Fichier de réponses\n\n");
         if (answer.MayContainSecrets)
         {
-            s.Append("- Il ").Append(answer.SecretsClause).Append(", en clair ou simplement encodés : protégez ce kit.\n");
+            s.Append("- Il ").Append(answer.SecretsClause).Append(" : protégez ce kit.\n");
         }
 
         s.Append(preset.PostSetup.CleanupAnswerFiles
-            ? "- La copie que Windows garde dans `%WINDIR%\\Panther` est supprimée par `SetupComplete.cmd` ; avec une clé OEM ou `-SkipSysprep`, supprimez-la vous-même.\n"
-            : "- La copie que Windows garde dans `%WINDIR%\\Panther` reste sur chaque poste (`postSetup.cleanupAnswerFiles` désactivé).\n");
-        s.Append("\nÉchec de sysprep : voir `%WINDIR%\\System32\\Sysprep\\Panther\\setupact.log`.\n");
+            ? "- La copie que Windows garde dans `%WINDIR%\\Panther` est supprimée par `SetupComplete.cmd`, sauf avec une clé OEM ou `-SkipSysprep`.\n"
+            : "- La copie que Windows garde dans `%WINDIR%\\Panther` reste sur chaque poste.\n");
         return s.ToString();
     }
 
@@ -246,7 +241,6 @@ internal static class FogArtifactsPlanner
         var s = new StringBuilder();
         s.Append("# Kit réseau dans le menu PXE de FOG\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
-        s.Append("La publication (`deployment.fog.publish.uploadWinPE`) fait tout cela par le réseau.\n\n");
         s.Append("| Fichier servi | Source |\n|---|---|\n");
         foreach (var (file, _) in FogIpxe.HostedFiles)
         {
@@ -441,10 +435,9 @@ internal static class FogArtifactsPlanner
         s.Append("# Snapins FOG\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
         s.Append("`").Append(DeploymentLayout.SnapinManifestFileName).Append("` donne les champs de chaque paquet.\n\n");
-        s.Append("- Envoi automatique : `ntlike fog publish` ou `deployment.fog.publish.uploadSnapins`.\n");
-        s.Append("- API : `POST /fog/api/v1/snapin/createwithfile` (formulaire multipart : `name` y devient `snapin`, `file` devient `snapinfile`). Sans `isEnabled`, le snapin est créé désactivé.\n");
-        s.Append("- Interface web : Snapins > Create New Snapin, type « Snapin Pack ».\n\n");
-        s.Append("Un snapin s'exécute sous le compte SYSTEM : n'y lancez pas sysprep, ni `").Append(DeploymentLayout.CaptureScriptFileName).Append("`.\n");
+        s.Append("- Envoi : `ntlike fog publish`.\n");
+        s.Append("- Interface web : Snapins > Create New Snapin, type « Snapin Pack ».\n");
+        s.Append("- API : `POST /fog/api/v1/snapin/createwithfile` (formulaire multipart, `name` devient `snapin`, `file` devient `snapinfile`, `isEnabled` à 1).\n");
         return s.ToString();
     }
 }

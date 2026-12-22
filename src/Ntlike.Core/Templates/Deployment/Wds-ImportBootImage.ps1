@@ -1,14 +1,7 @@
 @@HEADER@@
 <#
 .SYNOPSIS
-    Importe l'image de démarrage NTLike (WinPE du kit de déploiement réseau) dans Windows Deployment Services.
-
-.DESCRIPTION
-    Copie le WIM sur le disque local du serveur WDS, remplace au besoin l'image de même nom de fichier, importe l'image
-    avec Import-WdsBootImage et, avec -SetAsDefault, la désigne comme image de démarrage par défaut (wdsutil
-    /Set-Server /BootImage), ce qui supprime le menu de choix. WDS ne sert alors que le démarrage PXE et le WinPE :
-    le déploiement est fait par le kit réseau, sans fichier de réponses du client WDS (CVE-2026-0386).
-    WDS bloque le boot.wim des supports Windows 11 : utilisez le WinPE de l'ADK.
+    Importe l'image de démarrage NTLike dans Windows Deployment Services.
 
 .PARAMETER Replace
     Remplace l'image de démarrage qui porte déjà le même nom de fichier.
@@ -48,7 +41,7 @@ $ntlikeWork = {
     Assert-NtlikeWdsServer
     $null = Show-NtlikeHandsFreeState
     if ($Settings.FromInstallMedia) {
-        Write-Warning 'Image de démarrage tirée d''un support Windows : WDS bloque le boot.wim des supports Windows 11 et des versions de Windows Server postérieures à 2022. Préférez le WinPE de l''ADK du kit réseau NTLike.'
+        Write-Warning 'Image de démarrage tirée d''un support Windows : WDS bloque le boot.wim des supports Windows 11 et de Windows Server postérieurs à 2022.'
     }
 
     $existing = @(Get-WdsBootImage -ErrorAction SilentlyContinue | Where-Object { $_.FileName -eq $Settings.FileName })

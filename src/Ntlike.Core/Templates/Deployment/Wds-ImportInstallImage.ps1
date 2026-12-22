@@ -3,13 +3,6 @@
 .SYNOPSIS
     Importe l'image d'installation NTLike dans Windows Deployment Services.
 
-.DESCRIPTION
-    Copie le WIM sur le disque local du serveur WDS (les chemins sont résolus sur le serveur), crée le groupe d'images si
-    nécessaire, lit le NAME de l'index dans les métadonnées du WIM (le paramètre -ImageName d'Import-WdsInstallImage
-    l'exige), importe l'image puis vérifie sa présence. WDS place le fichier de réponses de l'image (ImageUnattend.xml)
-    sous REMINST, lisible par tout utilisateur du domaine : un avertissement signale les mots de passe qu'il contient.
-    Le script lit et affiche l'état du mode mains libres (AllowHandsFreeFunctionality, CVE-2026-0386) sans le modifier.
-
 .PARAMETER Replace
     Remplace l'image qui porte déjà le même nom de fichier dans le groupe.
 

@@ -4,13 +4,8 @@
     Publie le fichier de réponses du client WDS (sélection de l'image) et l'associe au serveur.
 
 .DESCRIPTION
-    Copie le fichier dans RemoteInstall\WdsClientUnattend puis exécute wdsutil /Set-Server /WdsUnattend
-    /Policy:Enabled pour les clients UEFI x64 (et BIOS x64 si demandé). Sans dérogation du preset
-    (AllowHandsFreeOverride), il ne contient pas d'identifiants (Login/Credentials) : le client WDS les demande.
-
-    Depuis les mises à jour de sécurité du 14 avril 2026 (CVE-2026-0386, KB5074952), WDS ne remet plus ce fichier aux
-    clients non authentifiés (mode « mains libres » bloqué). Le script lit et affiche l'état de
-    AllowHandsFreeFunctionality.@@HANDSFREE_HELP@@
+    Pour les clients UEFI x64, et BIOS x64 avec -IncludeBiosClients. Un serveur WDS à jour ne remet pas ce fichier aux
+    clients non authentifiés (CVE-2026-0386, KB5074952).@@HANDSFREE_HELP@@
 #>
 [CmdletBinding()]
 param(
@@ -49,7 +44,7 @@ $ntlikeWork = {
     }
 @@HANDSFREE_OVERRIDE@@
     if ($handsFree -ne 1) {
-        Write-Warning 'Mode mains libres bloqué : WDS ne remet pas ce fichier aux clients non authentifiés ; le client WDS demandera les identifiants puis l''image (comportement sûr, recommandé).'
+        Write-Warning 'Mode mains libres bloqué : le client WDS demandera les identifiants, puis l''image.'
     }
 }
 

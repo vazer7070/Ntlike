@@ -297,7 +297,7 @@ public class NetworkKitPlannerTests
         var steps = Plan(context);
 
         Assert.Empty(steps.Named("net-stage-image"));
-        Assert.Contains("**à copier vous-même**", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("Copiez l'image dans `", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public class NetworkKitPlannerTests
         Assert.Contains("net use %NTL_DRIVE% \"%NTL_SHARE%\" \"%NTL_PASS%\" /user:\"%NTL_USER%\" /persistent:no >nul\r\n", startnet.Content, StringComparison.Ordinal);
         Assert.Equal(2, startnet.Content.Split("set \"NTL_PASS=\"\r\n").Length - 1);
         Assert.Contains("NTL-NET-004", context.Codes(IssueSeverity.Warning));
-        Assert.Contains("**Le mot de passe de ce compte est intégré à startnet.cmd**", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("**Le mot de passe du partage est lisible dans startnet.cmd**", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
         Assert.DoesNotContain("50%&Lecture!", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
     }
 
