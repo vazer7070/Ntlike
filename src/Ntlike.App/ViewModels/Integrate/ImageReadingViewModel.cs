@@ -9,8 +9,8 @@ using Ntlike.Core.Imaging;
 namespace Ntlike.App.ViewModels.Integrate;
 
 /// <summary>
-/// Lecture du contenu de l'image montée pour une page (pilotes, fonctionnalités, capacités) : bandeau d'état, relecture,
-/// annulation et explication des échecs. La page reste utilisable sans image.
+/// Lecture du contenu de l'image montée pour une page (pilotes, fonctionnalités, capacités) : lien « Monter une édition »,
+/// relecture, annulation et échecs. La page reste utilisable sans image.
 /// </summary>
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Integrate.ImageReadingView</c>.</remarks>
 public sealed partial class ImageReadingViewModel : ObservableObject
@@ -57,7 +57,7 @@ public sealed partial class ImageReadingViewModel : ObservableObject
     [ObservableProperty]
     private string? _error;
 
-    public string LoadingText => $"Lecture {_what} de l'image montée…";
+    public string LoadingText => $"Lecture {_what} de l'image…";
 
     /// <summary>Fin de la lecture en cours.</summary>
     internal Task Completion => _loading.Completion;
@@ -83,7 +83,7 @@ public sealed partial class ImageReadingViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             Clear();
-            Error = $"Lecture {_what} de l'image impossible. {(ex is DismException { Explanation: { } explanation } ? explanation : ex.Message)}";
+            Error = $"Lecture {_what} impossible : {(ex is DismException { Explanation: { } explanation } ? explanation : ex.Message)}";
             _log.Warning(Error);
         }
         finally

@@ -1,0 +1,17 @@
+<UserControl x:Class="Ntlike.Gui.Views.Integrate.PathEntryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <!-- Saisie libre d'un chemin à ajouter (DataContext : PathEntryViewModel). -->
+  <StackPanel>
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddCommand}" />
+      <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}" AutomationProperties.Name="Chemin à ajouter">
+        <TextBox.InputBindings>
+          <KeyBinding Key="Enter" Command="{Binding AddCommand}" />
+        </TextBox.InputBindings>
+      </TextBox>
+    </DockPanel>
+    <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,4,0,0" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+  </StackPanel>
+</UserControl>

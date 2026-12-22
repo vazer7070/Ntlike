@@ -21,10 +21,10 @@ public sealed partial class DriverSourceItem : IntegrationItem
         Path = new PathFieldViewModel(() => model.Path, value => model.Path = value ?? string.Empty, PathChanged, dialogs, paths)
         {
             Label = "Source de pilotes",
-            Placeholder = @"ex. {preset}\Pilotes\OptiPlex7020 ou D:\Pilotes\Reseau\e1d.inf",
+            Placeholder = @"{preset}\Pilotes ou D:\Pilotes\e1d.inf",
             FileFilter = FileFilter,
             AllowFolder = true,
-            Validate = path => path.Length == 0 ? "Indiquez un dossier de pilotes ou un fichier .inf." : null,
+            Validate = path => path.Length == 0 ? "Dossier ou fichier .inf attendu." : null,
         };
         Targets = new ImageTargetsViewModel(() => model.Targets, value => model.Targets = value, Changed);
         ApplyState(null, null);
@@ -124,14 +124,14 @@ public sealed partial class DriverSourceItem : IntegrationItem
     private IssueLine? StateIssue(DriverSourceState state) => state switch
     {
         { State: DriverPathState.Unknown } when IntegrationPaths.UsesMedia(Model.Path) =>
-            new(IssueSeverity.Info, "Le chemin dépend d'un support qui n'est pas ouvert : le contenu n'a pas pu être vérifié."),
-        { State: DriverPathState.Missing } => new(Enabled ? IssueSeverity.Error : IssueSeverity.Info, "Fichier ou dossier introuvable sur cet ordinateur."),
+            new(IssueSeverity.Info, "Support non ouvert : contenu non vérifié."),
+        { State: DriverPathState.Missing } => new(Enabled ? IssueSeverity.Error : IssueSeverity.Info, "Introuvable sur cet ordinateur."),
         { State: DriverPathState.OtherFile } => new(
             Enabled ? IssueSeverity.Error : IssueSeverity.Info,
-            "Un fichier .inf ou un dossier est attendu. Décompressez d'abord les archives et les programmes d'installation (.zip, .cab, .exe)."),
+            "Dossier ou fichier .inf attendu : décompressez d'abord les archives."),
         { State: DriverPathState.Folder, InfCount: 0 } => new(
             Enabled ? IssueSeverity.Warning : IssueSeverity.Info,
-            Recurse ? "Aucun fichier .inf dans ce dossier." : "Aucun fichier .inf à la racine de ce dossier : cochez « Parcourir les sous-dossiers » s'ils sont plus bas."),
+            Recurse ? "Aucun fichier .inf dans ce dossier." : "Aucun fichier .inf hors des sous-dossiers."),
         _ => null,
     };
 

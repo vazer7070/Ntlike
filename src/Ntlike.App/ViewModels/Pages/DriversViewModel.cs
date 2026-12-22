@@ -6,6 +6,8 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Integrate;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -14,25 +16,46 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.App.ViewModels.Pages;
 
 /// <summary>
-/// Pilotes : sources à intégrer (dossiers ou fichiers INF), contenu de ces sources, options d'intégration et suppression de
-/// pilotes tiers de l'image.
+/// Pilotes : sources à intégrer (dossiers ou fichiers INF, pilotes de ce PC), contenu de ces sources, pilotes tiers et pilotes
+/// fournis avec Windows à retirer.
 /// </summary>
 public sealed partial class DriversViewModel : PageViewModel
 {
     private readonly IDialogService _dialogs;
     private readonly IPlanInputs _inputs;
+    private readonly BusyService _busy;
     private readonly ActivityLog _log;
+    private readonly IDismService _dism;
+    private readonly IFileSystem _files;
+    private readonly IHostEnvironment _host;
     private readonly LatestTask _inspection = new();
     private bool _isActive;
 
-    public DriversViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, BusyService busy, ActivityLog log)
+    public DriversViewModel(
+        ProjectSession session,
+        IDialogService dialogs,
+        IMessenger messenger,
+        IPlanInputs inputs,
+        BusyService busy,
+        ActivityLog log,
+        IDismService dism,
+        IFileSystem files,
+        IHostEnvironment host)
         : base(session)
     {
         _dialogs = dialogs;
         _inputs = inputs;
+        _busy = busy;
         _log = log;
+        _dism = dism;
+        _files = files;
+        _host = host;
+        NewSource = new PathEntryViewModel(Add) { Placeholder = @"{preset}\Pilotes ou D:\Pilotes\e1d.inf" };
         Contents = new DriverContentsViewModel(session, inputs, dialogs, busy, log);
-        Removal = new DriverRemovalViewModel(session, dialogs, messenger, busy, log, session.MarkDirty);
+        ThirdParty = new DriverRemovalViewModel(session, dialogs, messenger, busy, log, inbox: false, session.MarkDirty);
+        Inbox = new DriverRemovalViewModel(session, dialogs, messenger, busy, log, inbox: true, session.MarkDirty);
+        ThirdParty.TargetsChanged += (_, _) => Inbox.Reload();
+        Inbox.TargetsChanged += (_, _) => ThirdParty.Reload();
         Load();
         session.PresetReplaced += (_, _) =>
         {
@@ -52,7 +75,7 @@ public sealed partial class DriversViewModel : PageViewModel
                     Contents.OptionsChanged();
                     break;
                 case nameof(ProjectSession.Mounted) when _isActive:
-                    Removal.Image.LoadAsync();
+                    LoadImageAsync();
                     break;
             }
         };
@@ -60,7 +83,7 @@ public sealed partial class DriversViewModel : PageViewModel
         {
             if (page._isActive)
             {
-                page.Removal.Image.LoadAsync();
+                page.LoadImageAsync();
             }
         });
     }
@@ -88,23 +111,18 @@ public sealed partial class DriversViewModel : PageViewModel
     /// <summary>Contenu des sources (fichiers INF).</summary>
     public DriverContentsViewModel Contents { get; }
 
-    /// <summary>Pilotes tiers à supprimer.</summary>
-    public DriverRemovalViewModel Removal { get; }
+    /// <summary>Pilotes tiers de l'image.</summary>
+    public DriverRemovalViewModel ThirdParty { get; }
+
+    /// <summary>Pilotes fournis avec Windows.</summary>
+    public DriverRemovalViewModel Inbox { get; }
+
+    /// <summary>Saisie libre d'un chemin.</summary>
+    public PathEntryViewModel NewSource { get; }
 
     private DriverOptions Options => Session.Preset.Drivers;
 
     private ImageArchitecture Architecture => DriverContentsViewModel.TargetArchitecture(Session);
-
-    public string Summary
-    {
-        get
-        {
-            var disabled = Sources.Count(s => !s.Enabled);
-            return Sources.Count == 0
-                ? string.Empty
-                : $"{IntegrationText.Count(Sources.Count, "source")}{(disabled > 0 ? $", dont {IntegrationText.Count(disabled, "désactivée")}" : string.Empty)}. Elles sont intégrées dans l'ordre de la liste.";
-        }
-    }
 
     /// <summary>Un pilote qui ne déclare pas l'architecture de l'image est ignoré.</summary>
     public bool SkipArchitectureMismatch
@@ -135,7 +153,7 @@ public sealed partial class DriversViewModel : PageViewModel
 
             if (value && Session.Settings.ConfirmRiskyRemovals && !_dialogs.Confirm(
                     "Accepter les pilotes non signés",
-                    "Windows 64 bits refuse de charger un pilote non signé (sauf en mode test) et son origine n'est pas vérifiable. Les intégrer quand même ?",
+                    "Windows 64 bits ne charge pas un pilote non signé, sauf en mode test. Les intégrer quand même ?",
                     isDanger: true))
             {
                 OnPropertyChanged();
@@ -148,28 +166,24 @@ public sealed partial class DriversViewModel : PageViewModel
         }
     }
 
-    /// <summary>Architecture à laquelle les pilotes sont comparés.</summary>
-    public string ArchitectureText => Session.SelectedEdition is { } edition && edition.Architecture != ImageArchitecture.Unknown
-        ? $"Édition choisie : {edition.Name} ({IntegrationText.Architecture(Architecture)})."
-        : "Aucune édition choisie : l'image est supposée x64.";
-
-    /// <summary>L'option « non signés » n'existe pas pour l'architecture de l'édition choisie : avertissement, ou null.</summary>
-    public string? ForceUnsignedNotice => ForceUnsigned && Architecture != ImageArchitecture.Amd64
-        ? $"Sans effet sur l'édition choisie : DISM n'accepte les pilotes non signés que dans une image x64, celle-ci est {IntegrationText.Architecture(Architecture)}."
-        : null;
+    /// <summary>Remarque sur <c>/ForceUnsigned</c>, ou null.</summary>
+    public string? ForceUnsignedNotice => !ForceUnsigned ? null
+        : Architecture == ImageArchitecture.Amd64 ? "Windows 64 bits ne charge ces pilotes qu'en mode test."
+        : $"Sans effet : DISM ne l'accepte que pour x64, l'édition est {IntegrationText.Architecture(Architecture)}.";
 
     public override async Task OnActivatedAsync()
     {
         _isActive = true;
         Load();
-        await Task.WhenAll(Inspect(TimeSpan.Zero), Removal.Image.LoadAsync());
+        await Task.WhenAll(Inspect(TimeSpan.Zero), LoadImageAsync());
     }
 
     public override void OnDeactivated()
     {
         _isActive = false;
         _inspection.Cancel();
-        Removal.Image.Cancel();
+        ThirdParty.Image.Cancel();
+        Inbox.Image.Cancel();
         IsBusy = false;
     }
 
@@ -195,11 +209,7 @@ public sealed partial class DriversViewModel : PageViewModel
                 continue;
             }
 
-            var model = new DriverSource { Path = path };
-            Options.Sources.Add(model);
-            var item = CreateItem(model);
-            Sources.Add(item);
-            SelectedSource = item;
+            Append(new DriverSource { Path = path });
             added++;
         }
 
@@ -212,11 +222,31 @@ public sealed partial class DriversViewModel : PageViewModel
         {
             _dialogs.ShowWarning(
                 Title,
-                $"Fichiers ignorés : {IntegrationText.Join(rejected)}.\n\nAjoutez des dossiers de pilotes ou des fichiers .inf. "
-                    + "Les archives et les programmes d'installation des constructeurs (.zip, .cab, .exe) doivent d'abord être décompressés dans un dossier.");
+                $"Ni dossier, ni fichier .inf : {IntegrationText.Join(rejected)}. Décompressez d'abord les archives.");
         }
 
         return added;
+    }
+
+    /// <summary>Saisie libre : le chemin est ajouté même s'il n'existe pas (encore) sur cet ordinateur.</summary>
+    private void Add(string path)
+    {
+        if (Sources.FirstOrDefault(s => WinPath.EqualsPath(s.Model.Path, path)) is { } existing)
+        {
+            SelectedSource = existing;
+            return;
+        }
+
+        Append(new DriverSource { Path = path });
+        Edited();
+    }
+
+    private void Append(DriverSource model)
+    {
+        Options.Sources.Add(model);
+        var item = CreateItem(model);
+        Sources.Add(item);
+        SelectedSource = item;
     }
 
     [RelayCommand]
@@ -230,6 +260,44 @@ public sealed partial class DriversViewModel : PageViewModel
 
     [RelayCommand]
     private void AddFiles() => AddPaths(_dialogs.OpenFiles("Ajouter des pilotes", DriverSourceItem.FileFilter, InitialDirectory()));
+
+    /// <summary>Copie les pilotes tiers de ce PC dans un dossier à son nom (<c>dism /online /export-driver</c>) et l'ajoute aux sources.</summary>
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task ExportHostDriversAsync(CancellationToken cancellationToken)
+    {
+        const string title = "Exporter les pilotes de ce PC";
+        if (!_host.IsWindows || !_host.IsElevated)
+        {
+            _dialogs.ShowWarning(title, _host.IsWindows ? "Relancez NTLike en tant qu'administrateur." : "Disponible sous Windows seulement.");
+            return;
+        }
+
+        if (_dialogs.OpenFolder(title, InitialDirectory()) is not { Length: > 0 } parent)
+        {
+            return;
+        }
+
+        var folder = WinPath.Combine(parent, Environment.MachineName);
+        using var operation = _busy.Begin("Export des pilotes de ce PC…");
+        try
+        {
+            await Task.Run(() => _files.CreateDirectory(folder), cancellationToken);
+            var progress = new Progress<double>(p => _busy.Report(p));
+            await _dism.RunAsync(DismArgs.ExportDriver(DismImageRef.Online, folder), progress, cancellationToken: cancellationToken);
+            _log.Success($"Pilotes de ce PC exportés dans {folder}.");
+            Add(folder);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Warning("Export des pilotes annulé.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var reason = ex is DismException { Explanation: { Length: > 0 } explanation } ? explanation : ex.Message;
+            _log.Error($"Export des pilotes impossible : {reason}");
+            _dialogs.ShowError(title, reason);
+        }
+    }
 
     private bool HasSelection => SelectedSource is not null;
 
@@ -265,9 +333,9 @@ public sealed partial class DriversViewModel : PageViewModel
 
         SelectedSource = Sources.FirstOrDefault(s => ReferenceEquals(s.Model, selected))
             ?? (Sources.Count == 0 ? null : Sources[Math.Clamp(index, 0, Sources.Count - 1)]);
-        Removal.Reload();
+        ThirdParty.Reload();
+        Inbox.Reload();
         Contents.SourcesChanged();
-        OnPropertyChanged(nameof(Summary));
         RefreshOptions();
     }
 
@@ -277,7 +345,6 @@ public sealed partial class DriversViewModel : PageViewModel
     private void Edited()
     {
         Session.MarkDirty();
-        OnPropertyChanged(nameof(Summary));
         Contents.SourcesChanged();
         Inspect(InspectionDelay);
     }
@@ -286,7 +353,6 @@ public sealed partial class DriversViewModel : PageViewModel
     {
         OnPropertyChanged(nameof(SkipArchitectureMismatch));
         OnPropertyChanged(nameof(ForceUnsigned));
-        OnPropertyChanged(nameof(ArchitectureText));
         OnPropertyChanged(nameof(ForceUnsignedNotice));
     }
 
@@ -296,6 +362,8 @@ public sealed partial class DriversViewModel : PageViewModel
         var last = paths.Resolve(Sources.LastOrDefault()?.Model.Path);
         return last is null ? paths.PresetDirectory : WinPath.GetDirectoryName(last) ?? last;
     }
+
+    private Task LoadImageAsync() => Task.WhenAll(ThirdParty.Image.LoadAsync(), Inbox.Image.LoadAsync());
 
     private void InspectIfActive()
     {

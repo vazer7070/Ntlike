@@ -63,20 +63,20 @@ public class AdditionsViewModelTests
 
         await page.OnActivatedAsync();
 
-        var list = page.Capabilities.Checklist;
+        var list = page.Capabilities.List;
         Assert.False(page.Capabilities.Image.HasImage);
         Assert.Empty(host.Dism.Calls);
-        Assert.True(list.Find(OpenSshServer)!.IsChecked);
+        Assert.True(list.Find(OpenSshServer)!.IsAdded);
         Assert.Equal("Serveur OpenSSH", list.Find(OpenSshServer)!.Name);
         var dns = list.Find(Dns)!;
-        Assert.False(dns.IsChecked);
+        Assert.False(dns.IsAdded);
         Assert.Equal("Serveur DNS", dns.Name);
-        Assert.Equal(CapabilityNames.RemoteAdministration, dns.Category);
+        Assert.Equal(CapabilityNames.RemoteAdministration, dns.Group);
         Assert.Equal("Composants de base (fr-FR)", list.Find("Language.Basic~~~fr-FR~0.0.1.0")!.Name);
         var unknown = list.Find("Contoso.Outil~~~~1.0.0.0")!;
-        Assert.True(unknown.IsChecked);
+        Assert.True(unknown.IsAdded);
         Assert.Equal("Contoso.Outil", unknown.Name);
-        Assert.Equal(CapabilityNames.Other, unknown.Category);
+        Assert.Equal(CapabilityNames.Other, unknown.Group);
         Assert.Equal(["OpenSSH.Server", "Contoso.Outil~~~~1.0.0.0"], page.Capabilities.Identities.Items);
         Assert.False(host.Session.IsDirty);
     });
@@ -113,17 +113,15 @@ public class AdditionsViewModelTests
         using var host = new IntegrateHost();
         var page = Open(host, Requesting("openssh.server"));
         var requested = host.Session.Preset.Features.AddCapabilities;
-        var list = page.Capabilities.Checklist;
+        var list = page.Capabilities.List;
 
-        list.Find(Dns)!.IsChecked = true;
-        await Task.Yield();
+        list.Find(Dns)!.IsAdded = true;
         Assert.Equal(["openssh.server", Dns], requested);
         Assert.Equal(requested, page.Capabilities.Identities.Items);
         Assert.True(host.Session.IsDirty);
 
         // Un nom court désigne la même capacité que son identité complète.
-        list.Find(OpenSshServer)!.IsChecked = false;
-        await Task.Yield();
+        list.Find(OpenSshServer)!.IsAdded = false;
         Assert.Equal([Dns], requested);
         Assert.Equal([Dns], page.Capabilities.Identities.Items);
         await page.Analysis;
@@ -138,11 +136,11 @@ public class AdditionsViewModelTests
         host.Session.LoadPreset(preset, IntegrateHost.PresetPath);
         var capabilities = Page(host).Capabilities;
         Assert.Equal("nl-NL", capabilities.Language);
-        Assert.NotNull(capabilities.Checklist.Find("Language.OCR~~~nl-NL~0.0.1.0"));
+        Assert.NotNull(capabilities.List.Find("Language.OCR~~~nl-NL~0.0.1.0"));
 
         capabilities.Language = "de-DE";
-        Assert.NotNull(capabilities.Checklist.Find("Language.OCR~~~de-DE~0.0.1.0"));
-        Assert.Null(capabilities.Checklist.Find("Language.OCR~~~nl-NL~0.0.1.0"));
+        Assert.NotNull(capabilities.List.Find("Language.OCR~~~de-DE~0.0.1.0"));
+        Assert.Null(capabilities.List.Find("Language.OCR~~~nl-NL~0.0.1.0"));
         Assert.Contains(capabilities.Languages, l => l.Value == "fr-FR" && l.Label.StartsWith("Français", StringComparison.Ordinal));
         Assert.Equal(capabilities.Languages.Count, capabilities.Languages.DistinctBy(l => l.Value).Count());
 
@@ -151,17 +149,23 @@ public class AdditionsViewModelTests
         Assert.Equal("de-DE", capabilities.Language);
         Assert.False(host.Session.IsDirty);
 
+        // Sans langue choisie, toutes sont proposées.
+        capabilities.Language = string.Empty;
+        Assert.NotNull(capabilities.List.Find("Language.OCR~~~nl-NL~0.0.1.0"));
+        Assert.NotNull(capabilities.List.Find("Language.OCR~~~fr-FR~0.0.1.0"));
+        Assert.Equal("Toutes les langues", capabilities.Languages[0].Label);
+        capabilities.Language = "de-DE";
+
         // Une langue demandée reste visible quelle que soit la langue affichée.
-        capabilities.Checklist.Find("Language.OCR~~~de-DE~0.0.1.0")!.IsChecked = true;
-        await Task.Yield();
+        capabilities.List.Find("Language.OCR~~~de-DE~0.0.1.0")!.IsAdded = true;
         capabilities.Language = "fr-FR";
-        Assert.True(capabilities.Checklist.Find("Language.OCR~~~de-DE~0.0.1.0")!.IsChecked);
+        Assert.True(capabilities.List.Find("Language.OCR~~~de-DE~0.0.1.0")!.IsAdded);
     });
 
     [Theory]
     [InlineData(OpenSshServer, null)]
     [InlineData("OpenSSH.Server", null)]
-    [InlineData("Rsat*", "jokers")]
+    [InlineData("Rsat*", "joker")]
     [InlineData("Rsat.Dns.Tools", "identité complète")]
     [InlineData("Open SSH", "espace")]
     public void IdentitiesAreCheckedLikeThePlannerDoes(string identity, string? expectedError) => UiThread.Run(async () =>
@@ -177,7 +181,7 @@ public class AdditionsViewModelTests
         {
             Assert.Null(page.Capabilities.Identities.Error);
             Assert.Equal([identity], requested);
-            Assert.True(page.Capabilities.Checklist.Find(OpenSshServer)!.IsChecked);
+            Assert.True(page.Capabilities.List.Find(OpenSshServer)!.IsAdded);
         }
         else
         {
@@ -207,19 +211,21 @@ public class AdditionsViewModelTests
         var capabilities = page.Capabilities;
         Assert.True(capabilities.Image.HasImage);
         Assert.Equal(
-            ["Contoso.Outil~~~~1.0.0.0", "Language.Fonts.Jpan~~~und-JPAN~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0", "OpenSSH.Client~~~~0.0.1.0", OpenSshServer, Dns],
-            capabilities.Checklist.AllItems.Select(i => i.Id).Order(StringComparer.Ordinal));
-        Assert.Equal(["de-DE", "fr-FR"], capabilities.Languages.Select(l => l.Value).Order(StringComparer.Ordinal));
-        Assert.Equal("Déjà dans l'image : rien ne changera", capabilities.Checklist.Find("OpenSSH.Client~~~~0.0.1.0")!.StatusNote);
-        Assert.Equal("Inconnue de l'image montée", capabilities.Checklist.Find("Contoso.Outil~~~~1.0.0.0")!.StatusNote);
-        Assert.Null(capabilities.Checklist.Find(OpenSshServer)!.StatusNote);
-        Assert.Contains("Contoso.Outil~~~~1.0.0.0 n'est pas proposée par l'image montée", capabilities.Issues.Text, StringComparison.Ordinal);
+            ["Contoso.Outil~~~~1.0.0.0", "Language.Basic~~~fr-FR~0.0.1.0", "Language.Fonts.Jpan~~~und-JPAN~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0", "OpenSSH.Client~~~~0.0.1.0", OpenSshServer, Dns],
+            capabilities.List.AllRows.Select(i => i.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["de-DE", "fr-FR"], capabilities.Languages.Skip(1).Select(l => l.Value).Order(StringComparer.Ordinal));
+        Assert.Equal("Présente", capabilities.List.Find("OpenSSH.Client~~~~0.0.1.0")!.State);
+        Assert.Equal("Absente", capabilities.List.Find(OpenSshServer)!.State);
+        Assert.Null(capabilities.List.Find(OpenSshServer)!.Warning);
+        Assert.Equal("Inconnue", capabilities.List.Find("Contoso.Outil~~~~1.0.0.0")!.State);
+        Assert.Contains("Inconnue de l'image", capabilities.List.Find("Contoso.Outil~~~~1.0.0.0")!.Warning, StringComparison.Ordinal);
+        Assert.Equal("7 capacités, 2 à ajouter", capabilities.Summary);
         Assert.False(host.Session.IsDirty);
 
         host.Session.Mounted = null;
         await capabilities.Image.Completion;
-        Assert.NotNull(capabilities.Checklist.Find("Rsat.WSUS.Tools~~~~0.0.1.0"));
-        Assert.Equal("Contoso.Outil", capabilities.Checklist.Find("Contoso.Outil~~~~1.0.0.0")!.Name);
+        Assert.NotNull(capabilities.List.Find("Rsat.WSUS.Tools~~~~0.0.1.0"));
+        Assert.Equal("Contoso.Outil", capabilities.List.Find("Contoso.Outil~~~~1.0.0.0")!.Name);
         page.OnDeactivated();
     });
 
@@ -234,23 +240,18 @@ public class AdditionsViewModelTests
         var capabilities = page.Capabilities;
         capabilities.Language = "de-DE";
 
-        capabilities.Checklist.Find("Language.Speech~~~de-DE~0.0.1.0")!.IsChecked = true;
-        await Task.Yield();
-        var speech = capabilities.Checklist.Find("Language.Speech~~~de-DE~0.0.1.0")!;
-        Assert.Equal("Nécessite aussi : « Composants de base (de-DE) », « Synthèse vocale (de-DE) »", speech.StatusNote);
-        Assert.Contains("ajoutez aussi ces capacités", capabilities.Issues.Text, StringComparison.Ordinal);
+        capabilities.List.Find("Language.Speech~~~de-DE~0.0.1.0")!.IsAdded = true;
+        var speech = capabilities.List.Find("Language.Speech~~~de-DE~0.0.1.0")!;
+        Assert.Equal("Nécessite aussi « Composants de base (de-DE) » et « Synthèse vocale (de-DE) ».", speech.Warning);
 
-        capabilities.Checklist.Find("Language.Basic~~~de-DE~0.0.1.0")!.IsChecked = true;
-        capabilities.Checklist.Find("Language.TextToSpeech~~~de-DE~0.0.1.0")!.IsChecked = true;
-        await Task.Yield();
-        Assert.Null(speech.StatusNote);
-        Assert.DoesNotContain("ajoutez aussi", capabilities.Issues.Text ?? string.Empty, StringComparison.Ordinal);
+        capabilities.List.Find("Language.Basic~~~de-DE~0.0.1.0")!.IsAdded = true;
+        capabilities.List.Find("Language.TextToSpeech~~~de-DE~0.0.1.0")!.IsAdded = true;
+        Assert.Null(speech.Warning);
 
         // Les composants de base français sont déjà dans l'image.
         capabilities.Language = "fr-FR";
-        capabilities.Checklist.Find("Language.OCR~~~fr-FR~0.0.1.0")!.IsChecked = true;
-        await Task.Yield();
-        Assert.Null(capabilities.Checklist.Find("Language.OCR~~~fr-FR~0.0.1.0")!.StatusNote);
+        capabilities.List.Find("Language.OCR~~~fr-FR~0.0.1.0")!.IsAdded = true;
+        Assert.Null(capabilities.List.Find("Language.OCR~~~fr-FR~0.0.1.0")!.Warning);
         await page.Analysis;
         page.OnDeactivated();
     });
@@ -267,15 +268,21 @@ public class AdditionsViewModelTests
 
         await page.OnActivatedAsync();
 
-        Assert.Equal("Aussi supprimée par le preset", page.Capabilities.Checklist.Find(OpenSshServer)!.StatusNote);
-        Assert.Contains(page.Capabilities.Issues.Items, i => i.Code == "NTL-COMP-111");
+        var server = page.Capabilities.List.Find(OpenSshServer)!;
+        Assert.Equal((RowChoice.Conflict, "Ajoutée et retirée"), (server.Choice, server.ChoiceText));
+        Assert.Contains("OpenSSH.*", server.Warning, StringComparison.Ordinal);
 
-        // Décocher la capacité retire aussitôt la remarque.
-        page.Capabilities.Checklist.Find(OpenSshServer)!.IsChecked = false;
-        await Task.Yield();
-        Assert.Equal(0, page.Capabilities.Issues.Count);
+        server.IsAdded = false;
+        Assert.Empty(preset.Features.AddCapabilities);
+        Assert.Equal((RowChoice.Removed, null), (server.Choice, server.Warning));
+
+        // L'ajouter de nouveau l'excepte du retrait.
+        server.IsAdded = true;
+        Assert.Equal(RowChoice.Added, server.Choice);
+        Assert.Equal([OpenSshServer], preset.Features.AddCapabilities);
+        Assert.Equal("OpenSSH.*", preset.Components.RemoveCapabilities[0]);
+        Assert.Equal(2, preset.Components.RemoveCapabilities.Count);
         await page.Analysis;
-        Assert.Equal(0, page.Capabilities.Issues.Count);
     });
 
     [Fact]
@@ -284,21 +291,21 @@ public class AdditionsViewModelTests
         using var host = new IntegrateHost();
         host.WithEdition();
         var page = Open(host, Requesting(Dns));
-        Assert.Equal(0, page.Capabilities.Issues.Count);
+        Assert.Null(page.Capabilities.List.Find(Dns)!.Warning);
 
         var home = new WimImageInfo { Index = 1, Name = "Windows 11 Famille", Architecture = ImageArchitecture.Amd64, Build = 26100, EditionId = "Core" };
         host.Session.Editions.Add(home);
         host.Session.SelectedEdition = home;
 
-        Assert.Contains("n'existent pas pour l'édition choisie (Windows 11 Famille)", page.Capabilities.Issues.Text, StringComparison.Ordinal);
+        Assert.Equal("N'existe pas pour Windows 11 Famille.", page.Capabilities.List.Find(Dns)!.Warning);
         await page.Analysis;
     });
 
     [Theory]
     [InlineData(null, "0x800F081F", IssueSeverity.Warning)]
     [InlineData(@"E:\Absent", "introuvable", IssueSeverity.Warning)]
-    [InlineData(@"E:\Vide", "aucun paquet", IssueSeverity.Warning)]
-    [InlineData(@"{media}\FoD", "Aucun support n'est ouvert", IssueSeverity.Info)]
+    [InlineData(@"E:\Vide", "Aucun paquet", IssueSeverity.Warning)]
+    [InlineData(@"{media}\FoD", null, null)]
     [InlineData(@"E:\LanguagesAndOptionalFeatures", null, null)]
     public void TheSourceFolderIsChecked(string? source, string? expected, IssueSeverity? severity) => UiThread.Run(async () =>
     {
@@ -331,7 +338,7 @@ public class AdditionsViewModelTests
 
         await page.OnActivatedAsync();
 
-        Assert.Contains("fichier image seul", page.Capabilities.SourceIssues.Text, StringComparison.Ordinal);
+        Assert.Contains("support complet", page.Capabilities.SourceIssues.Text, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -343,7 +350,7 @@ public class AdditionsViewModelTests
         await page.OnActivatedAsync();
         Assert.Equal(0, page.Capabilities.SourceIssues.Count);
 
-        page.Capabilities.Checklist.Find(Dns)!.IsChecked = true;
+        page.Capabilities.List.Find(Dns)!.IsAdded = true;
         await page.Analysis;
         Assert.Contains("0x800F081F", page.Capabilities.SourceIssues.Text, StringComparison.Ordinal);
     });
@@ -359,7 +366,7 @@ public class AdditionsViewModelTests
         page.Capabilities.Source.BrowseFolderCommand.Execute(null);
         await page.Analysis;
         Assert.Equal(@"E:\LanguagesAndOptionalFeatures", page.Capabilities.SuggestedSource);
-        Assert.Contains("racine du support", page.Capabilities.SourceIssues.Text, StringComparison.Ordinal);
+        Assert.Contains("Les paquets sont dans le dossier", page.Capabilities.SourceIssues.Text, StringComparison.Ordinal);
 
         page.Capabilities.UseSuggestedSourceCommand.Execute(null);
         await page.Analysis;
@@ -396,12 +403,12 @@ public class AdditionsViewModelTests
         await page.OnActivatedAsync();
         Assert.False(page.Capabilities.Image.HasImage);
         Assert.Contains("démontée puis remontée", page.Capabilities.Image.Error, StringComparison.Ordinal);
-        Assert.NotNull(page.Capabilities.Checklist.Find("Rsat.WSUS.Tools~~~~0.0.1.0"));
+        Assert.NotNull(page.Capabilities.List.Find("Rsat.WSUS.Tools~~~~0.0.1.0"));
 
         host.Host.Messenger.Send(new ImageContentsChanged());
         await page.Capabilities.Image.Completion;
         Assert.Null(page.Capabilities.Image.Error);
-        Assert.Null(page.Capabilities.Checklist.Find("Rsat.WSUS.Tools~~~~0.0.1.0"));
+        Assert.Null(page.Capabilities.List.Find("Rsat.WSUS.Tools~~~~0.0.1.0"));
         page.OnDeactivated();
     });
 
@@ -457,7 +464,7 @@ public class AdditionsViewModelTests
 
         // Une application désactivée ne sera pas ajoutée : son fichier absent n'est pas signalé.
         Assert.False(stock.NeedsAttention);
-        Assert.StartsWith("2 applications, dont 1 désactivée.", page.Summary, StringComparison.Ordinal);
+        Assert.Equal("2 applications, 1 désactivée", page.Summary);
         Assert.False(host.Session.IsDirty);
     });
 
@@ -476,7 +483,7 @@ public class AdditionsViewModelTests
         Assert.Equal("all", model.Regions);
         Assert.True(model.Enabled);
         Assert.True(host.Session.IsDirty);
-        Assert.Equal("Fichiers rattachés à Contoso.App_2.5.0.0_x64.msixbundle : 2 dépendances et la licence.", page.Notice);
+        Assert.Equal("Rattaché à Contoso.App_2.5.0.0_x64.msixbundle : 2 dépendances et licence.", page.Notice);
         Assert.Equal("2 paquets", page.SelectedApp!.DependenciesText);
         Assert.True(page.SelectedApp.UsesLicense);
         Assert.Empty(host.Dialogs.Messages);
@@ -564,8 +571,40 @@ public class AdditionsViewModelTests
         await page.OnActivatedAsync();
         page.Capabilities.Source.Text = @"\\serveur\fod";
         await page.Analysis;
-        Assert.Contains("Vérification des ajouts impossible : Le chemin réseau", page.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains("Vérification impossible : Le chemin réseau", page.StatusMessage, StringComparison.Ordinal);
         Assert.False(page.IsBusy);
+    });
+
+    [Fact]
+    public void AnyPathCanBeTyped() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+
+        page.NewApp.Text = @"{preset}\Pas encore là\app.msix";
+        page.NewApp.AddCommand.Execute(null);
+
+        Assert.Equal(@"{preset}\Pas encore là\app.msix", Assert.Single(host.Session.Preset.Features.AddAppx).PackagePath);
+        Assert.Empty(page.NewApp.Text);
+        Assert.True(host.Session.IsDirty);
+        Assert.Empty(host.Dialogs.Messages);
+        await page.Analysis;
+    });
+
+    [Fact]
+    public void AFolderIsChosenFromTheToolbar() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost().WithFiles(App, VcLibs);
+        var page = Open(host);
+        page.AddFolderCommand.Execute(null);
+        Assert.Empty(page.Apps);
+
+        host.Dialogs.FoldersToOpen.Enqueue(Folder);
+        page.AddFolderCommand.Execute(null);
+
+        var model = Assert.Single(host.Session.Preset.Features.AddAppx);
+        Assert.Equal((App, 1), (model.PackagePath, model.DependencyPackagePaths.Count));
+        await page.Analysis;
     });
 
     [Fact]
@@ -592,7 +631,7 @@ public class AdditionsViewModelTests
         page.SelectedApp = page.Apps[1];
         page.AddPaths([License]);
         Assert.Equal(License, page.Apps[1].Model.LicensePath);
-        Assert.Contains("Contoso.Stock_1.0.0.0_x64.msix : la licence", page.Notice, StringComparison.Ordinal);
+        Assert.Contains("Contoso.Stock_1.0.0.0_x64.msix : licence", page.Notice, StringComparison.Ordinal);
         Assert.Empty(host.Dialogs.Messages);
         await page.Analysis;
     });
@@ -652,7 +691,7 @@ public class AdditionsViewModelTests
         app.UsesLicense = true;
         Assert.False(app.SkipLicense);
         Assert.Equal("À indiquer", app.LicenseText);
-        Assert.Contains("fichier de licence", app.License.Error, StringComparison.Ordinal);
+        Assert.Contains("Fichier de licence", app.License.Error, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Error, app.AttentionSeverity);
 
         host.Dialogs.FilesToOpen.Enqueue(License);
@@ -708,7 +747,7 @@ public class AdditionsViewModelTests
     });
 
     [Fact]
-    public void DependenciesMustBePackages() => UiThread.Run(async () =>
+    public void DependenciesAcceptAnyPath() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost().WithFiles(App, VcLibs);
         var page = Open(host, Provisioning(new AppxProvisioning { PackagePath = App }));
@@ -716,9 +755,10 @@ public class AdditionsViewModelTests
 
         app.Dependencies.NewItem = @"D:\lisezmoi.txt";
         app.Dependencies.AddCommand.Execute(null);
-        Assert.Contains("est attendu", app.Dependencies.Error, StringComparison.Ordinal);
-        Assert.Empty(app.Model.DependencyPackagePaths);
-        Assert.False(host.Session.IsDirty);
+        Assert.Null(app.Dependencies.Error);
+        Assert.Equal([@"D:\lisezmoi.txt"], app.Model.DependencyPackagePaths);
+        app.Model.DependencyPackagePaths.Clear();
+        app.Dependencies.Reload();
 
         host.Dialogs.FilesToOpen.Enqueue(VcLibs);
         app.Dependencies.BrowseFilesCommand.Execute(null);
@@ -746,13 +786,13 @@ public class AdditionsViewModelTests
         Assert.Equal(IssueSeverity.Error, page.Apps[0].AttentionSeverity);
         Assert.Contains("introuvable", page.Apps[0].AttentionText, StringComparison.Ordinal);
         Assert.Equal(IssueSeverity.Warning, page.Apps[1].AttentionSeverity);
-        Assert.Contains("paquet ARM64, alors que l'édition choisie est x64", page.Apps[1].AttentionText, StringComparison.Ordinal);
+        Assert.Contains("est ARM64", page.Apps[1].AttentionText, StringComparison.Ordinal);
         Assert.Contains("Contoso.Inventaire.zip", page.Apps[2].AttentionText, StringComparison.Ordinal);
         Assert.Contains(page.Apps[2].Issues.Items, i => i.Severity == IssueSeverity.Info && i.Message.Contains("dépendance", StringComparison.Ordinal));
 
         // Un paquet à indiquer est signalé une seule fois, par le champ lui-même.
-        Assert.Equal("(chemin à indiquer)", page.Apps[3].Name);
-        Assert.Equal("Indiquez un paquet .msix, .msixbundle, .appx ou .appxbundle.", page.Apps[3].AttentionText);
+        Assert.Equal("(sans chemin)", page.Apps[3].Name);
+        Assert.StartsWith("Paquet .msix, .msixbundle, .appx ou .appxbundle", page.Apps[3].AttentionText, StringComparison.Ordinal);
 
         // Le fichier copié entre-temps est retrouvé par le bouton d'actualisation.
         host.WithFiles(App);
@@ -806,8 +846,8 @@ public class AdditionsViewModelTests
         await page.Analysis;
 
         Assert.Equal([OpenSshServer], page.Capabilities.Identities.Items);
-        Assert.True(page.Capabilities.Checklist.Find(OpenSshServer)!.IsChecked);
-        Assert.False(page.Capabilities.Checklist.Find(Dns)!.IsChecked);
+        Assert.True(page.Capabilities.List.Find(OpenSshServer)!.IsAdded);
+        Assert.False(page.Capabilities.List.Find(Dns)!.IsAdded);
         Assert.Equal(string.Empty, page.Capabilities.Source.Text);
         Assert.True(page.Capabilities.LimitAccess);
         Assert.Contains(nameof(CapabilityAdditionsViewModel.LimitAccess), notified);
@@ -815,7 +855,7 @@ public class AdditionsViewModelTests
         Assert.False(host.Session.IsDirty);
 
         // Les modifications vont au nouveau preset, jamais à l'ancien.
-        page.Capabilities.Checklist.Find(Dns)!.IsChecked = true;
+        page.Capabilities.List.Find(Dns)!.IsAdded = true;
         await page.Analysis;
         Assert.Equal([OpenSshServer, Dns], preset.Features.AddCapabilities);
         Assert.Equal([Dns], old.Features.AddCapabilities);

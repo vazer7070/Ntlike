@@ -30,8 +30,17 @@ internal sealed class IntegrateScenarios : IGuiScenarioSource
             preset.Updates.AutoOrder = false;
             preset.Updates.Packages[3].Order = 10;
             preset.Updates.Packages[0].Order = 20;
+            preset.Updates.StartComponentCleanup = false;
+            preset.Updates.ResetBase = true;
+            preset.Drivers.RemoveInboxDrivers.Add("!prnms003.inf");
+            preset.Features.EnableFeatures.Add("SMB1Protocol");
             host.Session.LoadPreset(preset, Path.Combine(root, "postes-atelier.ntlike.json"));
             SampleImage.Mount(host, dism);
+            var drivers = host.Main.Pages.OfType<DriversViewModel>().Single();
+            drivers.Inbox.List.SearchText = ".inf";
+            drivers.ThirdParty.List.IsGrouped = true;
+            host.Main.Pages.OfType<FeaturesViewModel>().Single().List.IsGrouped = true;
+            host.Main.Pages.OfType<AdditionsViewModel>().Single().Capabilities.Language = string.Empty;
         }),
     ];
 
@@ -68,6 +77,7 @@ internal sealed class IntegrateScenarios : IGuiScenarioSource
             new() { Path = @"E:\Pilotes\Absents", Enabled = false },
         ]);
         preset.Drivers.RemoveDrivers.AddRange(["hpdskflt.inf", "prnms*.inf"]);
+        preset.Drivers.RemoveInboxDrivers.AddRange(["prn*.inf", "usbstor.inf"]);
         return preset;
     }
 

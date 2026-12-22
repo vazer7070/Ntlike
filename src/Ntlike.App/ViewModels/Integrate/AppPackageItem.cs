@@ -51,29 +51,29 @@ public sealed partial class AppPackageItem : IntegrationItem
         _regionList = _regionMode == AppRegionMode.List ? model.Regions! : string.Empty;
         Path = new PathFieldViewModel(() => model.PackagePath, value => model.PackagePath = value ?? string.Empty, PathChanged, dialogs, paths)
         {
-            Label = "Paquet de l'application",
-            Placeholder = @"ex. {preset}\Applications\Contoso.App_1.0.0.0_x64.msixbundle",
+            Label = "Paquet",
+            Placeholder = @"{preset}\Applications\Contoso.App.msixbundle",
             FileFilter = FileFilter,
-            Validate = path => path.Length == 0 ? "Indiquez un paquet .msix, .msixbundle, .appx ou .appxbundle." : null,
+            Validate = path => path.Length == 0 ? "Paquet .msix, .msixbundle, .appx ou .appxbundle attendu." : null,
         };
         License = new PathFieldViewModel(() => model.LicensePath, value => model.LicensePath = value, LicenseChanged, dialogs, paths)
         {
-            Label = "Fichier de licence",
-            Placeholder = "ex. Contoso.App_License1.xml",
+            Label = "Licence",
+            Placeholder = "Contoso.App_License1.xml",
             FileFilter = LicenseFilter,
-            Validate = path => _usesLicense && path.Length == 0 ? "Indiquez le fichier de licence, ou choisissez de l'ignorer." : null,
+            Validate = path => _usesLicense && path.Length == 0 ? "Fichier de licence attendu." : null,
         };
         Dependencies = new PathListEditorViewModel(
             () => model.DependencyPackagePaths,
             DependenciesChanged,
             dialogs,
             () => InitialDirectory(paths()),
-            path => AppPackageFiles.IsPackage(path) ? null : "un paquet .msix, .msixbundle, .appx ou .appxbundle est attendu.")
+            null)
         {
             AllowFolders = false,
             FileFilter = FileFilter,
             DialogTitle = "Ajouter des dépendances",
-            EmptyText = "Aucune dépendance déclarée.",
+            EmptyText = "Aucune dépendance",
         };
     }
 
@@ -126,8 +126,8 @@ public sealed partial class AppPackageItem : IntegrationItem
 
     public IReadOnlyList<Choice<AppRegionMode>> RegionModes { get; } =
     [
-        new(AppRegionMode.All, "Toutes les régions (recommandé)"),
-        new(AppRegionMode.List, "Seulement ces régions"),
+        new(AppRegionMode.All, "Toutes les régions"),
+        new(AppRegionMode.List, "Ces régions"),
         new(AppRegionMode.Unspecified, "Non précisées"),
     ];
 
@@ -162,8 +162,8 @@ public sealed partial class AppPackageItem : IntegrationItem
     }
 
     public string? RegionError => !IsRegionList || RegionCodes().IsMatch(_regionList) ? null
-        : _regionList.Trim().Length == 0 ? "Indiquez au moins un pays, ou choisissez toutes les régions."
-        : "Codes de pays à deux ou trois lettres attendus, séparés par des points-virgules (FR;BE;CH).";
+        : _regionList.Trim().Length == 0 ? "Au moins un code de pays attendu."
+        : "Codes de pays attendus, séparés par des points-virgules (FR;BE;CH).";
 
     public string RegionsText => RegionMode switch
     {
@@ -214,7 +214,7 @@ public sealed partial class AppPackageItem : IntegrationItem
                 .Where(p => AppPackageFiles.IsIncompatible(p.Architecture, image))
                 .Select(p => new IssueLine(
                     IssueSeverity.Warning,
-                    $"{p.Name} : paquet {IntegrationText.Architecture(p.Architecture)}, alors que l'édition choisie est {IntegrationText.Architecture(image)}.")));
+                    $"{p.Name} est {IntegrationText.Architecture(p.Architecture)}, l'édition {IntegrationText.Architecture(image)}.")));
         }
 
         Issues.Set(lines);
