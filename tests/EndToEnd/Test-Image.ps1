@@ -209,7 +209,7 @@ try {
             if ((Split-Path -Leaf $link.TargetPath) -eq (Split-Path -Leaf $shortcut.target) -and "$($link.Arguments)" -eq "$($shortcut.arguments)" -and "$($link.WorkingDirectory)" -eq "$($shortcut.workingDirectory)") { $true } else { "$($link.TargetPath) $($link.Arguments)" }
         }
     }
-    Confirm-That 'Police copiée' { Test-Path -LiteralPath (Join-Path $mount 'Windows\Fonts\Abel-Regular.ttf') }
+    Confirm-That 'Police copiée' { Test-Path -LiteralPath (Join-Path $mount 'Windows\Fonts\DejaVuSansMono.ttf') }
     foreach ($path in 'Essai\Fichiers\lisez-moi.txt', 'Essai\Fichiers\Sous dossier\été.txt', 'Windows\Web\Essai\dossier-windows.txt', 'Essai\racine.txt',
         'Windows\Setup\Scripts\SetupComplete.cmd', 'Windows\Setup\NTLike\Scripts\PostSetup.ps1', 'Windows\Setup\NTLike\Scripts\FirstLogon.ps1',
         'Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1', 'Users\Default\AppData\Local\Microsoft\Windows\Shell\LayoutModification.json',
@@ -321,7 +321,7 @@ try {
         }
     }
     $fonts = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts')
-    Confirm-That 'Police déclarée' { $names = @($fonts.GetValueNames() | Where-Object { "$($fonts.GetValue($_))" -eq 'Abel-Regular.ttf' }); if ($names.Count -eq 1) { Write-Host "  $($names[0])"; $true } else { "$($names.Count) valeur(s)" } }
+    Confirm-That 'Police déclarée' { $names = @($fonts.GetValueNames() | Where-Object { "$($fonts.GetValue($_))" -eq 'DejaVuSansMono.ttf' }); if ($names.Count -eq 1) { Write-Host "  $($names[0])"; $true } else { "$($names.Count) valeur(s)" } }
     Confirm-Equal "Stratégie de l'ordinateur" 1 (Get-RawValue 'ESSAI_SOFTWARE\Policies\NTLike\Essai' 'Ordinateur').Value
     Confirm-That "Stratégies visibles dans l'éditeur (Registry.pol)" { (Test-Path -LiteralPath (Join-Path $mount 'Windows\System32\GroupPolicy\Machine\Registry.pol')) -and (Test-Path -LiteralPath (Join-Path $mount 'Windows\System32\GroupPolicy\User\Registry.pol')) }
     Dismount-Hives

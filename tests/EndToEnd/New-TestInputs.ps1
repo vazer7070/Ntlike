@@ -115,10 +115,15 @@ foreach ($driver in $wanted) {
 }
 
 Write-Section 'Police et installateurs'
-Save-Download 'https://raw.githubusercontent.com/google/fonts/main/ofl/abel/Abel-Regular.ttf' (Join-Path $Directory 'Polices\Abel-Regular.ttf')
+$archive = Join-Path $Directory 'police.tgz'
+Save-Download 'https://registry.npmjs.org/dejavu-fonts-ttf/-/dejavu-fonts-ttf-2.37.3.tgz' $archive
+New-Item -ItemType Directory -Force -Path (Join-Path $Directory 'Polices') | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -xzf $archive -C (Join-Path $Directory 'Polices') --strip-components 2 package/ttf/DejaVuSansMono.ttf
+if ($LASTEXITCODE -ne 0) { throw "Extraction de la police impossible ($LASTEXITCODE)." }
+Remove-Item -LiteralPath $archive
 $short = $SevenZipVersion.Replace('.', '')
-Save-Download "https://github.com/ip7z/7zip/releases/download/$SevenZipVersion/7z$short-x64.msi" (Join-Path $Directory 'Logiciels\7z-x64.msi')
-Save-Download "https://github.com/ip7z/7zip/releases/download/$SevenZipVersion/7z$short-x64.exe" (Join-Path $Directory 'Logiciels\7z-x64.exe')
+Save-Download "https://www.7-zip.org/a/7z$short-x64.msi" (Join-Path $Directory 'Logiciels\7z-x64.msi')
+Save-Download "https://www.7-zip.org/a/7z$short-x64.exe" (Join-Path $Directory 'Logiciels\7z-x64.exe')
 
 Write-Section 'Preset'
 $utf8 = New-Object System.Text.UTF8Encoding $false

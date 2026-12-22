@@ -153,7 +153,7 @@ try {
             Parefeu = @(Get-NetFirewallRule -DisplayName 'Essai*' -ErrorAction SilentlyContinue | ForEach-Object { '{0} {1} {2} {3}' -f $_.DisplayName, $_.Direction, $_.Action, "$(($_ | Get-NetFirewallPortFilter).LocalPort -join ',')" })
             ServiceAjoute = "$(Get-CimInstance Win32_Service -Filter "Name='EssaiService'" | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.DisplayName, $_.StartMode, $_.StartName, $_.PathName })"
             TachesEssai = @(Get-ScheduledTask -TaskPath '\Essai\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
-            Polices = @(Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | Where-Object Name -like 'Abel*' | ForEach-Object Name)
+            Polices = @(Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | Where-Object Name -like 'DejaVu*' | ForEach-Object Name)
             Imprimantes = @(Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { '{0} | {1} | {2}' -f $_.Name, $_.DriverName, $_.PortName })
             StrategieOrdinateur = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\NTLike\Essai' -ErrorAction SilentlyContinue).Ordinateur)"
             StrategieUtilisateur = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Software\Policies\NTLike\Essai" -ErrorAction SilentlyContinue).Utilisateur)"
@@ -236,7 +236,7 @@ try {
     Confirm-That 'Variable Path complétée' { $path = $facts.Variables | Where-Object { $_ -like 'Path=*' }; if ($path -like '*C:\Windows\system32;*' -and $path.Contains('C:\Essai\outils')) { $true } else { $path } }
     Confirm-That 'Service ajouté' { if ($facts.ServiceAjoute -like "$($options.additions.services[0].displayName)|Manual|NT AUTHORITY\LocalService|*") { $true } else { $facts.ServiceAjoute } }
     foreach ($task in 'Démarrage', 'Importée') { Confirm-That "Tâche ajoutée : $task" { @($facts.TachesEssai | Where-Object { $_ -like "$task *" }).Count -eq 1 } }
-    Confirm-That 'Police utilisable' { 'Abel' -in $facts.Polices }
+    Confirm-That 'Police utilisable' { 'DejaVu Sans Mono' -in $facts.Polices }
     if ($options.additions.printers) { Confirm-That 'Imprimante ajoutée' { $found = @($facts.Imprimantes | Where-Object { $_ -like "$($options.additions.printers[0].name) | *" }); if ($found.Count -eq 1) { $true } else { $facts.Imprimantes -join ' ; ' } } }
     Confirm-Equal "Stratégie de l'ordinateur" 1 $facts.StrategieOrdinateur
     Confirm-Equal "Stratégie de l'utilisateur" 'stratégie é' $facts.StrategieUtilisateur
