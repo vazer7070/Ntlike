@@ -31,7 +31,8 @@ internal static class PlanningSupport
 
     /// <summary>
     /// Vrai si le chemin désigne une entrée fournie par l'utilisateur sur l'ordinateur de construction (vérifiable par
-    /// <see cref="IPlanInputs"/>) : ni l'espace de travail, ni le support, qui sont produits pendant l'exécution.
+    /// <see cref="IPlanInputs"/>) : ni l'espace de travail, ni le support, qui sont produits pendant l'exécution. Le dossier
+    /// <c>Updates</c> de l'espace de travail est rempli avant la planification : il est vérifiable.
     /// </summary>
     public static bool IsUserInput(PlanContext context, string path)
     {
@@ -40,7 +41,8 @@ internal static class PlanningSupport
             return false;
         }
 
-        if (WinPath.IsUnder(path, context.Layout.Root))
+        if (WinPath.IsUnder(path, context.Layout.Root)
+            && !WinPath.IsUnder(path, WinPath.Combine(context.Layout.Root, "Updates")))
         {
             return false;
         }
