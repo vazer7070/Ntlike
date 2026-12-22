@@ -183,6 +183,9 @@ d'égalité), puis contributions des autres modules (même tri) ; renumérotatio
 - Clé du preset : format vérifié (NTL-UNATT-030) et comparée au catalogue des clés génériques (NTL-UNATT-031 si la GVLK
   ne correspond pas à l'édition visée). Sans clé : avec `AutoProductKey`, une édition Windows Server sélectionnée reçoit
   la GVLK publiée par Microsoft (NTL-UNATT-035 : activation par un serveur KMS) ; sinon `<Key />` vide.
+- Édition cliente sans clé : aucune GVLK n'est écrite, même avec `AutoProductKey`. Elle éviterait que Windows ignore
+  SetupComplete.cmd à cause d'une clé du canal OEM (`NTL-POST-033`), mais remplacerait l'activation OEM ou numérique du poste
+  par une activation KMS. Un parc activé en volume indique sa clé dans `ProductKey`.
 
 ### 3.8 Client WDS
 
@@ -507,8 +510,9 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
   les commentaires des scripts ou `ToString()` (`PostSetupJoinSettings`, `DomainBlobRead`, `OfflineBlobContent`).
 - Le programme d'installation efface les mots de passe de domaine et les clés de produit de sa copie mise en cache après
   chaque passe, mais `Windows\Panther\unattend.xml`, `unattend-original.xml` et les copies de sysprep restent sur le
-  poste : leur suppression relève du nettoyage du module Post-installation (`CleanupAnswerFiles`). Un
-  `autounattend.xml` reste sur le support : protéger l'ISO ou la clé.
+  poste : leur suppression relève du nettoyage du module Post-installation (`CleanupAnswerFiles`). Le contenu exact
+  d'`unattend-original.xml` et les droits du dossier Panther n'ont pas été vérifiés : ces copies sont traitées comme lisibles
+  par tout utilisateur du poste. Un `autounattend.xml` reste sur le support : protéger l'ISO ou la clé.
 - Le blob djoin est un secret machine (mot de passe du compte ordinateur) : la méthode `RequestOdj` l'applique depuis le
   poste de construction sans le copier dans l'image ; la méthode `Unattend` l'insère dans le fichier de réponses (fichier
   sensible). Un blob ne vaut que pour un poste.
@@ -546,6 +550,16 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; la valeur `{SERIAL}`
   d'une machine virtuelle ou d'un BIOS mal renseigné peut être générique (même nom sur plusieurs postes).
 - Paramètres du client WDS sans effet sur Windows 11 (limite de Microsoft).
+- Noms de fichiers : aucune règle de nom par passe n'est supposée. Le fichier s'appelle `autounattend.xml` à la racine du
+  support, `unattend.xml` dans `Windows\Panther` ; celui de sysprep est désigné par son chemin complet (`/unattend:`).
+- Jonction hors ligne : `djoin /requestodj` sur une image montée (sans `/localos`) et `Provisioning/AccountData` dans la passe
+  specialize suivent la documentation, sans essai réel. Le fichier contient `Provisioning` ou `Credentials`, jamais les deux :
+  leur priorité, non établie, n'intervient donc pas. `TimeoutPeriodInMinutes` n'est pas écrit (délai par défaut de Windows).
+- Extrait de jonction : les propriétés des enregistrements renvoyés par `Resolve-DnsName` (`Type`, `Priority`, `NameTarget`)
+  n'ont pas été vérifiées sur Windows. Si elles manquaient, l'extrait ne trouverait aucun contrôleur, le signalerait et
+  tenterait quand même la jonction.
+- `AutoLogon` et `FirstLogonCommands` : noms et comportement de la documentation, non vérifiés sur 24H2 et 25H2 (exécution
+  successive des commandes, élévation).
 
 ## 11. Tronc commun
 

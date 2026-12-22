@@ -155,6 +155,9 @@ PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
 
 - Source : fichier local (copié dans `Software\NN-nom`, ou le dossier entier avec `CopyWholeFolder`) ou URL **https**
   téléchargée sur le poste (`Invoke-WebRequest -UseBasicParsing`, TLS 1.2). `Sha256` est vérifié avant l'exécution.
+  Toute requête web des scripts générés passe `-UseBasicParsing` : depuis les mises à jour de décembre 2025
+  (CVE-2025-54100), `Invoke-WebRequest` demande sinon une confirmation sous Windows PowerShell 5.1. `-NonInteractive` n'est
+  qu'une seconde protection.
   Les jetons `{media}`, `{preset}`, `{workspace}`… sont développés par `context.ExpandTokens` ; `{mount}` désigne l'image
   montée. Un chemin relatif est résolu depuis le dossier du preset (`Request.PresetDirectory`, sinon l'espace de travail).
 - `SuccessExitCodes` (défaut 0, 3010, 1641) : 3010 et 1641 demandent un redémarrage ; pour Msi et Exe, 1618 (autre
@@ -356,8 +359,9 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   SetupComplete.cmd personnalisé ; une mise à niveau sur place utilise `/PostOOBE`, que ce module ne gère pas. Que
   SetupComplete.cmd s'exécute avant l'écran de connexion n'est établi que pour Windows 10.
 - **FirstLogonCommands** : l'élévation du premier utilisateur n'est pas vérifiée (FirstLogon.ps1 la contrôle et le
-  journalise). **RunOnce HKLM** ne s'exécute qu'à l'ouverture de session d'un administrateur ; le développement de
-  `%SystemRoot%` dans une valeur REG_EXPAND_SZ de RunOnce est supposé.
+  journalise), ni, sur 24H2 et 25H2, que Windows attende la fin d'une commande avant de lancer la suivante. **RunOnce HKLM**
+  ne s'exécute qu'à l'ouverture de session d'un administrateur ; le développement de `%SystemRoot%` dans une valeur
+  REG_EXPAND_SZ de RunOnce est supposé.
 - **Active Setup** s'exécute avant le bureau et bloque l'ouverture de session pendant UserFirstLogon.ps1 : garder ces
   scripts courts.
 - **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
@@ -366,6 +370,10 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   n'a pas terminé).
 - Le **redémarrage différé** (`shutdown /r /t 30` à la fin de SetupComplete) n'est pas vérifié sur un poste réel.
 - `chcp 65001` dans un `.cmd` : comportement de cmd.exe non garanti (`NTL-POST-016`).
+- **Installateurs Squirrel** (applications installées dans le profil de l'utilisateur) : lancés avec élévation, ils se relancent
+  sans élévation et renvoient 0 aussitôt ; sous SYSTEM, ils n'installent sans doute rien (déduit du code de Squirrel, non
+  essayé). NTLike ne les reconnaît pas et noterait un succès : utilisez l'installateur machine de l'éditeur (MSI) ou la phase
+  `EveryUserFirstLogon`. Aucune entrée du catalogue n'est de ce type.
 - La **restriction ACL** du dossier `Secrets` est posée dans l'image montée : elle suppose que le WIM conserve les
   descripteurs de sécurité jusqu'au poste (déploiement FOG/WDS compris) ; si `icacls` échoue, l'étape continue.
 - Les cmdlets **ScheduledTasks** (déclencheurs, principal, paramètres) et `Get-CimInstance Win32_UserProfile` ne sont pas
@@ -409,6 +417,11 @@ dossiers temporaires.
   session, plutôt qu'à FirstLogon.ps1 (dont l'élévation n'est pas garantie).
 - **GUID Active Setup dérivé du preset** (UUID v5) : stable, sans état à conserver.
 - **Catalogue limité aux faits vérifiés** : une recette d'installateur n'est donnée que si elle est confirmée.
+- **Pas de GVLK d'office pour une édition cliente** : la clé générique contournerait la règle des clés OEM (`NTL-POST-033`),
+  mais remplacerait l'activation OEM ou numérique du poste par une activation KMS. NTLike prévient et laisse le choix ; seul
+  Windows Server en reçoit une (module Unattend, `AutoProductKey`).
+- **App Installer n'est jamais réparé** (`Repair-WinGetPackageManager -AllUsers`, non vérifié sous SYSTEM pendant
+  SetupComplete) : un paquet winget qui échoue parce qu'App Installer n'est pas prêt est reporté.
 
 ## 13. Demandes au socle
 

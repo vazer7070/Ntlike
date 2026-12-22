@@ -410,6 +410,8 @@ jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Win
 - Rien n'a été exécuté contre un vrai serveur FOG, un serveur WDS ou un WinPE : les scripts générés sont validés
   syntaxiquement et, pour `prepare-capture.ps1`, exécutés avec des commandes simulées. Le comportement de wimboot (BCD, boot.sdi), de `bcdboot /bootex` et de FOG 1.8 suit la
   documentation de recherche.
+- `startnet.cmd` reconnaît une adresse par le nom « IPv4 » dans la sortie d'`ipconfig`, le reste de la ligne étant traduit
+  selon la langue du WinPE. Ce nom de protocole n'est traduit dans aucune langue de Windows connue (non vérifié pour toutes).
 - L'entrée iPXE vise les postes x64 (BIOS et UEFI) ; ARM64 non vérifié (`NTL-FOG-029`). Le module WinPE x86 de l'ADK
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.
 - Un seul disque cible ; BitLocker, disques dynamiques et stockage RAID non gérés par `deploy.cmd`.

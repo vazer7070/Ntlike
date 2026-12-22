@@ -222,6 +222,37 @@ public partial class PostSetupIntegrationTests
         Assert.Contains(hooks, h => UsesNetwork().IsMatch(h.PowerShell));
     }
 
+    /// <summary>
+    /// Sans <c>-UseBasicParsing</c>, <c>Invoke-WebRequest</c> demande une confirmation sous Windows PowerShell 5.1 depuis les mises à
+    /// jour de décembre 2025 (CVE-2025-54100) : aucun script du plan ne peut s'en passer.
+    /// </summary>
+    [Fact]
+    public void WebRequests_AlwaysUseBasicParsing()
+    {
+        var plan = new PlanBuilder().Build(
+            Combined(p =>
+            {
+                p.PostSetup.Software.Add(Exe("Outil téléchargé", "https://download.example.test/outil.exe"));
+                p.Deployment.Fog.ClientMsiPath = null;
+                p.Deployment.Fog.ClientDownloadUrl = "https://fog.example.test/fog/client/fog-agent.msi";
+                p.Deployment.Fog.ClientMsiSha256 = new string('b', 64);
+            }),
+            TestContexts.IsoRequest(6));
+
+        var calls = plan.Steps.ActionsOf<WriteTextFileAction>()
+            .Where(a => a.Path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(a => a.Content.Split('\n').Select(l => l.Trim()).Where(l => WebRequest().IsMatch(l)).Select(l => (a.Path, a.Content, Line: l)))
+            .ToList();
+
+        Assert.Contains(calls, c => c.Path == Scripts + @"\PostSetup.ps1");
+        Assert.Contains(calls, c => c.Path.StartsWith(Scripts + @"\Secrets\Hook-", StringComparison.Ordinal));
+        Assert.Contains(calls, c => c.Path.EndsWith(@"\" + DeploymentLayout.CaptureScriptFileName, StringComparison.Ordinal));
+        Assert.All(calls, c => Assert.True(
+            c.Line.Contains(" -UseBasicParsing", StringComparison.Ordinal)
+                || (c.Line.EndsWith(" @parameters", StringComparison.Ordinal) && c.Content.Contains("; UseBasicParsing = $true }", StringComparison.Ordinal)),
+            $"{c.Path} : {c.Line}"));
+    }
+
     /// <summary>Recherche un secret en clair ou encodé en Base64 (UTF-16, avec ou sans suffixe d'un fichier de réponses).</summary>
     private static bool Contains(PlanAction action, string secret)
     {
@@ -249,4 +280,8 @@ public partial class PostSetupIntegrationTests
 
     [GeneratedRegex(@"Add-Computer|Resolve-DnsName|Invoke-WebRequest|Invoke-RestMethod|WebClient|TcpClient|Get-NtlikeFile|Wait-NtlikeNetwork|Test-NtlikeNetwork")]
     private static partial Regex UsesNetwork();
+
+    /// <summary>Appel d'une cmdlet web, hors commentaire.</summary>
+    [GeneratedRegex(@"^[^#]*\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WebRequest();
 }

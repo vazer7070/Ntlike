@@ -104,6 +104,8 @@ internal static class NetworkKitScripts
         s.Line("echo ==== NTLike : deploiement reseau ====");
         s.Line("echo Attente du reseau, %NTL_TIMEOUT% secondes au plus...");
         s.Line(":ntl_wait_network");
+
+        // Seul le nom du protocole est cherché : le reste de la ligne (« Adresse IPv4 », « IPv4 Address »…) dépend de la langue du WinPE.
         s.Line("ipconfig | find \"IPv4\" | find /v \"169.254.\" >nul");
         s.Line("if not errorlevel 1 goto ntl_network_ready");
         s.Line("if %NTL_WAITED% GEQ %NTL_TIMEOUT% goto ntl_network_failed");
