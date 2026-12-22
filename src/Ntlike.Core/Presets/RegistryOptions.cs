@@ -132,5 +132,8 @@ public sealed class FileCopy
     /// <summary>Images dans lesquelles le fichier est copié (démarrage et récupération comprises).</summary>
     public ImageTargets Targets { get; set; } = ImageTargets.Install;
 
+    /// <summary>Remplace un fichier déjà présent dans l'image ; sinon il est gardé, et seuls les fichiers absents sont copiés.</summary>
+    public bool Overwrite { get; set; } = true;
+
     public bool Enabled { get; set; } = true;
 }

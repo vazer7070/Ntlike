@@ -60,6 +60,13 @@ public sealed partial class FileCopyRow : ObservableObject
         set => Set(Copy.Enabled, value, v => Copy.Enabled = v, nameof(IsEnabled));
     }
 
+    /// <summary>Remplacer un fichier déjà présent dans l'image.</summary>
+    public bool Overwrite
+    {
+        get => Copy.Overwrite;
+        set => Set(Copy.Overwrite, value, v => Copy.Overwrite = v, nameof(Overwrite));
+    }
+
     public string Source
     {
         get => Copy.Source;

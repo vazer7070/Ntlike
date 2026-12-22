@@ -194,7 +194,7 @@ public class SettingsViewModelTests
 
         host.Session.SelectedEdition = RegistryTestData.Windows11Pro();
 
-        Assert.Contains("n'est pas installée", Assert.Single(page.UILanguage.Messages).Message);
+        Assert.Contains("n'est pas dans l'édition", Assert.Single(page.UILanguage.Messages).Message);
         Assert.Contains("fr-BE", Assert.Single(page.AllIntl.Messages).Message);
         Assert.Empty(page.UserLocale.Messages);
         Assert.Contains("fr-FR", page.LanguagesText);

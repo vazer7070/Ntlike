@@ -41,37 +41,32 @@ public static partial class PresetValidator
                 case DomainJoinMode.OfflineBlob:
                     if (!Has(d.OfflineBlobFile))
                     {
-                        Error("NTL-DOM-111", "domain.offlineBlobFile", "Jonction hors ligne sans fichier : indiquez le fichier produit par « djoin /provision /savefile ».");
+                        Error("NTL-DOM-111", "domain.offlineBlobFile", "Jonction hors ligne sans fichier.", "Indiquez le fichier produit par « djoin /provision /savefile ».");
                     }
 
-                    Info("NTL-DOM-112", "domain.offlineBlobFile", "Un fichier de jonction hors ligne correspond à un seul compte ordinateur : préparez un preset (ou un fichier) par poste.");
+                    Info("NTL-DOM-112", "domain.offlineBlobFile", "Un fichier de jonction hors ligne ne vaut que pour un ordinateur.");
                     CheckOfflineBlobUse(d);
                     break;
 
                 case DomainJoinMode.FogClient:
                     if (!FogEnabled)
                     {
-                        Warning(
-                            "NTL-DOM-115",
-                            "domain.mode",
-                            "Jonction déléguée au client FOG alors que l'intégration FOG est désactivée (deployment.fog.enabled) : elle n'aura lieu que si "
-                            + "l'image source contient déjà ce client ou s'il est installé autrement.");
+                        Warning("NTL-DOM-115", "domain.mode", "Jonction par le client FOG, mais l'intégration FOG est désactivée.", "Elle n'aura lieu que si l'image contient déjà ce client.");
                     }
                     else if (Fog!.InstallClient == false)
                     {
                         Warning(
                             "NTL-DOM-116",
                             "deployment.fog.installClient",
-                            "Jonction déléguée au client FOG, que ce preset n'installe pas (deployment.fog.installClient) : elle n'aura lieu que si l'image "
-                            + "source contient déjà ce client ou s'il est installé autrement.");
+                            "Jonction par le client FOG, que ce preset n'installe pas.",
+                            "Elle n'aura lieu que si l'image contient déjà ce client.");
                     }
 
                     Info(
                         "NTL-DOM-117",
                         "domain.mode",
-                        "Le client FOG joint le poste avec les paramètres Active Directory de l'hôte dans FOG ; les identifiants ne sont remis qu'à un "
-                        + "hôte approuvé (déploiement FOG récent ou validation par un administrateur dans FOG). Un poste installé sans FOG (WDS, "
-                        + "clé USB) devra donc être approuvé dans FOG, sinon choisissez une autre méthode de jonction.");
+                        "Le client FOG joint le poste avec le domaine indiqué sur son hôte dans FOG.",
+                        "Seul un hôte approuvé reçoit les identifiants : déploiement FOG récent, ou approbation dans FOG.");
                     break;
             }
 
@@ -81,9 +76,10 @@ public static partial class PresetValidator
                 Error(
                     "NTL-DOM-109",
                     "domain.mode",
+                    "Jonction par un fichier de réponses que ce preset ne produit pas.",
                     UsesCustomAnswerFile
-                        ? "Cette méthode de jonction passe par le fichier de réponses, mais le fichier personnalisé est utilisé tel quel : ajoutez-y la jonction ou changez de méthode."
-                        : "Cette méthode de jonction passe par le fichier de réponses, qui n'est pas produit : activez « unattend » (et « writeToMedia » ou « embedInImage »).");
+                        ? "Le fichier personnalisé est utilisé tel quel : ajoutez-y la jonction, ou choisissez une autre méthode."
+                        : "Activez le fichier de réponses, sur le support ou dans l'image, ou choisissez une autre méthode.");
             }
 
             if (d.Mode == DomainJoinMode.Unattend && d.UnsecureJoin)
@@ -93,8 +89,8 @@ public static partial class PresetValidator
                     Warning(
                         "NTL-DOM-110",
                         "domain.machinePassword",
-                        "Le mot de passe du compte ordinateur créé à l'avance sera écrit en clair dans le fichier de réponses (il n'est jamais masqué) : "
-                        + "supprimez le fichier après l'installation.");
+                        "Le mot de passe du compte ordinateur sera en clair dans le fichier de réponses.",
+                        "Supprimez ce fichier après l'installation.");
                 }
             }
             else if (d.Mode == DomainJoinMode.Unattend)
@@ -102,32 +98,32 @@ public static partial class PresetValidator
                 Warning(
                     "NTL-DOM-110",
                     "domain.password",
-                    "Le mot de passe du compte de jonction sera écrit en clair dans le fichier de réponses (il n'est jamais masqué) : utilisez un "
-                    + "compte limité à la jonction, ou la jonction hors ligne ou après installation.");
+                    "Le mot de passe du compte de jonction sera en clair dans le fichier de réponses.",
+                    "Utilisez un compte limité à la jonction, ou une jonction hors ligne ou après installation.");
             }
 
             if (d.Mode == DomainJoinMode.PostSetup)
             {
                 if (P.PostSetup?.WaitForNetwork == false)
                 {
-                    Warning("NTL-DOM-113", "postSetup.waitForNetwork", "Jonction après installation sans attente du réseau : elle échouera si le réseau n'est pas encore disponible.");
+                    Warning("NTL-DOM-113", "postSetup.waitForNetwork", "Jonction après installation sans attendre le réseau : elle échouera s'il n'est pas encore là.");
                 }
 
                 if (DomainJoinValidator.EffectiveRetryCount(d) is var count && count != d.RetryCount)
                 {
-                    Warning("NTL-DOM-114", "domain.retryCount", $"{Number(d.RetryCount)} tentatives de jonction : de 1 à 100 attendues, {Number(count)} sera utilisé.");
+                    Warning("NTL-DOM-114", "domain.retryCount", $"{Number(d.RetryCount)} tentatives de jonction : {Number(count)} seront faites (de 1 à 100).");
                 }
 
                 if (DomainJoinValidator.EffectiveRetryDelaySeconds(d) is var delay && delay != d.RetryDelaySeconds)
                 {
-                    Warning("NTL-DOM-114", "domain.retryDelaySeconds", $"Délai de {Number(d.RetryDelaySeconds)} s entre deux tentatives de jonction : de 0 à 3600 s attendu, {Number(delay)} s sera utilisé.");
+                    Warning("NTL-DOM-114", "domain.retryDelaySeconds", $"{Number(d.RetryDelaySeconds)} s entre deux tentatives de jonction : {Number(delay)} s seront utilisées (de 0 à 3600).");
                 }
 
                 Warning(
                     "NTL-DOM-122",
                     "domain.password",
-                    "Le mot de passe du compte de jonction sera stocké dans l'image jusqu'à la fin de la post-installation : utilisez un compte "
-                    + "limité à la jonction.");
+                    "Le mot de passe du compte de jonction restera dans l'image jusqu'à la fin de la post-installation.",
+                    "Utilisez un compte limité à la jonction.");
             }
 
             if (!joins || d.Mode == DomainJoinMode.FogClient || d.Mode == DomainJoinMode.OfflineBlob)
@@ -135,27 +131,27 @@ public static partial class PresetValidator
                 var ignored = new List<string>();
                 if (d.Mode != DomainJoinMode.FogClient && d.Mode != DomainJoinMode.OfflineBlob && Has(d.Domain))
                 {
-                    ignored.Add("domain");
+                    ignored.Add("domaine");
                 }
 
                 if (Has(d.Username) || IsSet(d.Password))
                 {
-                    ignored.Add("username/password");
+                    ignored.Add("compte");
                 }
 
                 if (Has(d.OrganizationalUnit))
                 {
-                    ignored.Add("organizationalUnit");
+                    ignored.Add("unité d'organisation");
                 }
 
                 if (d.Mode != DomainJoinMode.OfflineBlob && Has(d.OfflineBlobFile))
                 {
-                    ignored.Add("offlineBlobFile");
+                    ignored.Add("fichier de jonction");
                 }
 
                 if (ignored.Count > 0)
                 {
-                    Info("NTL-DOM-121", "domain.mode", $"Mode de jonction « {CamelCase(d.Mode.ToString())} » : paramètres ignorés ({FormatList(ignored)}).");
+                    Info("NTL-DOM-121", "domain.mode", $"Sans effet avec cette méthode de jonction : {FormatList(ignored)}.");
                 }
             }
 
@@ -184,15 +180,13 @@ public static partial class PresetValidator
             if (deployments.Count > 0)
             {
                 var reminst = WdsEnabled && Wds is { AttachUnattend: true, AttachUnattendSecrets: true } && d.BlobMethod == OfflineBlobMethod.Unattend && GeneratedAnswerFile
-                    ? " De plus, le fichier de réponses associé à l'image WDS, qui contiendrait le secret de ce compte ordinateur, est lisible "
-                      + "sur le partage REMINST par tout utilisateur authentifié du domaine."
+                    ? " Le partage REMINST de WDS laisse lire le fichier de réponses, et donc ce secret, à tout utilisateur du domaine."
                     : string.Empty;
                 Warning(
                     "NTL-DOM-123",
                     "domain.mode",
-                    $"Jonction hors ligne avec un déploiement en série ({FormatList(deployments)}) : le fichier de jonction correspond à un seul "
-                    + "compte ordinateur, que tous les postes déployés réutiliseraient. Préférez la jonction après installation ou par le client FOG."
-                    + reminst);
+                    $"Tous les postes déployés ({FormatList(deployments)}) auraient le même compte ordinateur.",
+                    "Un fichier de jonction hors ligne ne vaut que pour un ordinateur : joignez après l'installation ou par le client FOG." + reminst);
             }
 
             if (GeneratedAnswerFile && U!.ComputerNameMode != ComputerNameMode.Fixed)
@@ -200,8 +194,8 @@ public static partial class PresetValidator
                 Info(
                     "NTL-DOM-124",
                     "unattend.computerNameMode",
-                    "Le fichier de jonction hors ligne est créé pour un nom d'ordinateur précis (« djoin /provision /machine ») : donnez ce même "
-                    + "nom au poste (mode « fixed ») pour éviter un nom différent de celui du compte ordinateur.");
+                    "Le poste doit porter le nom indiqué à « djoin /provision /machine ».",
+                    "Donnez ce nom fixe à l'ordinateur, sinon il différera de celui de son compte.");
             }
         }
 
@@ -214,16 +208,20 @@ public static partial class PresetValidator
             }
             else if (UnattendValidation.CheckDomainName(domain) is { } domainProblem)
             {
-                Error("NTL-DOM-106", "domain.domain", $"Nom de domaine {Show(domain)} refusé : {domainProblem}.");
+                Error("NTL-DOM-106", "domain.domain", $"Domaine {Brief(domain, 32)} refusé : {domainProblem}.");
             }
             else if (!domain.Contains('.', StringComparison.Ordinal))
             {
-                Warning("NTL-DOM-107", "domain.domain", $"Nom de domaine {Show(domain)} sur un seul niveau : préférez le nom DNS complet (ex. « corp.contoso.local »).");
+                Warning("NTL-DOM-107", "domain.domain", $"Domaine {Brief(domain)} : préférez le nom DNS complet (ex. « corp.contoso.local »).");
             }
 
             if (Has(d.OrganizationalUnit) && UnattendValidation.CheckOrganizationalUnit(d.OrganizationalUnit.Trim()) is { } unitProblem)
             {
-                Error("NTL-DOM-108", "domain.organizationalUnit", $"Unité d'organisation {Show(d.OrganizationalUnit)} refusée : {unitProblem}. Exemple : « OU=Postes,DC=corp,DC=contoso,DC=local ».");
+                Error(
+                    "NTL-DOM-108",
+                    "domain.organizationalUnit",
+                    $"Unité d'organisation {Brief(d.OrganizationalUnit, 28)} refusée : {unitProblem}.",
+                    "Exemple : « OU=Postes,DC=corp,DC=contoso,DC=local ».");
             }
         }
 
@@ -237,19 +235,20 @@ public static partial class PresetValidator
 
             if (!Has(d.Username))
             {
-                Error("NTL-DOM-103", "domain.username", "Compte de jonction manquant : indiquez un compte délégué aux seuls droits de jonction.");
+                Error("NTL-DOM-103", "domain.username", "Compte de jonction manquant.", "Un compte limité à la jonction suffit.");
             }
             else if (UnattendValidation.CheckJoinUsername(d.Username) is { } userProblem)
             {
                 Error(
                     "NTL-DOM-105",
                     "domain.username",
-                    $"Compte de jonction {Show(d.Username)} refusé : {userProblem}. Si le compte appartient à un autre domaine, indiquez-le dans « credentialDomain ».");
+                    $"Compte de jonction {Brief(d.Username, 24)} refusé : {userProblem}.",
+                    "Le domaine d'un compte d'un autre domaine s'indique à part.");
             }
 
             if (Has(d.CredentialDomain) && UnattendValidation.CheckDomainName(d.CredentialDomain.Trim()) is not null)
             {
-                Error("NTL-DOM-125", "domain.credentialDomain", $"Domaine du compte de jonction {Show(d.CredentialDomain)} invalide : nom NetBIOS (« CORP ») ou DNS (« corp.contoso.local ») attendu.");
+                Error("NTL-DOM-125", "domain.credentialDomain", $"Domaine du compte de jonction {Brief(d.CredentialDomain, 24)} invalide.", "Nom NetBIOS (« CORP ») ou DNS (« corp.contoso.local ») attendu.");
             }
 
             if (!IsSet(d.Password))
@@ -270,8 +269,8 @@ public static partial class PresetValidator
                 Warning(
                     "NTL-DOM-118",
                     "domain.localAdministrators",
-                    "Comptes du domaine à ajouter aux administrateurs locaux : ignorés, car NTLike ne les ajoute qu'après une jonction par le fichier de réponses, "
-                    + "hors ligne ou après l'installation.");
+                    "Administrateurs locaux ignorés : le poste n'est pas joint au domaine par NTLike.",
+                    "Ils sont ajoutés après une jonction par le fichier de réponses, hors ligne ou après installation.");
             }
 
             foreach (var (i, member) in Items(members))
@@ -284,7 +283,7 @@ public static partial class PresetValidator
                 else if (joins && DomainAccountName.TryParse(member, d.Domain) is null)
                 {
                     // Un nom seul désigne un compte du domaine joint ; la jonction hors ligne peut ne pas l'indiquer.
-                    Warning("NTL-DOM-119", path, $"Administrateur local {Show(member)} ignoré : indiquez « DOMAINE\\groupe », « groupe@domaine » ou, si « domain » est renseigné, le nom seul.");
+                    Warning("NTL-DOM-119", path, $"Administrateur local {Brief(member)} ignoré : indiquez « DOMAINE\\groupe » ou « groupe@domaine ».", "Le nom seul suffit si le domaine est renseigné.");
                 }
             }
         }

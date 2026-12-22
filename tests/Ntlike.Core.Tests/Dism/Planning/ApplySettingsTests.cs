@@ -173,7 +173,7 @@ public class ApplySettingsTests
 
         var issue = Assert.Single(context.IssuesOf("NTL-DISM-015"));
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
-        Assert.Contains("fr-FR", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("fr-FR", issue.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

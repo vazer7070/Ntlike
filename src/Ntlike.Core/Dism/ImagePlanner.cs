@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -136,7 +137,7 @@ public static partial class ImagePlanner
             case SourceKind.Swm:
                 steps.Add(ConvertSourceStep(context, working));
                 AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-005",
-                    $"L'image {WinPath.GetFileName(request.SourcePath)} est convertie en {working} (toutes les éditions) avant d'être servie ; la source n'est pas modifiée.");
+                    $"{WinPath.GetFileName(request.SourcePath)} est converti en {ShortText.Path(working)} ; la source n'est pas modifiée.");
                 break;
             default:
                 AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-006",
@@ -163,14 +164,14 @@ public static partial class ImagePlanner
             else if (known.Count > 0 && !known.Contains(index))
             {
                 AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-001",
-                    $"L'édition {index} n'existe pas dans l'image source (éditions disponibles : {string.Join(", ", known)}).");
+                    $"L'édition {index} n'existe pas dans l'image source.", detail: $"Éditions disponibles : {string.Join(", ", known)}.");
             }
         }
 
         if (requested.Count == 0 && known.Count == 0 && request.ExistingMountDirectory is null)
         {
             AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-002",
-                "Éditions de l'image inconnues : seule l'édition 1 sera traitée. Indiquez les éditions à traiter ou lisez d'abord les informations de l'image.");
+                "Éditions de l'image inconnues : seule l'édition 1 sera traitée.");
         }
 
         if (request.ExistingMountDirectory is not null && requested.Count > 1)
@@ -199,13 +200,10 @@ public static partial class ImagePlanner
 
         var build = unsupported[0].Build!.Value;
         var baseBuild = DismCompatibility.ServicingBaseBuild(build);
-        var required = baseBuild == build
-            ? build.ToString(CultureInfo.InvariantCulture)
-            : $"{baseBuild.ToString(CultureInfo.InvariantCulture)}, base de maintenance de la build {build.ToString(CultureInfo.InvariantCulture)}";
         AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-035",
-            $"L'image (build {build.ToString(CultureInfo.InvariantCulture)}) est plus récente que le DISM utilisé ({context.Tools.DismPath}, version {dism}) : "
-            + "un DISM ne prend en charge que les images de sa version ou plus anciennes, l'intégration de mises à jour, de fonctionnalités ou de pilotes peut échouer ou abîmer l'image. "
-            + $"Installez les outils de déploiement d'un Windows ADK plus récent (build {required}, ou ultérieure).");
+            $"DISM {dism} est plus ancien que l'image (build {build.ToString(CultureInfo.InvariantCulture)}).",
+            detail: $"Mises à jour, fonctionnalités et pilotes peuvent échouer ou abîmer l'image. Installez l'ADK de la build {baseBuild.ToString(CultureInfo.InvariantCulture)} ou plus récent. "
+                + $"DISM utilisé : {context.Tools.DismPath}.");
     }
 
     private static PlanStep PrepareMediaStep(PlanContext context)
@@ -250,6 +248,7 @@ public static partial class ImagePlanner
             Title = $"Conversion de {WinPath.GetFileName(source)} en {WinPath.GetFileName(destination)}",
             Phase = PlanPhase.Prepare,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(work, DiskSpaceNeed.Export)],
             Actions =
             [
                 new CreateDirectoryAction(WinPath.GetDirectoryName(destination) ?? context.Layout.OutputDirectory) { Description = "Dossier de l'image convertie" },
@@ -369,6 +368,7 @@ public static partial class ImagePlanner
         Phase = PlanPhase.Mount,
         TargetLabel = target.Label,
         IsLongRunning = true,
+        DiskSpace = target.Kind == ImageTargetKind.Install && context.IsFirstEdition ? [new DiskSpaceNeed(target.MountDirectory, DiskSpaceNeed.Mount)] : [],
         Actions = [DismCommand.Create(context, DismArgs.MountImage(target.ImageFile, target.Index, target.MountDirectory), $"Montage de {target.Label}")],
         OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, null)),
     };
@@ -461,10 +461,10 @@ public static partial class ImagePlanner
         ArgumentNullException.ThrowIfNull(group);
         var target = context.RequireTarget();
         AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-036",
-            $"WinRE est traité une seule fois, avec l'édition {group.ServicedIndex}, puis recopié dans "
-            + (group.ReusedBy.Count > 1 ? $"les éditions {string.Join(", ", group.ReusedBy)}" : $"l'édition {group.ReusedBy[0]}")
-            + ". À l'exécution, une édition dont le fichier Winre.wim d'origine est différent garde le sien (avertissement dans le journal).",
-            "bootImage.serviceWinRE");
+            "WinRE est traité une fois, avec l'édition " + group.ServicedIndex + ", puis recopié dans "
+            + (group.ReusedBy.Count > 1 ? $"les éditions {string.Join(", ", group.ReusedBy)}." : $"l'édition {group.ReusedBy[0]}."),
+            "bootImage.serviceWinRE",
+            detail: "Une édition dont le Winre.wim d'origine est différent garde le sien.");
         return
         [
             new PlanStep
@@ -571,7 +571,7 @@ public static partial class ImagePlanner
             if (!LocaleNameRegex().IsMatch(value))
             {
                 AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-010",
-                    $"{label} invalide : « {value} » (nom de langue attendu, ex. fr-FR).", "settings." + property);
+                    $"{label} invalide : {ShortText.Quote(value)} (ex. fr-FR).", "settings." + property);
                 return;
             }
 
@@ -593,8 +593,9 @@ public static partial class ImagePlanner
             else
             {
                 AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-011",
-                    $"Méthode d'entrée invalide : « {value} » (attendu : 040c:0000040c, un nom de langue comme fr-FR, ou plusieurs valeurs séparées par « ; »).",
-                    "settings.inputLocale");
+                    $"Clavier invalide : {ShortText.Quote(value)} (ex. 040c:0000040c).",
+                    "settings.inputLocale",
+                    detail: "Un nom de langue (fr-FR) convient aussi. Séparez plusieurs claviers par « ; ».");
             }
         }
 
@@ -608,7 +609,7 @@ public static partial class ImagePlanner
             else
             {
                 AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-012",
-                    $"Fuseau horaire invalide : « {value} » (identifiant Windows attendu, ex. Romance Standard Time).", "settings.timeZone");
+                    $"Fuseau horaire invalide : {ShortText.Quote(value)} (ex. Romance Standard Time).", "settings.timeZone");
             }
         }
 
@@ -665,8 +666,9 @@ public static partial class ImagePlanner
         if (LocaleNameRegex().IsMatch(language) && !info.Languages.Contains(language, StringComparer.OrdinalIgnoreCase))
         {
             AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-015",
-                $"La langue d'interface {language} n'est pas installée dans l'édition {target.Index} (langues : {string.Join(", ", info.Languages)}) : ajoutez le module linguistique (mises à jour) ou retirez ce paramètre.",
-                "settings.uiLanguage");
+                $"La langue d'affichage {language} n'est pas dans l'édition {target.Index} : ajoutez son module linguistique.",
+                "settings.uiLanguage",
+                detail: $"Langues de l'édition : {string.Join(", ", info.Languages)}.");
         }
     }
 
@@ -680,7 +682,7 @@ public static partial class ImagePlanner
         if (!context.Inputs.FileExists(path))
         {
             AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-013",
-                $"Fichier d'associations d'applications introuvable : {path}.", "settings.defaultAppAssociations");
+                $"Associations d'applications introuvables : {ShortText.Path(path, 70)}", "settings.defaultAppAssociations");
             return;
         }
 
@@ -690,8 +692,9 @@ public static partial class ImagePlanner
             || !text.Contains("<DefaultAssociations", StringComparison.OrdinalIgnoreCase))
         {
             AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-014",
-                $"Le fichier {path} ne ressemble pas à un export d'associations (XML <DefaultAssociations> produit par dism /Export-DefaultAppAssociations).",
-                "settings.defaultAppAssociations");
+                $"{ShortText.Cut(WinPath.GetFileName(path))} n'est pas un export d'associations d'applications.",
+                "settings.defaultAppAssociations",
+                detail: "Fichier XML attendu, produit par « dism /Online /Export-DefaultAppAssociations ».");
         }
     }
 
@@ -732,10 +735,11 @@ public static partial class ImagePlanner
         {
             steps.Add(RenameStep(context, layout.WorkingImage, changes));
             AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-034",
-                plan.NeedsExport
-                    ? "Nom affiché et description des éditions modifiés par wimgapi.dll (étape facultative) : en cas d'échec, seul le nom (NAME) est appliqué, par l'export."
-                    : "Nom affiché et description des éditions modifiés par wimgapi.dll (étape facultative) : en cas d'échec, les éditions gardent leurs noms et descriptions.",
-                "output.renames");
+                "Si Windows refuse le nouveau nom affiché d'une édition, la construction continue.",
+                "output.renames",
+                detail: plan.NeedsExport
+                    ? "Seul le nom interne serait alors changé, par l'export."
+                    : "L'édition garderait alors son nom et sa description.");
         }
 
         if (plan.NeedsExport)
@@ -833,12 +837,14 @@ public static partial class ImagePlanner
         if (requested.Count > 0)
         {
             AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-007",
-                $"L'image reste montée ({context.Request.ExistingMountDirectory}) : finalisation ignorée ({string.Join(", ", requested)}). Démontez l'image puis relancez la construction pour l'appliquer.");
+                $"L'image reste montée : {string.Join(", ", requested)} sans effet. Démontez-la puis relancez.",
+                detail: $"Dossier de montage : {context.Request.ExistingMountDirectory}.");
         }
         else if (output.RebuildImage)
         {
             AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-007",
-                $"L'image reste montée ({context.Request.ExistingMountDirectory}) : elle est enregistrée mais pas reconstruite.");
+                "L'image reste montée : elle est enregistrée, mais pas reconstruite.",
+                detail: $"Dossier de montage : {context.Request.ExistingMountDirectory}.");
         }
     }
 
@@ -848,7 +854,7 @@ public static partial class ImagePlanner
         if (output.SplitImage && output.Compression == CompressionKind.Recovery)
         {
             AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-020",
-                "Le découpage en fichiers .swm est impossible avec la compression « recovery » (ESD) : choisissez l'un ou l'autre.", "output.splitImage");
+                "Un ESD ne se découpe pas en fichiers .swm : choisissez l'un ou l'autre.", "output.splitImage");
         }
 
         if (output.SplitImage && output.SplitSizeMb <= 0)
@@ -867,7 +873,8 @@ public static partial class ImagePlanner
             && WinPath.EqualsPath(layout.FinalImage, context.Request.SourcePath))
         {
             AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-031",
-                $"L'image finale remplacerait la source {layout.FinalImage} : placez la source hors du dossier Output de l'espace de travail.");
+                "L'image finale remplacerait la source : déplacez la source hors du dossier de sortie.",
+                detail: $"Fichier : {layout.FinalImage}.");
         }
     }
 
@@ -893,7 +900,7 @@ public static partial class ImagePlanner
             if (HasInvalidText(rename.Name) || HasInvalidText(rename.Description))
             {
                 AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-026",
-                    $"Nom ou description de l'édition {rename.Index} invalide : guillemets doubles et caractères de contrôle interdits.", path);
+                    $"Nom ou description de l'édition {rename.Index} : guillemets et caractères de contrôle interdits.", path);
                 continue;
             }
 
@@ -932,7 +939,7 @@ public static partial class ImagePlanner
         foreach (var name in names)
         {
             AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-027",
-                $"Plusieurs éditions finales s'appellent « {name} » : le programme d'installation ne permettra pas de les distinguer.", "output.renames");
+                $"Plusieurs éditions s'appellent {ShortText.Quote(name, 50)} : l'installation ne permettra pas de les distinguer.", "output.renames");
         }
 
         return result;
@@ -1106,7 +1113,7 @@ public static partial class ImagePlanner
             ("NtlRemoveAfter", removeAfter)));
 
         var title = esd
-            ? $"Compression de l'image en {WinPath.GetFileName(layout.FinalImage)} (compression « recovery »)"
+            ? $"Compression de l'image en {WinPath.GetFileName(layout.FinalImage)} (compression ESD)"
             : output.RemoveOtherEditions
                 ? $"Reconstruction de {WinPath.GetFileName(layout.WorkingImage)} (éditions conservées : {string.Join(", ", plan.ExportIndexes ?? [])})"
                 : $"Reconstruction de {WinPath.GetFileName(layout.WorkingImage)} (export des éditions)";
@@ -1116,6 +1123,7 @@ public static partial class ImagePlanner
             Title = title,
             Phase = PlanPhase.Export,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(work, DiskSpaceNeed.Export)],
             Actions = actions,
             Finally = [new DeletePathAction(work) { Description = "Suppression de l'export temporaire", Recurse = false }],
         };
@@ -1177,7 +1185,8 @@ public static partial class ImagePlanner
         if (layout.Format == InstallImageFormat.Esd)
         {
             AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-030",
-                $"Image finale compressée en ESD (« recovery ») : {layout.FinalImage}. Ce format réduit la taille mais n'est pas montable ; la compression est longue.");
+                "L'image finale sera un ESD : plus petite, mais plus longue à produire et impossible à monter.",
+                detail: $"Fichier : {layout.FinalImage}.");
         }
         else if (layout.Format == InstallImageFormat.Swm && !layout.IsMedia)
         {
@@ -1387,11 +1396,12 @@ public static partial class ImagePlanner
     // ===================================================================================================
 
     /// <summary>Ajoute un problème sauf s'il existe déjà (même code, message et chemin) : les planificateurs par édition sont appelés plusieurs fois.</summary>
-    private static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null)
+    private static void AddIssueOnce(PlanContext context, IssueSeverity severity, string code, string message, string? path = null, string? detail = null)
     {
-        if (!context.Issues.Any(i => i.Code == code && i.Message == message && i.Path == path))
+        var issue = ShortText.Fit(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+        if (!context.Issues.Contains(issue))
         {
-            context.AddIssue(severity, code, message, path);
+            context.Issues.Add(issue);
         }
     }
 

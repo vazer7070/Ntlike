@@ -66,7 +66,7 @@ public static partial class PresetValidator
                     "NTL-UNATT-101",
                     "unattend",
                     "Le fichier de réponses n'est utilisé nulle part.",
-                    "Activez writeToMedia (support), embedInImage (image) ou un déploiement qui l'utilise (WDS, kit réseau, capture FOG).");
+                    "Écrivez-le sur le support, intégrez-le à l'image ou activez un déploiement qui l'utilise (WDS, kit réseau, capture FOG).");
             }
 
             if (UsesCustomAnswerFile)
@@ -174,7 +174,7 @@ public static partial class PresetValidator
                     "NTL-UNATT-142",
                     "unattend.writeToMedia",
                     "Réglages de Windows PE sans effet : le fichier de réponses n'est pas écrit sur le support.",
-                    "Disposition de disque, contournement matériel, pilotes et commandes de Windows PE demandent writeToMedia.");
+                    "Disposition de disque, contournement matériel, pilotes et commandes de Windows PE demandent un fichier écrit sur le support.");
             }
 
             foreach (var (i, driverPath) in Items(u.WinPEDriverPaths))
@@ -266,7 +266,7 @@ public static partial class PresetValidator
                 ErrorDetailed(
                     "NTL-UNATT-117",
                     path,
-                    "« * » demande un nom aléatoire : choisissez le mode « random ».");
+                    "« * » demande un nom aléatoire : choisissez ce mode de nommage.");
                 return;
             }
 
@@ -285,14 +285,14 @@ public static partial class PresetValidator
                 case ComputerNameMode.Fixed:
                     if (!Has(name))
                     {
-                        ErrorDetailed("NTL-UNATT-113", path, "Nom d'ordinateur manquant (mode « fixed »).");
+                        ErrorDetailed("NTL-UNATT-113", path, "Nom d'ordinateur manquant.");
                     }
                     else
                     {
                         (string? Deployment, string? Advice) serial =
-                            WdsEnabled && (Wds!.AttachUnattend || u.EmbedInImage) ? ("un déploiement WDS", "« pattern » ou « random »")
-                            : NetworkEnabled ? ("un déploiement par le kit réseau", "« pattern » ou « random »")
-                            : FogCaptureKit ? ("une image de référence capturée par FOG", "« random » (le client FOG donne ensuite au poste le nom de son hôte)")
+                            WdsEnabled && (Wds!.AttachUnattend || u.EmbedInImage) ? ("un déploiement WDS", "modèle de nom ou nom aléatoire")
+                            : NetworkEnabled ? ("un déploiement par le kit réseau", "modèle de nom ou nom aléatoire")
+                            : FogCaptureKit ? ("une image de référence capturée par FOG", "nom aléatoire (le client FOG donne ensuite au poste le nom de son hôte)")
                             : default;
                         if (serial.Deployment is not null)
                         {
@@ -316,7 +316,7 @@ public static partial class PresetValidator
                 case ComputerNameMode.Pattern:
                     if (!Has(name))
                     {
-                        ErrorDetailed("NTL-UNATT-113", path, "Modèle de nom d'ordinateur manquant (mode « pattern », ex. « PC-{SERIAL:8} »).");
+                        ErrorDetailed("NTL-UNATT-113", path, "Modèle de nom d'ordinateur manquant (ex. « PC-{SERIAL:8} »).");
                         break;
                     }
 
@@ -482,7 +482,7 @@ public static partial class PresetValidator
 
             if (!Has(autoLogon.Username))
             {
-                ErrorDetailed("NTL-UNATT-130", "unattend.autoLogon.username", "Ouverture de session automatique sans compte : indiquez « username ».");
+                ErrorDetailed("NTL-UNATT-130", "unattend.autoLogon.username", "Ouverture de session automatique sans compte.");
             }
             else
             {

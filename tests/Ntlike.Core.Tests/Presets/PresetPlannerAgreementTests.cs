@@ -84,20 +84,32 @@ public class PresetPlannerAgreementTests
             $"À ajouter : {string.Join(", ", stricter.Except(DeliberatelyStricter))} ; à retirer : {string.Join(", ", DeliberatelyStricter.Except(stricter))}");
     }
 
-    /// <summary>Une phrase courte à l'écran ; l'explication est dans <see cref="ValidationIssue.Detail"/>.</summary>
-    [Fact]
-    public void MessagesOfComponentsUpdatesAndDrivers_AreShort()
+    /// <summary>
+    /// Une phrase courte à l'écran, sans chemin de propriété : la page montre le nom du réglage. L'explication est dans
+    /// <see cref="ValidationIssue.Detail"/>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Messages_AreShortAndNameNoProperty(string name)
     {
-        string[] prefixes = ["NTL-COMP-", "NTL-UPD-", "NTL-DRV-"];
-        var issues = PresetValidatorRuleTests.RuleCases.Values.SelectMany(rule =>
-        {
-            var preset = new Preset { Name = "Accord" };
-            rule.Arrange(preset);
-            return Plan(preset, Context()).Issues;
-        }).Where(i => prefixes.Any(p => i.Code.StartsWith(p, StringComparison.Ordinal))).Distinct().ToList();
+        var preset = new Preset { Name = "Accord" };
+        PresetValidatorRuleTests.RuleCases[name].Arrange(preset);
 
-        Assert.NotEmpty(issues);
-        Assert.All(issues, i => Assert.True(i.Message.Length <= 120 && !i.Message.Contains('\n') && i.Message.EndsWith('.'), $"{i.Code} ({i.Message.Length}) : {i.Message}"));
+        PlanAssert.ShortMessages(Plan(preset, Context()).Issues);
+    }
+
+    /// <summary>Une erreur dans le preset donne une seule erreur : la planification ne redit pas ce que la validation a dit.</summary>
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Mistake_IsReportedOnce(string name)
+    {
+        var preset = new Preset { Name = "Accord" };
+        PresetValidatorRuleTests.RuleCases[name].Arrange(preset);
+        var fromPreset = PresetValidator.Validate(preset, Context()).Where(i => i.Severity == IssueSeverity.Error).ToList();
+
+        var errors = Plan(preset, Context()).Issues.Where(i => i.Severity == IssueSeverity.Error).ToList();
+
+        Assert.True(errors.Count <= Math.Max(1, fromPreset.Count), string.Join("\n", errors));
     }
 
     /// <summary>Configurations documentées du modèle qu'une règle trop stricte rendrait inutilisables.</summary>

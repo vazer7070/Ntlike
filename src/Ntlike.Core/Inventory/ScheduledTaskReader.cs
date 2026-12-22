@@ -5,6 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Inventory;
 
@@ -248,9 +249,9 @@ internal sealed class ScheduledTaskReader(ImageFileTree files, ImageHives hives,
         {
             return XmlConvert.ToTimeSpan(Child(Child(trigger, "Repetition"), "Interval")?.Value ?? string.Empty) switch
             {
-                { TotalDays: >= 1 } days => string.Create(CultureInfo.InvariantCulture, $" ({days.TotalDays:0.#} j)"),
-                { TotalHours: >= 1 } hours => string.Create(CultureInfo.InvariantCulture, $" ({hours.TotalHours:0.#} h)"),
-                var minutes => string.Create(CultureInfo.InvariantCulture, $" ({minutes.TotalMinutes:0.#} min)"),
+                { TotalDays: >= 1 } days => string.Create(FrenchFormat.Culture, $" ({days.TotalDays:0.#} j)"),
+                { TotalHours: >= 1 } hours => string.Create(FrenchFormat.Culture, $" ({hours.TotalHours:0.#} h)"),
+                var minutes => string.Create(FrenchFormat.Culture, $" ({minutes.TotalMinutes:0.#} min)"),
             };
         }
         catch (FormatException)

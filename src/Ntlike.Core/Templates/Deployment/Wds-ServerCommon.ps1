@@ -18,7 +18,7 @@
         Import-Module -Name 'WDS' -ErrorAction Stop
         $os = Get-CimInstance -ClassName 'Win32_OperatingSystem'
         if ([int]$os.BuildNumber -gt 26100) {
-            Write-Warning ('Build ' + $os.BuildNumber + ' : WDS est obsolète à partir de Windows Server 2028 (KB5129631). Préférez le démarrage PXE ou iPXE du kit de déploiement réseau NTLike.')
+            Write-Warning ('Build ' + $os.BuildNumber + ' : WDS est obsolète à partir de Windows Server 2028 (KB5129631).')
         }
     }
 
@@ -49,21 +49,19 @@
 
     function Show-NtlikeHandsFreeState {
         $state = Get-NtlikeHandsFreeState
-        Write-NtlikeStep 'Mode mains libres WDS (AllowHandsFreeFunctionality, CVE-2026-0386) :'
         if ($null -eq $state) {
-            Write-NtlikeStep '  valeur absente : bloqué sur un serveur à jour (mises à jour du 14 avril 2026 et suivantes), autorisé seulement sur un serveur non mis à jour.'
+            Write-NtlikeStep 'Mode mains libres WDS : valeur absente, bloqué si le serveur est à jour (CVE-2026-0386, KB5074952).'
         }
         elseif ($state -eq 0) {
-            Write-NtlikeStep '  0 : désactivé (configuration sûre).'
+            Write-NtlikeStep 'Mode mains libres WDS : désactivé.'
         }
         elseif ($state -eq 1) {
-            Write-Warning '  1 : ACTIVÉ. Les fichiers de réponses du client WDS sont remis sans authentification à tout poste du réseau ; remettez la valeur à 0 dès que possible.'
+            Write-Warning 'Mode mains libres WDS ACTIVÉ : fichiers de réponses remis sans authentification (CVE-2026-0386).'
         }
         else {
-            Write-Warning ('  valeur inattendue : ' + $state)
+            Write-Warning ('Mode mains libres WDS : valeur inattendue ' + $state)
         }
 
-        Write-NtlikeStep '  CVE-2026-0386 : un attaquant du réseau local peut récupérer sans authentification les fichiers de réponses servis aux clients WDS, identifiants compris. Microsoft bloque ce mode par défaut (KB5074952).'
         return $state
     }
 

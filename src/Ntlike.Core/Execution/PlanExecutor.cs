@@ -12,6 +12,10 @@ namespace Ntlike.Core.Execution;
 /// <list type="number">
 /// <item>Un plan qui contient des erreurs (<see cref="BuildPlan.HasErrors"/>) est refusé, sauf
 /// <see cref="ExecutionOptions.AllowPlanWithErrors"/>.</item>
+/// <item>Avant la première étape d'une exécution réelle, <see cref="HostedAction.CheckAsync"/> est appelée pour chaque opération
+/// restante et l'espace libre est comparé à <see cref="PlanStep.DiskSpace"/>. Un problème arrête l'exécution
+/// (<see cref="ExecutionErrorCodes.ChecksFailed"/>), sauf <see cref="ExecutionOptions.AllowPlanWithErrors"/> ou
+/// <see cref="ExecutionOptions.ContinueOnError"/> ; un manque de place n'est qu'un avertissement.</item>
 /// <item>Les étapes sont exécutées dans l'ordre, une <see cref="StepResult"/> par étape. Les actions d'une étape s'arrêtent
 /// à la première erreur ; son bloc <see cref="PlanStep.Finally"/> s'exécute toujours (même après annulation), chaque
 /// action indépendamment. Un échec du bloc « finally » fait échouer l'étape.</item>
@@ -159,7 +163,7 @@ public sealed partial class PlanExecutor
                                         + (WhatIf ? " — simulation, aucune action ne sera exécutée." : "."));
             try
             {
-                if (CheckIssues() && TakeLock() && ResolveStart() is var start and >= 0)
+                if (CheckIssues() && TakeLock() && ResolveStart() is var start and >= 0 && await RunChecksAsync(start).ConfigureAwait(false))
                 {
                     await RunStepsAsync(start).ConfigureAwait(false);
                 }

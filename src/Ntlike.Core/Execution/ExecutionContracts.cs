@@ -44,6 +44,11 @@ public interface IProcessRunner
     Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Volume d'un chemin.</summary>
+/// <param name="Name">Racine du volume (<c>C:\</c>).</param>
+/// <param name="FreeBytes">Place disponible.</param>
+public sealed record VolumeSpace(string Name, long FreeBytes);
+
 /// <summary>Accès au système de fichiers utilisé par l'exécuteur (remplaçable dans les tests).</summary>
 public interface IFileSystem
 {
@@ -85,6 +90,9 @@ public interface IFileSystem
     /// <exception cref="IOException">Fichier impossible à créer.</exception>
     /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
     IDisposable? TryLock(string path) => Stream.Null;
+
+    /// <summary>Volume d'un chemin, qui peut ne pas exister encore ; null s'il est inconnu (partage réseau, disque absent).</summary>
+    VolumeSpace? GetVolumeSpace(string path) => null;
 }
 
 /// <summary>Options d'exécution d'un plan.</summary>
@@ -96,7 +104,7 @@ public sealed class ExecutionOptions
     /// <summary>
     /// Poursuit après une étape en échec même si sa politique est Abort. Si l'étape en échec devait ouvrir ou fermer une portée
     /// (montage, démontage d'une image), la portée est annulée aussitôt et ses étapes restantes ne sont pas exécutées
-    /// (<see cref="StepOutcome.NotRun"/>).
+    /// (<see cref="StepOutcome.NotRun"/>). Un problème trouvé par les vérifications préalables devient un avertissement.
     /// </summary>
     public bool ContinueOnError { get; init; }
 
@@ -108,7 +116,8 @@ public sealed class ExecutionOptions
 
     /// <summary>
     /// Exécute un plan qui contient des erreurs de validation (<see cref="BuildPlan.HasErrors"/>). Déconseillé : par défaut
-    /// l'exécuteur refuse un tel plan (code <see cref="ExecutionErrorCodes.PlanHasErrors"/>).
+    /// l'exécuteur refuse un tel plan (code <see cref="ExecutionErrorCodes.PlanHasErrors"/>). Un problème trouvé par les
+    /// vérifications qui précèdent la première étape devient de même un avertissement.
     /// </summary>
     public bool AllowPlanWithErrors { get; init; }
 
@@ -198,6 +207,12 @@ public sealed class ExecutionResult
 
     public List<StepResult> Steps { get; } = new();
 
+    /// <summary>
+    /// Vérifications faites avant la première étape (<see cref="HostedAction.CheckAsync"/>, espace libre) ; null si le plan n'en
+    /// demande pas, si tout y était en ordre sans rien à vérifier, ou pour une simulation.
+    /// </summary>
+    public StepResult? Checks { get; set; }
+
     public TimeSpan Duration { get; set; }
 
     /// <summary>
@@ -206,7 +221,7 @@ public sealed class ExecutionResult
     /// </summary>
     public bool RebootRequired { get; set; }
 
-    public IEnumerable<string> Warnings => Steps.SelectMany(s => s.Warnings);
+    public IEnumerable<string> Warnings => (Checks?.Warnings ?? []).Concat(Steps.SelectMany(s => s.Warnings));
 
     /// <summary>Le plan est allé à son terme (aucun arrêt sur échec, aucune annulation, exécution non refusée).</summary>
     public bool Completed { get; set; }
@@ -256,6 +271,9 @@ public static class ExecutionErrorCodes
 
     /// <summary>Une autre exécution est en cours sur cet ordinateur (<see cref="ExecutionOptions.LockFile"/>).</summary>
     public const string AlreadyRunning = "NTL-EXEC-007";
+
+    /// <summary>Une vérification faite avant la première étape a échoué : rien n'a été modifié.</summary>
+    public const string ChecksFailed = "NTL-EXEC-008";
 }
 
 /// <summary>Observateur des événements d'exécution (interface graphique, console).</summary>
@@ -269,6 +287,8 @@ public static class ExecutionErrorCodes
 /// <see cref="ExecutionErrorCodes.ResumeInsideScope"/> et <see cref="ExecutionErrorCodes.AlreadyRunning"/>), aucune méthode d'étape n'est appelée ; le refus est décrit par
 /// <see cref="ExecutionResult.Error"/> et <see cref="ExecutionResult.Steps"/> contient une entrée
 /// <see cref="StepOutcome.NotRun"/> par étape.
+/// Les vérifications faites avant la première étape sont montrées comme une étape qui n'est pas dans le plan
+/// (<see cref="PlanExecutor.ChecksStepId"/>, numéro 0).
 /// </remarks>
 public interface IExecutionObserver
 {

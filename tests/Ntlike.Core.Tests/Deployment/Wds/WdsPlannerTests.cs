@@ -72,8 +72,8 @@ public class WdsPlannerTests
 
         var readme = steps.OutputFile(@"WDS\README.md");
         Assert.Equal(TextFileEncoding.Utf8Bom, readme.Encoding);
-        Assert.Contains("KB5074952", readme.Content, StringComparison.Ordinal);
-        Assert.Contains("Aucun script ne modifie cette valeur.", readme.Content, StringComparison.Ordinal);
+        Assert.Contains("| `Import-NtlikeInstallImage.ps1` | Importe `C:\\NTLike\\Media\\sources\\install.wim` (index 1", readme.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("AllowHandsFreeFunctionality", readme.Content, StringComparison.Ordinal);
 
         Assert.False(steps.WritesOutputFile(BootScript));
         Assert.False(steps.WritesOutputFile(ClientScript));
@@ -140,7 +140,7 @@ public class WdsPlannerTests
 
         var steps = Plan(context);
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var export = Assert.Single(steps.CommandLines(), c => c.Contains("/Export-Image", StringComparison.Ordinal));
         Assert.Contains(split ? "/SourceImageFile:\"C:\\NTLike\\Media\\sources\\install.swm\"" : "/SourceImageFile:\"C:\\NTLike\\Media\\sources\\install.esd\"", export, StringComparison.Ordinal);
         Assert.Equal(split, export.Contains("/SWMFile:\"C:\\NTLike\\Media\\sources\\install*.swm\"", StringComparison.Ordinal));
@@ -252,7 +252,7 @@ public class WdsPlannerTests
         Assert.Contains("[string]$ImagePath = 'C:\\NTLike\\Media\\sources\\boot.wim',", script, StringComparison.Ordinal);
         Assert.Contains("FromInstallMedia = $true", script, StringComparison.Ordinal);
         Assert.Contains("NTL-WDS-006", context.Codes(IssueSeverity.Warning));
-        Assert.Contains("**Attention**", steps.OutputFile(@"WDS\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("WDS bloque le boot.wim des supports Windows 11", steps.OutputFile(@"WDS\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -360,7 +360,6 @@ public class WdsPlannerTests
         Assert.Contains("'/Set-Server', '/WdsUnattend', '/Policy:Enabled', ('/File:WdsClientUnattend\\' + $Settings.FileName)", script, StringComparison.Ordinal);
         Assert.Contains("$handsFree = Show-NtlikeHandsFreeState", script, StringComparison.Ordinal);
         Assert.Contains("EnableHandsFree = $false", script, StringComparison.Ordinal);
-        Assert.Contains("Il ne modifie jamais cette valeur.", script, StringComparison.Ordinal);
         Assert.DoesNotContain("$Force", script, StringComparison.Ordinal);
         Assert.All(RegistryWrites, w => Assert.DoesNotContain(w, script, StringComparison.OrdinalIgnoreCase));
 
@@ -503,7 +502,7 @@ public class WdsPlannerTests
         Assert.True(names.IndexOf("net-publish") < names.IndexOf("wds-run"));
         Assert.True(names.IndexOf("wds-scripts") < names.IndexOf("net-publish"));
         Assert.Equal("wds-run", names[^1]);
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Deploy.AssertPowerShell51(scripts.Select((s, i) => ("run" + i, s)).ToArray());
     }
 

@@ -43,6 +43,15 @@ public sealed partial class FogPublisher
                 return;
             }
 
+            if (BeforeBuild)
+            {
+                var known = await FindMediaAsync(session, draft.Name).ConfigureAwait(false);
+                draft.Created = known is null;
+                draft.Id = _winpeId = known?.Id;
+                _winpeFailed = false;
+                return;
+            }
+
             var media = owner._inputs.WinPEMediaDirectory;
             var files = new (string Name, string Path)[]
             {
@@ -135,6 +144,7 @@ public sealed partial class FogPublisher
                     draft.Changes.Add(new FogPublishChange("entrée de menu", null, definition.Name));
                 }
 
+                Needs(FogClasses.PxeMenu, FogRight.Create);
                 var created = apply ? (await Client.CreatePxeMenuEntryAsync(definition, cancellationToken).ConfigureAwait(false)).Id : null;
                 if (draft.Kind == FogPublishKind.MenuEntry)
                 {
@@ -180,6 +190,11 @@ public sealed partial class FogPublisher
                 changes["args"] = args;
             }
 
+            if (changes.Count > 0 || (useMedia && definition.WinpeId is null))
+            {
+                Needs(FogClasses.PxeMenu, FogRight.Edit);
+            }
+
             if (apply && changes.Count > 0)
             {
                 await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, changes, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -205,6 +220,7 @@ public sealed partial class FogPublisher
             if (existing is null)
             {
                 draft.Created = true;
+                Needs(FogClasses.RegistrationProfile, FogRight.Create);
                 if (apply)
                 {
                     var created = await Client.CreateAsync(
@@ -252,6 +268,11 @@ public sealed partial class FogPublisher
                 changes.ProductKey = Flag(draft, "clé du firmware", existing.ProductKey, options.UseFirmwareProductKey);
                 changes.Enabled = Flag(draft, "actif", existing.Enabled, true);
                 changes.ManageMenu = Flag(draft, "entrée de menu", existing.ManageMenu, options.AddMenuEntry || options.DefaultForUnknownHosts);
+                if (draft.Changes.Count > 0)
+                {
+                    Needs(FogClasses.RegistrationProfile, FogRight.Edit);
+                }
+
                 if (apply && draft.Changes.Count > 0)
                 {
                     await Client.UpdateAsync(FogClasses.RegistrationProfile, existing.Id!.Value, changes, cancellationToken).ConfigureAwait(false);
@@ -393,6 +414,7 @@ public sealed partial class FogPublisher
             if (entry?.Default == true)
             {
                 draft.Changes.Add(new FogPublishChange("entrée par défaut", name, "aucune inscription automatique"));
+                Needs(FogClasses.PxeMenu, FogRight.Edit);
                 if (apply)
                 {
                     await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, new JsonObject { ["default"] = false }, cancellationToken: cancellationToken).ConfigureAwait(false);

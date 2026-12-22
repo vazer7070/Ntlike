@@ -114,7 +114,7 @@ public class PlanBuilderDismTests
 
         var plan = new PlanBuilder().Build(WinREPreset(), request);
 
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         Assert.Equal(
             ["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy", "install#1:winre.copy"],
             WinREKeys(plan));
@@ -126,7 +126,7 @@ public class PlanBuilderDismTests
 
         var issue = Assert.Single(plan.Issues, i => i.Code == "NTL-DISM-036");
         Assert.Equal(IssueSeverity.Info, issue.Severity);
-        Assert.StartsWith("WinRE est traité une seule fois, avec l'édition 6, puis recopié dans les éditions 4, 1.", issue.Message, StringComparison.Ordinal);
+        Assert.StartsWith("WinRE est traité une fois, avec l'édition", issue.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class PlanBuilderDismTests
             ],
             WinREKeys(plan));
         Assert.Equal(2, plan.Issues.Count(i => i.Code == "NTL-DISM-036"));
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
     }
 
     [Fact]

@@ -58,6 +58,11 @@ public sealed partial class FileRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(ToolTip))]
     private FileCopyRow? _copy;
 
+    /// <summary>La copie remplace un fichier déjà présent (<see cref="Copy"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Choice))]
+    private bool _isReplaced;
+
     public bool IsFolder => Info?.IsDirectory ?? IsNewFolder;
 
     /// <summary>Jonction ou lien symbolique : son contenu n'est pas dans l'image.</summary>
@@ -100,8 +105,8 @@ public sealed partial class FileRow : ObservableObject
         }
     }
 
-    /// <summary>« Ajouté », « Remplacé », « Conservé », ou l'ensemble ou le motif qui retire l'élément.</summary>
-    public string? Choice => Info is null ? "Ajouté" : Copy is not null ? "Remplacé"
+    /// <summary>« Ajouté », « Remplacé », « Complété », « Conservé », ou l'ensemble ou le motif qui retire l'élément.</summary>
+    public string? Choice => Info is null ? "Ajouté" : IsReplaced ? "Remplacé" : Copy is not null ? IsFolder ? "Complété" : "Conservé"
         : _verdict switch
         {
             { State: RemovalState.Kept } => "Conservé",

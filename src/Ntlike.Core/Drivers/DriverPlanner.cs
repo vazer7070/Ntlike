@@ -60,7 +60,7 @@ public static class DriverPlanner
                     context,
                     IssueSeverity.Warning,
                     DriverIssueCodes.ForceUnsignedIgnored,
-                    $"« forceUnsigned » est sans effet sur {ImageLabel(target)}.",
+                    $"Accepter les pilotes non signés est sans effet sur {ImageLabel(target)}.",
                     "drivers.forceUnsigned",
                     $"L'option ne concerne que les images x64 ; celle-ci est {PlanningSupport.ArchitectureLabel(target.Architecture)}.");
                 forceUnsigned = false;

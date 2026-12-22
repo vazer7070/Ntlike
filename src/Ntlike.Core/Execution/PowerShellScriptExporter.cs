@@ -436,6 +436,12 @@ public sealed class PowerShellScriptExporter
             script.Line("    Codes de sortie : 0 = succès ; 1 = arrêt sur échec ou annulation (après retour arrière) ;");
             script.Line("    2 = plan terminé avec des étapes en échec (facultatives ou -ContinueOnError) ;");
             script.Line("    3 = exécution refusée (plan en erreur, reprise impossible, contenu sensible manquant).");
+            if (RunsNtlike || _plan.Steps.Any(s => s.DiskSpace.Count > 0))
+            {
+                script.Line("    Aucun contrôle avant la première étape : ni l'espace libre, ni les opérations confiées à ntlike.exe, qui");
+                script.Line("    fait ses propres contrôles quand le script l'appelle.");
+            }
+
             script.Line("    Ctrl+C (dans une console) arrête l'action en cours puis exécute les retours arrière.");
             script.Line("    Registre : reg.exe import est refusé par les clés réservées à TrustedInstaller (l'exécuteur natif de");
             script.Line("    NTLike les ouvre avec les privilèges de restauration) et peut l'être pour les valeurs protégées par UCPD.");

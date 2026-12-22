@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Domain;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -56,9 +57,9 @@ public static class UnattendPlanner
                 context,
                 IssueSeverity.Warning,
                 UnattendIssueCodes.EmbeddedAndMedia,
-                "Fichier de réponses à la fois intégré à l'image (Windows\\Panther) et écrit sur le support : installée depuis le support, "
-                + "l'édition reçoit autounattend.xml, qui remplace la copie intégrée (deux fichiers à maintenir en cohérence).",
-                "unattend.embedInImage");
+                "Depuis le support, autounattend.xml remplacera le fichier de réponses intégré à l'image.",
+                "unattend.embedInImage",
+                detail: "Le même fichier est écrit aux deux endroits.");
         }
 
         var destination = context.InImage(ImagePaths.PantherUnattend);
@@ -124,9 +125,9 @@ public static class UnattendPlanner
                 context,
                 IssueSeverity.Info,
                 UnattendIssueCodes.MediaFileInOutput,
-                $"La source n'est pas un support Windows complet : autounattend.xml est écrit dans {destination}. "
-                + "Copiez-le à la racine de la clé USB ou de l'ISO d'installation.",
-                "unattend.writeToMedia");
+                "autounattend.xml est écrit à part : copiez-le à la racine de la clé USB ou de l'ISO.",
+                "unattend.writeToMedia",
+                detail: $"La source n'est pas un support Windows complet. Fichier : {destination}.");
         }
 
         var contributions = context.LastEditionContributions ?? new PlanContributions();
@@ -201,7 +202,7 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Warning,
                     UnattendIssueCodes.EditionIndexAndName,
-                    "L'édition est sélectionnée à la fois par index et par nom : l'index est utilisé.",
+                    "L'édition est indiquée par index et par nom : l'index est utilisé.",
                     "unattend.editionName");
             }
 
@@ -211,7 +212,7 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Error,
                     UnattendIssueCodes.EditionIndexInvalid,
-                    $"Index d'édition invalide ({index}) : il doit être supérieur ou égal à 1 ; l'édition sera demandée pendant l'installation.",
+                    $"Édition n° {index} : 1 ou plus attendu. L'installation demandera l'édition.",
                     "unattend.editionIndex");
                 return none;
             }
@@ -230,8 +231,8 @@ public static class UnattendPlanner
                     IssueSeverity.Warning,
                     UnattendIssueCodes.EditionUnknown,
                     known.Count == 0
-                        ? $"L'édition « {name} » ne peut pas être vérifiée (éditions de l'image inconnues) : l'édition sera demandée pendant l'installation. Indiquez plutôt son index."
-                        : $"Aucune édition de l'image ne s'appelle « {name} » : l'édition sera demandée pendant l'installation.",
+                        ? $"Édition {ShortText.Quote(name)} non vérifiable : l'installation demandera l'édition."
+                        : $"Aucune édition ne s'appelle {ShortText.Quote(name)} : l'installation demandera l'édition.",
                     "unattend.editionName");
                 return none;
             }
@@ -247,8 +248,9 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Warning,
                     UnattendIssueCodes.EditionUnknown,
-                    $"L'image n'a pas d'édition n°{selected} (éditions : {string.Join(", ", known.Select(i => i.Index).Order())}) : l'édition sera demandée pendant l'installation.",
-                    "unattend.editionIndex");
+                    $"L'image n'a pas d'édition n° {selected} : l'installation demandera l'édition.",
+                    "unattend.editionIndex",
+                    detail: $"Éditions : {string.Join(", ", known.Select(i => i.Index).Order())}.");
                 return none;
             }
 
@@ -263,9 +265,9 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Error,
                     UnattendIssueCodes.EditionNotProcessed,
-                    $"L'édition n°{selected} choisie pour l'installation n'est pas traitée et sera supprimée de l'image (RemoveOtherEditions) : "
-                    + "l'édition sera demandée pendant l'installation.",
-                    "unattend.editionIndex");
+                    $"L'édition n° {selected} à installer sera supprimée de l'image : l'installation demandera l'édition.",
+                    "unattend.editionIndex",
+                    detail: "Les éditions non traitées sont supprimées.");
                 return none;
             }
 
@@ -273,7 +275,7 @@ public static class UnattendPlanner
                 context,
                 IssueSeverity.Warning,
                 UnattendIssueCodes.EditionNotProcessed,
-                $"L'édition n°{selected} choisie pour l'installation n'est pas traitée par ce preset : elle est installée sans personnalisation.",
+                $"L'édition n° {selected} à installer n'est pas traitée par ce preset : elle sera d'origine.",
                 "unattend.editionIndex");
             return new MediaEditionSelection(finalIndex, selected, info);
         }
@@ -287,9 +289,9 @@ public static class UnattendPlanner
                 context,
                 IssueSeverity.Info,
                 UnattendIssueCodes.EditionSelection,
-                $"Édition installée par autounattend.xml : n°{only.Index}{(only.Info?.Name is { Length: > 0 } n ? $" ({n})" : string.Empty)}, "
-                + $"seule édition traitée (index {onlyIndex} dans l'image finale).",
-                "unattend.editionIndex");
+                $"L'édition n° {only.Index} sera installée : c'est la seule traitée.",
+                "unattend.editionIndex",
+                detail: $"{(only.Info?.Name is { Length: > 0 } n ? n + ", i" : "I")}ndex {onlyIndex} dans l'image finale.");
             return new MediaEditionSelection(onlyIndex, only.Index, only.Info);
         }
 
@@ -297,7 +299,7 @@ public static class UnattendPlanner
             context,
             IssueSeverity.Info,
             UnattendIssueCodes.EditionSelection,
-            "Aucune édition n'est sélectionnée (EditionIndex) : le programme d'installation demandera l'édition à installer.",
+            "L'installation demandera l'édition.",
             "unattend.editionIndex");
         return none;
     }
@@ -383,9 +385,9 @@ public static class UnattendPlanner
                     context,
                     IssueSeverity.Warning,
                     UnattendIssueCodes.CustomFileWithoutWindowsPE,
-                    "Le fichier de réponses personnalisé ne contient pas de passe windowsPE : le programme d'installation ne le reporte pas dans "
-                    + "Windows\\Panther (placez-le plutôt dans sources\\$OEM$\\$$\\Panther\\unattend.xml ou intégrez-le à l'image).",
-                    "unattend.customAnswerFile");
+                    "Fichier de réponses sans passe windowsPE : le programme d'installation ne le copie pas dans Windows.",
+                    "unattend.customAnswerFile",
+                    detail: "Intégrez-le à l'image, ou placez-le dans sources\\$OEM$\\$$\\Panther\\unattend.xml.");
             }
         }
         else
@@ -394,7 +396,7 @@ public static class UnattendPlanner
                 context,
                 IssueSeverity.Warning,
                 UnattendIssueCodes.CustomFileUnchecked,
-                $"Le fichier de réponses personnalisé ({source}) n'a pas pu être vérifié pendant la planification : il est copié tel quel.",
+                $"Fichier de réponses non vérifié, copié tel quel : {ShortText.Path(source, 60)}",
                 "unattend.customAnswerFile");
         }
 
@@ -402,7 +404,7 @@ public static class UnattendPlanner
             context,
             IssueSeverity.Info,
             UnattendIssueCodes.CustomFileIgnoresSettings,
-            "Fichier de réponses personnalisé : il est copié tel quel, les autres réglages Unattend du preset ne sont pas appliqués.",
+            "Fichier de réponses personnalisé copié tel quel : les autres réglages de la page ne s'appliquent pas.",
             "unattend.customAnswerFile");
         if (contributions.WinPECommands.Count + contributions.SpecializeCommands.Count + contributions.FirstLogonCommands.Count > 0)
         {
@@ -410,7 +412,7 @@ public static class UnattendPlanner
                 context,
                 IssueSeverity.Warning,
                 UnattendIssueCodes.CustomFileIgnoresSettings,
-                "Des commandes ajoutées au fichier de réponses par d'autres modules (déploiement, post-installation) ne sont pas insérées dans le fichier personnalisé.",
+                "Les commandes du déploiement et de la post-installation ne sont pas ajoutées au fichier personnalisé.",
                 "unattend.customAnswerFile");
         }
 

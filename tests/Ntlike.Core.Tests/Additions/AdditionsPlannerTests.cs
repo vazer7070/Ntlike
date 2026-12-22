@@ -29,7 +29,7 @@ public class AdditionsPlannerTests
     private static (List<PlanStep> Steps, List<PlanAction> Actions) Plan(PlanContext context)
     {
         var steps = AdditionsPlanner.Apply(context).ToList();
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var actions = steps.SelectMany(s => s.Actions).ToList();
         foreach (var script in actions.OfType<PowerShellAction>())
         {
@@ -339,7 +339,7 @@ public class AdditionsPlannerTests
         var plan = new PlanBuilder(inputs: new InMemoryPlanInputs().AddText(@"D:\ISO\Win11_25H2_French_x64.iso", "x")).Build(preset, request);
 
         Assert.DoesNotContain(plan.Issues, i => i.Severity == IssueSeverity.Error);
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         var titles = plan.Steps.Select(s => s.Title).ToList();
         int Position(string text) => titles.FindIndex(t => t.Contains(text, StringComparison.OrdinalIgnoreCase));
         int[] order = [Position("Édition et clé"), Position("commandes libres"), Position("Ajouts à Windows : fichiers"), Position("Ajouts à Windows : registre")];

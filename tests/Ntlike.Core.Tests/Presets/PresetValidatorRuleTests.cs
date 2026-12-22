@@ -1,6 +1,7 @@
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Validation.IssueSeverity;
 
@@ -461,25 +462,7 @@ public class PresetValidatorRuleTests
             Assert.Equal(rule.Severity, issue.Severity);
             Assert.False(string.IsNullOrWhiteSpace(issue.Message));
         });
-    }
-
-    /// <summary>Domaines dont tous les messages tiennent sur une ligne (120 caractères) ; l'explication va dans le détail.</summary>
-    [Fact]
-    public void Messages_OfAdditionsFilesAndSetup_AreShort()
-    {
-        string[] domains = ["NTL-ADD-", "NTL-CMD-", "NTL-FILE-", "NTL-MEDIA-12", "NTL-REG-", "NTL-UNATT-", "NTL-DISM-"];
-        var tooLong = Cases.Values
-            .SelectMany(rule =>
-            {
-                var preset = new Preset();
-                rule.Arrange(preset);
-                return PresetValidator.Validate(preset, rule.Context);
-            })
-            .Where(i => domains.Any(d => i.Code.StartsWith(d, StringComparison.Ordinal)) && i.Message.Length > 120)
-            .Select(i => $"{i.Code} ({i.Message.Length}) {i.Message}")
-            .Distinct();
-
-        Assert.Empty(tooLong);
+        PlanAssert.ShortMessages(issues);
     }
 
     [Fact]

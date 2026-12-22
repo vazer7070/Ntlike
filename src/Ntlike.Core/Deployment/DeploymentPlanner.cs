@@ -36,11 +36,11 @@ public static class DeploymentPlanner
         {
             if (!fog.Enabled || !fog.InstallClient)
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-026", "La jonction au domaine est déléguée au client FOG, mais son installation n'est pas demandée (Deployment.Fog.Enabled et InstallClient) : installez-le autrement ou changez de méthode de jonction.", "Domain.Mode");
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-026", "Jonction par le client FOG, que ce preset n'installe pas.", "Domain.Mode", detail: "Elle n'aura lieu que si l'image contient déjà ce client.");
             }
             else
             {
-                DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-027", "Jonction déléguée au client FOG : renseignez les paramètres AD de l'hôte dans FOG. Le client n'obtient ces paramètres qu'une fois approuvé (déploiement FOG récent, ou jeton d'inscription pour l'agent).", "Domain.Mode");
+                DeploymentSupport.IssueOnce(context, IssueSeverity.Info, "NTL-FOG-027", "Le client FOG joint le poste avec le domaine indiqué sur son hôte dans FOG.", "Domain.Mode", detail: "Seul un hôte approuvé reçoit les identifiants : déploiement FOG récent, ou jeton d'inscription pour l'agent.");
             }
         }
 

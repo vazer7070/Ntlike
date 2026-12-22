@@ -116,7 +116,7 @@ public sealed class FogModelDriversTests : IDisposable
         var context = TestContexts.Create(Preset(p => p.Unattend.Enabled = true));
         var steps = FogModelDriversPlanner.ApplyToImage(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         var operation = Assert.Single(Assert.Single(steps.ActionsOf<ApplyRegistryAction>()).Operations);
         Assert.Equal("DevicePath", operation.Name);
         Assert.Contains(@"%SystemRoot%\inf;%SystemRoot%\Setup\NTLikeDrivers", operation.Data);
@@ -382,6 +382,10 @@ public sealed class FogModelDriversTests : IDisposable
             var kit = new FogDriverKit([new("M", FogModelMatch.Exact, "M", source)], images);
             var percent = new List<double>();
             var publisher = new FogDriverPublisher(kit, shell) { HomeFolder = home };
+            var problems = new List<string>();
+            await publisher.CheckAsync(problems.Add, timeout.Token);
+            Assert.Empty(problems);
+            Assert.False(Directory.Exists(images));
             var first = await publisher.PublishAsync(progress: p => { lock (percent) { percent.Add(p); } }, cancellationToken: timeout.Token);
             Assert.True(first.ScriptsInstalled, log.ToString());
             Assert.Equal((20, 0), (first.Sent, first.Unchanged));
@@ -394,6 +398,8 @@ public sealed class FogModelDriversTests : IDisposable
             File.Delete(Path.Combine(source, "d 0", "é0.sys"));
             var third = await publisher.PublishAsync(cancellationToken: timeout.Token);
             Assert.Equal((0, 19, 1), (third.Sent, third.Unchanged, third.Removed));
+            await publisher.CheckAsync(problems.Add, timeout.Token);
+            Assert.Empty(problems);
         }
         finally
         {
@@ -404,6 +410,26 @@ public sealed class FogModelDriversTests : IDisposable
 
             await daemon.WaitForExitAsync();
         }
+    }
+
+    [Theory]
+    [InlineData("writable\n9999999\n", 0, null)]
+    [InlineData("denied\n9999999\n", 0, null)]
+    [InlineData("denied\n9999999\n", 1, "/images/drivers n'est pas inscriptible sur le serveur et sudo est refusé.")]
+    [InlineData("writable\n1024\n", 0, "Espace libre dans /images/drivers : 1 Mo, 3 Mo de pilotes à envoyer.")]
+    [InlineData("writable\n1024\n2048\n", 0, null)]
+    public async Task Check_reports_the_folder_and_the_space(string state, int sudo, string? expected)
+    {
+        var source = Directory.CreateDirectory(Path.Combine(_root.FullName, "source")).FullName;
+        File.WriteAllBytes(Path.Combine(source, "a.sys"), new byte[3 << 20]);
+        using var shell = new FakeShell { State = state, Sudo = sudo };
+        var problems = new List<string>();
+
+        await new FogDriverPublisher(new FogDriverKit([new("M", FogModelMatch.Exact, "M", source)], "/images/drivers"), shell, "secret-ssh").CheckAsync(problems.Add);
+
+        Assert.Equal(expected is null ? [] : [expected], problems);
+        Assert.Empty(shell.Files);
+        Assert.DoesNotContain(shell.Commands, c => c.Contains("secret-ssh", StringComparison.Ordinal) || c.Contains("mkdir", StringComparison.Ordinal));
     }
 
     private string NormalizedFingerprint(string file) =>
@@ -461,6 +487,10 @@ public sealed class FogModelDriversTests : IDisposable
 
         public bool Writable { get; init; } = true;
 
+        public string State { get; init; } = string.Empty;
+
+        public int Sudo { get; init; }
+
         public void Dispose()
         {
         }
@@ -494,6 +524,16 @@ public sealed class FogModelDriversTests : IDisposable
             if (input is not null)
             {
                 Inputs.Add(input);
+            }
+
+            if (command.StartsWith("d=", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new FogServerCommandResult(0, State));
+            }
+
+            if (command == "sudo -S -p '' true")
+            {
+                return Task.FromResult(new FogServerCommandResult(Sudo, string.Empty));
             }
 
             var writeTest = command.Contains("test -w", StringComparison.Ordinal);

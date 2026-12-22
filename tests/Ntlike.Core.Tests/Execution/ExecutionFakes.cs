@@ -120,6 +120,12 @@ public sealed class InMemoryFileSystem : IFileSystem
         return this;
     }
 
+    /// <summary>Place libre de C: ; null = inconnue.</summary>
+    public long? FreeBytes { get; init; }
+
+    public VolumeSpace? GetVolumeSpace(string path) =>
+        FreeBytes is { } free && path.StartsWith("C:", StringComparison.OrdinalIgnoreCase) ? new VolumeSpace(@"C:\", free) : null;
+
     public bool FileExists(string path) => _files.ContainsKey(Key(path));
 
     public bool DirectoryExists(string path) => _directories.Contains(Key(path));

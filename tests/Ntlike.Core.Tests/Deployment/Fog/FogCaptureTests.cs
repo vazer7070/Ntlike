@@ -25,7 +25,7 @@ public sealed class FogCaptureTests
         var context = Deploy.Global(Preset());
         var steps = FogCapturePlanner.Capture(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Empty(context.Issues);
         Assert.Equal(["fog-capture-check", "fog-capture-disk", "fog-capture"], steps.Names());
         Assert.All(steps, s => Assert.Equal(PlanPhase.Publish, s.Phase));
@@ -57,6 +57,8 @@ public sealed class FogCaptureTests
     public void Host_name_is_a_netbios_name(string configured, string expected) => Assert.Equal(expected, FogCapturePlanner.HostName(configured));
 
     [Theory]
+    [InlineData("Probe", "", "External", 0, "Commutateur : FOG")]
+    [InlineData("Probe", "Autre", "External", 1, "Commutateur virtuel « Autre » introuvable.")]
     [InlineData("Check", "", "External", 0, "Commutateur : FOG")]
     [InlineData("Check", "Autre", "External", 1, "« Autre » introuvable")]
     [InlineData("Check", "", "Internal", 1, "Aucun commutateur virtuel externe")]
@@ -73,6 +75,7 @@ public sealed class FogCaptureTests
         var result = Machine(action, virtualSwitch, type, "NTLike : capture FOG");
         Assert.True(result.ExitCode == code, result.Output);
         Assert.Contains(expected, result.Output);
+        Assert.Equal(action is "Check" or "Create" && code == 0, result.Output.Contains("ANCIENNE SUPPRIMEE", StringComparison.Ordinal));
         if (action == "Create")
         {
             Assert.Contains("ANCIENNE SUPPRIMEE", result.Output);
@@ -150,6 +153,29 @@ public sealed class FogCaptureTests
         Assert.DoesNotContain(server.Requests, r => r.Method == HttpMethod.Delete);
     }
 
+    [Fact]
+    public async Task Check_reports_hyper_v_the_host_name_and_the_rights_together()
+    {
+        var server = Server(taskStates: [4], hosts: """{"data":[{"id":3,"name":"NTLIKE-CAPTURE","description":"poste de Léa"}],"_links":{}}""")
+            .OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""")
+            .OnJson(HttpMethod.Get, "whoami", "{}")
+            .On(HttpMethod.Post, "image", _ => FakeFogServer.Problem(System.Net.HttpStatusCode.Forbidden, "auth.forbidden", "Forbidden"))
+            .On(HttpMethod.Post, "host", _ => FakeFogServer.Problem(System.Net.HttpStatusCode.BadRequest, "request.body_not_object", "Bad Request"));
+        var context = new HostedContext(server) { Probe = new ProcessResult(1, "", "Hyper-V est absent : activez-le dans les fonctionnalités de Windows.\r\nAt C:\\x.ps1:1", TimeSpan.Zero) };
+
+        await Action().CheckAsync(context, default);
+
+        Assert.Equal(
+            [
+                "Hyper-V est absent : activez-le dans les fonctionnalités de Windows.",
+                "L'hôte FOG « NTLIKE-CAPTURE » existe déjà : changez le nom de la machine de capture.",
+                "Le compte de l'API FOG n'a pas le droit de créer des images.",
+            ],
+            context.Problems);
+        Assert.All(server.Requests.Where(r => r.Method != HttpMethod.Get), r => Assert.Equal("[]", r.Body));
+        Assert.Empty(((InMemoryFileSystem)context.Files).Files);
+    }
+
     [LiveFogFact]
     public async Task Real_server_accepts_the_capture_and_ends_clean()
     {
@@ -212,6 +238,7 @@ public sealed class FogCaptureTests
                 function Set-VMNetworkAdapter { param($VMNetworkAdapter, $StaticMacAddress) Write-Host "MAC $StaticMacAddress" }
                 function Set-VMFirmware { param($VM, $EnableSecureBoot, $BootOrder) Write-Host "SECUREBOOT $EnableSecureBoot DEMARRAGE $BootOrder" }
                 & '{{script}}' -Action {{action}}
+                if ($LASTEXITCODE) { exit $LASTEXITCODE }
                 """);
         }
         finally
@@ -262,6 +289,10 @@ public sealed class FogCaptureTests
 
         public Func<Task>? OnStart { get; set; }
 
+        public ProcessResult Probe { get; init; } = FakeProcessRunner.Ok();
+
+        public List<string> Problems { get; } = [];
+
         public List<string> Messages { get; } = [];
 
         public List<string> Warnings { get; } = [];
@@ -274,6 +305,7 @@ public sealed class FogCaptureTests
         {
             get
             {
+                _runner.On("-Action Probe", Probe);
                 _runner.On("-Action State", FakeProcessRunner.Ok(Address + " Off\r\n"));
                 return _runner.OnAsync(r => r.Arguments.EndsWith("Start", StringComparison.Ordinal), async (_, _, _) =>
                 {
@@ -295,6 +327,8 @@ public sealed class FogCaptureTests
         public void ReportProgress(double percent) => Percents.Add(percent);
 
         public void Warn(string message) => Warnings.Add(message);
+
+        public void Fail(string message) => Problems.Add(message);
 
         public Task<FogApiClient> CreateAsync(FogApiClientOptions options, CancellationToken cancellationToken) =>
             Task.FromResult(new FogApiClient(options with { Delay = (_, _) => Task.CompletedTask }, server));

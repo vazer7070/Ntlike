@@ -58,8 +58,7 @@ public static class VirtualDiskPlanner
             return [];
         }
 
-        var path = ResolvePath(context, options.Path);
-        if (FindPathProblem(path) is { } problem)
+        if (!TryResolvePath(context, options.Path, out var path, out var problem))
         {
             context.AddIssue(IssueSeverity.Error, "NTL-VHD-002", $"Chemin du disque virtuel non valide : {problem}.", Property + ".path");
             return [];
@@ -124,7 +123,33 @@ public static class VirtualDiskPlanner
             Actions = actions,
             Finally = cleanup,
             IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(request.Path, DiskSize(context, request, final))],
         };
+    }
+
+    /// <summary>
+    /// Fichier du disque virtuel que le preset produit, tel que le plan l'écrit, ou null : disque non demandé ou chemin
+    /// inutilisable (le plan le signale, <c>NTL-VHD-002</c>).
+    /// </summary>
+    public static string? ResolveDiskPath(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var options = context.Preset.Output.VirtualDisk;
+        return options.Enabled && TryResolvePath(context, options.Path, out var path, out _) ? path : null;
+    }
+
+    private static bool TryResolvePath(PlanContext context, string? value, out string path, out string? problem)
+    {
+        path = string.Empty;
+        if (value?.Contains("{mount}", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            problem = "{mount} n'existe plus à cette étape";
+            return false;
+        }
+
+        path = ResolvePath(context, value);
+        problem = FindPathProblem(path);
+        return problem is null;
     }
 
     /// <summary>Chemin du disque : absolu, relatif au dossier de sortie, ou <c>{output}\&lt;preset&gt;.vhdx</c>.</summary>
@@ -165,6 +190,15 @@ public static class VirtualDiskPlanner
 
     private static PlanAction RemoveAction(string work) =>
         MediaScripts.Create("Disque virtuel incomplet", "nettoyage d'un disque virtuel incomplet", "RemoveVirtualDisk.ps1", ("NtlWorkPath", work));
+
+    /// <summary>Place du fichier : toute sa taille, ou celle de Windows s'il grandit à l'usage.</summary>
+    private static long DiskSize(PlanContext context, VirtualDiskRequest request, FinalInstallImage final)
+    {
+        var size = DiskSpaceNeed.Gigabytes(request.SizeGb);
+        var source = final.Editions.FirstOrDefault(e => e.FinalIndex == request.Index)?.SourceIndex;
+        var windows = context.Request.KnownImages.FirstOrDefault(i => i.Index == source)?.SizeBytes is > 0 and var bytes ? bytes : DiskSpaceNeed.Windows;
+        return request.FixedSize ? size : Math.Min(size, windows);
+    }
 
     /// <summary>Fichier de réponses à placer dans <c>Windows\Panther</c>, sauf s'il est déjà dans l'image.</summary>
     private static AnswerFile? CreateAnswerFile(PlanContext context, VirtualDiskRequest request)

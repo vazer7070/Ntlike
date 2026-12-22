@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
@@ -224,7 +225,7 @@ internal static partial class NetworkKitPlanner
         }
         else if (DeploymentSupport.HasSecret(network.SharePassword))
         {
-            Info("NTL-NET-023", "SharePassword n'est écrit dans le kit qu'avec EmbedSharePassword : il sera demandé.", "Deployment.Network.SharePassword");
+            Info("NTL-NET-023", "Le mot de passe du partage n'est pas intégré au kit : il sera demandé.", "Deployment.Network.SharePassword");
         }
 
         if (network.DiskLayout == DiskLayoutKind.None)
@@ -241,12 +242,12 @@ internal static partial class NetworkKitPlanner
 
         if (network.DiskId < 0)
         {
-            Error("NTL-NET-007", "DiskId commence à 0.", "Deployment.Network.DiskId");
+            Error("NTL-NET-007", "Numéro du disque : 0 ou plus attendu.", "Deployment.Network.DiskId");
         }
 
         if (network.ImageIndex < 1)
         {
-            Error("NTL-NET-007", "ImageIndex commence à 1.", "Deployment.Network.ImageIndex");
+            Error("NTL-NET-007", "Index d'image : 1 ou plus attendu.", "Deployment.Network.ImageIndex");
         }
         else
         {
@@ -471,12 +472,12 @@ internal static partial class NetworkKitPlanner
                 if (!requested.Contains("WinPE-SecureBootCmdlets", StringComparer.OrdinalIgnoreCase))
                 {
                     requested.Add("WinPE-SecureBootCmdlets");
-                    context.Report(IssueSeverity.Info, "NTL-NET-010", "PowerShell et SecureBootCmdlets sont ajoutés au kit pour UseBootEx.", "Deployment.Network.UseBootEx");
+                    context.Report(IssueSeverity.Info, "NTL-NET-010", "PowerShell et SecureBootCmdlets sont ajoutés au kit pour les fichiers de démarrage 2023.", "Deployment.Network.UseBootEx");
                 }
             }
             else
             {
-                context.Report(IssueSeverity.Warning, "NTL-NET-010", "UseBootEx est sans effet sans le WinPE de l'ADK : fichiers de démarrage standard.", "Deployment.Network.UseBootEx", "PowerShell et Get-SecureBootUEFI, qui lisent la base db du micrologiciel, viennent de l'ADK.");
+                context.Report(IssueSeverity.Warning, "NTL-NET-010", "Fichiers de démarrage 2023 impossibles sans le WinPE de l'ADK : ceux d'origine sont utilisés.", "Deployment.Network.UseBootEx", "PowerShell et Get-SecureBootUEFI, qui lisent la base db du micrologiciel, viennent de l'ADK.");
             }
         }
 
@@ -794,7 +795,7 @@ internal static partial class NetworkKitPlanner
             var package = WinPath.Combine(root, component + ".cab");
             if (context.Inputs.IsAvailable && !context.Inputs.FileExists(package))
             {
-                context.Report(IssueSeverity.Error, "NTL-NET-022", $"Composant WinPE introuvable dans l'ADK : {package}.", "Deployment.Network.WinPEOptionalComponents");
+                context.Report(IssueSeverity.Error, "NTL-NET-022", $"Composant WinPE introuvable dans l'ADK : {ShortText.Cut(WinPath.GetFileName(package), 60)}", "Deployment.Network.WinPEOptionalComponents", detail: package);
             }
 
             actions.Add(DismCommand.Create(context, DismArgs.AddPackage(image, package), $"Composant {component}", servicing: true));
@@ -913,81 +914,73 @@ internal static partial class NetworkKitPlanner
         var s = new StringBuilder();
         s.Append("# Kit de déploiement réseau NTLike — ").Append(context.Preset.Name).Append("\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
-        s.Append("Un WinPE démarré par le réseau (WDS en PXE, FOG par iPXE et wimboot) ou par une clé USB se connecte au partage `")
-            .Append(settings.SharePath).Append("`, puis `Scripts\\deploy.cmd` **efface le disque ").Append(ScriptText.Int(settings.DiskId))
-            .Append("**, applique l'image et prépare le démarrage. Ce flux n'utilise pas le fichier de réponses du client WDS (CVE-2026-0386).\n\n");
-
-        s.Append("## Contenu\n\n");
-        s.Append("- `Share\\` : arborescence à copier sur le partage").Append(context.Preset.Deployment.Network.PublishToShare ? " (copiée automatiquement à la fin de la construction)" : string.Empty).Append(" :\n");
-        s.Append("  - `Scripts\\deploy.cmd` et les scripts diskpart ;\n");
+        var network = context.Preset.Deployment.Network;
         var edition = ImagePlanner.DescribeFinalInstallImage(context).Editions.FirstOrDefault(e => e.FinalIndex == settings.ImageIndex)?.Name;
-        s.Append("  - `").Append(settings.ImageRelativePath).Append("` : image appliquée (index ").Append(ScriptText.Int(settings.ImageIndex))
-            .Append(edition is null ? string.Empty : ", édition « " + edition + " »").Append(')')
-            .Append(context.Preset.Deployment.Network.StageImage ? ", copiée par la construction" : ", **à copier vous-même**").Append(" ;\n");
-        s.Append("  - `Drivers\\<modèle>\\` et `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("\\` : pilotes ajoutés à Windows selon le modèle détecté (voir `Drivers\\README.txt`) ;\n");
-        s.Append("  - `Unattend\\unattend.xml` (s'il est présent) : copié dans `W:\\Windows\\Panther\\unattend.xml` (passes specialize et oobeSystem).\n");
-        s.Append("  - `Scripts\\").Append(NetworkKitScripts.MenuFileName).Append("` : images proposées au démarrage, une par ligne (`titre|fichier du partage|index|fichier de réponses`) ; ajoutez les vôtres dans `Scripts\\")
-            .Append(NetworkKitScripts.LocalMenuFileName).Append("`, que NTLike n'écrit jamais. Avec une seule image, rien n'est demandé.\n");
-        s.Append("- `WinPE\\startnet.cmd` : script de démarrage du WinPE (déjà intégré à l'image du kit si elle est construite).\n");
-        if (kit.BuildsBootImage)
+        s.Append("**Le kit efface le disque ").Append(ScriptText.Int(settings.DiskId)).Append(settings.ConfirmBeforeWipe
+            ? "** après confirmation (`OUI`).\n\n"
+            : " sans confirmation.**\n\n");
+
+        s.Append("## Étapes\n\n");
+        var step = 1;
+        void Step(string text) => s.Append(ScriptText.Int(step++)).Append(". ").Append(text).Append('\n');
+        Step("Créez le partage `" + settings.SharePath + "`, avec un compte dédié en lecture seule.");
+        if (!network.PublishToShare)
         {
-            s.Append("- `Media\\` : support WinPE du kit (`Media\\sources\\boot.wim`, `Media\\Boot\\BCD`, `Media\\Boot\\boot.sdi`, fichiers EFI)");
-            s.Append(kit.Source == KitBuildSource.Adk ? ", construit depuis l'ADK" : ", tiré de l'index 1 du boot.wim du support").Append(".\n");
-            s.Append("- `NTLike-WinPE.iso` : ISO du kit, créé si oscdimg est disponible.\n");
+            Step("Copiez-y le contenu de `Share\\`.");
         }
 
+        if (!network.StageImage)
+        {
+            Step("Copiez l'image dans `" + settings.ImageRelativePath + "` du partage.");
+        }
+
+        if (!kit.BuildsBootImage)
+        {
+            Step("Construisez le WinPE (ci-dessous).");
+        }
+
+        Step(kit.BuildsBootImage
+            ? "Démarrez les postes sur le WinPE : WDS (dossier `WDS`), FOG (dossier `FOG\\Ipxe`), `NTLike-WinPE.iso`, ou `Media\\` copié sur une clé FAT32."
+            : "Démarrez les postes sur ce WinPE (WDS, FOG, ISO ou clé USB).");
         s.Append('\n');
-        s.Append("## Partage et comptes\n\n");
-        s.Append("- Créez le partage avec un compte **dédié en lecture seule** (droits de partage et NTFS) : le kit n'écrit rien sur le partage.\n");
-        if (settings.EmbeddedPassword is not null)
-        {
-            s.Append("- **Le mot de passe de ce compte est intégré à startnet.cmd** : toute personne qui obtient le WinPE (PXE, HTTP, clé USB) peut le lire. Limitez ce compte à ce seul partage et changez son mot de passe régulièrement.\n");
-        }
-        else if (settings.ShareUser is not null)
-        {
-            s.Append("- Le mot de passe du compte `").Append(settings.ShareUser).Append("` est demandé au démarrage du kit.\n");
-        }
-        else
-        {
-            s.Append("- Le nom d'utilisateur et le mot de passe du partage sont demandés au démarrage du kit.\n");
-        }
 
-        s.Append("- Activez la signature SMB ; n'autorisez pas l'accès anonyme. Un fichier de réponses contenant des mots de passe ne doit pas être placé sur un partage lisible par tous.\n\n");
-
-        s.Append("## Déroulement de deploy.cmd\n\n");
-        s.Append("1. Détection du micrologiciel (`wpeutil UpdateBootInfo`, `PEFirmwareType`) : disposition ");
-        s.Append(settings.Layout switch
+        s.Append("## Réglages\n\n");
+        s.Append("- Image : `").Append(settings.ImageRelativePath).Append("` (index ").Append(ScriptText.Int(settings.ImageIndex))
+            .Append(edition is null ? string.Empty : ", édition « " + edition + " »").Append(")\n");
+        s.Append("- Disque ").Append(ScriptText.Int(settings.DiskId)).Append(" : disposition ").Append(settings.Layout switch
         {
             DiskLayoutKind.UefiGptWithRecovery => "UEFI/GPT avec partition de récupération",
             DiskLayoutKind.BiosMbr => "BIOS/MBR",
             DiskLayoutKind.BiosMbrWithRecovery => "BIOS/MBR avec partition de récupération",
             _ => "UEFI/GPT",
         });
-        s.Append(settings.AutoDetectFirmware ? ", adaptée au mode de démarrage détecté.\n" : " ; arrêt sans rien modifier si le poste a démarré dans l'autre mode.\n");
-        if (settings.ConfirmBeforeWipe)
+        s.Append(settings.AutoDetectFirmware ? ", adaptée au mode de démarrage du poste\n" : " ; un poste démarré dans l'autre mode n'est pas modifié\n");
+        if (settings.EmbeddedPassword is not null)
         {
-            s.Append("2. Affichage des disques et confirmation : il faut taper `OUI`.\n");
+            s.Append("- **Le mot de passe du partage est lisible dans startnet.cmd**, donc par quiconque obtient le WinPE\n");
+        }
+        else if (settings.ShareUser is not null)
+        {
+            s.Append("- Mot de passe du compte `").Append(settings.ShareUser).Append("` demandé au démarrage\n");
         }
         else
         {
-            s.Append("2. **Aucune confirmation** n'est demandée avant d'effacer le disque.\n");
+            s.Append("- Compte du partage demandé au démarrage\n");
         }
 
-        s.Append("3. `diskpart` (lettres S: système, W: Windows").Append(settings.HasRecovery ? ", R: récupération" : string.Empty).Append("), puis `dism /Apply-Image`.\n");
-        s.Append("4. Pilotes : `Drivers\\<SystemProductName>` puis `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("` (`dism /Add-Driver /Recurse`).\n");
-        s.Append("5. Fichier de réponses, Windows RE (disposition avec récupération), puis `bcdboot W:\\Windows /s S: /f UEFI|BIOS`");
-        s.Append(settings.UseBootEx ? " avec `/bootex` si `W:\\Windows\\Boot\\EFI_EX` existe et si la base db du micrologiciel contient l'AC « Windows UEFI CA 2023 » (vérifiée par PowerShell dans WinPE)" : string.Empty).Append(".\n");
-        s.Append("6. Journaux : `X:\\NTLike\\*.log`, copiés dans `W:\\Windows\\Logs\\NTLike`. ").Append(settings.AutoReboot ? "Redémarrage automatique (`wpeutil reboot`).\n\n" : "Pas de redémarrage automatique.\n\n");
+        s.Append("- Fin : ").Append(settings.AutoReboot ? "redémarrage automatique" : "pas de redémarrage automatique").Append('\n');
+        s.Append("- Journaux : `X:\\NTLike\\*.log`, copiés dans `W:\\Windows\\Logs\\NTLike`\n\n");
 
-        s.Append("## Démarrage du kit\n\n");
-        s.Append("- **WDS** : importez `Media\\sources\\boot.wim` comme image de démarrage (script du dossier `WDS`). WDS ne sert alors que le démarrage PXE et le WinPE.\n");
-        s.Append("- **FOG** : entrée de menu iPXE avec wimboot (dossier `FOG\\Ipxe`), à partir de `Media\\Boot\\BCD`, `Media\\Boot\\boot.sdi` et `Media\\sources\\boot.wim`.\n");
-        s.Append("- **Clé USB** : `MakeWinPEMedia /UFD` (ADK) ou copie du dossier `Media` sur une clé FAT32.\n\n");
+        s.Append("## Partage\n\n| Fichier | Contenu |\n|---|---|\n");
+        s.Append("| `Drivers\\<modèle>\\`, `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("\\` | Pilotes ajoutés à Windows (`Drivers\\README.txt`) |\n");
+        s.Append("| `Unattend\\unattend.xml` | Fichier de réponses, facultatif |\n");
+        s.Append("| `Scripts\\").Append(NetworkKitScripts.MenuFileName).Append("` | Images proposées : `titre\\|fichier du partage\\|index\\|fichier de réponses` |\n");
+        s.Append("| `Scripts\\").Append(NetworkKitScripts.LocalMenuFileName).Append("` | Vos images, même format ; NTLike n'y touche pas |\n\n");
 
         if (!kit.BuildsBootImage)
         {
-            s.Append("## Construction manuelle du WinPE (ADK et module WinPE requis)\n\n");
-            s.Append("Dans l'invite « Environnement de déploiement et d'outils de création d'images », en administrateur :\n\n");
+            s.Append("## Construction du WinPE\n\n");
+            s.Append("Invite « Environnement de déploiement et d'outils de création d'images » de l'ADK, en administrateur :\n\n");
             s.Append("```bat\n");
             s.Append("copype ").Append(architecture).Append(" C:\\WinPE_").Append(architecture).Append('\n');
             s.Append("Dism /Mount-Image /ImageFile:\"C:\\WinPE_").Append(architecture).Append("\\media\\sources\\boot.wim\" /Index:1 /MountDir:\"C:\\WinPE_").Append(architecture).Append("\\mount\"\n");
@@ -997,27 +990,24 @@ internal static partial class NetworkKitPlanner
                 s.Append("Dism /Image:\"C:\\WinPE_").Append(architecture).Append("\\mount\" /Add-Package /PackagePath:\"%WinPERoot%\\").Append(architecture).Append("\\WinPE_OCs\\").Append(component).Append(".cab\"\n");
             }
 
+            s.Append("rem pilotes réseau et de stockage : Dism /Image:\"C:\\WinPE_").Append(architecture).Append("\\mount\" /Add-Driver /Driver:DOSSIER /Recurse\n");
             s.Append("copy /y WinPE\\startnet.cmd \"C:\\WinPE_").Append(architecture).Append("\\mount\\Windows\\System32\\startnet.cmd\"\n");
             s.Append("Dism /Unmount-Image /MountDir:\"C:\\WinPE_").Append(architecture).Append("\\mount\" /Commit\n");
             s.Append("MakeWinPEMedia /ISO C:\\WinPE_").Append(architecture).Append(" C:\\NTLike-WinPE.iso\n");
-            s.Append("```\n\n");
-            s.Append("Ajoutez les pilotes réseau et de stockage nécessaires au WinPE (`Dism /Image:... /Add-Driver /Driver:... /Recurse`) avant le démontage.\n\n");
+            s.Append("```\n");
         }
-        else if (components.Count > 0)
+        else
         {
-            s.Append("## Composants facultatifs ajoutés au WinPE\n\n");
+            s.Append("## WinPE\n\n");
+            s.Append("- Origine : ").Append(kit.Source == KitBuildSource.Adk ? "ADK" : "index 1 du boot.wim du support").Append('\n');
             foreach (var component in components)
             {
                 s.Append("- `").Append(component).Append("`\n");
             }
 
-            s.Append('\n');
+            s.Append("- Les pilotes réseau et de stockage dont le WinPE a besoin doivent y être intégrés ; `Drivers\\` ne sert qu'à Windows.\n");
         }
 
-        s.Append("## Limites\n\n");
-        s.Append("- Un seul disque cible (numéro diskpart ").Append(ScriptText.Int(settings.DiskId)).Append(") ; vérifiez-le sur les postes à plusieurs disques.\n");
-        s.Append("- BitLocker, le chiffrement matériel et les disques dynamiques ne sont pas gérés.\n");
-        s.Append("- Le WinPE doit contenir les pilotes réseau et de stockage des postes ; ceux du dossier `Drivers` ne servent qu'à Windows appliqué.\n");
         return s.ToString();
     }
 

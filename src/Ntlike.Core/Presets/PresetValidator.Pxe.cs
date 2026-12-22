@@ -91,7 +91,7 @@ public static partial class PresetValidator
 
             if (PxeNetwork.Of(pxe.Subnet, pxe.SubnetMask) is not { } network || PxeNetwork.ParseIPv4(pxe.RangeStart) is not { } start || PxeNetwork.ParseIPv4(pxe.RangeEnd) is not { } end)
             {
-                Warning("NTL-PXE-109", root + ".rangeStart", "La plage d'adresses est ignorée sans « subnet », « rangeStart » et « rangeEnd ».");
+                Warning("NTL-PXE-109", root + ".rangeStart", "La plage d'adresses est ignorée : réseau, début et fin sont nécessaires.");
             }
             else if (!network.Contains(start) || !network.Contains(end) || PxeNetwork.ToUInt32(start) > PxeNetwork.ToUInt32(end))
             {

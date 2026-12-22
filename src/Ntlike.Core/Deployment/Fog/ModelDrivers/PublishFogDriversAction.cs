@@ -23,14 +23,17 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
 
     public override string Command => "fog drivers";
 
+    /// <summary>Clé du serveur, compte, dossier inscriptible et place.</summary>
+    public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        using var shell = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
+        await new FogDriverPublisher(Kit, shell, SudoPassword()).CheckAsync(context.Fail, cancellationToken).ConfigureAwait(false);
+    }
+
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        using var shell = context.GetService<IFogServerShellFactory>() is { } factory
-            ? await factory.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false)
-            : await FogServerShell.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false);
-        var password = Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, "Mot de passe SSH du serveur FOG") : null;
-        var result = await new FogDriverPublisher(Kit, shell, password).PublishAsync(context.Report, context.ReportProgress, cancellationToken).ConfigureAwait(false);
+        using var shell = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
+        var result = await new FogDriverPublisher(Kit, shell, SudoPassword()).PublishAsync(context.Report, context.ReportProgress, cancellationToken).ConfigureAwait(false);
         var size = (result.SentBytes / 1048576.0).ToString("0.#", CultureInfo.GetCultureInfo("fr-FR"));
         context.Report($"{result.Sent} fichiers envoyés ({size} Mo), {result.Unchanged} à jour, {result.Removed} retirés.");
         if (!result.ScriptsInstalled)
@@ -38,4 +41,14 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
             context.Warn($"Script de FOS à installer sur le serveur : sudo sh ~/.ntlike-fog/{FogDriverKit.InstallFileName}");
         }
     }
+
+    private async Task<IFogServerShell> ConnectAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.GetService<IFogServerShellFactory>() is { } factory
+            ? await factory.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false)
+            : await FogServerShell.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false);
+    }
+
+    private string? SudoPassword() => Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, "Mot de passe SSH du serveur FOG") : null;
 }

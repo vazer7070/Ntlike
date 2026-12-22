@@ -140,7 +140,7 @@ public class UpdatePlannerTests
         var features = ComponentPlanner.EnableFeatures(context).ToList();
         var cleanup = UpdatePlanner.Cleanup(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(["updates-ssu", "updates-cu-ssu", "updates-lp", "updates-fod", "capabilities-add", "updates-cu", "updates-other", "updates-dotnet"], steps.Select(Name));
         Assert.All(steps, s => Assert.Equal(PlanPhase.Updates, s.Phase));
         var staged = AddPackage(@"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target);
@@ -341,7 +341,7 @@ public class UpdatePlannerTests
 
         var plan = new PlanBuilder().Build(preset, request);
 
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         var ids = plan.Steps.Select(s => s.Id[..s.Id.LastIndexOf(':')]).ToList();
         Assert.InRange(ids.IndexOf("install#6:setup-du"), 0, ids.IndexOf("boot#2:mount") - 1);
         Assert.InRange(ids.IndexOf("boot#2:setup-files"), ids.IndexOf("boot#2:mount") + 1, ids.IndexOf("boot#2:unmount") - 1);

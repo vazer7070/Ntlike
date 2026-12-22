@@ -39,7 +39,7 @@ public sealed class FileCopyChecker
         {
             Settings = new SystemSettingsOptions
             {
-                Files = settings.Files.Select(f => new FileCopy { Source = f.Source, Destination = f.Destination, Targets = f.Targets, Enabled = f.Enabled }).ToList(),
+                Files = settings.Files.Select(f => new FileCopy { Source = f.Source, Destination = f.Destination, Targets = f.Targets, Overwrite = f.Overwrite, Enabled = f.Enabled }).ToList(),
                 OemFolder = settings.OemFolder,
             },
         };

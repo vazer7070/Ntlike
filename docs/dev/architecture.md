@@ -24,14 +24,14 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 
 1. **Preset** (`Ntlike.Core.Presets.Preset`) : description déclarative et sérialisable (JSON, `*.ntlike.json`) de tout
    ce qu'on veut faire. Chaque section appartient à un module (voir la propriété correspondante).
-2. **Plan** (`BuildPlan`) : liste ordonnée de `PlanStep`, chacune composée de `PlanAction` **concrètes et fermées**
-   (aucun nouveau type d'action dans les modules ; si un module en a besoin, il le signale). Le plan est produit par
-   `PlanBuilder.Build(preset, request)` qui appelle les *planners* des modules dans un ordre fixe (voir
-   `PlanBuilder.cs`). Un plan est **pur** : le construire ne touche ni au disque ni au système.
+2. **Plan** (`BuildPlan`) : liste ordonnée de `PlanStep`, chacune composée de `PlanAction`. Les types
+   d'actions sont fixés par le moteur, sauf un : un module réalise ce que ces types ne couvrent pas (API de FOG, SSH…)
+   avec sa propre `HostedAction`. Le plan est produit par `PlanBuilder.Build(preset, request)`, qui appelle les
+   *planners* des modules dans un ordre fixe (« Ordre du plan »). Un plan est **pur** : le construire ne touche ni au disque ni au système.
 3. **Exécution** : `PlanExecutor` exécute le plan (simulation possible, `WhatIf`), ou `PowerShellScriptExporter` le
    traduit en script **Windows PowerShell 5.1** autonome, ou `PlanTextRenderer` l'affiche.
 
-### Actions disponibles (`Planning/PlanActions.cs`)
+### Actions disponibles (`Planning/PlanActions.cs`, `Planning/HostedAction.cs`)
 
 | Action | Usage |
 |---|---|
@@ -43,8 +43,9 @@ Dépendances : `Gui → App → Core`, `Gui → Platform.Windows → Core`, `Cli
 | `ApplyRegistryAction(Operations)` | Écriture **native** dans des ruches hors ligne déjà chargées (clés traduites `HKLM\NTLIKE_*\…`), depuis le processus NTLike avec SeBackup/SeRestore : clés TrustedInstaller modifiables. Jeton `{ControlSet}` résolu à l'exécution. Exécuteur : `IRegistryEditor` ; export PowerShell : fichier .reg + `reg import`. **Moyen préféré** pour modifier une image hors ligne. UCPD (Windows 11 récents) refuse certaines valeurs à une liste de programmes, dont reg.exe et powershell.exe ; qu'il laisse écrire un programme absent de cette liste n'est **pas vérifié** : préférer une variante par stratégie, et se fier à la relecture (`Verify`). |
 | `UnhidePackagesAction(SoftwareMountKey)` | Rend supprimables les paquets CBS masqués (`Visibility = 1`, sous-clés `Owners` supprimées) dans la ruche SOFTWARE montée. Les paquets ne sont connus qu'à l'exécution : exécuteur par `IRegistryEditor.UnhidePackages`, export par un script autonome. |
 | `RemoveProvisionedAppxAction`, `RemoveCapabilitiesAction`, `DisableFeaturesAction`, `RemovePackagesAction`, `RemoveDriversAction` | **Actions dynamiques** : motifs à jokers (`*`, `?`, insensibles à la casse) résolus à l'exécution contre l'image montée (liste DISM), puis une commande DISM par élément trouvé. Les presets ne dépendent donc pas des numéros de version. |
+| `HostedAction` (abstraite) | Opération réalisée par NTLike lui-même : `FogPublishAction`, `PublishFogDriversAction`, `FogCaptureAction`. L'action porte son résumé, ses détails, son exécution (`RunAsync`), le contrôle fait avant la première étape (`CheckAsync` : serveur, compte, droits, place ; un problème arrête tout avant le début, `NTL-EXEC-008`) et la commande `ntlike.exe` de même effet, que le script exporté appelle. |
 
-Ajouter un type d'action (décision de la colonne vertébrale) impose de le traiter dans l'exécuteur, la simulation, l'aperçu,
+Un nouveau besoin d'un module passe par une `HostedAction` : rien d'autre n'est à modifier. Tout autre type d'action est à traiter dans l'exécuteur, la simulation, l'aperçu,
 l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réflexion et échoue sinon.
 
 ### Étapes, portées et nettoyage (`Planning/PlanModel.cs`)
@@ -66,7 +67,7 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 - `Preset`, `Request` (`BuildRequest`), `Layout` (`WorkspaceLayout`), `Tools` (`IToolLocator`), `Secrets`.
 - `Tools` : chemins des programmes de l'ordinateur de construction, à utiliser à la place d'un nom écrit en dur : `DismPath`,
   `RegPath`, `PowerShellPath`, `OscdimgPath` et `WinPEAddonPath` (ADK, null s'il est absent), et, avec une implémentation par
-  défaut qui s'en remet au PATH, `DjoinPath`, `ExpandPath`, `IcaclsPath`. `DismVersion` (null si inconnue) permet d'avertir
+  défaut qui s'en remet au PATH, `DjoinPath`, `ExpandPath`, `IcaclsPath`, `TakeownPath`, `CommandProcessorPath` (cmd.exe). `DismVersion` (null si inconnue) permet d'avertir
   qu'une image est plus récente que l'outil. Tout nouveau membre reçoit une implémentation par défaut.
 - `Target` : image en cours (`ImageTarget` : `Kind` Install/WinRE/BootWinPE/BootSetup/Kit, `ImageFile`, `Index`,
   `MountDirectory`, `Architecture`, `Build`, `ScopeId`, `AsTargetFlag`, `SharedImageFile` pour Winre.wim).
@@ -156,8 +157,12 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 
 ### Validation et codes
 - Codes `NTL-<DOMAINE>-NNN` : `PRESET`, `PLAN`, `SECRET`, `DISM`, `COMP` (composants), `UPD`, `DRV`, `REG`, `SVC`,
-  `FILE`, `UNATT`, `DOM`, `POST`, `FOG`, `WDS`, `NET` (kit réseau), `MEDIA`, `ISO`, `EXEC`.
+  `FILE`, `ADD` (éléments ajoutés à l'image), `CMD` (commandes de la construction), `UNATT`, `DOM`, `POST`, `FOG`, `WDS`,
+  `PXE`, `NET` (kit réseau), `MEDIA`, `ISO`, `VHD` (disque virtuel), `EXEC`.
+- Un message tient en une phrase de 120 caractères au plus, avec les noms que montrent les pages, sans nom de propriété JSON ;
+  l'explication va dans `ValidationIssue.Detail`. `PlanAssert.WellFormed` et les cas de règles le vérifient.
 - `PresetValidator` signale les incohérences du preset ; les planners signalent ce qu'ils découvrent en planifiant.
+  `ValidationIssues.Merge` réunit les deux listes : un problème, une ligne. Une règle vérifiée des deux côtés s'ajoute à sa table.
   Un plan avec une erreur ne doit pas être exécuté (le moteur refuse sauf option explicite).
 
 ### Divers
@@ -165,38 +170,31 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 - Pas d'avertissement de compilation (nullable traité en erreur).
 - Aucun identifiant de modèle d'IA, ni donnée personnelle, dans le code, les commits ou la documentation.
 
-## Propriété des fichiers (développement en parallèle)
+## Fichiers d'un module
 
-Chaque module ne modifie que ses fichiers. Les fichiers partagés (« colonne vertébrale ») ne changent que par **ajout**
-compatible (nouvelle propriété avec valeur par défaut, nouvelle méthode) et uniquement dans la section indiquée.
+- Code : `src/Ntlike.Core/<Module>/`, modèles `Templates/<Module>/`, données `Catalog/Data/*.json`, tests
+  `tests/Ntlike.Core.Tests/<Module>/`. Conception, API publique et limites : `docs/dev/modules/<lettre>-<nom>.md`.
+- Une option de preset s'ajoute avec une valeur par défaut qui ne change rien aux presets existants, puis demande de
+  régénérer `docs/presets.schema.json` (`NTLIKE_UPDATE_SCHEMA=1`, tests `PresetSchemaTests`) et de compléter
+  `docs/presets.md`.
+- Les presets de `samples/` sont des copies identiques de `src/Ntlike.Core/Templates/Presets/`.
 
-| Module | Fichiers possédés (Core sauf mention) | Section du preset |
-|---|---|---|
-| A — DISM et images | `Dism/DismService.cs`, `Dism/ImagePlanner.cs`, `Dism/Parsing/**`, `Dism/DismErrors.cs`, `Dism/DismCompatibility.cs`, `Dism/WinREGroup.cs` | `Output` (+ `Settings` régionaux via DISM) |
-| B — Registre, services, fichiers | `Registry/**` (sauf `RegCommands.cs`, `RegistryModels.cs`, `IRegistryEditor.cs`, `RegFileWriter.cs` : corrections et ajouts seulement), `Files/**`, `Catalog/Data/tweaks.json`, `services.json`, `Ntlike.Platform.Windows/Registry/**` | `Registry`, `Services`, `Settings` (fichiers, OEM, menu Démarrer) |
-| C — Unattend et domaine | `Unattend/**`, `Domain/**`, `Catalog/Data/locales.json`, `timezones.json`, `product-keys.json` | `Unattend`, `Domain` |
-| D — Composants, pilotes, mises à jour | `Components/**`, `Drivers/**`, `Updates/**`, `Catalog/Data/appx.json`, `capabilities.json`, `features.json`, `packages.json` | `Components`, `Features`, `Drivers`, `Updates` |
-| E — Exécution | `Execution/**`, `Templates/Execution/**` | — |
-| F — Déploiement | `Deployment/**` (FOG, WDS, kit réseau) | `Deployment`, `BootImage` (parties déploiement) |
-| G — Post-installation | `PostSetup/**`, `Catalog/Data/software.json` | `PostSetup` |
-| H — Support et plateforme | `Media/**`, `Ntlike.Platform.Windows/**` (sauf `Registry/**`) | `Output` (ISO) |
-| I — Presets | `Presets/**` sauf les classes d'options (`Preset.cs`, `*Options.cs`), `Templates/Presets/**` (modèles livrés) et leurs copies identiques dans `samples/**`, `docs/presets.md`, `docs/presets.schema.json` | toutes (validation) |
+## Ordre du plan (`PlanBuilder.cs`)
 
-Une classe d'options (`RegistryOptions.cs`, `UnattendOptions.cs`…) évolue avec le module dont elle décrit la section ; tout ajout
-demande de régénérer `docs/presets.schema.json` (`NTLIKE_UPDATE_SCHEMA=1`, tests `PresetSchemaTests`) et de compléter
-`docs/presets.md`.
-
-Tests : `tests/Ntlike.Core.Tests/<Module>/…` pour chaque module. Chaque module documente sa conception, son API publique et
-ses limites dans `docs/dev/modules/<lettre>-<nom>.md` (fichier qu'il possède). Modèles : `src/Ntlike.Core/Templates/<Module>/**`.
-
-## Ordre du plan (résumé de `PlanBuilder`)
-
-Préparation (extraction ISO, export ESD→WIM) → pour chaque édition : montage → paquets masqués → retrait des
-composants → mises à jour → fonctionnalités → pilotes → (WinRE) → registre → paramètres DISM → fichiers → domaine
-(hors ligne) → déploiement (agent FOG…) → post-installation (SetupComplete, scripts) → unattend intégré →
-nettoyage des composants → démontage (commit) → finalisation d'install.wim (renommage, export, découpage) →
-boot.wim (pilotes, contournement matériel, déploiement) → autounattend du support → ISO → artefacts de déploiement
-(kit FOG, scripts WDS, kit réseau).
+1. **Source** : commandes `BeforeBuild` → préparation du support (extraction, copie) → image d'installation (export
+   ESD/SWM vers WIM) → commandes `SourceReady`.
+2. **Chaque édition** : montage → changement d'édition → commandes `ImageMounted` → paquets masqués → retrait des composants →
+   retrait du contenu système → mises à jour → fonctionnalités et capacités → pilotes → WinRE → registre et services
+   (commandes `RegistryLoaded`, ruches chargées) → paramètres DISM → fichiers → ajouts (applications, tâches…) → domaine
+   (hors ligne) → déploiement (client FOG) → post-installation → fichier de réponses intégré → commandes `BeforeUnmount` →
+   nettoyage du magasin de composants → fin du retrait du contenu système → démontage avec enregistrement.
+   - WinRE : montage → pilotes → mises à jour → fichiers → commandes `WinREMounted` → démontage.
+3. **Image d'installation finale** : renommage, éditions gardées, reconstruction, découpage.
+4. **boot.wim** (support complet et images de démarrage activées), index 1 puis 2 : montage → pilotes → mises à jour → registre
+   (contournement matériel) → déploiement → fichiers → commandes `WinPEMounted` ou `SetupMounted` → démontage ; puis
+   reconstruction du fichier.
+5. **Sortie** : fichier de réponses du support → contenu du support → commandes `MediaReady` → ISO → disque virtuel → artefacts de
+   déploiement (kit réseau, FOG, WDS, publication) → commandes `AfterBuild`.
 
 - **WinRE** : Winre.wim est traité avec la première édition de chaque groupe (même architecture, même version, mêmes
   langues), puis copié dans les autres avant leur démontage (étape `winre.copy`), seulement si leur fichier d'origine est

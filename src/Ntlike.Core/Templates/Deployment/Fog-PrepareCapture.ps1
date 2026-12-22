@@ -4,19 +4,8 @@
 .DESCRIPTION
     @@HEADER@@
 
-    À lancer depuis une console PowerShell élevée, dans la session d'un administrateur : jamais depuis un snapin FOG, une
-    tâche planifiée SYSTEM ou SetupComplete.cmd. Microsoft ne prend pas en charge sysprep sous le compte système local
-    (Windows 11 24H2 et 25H2, Windows Server 2025) ; le script refuse alors de le lancer.
-
-    Étapes :
-      1. vérifications (compte, droits d'administrateur, BitLocker, fichier de réponses) ;
-      2. facultatif (-CreateCaptureTask) : création de la tâche de capture (type 2) de cet ordinateur avec l'API REST v1
-         de FOG ; le jeton d'API est demandé (ou lu dans la variable NTLIKE_FOG_TOKEN) et n'est jamais écrit sur disque ;
-      3. préparation du client FOG : arrêt du service, suppression de l'identité de l'agent FOG (chaque clone se
-         réinscrit), désactivation et réactivation depuis SetupComplete.cmd si demandé ;
-      4. fichiers de réponses : suppression des anciennes copies de cette machine et, si le preset la demande, de celle que
-         Windows gardera sur chaque poste déployé (lignes ajoutées à SetupComplete.cmd) ;
-      5. sysprep /generalize /oobe /shutdown /unattend:<fichier de réponses>.
+    À lancer depuis une console PowerShell élevée, dans la session d'un administrateur : sysprep n'est pas pris en charge
+    sous le compte système (snapin FOG, tâche planifiée SYSTEM, SetupComplete.cmd).
 .PARAMETER CreateCaptureTask
     Crée la tâche de capture de cet ordinateur dans FOG (hôte retrouvé par son adresse MAC, image associée ou créée
     d'après fog-image.json, aucune tâche active).

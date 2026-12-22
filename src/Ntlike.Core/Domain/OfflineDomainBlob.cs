@@ -79,7 +79,7 @@ public static class OfflineDomainBlob
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            error = "le blob est vide";
+            error = "il est vide";
             return null;
         }
 
@@ -97,26 +97,26 @@ public static class OfflineDomainBlob
         var blob = builder.ToString();
         if (blob.Length == 0)
         {
-            error = "le blob est vide";
+            error = "il est vide";
             return null;
         }
 
         if (blob.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=')))
         {
-            error = "le contenu n'est pas du base64 (fichier produit par djoin /provision /savefile ou /printblob attendu)";
+            error = "fichier de « djoin /provision /savefile » attendu";
             return null;
         }
 
         var buffer = new byte[(blob.Length * 3 / 4) + 3];
         if (blob.Length % 4 != 0 || !Convert.TryFromBase64String(blob, buffer, out var decoded))
         {
-            error = "le base64 du blob est tronqué ou mal formé";
+            error = "contenu tronqué ou mal formé";
             return null;
         }
 
         if (decoded < MinDecodedLength)
         {
-            error = $"le blob est trop court ({decoded} octets) pour être un blob de jonction hors ligne";
+            error = $"{decoded} octets, trop court";
             return null;
         }
 

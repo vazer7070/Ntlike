@@ -100,7 +100,7 @@ public class SensitiveRegistryOperationTests
 
         Assert.Empty(loaded.Issues);
         Assert.Contains("\"sensitive\": true", PresetSerializer.Save(preset));
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         Assert.Equal(
             [(@"HKLM\NTLIKE_SOFTWARE\Editeur", "Licence", true), (@"HKLM\NTLIKE_SOFTWARE\Editeur", "Serveur", false)],
             step.Actions.OfType<ApplyRegistryAction>().Single().Operations.Select(o => (o.Key, o.Name!, o.Sensitive)));

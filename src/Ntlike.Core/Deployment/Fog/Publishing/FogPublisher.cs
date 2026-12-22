@@ -237,6 +237,20 @@ public sealed partial class FogPublisher : IDisposable
             return Task.CompletedTask;
         }
 
+        /// <summary>Contrôle fait avant la construction : les fichiers qu'elle produira manquent encore.</summary>
+        public bool BeforeBuild { get; init; }
+
+        /// <summary>Droits de l'API nécessaires pour écrire les différences trouvées, dans l'ordre des écritures.</summary>
+        public List<(string Class, FogRight Right)> Rights { get; } = [];
+
+        private void Needs(string fogClass, FogRight right)
+        {
+            if (!Rights.Contains((fogClass, right)))
+            {
+                Rights.Add((fogClass, right));
+            }
+        }
+
         /// <summary>Avancement à l'intérieur de l'élément en cours, de 0 à 1.</summary>
         private void Report(double fraction) =>
             progress?.Report(new FogPublishProgress(100 * (_done + Math.Clamp(fraction, 0, 1)) / _total, _current, null));
@@ -265,6 +279,7 @@ public sealed partial class FogPublisher : IDisposable
             var existing = await Client.FindImageByNameAsync(definition.Name!, cancellationToken).ConfigureAwait(false);
             if (existing?.Id is not { } id)
             {
+                Needs(FogClasses.Image, FogRight.Create);
                 if (!owner._inputs.KnowsOs(Preset))
                 {
                     draft.Notes.Add("système supposé : " + SystemName(definition.OsId));
@@ -327,6 +342,11 @@ public sealed partial class FogPublisher : IDisposable
                 draft.Notes.Add("désactivée sur le serveur");
             }
 
+            if (draft.Changes.Count > 0 || groups is not null)
+            {
+                Needs(FogClasses.Image, FogRight.Edit);
+            }
+
             if (apply && draft.Changes.Count > 0)
             {
                 await Client.UpdateImageAsync(id, changes, cancellationToken).ConfigureAwait(false);
@@ -364,19 +384,20 @@ public sealed partial class FogPublisher : IDisposable
 
         private async Task SnapinAsync(Draft draft, FogSnapinPackage package)
         {
-            var content = FogSnapinContent.Find(package, owner._inputs.SnapinsDirectory, cancellationToken);
+            var content = BeforeBuild ? null : FogSnapinContent.Find(package, owner._inputs.SnapinsDirectory, cancellationToken);
             var existing = await Client.FindSnapinByNameAsync(package.Name, cancellationToken).ConfigureAwait(false);
             if (existing?.Id is not { } id)
             {
                 draft.Created = true;
-                if (content is null)
+                Needs(FogClasses.Snapin, FogRight.Create);
+                if (content is null && !BeforeBuild)
                 {
                     throw new FileNotFoundException($"fichier introuvable : {package.Source}");
                 }
 
                 if (apply)
                 {
-                    var stream = await content.OpenPackageAsync(cancellationToken).ConfigureAwait(false);
+                    var stream = await content!.OpenPackageAsync(cancellationToken).ConfigureAwait(false);
                     await using (stream.ConfigureAwait(false))
                     {
                         var upload = package.ToUpload(FogArtifactsPlanner.GeneratedDescription(Preset), Fog.StorageGroupId);
@@ -435,6 +456,11 @@ public sealed partial class FogPublisher : IDisposable
                 }
             }
 
+            if (draft.Changes.Count > 0)
+            {
+                Needs(FogClasses.Snapin, FogRight.Edit);
+            }
+
             if (apply && draft.Changes.Count > 0)
             {
                 await Client.UpdateSnapinAsync(
@@ -487,8 +513,10 @@ public sealed partial class FogPublisher : IDisposable
             if (existing?.Id is not { } id)
             {
                 draft.Created = true;
-                if (managed)
+                Needs(FogClasses.Group, FogRight.Create);
+                if (managed && _snapins.Count > 0)
                 {
+                    Needs(FogClasses.Group, FogRight.Edit);
                     foreach (var (snapin, _) in _snapins)
                     {
                         draft.Changes.Add(new FogPublishChange("snapin", null, snapin));
@@ -530,6 +558,10 @@ public sealed partial class FogPublisher : IDisposable
 
             await GroupSnapinsAsync(draft, id, existing).ConfigureAwait(false);
             await GroupHostsAsync(draft, id).ConfigureAwait(false);
+            if (draft.Changes.Count > 0)
+            {
+                Needs(FogClasses.Group, FogRight.Edit);
+            }
         }
 
         private List<int> SnapinIds() => _snapins.Select(s => s.Id).OfType<int>().ToList();
@@ -647,6 +679,7 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             draft.Changes.Add(new FogPublishChange("domaine", null, $"« {name} » pour {Count(outdated.Count)}"));
+            Needs(FogClasses.Host, FogRight.Edit);
             if (apply)
             {
                 var json = new JsonObject();
@@ -687,6 +720,7 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             draft.Changes.Add(new FogPublishChange(label, shownBefore ?? before, shownAfter ?? value));
+            Needs(FogClasses.Setting, FogRight.Edit);
             if (apply)
             {
                 await Client.UpdateSettingAsync(id, value, cancellationToken).ConfigureAwait(false);
@@ -711,6 +745,7 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             // FOG ne restitue pas le mot de passe : il ne peut pas être comparé.
+            Needs(FogClasses.Setting, FogRight.Edit);
             draft.Notes.Add(apply ? "mot de passe envoyé" : "mot de passe envoyé à chaque publication");
             if (apply && (await SettingsAsync().ConfigureAwait(false)).TryGetValue("FOG_AD_DEFAULT_PASSWORD", out var setting) && setting.Id is { } id
                 && owner._secrets.Resolve(password, "Mot de passe de jonction au domaine") is { Length: > 0 } secret)
@@ -784,6 +819,7 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             draft.Changes.Add(new FogPublishChange("entrée par défaut", current?.Name, name));
+            Needs(FogClasses.PxeMenu, FogRight.Edit);
             if (!apply || entryId is not { } id)
             {
                 return;

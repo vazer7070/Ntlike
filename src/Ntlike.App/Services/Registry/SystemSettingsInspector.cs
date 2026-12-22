@@ -27,17 +27,6 @@ public sealed partial class SystemSettingsInspector
 {
     private const string UiLanguageMissing = "NTL-DISM-015";
 
-    /// <summary>Règles présentes à la fois dans la planification (clé) et dans la validation du preset (valeur).</summary>
-    private static readonly Dictionary<string, string> SameRules = new(StringComparer.Ordinal)
-    {
-        ["NTL-DISM-014"] = "NTL-DISM-104",
-        [RegistryIssueCodes.FileDestinationInvalid] = "NTL-FILE-102",
-        [RegistryIssueCodes.FileDestinationCritical] = "NTL-FILE-106",
-        [RegistryIssueCodes.StartLayoutInvalid] = "NTL-FILE-103",
-        [RegistryIssueCodes.StartLayoutMismatch] = "NTL-FILE-103",
-        [RegistryIssueCodes.OemLogoFormat] = "NTL-FILE-105",
-    };
-
     private readonly ProjectSession _session;
     private readonly IPlanInputs _inputs;
     private readonly PresetPathResolver _paths;
@@ -109,29 +98,8 @@ public sealed partial class SystemSettingsInspector
     /// Réunit les problèmes de la validation du preset et ceux de la planification sans dire deux fois la même chose : pour une
     /// même règle, le plus grave est gardé.
     /// </summary>
-    public static IReadOnlyList<ValidationIssue> Merge(IEnumerable<ValidationIssue> presetIssues, IEnumerable<ValidationIssue> planIssues)
-    {
-        ArgumentNullException.ThrowIfNull(presetIssues);
-        ArgumentNullException.ThrowIfNull(planIssues);
-        var merged = presetIssues.ToList();
-        foreach (var issue in planIssues)
-        {
-            var twin = SameRules.TryGetValue(issue.Code, out var code) ? merged.Find(i => i.Code == code) : null;
-            if (twin is not null && twin.Severity >= issue.Severity)
-            {
-                continue;
-            }
-
-            if (twin is not null)
-            {
-                merged.Remove(twin);
-            }
-
-            merged.Add(issue);
-        }
-
-        return merged.OrderByDescending(i => i.Severity).ToList();
-    }
+    public static IReadOnlyList<ValidationIssue> Merge(IEnumerable<ValidationIssue> presetIssues, IEnumerable<ValidationIssue> planIssues) =>
+        ValidationIssues.Merge(presetIssues, planIssues, sameSetting: true).OrderByDescending(i => i.Severity).ToList();
 
     private Task<SettingCheck> CheckAsync(
         string? path,

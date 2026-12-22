@@ -75,7 +75,7 @@ internal static class UnattendDiskLayout
 
         if (options.DiskId < 0)
         {
-            issues.Error(UnattendIssueCodes.PartitionSizeInvalid, "Le numéro de disque (DiskID) ne peut pas être négatif.", "unattend.diskId");
+            issues.Error(UnattendIssueCodes.PartitionSizeInvalid, $"Disque n° {options.DiskId} : 0 ou plus attendu.", "unattend.diskId");
             valid = false;
         }
 
@@ -88,7 +88,7 @@ internal static class UnattendDiskLayout
         {
             issues.Warn(
                 UnattendIssueCodes.PartitionSizeSmall,
-                $"Partition EFI de {options.EfiPartitionSizeMb} Mo : Microsoft utilise 200 Mo sur les disques 512/512e et 300 Mo sur les disques 4Kn.",
+                $"Partition EFI de {options.EfiPartitionSizeMb} Mo : 200 Mo au moins, 300 Mo sur un disque 4Kn.",
                 "unattend.efiPartitionSizeMb");
         }
 
@@ -96,7 +96,7 @@ internal static class UnattendDiskLayout
         {
             issues.Warn(
                 UnattendIssueCodes.PartitionSizeSmall,
-                $"Partition de récupération de {options.RecoveryPartitionSizeMb} Mo : Windows RE exige au moins 300 Mo (Microsoft, KB3135522).",
+                $"Partition de récupération de {options.RecoveryPartitionSizeMb} Mo : Windows RE en demande 300 au moins.",
                 "unattend.recoveryPartitionSizeMb");
         }
 
@@ -104,7 +104,7 @@ internal static class UnattendDiskLayout
         {
             issues.Warn(
                 UnattendIssueCodes.DiskNotWiped,
-                "Disposition de disque sans effacement (WillWipeDisk = false) : l'installation échoue si le disque contient déjà des partitions.",
+                "Le disque n'est pas effacé : l'installation échoue s'il contient déjà des partitions.",
                 "unattend.wipeDisk");
         }
 
@@ -112,15 +112,16 @@ internal static class UnattendDiskLayout
         {
             issues.Info(
                 UnattendIssueCodes.DiskConfigurationRecentSetup,
-                "Windows 11 24H2 et suivants (nouveau programme d'installation) : des échecs de DiskConfiguration/InstallTo sont signalés "
-                + "par la communauté pour des fichiers valides en 23H2 ; testez le fichier sur le matériel cible.",
-                "unattend.diskLayout");
+                "Depuis Windows 11 24H2, l'installation refuse parfois un partitionnement valide : essayez-le avant.",
+                "unattend.diskLayout",
+                detail: "Échecs de DiskConfiguration et InstallTo signalés pour des fichiers acceptés en 23H2.");
         }
 
         issues.Info(
             UnattendIssueCodes.DiskIdNotStable,
-            $"Le disque n°{options.DiskId} sera effacé et partitionné : la numérotation des disques peut changer (clé USB, lecteur de cartes) ; vérifiez la cible sur chaque modèle de poste.",
-            "unattend.diskId");
+            $"Le disque n° {options.DiskId} de chaque poste sera effacé et partitionné.",
+            "unattend.diskId",
+            detail: "Une clé USB ou un lecteur de cartes peut décaler les numéros.");
 
         var efi = new PartitionSpec("EFI", options.EfiPartitionSizeMb, Format: "FAT32", Label: "System");
         var msr = new PartitionSpec("MSR", MsrSizeMb);
@@ -187,7 +188,7 @@ internal static class UnattendDiskLayout
 
         issues.Error(
             UnattendIssueCodes.PartitionSizeInvalid,
-            $"Taille de la partition {label} invalide ({sizeMb} Mo) : le partitionnement automatique est ignoré.",
+            $"Partition {label} de {sizeMb} Mo impossible : le disque ne sera pas partitionné automatiquement.",
             path);
         return false;
     }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 
@@ -21,7 +22,7 @@ public static partial class PresetValidator
         {
             if (!Has(P.Name))
             {
-                Warning("NTL-PRESET-020", "name", "Le preset n'a pas de nom : il sera difficile à reconnaître dans les listes et les journaux.");
+                Warning("NTL-PRESET-020", "name", "Le preset n'a pas de nom.");
             }
 
             if (P.SchemaVersion != Preset.CurrentSchemaVersion)
@@ -52,9 +53,7 @@ public static partial class PresetValidator
                         Error(
                             "NTL-PRESET-023",
                             visit.Path,
-                            visit.IsElement
-                                ? $"Élément null dans la liste « {PresetPath.Parent(visit.Path)} »."
-                                : $"Valeur obligatoire absente (null) : « {visit.Path} ».");
+                            visit.IsElement ? "Élément vide (null) dans une liste." : "Valeur obligatoire absente (null).");
                     }
 
                     return;
@@ -67,7 +66,8 @@ public static partial class PresetValidator
                     Error(
                         "NTL-PRESET-022",
                         visit.Path,
-                        $"Valeur {Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)} non définie pour « {visit.Path} » (valeurs possibles : {names}).");
+                        $"Valeur {Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)} inconnue.",
+                        detail: $"Valeurs possibles : {names}.");
                 }
             });
         }
@@ -95,43 +95,43 @@ public static partial class PresetValidator
                         Warning(
                             "NTL-PRESET-024",
                             reference.Path,
-                            $"{reference.Purpose} : secret stocké en clair dans le preset. Préférez la saisie à la construction (« prompt »), "
-                            + "une variable d'environnement (« environment ») ou le chiffrement DPAPI (« protected »).");
+                            $"{reference.Purpose} en clair dans le preset.",
+                            detail: "Préférez la saisie à la construction, une variable d'environnement ou le chiffrement DPAPI.");
                         break;
 
                     case SecretStorage.Environment when !Has(secret.Data):
-                        Error("NTL-PRESET-025", reference.Path, $"{reference.Purpose} : aucun nom de variable d'environnement n'est indiqué (« data »).");
+                        Error("NTL-PRESET-025", reference.Path, $"{reference.Purpose} : nom de la variable d'environnement manquant.");
                         break;
 
                     case SecretStorage.Environment when secret.Data!.Trim().Any(c => c == '=' || char.IsControl(c)):
                         Error(
                             "NTL-PRESET-025",
                             reference.Path,
-                            $"{reference.Purpose} : {Show(secret.Data)} n'est pas un nom de variable d'environnement valide (« = » et caractères de contrôle interdits).");
+                            $"{reference.Purpose} : variable d'environnement {Brief(secret.Data, 30)} impossible.",
+                            detail: "« = » et les caractères de contrôle sont interdits.");
                         break;
 
                     case SecretStorage.Environment when !EnvironmentVariableName().IsMatch(secret.Data!.Trim()):
                         Warning(
                             "NTL-PRESET-029",
                             reference.Path,
-                            $"{reference.Purpose} : nom de variable d'environnement inhabituel {Show(secret.Data)}. Seuls les lettres non accentuées, "
-                            + "les chiffres et « _ » (sans chiffre initial) sont utilisables partout (cmd, PowerShell, systèmes d'intégration continue).");
+                            $"{reference.Purpose} : variable d'environnement {Brief(secret.Data, 24)} inhabituelle.",
+                            detail: "Lettres sans accent, chiffres et « _ », sans chiffre au début, conviennent partout.");
                         break;
 
                     case SecretStorage.Protected when !Has(secret.Protector) || !Has(secret.Data):
                         Error(
                             "NTL-PRESET-025",
                             reference.Path,
-                            $"{reference.Purpose} : secret chiffré incomplet (« protector » et « data » sont requis). Saisissez-le de nouveau.");
+                            $"{reference.Purpose} : chiffrement incomplet, saisissez-le de nouveau.");
                         break;
 
                     case SecretStorage.Protected:
                         Info(
                             "NTL-PRESET-030",
                             reference.Path,
-                            $"{reference.Purpose} : secret chiffré par le protecteur {Show(secret.Protector!.Trim())}, non portable : avec DPAPI, il ne "
-                            + "peut être déchiffré que sur l'ordinateur qui l'a chiffré (et, pour « dpapi-user », avec le même compte). Pour partager "
-                            + "le preset, préférez la saisie à la construction ou une variable d'environnement.");
+                            $"{reference.Purpose} : lisible seulement sur l'ordinateur qui l'a chiffré ({ShortText.Cut(secret.Protector, 20)}).",
+                            detail: "Pour partager le preset, préférez la saisie à la construction ou une variable d'environnement.");
                         break;
                 }
             }
@@ -151,7 +151,7 @@ public static partial class PresetValidator
                 {
                     if (required)
                     {
-                        Error("NTL-PRESET-026", path, $"Chemin vide : « {path} » doit désigner un fichier ou un dossier.");
+                        Error("NTL-PRESET-026", path, "Chemin vide : indiquez un fichier ou un dossier.");
                     }
 
                     continue;
@@ -165,7 +165,8 @@ public static partial class PresetValidator
                         Warning(
                             "NTL-PRESET-027",
                             path,
-                            $"Jeton inconnu « {{{name}}} » dans {Show(value)} : jetons possibles {FormatList(KnownTokens.Select(t => "{" + t + "}"))}.");
+                            $"Jeton inconnu dans {Brief(value, 60)} : {{{ShortText.Cut(name, 20)}}}.",
+                            detail: $"Jetons possibles : {FormatList(KnownTokens.Select(t => "{" + t + "}"))}.");
                     }
                 }
 
@@ -175,8 +176,8 @@ public static partial class PresetValidator
                     Warning(
                         "NTL-PRESET-028",
                         path,
-                        $"Chemin relatif {Show(value)} : il dépendrait du dossier courant. Utilisez un chemin absolu ou « {{preset}}\\… » "
-                        + "(dossier du fichier preset).");
+                        $"Chemin relatif : {ShortText.Path(value, 80)}",
+                        detail: "Il dépendrait du dossier courant : indiquez un chemin absolu, ou {preset}\\… pour le dossier du preset.");
                 }
             }
         }

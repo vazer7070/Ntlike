@@ -43,7 +43,7 @@ public class MediaContentPlannerTests
 
         var step = Assert.Single(MediaContentPlanner.Apply(context));
 
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         Assert.Equal(PlanPhase.Media, step.Phase);
         var removal = Assert.IsType<PowerShellAction>(step.Actions[0]);
         ScriptChecks.AssertPowerShell51(removal.Script);
@@ -127,6 +127,21 @@ public class MediaContentPlannerTests
         Assert.Empty(context.Issues);
     }
 
+    /// <summary>Un chemin précédé de « ! » reste sur le support, même dans un dossier retiré.</summary>
+    [Fact]
+    public void Kept_paths_are_not_removed()
+    {
+        var context = Context(new MediaOptions { RemovePaths = ["boot", @"!boot\BCD", @"! boot\*.sdi", @"!boot\etfsboot.com", "!C:\\x"] });
+
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(Assert.Single(MediaContentPlanner.Apply(context)).Actions)).Script;
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Contains("Folder = 'boot'; Name = '*.sdi'", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("'!", script, StringComparison.Ordinal);
+        Assert.Equal([(IssueSeverity.Error, MediaIssues.InvalidPath, "media.removePaths[4]")], context.Issues.Select(i => (i.Severity, i.Code, i.Path!)));
+        Assert.Equal(["NTL-MEDIA-123"], PresetValidator.Validate(context.Preset).Where(i => i.Path?.StartsWith("media", StringComparison.Ordinal) == true).Select(i => i.Code));
+    }
+
     [PowerShellFact]
     public void Removal_script_deletes_matching_items_even_when_read_only()
     {
@@ -136,7 +151,8 @@ public class MediaContentPlannerTests
             string At(params string[] parts) => Path.Combine([directory.FullName, .. parts]);
             Directory.CreateDirectory(At("sources", "sxs"));
             Directory.CreateDirectory(At("support", "tools"));
-            foreach (var file in new[] { At("sources", "sxs", "a.cab"), At("sources", "sxs", "b.txt"), At("support", "tools", "c.exe") })
+            Directory.CreateDirectory(At("support", "logs", "tout"));
+            foreach (var file in new[] { At("sources", "sxs", "a.cab"), At("sources", "sxs", "b.txt"), At("support", "tools", "c.exe"), At("support", "tools", "garde.txt"), At("support", "logs", "tout", "d.txt") })
             {
                 File.WriteAllText(file, "x");
                 File.SetAttributes(file, FileAttributes.ReadOnly);
@@ -150,14 +166,20 @@ public class MediaContentPlannerTests
                     new PsObject(("Folder", Path.Combine("sources", "sxs")), ("Name", "*.cab")),
                     new PsObject(("Folder", string.Empty), ("Name", "support")),
                     new PsObject(("Folder", "absent"), ("Name", "x")),
+                }),
+                ("NtlKeep", new[]
+                {
+                    new PsObject(("Folder", Path.Combine("support", "tools")), ("Name", "g*.txt")),
+                    new PsObject(("Folder", "support"), ("Name", "logs")),
                 }));
             var result = PwshRunner.Run(script);
 
             Assert.True(result.Succeeded, result.Output);
             Assert.False(File.Exists(At("sources", "sxs", "a.cab")));
             Assert.True(File.Exists(At("sources", "sxs", "b.txt")));
-            Assert.False(Directory.Exists(At("support")));
-            File.SetAttributes(At("sources", "sxs", "b.txt"), FileAttributes.Normal);
+            var left = Directory.GetFiles(directory.FullName, "*", SearchOption.AllDirectories);
+            Assert.Equal(new[] { At("sources", "sxs", "b.txt"), At("support", "logs", "tout", "d.txt"), At("support", "tools", "garde.txt") }, left.Order(StringComparer.Ordinal));
+            Assert.All(left, f => File.SetAttributes(f, FileAttributes.Normal));
         }
         finally
         {

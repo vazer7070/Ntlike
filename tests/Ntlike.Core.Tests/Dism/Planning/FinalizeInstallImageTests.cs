@@ -34,7 +34,7 @@ public class FinalizeInstallImageTests
     {
         var context = TestContexts.Create(preset, request, kind: null);
         var steps = ImagePlanner.FinalizeInstallImage(context).ToList();
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         return (steps, context);
     }
 
@@ -164,7 +164,7 @@ public class FinalizeInstallImageTests
         Assert.Contains(Export(MediaWim, 1, ExportWim), new[] { export }.DismArguments());
         Assert.DoesNotContain(context.Issues, i => i.Severity != IssueSeverity.Info);
 
-        Assert.Contains("seul le nom (NAME) est appliqué, par l'export", Assert.Single(context.IssuesOf("NTL-DISM-034")).Message, StringComparison.Ordinal);
+        Assert.Contains("Seul le nom interne serait alors changé, par l'export.", Assert.Single(context.IssuesOf("NTL-DISM-034")).Detail, StringComparison.Ordinal);
 
         var final = ImagePlanner.DescribeFinalInstallImage(context);
         Assert.Equal("Pro Entreprise", final.Editions.Single(e => e.SourceIndex == 6).Name);
@@ -183,7 +183,7 @@ public class FinalizeInstallImageTests
         var (steps, context) = Finalize(preset, Iso(true, 6));
 
         Assert.Equal("install.rename", Assert.Single(steps).Id.Split(':')[1]);
-        Assert.Contains("les éditions gardent leurs noms", Assert.Single(context.IssuesOf("NTL-DISM-034")).Message, StringComparison.Ordinal);
+        Assert.Contains("garderait alors son nom", Assert.Single(context.IssuesOf("NTL-DISM-034")).Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class FinalizeInstallImageTests
         var (steps, context) = Finalize(Preset(o => o.Compression = CompressionKind.Recovery), Iso(true, 6));
 
         var step = Assert.Single(steps);
-        Assert.Equal("Compression de l'image en install.esd (compression « recovery »)", step.Title);
+        Assert.Equal("Compression de l'image en install.esd (compression ESD)", step.Title);
         const string work = @"C:\NTLike\Temp\global\install-export.esd";
         Assert.Contains(Export(MediaWim, 6, work, "recovery"), new[] { step }.DismArguments());
         var replace = Assert.IsType<PowerShellAction>(step.Actions[^1]);

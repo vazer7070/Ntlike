@@ -56,7 +56,7 @@ public class RemovalBundleTests
 
         var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(6));
 
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         Assert.DoesNotContain(plan.Issues, i => i.Severity == IssueSeverity.Error);
         var bundle = BundleCatalog.Default.Find(id)!;
         Assert.Equal(bundle.Risk >= RiskLevel.Risky, plan.Issues.Any(i => i.Code == "NTL-COMP-117"));

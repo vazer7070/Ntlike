@@ -22,7 +22,7 @@ public class BuildCommandPlannerTests
 
         var step = Assert.Single(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
 
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         Assert.Equal("Réglage maison", step.Title);
         Assert.Equal(PlanPhase.Commands, step.Phase);
         var file = Assert.IsType<WriteTextFileAction>(step.Actions[0]);
@@ -51,7 +51,7 @@ public class BuildCommandPlannerTests
 
         var steps = BuildCommandPlanner.At(context, BuildStage.AfterBuild).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(["Commande 1", "Commande 2"], steps.Select(s => s.Title));
         var ascii = (WriteTextFileAction)steps[0].Actions[0];
         Assert.Equal((TextFileEncoding.Ascii, "echo a\r\necho %NTLIKE_STAGE%"), (ascii.Encoding, ascii.Content));
@@ -96,7 +96,7 @@ public class BuildCommandPlannerTests
 
         var step = Assert.Single(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
 
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         var runs = step.Actions.Cast<RunProcessAction>().ToList();
         Assert.Equal(5, runs.Count);
         Assert.StartsWith($"/Image:\"{Mount}\" /Get-Packages /English", runs[0].Arguments);
@@ -146,7 +146,7 @@ public class BuildCommandPlannerTests
 
         var step = Assert.Single(RegistryPlanner.ApplyRegistry(context));
 
-        PlanAssert.WellFormed([step]);
+        PlanAssert.WellFormed([step], context.Issues);
         Assert.Equal("Registre hors ligne : commandes libres", step.Title);
         Assert.Equal(
             ["SOFTWARE", "SYSTEM", "DEFAULT", "DEFAULTUSER"],

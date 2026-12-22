@@ -22,7 +22,7 @@ public class MountTests
 
         var steps = ImagePlanner.Mount(context).Concat(ImagePlanner.Unmount(context)).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(["mount.verify", "mount", "unmount"], steps.Select(s => s.Id.Split(':')[1]));
         var verify = steps[0];
         Assert.Equal("Vérifications avant le montage de " + context.RequireTarget().Label, verify.Title);
@@ -102,7 +102,7 @@ public class MountTests
 
         var steps = ImagePlanner.Mount(context).Concat(ImagePlanner.Unmount(context)).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(
             [
                 $@"/Mount-Image /ImageFile:""{image}"" /Index:{index} /MountDir:""{mountDir}"" {Log}",
@@ -207,7 +207,7 @@ public class MountTests
         context.Target = install;
         steps.AddRange(ImagePlanner.Unmount(context));
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(["install#6", "winre#1"], steps.Where(s => s.OpensScope is not null).Select(s => s.OpensScope!.ScopeId));
         Assert.Equal(["winre#1", "install#6"], steps.Where(s => s.ClosesScope is not null).Select(s => s.ClosesScope!.ScopeId));
     }

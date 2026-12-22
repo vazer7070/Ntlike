@@ -337,16 +337,16 @@ répètent pas.
 | `ImagePlanner.DescribeFinalInstallImage(context)` → `FinalInstallImage` | Chemin, format et correspondance des index de l'image finale (`FinalIndexOf(source)`, `IsRenumbered`, `EditionsComplete`, `Skipped`), identiques avant et après la finalisation. |
 | `DismCompatibility.Supports(version, build)`, `ServicingBaseBuild(build)`, `BuildOf(info)` | Avertir dès le choix de l'image que le DISM installé est trop ancien. |
 | `DismErrors.IsSuccessExitCode(code, arguments)` | Réussite d'une commande, `/Online` compris (1641). |
-| `BuildRequest.ServiceWinREPerEdition` | Case « Traiter WinRE séparément pour chaque édition » (images personnalisées). |
+| `BuildRequest.ServiceWinREPerEdition` | Case « Traiter WinRE dans chaque édition » de la page « Appliquer » (images personnalisées). |
 | `PlanContext.EditionOrdinal`, `EditionCount`, `IsFirstEdition`, `IsLastEdition` | Pour les planificateurs : ce qui ne doit être fait qu'une fois pour toutes les éditions. |
 | `ImagePlanner.PrepareInstallImage` / `Mount` / `ApplySettings` / `Unmount` / `FinalizeInstallImage` / `FinalizeBootImage` | Appelées par `PlanBuilder` ; les autres modules n'ont pas à les appeler. |
 
 ## 7. Limites et points non vérifiés
 
-- **Aucune exécution réelle sous Windows** dans ce dépôt : les lignes de commande sont vérifiées par des tests de
-  référence et les scripts sont exécutés sous `pwsh` (Linux) avec un faux dism.exe ; leur syntaxe Windows
-  PowerShell 5.1 est contrôlée par l'analyseur. Le code de sortie 3010 n'est pas simulable sous Linux (codes sur
-  8 bits).
+- **Essai réel** : une construction complète a été exécutée sur Windows 11 Entreprise 25H2 avec DISM 10.0.26100 : 65 étapes,
+  aucune erreur, aucun avertissement. Les options qu'elle n'utilisait pas ne sont vérifiées que par les tests : lignes de
+  commande de référence, scripts exécutés sous `pwsh` (Linux) avec un faux dism.exe, syntaxe Windows PowerShell 5.1
+  contrôlée par l'analyseur. Le code de sortie 3010 n'est pas simulable sous Linux (codes sur 8 bits).
 - **Renommage par wimgapi** non testé sur une vraie image : la mise à jour du XML est testée, pas les appels
   `WIMSetImageInformation`. L'étape est facultative et `/DestinationName` renomme `NAME` lors de l'export.
   Sous PowerShell 7, `Add-Type` compile l'assistant avec le C# courant (la contrainte C# 5 de Windows PowerShell 5.1
@@ -372,7 +372,6 @@ répètent pas.
 - **boot.wim** : reconstruit avec `RebuildImage` et toujours en compression maximale (`Output.Compression` concerne
   install.wim).
 - **Fichier .wim de l'utilisateur** : jamais supprimé ; avec ESD ou découpage, le résultat est écrit dans `Output`.
-- **Validation en double possible** avec le validateur de presets (module Presets) pour les mêmes options.
 - **Progression des scripts** : elle repose sur la prise en charge de `PowerShellAction.OutputKind` par l'exécuteur
   (module E). Un script qui exporte plusieurs éditions affiche une progression par édition, pas une progression globale.
 

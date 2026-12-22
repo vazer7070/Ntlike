@@ -262,6 +262,9 @@
                   <CheckBox IsChecked="{Binding ContinueOnError}" Content="Continuer après une étape en échec" HorizontalAlignment="Left" />
                   <CheckBox IsChecked="{Binding ModifyMediaInPlace}" Content="Modifier le dossier source sans le copier" HorizontalAlignment="Left" Margin="0,6,0,0"
                             Visibility="{Binding CanModifyMediaInPlace, Converter={StaticResource BoolToVisibility}}" />
+                  <CheckBox IsChecked="{Binding ServiceWinREPerEdition}" Content="Traiter WinRE dans chaque édition" HorizontalAlignment="Left" Margin="0,6,0,0"
+                            ToolTip="Sinon, il est traité une fois puis recopié dans les éditions semblables"
+                            Visibility="{Binding CanServiceWinREPerEdition, Converter={StaticResource BoolToVisibility}}" />
                   <Button Content="Oublier les mots de passe saisis" Command="{Binding ForgetPromptedSecretsCommand}" HorizontalAlignment="Left" Margin="0,10,0,0"
                           Visibility="{Binding HasPromptedSecrets, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
@@ -418,7 +421,7 @@
                                  AutomationProperties.Name="{Binding StatusText}" />
                       <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" Margin="8,1,0,0" />
                       <StackPanel>
-                        <TextBlock TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" /> <Run Text="{Binding Title, Mode=OneWay}" /></TextBlock>
+                        <TextBlock TextWrapping="Wrap"><Run Text="{Binding NumberText, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" /><Run Text="{Binding Title, Mode=OneWay}" /></TextBlock>
                         <TextBlock Text="{Binding Details}" MaxHeight="66" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}"
                                    Visibility="{Binding Details, Converter={StaticResource NullToVisibility}}">
                           <TextBlock.Style>

@@ -1,7 +1,9 @@
 using System.Text;
+using Ntlike.Core.Components;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Tests.Execution.ScriptRuntime;
@@ -545,4 +547,36 @@ public sealed class ExportedScriptRuntimeTests
         esac
         exit 0
         """;
+
+    /// <summary>« !dossier\enfant » reste dans l'image quand « dossier » est supprimé ; tout le reste du dossier part.</summary>
+    [Fact]
+    public void Kept_content_of_a_removed_folder_stays_in_the_image()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        foreach (var file in new[] { "Web/4K/a.jpg", "Web/Screen/b.jpg", "Web/Screen/Thème/c.jpg", "Web/d.txt", "Web/Wallpaper/img0.jpg", "Web/Wallpaper/img1.jpg", "Aide/e.txt" })
+        {
+            var path = directory.Combine("image", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+
+        var preset = new Preset();
+        preset.Components.RemovePaths = ["Web", @"!web\Screen\", @"! Web\Wallpaper\img0.*", @"!Web\absent"];
+        var step = Assert.Single(ComponentPlanner.RemoveComponents(Ntlike.Core.Tests.TestSupport.TestContexts.Create(preset)));
+        var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
+        action = action with { Script = action.Script.Replace(@"C:\NTLike\Mount\Install", directory.Combine("image"), StringComparison.Ordinal) };
+
+        var run = Export(TestPlans.Plan(TestPlans.Step("retrait", action)), directory, new ScriptExportOptions { RequireAdministrator = false, Tools = Tools() });
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(
+            ["Aide/e.txt", "Web/Screen/Thème/c.jpg", "Web/Screen/b.jpg", "Web/Wallpaper/img0.jpg"],
+            Directory.GetFiles(directory.Combine("image"), "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(directory.Combine("image"), f)).Order(StringComparer.Ordinal));
+        Assert.False(Directory.Exists(directory.Combine("image", "Web", "4K")));
+    }
 }

@@ -59,9 +59,8 @@ public class FogArtifactsPlannerTests
 
         var readme = steps.OutputFile(@"FOG\CaptureKit\README.md");
         Assert.Equal(TextFileEncoding.Utf8Bom, readme.Encoding);
-        Assert.Contains("sysprep /generalize /oobe /shutdown /unattend:", readme.Content, StringComparison.Ordinal);
-        Assert.Contains("**Ne lancez jamais ce script, ni sysprep, depuis un snapin FOG, une tâche planifiée SYSTEM ou `SetupComplete.cmd`**", readme.Content, StringComparison.Ordinal);
-        Assert.Contains("Windows 11 24H2 et 25H2 et sur Windows Server 2025", readme.Content, StringComparison.Ordinal);
+        Assert.Contains(@"-File .\prepare-capture.ps1 -CreateCaptureTask`", readme.Content, StringComparison.Ordinal);
+        Assert.Contains("**Jamais depuis un snapin FOG, une tâche SYSTEM ou `SetupComplete.cmd`**", readme.Content, StringComparison.Ordinal);
         Assert.Contains("puis réactivé par `SetupComplete.cmd`", readme.Content, StringComparison.Ordinal);
         Assert.DoesNotContain("Ce preset demande le système 99", readme.Content, StringComparison.Ordinal);
     }
@@ -95,7 +94,7 @@ public class FogArtifactsPlannerTests
         var issue = Assert.Single(context.Issues, i => i.Code == "NTL-FOG-020");
         Assert.Contains("Généralisation", issue.Message, StringComparison.Ordinal);
         Assert.Contains("compte SYSTEM", issue.Message, StringComparison.Ordinal);
-        Assert.Contains("n'y lancez pas sysprep", steps.OutputFile(@"FOG\Snapins\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("type « Snapin Pack »", steps.OutputFile(@"FOG\Snapins\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,7 +112,7 @@ public class FogArtifactsPlannerTests
         Assert.True(answer.Sensitive);
         Assert.Contains("$AnswerFileIsSensitive = $true", steps.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content, StringComparison.Ordinal);
         Assert.Contains("NTL-FOG-021", context.Codes(IssueSeverity.Warning));
-        Assert.Contains("- Il contient des mots de passe ou des identifiants, en clair ou simplement encodés : protégez ce kit.\n", steps.OutputFile(@"FOG\CaptureKit\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("- Il contient des mots de passe ou des identifiants : protégez ce kit.\n", steps.OutputFile(@"FOG\CaptureKit\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -123,7 +122,7 @@ public class FogArtifactsPlannerTests
             DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset(configure))).ToList().OutputFile(@"FOG\CaptureKit\README.md").Content;
 
         var plain = Readme(_ => { });
-        Assert.Contains("elle n'est pas exécutée de nouveau", plain, StringComparison.Ordinal);
+        Assert.Contains("La post-installation n'est pas exécutée de nouveau", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("les postes déployés ne seront pas joints", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("Le modèle de nom du preset", plain, StringComparison.Ordinal);
 
@@ -143,7 +142,7 @@ public class FogArtifactsPlannerTests
 
     [Theory]
     [InlineData(true, "est supprimée par `SetupComplete.cmd`")]
-    [InlineData(false, "reste sur chaque poste (`postSetup.cleanupAnswerFiles` désactivé)")]
+    [InlineData(false, "reste sur chaque poste.")]
     public void CaptureKit_FollowsTheAnswerFileCleanupOfThePreset(bool cleanup, string explanation)
     {
         var steps = DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset(p => p.PostSetup.CleanupAnswerFiles = cleanup))).ToList();

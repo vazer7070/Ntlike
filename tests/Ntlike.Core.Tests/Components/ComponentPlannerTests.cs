@@ -27,7 +27,7 @@ public class ComponentPlannerTests
 
         var steps = ComponentPlanner.RemoveComponents(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.All(steps, s => Assert.Equal(PlanPhase.RemoveComponents, s.Phase));
         Assert.Equal(
             ["appx-remove", "capabilities-remove", "features-disable", "packages-unhide", "packages-remove"],
@@ -331,7 +331,7 @@ public class ComponentPlannerTests
         var issue = Assert.Single(context.Issues);
         Assert.Equal(ComponentIssueCodes.SourceWithoutMedia, issue.Code);
         Assert.Equal(IssueSeverity.Error, issue.Severity);
-        Assert.Contains("featureSource", issue.Message, StringComparison.Ordinal);
+        Assert.Equal("features.enableFeatures[0]", issue.Path);
     }
 
     [Fact]

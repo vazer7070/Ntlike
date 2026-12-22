@@ -63,16 +63,21 @@ ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, ca
    d'une portée** dont l'étape d'ouverture serait ignorée est refusé (`NTL-EXEC-003`), sauf `ResumeInOpenScopes` :
    l'appelant certifie que l'image est toujours montée et les portées englobantes sont considérées comme ouvertes (leur
    retour arrière s'exécutera en cas d'échec).
-4. **Ruches résiduelles** : celles qu'une exécution interrompue a laissées chargées depuis le dossier de montage de cet
+4. **Vérifications** : la méthode `CheckAsync` de chaque action réalisée par NTLike (`HostedAction`) des étapes restantes, et
+   l'espace libre des volumes contre l'estimation des étapes (`PlanStep.DiskSpace`). Tous les problèmes sont réunis, puis
+   refus `NTL-EXEC-008` avant que quoi que ce soit ne change ; avec `AllowPlanWithErrors` ou `ContinueOnError`, ce sont des
+   avertissements. L'espace libre n'est jamais qu'un avertissement. Rien à vérifier, ou simulation : pas d'étape. Le script
+   exporté n'en fait pas : `ntlike.exe` contrôle lui-même ce qu'il fait.
+5. **Ruches résiduelles** : celles qu'une exécution interrompue a laissées chargées depuis le dossier de montage de cet
    espace de travail sont déchargées (voir 1.10), sauf à la reprise dans une portée ouverte.
-5. **Étapes**, dans l'ordre du plan :
+6. **Étapes**, dans l'ordre du plan :
    - une portée (`OpensScope`) est ouverte **au début** de son étape : un montage interrompu est lui aussi annulé ;
    - les actions s'exécutent en séquence et s'arrêtent à la première erreur ;
    - le bloc `Finally` s'exécute **toujours**, même après une erreur ou une annulation, chaque action indépendamment et
      sans jeton d'annulation ; une erreur du bloc fait échouer l'étape ;
    - la portée désignée par `ClosesScope` n'est fermée que si l'étape **réussit** (la dernière portée ouverte de même
      identifiant est retirée).
-6. **Échec d'une étape** :
+7. **Échec d'une étape** :
    - politique `Abort` (défaut) sans `ContinueOnError` : retour arrière des portées ouvertes, de la **plus interne à la
      plus externe**, chaque action indépendamment ; les erreurs vont dans `RollbackErrors` (et en avertissements), elles
      ne sont jamais levées. Les étapes restantes sont `NotRun`. Code `NTL-EXEC-004` ;
@@ -82,11 +87,11 @@ ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, ca
      retour arrière s'exécute aussitôt (l'image suivante réutilise le même dossier de montage) et, pour une ouverture
      manquée, les étapes jusqu'à la fermeture de la portée sont `NotRun` — elles écriraient dans un dossier où aucune image
      n'est montée.
-7. **Annulation** (jeton) : l'action en cours est interrompue (arborescence de processus terminée), le bloc `Finally` de
+8. **Annulation** (jeton) : l'action en cours est interrompue (arborescence de processus terminée), le bloc `Finally` de
    l'étape puis les retours arrière s'exécutent, `Cancelled = true`, code `NTL-EXEC-005`.
-8. **Fin du plan** : une portée encore ouverte (plan mal formé) est refermée par son retour arrière, avec un
+9. **Fin du plan** : une portée encore ouverte (plan mal formé) est refermée par son retour arrière, avec un
    avertissement.
-9. **Résumé** dans le journal, avec le point de reprise conseillé en cas d'échec.
+10. **Résumé** dans le journal, avec le point de reprise conseillé en cas d'échec.
 
 Une portée est annulée même si son étape d'ouverture échoue (ou est annulée) au milieu : les actions de retour arrière
 doivent donc supporter un état partiel (`AllowFailure`, démontage sans enregistrer, `/Cleanup-Mountpoints`). Le retour arrière
@@ -106,7 +111,8 @@ englobantes.
 | `ResumeStepId` | Reprise sûre : l'étape d'ouverture de la portée englobante la plus externe (son retour arrière a annulé les modifications), sinon l'étape en échec. À passer tel quel à `StartAtStepId`. |
 | `RebootRequired` | Une commande a renvoyé 3010 ou 1641, accepté comme code de succès. Pour une image hors ligne, l'opération est finalisée au premier démarrage de l'image ; l'ordinateur de construction n'a pas à redémarrer. |
 | `RollbackErrors` | Erreurs des retours arrière. |
-| `Warnings` | Tous les avertissements des étapes. |
+| `Checks` | Résultat des vérifications, `null` s'il n'y en a pas eu. |
+| `Warnings` | Tous les avertissements, vérifications comprises. |
 
 `StepOutcome` : `Succeeded`, `SucceededWithWarnings` (échec toléré, élément introuvable…), `Failed`, `Skipped` (avant le
 point de reprise), `Cancelled`, `NotRun` (le plan s'est arrêté avant, l'exécution a été refusée, ou la portée de l'étape n'a
@@ -123,6 +129,7 @@ pas pu être ouverte alors que le plan continue).
 | `NTL-EXEC-005` | `Cancelled` | Annulation, après retour arrière. | 1 |
 | `NTL-EXEC-006` | `CompletedWithErrors` | Plan terminé, étapes facultatives (ou poursuivies) en échec. | 2 |
 | `NTL-EXEC-007` | `AlreadyRunning` | Autre exécution en cours sur cet ordinateur (`ExecutionOptions.LockFile`). | 3 |
+| `NTL-EXEC-008` | `ChecksFailed` | Problème trouvé avant la première étape : rien n'a été modifié. | — |
 
 Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que le script (0 succès, 1 arrêt ou annulation,
 2 terminé avec échecs, 3 refus) donne un comportement identique quel que soit le mode d'exécution.
@@ -136,6 +143,8 @@ Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que 
   reçoit exactement un `StepCompleted`, dans l'ordre du plan.
 - Refus avant la première étape (`NTL-EXEC-001` à `003` et `007`) : **aucun** appel d'étape ; `ExecutionResult.Error` décrit le refus
   et `Steps` contient une entrée `NotRun` par étape.
+- Vérifications : une étape de plus, avant les autres, d'identifiant `PlanExecutor.ChecksStepId` et de numéro 0. Son résultat est
+  dans `ExecutionResult.Checks`, pas dans `Steps`.
 - `Output` et `Warning` reçoivent des textes **déjà masqués**. `ActionStarted` reçoit l'action brute : pour l'afficher,
   utiliser `PlanTextRenderer.DescribeAction(action, masker)` (jamais `RunProcessAction.Arguments` directement).
 - `Progress` : pourcentage (0–100) des actions dont la sortie est de type DISM (`RunProcessAction` et `PowerShellAction`
@@ -408,7 +417,7 @@ commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments`
 | `PlanExecutor(runner, fileSystem, dism, tools?, registry?)` | Exécuteur ; `ExecuteAsync(plan, options?, observer?, token)` exécute ou simule un plan et renvoie un `ExecutionResult` (jamais d'exception pour un échec du plan). |
 | `ExecutionOptions` | `WhatIf`, `ContinueOnError`, `LogFile`, `StartAtStepId`, `AllowPlanWithErrors`, `ResumeInOpenScopes`, `SensitiveValues`, `KeepTemporaryFiles`. |
 | `ExecutionResult`, `StepResult`, `StepOutcome` | Résultat global et par étape (voir 1.3). |
-| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `007`. |
+| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `008`. |
 | `IExecutionObserver`, `NullExecutionObserver` | Événements d'exécution (voir 1.5). |
 | `ProcessRunner` (`IProcessRunner`) | Processus réels ; `DefaultOutputEncoding`, `OutputEncoding`, constructeur avec `Encoding`. |
 | `ProcessRequest`, `ProcessResult` | Demande (programme, arguments quotés, dossier, délai, environnement, nature de la sortie) et résultat (code, sorties, durée, `TimedOut`). |

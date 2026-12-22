@@ -64,17 +64,9 @@ public sealed class OutputAnalyzer
             // Une saisie inattendue ne doit pas fermer la page : la construction du plan (page « Appliquer ») donnera l'erreur.
         }
 
-        foreach (var issue in context.Issues.Where(IsOutputIssue))
-        {
-            if (!issues.Any(known => Covers(known, issue)))
-            {
-                issues.Add(issue);
-            }
-        }
-
         return new OutputAnalysis
         {
-            Issues = issues,
+            Issues = ValidationIssues.Merge(issues, context.Issues.Where(IsOutputIssue)),
             FinalImage = final,
             Iso = _build.ResolveIsoOutput(),
             IsImageFileSource = context.MediaRoot is null,
@@ -82,15 +74,6 @@ public sealed class OutputAnalyzer
     }
 
     private static bool IsOutputIssue(ValidationIssue issue) => IssuePages.Find(issue) == IssuePages.Output;
-
-    /// <summary>
-    /// Le problème <paramref name="issue"/> d'un planificateur répète un problème déjà signalé par le validateur : même
-    /// propriété (ou une de ses parties) et gravité au moins égale.
-    /// </summary>
-    private static bool Covers(ValidationIssue known, ValidationIssue issue) =>
-        known.Path is { } knownPath && issue.Path is { } path
-        && known.Severity >= issue.Severity
-        && (IssuePages.IsUnder(knownPath, path) || IssuePages.IsUnder(path, knownPath));
 
     private static void Discard(IEnumerable<PlanStep> steps)
     {

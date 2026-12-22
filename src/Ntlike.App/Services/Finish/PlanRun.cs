@@ -102,8 +102,11 @@ public sealed partial class RunStep : ObservableObject
 
     public PlanStep Step { get; }
 
-    /// <summary>Numéro dans le plan, à partir de 1.</summary>
+    /// <summary>Numéro dans le plan, à partir de 1 ; 0 pour les vérifications.</summary>
     public int Number { get; }
+
+    /// <summary>Numéro devant le titre, suivi d'une espace ; vide pour les vérifications.</summary>
+    public string NumberText => Number == 0 ? string.Empty : $"{Number} ";
 
     public string Title { get; }
 
@@ -171,7 +174,7 @@ public sealed partial class PlanRun : ObservableObject
         LogFile = logFile;
         _masker = BuildService.GetMasker(plan);
         Title = _masker.Apply(plan.Title);
-        Steps = plan.Steps.Select((step, i) => new RunStep(step, i + 1, _masker)).ToList();
+        Steps = new(plan.Steps.Select((step, i) => new RunStep(step, i + 1, _masker)));
         foreach (var row in Steps)
         {
             _byStep[row.Step] = row;
@@ -191,7 +194,8 @@ public sealed partial class PlanRun : ObservableObject
 
     public bool IsSimulation => Options.WhatIf;
 
-    public IReadOnlyList<RunStep> Steps { get; }
+    /// <summary>Étapes du plan, précédées des vérifications (numéro 0) si le moteur en a fait.</summary>
+    public ObservableCollection<RunStep> Steps { get; }
 
     /// <summary>Dernières lignes de la sortie (<see cref="MaxOutputLines"/> au plus).</summary>
     public ObservableCollection<RunLine> Output { get; } = new();
@@ -261,7 +265,7 @@ public sealed partial class PlanRun : ObservableObject
     /// <summary>L'annulation peut être demandée ; pendant un montage, elle prend effet à la fin de l'opération.</summary>
     public bool CanCancel => IsRunning && !IsCancelling && !IsRollingBack;
 
-    public string PositionText => CurrentStep is { } step ? $"Étape {step.Number} sur {Steps.Count}" : string.Empty;
+    public string PositionText => CurrentStep is { Number: > 0 } step ? $"Étape {step.Number} sur {Plan.Steps.Count}" : string.Empty;
 
     public string StateText => State switch
     {
@@ -277,9 +281,16 @@ public sealed partial class PlanRun : ObservableObject
 
     public void OnStepStarted(PlanStep step)
     {
+        ArgumentNullException.ThrowIfNull(step);
         if (!_byStep.TryGetValue(step, out var row))
         {
-            return;
+            if (step.Id != PlanExecutor.ChecksStepId)
+            {
+                return;
+            }
+
+            _byStep[step] = row = new RunStep(step, 0, _masker);
+            Steps.Insert(0, row);
         }
 
         row.Status = RunStepStatus.Running;
@@ -289,7 +300,7 @@ public sealed partial class PlanRun : ObservableObject
         IsUninterruptible = false;
         IsRollingBack = false;
         _startedActions = 0;
-        Append(RunLineKind.Step, $"Étape {row.Number}/{Steps.Count} : {row.Title}");
+        Append(RunLineKind.Step, row.Number == 0 ? row.Title : $"Étape {row.Number}/{Plan.Steps.Count} : {row.Title}");
     }
 
     public void OnActionStarted(PlanStep step, PlanAction action)
@@ -351,7 +362,7 @@ public sealed partial class PlanRun : ObservableObject
 
         if (outcome is StepOutcome.Failed or StepOutcome.Cancelled)
         {
-            Append(RunLineKind.Error, error ?? $"Étape {row.Number} : {row.StatusText}");
+            Append(RunLineKind.Error, error ?? $"{row.Title} : {row.StatusText}");
         }
 
         IsUninterruptible = false;

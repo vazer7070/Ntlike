@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -25,6 +26,9 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
     /// <summary>Script de la machine virtuelle, écrit par le plan.</summary>
     public required string ScriptPath { get; init; }
 
+    /// <summary>Contenu de ce script, que le contrôle préalable lance avant que le plan ne l'écrive ; null : Hyper-V n'est pas contrôlé.</summary>
+    internal string? Script { get; init; }
+
     public string ImageName => Image.Name!;
 
     public string HostName => FogCapturePlanner.HostName(Fog.Capture.HostName);
@@ -40,14 +44,40 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
     public override string Command => "fog capture";
 
+    /// <summary>Hyper-V et son commutateur, puis le serveur : compte, droits et nom d'hôte. La place du disque est celle de son étape.</summary>
+    public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        await CheckHyperVAsync(context, cancellationToken).ConfigureAwait(false);
+        using var client = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
+        await client.TestConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var image = await client.FindImageByNameAsync(ImageName, cancellationToken).ConfigureAwait(false);
+        var host = await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false);
+        if (host is not null && host.Description != HostDescription)
+        {
+            context.Fail(HostNameTaken);
+        }
+
+        var rights = new List<(string Class, FogRight Right)>();
+        if (image is null)
+        {
+            rights.Add((FogClasses.Image, FogRight.Create));
+        }
+        else if (image.OsId != Image.OsId)
+        {
+            rights.Add((FogClasses.Image, FogRight.Edit));
+        }
+
+        rights.Add((FogClasses.Host, FogRight.Create));
+        rights.Add((FogClasses.Host, FogRight.Task));
+        await FogPublisher.CheckRightsAsync(client, rights, context.Fail, cancellationToken).ConfigureAwait(false);
+    }
+
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         var mac = await ReadMacAsync(context, cancellationToken).ConfigureAwait(false);
-        var options = FogApiClientOptions.FromPreset(Fog, Secrets, context.Warn);
-        using var client = context.GetService<IFogCaptureClientFactory>() is { } factory
-            ? await factory.CreateAsync(options, cancellationToken).ConfigureAwait(false)
-            : await FogApiClient.CreateAsync(options, cancellationToken).ConfigureAwait(false);
+        using var client = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
 
         var image = await PrepareImageAsync(client, context, cancellationToken).ConfigureAwait(false);
         var host = await PrepareHostAsync(client, mac, image, cancellationToken).ConfigureAwait(false);
@@ -68,8 +98,58 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         context.Report($"Image « {captured?.Name ?? ImageName} » capturée.");
     }
 
-    internal string Arguments(string verb) =>
-        ActionText.PowerShellArguments + " " + CommandLine.QuoteAlways(ScriptPath) + " -Action " + verb;
+    private string HostNameTaken => $"L'hôte FOG « {HostName} » existe déjà : changez le nom de la machine de capture.";
+
+    internal string Arguments(string verb) => Arguments(ScriptPath, verb);
+
+    private static string Arguments(string script, string verb) =>
+        ActionText.PowerShellArguments + " " + CommandLine.QuoteAlways(script) + " -Action " + verb;
+
+    private async Task<FogApiClient> ConnectAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        var options = FogApiClientOptions.FromPreset(Fog, Secrets, context.Warn);
+        return context.GetService<IFogCaptureClientFactory>() is { } factory
+            ? await factory.CreateAsync(options, cancellationToken).ConfigureAwait(false)
+            : await FogApiClient.CreateAsync(options, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Lance le script de la machine sans rien créer ; un échec est retenu, le serveur est contrôlé quand même.</summary>
+    private async Task CheckHyperVAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        if (Script is null)
+        {
+            return;
+        }
+
+        var folder = WinPath.GetDirectoryName(ScriptPath)!;
+        var path = WinPath.Combine(folder, "verification.ps1");
+        try
+        {
+            context.Files.CreateDirectory(folder);
+            context.Files.WriteAllText(path, Script, TextFileEncoding.Utf8Bom);
+            var result = await context.Processes.RunAsync(
+                new ProcessRequest(context.Tools.PowerShellPath, Arguments(path, "Probe")) { Timeout = TimeSpan.FromMinutes(2) }, null, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
+            {
+                context.Fail(ScriptError(result));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            context.Fail("Hyper-V n'a pas pu être contrôlé : " + ex.Message);
+        }
+        finally
+        {
+            context.Files.Delete(path, recurse: false);
+        }
+    }
+
+    /// <summary>Message du script : la première ligne de l'erreur, sans la position que PowerShell ajoute.</summary>
+    private static string ScriptError(ProcessResult result)
+    {
+        var line = result.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        return string.IsNullOrEmpty(line) ? $"Hyper-V n'a pas pu être contrôlé (code {result.ExitCode})." : line;
+    }
 
     private async Task<int> PrepareImageAsync(FogApiClient client, IHostedActionContext context, CancellationToken cancellationToken)
     {
@@ -96,7 +176,7 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         {
             if (other.Description != HostDescription)
             {
-                throw new InvalidOperationException($"L'hôte FOG « {HostName} » existe déjà : changez deployment.fog.capture.hostName.");
+                throw new InvalidOperationException(HostNameTaken);
             }
 
             await client.CancelHostTaskAsync(named, cancellationToken).ConfigureAwait(false);
@@ -145,7 +225,7 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             throw new InvalidOperationException(result.Outcome switch
             {
                 FogTaskOutcome.TimedOut when result.LastState?.StateId == FogTaskStates.Queued => "La machine n'a jamais contacté FOG : vérifiez le commutateur virtuel et le DHCP (options PXE).",
-                FogTaskOutcome.TimedOut => $"La capture n'est pas terminée après {Fog.Capture.TimeoutMinutes} minutes (deployment.fog.capture.timeoutMinutes).",
+                FogTaskOutcome.TimedOut => $"La capture n'est pas terminée après {Fog.Capture.TimeoutMinutes} minutes.",
                 FogTaskOutcome.Cancelled => "La capture a été annulée dans FOG.",
                 FogTaskOutcome.NotFound => "La tâche de capture a disparu de FOG.",
                 _ => "FOG a signalé l'échec de la capture : voir les journaux d'images du serveur.",

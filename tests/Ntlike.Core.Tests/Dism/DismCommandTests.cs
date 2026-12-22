@@ -40,7 +40,7 @@ public class DismCommandTests
 
         var plan = new PlanBuilder().Build(preset, request);
 
-        PlanAssert.WellFormed(plan.Steps);
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
         var commands = plan.Steps
             .SelectMany(s => s.Actions.Concat(s.Finally).Concat(s.OpensScope?.Rollback ?? []))
             .Select(a => a switch

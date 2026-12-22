@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -15,7 +16,7 @@ public enum LogLevel
 
 public sealed record LogEntry(DateTime Time, LogLevel Level, string Message)
 {
-    public string TimeText => Time.ToString("HH:mm:ss");
+    public string TimeText => Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 }
 
 /// <summary>Journal d'activité affiché dans la console de l'interface (thread-safe via le répartiteur).</summary>

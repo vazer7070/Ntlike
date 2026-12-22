@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
 using static Ntlike.Core.Unattend.UnattendXml;
 
@@ -74,25 +75,25 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Warn(
                 UnattendIssueCodes.WdsNotSupported,
-                "Les paramètres WindowsDeploymentServices du fichier de réponses ne s'appliquent pas à Windows 11, et WDS bloque le boot.wim des supports "
-                + "Windows 11 et Windows Server postérieurs à 2022 : utilisez une image de démarrage personnalisée.",
-                "deployment.wds");
+                "Windows 11 ignore le fichier de réponses du client WDS.",
+                "deployment.wds",
+                detail: "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022 : utilisez une autre image de démarrage.");
         }
 
         s.Issues.Warn(
             UnattendIssueCodes.WdsCredentials,
-            "Depuis les mises à jour de sécurité du 14 avril 2026 (CVE-2026-0386), WDS ne transmet plus par défaut ce fichier aux clients "
-            + "(déploiement « mains libres ») ; le réactiver expose le fichier et ses identifiants à tout client du réseau.",
-            "deployment.wds.configureClientUnattend");
+            "WDS ne transmet plus ce fichier aux postes depuis avril 2026 (CVE-2026-0386).",
+            "deployment.wds.configureClientUnattend",
+            detail: "Le mode « mains libres » le rétablit, mais tout poste du réseau peut alors lire le fichier et ses identifiants.");
 
         s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues, s.TargetBuild);
         if (s.DiskLayout?.Partitions.Any(p => p.TypeId == UnattendDiskLayout.RecoveryGptTypeId) == true)
         {
             s.Issues.Info(
                 UnattendIssueCodes.RecoveryAttributes,
-                "Les attributs GPT de la partition de récupération (0x8000000000000001) ne peuvent pas être définis par DiskConfiguration "
-                + "et le fichier du client WDS ne contient que la passe windowsPE : posez-les depuis le fichier de réponses de l'image.",
-                "unattend.diskLayout");
+                "La partition de récupération ne sera pas masquée : ce fichier ne peut pas le faire.",
+                "unattend.diskLayout",
+                detail: "Posez ses attributs (0x8000000000000001) depuis le fichier de réponses de l'image.");
         }
 
         var commands = UnattendCommandList.Merge(
@@ -113,7 +114,7 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Warn(
                     UnattendIssueCodes.WdsCredentials,
-                    $"Compte WDS « {username} » sans mot de passe : le client WDS demandera les identifiants.",
+                    $"Compte WDS {ShortText.Quote(username)} sans mot de passe : le client WDS demandera les identifiants.",
                     "deployment.wds.clientPassword");
             }
             else
@@ -131,15 +132,15 @@ public sealed partial class UnattendGenerator
                     string.IsNullOrEmpty(password) ? null : Text("Password", password)));
             s.Issues.Warn(
                 UnattendIssueCodes.WdsCredentials,
-                "Les identifiants WDS sont écrits en clair dans le fichier de réponses du client (ils ne peuvent pas être masqués) : "
-                + "utilisez un compte limité à la lecture des images.",
-                "deployment.wds.clientUsername");
+                "Les identifiants WDS sont en clair dans le fichier de réponses du client.",
+                "deployment.wds.clientUsername",
+                detail: "Utilisez un compte limité à la lecture des images.");
         }
         else
         {
             s.Issues.Info(
                 UnattendIssueCodes.WdsCredentials,
-                "Aucun identifiant WDS dans le fichier de réponses : le client WDS les demandera.",
+                "Aucun identifiant WDS : le client WDS les demandera.",
                 "deployment.wds.clientUsername");
         }
 
@@ -157,7 +158,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Warn(
                 UnattendIssueCodes.WdsImage,
-                "Aucune image WDS n'est indiquée : l'image d'installation sera choisie dans le client WDS.",
+                "Aucune image WDS indiquée : elle sera choisie sur le poste.",
                 "deployment.wds.installImageName");
         }
 
@@ -210,9 +211,9 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Warn(
                     UnattendIssueCodes.DeviceCleanupWithoutPersist,
-                    "DoNotCleanUpNonPresentDevices sans PersistAllDeviceInstalls : ce réglage s'utilise avec PersistAllDeviceInstalls = true "
-                    + "(périphériques installés conservés lors de la généralisation).",
-                    "unattend.doNotCleanUpNonPresentDevices");
+                    "Garder les périphériques absents ne sert que si les pilotes installés sont aussi conservés.",
+                    "unattend.doNotCleanUpNonPresentDevices",
+                    detail: "DoNotCleanUpNonPresentDevices va avec PersistAllDeviceInstalls.");
             }
         }
 
@@ -221,7 +222,7 @@ public sealed partial class UnattendGenerator
             s.Component(GeneralizePass, "Microsoft-Windows-Security-SPP").Add(Int("SkipRearm", 1));
             s.Issues.Warn(
                 UnattendIssueCodes.SkipRearm,
-                "SkipRearm : l'état d'activation n'est pas réinitialisé lors de la généralisation ; à réserver aux itérations de laboratoire, jamais aux images de production.",
+                "L'activation n'est pas réinitialisée (SkipRearm) : pour des essais, pas pour une image de production.",
                 "unattend.skipRearm");
         }
     }
@@ -255,8 +256,9 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Warn(
                     UnattendIssueCodes.DriverPathInvalid,
-                    $"Dossier de pilotes invalide (caractère de contrôle ou plus de {UnattendValidation.MaxCommandPathLength} caractères) : il est ignoré.",
-                    issuePath);
+                    "Dossier de pilotes ignoré : son chemin est trop long ou contient un caractère de contrôle.",
+                    issuePath,
+                    detail: $"{UnattendValidation.MaxCommandPathLength} caractères au plus.");
                 continue;
             }
 
@@ -315,7 +317,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Info(
                 UnattendIssueCodes.GenericKeyInserted,
-                $"Clé client KMS (GVLK) publiée par Microsoft insérée pour « {gvlk.Name} » : l'activation nécessite un serveur KMS ou une clé saisie ultérieurement.",
+                $"Clé KMS publique ajoutée pour {ShortText.Quote(gvlk.Name)} : activez par un serveur KMS ou avec votre clé.",
                 "unattend.productKey");
             return El("ProductKey", Text("Key", gvlk.Key), Text("WillShowUI", "OnError"));
         }
@@ -348,6 +350,6 @@ public sealed partial class UnattendGenerator
 
     private static void WarnUacDisabled(GenerationState s) => s.Issues.Warn(
         UnattendIssueCodes.UacDisabled,
-        "Contrôle de compte d'utilisateur désactivé : toutes les applications s'exécutent avec les droits d'administrateur (déconseillé).",
+        "Contrôle de compte d'utilisateur désactivé : toutes les applications ont les droits d'administrateur.",
         "unattend.disableUac");
 }

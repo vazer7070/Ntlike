@@ -183,7 +183,7 @@ internal static partial class WdsPlanner
         var remoting = server is not null && (wds.UseRemoting || wds.RunImport);
         if (wds.UseRemoting && server is null)
         {
-            Warning("NTL-WDS-008", "UseRemoting sans Server : les scripts s'exécutent sur ce poste.", "Deployment.Wds.UseRemoting");
+            Warning("NTL-WDS-008", "PowerShell à distance sans serveur WDS indiqué : les scripts s'exécutent sur ce poste.", "Deployment.Wds.UseRemoting");
         }
         else if (server is not null && !wds.UseRemoting)
         {
@@ -193,7 +193,7 @@ internal static partial class WdsPlanner
             }
             else
             {
-                Warning("NTL-WDS-008", "Server sans UseRemoting : lancez les scripts sur le serveur WDS lui-même.", "Deployment.Wds.UseRemoting");
+                Warning("NTL-WDS-008", "Sans PowerShell à distance, lancez les scripts sur le serveur WDS lui-même.", "Deployment.Wds.UseRemoting");
             }
         }
 
@@ -215,7 +215,7 @@ internal static partial class WdsPlanner
             }
             else
             {
-                Warning("NTL-WDS-003", "AllowHandsFreeOverride est sans effet sans ConfigureClientUnattend.", "Deployment.Wds.AllowHandsFreeOverride");
+                Warning("NTL-WDS-003", "Le mode « mains libres » est sans effet sans fichier de réponses client.", "Deployment.Wds.AllowHandsFreeOverride");
             }
         }
 
@@ -227,7 +227,7 @@ internal static partial class WdsPlanner
         var produced = ImagePlanner.DescribeFinalInstallImage(context);
         if (wds.InstallImageIndex is < 1)
         {
-            context.Report(IssueSeverity.Error, "NTL-WDS-010", "InstallImageIndex commence à 1.", "Deployment.Wds.InstallImageIndex");
+            context.Report(IssueSeverity.Error, "NTL-WDS-010", "Index d'image : 1 ou plus attendu.", "Deployment.Wds.InstallImageIndex");
             return null;
         }
 
@@ -261,7 +261,7 @@ internal static partial class WdsPlanner
                         "NTL-WDS-005",
                         "Fichier de réponses non associé dans WDS : il contient, ou peut contenir, des mots de passe.",
                         "Deployment.Wds.AttachUnattendSecrets",
-                        "WDS le placerait sous REMINST, lisible par tout le domaine. « attachUnattendSecrets » l'associe quand même ; sinon : fichier intégré à l'image, ou jonction et comptes par la post-installation.");
+                        "WDS le placerait sous REMINST, lisible par tout le domaine. L'associer malgré ses secrets reste possible ; sinon : fichier intégré à l'image, ou jonction et comptes par la post-installation.");
                 }
                 else if (candidate is not null)
                 {
@@ -327,7 +327,7 @@ internal static partial class WdsPlanner
         if (wds.ImportInstallImage && processed.Count > 1)
         {
             var editions = string.Join(", ", produced.Editions.Where(e => processed.Contains(e.SourceIndex)).Select(DeploymentSupport.Describe));
-            context.Report(IssueSeverity.Info, "NTL-WDS-018", $"Seule l'édition d'index {index} est importée dans WDS.", path, $"Éditions traitées : {editions}. InstallImageIndex en choisit une autre.");
+            context.Report(IssueSeverity.Info, "NTL-WDS-018", $"Seule l'édition d'index {index} est importée dans WDS.", path, $"Éditions traitées : {editions}. L'index de l'image dans WDS en choisit une autre.");
         }
 
         return index;
@@ -363,18 +363,18 @@ internal static partial class WdsPlanner
             source = kit.BootImage;
             if (kit.Source == KitBuildSource.MediaBootImage)
             {
-                context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse un WinPE tiré du boot.wim de Windows 11.", "Deployment.Network.KitImageSource", "Construisez le kit avec l'ADK (KitImageSource = Adk).");
+                context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse un WinPE tiré du boot.wim de Windows 11.", "Deployment.Network.KitImageSource", "Construisez le kit avec l'ADK.");
             }
         }
         else if (context.MediaRoot is not null)
         {
             source = WinPath.Combine(context.MediaRoot, "sources", "boot.wim");
             fromMedia = true;
-            context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau (WinPE de l'ADK) ou renseignez BootImagePath.");
+            context.Report(IssueSeverity.Warning, "NTL-WDS-006", "WDS refuse le boot.wim de Windows 11 et de Windows Server postérieur à 2022.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau (WinPE de l'ADK) ou indiquez une image de démarrage.");
         }
         else
         {
-            context.Report(IssueSeverity.Warning, "NTL-WDS-011", "Aucune image de démarrage à importer dans WDS.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau ou renseignez BootImagePath.");
+            context.Report(IssueSeverity.Warning, "NTL-WDS-011", "Aucune image de démarrage à importer dans WDS.", "Deployment.Wds.BootImagePath", "Activez le kit de déploiement réseau ou indiquez une image de démarrage.");
             return null;
         }
 
@@ -421,7 +421,7 @@ internal static partial class WdsPlanner
             context.Report(
                 IssueSeverity.Warning,
                 "NTL-WDS-004",
-                "Le client WDS demandera le compte : il n'est écrit qu'avec AllowHandsFreeOverride.",
+                "Le client WDS demandera le compte : il n'est écrit qu'avec le mode « mains libres ».",
                 "Deployment.Wds.ClientPassword",
                 "Sans le mode mains libres (CVE-2026-0386), WDS ne remet pas ce fichier : le mot de passe y serait inutile.");
         }
@@ -522,15 +522,15 @@ internal static partial class WdsPlanner
         {
             values["HANDSFREE_HELP"] =
                 "\n\n.PARAMETER Force\n"
-                + "    Dérogation demandée par le preset (AllowHandsFreeOverride) : écrit AllowHandsFreeFunctionality = 1 et redémarre\n"
-                + "    WDSServer. NON RECOMMANDÉ (CVE-2026-0386) : tout poste du réseau pourra lire les fichiers de réponses du client WDS.";
+                + "    Écrit AllowHandsFreeFunctionality = 1 et redémarre WDSServer : tout poste du réseau pourra lire les fichiers de\n"
+                + "    réponses du client WDS (CVE-2026-0386).";
             values["FORCE_PARAM"] = ",\n    [switch]$Force";
             values["ENABLE_HANDSFREE"] = "[bool]$Force";
             values["HANDSFREE_OVERRIDE"] = EmbeddedTemplates.ReadText("Deployment/Wds-HandsFreeOverride.ps1").ReplaceLineEndings("\n").TrimEnd();
         }
         else
         {
-            values["HANDSFREE_HELP"] = " Il ne modifie jamais cette valeur.";
+            values["HANDSFREE_HELP"] = string.Empty;
             values["FORCE_PARAM"] = string.Empty;
             values["ENABLE_HANDSFREE"] = "$false";
             values["HANDSFREE_OVERRIDE"] = string.Empty;
@@ -543,77 +543,87 @@ internal static partial class WdsPlanner
 
     private static string Readme(PlanContext context, WdsOptions wds, CommonSettings common, InstallSettings? install, BootSettings? boot, NetworkKitInfo kit)
     {
+        var importsInstall = install is not null && wds.ImportInstallImage;
+        var configuresClient = install is not null && wds.ConfigureClientUnattend;
         var s = new StringBuilder();
-        s.Append("# Windows Deployment Services — ").Append(context.Preset.Name).Append("\n\n");
+        s.Append("# WDS — ").Append(context.Preset.Name).Append("\n\n");
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
         s.Append("Scripts Windows PowerShell 5.1, à lancer en administrateur ");
-        s.Append(common.UseRemoting ? "depuis ce poste (PowerShell à distance vers `" + common.Server + "`, WinRM)" : "sur le serveur WDS");
-        s.Append(". Les fichiers sont d'abord copiés dans `").Append(common.StagingPath).Append("` sur le serveur : les cmdlets WDS résolvent les chemins sur le serveur, et un partage n'y est pas accessible en PowerShell à distance (double saut d'authentification).\n\n");
+        s.Append(common.UseRemoting ? "depuis ce poste (serveur `" + common.Server + "`, WinRM)" : "sur le serveur WDS").Append(".\n\n");
 
-        s.Append("## Sécurité : CVE-2026-0386 et mode « mains libres »\n\n");
-        s.Append("- Un attaquant du réseau local pouvait récupérer sans authentification les fichiers de réponses servis aux clients WDS, identifiants compris. Depuis les mises à jour du 14 avril 2026 (KB5074952), WDS ne les remet plus aux clients non authentifiés.\n");
-        s.Append("- La valeur `HKLM\\SYSTEM\\CurrentControlSet\\Services\\WdsServer\\Providers\\WdsImgSrv\\Unattend\\AllowHandsFreeFunctionality` (REG_DWORD) vaut 0 (sûr), 1 (non sûr) ou est absente (bloqué sur un serveur à jour). Chaque script la lit et l'affiche.\n");
-        s.Append(wds.AllowHandsFreeOverride && wds.ConfigureClientUnattend
-            ? "- **Dérogation demandée par le preset** : `" + DeploymentLayout.WdsClientUnattendScriptFileName + " -Force` écrit la valeur 1 et redémarre WDSServer. NTLike ne passe jamais `-Force` lui-même. Réservez ce mode à un réseau isolé et remettez la valeur à 0 ensuite.\n"
-            : "- Aucun script ne modifie cette valeur.\n");
-        s.Append("- Le partage REMINST est lisible par tout utilisateur du domaine : ").Append(install?.Unattend is { MayContainSecrets: true }
-            ? "le fichier de réponses associé à l'image " + install.Unattend.SecretsClause + ".\n"
-            : "l'image et les fichiers qui y sont placés ne doivent contenir aucun mot de passe.\n");
-        if (wds is { ConfigureClientUnattend: true, AllowHandsFreeOverride: true } && (!string.IsNullOrWhiteSpace(wds.ClientUsername) || DeploymentSupport.HasSecret(wds.ClientPassword)))
+        s.Append("| Script | Effet |\n|---|---|\n");
+        if (importsInstall)
         {
-            s.Append("- **Le fichier de réponses du client WDS contient le compte de déploiement en clair** : compte dédié, sans autre droit.\n");
-        }
-
-        s.Append('\n');
-
-        s.Append("## Scripts\n\n");
-        if (install is not null && wds.ImportInstallImage)
-        {
-            s.Append("### ").Append(DeploymentLayout.WdsInstallImageScriptFileName).Append("\n\n");
-            s.Append("Importe `").Append(install.ImagePath).Append("` (index ").Append(ScriptText.Int(install.SourceIndex))
+            s.Append("| `").Append(DeploymentLayout.WdsInstallImageScriptFileName).Append("` | Importe `").Append(install!.ImagePath)
+                .Append("` (index ").Append(ScriptText.Int(install.SourceIndex))
                 .Append(install.EditionName is { } edition ? ", édition « " + edition + " »" : string.Empty).Append(") dans le groupe « ")
-                .Append(common.ImageGroup).Append(" » sous le nom « ").Append(install.Name).Append(" » (`").Append(install.FileName).Append("`). ");
-            if (install.ExportFrom is { } source)
-            {
-                s.Append("Cette image est exportée de `").Append(source.Path).Append("` (index ").Append(ScriptText.Int(install.FinalIndex)).Append(") par la construction : `dism /Export-Image`. ");
-            }
-
-            s.Append("Le paramètre `-ImageName` d'Import-WdsInstallImage reçoit le NAME de l'index, lu dans les métadonnées du WIM (et non son DISPLAYNAME). ");
-            s.Append(install.UnattendPath is null ? "Aucun fichier de réponses n'est associé. " : "Le fichier `" + ImageUnattendFileName + "` est associé à l'image (ImageUnattend.xml). ");
-            s.Append("`-Replace` remplace l'image existante de même nom de fichier ; `-ImagePath` accepte un chemin UNC.\n\n");
+                .Append(common.ImageGroup).Append(" » sous le nom « ").Append(install.Name).Append(" » (`").Append(install.FileName).Append("`)")
+                .Append(install.UnattendPath is null ? string.Empty : ", avec le fichier de réponses `" + ImageUnattendFileName + "`").Append(" |\n");
         }
 
         if (boot is not null)
         {
-            s.Append("### ").Append(DeploymentLayout.WdsBootImageScriptFileName).Append("\n\n");
-            s.Append("Importe `").Append(boot.ImagePath).Append("` comme image de démarrage « ").Append(boot.Name).Append(" » (`").Append(boot.FileName).Append("`). ");
-            s.Append("`-SetAsDefault` la désigne comme image par défaut des clients UEFI x64").Append(wds.IncludeBiosClients ? " et BIOS x64" : string.Empty).Append(" (`wdsutil /Set-Server /BootImage`).\n\n");
-            if (boot.FromInstallMedia)
+            s.Append("| `").Append(DeploymentLayout.WdsBootImageScriptFileName).Append("` | Importe `").Append(boot.ImagePath)
+                .Append("` comme image de démarrage « ").Append(boot.Name).Append(" » (`").Append(boot.FileName).Append("`) |\n");
+        }
+
+        if (configuresClient)
+        {
+            s.Append("| `").Append(DeploymentLayout.WdsClientUnattendScriptFileName).Append("` | Publie `").Append(DeploymentLayout.WdsClientUnattendFileName)
+                .Append("`, qui choisit l'image, pour les clients UEFI x64").Append(wds.IncludeBiosClients ? " et BIOS x64" : string.Empty).Append(" |\n");
+        }
+
+        s.Append("\n`-Replace` remplace l'image de même nom de fichier.\n\n");
+
+        s.Append("## Étapes\n\n");
+        var step = 1;
+        if (boot is not null)
+        {
+            s.Append(ScriptText.Int(step++)).Append(". `.\\").Append(DeploymentLayout.WdsBootImageScriptFileName).Append(" -SetAsDefault` : le démarrage PXE lance cette image.\n");
+        }
+
+        if (importsInstall)
+        {
+            s.Append(ScriptText.Int(step++)).Append(". `.\\").Append(DeploymentLayout.WdsInstallImageScriptFileName).Append("`\n");
+        }
+
+        if (configuresClient)
+        {
+            s.Append(ScriptText.Int(step++)).Append(". `.\\").Append(DeploymentLayout.WdsClientUnattendScriptFileName).Append(wds.AllowHandsFreeOverride ? " -Force`\n" : "`\n");
+        }
+
+        if (kit.Enabled)
+        {
+            s.Append(ScriptText.Int(step)).Append(". Préparez le partage du kit réseau (`NetworkKit\\").Append(DeploymentLayout.ReadmeFileName).Append("`).\n");
+        }
+
+        s.Append("\n## À savoir\n\n");
+        if (boot is { FromInstallMedia: true })
+        {
+            s.Append("- WDS bloque le boot.wim des supports Windows 11 et Windows Server postérieurs à 2022.\n");
+        }
+
+        if (configuresClient)
+        {
+            s.Append("- WDS bloque l'installation de Windows 11 par son client.\n");
+            s.Append("- Mode mains libres (CVE-2026-0386, KB5074952) : `HKLM\\SYSTEM\\CurrentControlSet\\Services\\WdsServer\\Providers\\WdsImgSrv\\Unattend\\AllowHandsFreeFunctionality` vaut 1 (fichiers de réponses remis sans authentification), 0 ou rien (bloqué sur un serveur à jour).\n");
+            if (wds.AllowHandsFreeOverride)
             {
-                s.Append("**Attention** : il s'agit du boot.wim du support Windows ; WDS bloque ce scénario pour Windows 11 et Windows Server postérieur à 2022.\n\n");
+                s.Append("- `").Append(DeploymentLayout.WdsClientUnattendScriptFileName).Append(" -Force` écrit la valeur 1 et redémarre WDSServer ; remettez 0 après le déploiement.\n");
+                if (!string.IsNullOrWhiteSpace(wds.ClientUsername) || DeploymentSupport.HasSecret(wds.ClientPassword))
+                {
+                    s.Append("- **`").Append(DeploymentLayout.WdsClientUnattendFileName).Append("` contient le compte de déploiement en clair.**\n");
+                }
             }
         }
 
-        if (wds.ConfigureClientUnattend && install is not null)
+        if (install?.Unattend is { MayContainSecrets: true } answer)
         {
-            s.Append("### ").Append(DeploymentLayout.WdsClientUnattendScriptFileName).Append("\n\n");
-            s.Append("Copie `").Append(DeploymentLayout.WdsClientUnattendFileName).Append("` dans `RemoteInstall\\WdsClientUnattend` et l'associe aux clients UEFI x64 (`wdsutil /Set-Server /WdsUnattend /Policy:Enabled`). ");
-            s.Append("Ce fichier sélectionne l'image. Il n'est lu que par le client WDS du programme d'installation, que WDS bloque pour Windows 11.\n\n");
+            s.Append("- REMINST est lisible par tout utilisateur du domaine : le fichier de réponses de l'image ").Append(answer.SecretsClause).Append(".\n");
         }
 
-        s.Append("## Flux recommandé\n\n");
-        s.Append("1. WDS sert le démarrage PXE et le WinPE du kit de déploiement réseau (`").Append(DeploymentLayout.WdsBootImageScriptFileName).Append(" -SetAsDefault`).\n");
-        s.Append("2. Le kit se connecte au partage avec un compte en lecture seule et applique l'image (voir le dossier `NetworkKit`), sans fichier de réponses du client WDS.\n");
-        s.Append("3. Jonction au domaine et comptes : fichier de réponses intégré à l'image ou post-installation, plutôt que sous REMINST.\n\n");
-        if (!kit.Enabled)
-        {
-            s.Append("Le kit de déploiement réseau n'est pas activé dans ce preset (Deployment.Network).\n\n");
-        }
-
-        s.Append("## Diagnostic\n\n");
-        s.Append("- Journal `Microsoft-Windows-Deployment-Services-Diagnostics/Debug` (à activer dans l'Observateur d'événements) : messages « Unattend file request was made over an insecure connection ».\n");
-        s.Append("- `wdsutil /Get-Server /Show:Config` : configuration du serveur.\n");
-        s.Append("- WDS est obsolète à partir de Windows Server 2028 (KB5129631) : prévoyez un démarrage PXE ou iPXE (FOG) du kit réseau.\n");
+        s.Append("- WDS est obsolète à partir de Windows Server 2028 (KB5129631).\n");
+        s.Append("- Diagnostic : `wdsutil /Get-Server /Show:Config` et le journal `Microsoft-Windows-Deployment-Services-Diagnostics/Debug`.\n");
         return s.ToString();
     }
 

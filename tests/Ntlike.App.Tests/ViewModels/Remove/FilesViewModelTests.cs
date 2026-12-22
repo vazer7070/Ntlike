@@ -219,6 +219,13 @@ public class FilesViewModelTests
         Assert.Equal((@"D:\deux.exe", @"Windows\explorer.exe"), (copy.Source, copy.Destination));
         Assert.Equal("Remplacé", Row(page, @"Windows\explorer.exe").Choice);
 
+        page.Copies.Rows[0].Overwrite = false;
+        Assert.False(image.Session.Preset.Settings.Files[0].Overwrite);
+        Assert.Equal("Conservé", Row(page, @"Windows\explorer.exe").Choice);
+        page.Copies.DuplicateCommand.Execute(null);
+        Assert.False(image.Session.Preset.Settings.Files[1].Overwrite);
+        page.Copies.RemoveCommand.Execute(null);
+
         page.Explorer.RestoreCommand.Execute(null);
         Assert.Empty(image.Session.Preset.Settings.Files);
         Assert.Null(Row(page, @"Windows\explorer.exe").Choice);

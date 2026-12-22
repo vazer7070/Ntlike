@@ -128,7 +128,7 @@ public class PostSetupPlannerTests
 
         var steps = Apply(context);
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(
             ["postsetup.copy", "postsetup.scripts", "postsetup.secrets", "postsetup.setupcomplete", "postsetup.registry"],
             steps.Select(s => s.Id.Split(':')[1]));

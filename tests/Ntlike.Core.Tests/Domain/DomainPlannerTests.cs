@@ -293,7 +293,7 @@ public sealed class DomainPlannerTests
 
         var steps = DomainPlanner.ApplyOffline(context).ToList();
 
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(PlanPhase.Domain, Assert.Single(steps).Phase);
         Assert.Equal(
             [@"djoin.exe /requestodj /loadfile D:\Jonction\PC-0001.txt /windowspath C:\NTLike\Mount\Install\Windows"],

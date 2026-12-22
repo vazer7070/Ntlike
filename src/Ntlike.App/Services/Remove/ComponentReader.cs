@@ -110,5 +110,5 @@ internal static class RemoveText
     }
 
     public static string Count(int count, string singular, string plural) =>
-        count < 2 ? $"{count} {singular}" : $"{count.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)} {plural}";
+        count < 2 ? $"{count} {singular}" : $"{count.ToString("N0", Ntlike.Core.Utilities.FrenchFormat.Culture)} {plural}";
 }

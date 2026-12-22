@@ -358,7 +358,7 @@ public class ApplyViewModelTests
         var output = host.Session.Preset.Output;
         output.CreateIso = true;
         output.VirtualDisk.Enabled = true;
-        output.VirtualDisk.Path = @"{output}\essai.vhdx";
+        output.VirtualDisk.Path = "essai";
         var page = await OpenAsync(host);
         host.Files.AddFile(host.Workspace + @"\Output\Poste standard.iso");
         host.Files.AddFile(host.Workspace + @"\Output\essai.vhdx");
@@ -678,6 +678,27 @@ public class ApplyViewModelTests
         host.Session.SourcePath = @"D:\ISO\Win11.iso";
         await page.RefreshCommand.ExecuteAsync(null);
         Assert.False(page.CanModifyMediaInPlace);
+    }
+
+    [Fact]
+    public async Task WinRE_CanBeServicedInEveryEdition()
+    {
+        using var host = Ready();
+        var page = await OpenAsync(host);
+        Assert.False(page.CanServiceWinREPerEdition);
+
+        host.Session.Preset.BootImage.ServiceWinRE = true;
+        host.Session.SelectedIndexes.Add(1);
+        await page.RefreshCommand.ExecuteAsync(null);
+        Assert.True(page.CanServiceWinREPerEdition);
+        Assert.False(page.ServiceWinREPerEdition);
+        var shared = page.Plan!;
+        Assert.Contains(shared.Issues, i => i.Code == "NTL-DISM-036");
+
+        page.ServiceWinREPerEdition = true;
+        await WaitAsync(() => !page.IsChecking && !ReferenceEquals(shared, page.Plan));
+        Assert.DoesNotContain(page.Plan!.Issues, i => i.Code == "NTL-DISM-036");
+        Assert.True(page.Plan.Steps.Count > shared.Steps.Count);
     }
 
     // ------------------------------------------------------------------------------------------------------------- Export

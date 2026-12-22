@@ -24,15 +24,15 @@ public abstract class FogCredentials
             case FogAuthMode.BearerToken:
                 return Has(options.ApiToken)
                     ? new FogBearerTokenCredentials { Token = options.ApiToken! }
-                    : throw new InvalidOperationException("Authentification par jeton porteur demandée sans jeton d'API (ApiToken).");
+                    : throw new InvalidOperationException("Authentification par jeton porteur demandée sans jeton d'API.");
             case FogAuthMode.OAuthClientCredentials:
                 return !string.IsNullOrWhiteSpace(options.OAuthClientId) && Has(options.OAuthClientSecret)
                     ? new FogOAuthClientCredentials { ClientId = options.OAuthClientId.Trim(), ClientSecret = options.OAuthClientSecret!, Scope = options.OAuthScope }
-                    : throw new InvalidOperationException("Authentification OAuth demandée sans identifiant ou secret de client (OAuthClientId, OAuthClientSecret).");
+                    : throw new InvalidOperationException("Authentification OAuth demandée sans identifiant ou secret de client.");
             case FogAuthMode.LegacyTokens:
                 return Has(options.ApiToken) && Has(options.UserToken)
                     ? new FogLegacyTokenCredentials { ApiToken = options.ApiToken!, UserToken = options.UserToken! }
-                    : throw new InvalidOperationException("Authentification historique demandée sans les deux jetons (ApiToken, UserToken).");
+                    : throw new InvalidOperationException("Authentification historique demandée sans les deux jetons (API et utilisateur).");
             default:
                 if (!string.IsNullOrWhiteSpace(options.OAuthClientId) && Has(options.OAuthClientSecret))
                 {
@@ -196,7 +196,7 @@ public sealed record FogApiClientOptions
         if (fingerprint is not null && !FogCertificatePinning.MatchesFingerprint(certificate, fingerprint))
         {
             certificate.Dispose();
-            throw new FogCertificateException($"Le certificat « {path} » ne correspond pas à l'empreinte CaFingerprint configurée.");
+            throw new FogCertificateException($"Le certificat « {path} » ne correspond pas à l'empreinte indiquée.");
         }
 
         return certificate;

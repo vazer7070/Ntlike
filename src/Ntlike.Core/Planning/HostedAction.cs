@@ -29,6 +29,13 @@ public abstract record HostedAction : PlanAction
     /// <see cref="IHostedActionContext.Warn"/>. N'est jamais appelée par une simulation.
     /// </summary>
     public abstract Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Contrôle, avant la première étape d'une exécution réelle, ce que l'opération demandera : serveur, compte, droits, place.
+    /// Ne modifie rien. Chaque problème passe par <see cref="IHostedActionContext.Fail"/> (une exception compte aussi pour un
+    /// problème), une réserve par <see cref="IHostedActionContext.Warn"/>. Un problème arrête l'exécution avant son début.
+    /// </summary>
+    public virtual Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>Moyens donnés à une <see cref="HostedAction"/> pendant l'exécution d'un plan.</summary>
@@ -52,4 +59,10 @@ public interface IHostedActionContext
 
     /// <summary>Avertissement ajouté au résultat de l'étape.</summary>
     void Warn(string message);
+
+    /// <summary>
+    /// Problème qui empêcherait l'opération. Pendant <see cref="HostedAction.CheckAsync"/>, il est retenu et le contrôle
+    /// continue ; pendant <see cref="HostedAction.RunAsync"/>, il met fin à l'opération.
+    /// </summary>
+    void Fail(string message) => throw new InvalidOperationException(message);
 }

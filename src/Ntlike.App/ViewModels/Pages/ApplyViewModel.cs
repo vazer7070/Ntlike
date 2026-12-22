@@ -172,6 +172,14 @@ public sealed partial class ApplyViewModel : PageViewModel
     [ObservableProperty]
     private bool _canModifyMediaInPlace;
 
+    /// <summary>Traite WinRE dans chaque édition au lieu de le traiter une fois puis de le recopier ; vaut pour cette session seulement.</summary>
+    [ObservableProperty]
+    private bool _serviceWinREPerEdition;
+
+    /// <summary>WinRE est traité pour plusieurs éditions.</summary>
+    [ObservableProperty]
+    private bool _canServiceWinREPerEdition;
+
     /// <summary>Des mots de passe ont été saisis : ils ne sont plus demandés jusqu'à la fermeture.</summary>
     [ObservableProperty]
     private bool _hasPromptedSecrets;
@@ -636,7 +644,11 @@ public sealed partial class ApplyViewModel : PageViewModel
         }
     }
 
-    partial void OnModifyMediaInPlaceChanged(bool value)
+    partial void OnModifyMediaInPlaceChanged(bool value) => OnRunChoiceChanged();
+
+    partial void OnServiceWinREPerEditionChanged(bool value) => OnRunChoiceChanged();
+
+    private void OnRunChoiceChanged()
     {
         if (_isActive)
         {
@@ -804,6 +816,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         if (string.IsNullOrWhiteSpace(Session.SourcePath))
         {
             CanModifyMediaInPlace = false;
+            CanServiceWinREPerEdition = false;
             return null;
         }
 
@@ -811,6 +824,8 @@ public sealed partial class ApplyViewModel : PageViewModel
         CanModifyMediaInPlace = request.ResolveSourceKind() == SourceKind.MediaFolder
             && !WinPath.EqualsPath(request.SourcePath, _build.Layout.MediaDirectory);
         request.CopySourceToWorkspace = !(CanModifyMediaInPlace && ModifyMediaInPlace);
+        CanServiceWinREPerEdition = Session.Preset.BootImage.ServiceWinRE && PlanBuilder.ResolveEditions(request).Count > 1;
+        request.ServiceWinREPerEdition = CanServiceWinREPerEdition && ServiceWinREPerEdition;
         return request;
     }
 
@@ -825,7 +840,7 @@ public sealed partial class ApplyViewModel : PageViewModel
             artifacts.Add(new RunArtifact("ISO", iso));
         }
 
-        if (Session.Preset.Output.VirtualDisk is { Enabled: true } disk && ResolveDisk(context, disk.Path) is { } file)
+        if (VirtualDiskPlanner.ResolveDiskPath(context) is { } file)
         {
             artifacts.Add(new RunArtifact("Disque virtuel", file));
         }
@@ -833,20 +848,6 @@ public sealed partial class ApplyViewModel : PageViewModel
         var isInPlace = WinPath.EqualsPath(image.WorkingImagePath, request.SourcePath)
             || (CanModifyMediaInPlace && !request.CopySourceToWorkspace);
         return (artifacts, isInPlace);
-    }
-
-    /// <summary>Fichier du disque virtuel, ou null si son chemin n'est pas utilisable (le plan le signale).</summary>
-    private string? ResolveDisk(PlanContext context, string? path)
-    {
-        try
-        {
-            var file = string.IsNullOrWhiteSpace(path) ? FileName(".vhdx") : context.ExpandTokens(path.Trim());
-            return WinPath.IsRooted(file) ? WinPath.Normalize(file) : WinPath.Combine(context.Layout.OutputDirectory, file);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
     }
 
     /// <summary>Une seule question, posée seulement si le plan contient des erreurs ou si un fichier existant est perdu.</summary>

@@ -375,7 +375,7 @@ public static class RegistryPlanner
                 RegistryIssueCodes.HardwareBypassNotApplied,
                 $"Contournement des vérifications matérielles sans effet : {reason}.",
                 HardwareBypassPath,
-                "Il s'écrit dans l'index 2 de boot.wim (bootImage.enabled et bootImage.processSetup).");
+                "Il s'écrit dans le programme d'installation (boot.wim, index 2) : page « Images de démarrage ».");
         }
     }
 

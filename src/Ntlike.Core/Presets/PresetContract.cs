@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using Ntlike.Core.Files;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Validation;
 
@@ -170,10 +171,10 @@ internal static class PresetContract
                 issues.Add(new ValidationIssue(
                     IssueSeverity.Warning,
                     PresetIssueCodes.UnknownProperty,
-                    $"Propriété inconnue « {name} » ignorée{PresetPath.Describe(map.Find(childPath))} : elle ne sera pas conservée si le preset est enregistré."
-                    + (suggestion is null ? string.Empty : $" Vouliez-vous écrire « {suggestion} » ?"))
+                    $"Propriété inconnue ignorée : {ShortText.Quote(name)}{PresetPath.Describe(map.Find(childPath))}.")
                 {
                     Path = childPath,
+                    Detail = (suggestion is null ? string.Empty : $"Vouliez-vous écrire « {suggestion} » ? ") + "Elle ne sera pas conservée si le preset est enregistré.",
                 });
                 continue;
             }
@@ -186,7 +187,7 @@ internal static class PresetContract
                     issues.Add(new ValidationIssue(
                         IssueSeverity.Warning,
                         PresetIssueCodes.NullValueIgnored,
-                        $"Valeur null ignorée pour « {childPath} »{PresetPath.Describe(map.Find(childPath))} : la valeur par défaut est conservée.")
+                        $"Valeur null ignorée{PresetPath.Describe(map.Find(childPath))} : la valeur par défaut est conservée.")
                     {
                         Path = childPath,
                     });
@@ -223,7 +224,7 @@ internal static class PresetContract
                             issues.Add(new ValidationIssue(
                                 IssueSeverity.Warning,
                                 PresetIssueCodes.NullValueIgnored,
-                                $"Élément null ignoré dans « {path} »{PresetPath.Describe(map.Find(elementPath))}.")
+                                $"Élément null ignoré{PresetPath.Describe(map.Find(elementPath))}.")
                             {
                                 Path = elementPath,
                             });

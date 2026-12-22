@@ -550,15 +550,10 @@ internal static class NetworkKitScripts
     {
         var s = new StringBuilder();
         s.Append(ScriptText.GeneratedHeader()).Append("\r\n\r\n");
-        s.Append("Pilotes par modèle du kit de déploiement réseau NTLike\r\n");
-        s.Append("======================================================\r\n\r\n");
-        s.Append("Créez un dossier par modèle, nommé exactement comme la valeur SystemProductName du poste :\r\n");
-        s.Append("  reg query HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS /v SystemProductName\r\n");
-        s.Append("  ou, sous Windows : (Get-CimInstance Win32_ComputerSystemProduct).Name\r\n\r\n");
-        s.Append("Exemple : Drivers\\OptiPlex 7090\\ (sous-dossiers acceptés, fichiers .inf extraits).\r\n");
-        s.Append("Le dossier Drivers\\").Append(CommonDriversFolder).Append(" est ajouté à tous les postes.\r\n");
-        s.Append("deploy.cmd ajoute ces pilotes à Windows appliqué (dism /Add-Driver /Recurse) avant le premier démarrage.\r\n");
-        s.Append("Les pilotes nécessaires à WinPE lui-même (réseau, stockage) doivent être intégrés à l'image WinPE du kit.\r\n");
+        s.Append("Un dossier par modèle, nommé comme SystemProductName (sous-dossiers acceptés, fichiers .inf extraits) :\r\n");
+        s.Append("  reg query HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS /v SystemProductName\r\n\r\n");
+        s.Append("Drivers\\OptiPlex 7090\\ : ajouté aux postes de ce modèle\r\n");
+        s.Append("Drivers\\").Append(CommonDriversFolder).Append("\\ : ajouté à tous les postes\r\n");
         return s.ToString();
     }
 

@@ -358,7 +358,7 @@ internal static class UpdateScheduler
 
     private static string Hint(UpdateKind kind) => kind switch
     {
-        UpdateKind.SafeOS => "Ciblez WinRE (et activez « bootImage.serviceWinRE »).",
+        UpdateKind.SafeOS => "Ciblez WinRE et activez son traitement.",
         UpdateKind.WinPEComponent => "Ciblez WinRE ou boot.wim.",
         UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand => "Ciblez install.wim.",
         UpdateKind.Checkpoint => "Ciblez install.wim ou boot.wim.",
@@ -967,7 +967,7 @@ internal static class UpdateScheduler
                 "L'installation depuis le support peut échouer si boot.wim n'est pas traité lui aussi.",
                 context.Preset.BootImage is { Enabled: true } ? "bootImage.processSetup" : "bootImage.enabled",
                 "La mise à jour peut remplacer setup.exe et setuphost.exe dans « sources » : ils doivent rester les mêmes que dans boot.wim. "
-                    + "Activez « bootImage.enabled » et « bootImage.processSetup », et ajoutez de préférence la mise à jour cumulative à boot.wim."));
+                    + "Traitez le programme d'installation (page « Images de démarrage ») et ajoutez de préférence la mise à jour cumulative à boot.wim."));
         }
 
         schedule.Operations.Add(new UpdateOperation

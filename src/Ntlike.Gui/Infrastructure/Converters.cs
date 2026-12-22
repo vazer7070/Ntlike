@@ -5,6 +5,7 @@ using System.Windows.Media;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Gui.Infrastructure;
@@ -98,8 +99,6 @@ public sealed class EnumToBoolConverter : IValueConverter
 /// <summary>Taille en octets → texte lisible (« 4,2 Go »).</summary>
 public sealed class BytesToSizeConverter : IValueConverter
 {
-    private static readonly string[] Units = ["o", "Ko", "Mo", "Go", "To"];
-
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         double? bytes = value switch
@@ -115,18 +114,7 @@ public sealed class BytesToSizeConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 
-    public static string Format(double bytes)
-    {
-        var unit = 0;
-        while (Math.Abs(bytes) >= 1024 && unit < Units.Length - 1)
-        {
-            bytes /= 1024;
-            unit++;
-        }
-
-        var format = unit == 0 ? "0" : "0.#";
-        return bytes.ToString(format, CultureInfo.CurrentCulture) + " " + Units[unit];
-    }
+    public static string Format(double bytes) => FrenchFormat.Size(bytes);
 }
 
 /// <summary>Niveau de risque → pinceau (vert, orange, rouge…).</summary>

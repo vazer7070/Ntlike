@@ -230,7 +230,7 @@ public static class ComponentPlanner
             "capacités",
             missingSourceSeverity: IssueSeverity.Warning,
             missingSourceCode: ComponentIssueCodes.CapabilityWithoutSource,
-            missingSourceMessage: "Les capacités à ajouter n'ont pas de source (« capabilitySource »).",
+            missingSourceMessage: "Les capacités à ajouter n'ont pas de dossier source.",
             missingSourceDetail: "Hors ligne, DISM les prend sur le support « Languages and Optional Features » ; sans lui, l'ajout échoue généralement (0x800F081F).");
 
         return
@@ -429,7 +429,7 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     ComponentIssueCodes.SourceWithoutMedia,
-                    ".NET Framework 3.5 demande une source d'installation (« featureSource »).",
+                    ".NET Framework 3.5 demande un dossier source.",
                     path,
                     "Dossier sources\\sxs d'un support de la même build." + (mediaUnavailable ? " " + PlanningSupport.NoMedia : string.Empty));
                 continue;
@@ -498,7 +498,7 @@ public static class ComponentPlanner
                     context,
                     IssueSeverity.Error,
                     mediaUnavailable ? ComponentIssueCodes.AppxFileMissing : ComponentIssueCodes.AppxPathEmpty,
-                    mediaUnavailable ? $"Application {PlanningSupport.QuotePath(item.PackagePath)} introuvable." : "Application à ajouter sans fichier (« packagePath »).",
+                    mediaUnavailable ? $"Application {PlanningSupport.QuotePath(item.PackagePath)} introuvable." : "Application à ajouter sans fichier.",
                     path + ".packagePath",
                     mediaUnavailable ? PlanningSupport.NoMedia : null);
                 continue;

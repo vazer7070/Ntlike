@@ -55,8 +55,9 @@ avant les imports. Les étapes `fog-snapin`, `net-kit-iso`, `net-publish`, `wds-
 
 Le kit n'est pas une cible fournie par `PlanBuilder` : `NetworkKitPlanner` crée sa propre `ImageTarget`
 (`Kind = Kit`, portée `kit#1`, image `{output}\NetworkKit\Media\sources\boot.wim`, montage `{workspace}\Mount\Kit`) et
-l'affecte à `context.Target` le temps de planifier le kit (restaurée dans un `finally`). `net-kit-mount` ouvre la
-portée (retour arrière : `/Unmount-Image /Discard`), `net-kit-unmount` la ferme (`/Commit`). Les pilotes destinés aux
+l'affecte à `context.Target` le temps de planifier le kit (restaurée dans un `finally`). Une étape sans portée vérifie
+d'abord ce dossier de montage (local, NTFS, vide) : le retour arrière ne démonte donc jamais l'image d'un autre, restée
+dans `Mount\Kit`. `net-kit-mount` ouvre ensuite la portée (retour arrière : `/Unmount-Image /Discard`), `net-kit-unmount` la ferme (`/Commit`). Les pilotes destinés aux
 images de démarrage sont ajoutés par `DriverPlanner.AddDrivers` (module des pilotes) quand le kit vient de l'ADK, ou
 quand l'index 1 du boot.wim du support n'a pas été traité par le plan.
 
@@ -199,7 +200,7 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
 (Windows 11 24H2 et 25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, `explorer.exe`, le menu
 Démarrer et Paramètres peuvent ensuite échouer). Sous SYSTEM (`S-1-5-18`), le script s'arrête avant toute modification, sauf
-avec `-SkipSysprep`. Les README du kit et des snapins le rappellent, un logiciel qui lance sysprep n'est pas converti en
+avec `-SkipSysprep`. Le README du kit le rappelle, un logiciel qui lance sysprep n'est pas converti en
 snapin (`NTL-FOG-020`) et un script ou un logiciel de la phase SetupComplete qui le lance est signalé (`NTL-POST-042`).
 
 **SetupComplete.cmd** : rien n'est exécuté après `exit`. Les lignes de réactivation sont donc insérées avant la ligne
@@ -304,6 +305,17 @@ annulation arrête tout.
 
 `FogWebSession` ouvre l'interface web avec `Publish.UserName` et `Publish.Password`, pour ce que l'API de FOG 1.8.1 ne permet pas :
 envoyer un WinPE, lire les snapins d'un groupe, donner des groupes à un profil d'inscription, lire la place des nœuds.
+
+Avant la construction, `CheckAsync` signale tout ce qui empêcherait la suite :
+
+| Opération | Contrôles |
+|---|---|
+| Publication | Connexion, certificat, compte ; ce que l'aperçu refuse déjà ; droits d'écriture nécessaires aux différences trouvées ; session web si elle sert ; groupe de stockage ; place des nœuds (avertissement). |
+| Pilotes par modèle | Clé SSH du serveur, compte, dossier inscriptible (sinon `sudo`), place contre la taille des dossiers locaux. |
+| Capture | Hyper-V, son service et son commutateur, nom de la machine ; connexion, compte, nom d'hôte et droits FOG. |
+
+`FogApiClient.HasRightAsync` lit un droit sans rien écrire : FOG contrôle la permission avant de lire le corps, et refuse ensuite
+celui qui n'est pas un objet.
 
 ### 3.7 Autres opérations
 

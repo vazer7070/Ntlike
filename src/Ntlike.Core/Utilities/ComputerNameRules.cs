@@ -141,12 +141,12 @@ public static class ComputerNameRules
         return problem switch
         {
             ComputerNameProblem.Empty => "le nom de l'ordinateur est vide",
-            ComputerNameProblem.TooShort => $"le nom de l'ordinateur doit comporter au moins {MinLength} caractères",
-            ComputerNameProblem.TooLong => $"le nom de l'ordinateur dépasse {MaxLength} caractères",
+            ComputerNameProblem.TooShort => $"{MinLength} caractères au moins",
+            ComputerNameProblem.TooLong => $"{MaxLength} caractères au plus",
             ComputerNameProblem.InvalidCharacters =>
-                "le nom de l'ordinateur ne peut contenir que des lettres non accentuées, des chiffres et des tirets",
-            ComputerNameProblem.EdgeHyphen => "le nom de l'ordinateur ne peut pas commencer ni se terminer par un tiret",
-            ComputerNameProblem.DigitsOnly => "le nom de l'ordinateur ne peut pas être composé uniquement de chiffres",
+                "lettres sans accent, chiffres et tirets seulement",
+            ComputerNameProblem.EdgeHyphen => "pas de tiret au début ni à la fin",
+            ComputerNameProblem.DigitsOnly => "un nom fait de chiffres seulement est interdit",
             ComputerNameProblem.Reserved => $"« {name} » est un nom réservé ({DescribeReservation(name)})",
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, null),
         };
@@ -156,7 +156,7 @@ public static class ComputerNameRules
     {
         if (SddlSidStrings.Contains(name, StringComparer.OrdinalIgnoreCase))
         {
-            return "abréviation d'un compte bien connu dans les descripteurs de sécurité de Windows";
+            return "abréviation d'un compte Windows";
         }
 
         return RfcReservedNames.Contains(name, StringComparer.OrdinalIgnoreCase) ? "RFC 952" : "mot réservé de Windows";

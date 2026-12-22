@@ -25,6 +25,7 @@ internal sealed class WpfHost
             {
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+                Ntlike.Gui.Infrastructure.FrenchBindings.Apply();
                 var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 foreach (var theme in ThemeFiles())
                 {

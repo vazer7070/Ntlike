@@ -130,7 +130,7 @@ Les tableaux ci-dessous les décrivent.
 | `removeFeaturePayload` | `false` | Supprime aussi les fichiers des fonctionnalités désactivées : les réactiver demandera une source. |
 | `removePackages` | `[]` | Paquets du magasin de composants à supprimer, par leur identité ; ceux que Windows masque ou dit permanents sont rendus supprimables. |
 | `unhidePackages` | `false` | Rend supprimables tous les paquets masqués ou permanents, pas seulement ceux de `removePackages`. |
-| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). |
+| `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). `!Windows\Web\Screen` garde ce dossier quand `Windows\Web` est supprimé. |
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
@@ -230,7 +230,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
 | `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer). |
-| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `enabled`. |
+| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |
 
 ### `additions` : ajouts à Windows
@@ -386,7 +386,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | Propriété | Défaut | Description |
 |---|---|---|
 | `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine), `enabled`. |
-| `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`sources\*-*\*.mui`). |
+| `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`support\*`) ; `!support\logging` garde ce dossier. |
 | `editionConfig` | — | Fichier `sources\ei.cfg` : `editionId` (édition imposée), `channel` (`retail`, `oem`, `volume`), `volumeLicense`. |
 | `setupProductKey` | — | Clé écrite dans `sources\PID.txt`. |
 
@@ -511,7 +511,8 @@ un preset ne dépend donc pas des numéros de version (`Microsoft.BingWeather*` 
 
 Les listes d'ajout (`features.enableFeatures`, `features.addCapabilities`) attendent des noms exacts.
 
-Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place dans la liste.
+Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place dans la liste. Un dossier supprimé garde ses
+éléments conservés et perd tout le reste (`Windows\Web` et `!Windows\Web\Screen`).
 
 NTLike retire tout ce qui est demandé et **avertit** quand Windows en dépend :
 
@@ -618,7 +619,7 @@ Propriétés qui contiennent un secret :
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
 | `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
-| `deployment.wds.clientPassword` | Mot de passe du client WDS (ignoré : jamais écrit dans un fichier). |
+| `deployment.wds.clientPassword` | Mot de passe du client WDS (écrit dans le fichier de réponses du client seulement avec `allowHandsFreeOverride`). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
 Où se retrouvent les secrets une fois la construction faite :

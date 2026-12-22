@@ -57,7 +57,7 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Info(
                     UnattendIssueCodes.CopyProfileWithoutSysprep,
-                    "CopyProfile n'est appliqué que par le fichier de réponses passé à sysprep /generalize (scénario sysprep) : il est ignoré dans ce fichier.",
+                    "Copie du profil ignorée : seul un fichier passé à « sysprep /generalize » l'applique.",
                     "unattend.copyProfile");
             }
         }
@@ -98,10 +98,9 @@ public sealed partial class UnattendGenerator
             });
             s.Issues.Warn(
                 UnattendIssueCodes.BypassNetwork,
-                "BypassNRO n'est pas documenté par Microsoft et son effet varie selon la build (peu fiable sur Windows 11 25H2) : "
-                + "un compte local défini dans le fichier de réponses (LocalAccounts) évite à lui seul l'exigence d'un compte Microsoft ; "
-                + "prévoyez une connexion réseau si l'OOBE l'exige malgré tout.",
-                "unattend.bypassNetworkRequirement");
+                "Installation sans réseau (BypassNRO) : sans effet garanti sur les versions récentes de Windows 11.",
+                "unattend.bypassNetworkRequirement",
+                detail: "Un compte local dans le fichier de réponses suffit à éviter le compte Microsoft.");
         }
 
         if (scenario == UnattendScenario.MediaInstall && CreatesRecoveryPartition(s))
@@ -113,8 +112,7 @@ public sealed partial class UnattendGenerator
             });
             s.Issues.Info(
                 UnattendIssueCodes.RecoveryAttributes,
-                "Les attributs GPT de la partition de récupération (0x8000000000000001) ne peuvent pas être définis par DiskConfiguration : "
-                + "une commande de la passe specialize les pose avec diskpart.",
+                "Une commande diskpart masquera la partition de récupération : le fichier de réponses seul ne le peut pas.",
                 "unattend.diskLayout");
         }
 
@@ -160,7 +158,7 @@ public sealed partial class UnattendGenerator
             {
                 s.Issues.Warn(
                     UnattendIssueCodes.RemoteDesktopWithoutNla,
-                    "Bureau à distance sans authentification au niveau du réseau (NLA) : l'écran de connexion est exposé avant toute authentification.",
+                    "Bureau à distance sans NLA : l'écran de connexion est accessible sans authentification.",
                     "unattend.remoteDesktopRequireNla");
             }
         }
@@ -267,7 +265,7 @@ public sealed partial class UnattendGenerator
         {
             s.Issues.Error(
                 DomainIssueCodes.BlobNotProvided,
-                "Jonction hors ligne par le fichier de réponses : le contenu du blob djoin n'est pas disponible (fichier introuvable, illisible ou invalide).",
+                "Jonction hors ligne impossible : le fichier de jonction est introuvable, illisible ou invalide.",
                 "domain.offlineBlobFile");
             return null;
         }

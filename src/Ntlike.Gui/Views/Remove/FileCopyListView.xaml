@@ -21,6 +21,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <Grid.Resources>
             <Style TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
@@ -52,6 +53,7 @@
           <TextBlock Grid.Row="2" Text="Images" />
           <ContentControl Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,3" Content="{Binding Targets}"
                           ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          <CheckBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,3" Content="Remplacer les fichiers existants" IsChecked="{Binding Overwrite}" />
         </Grid>
       </DataTemplate>
     </ResourceDictionary>

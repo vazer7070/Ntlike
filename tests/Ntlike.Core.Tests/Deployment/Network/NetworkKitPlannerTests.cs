@@ -55,7 +55,7 @@ public class NetworkKitPlannerTests
         Assert.Equal(
             new[] { "net-share", "net-stage-image", "net-winpe-files", "net-kit-media", "net-kit-mount", "net-kit-startnet", "net-kit-unmount", "net-kit-iso", "net-readme" },
             steps.Names().Where(n => n.StartsWith("net-", StringComparison.Ordinal)).ToArray());
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
 
         var media = Assert.Single(steps.Named("net-kit-media"));
         Assert.StartsWith("kit#1:", media.Id, StringComparison.Ordinal);
@@ -102,7 +102,7 @@ public class NetworkKitPlannerTests
         Assert.Contains("NTL-NET-024", context.Codes(IssueSeverity.Info));
         Assert.Contains("NTL-NET-027", context.Codes(IssueSeverity.Info));
         Assert.Empty(steps.Named("net-kit-iso"));
-        PlanAssert.WellFormed(steps);
+        PlanAssert.WellFormed(steps, context.Issues);
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public class NetworkKitPlannerTests
         var steps = Plan(context);
 
         Assert.Empty(steps.Named("net-stage-image"));
-        Assert.Contains("**à copier vous-même**", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("Copiez l'image dans `", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public class NetworkKitPlannerTests
         Assert.Contains("net use %NTL_DRIVE% \"%NTL_SHARE%\" \"%NTL_PASS%\" /user:\"%NTL_USER%\" /persistent:no >nul\r\n", startnet.Content, StringComparison.Ordinal);
         Assert.Equal(2, startnet.Content.Split("set \"NTL_PASS=\"\r\n").Length - 1);
         Assert.Contains("NTL-NET-004", context.Codes(IssueSeverity.Warning));
-        Assert.Contains("**Le mot de passe de ce compte est intégré à startnet.cmd**", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
+        Assert.Contains("**Le mot de passe du partage est lisible dans startnet.cmd**", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
         Assert.DoesNotContain("50%&Lecture!", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
     }
 

@@ -44,6 +44,47 @@ public class PlanRunServiceTests
     }
 
     [Fact]
+    public async Task Checks_AreShownBeforeTheFirstStep_AndStopTheRun()
+    {
+        using var host = new FinishHost();
+        var plan = SamplePlans.Edition(host.Workspace, SamplePlans.Step("fog", "Publier", new Checked("Droit manquant."), new Checked("Serveur injoignable.")));
+
+        var run = await host.Get<PlanRunService>().RunAsync(plan, new PlanRunOptions());
+
+        Assert.Equal(PlanRunState.Failed, run.State);
+        Assert.Equal((0, "Vérifications", RunStepStatus.Failed), (run.Steps[0].Number, run.Steps[0].Title, run.Steps[0].Status));
+        Assert.Equal(["Droit manquant.", "Serveur injoignable."], run.Steps[0].Details!.Split(Environment.NewLine));
+        Assert.All(run.Steps.Skip(1), s => Assert.Equal(RunStepStatus.NotRun, s.Status));
+        Assert.Same(run.Steps[0], run.CurrentStep);
+        Assert.Same(run.Steps[1], run.ResumeStep);
+        Assert.Empty(run.PositionText);
+        Assert.Empty(host.Runner.Commands);
+
+        // Malgré ses erreurs : les problèmes deviennent des avertissements.
+        run = await host.Get<PlanRunService>().RunAsync(plan, new PlanRunOptions { AllowPlanWithErrors = true });
+        Assert.Equal(PlanRunState.SucceededWithWarnings, run.State);
+        Assert.Equal(["Droit manquant.", "Serveur injoignable."], run.Warnings);
+        Assert.Equal(RunStepStatus.Warning, run.Steps[0].Status);
+    }
+
+    private sealed record Checked(string Problem) : HostedAction
+    {
+        public override string Summary => "Publier";
+
+        public override IReadOnlyList<string> Details => [];
+
+        public override string Command => "fog publish";
+
+        public override Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
+        {
+            context.Fail(Problem);
+            return Task.CompletedTask;
+        }
+
+        public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task Run_AppliesTheEngineEventsOnTheUiThread()
     {
         using var host = new FinishHost(useQueue: true);

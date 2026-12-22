@@ -1,11 +1,8 @@
 
-    # --- Dérogation explicite du preset (AllowHandsFreeOverride) : appliquée uniquement avec -Force ---
+    # --- Mode mains libres : activé seulement avec -Force ---
     if ($Settings.EnableHandsFree) {
-        Write-Warning '=============================================================================='
-        Write-Warning 'ACTIVATION DU MODE MAINS LIBRES WDS (AllowHandsFreeFunctionality = 1), demandée par -Force.'
-        Write-Warning 'CVE-2026-0386 : tout poste du réseau local pourra récupérer sans authentification les fichiers de réponses du client WDS.'
-        Write-Warning 'Microsoft le déconseille (KB5074952). Réservez ce mode à un réseau de déploiement isolé et remettez la valeur à 0 ensuite.'
-        Write-Warning '=============================================================================='
+        Write-Warning 'ACTIVATION DU MODE MAINS LIBRES WDS : tout poste du réseau pourra lire les fichiers de réponses du client WDS (CVE-2026-0386).'
+        Write-Warning 'Remettez AllowHandsFreeFunctionality à 0 après le déploiement.'
         $handsFreeKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\WdsServer\Providers\WdsImgSrv\Unattend'
         if (-not (Test-Path -LiteralPath $handsFreeKey)) {
             New-Item -Path $handsFreeKey -Force | Out-Null

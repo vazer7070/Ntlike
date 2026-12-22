@@ -166,7 +166,7 @@ public sealed class FogScheduledTask : FogEntity
     [JsonIgnore]
     public string Schedule => IsRecurring
         ? string.Join(' ', Minute, Hour, DayOfMonth, Month, DayOfWeek)
-        : ScheduleTime is > 0 ? DateTimeOffset.FromUnixTimeSeconds(ScheduleTime.Value).ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) : string.Empty;
+        : ScheduleTime is > 0 ? Utilities.FrenchFormat.DateAndTime(DateTimeOffset.FromUnixTimeSeconds(ScheduleTime.Value)) : string.Empty;
 }
 
 /// <summary>Session multicast (<c>/multicastsession</c>).</summary>

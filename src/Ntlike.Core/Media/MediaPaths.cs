@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Files;
 using Ntlike.Core.Utilities;
 
@@ -24,20 +25,40 @@ public static class MediaPaths
         ImageDestinations.TryNormalizeRelative(path, rootDirectory: null, "du support", allowRoot: true, allowWildcards, out error);
 
     /// <summary>Premier fichier critique remplacé ou retiré par ce chemin (jokers acceptés dans le dernier élément), ou null.</summary>
-    public static string? CriticalFile(string relativePath)
+    public static string? CriticalFile(string relativePath) => CriticalFile(relativePath, []);
+
+    /// <summary>Premier fichier critique retiré par ce chemin, sauf ceux que <paramref name="kept"/> conserve, ou null.</summary>
+    /// <param name="relativePath">Chemin normalisé (jokers acceptés dans le dernier élément).</param>
+    /// <param name="kept">Chemins normalisés à conserver, avec leur contenu.</param>
+    public static string? CriticalFile(string relativePath, IReadOnlyCollection<string> kept)
     {
         ArgumentNullException.ThrowIfNull(relativePath);
+        ArgumentNullException.ThrowIfNull(kept);
         if (relativePath.Length == 0)
         {
             return null;
         }
 
+        return CriticalFiles.FirstOrDefault(f => Covers(relativePath, f) && !kept.Any(k => Covers(k, f)));
+    }
+
+    /// <summary>
+    /// Chemins de <c>media.removePaths</c> qui conservent (préfixe <c>!</c>), normalisés et sans leur <c>!</c> ; les chemins
+    /// inutilisables sont ignorés.
+    /// </summary>
+    internal static List<string> Kept(IEnumerable<string?>? removePaths) =>
+        (removePaths ?? [])
+            .Where(RemovalPatterns.IsKeep)
+            .Select(p => TryNormalize(RemovalPatterns.Bare(p!), out _, allowWildcards: true))
+            .OfType<string>()
+            .Where(p => p.Length > 0)
+            .ToList();
+
+    /// <summary>Le chemin désigne le fichier ou l'un de ses dossiers.</summary>
+    private static bool Covers(string relativePath, string file)
+    {
         var depth = relativePath.Count(c => c == WinPath.Separator);
-        return CriticalFiles.FirstOrDefault(f =>
-        {
-            // Le chemin désigne le fichier ou l'un de ses dossiers.
-            var segments = f.Split(WinPath.Separator);
-            return segments.Length > depth && Wildcard.IsMatch(string.Join(WinPath.Separator, segments[..(depth + 1)]), relativePath);
-        });
+        var segments = file.Split(WinPath.Separator);
+        return segments.Length > depth && Wildcard.IsMatch(string.Join(WinPath.Separator, segments[..(depth + 1)]), relativePath);
     }
 }

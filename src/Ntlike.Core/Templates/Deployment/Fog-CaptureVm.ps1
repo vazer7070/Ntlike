@@ -1,7 +1,7 @@
 # @@HEADER@@
 #requires -Version 5.1
 # Machine Hyper-V jetable de la capture FOG : Windows n'y démarre jamais, seul FOS lit le disque.
-param([Parameter(Mandatory = $true)][ValidateSet('Check', 'Create', 'Start', 'State', 'Remove')][string]$Action)
+param([Parameter(Mandatory = $true)][ValidateSet('Probe', 'Check', 'Create', 'Start', 'State', 'Remove')][string]$Action)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -13,10 +13,15 @@ $NtlNote = 'NTLike : capture FOG'
 
 function Get-NtlikeMachine { @(Get-VM -ErrorAction Stop | Where-Object { $_.Name -eq $NtlName }) | Select-Object -First 1 }
 
+function Assert-NtlikeMachine {
+    param($Vm)
+    if ($Vm -and $Vm.Notes -ne $NtlNote) { throw "Une autre machine virtuelle s'appelle déjà « $NtlName » : changez le nom de la machine de capture." }
+}
+
 function Remove-NtlikeMachine {
     $vm = Get-NtlikeMachine
     if (-not $vm) { return }
-    if ($vm.Notes -ne $NtlNote) { throw "Une autre machine virtuelle s'appelle déjà « $NtlName » : renommez-la ou changez deployment.fog.capture.hostName." }
+    Assert-NtlikeMachine $vm
     if ($vm.State -ne 'Off') { Stop-VM -VM $vm -TurnOff -Force }
     Remove-VM -VM $vm -Force
 }
@@ -25,11 +30,11 @@ function Get-NtlikeSwitch {
     if ($NtlSwitch) {
         $found = @(Get-VMSwitch -ErrorAction Stop | Where-Object { $_.Name -eq $NtlSwitch }) | Select-Object -First 1
         if (-not $found) { throw "Commutateur virtuel « $NtlSwitch » introuvable." }
-        if ($found.SwitchType -ne 'External') { Write-Warning "« $NtlSwitch » n'est pas externe : la machine n'atteindra le serveur FOG que s'il est sur ce commutateur." }
+        if ($found.SwitchType -ne 'External') { Write-Warning "« $NtlSwitch » n'est pas externe : la machine n'atteindra que ce qui est sur ce commutateur." }
         return $found.Name
     }
     $found = @(Get-VMSwitch -ErrorAction Stop | Where-Object { $_.SwitchType -eq 'External' }) | Select-Object -First 1
-    if (-not $found) { throw 'Aucun commutateur virtuel externe : créez-en un, relié au réseau du serveur FOG (New-VMSwitch -Name FOG -NetAdapterName <carte>).' }
+    if (-not $found) { throw 'Aucun commutateur virtuel externe : créez-en un, relié au réseau du serveur FOG.' }
     return $found.Name
 }
 
@@ -41,14 +46,22 @@ function Get-NtlikeMac {
     return '00155D{0:X2}{1:X2}{2:X2}' -f $hash[0], $hash[1], $hash[2]
 }
 
+function Test-NtlikeHyperV {
+    if (-not (Get-Command -Name 'Get-VM' -ErrorAction SilentlyContinue)) { throw 'Hyper-V est absent : activez-le dans les fonctionnalités de Windows.' }
+    $service = Get-Service -Name 'vmms' -ErrorAction SilentlyContinue
+    if (-not $service -or $service.Status -ne 'Running') { throw 'Le service Hyper-V (vmms) est arrêté : redémarrez l''ordinateur après son installation.' }
+    Write-Host ('Commutateur : {0}' -f (Get-NtlikeSwitch))
+    Assert-NtlikeMachine (Get-NtlikeMachine)
+}
+
 switch ($Action) {
+    'Probe' {
+        # Message seul : PowerShell couperait une erreur à la largeur de la console.
+        try { Test-NtlikeHyperV }
+        catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+    }
     'Check' {
-        if (-not (Get-Command -Name 'Get-VM' -ErrorAction SilentlyContinue)) {
-            throw 'Hyper-V est absent. Windows 10/11 : Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All ; Windows Server : Install-WindowsFeature Hyper-V -IncludeManagementTools.'
-        }
-        $service = Get-Service -Name 'vmms' -ErrorAction SilentlyContinue
-        if (-not $service -or $service.Status -ne 'Running') { throw 'Le service Hyper-V (vmms) est arrêté : redémarrez l''ordinateur après l''installation d''Hyper-V.' }
-        Write-Host ('Commutateur : {0}' -f (Get-NtlikeSwitch))
+        Test-NtlikeHyperV
         Remove-NtlikeMachine
     }
     'Create' {
