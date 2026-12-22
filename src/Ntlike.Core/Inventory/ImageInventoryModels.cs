@@ -105,7 +105,11 @@ public sealed record ImageFileInfo(string RelativePath)
 
 /// <summary>Valeur d'une clé de registre hors ligne.</summary>
 /// <param name="Name">Nom ; null pour la valeur par défaut.</param>
-public sealed record OfflineRegistryValue(string? Name, Registry.RegistryValueType Type, string Data);
+public sealed record OfflineRegistryValue(string? Name, Registry.RegistryValueType Type, string Data)
+{
+    /// <summary>Type natif (<c>REG_*</c>) ; un type sans équivalent donne <see cref="Registry.RegistryValueType.Binary"/>.</summary>
+    public int? RawType { get; init; }
+}
 
 /// <summary>Contenu d'une clé de registre hors ligne.</summary>
 /// <param name="Key">Clé « en ligne » (ex. <c>HKLM\SOFTWARE\Microsoft</c>).</param>
