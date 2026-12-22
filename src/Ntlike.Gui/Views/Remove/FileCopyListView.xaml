@@ -109,7 +109,7 @@
       <StackPanel>
         <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource CopyTemplate}" Focusable="False" />
         <TextBlock Text="{Binding Selected.Issue.Message, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" Margin="0,6,0,0"
-                   Visibility="{Binding Selected.Issue, Converter={StaticResource NullToVisibility}}" />
+                   ToolTip="{Binding Selected.Issue.Detail}" Visibility="{Binding Selected.Issue, Converter={StaticResource NullToVisibility}}" />
       </StackPanel>
     </Border>
     <DockPanel Grid.Row="3" Margin="0,8,0,0">

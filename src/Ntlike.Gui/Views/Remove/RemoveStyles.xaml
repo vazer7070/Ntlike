@@ -82,6 +82,13 @@
   <!-- Problème signalé sur une ligne (ValidationIssue). -->
   <DataTemplate x:Key="IssueIcon">
     <TextBlock Text="{Binding Severity, Converter={StaticResource CheckResultToGlyph}}" Style="{StaticResource IconText}" FontSize="14"
-               Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding Message}" />
+               Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}">
+      <TextBlock.ToolTip>
+        <StackPanel MaxWidth="420">
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}" />
+        </StackPanel>
+      </TextBlock.ToolTip>
+    </TextBlock>
   </DataTemplate>
 </ResourceDictionary>

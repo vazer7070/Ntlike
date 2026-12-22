@@ -22,4 +22,3 @@ Pages du groupe « Alléger ». Sections écrites : `components`, `additions.tas
 - `FileCopy` n'a pas d'option d'écrasement : une copie remplace toujours.
 - `ImageFileInfo` ne donne pas les attributs « caché » et « système » : ces fichiers sont listés sans signe distinctif.
 - Les tailles viennent de l'image pour les applications système et les ensembles ; DISM ne les donne pas pour le reste.
-- `FileCopyViewModel` reste utilisé par la page « Paramètres système ».
