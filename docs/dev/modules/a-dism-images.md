@@ -121,7 +121,7 @@ modèles `Templates/Dism`. Les commandes DISM directes passent par `DismCommand.
 | | `global:dism.cleanup` | Prepare | `/Cleanup-Mountpoints`, `OnFailure = Continue` et `AllowFailure` ; absent si l'image est déjà montée. |
 | | `global:install.prepare` | Prepare | ISO ou dossier de support : script `PrepareMedia.ps1`. |
 | | `global:install.convert` | Prepare | Source .esd ou .swm : conversion en `Output\<nom>.wim`. |
-| `Mount` | `<portée>:mount.verify` | Mount | Vérification du fichier image et du dossier de montage, sans portée : un dossier occupé par une autre image arrête le plan sans que le retour arrière démonte cette image. |
+| `Mount` | `<portée>:mount.verify` | Mount | Vérification du fichier image et du dossier de montage, sans portée : un dossier occupé par une autre image arrête le plan sans que le retour arrière démonte cette image. Le kit réseau reprend cette étape (`ImagePlanner.VerifyMountStep`, phase `Artifacts`). |
 | | `<portée>:mount` | Mount | Ouvre la portée de la cible ; retour arrière : `/Unmount-Image /Discard` (2 nouvelles tentatives en cas d'échec) puis `/Cleanup-Mountpoints`. |
 | | `install#n:mount.check` | Mount | Image déjà montée (`Target.AlreadyMounted`) : script `CheckMounted.ps1`, aucune portée. |
 | `ApplySettings` | `install#n:settings.intl` | Settings | Édition d'installation uniquement. |

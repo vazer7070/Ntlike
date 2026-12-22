@@ -1,6 +1,7 @@
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Tests.Dism.Planning.DismPlanKit;
 
@@ -52,6 +53,44 @@ public class PlanBuilderDismTests
         Assert.DoesNotContain(plan.Issues, i => i.Code.StartsWith("NTL-DISM-", StringComparison.Ordinal) && i.Severity == IssueSeverity.Error);
         Assert.Contains(plan.Issues, i => i.Code == "NTL-DISM-029");
         Assert.All(steps.SelectMany(s => s.Actions).OfType<RunProcessAction>(), a => Assert.Equal("dism.exe", a.FileName));
+    }
+
+    /// <summary>
+    /// Un montage est annulé par un démontage sans enregistrement : il ne doit jamais porter sur une image que le plan n'a pas
+    /// montée. L'étape qui précède chaque montage, sans portée ni action finale, vérifie donc que le dossier est vide.
+    /// </summary>
+    [Fact]
+    public void EveryMount_FollowsACheckOfItsFolderThatRollsNothingBack()
+    {
+        var preset = WinREPreset();
+        preset.BootImage.Enabled = true;
+        preset.Output.CreateIso = true;
+        preset.Deployment.Network.Enabled = true;
+        preset.Deployment.Network.SharePath = @"\\srv-deploy\NTLikeDeploy$";
+        var request = Request(SourceKind.Iso, @"D:\ISO\Win11.iso", 6);
+        request.KnownImages = Editions();
+
+        var plan = new PlanBuilder().Build(preset, request);
+
+        var folders = new List<string>();
+        for (var i = 1; i < plan.Steps.Count; i++)
+        {
+            foreach (var mount in plan.Steps[i].Actions.OfType<RunProcessAction>().Where(a => a.Arguments.StartsWith("/Mount-Image ", StringComparison.Ordinal)))
+            {
+                var folder = CommandLine.Split(mount.Arguments).Single(a => a.StartsWith("/MountDir:", StringComparison.Ordinal))["/MountDir:".Length..];
+                folders.Add(folder);
+                var check = plan.Steps[i - 1];
+                Assert.Contains(".verify:", check.Id, StringComparison.Ordinal);
+                Assert.Null(check.OpensScope);
+                Assert.Empty(check.Finally);
+                Assert.Equal(FailurePolicy.Abort, check.OnFailure);
+                Assert.Contains($" = '{folder}'\r\n", Assert.Single(check.Actions.OfType<PowerShellAction>()).Script, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.Equal(
+            [@"C:\NTLike\Mount\Boot", @"C:\NTLike\Mount\Boot", @"C:\NTLike\Mount\Boot", @"C:\NTLike\Mount\Install", @"C:\NTLike\Mount\Kit", @"C:\NTLike\Mount\WinRE"],
+            folders.Order(StringComparer.Ordinal));
     }
 
     /// <summary>Preset qui traite WinRE : un dossier de pilotes et une mise à jour Safe OS le ciblent.</summary>

@@ -330,11 +330,12 @@ public static partial class ImagePlanner
     /// autre image arrête le plan sans déclencher le retour arrière de la portée, qui démonterait cette image sans
     /// enregistrer ses modifications.
     /// </summary>
-    private static PlanStep VerifyMountStep(PlanContext context, ImageTarget target) => new()
+    /// <param name="phase">Phase de l'étape (celle du montage : <see cref="PlanPhase.Artifacts"/> pour l'image du kit réseau).</param>
+    internal static PlanStep VerifyMountStep(PlanContext context, ImageTarget target, PlanPhase phase = PlanPhase.Mount) => new()
     {
         Id = context.StepId("mount.verify"),
         Title = $"Vérifications avant le montage de {target.Label}",
-        Phase = PlanPhase.Mount,
+        Phase = phase,
         TargetLabel = target.Label,
         Actions =
         [
