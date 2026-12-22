@@ -159,6 +159,21 @@ public static class Program
                 .WithDescription("Teste la connexion au serveur FOG : réponse, version, chiffrement et validité du jeton.")
                 .WithExample("fog", "test", "poste.ntlike.json")
                 .WithExample("fog", "test", "--server", "https://fog.exemple.local/fog", "--token-env", "FOG_JETON");
+            fog.AddCommand<FogPublishCommand>("publish")
+                .WithDescription("Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu.")
+                .WithExample("fog", "publish", "poste.ntlike.json", "--what-if")
+                .WithExample("fog", "publish", "poste.ntlike.json", "--output", @"C:\NTLike\Output", "--yes");
+            fog.AddCommand<FogCaptureCommand>("capture")
+                .WithDescription("Capture par FOG l'image déjà construite (Hyper-V, administrateur).")
+                .WithExample("fog", "capture", "poste.ntlike.json", "--yes");
+            fog.AddCommand<FogDriversCommand>("drivers")
+                .WithDescription("Envoie les pilotes par modèle au serveur FOG (SSH).")
+                .WithExample("fog", "drivers", "poste.ntlike.json", "--what-if")
+                .WithExample("fog", "drivers", "poste.ntlike.json", "--host-key", "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU", "--yes");
+            fog.AddCommand<FogSshKeyCommand>("ssh-key")
+                .WithDescription("Affiche l'empreinte de la clé SSH du serveur.")
+                .WithExample("fog", "ssh-key", "poste.ntlike.json")
+                .WithExample("fog", "ssh-key", "fog.exemple.local");
             fog.AddCommand<FogImagesCommand>("images")
                 .WithDescription("Liste les images du serveur FOG.")
                 .WithExample("fog", "images", "poste.ntlike.json")

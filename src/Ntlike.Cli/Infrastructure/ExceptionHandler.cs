@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
@@ -64,6 +65,7 @@ internal static class ExceptionHandler
         SecretResolutionException secret => (ExitCodes.Error, "Secret indisponible", secret.Message, null),
         FogApiException fog => (ExitCodes.RemoteServiceFailed, "Serveur FOG", fog.Message, null),
         FogPreconditionException precondition => (ExitCodes.RemoteServiceFailed, "Serveur FOG", precondition.Message, null),
+        FogServerShellException shell => (ExitCodes.RemoteServiceFailed, "Serveur FOG", shell.Message, null),
         FogCertificateException certificate => (ExitCodes.RemoteServiceFailed, "Certificat du serveur FOG", certificate.Message, null),
         FogConnectionException connection => (ExitCodes.RemoteServiceFailed, "Connexion impossible", connection.Message, null),
         DownloadException download => (DownloadExitCode(download.Kind), "Erreur", download.Message, download.CanRetry ? "La même commande reprend." : null),

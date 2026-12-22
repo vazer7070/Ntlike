@@ -39,6 +39,12 @@ public static class CliServices
         services.AddSingleton(_ => new DownloadConnection());
         services.AddSingleton<DownloadService>();
         services.AddSingleton<IFogClientFactory, FogClientFactory>();
+        services.AddSingleton<FogEngineServices>();
+        services.AddSingleton<Core.Deployment.Fog.Publishing.FogConnector>(sp => sp.GetRequiredService<FogEngineServices>());
+        services.AddSingleton<Core.Deployment.Fog.Capture.IFogCaptureClientFactory>(sp => sp.GetRequiredService<FogEngineServices>());
+        services.AddSingleton<IFogShells, FogShells>();
+        services.AddSingleton<Core.Deployment.Fog.ModelDrivers.IFogServerShellFactory>(sp => sp.GetRequiredService<IFogShells>());
+        services.AddSingleton<FogSsh>();
         services.AddSingleton<FogConnector>();
         return services;
     }
