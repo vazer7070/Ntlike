@@ -29,7 +29,7 @@ public sealed class LinuxAnswers
         OwnExtra = First(profile?.Extra);
         OwnHostName = First(profile?.HostName);
         HostName = LinuxAccounts.InstallerHostName(OwnHostName ?? identity.HostName);
-        Account = install.Oem ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
+        Account = IsAskedLater(context.Image, install) ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
         Storage = LinuxStorage.Of(Install, context.Image.Installer);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
     }
@@ -66,6 +66,10 @@ public sealed class LinuxAnswers
 
     /// <summary>Lignes propres au profil ; null si l'installation prend celles de la principale.</summary>
     internal string? OwnExtra { get; }
+
+    /// <summary>L'utilisateur crée son compte au premier démarrage : demandé, et l'image a un assistant pour le faire.</summary>
+    internal static bool IsAskedLater(LinuxImageInfo? image, LinuxInstallOptions install) =>
+        install.Oem && image?.Installer is not (LinuxInstaller.Subiquity or LinuxInstaller.DebianInstaller or LinuxInstaller.Archinstall);
 
     /// <summary>Compte créé par l'installeur ; null s'il n'y en a pas ou si l'utilisateur le crée au premier démarrage.</summary>
     public LinuxAccount? Account { get; }

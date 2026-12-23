@@ -1,5 +1,8 @@
 using System.Text.Json.Nodes;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Planning;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
 
@@ -7,7 +10,7 @@ namespace Ntlike.Core.Tests.Linux.Install;
 
 public sealed class ArchinstallWriterTests
 {
-    private static string Script(Action<Ntlike.Core.Linux.LinuxOptions> change) => Content(LinuxSamples.Arch(), change).Files.Single(f => f.Path == "ntlike/auto.sh").Content!;
+    private static string Script(Action<LinuxOptions> change) => Content(LinuxSamples.Arch(), change).Files.Single(f => f.Path == "ntlike/auto.sh").Content!;
 
     [Fact]
     public void Answers_hold_the_preset()
@@ -27,6 +30,35 @@ public sealed class ArchinstallWriterTests
         Assert.Equal("GNOME", (string?)root["profile_config"]!["profile"]!["details"]![0]);
         Assert.Equal(["grub", "efibootmgr", "dosfstools", "btrfs-progs"], root["packages"]!.AsArray().Select(p => (string?)p));
         Assert.StartsWith("$6$", (string?)root["users"]![0]!["enc_password"]);
+    }
+
+    /// <summary>gpasswd arrêterait archinstall sur un groupe absent : l'étape de NTLike les crée.</summary>
+    [Fact]
+    public void Groups_are_left_to_the_step_that_creates_them()
+    {
+        void Change(LinuxOptions o)
+        {
+            Account(o);
+            o.Install.Enabled = true;
+            o.Identity.Accounts[0].Groups.Add("docker");
+        }
+
+        var user = JsonNode.Parse(Of(LinuxSamples.Arch(), Change))!["users"]![0]!;
+        Assert.Empty(user["groups"]!.AsArray());
+        Assert.DoesNotContain("docker", Of(LinuxSamples.Leap15(), Change), StringComparison.Ordinal);
+        Assert.All(new[] { LinuxSamples.Arch(), LinuxSamples.Leap15() }, image => Assert.Contains(
+            LinuxPlans.Steps(new LinuxIdentityModule(), Change, image), s => s is { Name: "accounts", Moment: LinuxMoment.Install } && s.Body.Contains("ntl_identity_member 'paul' 'docker'", StringComparison.Ordinal)));
+    }
+
+    /// <summary>archinstall n'a pas d'assistant de premier démarrage : le compte du preset reste, avec un avertissement.</summary>
+    [Fact]
+    public void Account_is_kept_without_an_assistant()
+    {
+        Assert.Equal("paul", (string?)JsonNode.Parse(Of(LinuxSamples.Arch(), o => { Account(o); o.Install.Oem = true; }))!["users"]![0]!["username"]);
+        Assert.Null(JsonNode.Parse(Of(LinuxSamples.Leap16(), o => { Account(o); o.Install.Oem = true; }))!["user"]);
+        var issues = LinuxStepTrial.Plan(o => { o.Install.Enabled = true; o.Install.Oem = true; }, LinuxSamples.Arch()).Issues;
+        Assert.Contains(issues, i => i.Code == "NTL-LINS-131");
+        Assert.Contains(issues, i => i.Code == "NTL-LINS-113");
     }
 
     /// <summary>archinstall n'active que l'écran de connexion que nomment ses réponses.</summary>

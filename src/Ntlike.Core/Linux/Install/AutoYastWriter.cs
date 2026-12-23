@@ -322,7 +322,8 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             Add("uid", account.Uid?.ToString(CultureInfo.InvariantCulture));
             Add("shell", account.Shell);
             Add("home", account.Home);
-            Add("groups", string.Join(',', Values(account.Groups).Concat(account.Administrator ? ["wheel"] : []).Distinct(StringComparer.Ordinal)));
+
+            // Les groupes, qui peuvent manquer, viennent de l'étape « Compte de l'installation ».
             users.Add(user);
 
             void Add(string name, string? value)

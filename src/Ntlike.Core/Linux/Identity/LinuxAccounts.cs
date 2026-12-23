@@ -17,7 +17,7 @@ public static class LinuxAccounts
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(options);
-        return options.Install is { Oem: false } && LinuxAnswers.AreWritten(image, options) ? options.Identity.Accounts.FirstOrDefault(IsOrdinary) : null;
+        return !LinuxAnswers.IsAskedLater(image, options.Install) && LinuxAnswers.AreWritten(image, options) ? options.Identity.Accounts.FirstOrDefault(IsOrdinary) : null;
     }
 
     /// <summary>Compte d'une personne : ni root, ni un service.</summary>

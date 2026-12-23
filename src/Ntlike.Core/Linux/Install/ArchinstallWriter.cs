@@ -97,7 +97,9 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
                 ["username"] = account.Name.Trim(),
                 ["enc_password"] = password,
                 ["sudo"] = account.Administrator,
-                ["groups"] = AnswerJson.Array(account.Groups.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim())),
+
+                // Un groupe absent du système arrêterait l'installation : l'étape « Compte de l'installation » les crée et les donne.
+                ["groups"] = new JsonArray(),
             });
         }
 
@@ -133,6 +135,11 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
         if (install.Offline == true)
         {
             context.Warn("NTL-LINS-161", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
+        }
+
+        if (install.Oem)
+        {
+            context.Warn("NTL-LINS-131", "linux.install.oem", "Compte au premier démarrage : l'installeur d'Arch n'a pas d'assistant.", "Créez un compte dans le preset.");
         }
 
         if (Profile(install.Variant) is ("Desktop", var desktops) && desktops.FirstOrDefault(d => !Knows(context.Image, d)) is { } desktop)
