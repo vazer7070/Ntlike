@@ -213,6 +213,34 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal(["linux-open", "linux-pool", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
     }
 
+    /// <summary>Un miroir de construction n'est ni dans les réponses, ni au démarrage, ni dans une étape faite sur le poste.</summary>
+    [Fact]
+    public void Build_mirror_never_reaches_the_computer()
+    {
+        Assert.All(EveryImage(), image =>
+        {
+            void Change(LinuxOptions o)
+            {
+                Account(o);
+                o.Install.Enabled = true;
+                o.Install.Updates = true;
+                o.Install.Offline = false;
+                o.Repositories.Mirror = "http://miroir.lan/depot/";
+                o.Repositories.SecurityMirror = "http://miroir.lan/securite";
+                o.Repositories.MirrorBuildOnly = true;
+            }
+
+            var work = Collect(image, Change);
+            var steps = work.Install.Concat(work.Targets.SelectMany(t => t.Steps).Where(s => !image.HasRoot || s.Name == "first-boot"));
+            var texts = work.Content.Files.Select(f => f.Content).Concat(work.Content.Entries.SelectMany(e => e.Parameters)).Concat(steps.SelectMany(s => s.Arguments.Append(s.Body)));
+            Assert.All(texts, t => Assert.DoesNotContain("miroir.lan", t ?? string.Empty, StringComparison.Ordinal));
+        });
+        var options = new LinuxOptions();
+        options.Repositories.Mirror = "http://miroir.lan/ubuntu";
+        options.Repositories.MirrorBuildOnly = true;
+        Assert.StartsWith("http://miroir.lan/ubuntu focal", LinuxInstallSources.Of(LinuxSamples.UbuntuLegacy(), options)[0], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Untouched_pool_is_left_alone()
     {

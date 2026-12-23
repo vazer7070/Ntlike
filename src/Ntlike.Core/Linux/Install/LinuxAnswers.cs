@@ -74,7 +74,11 @@ public sealed class LinuxAnswers
     public IReadOnlyList<string> Questions { get; }
 
     /// <summary>Adresse du miroir, ou null.</summary>
-    public string? Mirror => First(Install.Mirror, Options.Repositories.MirrorBuildOnly ? null : Options.Repositories.Mirror);
+    public string? Mirror => First(Install.Mirror, MachineMirrors(Options).Mirror);
+
+    /// <summary>Miroirs de <c>linux.repositories</c> que le poste emploie, installeur compris ; aucun s'ils ne servent qu'à la construction.</summary>
+    internal static (string? Mirror, string? Security) MachineMirrors(LinuxOptions options) =>
+        options.Repositories.MirrorBuildOnly ? default : (First(options.Repositories.Mirror), First(options.Repositories.SecurityMirror));
 
     /// <summary>Adresse complète du proxy, ou null.</summary>
     public string? Proxy => First(Install.Proxy, Options.Network.Proxy.Url) is { } url ? (url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url) : null;

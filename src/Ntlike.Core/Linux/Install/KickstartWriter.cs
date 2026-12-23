@@ -214,7 +214,7 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             text.Title("Paquets");
             text.Line("url", KickstartText.Option("url", install.Mirror), proxy);
         }
-        else if (!string.IsNullOrWhiteSpace(answers.Options.Repositories.Mirror))
+        else if (answers.Mirror is not null)
         {
             // Racine d'un miroir de la distribution : les mêmes dossiers que chez elle. L'installeur lit cette adresse avant de connaître les variables de dnf.
             var (arch, major) = (RpmMediaPool.Architecture(image), PreseedWriter.Major(image).ToString(CultureInfo.InvariantCulture));

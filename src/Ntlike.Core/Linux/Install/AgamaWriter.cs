@@ -245,7 +245,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
     /// <summary>Dépôts du miroir demandé, à la place de ceux de l'installeur.</summary>
     internal static List<string> Mirrors(LinuxAnswers answers) =>
-        !string.IsNullOrWhiteSpace(answers.Install.Mirror) || !string.IsNullOrWhiteSpace(answers.Options.Repositories.Mirror)
+        answers.Mirror is not null
             ? RpmMediaPool.Repositories(answers.Image, answers.Options)
                 .Where(r => string.IsNullOrWhiteSpace(answers.Install.Mirror) || r.Name == "install")
                 .Select(r => r.Address.Replace("$releasever", answers.Image.Version ?? string.Empty, StringComparison.Ordinal).Replace("$basearch", RpmMediaPool.Architecture(answers.Image), StringComparison.Ordinal))

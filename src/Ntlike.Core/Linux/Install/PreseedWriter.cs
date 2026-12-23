@@ -276,7 +276,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             }
 
             // Un miroir d'Ubuntu porte aussi la suite de sécurité ; celle de Debian est une autre archive.
-            var own = string.IsNullOrWhiteSpace(options.SecurityMirror) ? isUbuntu ? answers.Mirror : null : options.SecurityMirror.Trim();
+            var own = LinuxAnswers.MachineMirrors(answers.Options).Security ?? (isUbuntu ? answers.Mirror : null);
             if (Uri.TryCreate(own, UriKind.Absolute, out var security))
             {
                 text.Line("apt-setup/security_host", "string", security.Authority);

@@ -84,7 +84,8 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
             yield return Step("repositories-suites", "Suites et sections des dépôts", string.Join('\n', body), [.. options.Suites, .. options.Components]);
         }
 
-        var mirrors = new[] { options.Mirror, options.SecurityMirror }.Select(m => m?.Trim() ?? string.Empty).ToList();
+        // Sans système racine, ces étapes tournent sur le poste : un miroir de construction n'y sert pas.
+        var mirrors = (options.MirrorBuildOnly && !context.Image.HasRoot ? [] : new[] { options.Mirror, options.SecurityMirror }).Select(m => m?.Trim() ?? string.Empty).ToList();
         if (mirrors.Any(m => m.Length > 0))
         {
             var body = new List<string>();
