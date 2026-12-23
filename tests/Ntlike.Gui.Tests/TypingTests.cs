@@ -29,9 +29,6 @@ public class TypingTests
         ["PartitionRowViewModel.Letter"] = "E:",
     };
 
-    /// <summary>Pages laissées de côté, avec la raison.</summary>
-    private static readonly Dictionary<string, string> SkippedPages = new(StringComparer.Ordinal);
-
     [Fact]
     public void EveryFieldKeepsWhatIsTyped()
     {
@@ -109,7 +106,7 @@ public class TypingTests
     {
         var page = session.Host.Main.VisiblePages.OfType<FogViewModel>().Single();
         options = session.Host.Session.Preset.Deployment.Fog;
-        foreach (var _ in session.Show(page))
+        foreach (var _ in session.Show(page, audit: false))
         {
             if (Fields(session.Window).FirstOrDefault(b => b.DataContext == page.Image.System) is { } box)
             {
@@ -124,9 +121,9 @@ public class TypingTests
     {
         var problems = new List<string>();
         using var session = new GuiSession(scenario, Tall);
-        foreach (var page in session.Host.Main.VisiblePages.Where(p => scenario.Concerns(p) && !SkippedPages.ContainsKey(GuiSession.ShortName(p))).ToList())
+        foreach (var page in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList())
         {
-            foreach (var report in session.Show(page))
+            foreach (var report in session.Show(page, audit: false))
             {
                 foreach (var box in Fields(session.Window).ToList())
                 {

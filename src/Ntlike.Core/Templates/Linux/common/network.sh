@@ -486,8 +486,8 @@ servers=${dns// /,}
             [ -z "$dns" ] || printf 'static domain_name_servers=%s\n' "$dns" >>/etc/dhcpcd.conf
             [ -z "$search" ] || printf 'static domain_search=%s\n' "$search" >>/etc/dhcpcd.conf
         fi
-        # Pendant la construction, ce fichier est celui de la machine qui construit : le poste l'écrit à son premier démarrage.
-        if [ -n "$dns" ] && [ "$NTL_MOMENT" != image ]; then
+        # Pendant la construction, ce fichier est une copie de celui de la machine ; remplacé, il reste dans l'image.
+        if [ -n "$dns" ]; then
             rm -f -- /etc/resolv.conf
             ntl_write /etc/resolv.conf 0644 "$(ntl_network_resolv "$dns" "$search")
 "

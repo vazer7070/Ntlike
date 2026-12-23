@@ -77,14 +77,59 @@ public partial class LinuxPackageCatalogTests
     }
 
     [Fact]
-    public void Vendor_keys_have_a_fingerprint()
+    public void Vendor_repositories_name_their_key()
     {
+        const string Print = "^([0-9A-F]{40}|[0-9A-F]{64})(,([0-9A-F]{40}|[0-9A-F]{64}))*$";
         var sources = Catalog.Repositories.SelectMany(r => new[] { r.Deb, r.Rpm, r.Pacman }.OfType<LinuxVendorSource>().Select(s => (r.Id, Source: s))).ToList();
 
-        Assert.All(sources, s => Assert.True(s.Source.Url.StartsWith("https://", StringComparison.Ordinal), $"{s.Id} : {s.Source.Url}"));
-        Assert.All(sources.Where(s => s.Source.Fingerprint is not null), s => Assert.Matches("^([0-9A-F]{40}|[0-9A-F]{64})$", s.Source.Fingerprint));
-        Assert.All(sources.Where(s => s.Source.Key is not null), s => Assert.StartsWith("https://", s.Source.Key));
+        Assert.All(sources, s =>
+        {
+            Assert.StartsWith("https://", s.Source.Url);
+            Assert.True(s.Source.Key is null || s.Source.Key.StartsWith("https://", StringComparison.Ordinal), s.Id);
+            Assert.True(s.Source.Fingerprint is null || Regex.IsMatch(s.Source.Fingerprint, Print), s.Id);
+            Assert.All(s.Source.Variants, v =>
+            {
+                Assert.NotEmpty(v.Systems);
+                Assert.True(v.Key is null == v.Fingerprint is null, s.Id);
+                Assert.True(v.Fingerprint is null || Regex.IsMatch(v.Fingerprint, Print), s.Id);
+            });
+        });
+
+        // Une clé nommée sans empreinte est acceptée telle quelle : le catalogue n'en propose aucune pour les paquets deb.
+        Assert.DoesNotContain(Catalog.Repositories, r => r.Deb is { Key: not null, Fingerprint: null });
     }
+
+    [Theory]
+    [InlineData("microsoft-prod", LinuxFamily.Debian, "ubuntu", "24.04.4", "BC528686B50D79E339D3721CEB3E94ADBE1229CF", "https://packages.microsoft.com/{id}/{version}/prod")]
+    [InlineData("microsoft-prod", LinuxFamily.Debian, "linuxmint", "22.2", "BC528686B50D79E339D3721CEB3E94ADBE1229CF", "https://packages.microsoft.com/{id}/{version}/prod")]
+    [InlineData("microsoft-prod", LinuxFamily.Debian, "ubuntu", "26.04", "AA86F75E427A19DD33346403EE4D7792F748182B", "https://packages.microsoft.com/{id}/{version}/prod")]
+    [InlineData("microsoft-prod", LinuxFamily.RedHat, "rocky", "9.6", "BC528686B50D79E339D3721CEB3E94ADBE1229CF", "https://packages.microsoft.com/{id}/{version}/prod/")]
+    [InlineData("microsoft-prod", LinuxFamily.Suse, "opensuse-tumbleweed", "20261221", "AA86F75E427A19DD33346403EE4D7792F748182B", "https://packages.microsoft.com/opensuse/16/prod/")]
+    [InlineData("hashicorp", LinuxFamily.RedHat, "almalinux", "10.1", null, "https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo")]
+    [InlineData("hashicorp", LinuxFamily.RedHat, "fedora", "44", null, "https://rpm.releases.hashicorp.com/{id}/hashicorp.repo")]
+    public void Vendor_repository_follows_the_system(string id, LinuxFamily family, string distribution, string version, string? fingerprint, string url)
+    {
+        var vendor = Catalog.Repository(id)!;
+        var repository = vendor.Create(family, distribution, version)!;
+
+        Assert.True(vendor.AppliesTo(family, distribution, version));
+        Assert.Equal(url, repository.Url);
+        Assert.Equal(fingerprint, repository.Fingerprint);
+    }
+
+    [Theory]
+    [InlineData("microsoft-azure-cli", LinuxFamily.Debian, "debian", "13", false)]
+    [InlineData("microsoft-azure-cli", LinuxFamily.Debian, "debian", "12.9", true)]
+    [InlineData("microsoft-azure-cli", LinuxFamily.Debian, "linuxmint", "22", true)]
+    [InlineData("microsoft-azure-cli", LinuxFamily.Debian, "debian", null, true)]
+    [InlineData("microsoft-code", LinuxFamily.RedHat, "almalinux", "10.1", false)]
+    [InlineData("epel", LinuxFamily.RedHat, "fedora", "44", false)]
+    [InlineData("epel", LinuxFamily.RedHat, "almalinux", "10", true)]
+    [InlineData("php-sury", LinuxFamily.Debian, "ubuntu", "26.04", false)]
+    [InlineData("sublime", LinuxFamily.Arch, "arch", null, true)]
+    [InlineData("docker", LinuxFamily.Arch, "arch", null, false)]
+    public void Vendor_repository_is_offered_where_it_exists(string id, LinuxFamily family, string distribution, string? version, bool expected) =>
+        Assert.Equal(expected, Catalog.Repository(id)!.AppliesTo(family, distribution, version));
 
     [Theory]
     [InlineData("systemd", true)]

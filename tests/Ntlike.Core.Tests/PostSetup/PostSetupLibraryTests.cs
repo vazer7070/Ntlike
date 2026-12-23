@@ -22,6 +22,7 @@ public class PostSetupLibraryTests
         function Get-NtlikeAnswerFiles { return $answer }
         function Get-NtlikeUserProfile { return $script:TestProfiles }
         function Test-NtlikeMutexInUse { param([string]$Name) return $script:TestMutex }
+        $script:TestDeferredTask = ${function:Register-NtlikeDeferredTask}
         function Register-NtlikeDeferredTask { $script:TestRegistered = $true }
         function New-TestProfile { param([string]$LocalPath, $LastUseTime) return [pscustomobject]@{ LocalPath = $LocalPath; LastUseTime = $LastUseTime } }
         $now = [DateTime]::UtcNow
@@ -105,6 +106,244 @@ public class PostSetupLibraryTests
         Assert.Contains("une version de Contoso.X est déjà installée, mais la version 1.2.3 demandée n'est pas confirmée", pinned);
         Assert.Contains("INSTALL_ALREADY_INSTALLED", pinned);
         Assert.EndsWith(" --version \"1.2.3\"", result.GetProperty("Arguments").GetString());
+    }
+
+    /// <summary>Commandes du planificateur de tâches : les noms enregistrés vont dans <c>$script:TestRegistered</c>.</summary>
+    private const string TaskDoubles = """
+        $script:TestRegistered = @()
+        function New-ScheduledTaskAction { param($Execute, $Argument) return 'x' }
+        function New-ScheduledTaskTrigger { param([switch]$AtStartup, [switch]$AtLogOn, [switch]$Once, $At, $User, $RepetitionInterval, $RepetitionDuration) return [pscustomobject]@{ Delay = '' } }
+        function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return 'x' }
+        function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable, $MultipleInstances, $ExecutionTimeLimit) return 'x' }
+        function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) $script:TestRegistered += $TaskName }
+
+        """;
+
+    /// <summary>La tâche de report s'est supprimée pendant la phase : un élément reporté ensuite l'enregistre de nouveau.</summary>
+    [Fact]
+    public void DeferredTask_IsRegisteredAgainWhenItIsGone()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary(TaskDoubles + """
+            $script:TestTask = $null
+            ${function:Register-NtlikeDeferredTask} = $script:TestDeferredTask
+            function Get-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath) return $script:TestTask }
+            $env:SystemRoot = $TestRoot
+            function Test-Path { param($LiteralPath, $PathType) return $true }
+            Register-NtlikeDeferredTask
+            $script:TestTask = 'x'
+            Register-NtlikeDeferredTask
+            $script:Results.Kept = $script:TestRegistered.Count
+            $script:TestTask = $null
+            Register-NtlikeDeferredTask
+            $script:Results.Again = $script:TestRegistered.Count
+            """);
+
+        Assert.Equal(1, result.GetProperty("Kept").GetInt32());
+        Assert.Equal(2, result.GetProperty("Again").GetInt32());
+    }
+
+    /// <summary>
+    /// Reprise de la première session : une tâche élevée pour un administrateur ; pour un utilisateur standard, une valeur
+    /// <c>Run</c>, que Windows garde d'un redémarrage à l'autre, et non <c>RunOnce</c> (KB 2021405).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FirstLogonResume_SurvivesSeveralRestarts(bool elevated)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary(TaskDoubles + $$"""
+            $env:SystemRoot = $TestRoot
+            $script:NtlikeContext = 'FirstLogon'
+            $script:NtlikeScriptName = 'FirstLogon'
+            function Test-NtlikeElevated { return ${{(elevated ? "true" : "false")}} }
+            function Get-NtlikeCurrentUser { return 'PC\Visiteur' }
+            function Test-Path { param($LiteralPath, $PathType) return $true }
+            function New-ItemProperty { param($LiteralPath, $Name, $Value, $PropertyType, [switch]$Force) $script:Results.Key = $LiteralPath; $script:Results.Value = $Value }
+            function Remove-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) $script:Results.Removed = $LiteralPath }
+            function Unregister-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath, [switch]$Confirm) $script:Results.Removed = $TaskPath + $TaskName }
+            Register-NtlikeResume
+            Unregister-NtlikeResume
+            $script:Results.Tasks = @($script:TestRegistered)
+            """);
+
+        if (elevated)
+        {
+            Assert.Equal(["FirstLogonResume"], result.GetProperty("Tasks").EnumerateArray().Select(t => t.GetString()));
+            Assert.Equal(@"\NTLike\FirstLogonResume", result.GetProperty("Removed").GetString());
+            Assert.False(result.TryGetProperty("Key", out _));
+            return;
+        }
+
+        Assert.Equal(0, result.GetProperty("Tasks").GetArrayLength());
+        Assert.Equal(@"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", result.GetProperty("Key").GetString());
+        Assert.Equal(result.GetProperty("Key").GetString(), result.GetProperty("Removed").GetString());
+        Assert.EndsWith("FirstLogon.ps1\" -Resume", result.GetProperty("Value").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Clé Winlogon simulée dans <c>$script:TestLogon</c>. <c>New-Test</c> prépare un poste où l'administrateur Testeur vient
+    /// d'ouvrir sa session ; <c>Add-Result</c> note les valeurs obtenues.
+    /// </summary>
+    private const string LogonDoubles = """
+        function Get-NtlikeLogonValue { param([string]$Name) if ($script:TestLogon.ContainsKey($Name)) { return [string]$script:TestLogon[$Name] } return $null }
+        function Set-NtlikeLogonValue { param([string]$Name, $Value) if ($null -eq $Value) { $script:TestLogon.Remove($Name) } else { $script:TestLogon[$Name] = $Value } }
+        function Test-NtlikeElevated { return $script:TestElevated }
+        function Get-NtlikeCurrentUser { return $script:TestUser }
+        function Get-NtlikeConsoleUser { return $script:TestConsole }
+        function Get-NtlikeRegistryValue { param([string]$Key, $Name, [int]$View = 64) return @{ Exists = $true; Data = 'COMPTA-01' } }
+        $env:COMPUTERNAME = 'WIN-7Q2KD81LP0A'
+        $firstLogon = Join-Path $NtlikeRoot 'Scripts/FirstLogon.ps1'
+        $null = New-Item -ItemType File -Path $firstLogon -Force
+        function New-Test {
+            param([string]$Context = 'FirstLogon', $Count = 1, $Chosen = 0)
+            $script:NtlikeContext = $Context
+            $script:NtlikeAutoLogonCount = $Chosen
+            $script:NtlikeAutoLogonUser = $null
+            if ($Chosen) { $script:NtlikeAutoLogonUser = 'testeur' }
+            $script:TestElevated = $true
+            $script:TestUser = 'PC\Testeur'
+            $script:TestConsole = 'PC\Testeur'
+            $script:TestLogon = @{ AutoAdminLogon = '1'; DefaultUserName = 'Testeur'; DefaultPassword = 'secret' }
+            if ($null -ne $Count) { $script:TestLogon.AutoLogonCount = [int]$Count }
+        }
+        function Add-Result {
+            param([string]$Name)
+            $script:Results[$Name] = '{0} {1} {2} {3}' -f (Get-NtlikeLogonValue 'AutoAdminLogon'), (Get-NtlikeLogonValue 'AutoLogonCount'), (Get-NtlikeLogonValue 'NTLikeAutoLogonCount'), (Get-NtlikeLogonValue 'DefaultPassword')
+        }
+
+        """;
+
+    /// <summary>Ouverture automatique gardée, puis rendue : actif, nombre, nombre mis de côté, mot de passe.</summary>
+    [Fact]
+    public void AutoLogon_IsKeptThenGivenBack()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary(LogonDoubles + """
+            New-Test -Count 1; Protect-NtlikeAutoLogon; Add-Result 'gardée'
+            Protect-NtlikeAutoLogon -BeforeRestart; Add-Result 'redémarrage'
+            Unprotect-NtlikeAutoLogon; Add-Result 'rendue'
+            Unprotect-NtlikeAutoLogon; Add-Result 'rendue deux fois'
+            New-Test -Count 0; Protect-NtlikeAutoLogon; Add-Result 'dernière'
+            Unprotect-NtlikeAutoLogon; Add-Result 'dernière rendue'
+            New-Test -Count 7 -Chosen 2; Protect-NtlikeAutoLogon; Add-Result 'nombre du preset'
+            New-Test; $script:TestUser = 'PC\Technicien'; Protect-NtlikeAutoLogon; Add-Result 'autre utilisateur'
+            New-Test; $script:TestElevated = $false; Protect-NtlikeAutoLogon; Add-Result 'sans élévation'
+            New-Test -Count $null; Protect-NtlikeAutoLogon; Add-Result 'sans fin'
+            New-Test -Count 0; Protect-NtlikeAutoLogon
+            $script:TestLogon.DefaultUserName = 'Kiosque'; Unprotect-NtlikeAutoLogon; Add-Result 'autre compte choisi'
+            New-Test -Count 0; Protect-NtlikeAutoLogon
+            $script:TestLogon.Remove('AutoLogonCount'); Unprotect-NtlikeAutoLogon; Add-Result 'sans fin choisie'
+
+            New-Test -Context 'System'; Protect-NtlikeAutoLogon; Add-Result 'système'
+            Protect-NtlikeAutoLogon -BeforeRestart; Add-Result 'système, redémarrage'
+            New-Test -Context 'System'; $script:TestConsole = $null; Protect-NtlikeAutoLogon -BeforeRestart; Add-Result 'système, personne'
+            New-Test -Context 'System' -Chosen 1; $script:TestConsole = $null; Protect-NtlikeAutoLogon; Add-Result 'système, preset'
+            New-Test -Context 'System' -Chosen 1; $script:TestLogon.DefaultUserName = 'defaultuser0'; Protect-NtlikeAutoLogon -BeforeRestart; Add-Result 'OOBE'
+            [System.IO.File]::WriteAllText($script:NtlikeFirstLogonMarker, 'x')
+            New-Test -Context 'System' -Chosen 1; Protect-NtlikeAutoLogon; Add-Result 'phase terminée'
+            Remove-Item -LiteralPath $script:NtlikeFirstLogonMarker, $firstLogon
+            New-Test -Context 'System' -Chosen 1; Protect-NtlikeAutoLogon -BeforeRestart; Add-Result 'sans première session'
+            """);
+
+        var expected = new Dictionary<string, string>
+        {
+            ["gardée"] = "1 4 1 secret",
+            ["redémarrage"] = "1 4 1 secret",
+            ["rendue"] = "1 1  secret",
+            ["rendue deux fois"] = "1 1  secret",
+            ["dernière"] = "1 3 0 secret",
+            ["dernière rendue"] = "0 0  ",
+            ["nombre du preset"] = "1 4 1 secret",
+            ["autre utilisateur"] = "1 1  secret",
+            ["sans élévation"] = "1 1  secret",
+            ["sans fin"] = "1   secret",
+            ["autre compte choisi"] = "1 0  secret",
+            ["sans fin choisie"] = "1   secret",
+            ["système"] = "1 1  secret",
+            ["système, redémarrage"] = "1 2  secret",
+            ["système, personne"] = "1 1  secret",
+            ["système, preset"] = "1 3 0 secret",
+            ["OOBE"] = "1 1  secret",
+            ["phase terminée"] = "1 1  secret",
+            ["sans première session"] = "1 1  secret",
+        };
+        Assert.Equal(expected, result.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!));
+    }
+
+    /// <summary>Avant un redémarrage, le nom que le poste va prendre remplace l'ancien dans l'ouverture automatique d'un compte local.</summary>
+    [Theory]
+    [InlineData(null, "COMPTA-01")]
+    [InlineData("WIN-7Q2KD81LP0A", "COMPTA-01")]
+    [InlineData("CORP", "CORP")]
+    public void Restart_OpensTheSessionUnderTheNewComputerName(string? domain, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary(LogonDoubles + $$"""
+            function Invoke-NtlikeProcess {
+                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow, [switch]$SensitiveArguments)
+                $script:Results.Domain = $script:TestLogon.DefaultDomainName
+                $script:Results.Arguments = $ArgumentList
+                return 0
+            }
+            $env:SystemRoot = $TestRoot
+            New-Test
+            {{(domain is null ? string.Empty : $"$script:TestLogon.DefaultDomainName = '{domain}'")}}
+            Invoke-NtlikeShutdown -Comment 'NTLike'
+            """);
+
+        Assert.Equal(expected, result.GetProperty("Domain").GetString());
+        Assert.StartsWith("/r /t 30 ", result.GetProperty("Arguments").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Lecture et écriture réelles des valeurs d'ouverture de session, dans une clé de l'utilisateur.</summary>
+    [Fact]
+    public void LogonValues_AreReadAndWrittenInTheRegistry()
+    {
+        if (!OperatingSystem.IsWindows() || !ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var key = @"Software\NTLikeTests\" + Guid.NewGuid().ToString("N");
+        var result = RunLibrary($$"""
+            $script:NtlikeWinlogonKey = 'HKCU\{{key}}'
+            $null = New-Item -Path 'HKCU:\{{key}}' -Force
+            try {
+                Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value 3
+                Set-NtlikeLogonValue -Name 'AutoAdminLogon' -Value '1'
+                $script:Results.Count = Get-NtlikeLogonValue -Name 'AutoLogonCount'
+                $script:Results.Auto = Get-NtlikeLogonValue -Name 'AutoAdminLogon'
+                $item = Get-Item -LiteralPath 'HKCU:\{{key}}'
+                $script:Results.Kinds = @([string]$item.GetValueKind('AutoLogonCount'), [string]$item.GetValueKind('AutoAdminLogon'))
+                Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value $null
+                Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value $null
+                $script:Results.Gone = $null -eq (Get-NtlikeLogonValue -Name 'AutoLogonCount')
+            }
+            finally {
+                Remove-Item -LiteralPath 'HKCU:\{{key}}' -Recurse -Force
+            }
+            """);
+
+        Assert.Equal(("3", "1", true), (result.GetProperty("Count").GetString(), result.GetProperty("Auto").GetString(), result.GetProperty("Gone").GetBoolean()));
+        Assert.Equal(["DWord", "String"], result.GetProperty("Kinds").EnumerateArray().Select(k => k.GetString()));
     }
 
     /// <summary>Un programme écrit dans la page de codes de la console, en UTF-8 ou en UTF-16 : le journal reste lisible.</summary>

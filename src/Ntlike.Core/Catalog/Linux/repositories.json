@@ -4,7 +4,7 @@
     {
       "id": "1password",
       "name": "1Password",
-      "source": "https://support.1password.com/install-linux/ ; documenté ; à vérifier : deb.uri",
+      "source": "https://support.1password.com/install-linux/ ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://downloads.1password.com/linux/debian/amd64",
         "suite": "stable",
@@ -13,61 +13,127 @@
         "key": "https://downloads.1password.com/linux/keys/1password.asc",
         "fingerprint": "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
       },
-      "rpm": {"url": "https://downloads.1password.com/linux/rpm/stable/$basearch", "key": "https://downloads.1password.com/linux/keys/1password.asc"}
+      "rpm": {
+        "url": "https://downloads.1password.com/linux/rpm/stable/$basearch",
+        "key": "https://downloads.1password.com/linux/keys/1password.asc",
+        "fingerprint": "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
+      }
+    },
+    {
+      "id": "adoptium",
+      "name": "Eclipse Temurin (JDK)",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["ubuntu", "debian"],
+      "deb": {
+        "url": "https://packages.adoptium.net/artifactory/deb",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64", "armhf"],
+        "key": "https://packages.adoptium.net/artifactory/api/gpg/key/public",
+        "fingerprint": "3B04D753C9050D9A5D343F39843C48A565F8F04B"
+      }
     },
     {
       "id": "anydesk",
       "name": "AnyDesk",
-      "source": "https://support.anydesk.com/docs/install-anydesk ; documenté",
+      "source": "https://support.anydesk.com/docs/install-anydesk ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://deb.anydesk.com",
         "suite": "all",
         "components": ["main"],
         "architectures": ["amd64", "arm64", "armhf", "i386"],
-        "key": "https://keys.anydesk.com/repos/DEB-GPG-KEY"
+        "key": "https://keys.anydesk.com/repos/DEB-GPG-KEY",
+        "fingerprint": "06B5EA2FAE208E7CDA9761DCA2FB21D5A8772835"
       }
     },
     {
       "id": "brave",
       "name": "Brave Software",
-      "source": "https://brave.com/linux/ ; documenté ; à vérifier : deb.uri",
+      "source": "https://brave.com/linux/ ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://brave-browser-apt-release.s3.brave.com",
         "suite": "stable",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
+        "key": "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg",
+        "fingerprint": "D8BAD4DE7EE17AF52A834B2D0BB75829C2D4E821,DBF1A116C220B8C7164F98230686B78420038257"
       },
       "rpm": {
         "url": "https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo",
-        "key": "https://brave-browser-rpm-release.s3.brave.com/brave-core.asc"
+        "key": "https://brave-browser-rpm-release.s3.brave.com/brave-core.asc",
+        "fingerprint": "D8BAD4DE7EE17AF52A834B2D0BB75829C2D4E821,DBF1A116C220B8C7164F98230686B78420038257"
+      }
+    },
+    {
+      "id": "cloudflared",
+      "name": "Cloudflare Tunnel",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "deb": {
+        "url": "https://pkg.cloudflare.com/cloudflared",
+        "suite": "any",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://pkg.cloudflare.com/cloudflare-main.gpg",
+        "fingerprint": "CC94B39C77AE7342A68B89628A682D308D4E5E73"
       }
     },
     {
       "id": "docker",
       "name": "Docker",
       "notes": "Retirer d'abord docker.io, containerd et runc.",
-      "source": "https://docs.docker.com/engine/install/ubuntu/ ; documenté",
+      "source": "https://docs.docker.com/engine/install/ubuntu/ et /fedora/ (empreintes) ; extrepo-data 1.0.7 (empreinte)",
+      "versions": ["ubuntu", "debian", "fedora", "rhel"],
       "deb": {
         "url": "https://download.docker.com/linux/{id}",
         "suite": "{codename}",
         "components": ["stable"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://download.docker.com/linux/{id}/gpg"
+        "key": "https://download.docker.com/linux/{id}/gpg",
+        "fingerprint": "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
       },
-      "rpm": {"url": "https://download.docker.com/linux/{id}/docker-ce.repo"}
+      "rpm": {
+        "url": "https://download.docker.com/linux/{id}/docker-ce.repo",
+        "key": "https://download.docker.com/linux/{id}/gpg",
+        "fingerprint": "060A61C51B558A7F742B77AAC52FEB6B621E9F35"
+      }
+    },
+    {
+      "id": "elastic",
+      "name": "Elastic 9",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse rpm de mémoire",
+      "deb": {
+        "url": "https://artifacts.elastic.co/packages/9.x/apt",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://artifacts.elastic.co/GPG-KEY-elasticsearch",
+        "fingerprint": "46095ACC8548582C1A2699A9D27D666CD88E42B4"
+      },
+      "rpm": {
+        "url": "https://artifacts.elastic.co/packages/9.x/yum",
+        "key": "https://artifacts.elastic.co/GPG-KEY-elasticsearch",
+        "fingerprint": "46095ACC8548582C1A2699A9D27D666CD88E42B4"
+      }
     },
     {
       "id": "element",
       "name": "Element",
-      "source": "https://element.io/download ; documenté",
+      "source": "https://element.io/download ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://packages.element.io/debian/",
         "suite": "default",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://packages.element.io/debian/element-io-archive-keyring.gpg"
+        "key": "https://packages.element.io/debian/element-io-archive-keyring.gpg",
+        "fingerprint": "12D4CD600C2240A9F4A82071D7B0B66941D01538"
       }
+    },
+    {
+      "id": "epel",
+      "name": "EPEL",
+      "source": "https://docs.fedoraproject.org/en-US/epel/ ; de mémoire",
+      "versions": ["rhel"],
+      "rpm": {"url": "https://dl.fedoraproject.org/pub/epel/epel-release-latest-{version}.noarch.rpm"}
     },
     {
       "id": "flathub",
@@ -78,73 +144,133 @@
     {
       "id": "github-cli",
       "name": "GitHub CLI",
-      "source": "https://cli.github.com/ ; de mémoire ; Trousseau renouvelé en avril 2026 : le reprendre à chaque construction.",
+      "source": "https://cli.github.com/ ; de mémoire ; Trousseau renouvelé en avril 2026 : le reprendre à chaque construction. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://cli.github.com/packages",
         "suite": "stable",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+        "key": "https://cli.github.com/packages/githubcli-archive-keyring.gpg",
+        "fingerprint": "7F38BBB59D064DBCB3D84D725612B36462313325"
       },
       "rpm": {"url": "https://cli.github.com/packages/rpm/gh-cli.repo"}
     },
     {
+      "id": "gitlab-runner",
+      "name": "GitLab Runner",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["ubuntu", "debian"],
+      "deb": {
+        "url": "https://packages.gitlab.com/runner/gitlab-runner/{id}/",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.gitlab.com/runner/gitlab-runner/gpgkey",
+        "fingerprint": "F6403F6544A38863DAA0B6E03F01618A51312F3F"
+      }
+    },
+    {
       "id": "google-chrome",
       "name": "Google Chrome",
-      "source": "https://www.google.com/linuxrepositories/ ; de mémoire ; Ancienne adresse : linux/chrome/deb/.",
+      "source": "https://www.google.com/linuxrepositories/ ; de mémoire ; Ancienne adresse : linux/chrome/deb/. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://dl.google.com/linux/chrome-stable/deb/",
         "suite": "stable",
         "components": ["main"],
         "architectures": ["amd64"],
         "key": "https://dl.google.com/linux/linux_signing_key.pub",
-        "emptyFile": "/etc/default/google-chrome"
+        "emptyFile": "/etc/default/google-chrome",
+        "fingerprint": "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"
       },
-      "rpm": {"url": "https://dl.google.com/linux/chrome/rpm/stable/x86_64", "key": "https://dl.google.com/linux/linux_signing_key.pub"}
+      "rpm": {
+        "url": "https://dl.google.com/linux/chrome/rpm/stable/x86_64",
+        "key": "https://dl.google.com/linux/linux_signing_key.pub",
+        "fingerprint": "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"
+      }
+    },
+    {
+      "id": "google-cloud-cli",
+      "name": "Google Cloud CLI",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "deb": {
+        "url": "https://packages.cloud.google.com/apt",
+        "suite": "cloud-sdk",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.cloud.google.com/apt/doc/apt-key.gpg",
+        "fingerprint": "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3"
+      }
     },
     {
       "id": "grafana",
       "name": "Grafana Labs",
-      "source": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/ ; documenté ; Clé changée : gpg-full.key remplace gpg.key.",
+      "source": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/ ; documenté ; Clé changée : gpg-full.key remplace gpg.key. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://apt.grafana.com",
         "suite": "stable",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://apt.grafana.com/gpg-full.key"
+        "key": "https://apt.grafana.com/gpg-full.key",
+        "fingerprint": "B53AE77BADB630A683046005963FA27710458545"
       },
-      "rpm": {"url": "https://rpm.grafana.com", "key": "https://rpm.grafana.com/gpg-full.key"}
+      "rpm": {"url": "https://rpm.grafana.com", "key": "https://rpm.grafana.com/gpg-full.key", "fingerprint": "B53AE77BADB630A683046005963FA27710458545"}
     },
     {
       "id": "hashicorp",
       "name": "HashiCorp",
-      "source": "https://www.hashicorp.com/en/official-packaging-guide ; documenté ; Clé changée en septembre 2026.",
+      "source": "https://www.hashicorp.com/en/official-packaging-guide (clé du 10 septembre 2026, empreinte publiée)",
+      "versions": ["ubuntu", "debian", "fedora", "rhel"],
       "deb": {
         "url": "https://apt.releases.hashicorp.com",
         "suite": "{codename}",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://apt.releases.hashicorp.com/gpg"
+        "key": "https://apt.releases.hashicorp.com/gpg",
+        "fingerprint": "D55C0D1AC78A8D8126CB631CFC9CA96ACA026560"
       },
-      "rpm": {"url": "https://rpm.releases.hashicorp.com/{id}/hashicorp.repo"}
+      "rpm": {
+        "url": "https://rpm.releases.hashicorp.com/{id}/hashicorp.repo",
+        "variants": [
+          {"systems": ["rhel"], "url": "https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo"}
+        ]
+      }
+    },
+    {
+      "id": "incus",
+      "name": "Incus (Zabbly)",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["ubuntu", "debian"],
+      "deb": {
+        "url": "https://pkgs.zabbly.com/incus/stable",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://pkgs.zabbly.com/key.asc",
+        "fingerprint": "4EFC590696CB15B87C73A3AD82CC8797C838DCFD"
+      }
     },
     {
       "id": "kubernetes",
       "name": "Kubernetes",
       "notes": "Un dépôt par version mineure.",
-      "source": "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/ ; documenté",
+      "source": "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/ ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/",
         "suite": "/",
         "architectures": ["amd64", "arm64"],
-        "key": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/Release.key"
+        "key": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/Release.key",
+        "fingerprint": "DE15B14486CD377B9E876E1A234654DA9A296436"
       },
-      "rpm": {"url": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/", "key": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/repodata/repomd.xml.key"}
+      "rpm": {
+        "url": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/",
+        "key": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/repodata/repomd.xml.key",
+        "fingerprint": "DE15B14486CD377B9E876E1A234654DA9A296436"
+      }
     },
     {
       "id": "mariadb",
       "name": "MariaDB",
-      "source": "https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/ ; documenté ; à vérifier : deb.uri, deb.key",
+      "source": "https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/ ; documenté, deb.key ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://deb.mariadb.org/11.8/{id}",
         "suite": "{codename}",
@@ -158,6 +284,7 @@
       "id": "microsoft-azure-cli",
       "name": "Microsoft Azure CLI",
       "source": "packages.microsoft.com/repos/azure-cli ; essayé",
+      "versions": ["ubuntu 22.04", "ubuntu 24.04", "ubuntu 26.04", "debian 11", "debian 12"],
       "deb": {
         "url": "https://packages.microsoft.com/repos/azure-cli",
         "suite": "{codename}",
@@ -171,6 +298,7 @@
       "id": "microsoft-code",
       "name": "Microsoft Visual Studio Code",
       "source": "https://code.visualstudio.com/docs/setup/linux ; essayé",
+      "versions": ["ubuntu", "debian", "fedora", "opensuse", "rhel 8", "rhel 9"],
       "deb": {
         "url": "https://packages.microsoft.com/repos/code",
         "suite": "stable",
@@ -190,6 +318,7 @@
       "id": "microsoft-edge",
       "name": "Microsoft Edge",
       "source": "packages.microsoft.com/repos/edge-stable ; essayé",
+      "versions": ["ubuntu", "debian", "fedora", "opensuse", "rhel 8", "rhel 9"],
       "deb": {
         "url": "https://packages.microsoft.com/repos/edge-stable",
         "suite": "stable",
@@ -208,46 +337,42 @@
     {
       "id": "microsoft-prod",
       "name": "Microsoft (.NET, PowerShell, SQL Server)",
-      "source": "packages.microsoft.com ; essayé ; Deux clés : l'ancienne (RSA 2048, 2015) signe les dépôts ouverts avant 2025, la nouvelle (RSA 4096, 2023) les suivants. Donner les deux clés au dépôt évite l'erreur.",
-      "versions": ["ubuntu 24.04", "debian 12", "rhel 9"],
-      "deb": {
-        "url": "https://packages.microsoft.com/{id}/{version}/prod",
-        "suite": "{codename}",
-        "components": ["main"],
-        "architectures": ["amd64", "arm64"],
-        "key": "https://packages.microsoft.com/keys/microsoft.asc",
-        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
-      },
-      "rpm": {
-        "url": "https://packages.microsoft.com/{id}/{version}/prod/",
-        "key": "https://packages.microsoft.com/keys/microsoft.asc",
-        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
-      }
-    },
-    {
-      "id": "microsoft-prod-2025",
-      "name": "Microsoft (.NET, PowerShell, SQL Server)",
-      "source": "packages.microsoft.com ; essayé ; Deux clés : l'ancienne (RSA 2048, 2015) signe les dépôts ouverts avant 2025, la nouvelle (RSA 4096, 2023) les suivants. Donner les deux clés au dépôt évite l'erreur.",
-      "versions": ["ubuntu 26.04", "debian 13", "rhel 10", "fedora 43", "opensuse 16"],
+      "source": "packages.microsoft.com ; essayé : signature de chaque index lue le 2026-12-23 ; l'ancienne clé signe les dépôts ouverts avant 2025.",
+      "versions": ["ubuntu", "debian", "fedora", "rhel", "opensuse"],
       "deb": {
         "url": "https://packages.microsoft.com/{id}/{version}/prod",
         "suite": "{codename}",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
         "key": "https://packages.microsoft.com/keys/microsoft-2025.asc",
-        "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B"
+        "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B",
+        "variants": [
+          {
+            "systems": ["ubuntu 20.04", "ubuntu 22.04", "ubuntu 24.04", "debian 11", "debian 12"],
+            "key": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ]
       },
       "rpm": {
         "url": "https://packages.microsoft.com/{id}/{version}/prod/",
         "key": "https://packages.microsoft.com/keys/microsoft-2025.asc",
-        "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B"
+        "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B",
+        "variants": [
+          {"systems": ["opensuse"], "url": "https://packages.microsoft.com/opensuse/16/prod/"},
+          {
+            "systems": ["rhel 8", "rhel 9", "fedora 41", "fedora 42"],
+            "key": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ]
       }
     },
     {
       "id": "mozilla",
       "name": "Mozilla",
       "notes": "Priorité 1000 : sans elle, Ubuntu installe le snap.",
-      "source": "https://support.mozilla.org/en-US/kb/install-firefox-linux ; documenté ; à vérifier : rpm.key",
+      "source": "https://support.mozilla.org/en-US/kb/install-firefox-linux ; documenté ; à vérifier : rpm.key ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://packages.mozilla.org/apt",
         "suite": "mozilla",
@@ -260,34 +385,82 @@
       "rpm": {"url": "https://packages.mozilla.org/rpm/firefox", "key": "https://packages.mozilla.org/rpm/firefox/signing-key.gpg"}
     },
     {
+      "id": "nginx",
+      "name": "nginx",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["ubuntu", "debian"],
+      "deb": {
+        "url": "https://nginx.org/packages/{id}",
+        "suite": "{codename}",
+        "components": ["nginx"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://nginx.org/keys/nginx_signing.key",
+        "fingerprint": "8540A6F18833A80E9C1653A42FD21310B49F6B46,573BFD6B3D8FBC641079A6ABABF5BD827BD9BF62,9E9BE90EACBCDE69FE9B204CBCDCD8A38D88A2B3"
+      }
+    },
+    {
       "id": "nodesource",
       "name": "NodeSource",
-      "source": "https://nodesource.com/products/distributions ; documenté ; à vérifier : deb.key",
+      "source": "https://nodesource.com/products/distributions ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://deb.nodesource.com/node_24.x",
         "suite": "nodistro",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://deb.nodesource.com/gpgkey/nodesource.gpg.key"
+        "key": "https://deb.nodesource.com/gpgkey/nodesource.gpg.key",
+        "fingerprint": "6F71F525282841EEDAF851B42F59B5F99B1BE0B4"
+      }
+    },
+    {
+      "id": "nvidia-container",
+      "name": "NVIDIA Container Toolkit",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresses rpm et de la clé de mémoire",
+      "deb": {
+        "url": "https://nvidia.github.io/libnvidia-container/stable/deb/$(ARCH)",
+        "suite": "/",
+        "architectures": ["amd64", "arm64"],
+        "key": "https://nvidia.github.io/libnvidia-container/gpgkey",
+        "fingerprint": "C95B321B61E88C1809C4F759DDCAE044F796ECB0"
+      },
+      "rpm": {
+        "url": "https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo",
+        "key": "https://nvidia.github.io/libnvidia-container/gpgkey",
+        "fingerprint": "C95B321B61E88C1809C4F759DDCAE044F796ECB0"
       }
     },
     {
       "id": "onlyoffice",
       "name": "ONLYOFFICE",
-      "source": "https://helpcenter.onlyoffice.com/desktop/installation/desktop-install-ubuntu.aspx ; documenté ; à vérifier : deb.key ; « squeeze » est un nom fixe.",
+      "source": "https://helpcenter.onlyoffice.com/desktop/installation/desktop-install-ubuntu.aspx ; documenté ; « squeeze » est un nom fixe. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://download.onlyoffice.com/repo/debian",
         "suite": "squeeze",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://download.onlyoffice.com/GPG-KEY-ONLYOFFICE"
+        "key": "https://download.onlyoffice.com/GPG-KEY-ONLYOFFICE",
+        "fingerprint": "E09CA29F6E178040EF22B4098320CA65CB2DE8E5"
       },
       "rpm": {"url": "https://download.onlyoffice.com/repo/centos/main/noarch/onlyoffice-repo.noarch.rpm"}
     },
     {
+      "id": "php-sury",
+      "name": "PHP (Ondřej Surý)",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["debian"],
+      "deb": {
+        "url": "https://packages.sury.org/php",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64", "armhf"],
+        "key": "https://packages.sury.org/php/apt.gpg",
+        "fingerprint": "15058500A0235D97F5D10063B188E2B695BD4743"
+      }
+    },
+    {
       "id": "postgresql",
       "name": "PostgreSQL",
-      "source": "https://www.postgresql.org/download/linux/ubuntu/ ; documenté",
+      "source": "https://www.postgresql.org/download/linux/ubuntu/ ; documenté ; extrepo-data 1.0.7 (empreinte)",
+      "versions": ["ubuntu", "debian", "fedora", "rhel"],
       "deb": {
         "url": "https://apt.postgresql.org/pub/repos/apt",
         "suite": "{codename}-pgdg",
@@ -296,104 +469,139 @@
         "key": "https://www.postgresql.org/media/keys/ACCC4CF8.asc",
         "fingerprint": "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8"
       },
-      "rpm": {"url": "https://download.postgresql.org/pub/repos/yum/reporpms/EL-{version}-x86_64/pgdg-redhat-repo-latest.noarch.rpm"}
+      "rpm": {
+        "url": "https://download.postgresql.org/pub/repos/yum/reporpms/EL-{version}-x86_64/pgdg-redhat-repo-latest.noarch.rpm",
+        "variants": [
+          {
+            "systems": ["fedora"],
+            "url": "https://download.postgresql.org/pub/repos/yum/reporpms/F-{version}-x86_64/pgdg-fedora-repo-latest.noarch.rpm"
+          }
+        ]
+      }
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["ubuntu", "debian"],
+      "deb": {
+        "url": "https://packages.redis.io/deb",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64", "armhf"],
+        "key": "https://packages.redis.io/gpg",
+        "fingerprint": "54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C"
+      }
     },
     {
       "id": "rpmfusion",
       "name": "RPM Fusion (libre)",
-      "source": "https://rpmfusion.org/Configuration/ ; documenté",
-      "versions": ["fedora"],
-      "rpm": {"url": "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-{version}.noarch.rpm"}
-    },
-    {
-      "id": "rpmfusion-el",
-      "name": "RPM Fusion (libre)",
       "notes": "RHEL et dérivées : EPEL et le dépôt crb d'abord.",
       "source": "https://rpmfusion.org/Configuration/ ; documenté",
-      "versions": ["rhel"],
-      "rpm": {"url": "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-{version}.noarch.rpm"}
+      "versions": ["fedora", "rhel"],
+      "rpm": {
+        "url": "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-{version}.noarch.rpm",
+        "variants": [
+          {"systems": ["rhel"], "url": "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-{version}.noarch.rpm"}
+        ]
+      }
     },
     {
       "id": "rpmfusion-nonfree",
       "name": "RPM Fusion (non libre)",
-      "source": "https://rpmfusion.org/Configuration/ ; documenté",
-      "versions": ["fedora"],
-      "rpm": {"url": "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-{version}.noarch.rpm"}
-    },
-    {
-      "id": "rpmfusion-nonfree-el",
-      "name": "RPM Fusion (non libre)",
       "notes": "RHEL et dérivées : EPEL et le dépôt crb d'abord.",
       "source": "https://rpmfusion.org/Configuration/ ; documenté",
-      "versions": ["rhel"],
-      "rpm": {"url": "https://mirrors.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-{version}.noarch.rpm"}
+      "versions": ["fedora", "rhel"],
+      "rpm": {
+        "url": "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-{version}.noarch.rpm",
+        "variants": [
+          {"systems": ["rhel"], "url": "https://mirrors.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-{version}.noarch.rpm"}
+        ]
+      }
     },
     {
       "id": "signal",
       "name": "Signal",
-      "source": "https://signal.org/download/linux/ ; documenté ; « xenial » est un nom fixe, valable pour toutes les versions.",
+      "source": "https://signal.org/download/linux/ ; documenté ; « xenial » est un nom fixe, valable pour toutes les versions. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://updates.signal.org/desktop/apt",
         "suite": "xenial",
         "components": ["main"],
         "architectures": ["amd64"],
-        "key": "https://updates.signal.org/desktop/apt/keys.asc"
+        "key": "https://updates.signal.org/desktop/apt/keys.asc",
+        "fingerprint": "DBA36B5181D0C816F630E889D980A17457F6FB06"
       }
     },
     {
       "id": "spotify",
       "name": "Spotify",
-      "source": "https://www.spotify.com/download/linux/ ; documenté ; La clé change souvent : lire l'adresse sur la page au moment de construire.",
+      "source": "https://www.spotify.com/download/linux/ ; documenté ; La clé change souvent : lire l'adresse sur la page au moment de construire. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://repository.spotify.com",
         "suite": "stable",
         "components": ["non-free"],
         "architectures": ["amd64"],
-        "key": "https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.gpg"
+        "key": "https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.gpg",
+        "fingerprint": "E1096BCBFF6D418796DE78515384CE82BA52C83A"
       }
     },
     {
       "id": "sublime",
       "name": "Sublime Text",
-      "source": "https://www.sublimetext.com/docs/linux_repositories.html ; documenté",
+      "source": "https://www.sublimetext.com/docs/linux_repositories.html ; documenté ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://download.sublimetext.com/",
         "suite": "apt/stable/",
         "architectures": ["amd64", "arm64"],
-        "key": "https://download.sublimetext.com/sublimehq-pub.gpg"
+        "key": "https://download.sublimetext.com/sublimehq-pub.gpg",
+        "fingerprint": "EBC733B78AAB352DC773BF857FE2FA12CF6E38F2"
       },
       "rpm": {"url": "https://download.sublimetext.com/rpm/stable/x86_64/sublime-text.repo", "key": "https://download.sublimetext.com/sublimehq-rpm-pub.gpg"},
-      "pacman": {"url": "https://download.sublimetext.com/arch/stable/x86_64", "key": "https://download.sublimetext.com/sublimehq-pub.gpg"}
+      "pacman": {
+        "url": "https://download.sublimetext.com/arch/stable/x86_64",
+        "key": "https://download.sublimetext.com/sublimehq-pub.gpg",
+        "fingerprint": "EBC733B78AAB352DC773BF857FE2FA12CF6E38F2"
+      }
     },
     {
       "id": "tailscale",
       "name": "Tailscale",
-      "source": "https://pkgs.tailscale.com/stable/ ; documenté",
+      "source": "https://pkgs.tailscale.com/stable/ ; documenté ; extrepo-data 1.0.7 (empreinte)",
+      "versions": ["ubuntu", "debian", "fedora", "rhel"],
       "deb": {
         "url": "https://pkgs.tailscale.com/stable/{id}",
         "suite": "{codename}",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://pkgs.tailscale.com/stable/{id}/{codename}.noarmor.gpg"
+        "key": "https://pkgs.tailscale.com/stable/{id}/{codename}.noarmor.gpg",
+        "fingerprint": "2596A99EAAB33821893C0A79458CA832957F5868"
       },
-      "rpm": {"url": "https://pkgs.tailscale.com/stable/{id}/tailscale.repo"}
+      "rpm": {
+        "url": "https://pkgs.tailscale.com/stable/{id}/{version}/tailscale.repo",
+        "variants": [
+          {"systems": ["fedora"], "url": "https://pkgs.tailscale.com/stable/fedora/tailscale.repo"}
+        ]
+      }
     },
     {
       "id": "teamviewer",
       "name": "TeamViewer",
-      "source": "https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/download-and-installation/linux/ ; de mémoire ; Adresse du dépôt confirmée seulement par le forum de l'éditeur ; le paquet ajoute lui-même dépôt et clé.",
+      "source": "https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/download-and-installation/linux/ ; de mémoire ; Adresse du dépôt confirmée seulement par le forum de l'éditeur ; le paquet ajoute lui-même dépôt et clé. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://linux.teamviewer.com/deb",
         "suite": "stable",
         "components": ["main"],
         "architectures": ["amd64"],
-        "key": "https://linux.teamviewer.com/pubkey/currentkey.asc"
+        "key": "https://linux.teamviewer.com/pubkey/currentkey.asc",
+        "fingerprint": "AB2985BDE164897BA46EA69A234FAACB575B15D1",
+        "addedByPackage": true
       }
     },
     {
       "id": "virtualbox",
       "name": "Oracle VirtualBox",
-      "source": "https://www.virtualbox.org/wiki/Linux_Downloads ; documenté ; à vérifier : deb.uri",
+      "source": "https://www.virtualbox.org/wiki/Linux_Downloads ; documenté ; extrepo-data 1.0.7 (empreinte)",
+      "versions": ["ubuntu", "debian", "fedora", "rhel", "opensuse"],
       "deb": {
         "url": "https://download.virtualbox.org/virtualbox/debian",
         "suite": "{codename}",
@@ -402,26 +610,53 @@
         "key": "https://www.virtualbox.org/download/oracle_vbox_2016.asc",
         "fingerprint": "B9F8D658297AF3EFC18D5CDFA2F683C52980AECF"
       },
-      "rpm": {"url": "https://download.virtualbox.org/virtualbox/rpm/el/virtualbox.repo", "key": "https://www.virtualbox.org/download/oracle_vbox_2016.asc"}
+      "rpm": {
+        "url": "https://download.virtualbox.org/virtualbox/rpm/{id}/virtualbox.repo",
+        "key": "https://www.virtualbox.org/download/oracle_vbox_2016.asc",
+        "fingerprint": "B9F8D658297AF3EFC18D5CDFA2F683C52980AECF",
+        "variants": [
+          {"systems": ["rhel"], "url": "https://download.virtualbox.org/virtualbox/rpm/el/virtualbox.repo"}
+        ]
+      }
     },
     {
       "id": "wazuh",
       "name": "Wazuh",
-      "source": "https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-linux.html ; documenté ; à vérifier : deb.key, rpm.key ; Version 5 : packages.wazuh.com/production/5.x/apt/. WAZUH_MANAGER se donne à l'installation.",
+      "source": "https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-linux.html ; documenté, rpm.key ; Version 5 : packages.wazuh.com/production/5.x/apt/. WAZUH_MANAGER se donne à l'installation. ; extrepo-data 1.0.7 (empreinte)",
       "deb": {
         "url": "https://packages.wazuh.com/4.x/apt/",
         "suite": "stable",
         "components": ["main"],
         "architectures": ["amd64", "arm64"],
-        "key": "https://packages.wazuh.com/key/GPG-KEY-WAZUH"
+        "key": "https://packages.wazuh.com/key/GPG-KEY-WAZUH",
+        "fingerprint": "0DCFCA5547B19D2A6099506096B3EE5F29111145"
       },
-      "rpm": {"url": "https://packages.wazuh.com/4.x/yum/", "key": "https://packages.wazuh.com/key/GPG-KEY-WAZUH"}
+      "rpm": {
+        "url": "https://packages.wazuh.com/4.x/yum/",
+        "key": "https://packages.wazuh.com/key/GPG-KEY-WAZUH",
+        "fingerprint": "0DCFCA5547B19D2A6099506096B3EE5F29111145"
+      }
+    },
+    {
+      "id": "winehq",
+      "name": "WineHQ",
+      "source": "extrepo-data 1.0.7 (empreinte) ; adresse de la clé de mémoire",
+      "versions": ["ubuntu", "debian"],
+      "deb": {
+        "url": "https://dl.winehq.org/wine-builds/{id}",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "i386"],
+        "key": "https://dl.winehq.org/wine-builds/winehq.key",
+        "fingerprint": "D43F640145369C51D786DDEA76F1A20FF987672F"
+      }
     },
     {
       "id": "zabbix",
       "name": "Zabbix",
       "source": "https://www.zabbix.com/documentation/current/en/manual/installation/upgrade/packages/debian_ubuntu ; documenté ; Même disposition pour 7.0 (longue durée), non confirmée.",
-      "deb": {"url": "https://repo.zabbix.com/zabbix/8.0/release/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_8.0+ubuntu{version}_all.deb"}
+      "versions": ["ubuntu", "debian"],
+      "deb": {"url": "https://repo.zabbix.com/zabbix/8.0/release/{id}/pool/main/z/zabbix-release/zabbix-release_latest_8.0+{id}{version}_all.deb"}
     }
   ]
 }

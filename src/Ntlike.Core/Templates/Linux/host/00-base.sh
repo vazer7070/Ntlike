@@ -102,16 +102,42 @@ ntl_input() {
     path=$(ntl_path "$2")
     real=$NTL_SESSION/sources/$name target=$NTL_SHARE/inputs/$name
     [ -e "$path" ] || { printf 'Introuvable : %s\n' "$2" >&2; return 1; }
+    ntl_drop_input "$name"
     if [ -d "$path" ]; then mkdir -p -- "$real" "$target"; else : >"$real"; : >"$target"; fi
     mount --bind -- "$path" "$real"
     mount -o remount,bind,ro -- "$real"
     mount --bind -- "$real" "$target"
 }
 
-# ntl_run host|root ÉTAPE : exécute ÉTAPE.sh du partage ; l'entrée standard porte ses secrets.
+# ntl_drop_input NOM : le nom peut resservir, pour un fichier comme pour un dossier.
+ntl_drop_input() {
+    local path
+    for path in "$NTL_SHARE/inputs/$1" "$NTL_SESSION/sources/$1"; do
+        while mountpoint -q -- "$path"; do umount -l -- "$path"; done
+        if [ -d "$path" ]; then rmdir -- "$path"; else rm -f -- "$path"; fi
+    done
+}
+
+ntl_drop_inputs() {
+    local name
+    while IFS= read -r -d '' name; do ntl_drop_input "$name"; done < <(find "$NTL_SHARE/inputs" -mindepth 1 -maxdepth 1 -printf '%f\0')
+}
+
+# ntl_run host|root|own ÉTAPE : exécute ÉTAPE.sh du partage ; l'entrée standard porte ses secrets. « own » : dans l'image, sans les fichiers
+# de la construction (ntl_lend_files), pour une étape qui change ceux de l'image.
 ntl_run() {
-    if [ "$1" = root ]; then
-        env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 TERM=dumb \
+    local code=0
+    ntl_take_back   # étape précédente tuée
+    if [ "$1" = root ]; then ntl_lend_files; fi
+    ntl_run_step "$@" || code=$?
+    if [ "$1" != host ]; then ntl_take_back; fi
+    ntl_drop_inputs
+    return "$code"
+}
+
+ntl_run_step() {
+    if [ "$1" != host ]; then
+        env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/ntlike/bin HOME=/root LANG=C.UTF-8 TERM=dumb \
             NTL_MOMENT=image NTL_DIR=/run/ntlike NTL_OUT=/run/ntlike/outputs NTL_TARGET= \
             DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true DPKG_FORCE=unsafe-io,confdef,confold \
             INITRD=No NEEDRESTART_SUSPEND=1 SYSTEMD_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 \

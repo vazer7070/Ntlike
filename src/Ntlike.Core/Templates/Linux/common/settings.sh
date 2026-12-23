@@ -246,15 +246,13 @@ ntl_setting_mode() {
     chmod -- "$2" "$NTL_TARGET$1"
 }
 
-# ntl_setting_link CHEMIN CIBLE. Pendant la construction, /etc/resolv.conf est celui de l'hôte, monté : son contenu passe derrière le lien.
+# ntl_setting_link CHEMIN CIBLE. Pendant la construction, /etc/resolv.conf est une copie de celui de l'hôte : elle passe derrière le lien,
+# pour la suite de l'étape.
 ntl_setting_link() {
-    local names=''
     NTL_SETTING_DONE=1
     mkdir -p -- "$(dirname -- "$NTL_TARGET$1")"
-    if grep -qsF " $NTL_TARGET$1 " /proc/self/mountinfo; then
-        names=$(cat "$NTL_TARGET$1")
-        umount -- "$NTL_TARGET$1"
-        if [[ $2 == /run/* ]]; then ntl_write "$2" 0644 "$names"$'\n'; fi
+    if [ "$NTL_MOMENT" = image ] && [ "$1" = /etc/resolv.conf ] && [[ $2 == /run/* ]] && [ -f "$NTL_TARGET$1" ] && [ ! -e "$NTL_TARGET$2" ]; then
+        ntl_write "$2" 0644 "$(cat "$NTL_TARGET$1")"$'\n'
     fi
     ln -sfn -- "$2" "$NTL_TARGET$1"
 }

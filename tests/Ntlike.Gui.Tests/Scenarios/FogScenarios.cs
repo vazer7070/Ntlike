@@ -117,9 +117,11 @@ internal sealed class FogScenarios : IGuiScenarioSource
     ];
 
     /// <summary>Preset complet et serveur rempli, connexion ouverte.</summary>
-    internal static void Connect(TestHost host, FakeDismService dism)
+    internal static void Connect(TestHost host, FakeDismService dism, string address = FakeFogSite.Url)
     {
-        host.Session.LoadPreset(CreatePreset(), @"C:\Presets\postes-fog.ntlike.json");
+        var preset = CreatePreset();
+        preset.Deployment.Fog.ServerUrl = address;
+        host.Session.LoadPreset(preset, @"C:\Presets\postes-fog.ntlike.json");
         SampleImage.Mount(host, dism);
         Fill(host.Get<FakeFogSite>());
         Wait(host.Get<FogConnection>().ConnectAsync());

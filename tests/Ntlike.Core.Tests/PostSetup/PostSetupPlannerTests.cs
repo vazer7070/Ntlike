@@ -210,7 +210,7 @@ public class PostSetupPlannerTests
         var postSetup = steps.WrittenFile(Scripts + @"\PostSetup.ps1").Content;
         Assert.Contains("-ContinueOnError $true -Sensitive -ScriptBlock { Invoke-NtlikeScriptItem -Item $script:NtlikeScripts['01-licence'] }", postSetup);
         Assert.Contains("-Sensitive -RemoveScriptFile -ScriptFile (Join-Path $NtlikeRoot 'Scripts\\Secrets\\Hook-01-jonction-au-domaine.ps1')", postSetup);
-        Assert.Contains("    if (-not $script:NtlikeRestartPending) { Remove-NtlikeSecrets }\r\n}", postSetup);
+        Assert.Contains("    if ($owner -and (-not $script:NtlikeRestartPending)) { Remove-NtlikeSecrets }\r\n    Exit-NtlikeMutex -Mutex $mutex\r\n}", postSetup);
     }
 
     [Fact]

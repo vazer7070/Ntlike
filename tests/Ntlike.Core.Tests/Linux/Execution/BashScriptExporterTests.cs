@@ -60,14 +60,14 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(0, code);
         Assert.Contains("002  Écrire d'un secret", list, StringComparison.Ordinal);
 
-        (code, var missing) = Bash($"cd {_directory} && env PATH=/usr/bin:/bin:/usr/sbin:/sbin bash {script} --work {_directory}/travail");
+        (code, var missing) = Bash($"cd {_directory} && env PATH=/usr/bin:/bin:/usr/sbin:/sbin bash {script} --work travail");
         output.WriteLine(missing);
         Assert.Equal(1, code);
         Assert.Contains("Programme absent : programme-inconnu", missing, StringComparison.Ordinal);
         Assert.Contains(@"Introuvable : D:\Fichiers\source.txt (option --map)", missing, StringComparison.Ordinal);
         Assert.Contains("Preset introuvable", missing, StringComparison.Ordinal);
         Assert.DoesNotContain("[001/", missing, StringComparison.Ordinal);
-        Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail").Select(d => Path.GetFileName(d)!));
+        Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail/ntlike").Select(d => Path.GetFileName(d)!));
 
         Assert.Equal(64, Bash($"bash {script} --inconnu").Code);
         Assert.Equal(64, Bash($"bash {script} --map sans-valeur").Code);
@@ -113,7 +113,7 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal("é", Encoding.Unicode.GetString(File.ReadAllBytes(_directory + "/sortie/Output/seize.txt")[2..]));
         Assert.Equal("après", File.ReadAllText(_directory + "/sortie/Output/apres.txt").Trim());
         Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", _directory + "/ici.json", "--yes", "--workspace", _directory + "/sortie"], File.ReadAllLines(_directory + "/appel"));
-        Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail").Select(d => Path.GetFileName(d)!));
+        Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail/ntlike").Select(d => Path.GetFileName(d)!));
         Assert.DoesNotContain(_directory, File.ReadAllText("/proc/mounts"), StringComparison.Ordinal);
     }
 

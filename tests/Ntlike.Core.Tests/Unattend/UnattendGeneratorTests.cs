@@ -747,8 +747,49 @@ public sealed class UnattendGeneratorTests
         Assert.Equal("CORP", autoLogon.Value("Domain"));
         Assert.Equal("K1osk", autoLogon.Value("Password/Value"));
         Assert.Equal("true", autoLogon.Value("Password/PlainText"));
-        Assert.Equal("3", autoLogon.Value("LogonCount"));
+
+        // Windows en ajoute une.
+        Assert.Equal("2", autoLogon.Value("LogonCount"));
         Assert.DoesNotContain(UnattendGenerator.ResetAutoLogonCountCommand, document.Commands("oobeSystem"));
+    }
+
+    /// <summary>Une seule ouverture : le compteur n'est pas remis à zéro quand la post-installation le garde jusqu'à sa fin.</summary>
+    [Theory]
+    [InlineData(false, "0x0")]
+    [InlineData(true, "0x1")]
+    public void Single_auto_logon_is_ended_by_its_command_unless_the_post_installation_does_it(bool kept, string expected)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var key = @"HKCU\Software\NTLikeTests\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Run($"/d /c reg add \"{key}\" /v AutoLogonCount /t REG_DWORD /d 1 /f");
+            if (kept)
+            {
+                Run($"/d /c reg add \"{key}\" /v NTLikeAutoLogonCount /t REG_DWORD /d 0 /f");
+            }
+
+            var command = UnattendGenerator.ResetAutoLogonCountCommand.Replace(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", key, StringComparison.Ordinal);
+            Run(command["cmd.exe ".Length..]);
+
+            Assert.Matches($@"AutoLogonCount\s+REG_DWORD\s+{expected}\b", Run($"/d /c reg query \"{key}\" /v AutoLogonCount"));
+        }
+        finally
+        {
+            Run($"/d /c reg delete \"{key}\" /f");
+        }
+
+        static string Run(string arguments)
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", arguments) { RedirectStandardOutput = true })!;
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return output;
+        }
     }
 
     [Fact]

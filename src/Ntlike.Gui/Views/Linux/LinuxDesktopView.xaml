@@ -6,10 +6,9 @@
     <ResourceDictionary Source="Rows/RowFields.xaml" />
   </UserControl.Resources>
   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" TextWrapping="Wrap"
-               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <ContentControl DockPanel.Dock="Top" Content="{Binding Reading}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     <TabControl SelectedIndex="{Binding SelectedTab}">
-      <TabItem Header="Environnement">
+      <TabItem Header="Session">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <Grid Margin="0,0,12,8">
             <Grid.ColumnDefinitions>
@@ -57,7 +56,7 @@
           </Grid>
         </ScrollViewer>
       </TabItem>
-      <TabItem Header="Épinglées">
+      <TabItem Header="Dock">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <Grid Margin="0,-6,12,8">
             <Grid.ColumnDefinitions>

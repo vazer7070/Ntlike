@@ -13,7 +13,7 @@ internal sealed record LinuxCommandResult(int? ExitCode, string Output, string E
 
 /// <summary>Hôte joint par une liaison qui lance <c>bash</c> en administrateur : processus de cet ordinateur ou commande SSH.</summary>
 /// <param name="name">Nom montré à l'utilisateur.</param>
-/// <param name="workDirectory">Dossier Linux des sessions, réservé à l'une d'elles à la fois.</param>
+/// <param name="workDirectory">Dossier de travail choisi (<see cref="LinuxHostSettings.WorkFolder"/>).</param>
 public abstract class LinuxShellHost(string name, string workDirectory) : ILinuxHost
 {
     /// <summary>
@@ -31,8 +31,8 @@ public abstract class LinuxShellHost(string name, string workDirectory) : ILinux
 
     public string Name { get; } = name;
 
-    /// <summary>Dossier Linux des sessions et du cache.</summary>
-    public string WorkDirectory { get; } = workDirectory;
+    /// <summary>Dossier Linux des sessions et du cache, réservé à une session à la fois ; il n'appartient qu'à NTLike.</summary>
+    public string WorkDirectory { get; } = LinuxHostSettings.WorkFolder(workDirectory);
 
     /// <summary>Taille maximale du cache, en octets ; null : aucune limite.</summary>
     public long? CacheLimit { get; init; }

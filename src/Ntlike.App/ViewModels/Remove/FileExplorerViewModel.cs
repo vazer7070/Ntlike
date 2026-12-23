@@ -244,8 +244,9 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
 
             using var operation = _busy.Begin("Extraction…");
             var progress = new Progress<(int Done, int Total)>(p => _busy.Report(100.0 * p.Done / Math.Max(p.Total, 1), $"Extraction : {p.Done} sur {p.Total}"));
-            var count = await _extractor.ExtractAsync(image.MountDirectory, paths, destination, progress, cancellationToken);
-            _log.Success($"{RemoveText.Count(count, "fichier extrait", "fichiers extraits")} dans {destination}");
+            var (count, links) = await _extractor.ExtractAsync(image.MountDirectory, paths, destination, progress, cancellationToken);
+            var left = links == 0 ? string.Empty : $", {RemoveText.Count(links, "lien laissé", "liens laissés")}";
+            _log.Success($"{RemoveText.Count(count, "fichier extrait", "fichiers extraits")} dans {destination}{left}");
         }
         catch (OperationCanceledException)
         {

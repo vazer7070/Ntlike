@@ -235,7 +235,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
         var image = Session.LinuxImage;
         var family = image is null or { Family: LinuxFamily.Unknown } ? LinuxFamily.Debian : image.Family;
         _vendors.ReplaceAll(LinuxPackageCatalog.Default.Repositories.Where(r => r.AppliesTo(family, image?.Distribution, image?.Version))
-            .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Select(r => new Choice<Func<object>>(() => r.Create(family)!, r.Name)));
+            .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Select(r => new Choice<Func<object>>(() => r.Create(family, image?.Distribution, image?.Version)!, r.Name)));
     }
 
     private async Task LoadAsync(CancellationToken token)

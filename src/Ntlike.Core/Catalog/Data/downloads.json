@@ -114,14 +114,6 @@
       "page": "https://www.microsoft.com/evalcenter/download-windows-server-2012-r2"
     },
     {
-      "id": "windows-server-2012",
-      "family": "server",
-      "versions": ["2012"],
-      "days": 180,
-      "address": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2012",
-      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2012"
-    },
-    {
       "id": "hyper-v-server-2019",
       "family": "server",
       "versions": ["2019"],
@@ -355,18 +347,6 @@
           "sha256": "6612b5b1f53e845aacdf96e974bb119a3d9b4dcb5b82e65804ab7e534dc7b4d5"
         }
       ]
-    },
-    {
-      "id": "server-2012",
-      "family": "server",
-      "version": "2012",
-      "build": "9200",
-      "architecture": "x64",
-      "edition": "Standard, Datacenter",
-      "editionFamily": "server",
-      "evaluationDays": 180,
-      "page": "https://www.microsoft.com/evalcenter/download-windows-server-2012",
-      "images": []
     },
     {
       "id": "server-2008r2",

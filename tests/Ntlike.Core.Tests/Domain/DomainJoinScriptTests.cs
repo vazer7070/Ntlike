@@ -30,6 +30,8 @@ public sealed class DomainJoinScriptTests
         function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Write-Output "LOG|$Level|$Message" }
         function Wait-NtlikeNetwork { param([int]$TimeoutSeconds) return $true }
         function Request-NtlikeReboot { Write-Output 'REBOOT' }
+        function Get-NtlikeAutoLogon { return $null }
+        function Restore-NtlikeAutoLogon { param($Previous) }
         function Start-Sleep { param([int]$Seconds) Write-Output "SLEEP|$Seconds" }
         function Get-CimInstance { param([string]$ClassName) [pscustomobject]@{ PartOfDomain = $machine.PartOfDomain; Domain = $machine.Domain } }
         function Get-ItemProperty {

@@ -71,6 +71,15 @@ public class LinuxPackageGraphTests
         Assert.DoesNotContain(Graph.Effect(["bureau", "demo"]).Unused, p => p is "base" or "oublie" || p.StartsWith("linux-", StringComparison.Ordinal));
 
     [Fact]
+    public void Base_packages_never_become_unused()
+    {
+        var graph = new LinuxPackageGraph([Package("dnf", ["bash", "librepo"], isAutomatic: false), Package("bash", ["readline"], isAutomatic: true), Package("readline", isAutomatic: true), Package("librepo", isAutomatic: true)]);
+
+        Assert.Equal(["librepo"], graph.Effect(["dnf"]).Unused);
+        Assert.Equal(["dnf"], graph.Effect(["bash"]).Dependents);
+    }
+
+    [Fact]
     public void Lines_are_applied_in_order()
     {
         Assert.Equal(["linux-image-6.8.0-31-generic"], Graph.Choose(["linux-*", "!linux-modules-*"]));

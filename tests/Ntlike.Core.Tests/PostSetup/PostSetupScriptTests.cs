@@ -78,8 +78,8 @@ public class PostSetupScriptTests
 
         Assert.Contains("Invoke-NtlikeStep -Name 'Logiciel 01 : Paquet' -ContinueOnError $false -ScriptBlock { Install-NtlikeSoftware -Item $script:NtlikeSoftware['01-paquet'] }", body);
         Assert.Contains("Invoke-NtlikeStep -Name 'Script 01 : Bloquant' -ContinueOnError $false -ScriptBlock { Invoke-NtlikeScriptItem -Item $script:NtlikeScripts['01-bloquant'] }", body);
-        Assert.Contains("Invoke-NtlikeStep -Name 'Extrait (début) : Critique' -ContinueOnError $false -ScriptText @'\r\nthrow 'x'\r\n'@", body);
-        Assert.Contains("Invoke-NtlikeStep -Name 'Extrait (début) : Toléré' -ContinueOnError $true -ScriptText @'\r\nthrow 'y'\r\n'@", body);
+        Assert.Contains("Invoke-NtlikeStep -Name 'Extrait (début) : Critique' -ContinueOnError $false -Replay -ScriptText @'\r\nthrow 'x'\r\n'@", body);
+        Assert.Contains("Invoke-NtlikeStep -Name 'Extrait (début) : Toléré' -ContinueOnError $true -Replay -ScriptText @'\r\nthrow 'y'\r\n'@", body);
     }
 
     [Fact]

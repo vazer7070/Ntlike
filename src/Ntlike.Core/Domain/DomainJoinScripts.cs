@@ -295,6 +295,7 @@ internal static class DomainJoinScripts
     /// supplémentaire sans création de compte ni unité d'organisation (le compte reste où il est), comme les clients FOG.
     /// </summary>
     private const string JoinBlock = """
+        $ntlAutoLogon = Get-NtlikeAutoLogon
         $ntlJoinLog = Join-Path $env:SystemRoot 'debug\netsetup.log'
         $ntlJoined = $false
         $ntlStop = $false
@@ -333,6 +334,8 @@ internal static class DomainJoinScripts
             throw "Jonction au domaine $ntlDomainName impossible : $ntlLastError"
         }
         Write-NtlikeLog -Message "Poste joint au domaine $ntlDomainName."
+        Restore-NtlikeAutoLogon -Previous $ntlAutoLogon
+        $ntlAutoLogon = $null
         """;
 
     /// <summary>Extrait d'ajout de comptes du domaine aux administrateurs locaux (poste déjà joint).</summary>
@@ -406,7 +409,9 @@ internal static class DomainJoinScripts
         Line("    Write-NtlikeLog -Message 'Le poste est membre d''un domaine : le groupe de travail n''est pas modifié.' -Level Warning");
         Line("}");
         Line("elseif ($ntlComputerSystem.Workgroup -ne $ntlWorkgroup) {");
+        Line("    $ntlAutoLogon = Get-NtlikeAutoLogon");
         Line("    Add-Computer -WorkgroupName $ntlWorkgroup -Force -ErrorAction Stop");
+        Line("    Restore-NtlikeAutoLogon -Previous $ntlAutoLogon");
         Line("    Write-NtlikeLog -Message \"Poste placé dans le groupe de travail $ntlWorkgroup.\"");
         Line("    Request-NtlikeReboot");
         Line("}");

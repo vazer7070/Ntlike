@@ -11,11 +11,11 @@ savoir où sont les anciens catalogues. NTLike s'annonce `NTLike/<version>`. Auc
 
 | Source | Adresse | Lue | Vérification | Essai réel |
 |---|---|---|---|---|
-| Windows 11 26H2 et 25H2 | Pages 108844 et 108396 du Centre de téléchargement : lien vers `products*.xml` ou `.cab` | À l'ouverture de la page, une fois par jour | https, hôte de Microsoft ; SHA-1 ou SHA-256 par fichier | Jamais |
-| Windows 11 24H2, Windows 10 22H2 | `fwlink 2156292` et `841361` | À l'ouverture de la page, une fois par jour | Idem | Jamais |
-| Versions plus anciennes de 10 et 11 | Index du projet WoR (`index`) : dates et liens des catalogues | Sur demande, une fois par jour ; un catalogue daté est gardé pour toujours | Seuls les liens https de Microsoft sont suivis | Jamais : forme du XML inconnue |
-| Évaluations, toutes langues (`evaluations`) | Pages `evalcenter/download-<produit>` | Pour le produit regardé, une fois par jour | Aucune empreinte publiée : taille annoncée par le serveur, puis contenu de l'ISO | Jamais |
-| Évaluations en-US recensées (`isoImages`) | Adresses de dockur/windows | Livrées avec NTLike | SHA-256 pour les fichiers recensés avec leur empreinte | Jamais |
+| Windows 11 26H2 et 25H2 | Pages 108844 et 108396 du Centre de téléchargement : lien vers `products*.xml` ou `.cab` | À l'ouverture de la page, une fois par jour | https, hôte de Microsoft ; SHA-1 ou SHA-256 par fichier | 23 décembre 2026 : 26300.9457 et 26200.6584 |
+| Windows 11 24H2, Windows 10 22H2 | `fwlink 2156292` et `841361` | À l'ouverture de la page, une fois par jour | Idem | 23 décembre 2026 : 26100.4349 et 19045.3803 |
+| Versions plus anciennes de 10 et 11 | Index du projet WoR (`index`) : dates et liens des catalogues | Sur demande, une fois par jour ; un catalogue daté est gardé pour toujours | Seuls les liens https de Microsoft sont suivis | 23 décembre 2026 : index, puis Windows 10 1809 (17763.379) |
+| Évaluations, toutes langues (`evaluations`) | Pages `evalcenter/download-<produit>` | Pour le produit regardé, une fois par jour | Aucune empreinte publiée : taille annoncée par le serveur, puis contenu de l'ISO | 23 décembre 2026 : Windows 11 Entreprise et IoT, Server 2025, 2022, 2019, 2016, 2012 R2, Hyper-V Server 2019 |
+| Évaluations en-US recensées (`isoImages`) | Adresses de dockur/windows | Livrées avec NTLike | SHA-256 pour les fichiers recensés avec leur empreinte | Windows 11 Entreprise 25H2, téléchargée en entier |
 | Adresse de l'utilisateur | https, http, chemin réseau ou local | — | SHA-256 facultatif ; http sans empreinte seulement si `AllowInsecure` | — |
 | Pages publiques (`pages`) | Ouvertes dans le navigateur, jamais automatisées | — | — | — |
 
@@ -25,8 +25,9 @@ savoir où sont les anciens catalogues. NTLike s'annonce `NTLike/<version>`. Auc
   lui, ses voisins, ses ancêtres et dans l'adresse. Il annonce les versions sans lire leurs catalogues.
 - **Choix du catalogue** (`CatalogSearch`) : le plus récent dont le build est celui de la version ; sans build, celui que la date de sortie (`releases`) désigne. Au plus cinq
   catalogues lus pour une version.
-- **Évaluations** (`EvaluationReader`) : la langue vient de `culture`, sinon de la redirection de chaque lien, demandée par `HEAD` et non suivie. Quatre requêtes à la fois, 150
-  liens au plus. Page illisible : les adresses en-US recensées restent.
+- **Évaluations** (`EvaluationReader`) : la langue vient de `culture`, sinon de l'adresse de l'ISO au bout des redirections de chaque lien (six au plus, demandées par `HEAD`, ou
+  `GET` si le serveur le refuse) ; l'ISO n'est pas ouverte. Quatre liens à la fois, 150 au plus. Page illisible : les adresses en-US recensées restent, et l'erreur nomme
+  le serveur où les liens mènent.
 - **Version** : lue dans le nom du fichier (`26300.1234.…`) par `WindowsReleases` ; un build inconnu est montré par son numéro.
 - **http** : les `.esd` sont servis en http. C'est accepté parce que l'empreinte vient du catalogue, lu en https. Un catalogue qui désigne un hôte
   hors de `microsoft.com` et `windowsupdate.com` perd ces fichiers.
@@ -116,8 +117,10 @@ var item = await downloader.RunAsync(library, library.Add(images[0]), options: n
 
 ## Limites
 
-- Rien n'a été essayé contre un vrai serveur. À vérifier en premier : la page 108844, puis la forme de l'index. Si l'une d'elles n'est pas comprise, l'import d'un catalogue
-  pris sur la page Microsoft reste possible.
+- Essais réels : listes lues, neuf téléchargements commencés puis arrêtés, une seule image reçue en entier (Windows 11 Entreprise 25H2, fr-FR). La page d'évaluation de Windows 10
+  Entreprise n'a pas été lue.
+- Si une page change au point de n'être plus comprise, l'import d'un catalogue pris sur la page Microsoft reste possible.
+- Windows Server 2012 n'a plus de page d'évaluation (erreur 404) : seule une adresse personnelle ou un fichier local convient.
 - L'index s'arrête, d'après ce qui en est publié, à fin 2023. Une version dont Microsoft a retiré le catalogue ou les fichiers n'est plus téléchargeable : sa ligne ouvre la page Microsoft.
 - Les catalogues ne couvrent ni Windows Server ni les LTSC : seules des évaluations, ou une adresse personnelle.
 - La taille et l'empreinte des évaluations autres qu'en-US ne sont pas connues d'avance.

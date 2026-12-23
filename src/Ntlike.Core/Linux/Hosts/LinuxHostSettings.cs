@@ -29,7 +29,7 @@ public sealed class LinuxHostSettings
 
     public LinuxSshSettings Ssh { get; set; } = new();
 
-    /// <summary>Dossier de travail sur le système Linux.</summary>
+    /// <summary>Dossier de travail sur le système Linux ; NTLike s'y tient dans <see cref="WorkFolder"/>.</summary>
     public string WorkDirectory { get; set; } = "/var/tmp/ntlike";
 
     /// <summary>Taille maximale du cache, en gigaoctets ; 0 : aucune limite.</summary>
@@ -48,6 +48,16 @@ public sealed class LinuxHostSettings
         return text is ['/', not '/', ..] && !text.Split('/').Contains("..") && !text.Any(char.IsControl)
             ? null
             : "Dossier Linux absolu attendu (/var/tmp/ntlike).";
+    }
+
+    /// <summary>
+    /// Dossier que NTLike emploie, vide et retire : celui qui est choisi s'il se nomme « ntlike », sinon un dossier « ntlike » dedans. Le
+    /// script exporté suit la même règle.
+    /// </summary>
+    public static string WorkFolder(string? path)
+    {
+        var folder = string.IsNullOrWhiteSpace(path) ? "/var/tmp/ntlike" : "/" + string.Join('/', path.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries).Where(p => p != "."));
+        return folder.EndsWith("/ntlike", StringComparison.Ordinal) ? folder : folder.TrimEnd('/') + "/ntlike";
     }
 
     /// <summary>Adresse de dépôt utilisable par apt.</summary>

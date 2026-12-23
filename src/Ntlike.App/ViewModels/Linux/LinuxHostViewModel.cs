@@ -209,7 +209,7 @@ public sealed partial class LinuxHostViewModel : ObservableObject
 
     public string WorkDirectory
     {
-        get => Settings.WorkDirectory;
+        get => LinuxHostSettings.WorkFolder(Settings.WorkDirectory);
         set
         {
             var text = Optional(value) ?? new LinuxHostSettings().WorkDirectory;
@@ -219,7 +219,8 @@ public sealed partial class LinuxHostViewModel : ObservableObject
             }
             else
             {
-                Change(Settings.WorkDirectory, text, v => Settings.WorkDirectory = v, nameof(WorkDirectory));
+                Change(Settings.WorkDirectory, LinuxHostSettings.WorkFolder(text), v => Settings.WorkDirectory = v, nameof(WorkDirectory));
+                OnPropertyChanged(nameof(WorkDirectory));
             }
         }
     }

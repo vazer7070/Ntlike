@@ -273,6 +273,26 @@ public sealed class LinuxFilesViewModelTests : IDisposable
     });
 
     [Fact]
+    public void Another_system_chosen_during_a_reading_is_shown() => UiThread.Run(async () =>
+    {
+        using var opened = new ManualResetEventSlim();
+        using var bench = new LinuxBench(reader: new FakeLinuxRootReader(t =>
+        {
+            opened.Wait(TimeSpan.FromSeconds(30));
+            return new FakeLinuxRoot().File("/etc/passwd", "").File("/etc/group", "").Directory("/" + t.Id);
+        }));
+        bench.Session.LinuxImage = LinuxSystemSample.TwoSystems;
+        var explorer = bench.Host.Get<LinuxFilesViewModel>().Explorer;
+        var first = explorer.OpenAsync();
+
+        explorer.Contents.Target = explorer.Contents.Targets[1];
+        opened.Set();
+        await first;
+        await explorer.Loading;
+        Assert.Equal(["/etc", "/ubuntu-minimal"], explorer.Rows.Select(r => r.Path).Order());
+    });
+
+    [Fact]
     public void An_unreadable_image_says_why() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench(reader: new BrokenReader());

@@ -78,7 +78,8 @@ function Get-NtlikeSystemAccountName {
 }
 
 function Register-NtlikeDeferredTask {
-    if ($script:NtlikeDeferredTaskRegistered) { return }
+    # La tâche a pu se supprimer elle-même entre-temps.
+    if ($script:NtlikeDeferredTaskRegistered -and (Get-ScheduledTask -TaskName $script:NtlikeDeferredTaskName -TaskPath $script:NtlikeDeferredTaskPath -ErrorAction SilentlyContinue)) { return }
     $scriptPath = Join-Path $NtlikeRoot 'Scripts\Deferred.ps1'
     if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
         throw ('Report impossible : {0} est absent.' -f $scriptPath)

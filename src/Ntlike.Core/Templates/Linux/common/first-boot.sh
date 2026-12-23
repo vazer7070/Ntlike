@@ -2,20 +2,31 @@
 #
 # NTL_ASKED : fichier qui note un redémarrage demandé ; absent pendant la construction.
 
+# Présents dans une session d'essai seulement : l'image y est la même que celle du poste installé, dont les étapes attendent. Casper est
+# essayé sur Xubuntu 20.04 ; live-boot, dracut (dmsquash-live) et archiso viennent de leur documentation.
+NTL_LIVE_PATHS=(/cdrom/casper /rofs /run/live /run/initramfs/live /run/archiso)
+
+ntl_live_session() {
+    local path
+    for path in "${NTL_LIVE_PATHS[@]}"; do if [ -e "$path" ]; then return 0; fi; done
+    return 1
+}
+
 # ntl_first_boot_enable ATTENDRE : active l'unité qui exécute une fois, au premier démarrage, les étapes déposées dans /var/lib/ntlike.
 # ATTENDRE=1 : l'écran de connexion n'apparaît qu'à la fin. L'unité et le dossier sont retirés par run.sh.
 ntl_first_boot_enable() {
-    local hold='' type=exec
+    local hold='' type=exec path live=''
     if [ "${1:-1}" = 1 ]; then
         # systemd-user-sessions ouvre les sessions : consoles et écran de connexion viennent après lui.
         hold='Before=systemd-user-sessions.service display-manager.service
 ' type=oneshot
     fi
+    for path in "${NTL_LIVE_PATHS[@]}"; do live+="ConditionPathExists=!$path"$'\n'; done
     ntl_write /etc/systemd/system/ntlike-first-boot.service 0644 "[Unit]
 Description=NTLike, premier démarrage
 After=network.target dbus.service dbus-broker.service systemd-tmpfiles-setup.service systemd-hostnamed.service cloud-config.service
 ${hold}ConditionPathExists=/var/lib/ntlike/run.sh
-
+$live
 [Service]
 Type=$type
 Environment=NTL_MOMENT=firstboot NTL_HOLD=${1:-1}

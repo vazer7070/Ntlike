@@ -1,4 +1,5 @@
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 
@@ -27,10 +28,13 @@ public sealed class LinuxSoftwareEntry : CatalogEntry
     /// <summary>Paquets par distribution ou famille : <c>ubuntu</c>, <c>debian</c>, <c>fedora</c>, <c>rhel</c>, <c>suse</c>, <c>arch</c>.</summary>
     public Dictionary<string, List<string>> Packages { get; set; } = new();
 
-    /// <summary>Dépôt de l'éditeur (<see cref="LinuxSoftwareRepository.Id"/>).</summary>
+    /// <summary>Dépôt de l'éditeur (<see cref="LinuxPackageCatalog.Repositories"/>).</summary>
     public string? Repository { get; set; }
 
     public List<string> RepositoryPackages { get; set; } = new();
+
+    /// <summary>Systèmes pour lesquels ce dépôt a ces paquets, comme <see cref="LinuxVendorRepository.Versions"/> ; vide = tous ceux du dépôt.</summary>
+    public List<string> RepositorySystems { get; set; } = new();
 
     /// <summary>Identifiant sur Flathub.</summary>
     public string? Flatpak { get; set; }
@@ -50,54 +54,12 @@ public sealed class LinuxSoftwareSnap
     public bool Classic { get; set; }
 }
 
-/// <summary>Dépôt d'un éditeur. Jetons des adresses : <c>{id}</c>, <c>{version}</c>, <c>{codename}</c> de l'image.</summary>
-public sealed class LinuxSoftwareRepository : CatalogEntry
-{
-    public LinuxSoftwareChannel? Deb { get; set; }
-
-    public LinuxSoftwareChannel? Rpm { get; set; }
-}
-
-/// <summary>Dépôt pour un format de paquets.</summary>
-public sealed class LinuxSoftwareChannel
-{
-    public string Url { get; set; } = string.Empty;
-
-    public string? Suite { get; set; }
-
-    public List<string> Components { get; set; } = new();
-
-    /// <summary>Architectures servies ; vide = non précisé.</summary>
-    public List<string> Architectures { get; set; } = new();
-
-    public List<LinuxSoftwareKey> Keys { get; set; } = new();
-
-    public int? Priority { get; set; }
-
-    /// <summary>Le paquet déclare lui-même ce dépôt : le nôtre ne reste pas dans l'image, où apt refuserait les deux.</summary>
-    public bool AddedByPackage { get; set; }
-}
-
-/// <summary>Clé d'un dépôt.</summary>
-public sealed class LinuxSoftwareKey
-{
-    public string Address { get; set; } = string.Empty;
-
-    /// <summary>Empreinte, si l'éditeur la publie.</summary>
-    public string? Fingerprint { get; set; }
-
-    /// <summary>Systèmes signés par cette clé (<c>ubuntu 26.04</c>) ; vide = tous.</summary>
-    public List<string> Systems { get; set; } = new();
-}
-
 /// <summary>Catalogue des logiciels Linux (<c>Catalog/Linux/software.json</c>). Choisir une entrée remplit des réglages explicites du preset.</summary>
 public static class LinuxSoftwareCatalog
 {
     private static readonly Lazy<Data> LazyData = new(() => EmbeddedCatalog.Load<Data>("Linux.software.json"));
 
     public static IReadOnlyList<LinuxSoftwareEntry> Entries => LazyData.Value.Software;
-
-    public static IReadOnlyList<LinuxSoftwareRepository> Repositories => LazyData.Value.Repositories;
 
     public static LinuxSoftwareEntry? Find(string? id) => Entries.FirstOrDefault(e => string.Equals(e.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -179,10 +141,9 @@ public static class LinuxSoftwareCatalog
                 Install(options, Packages(entry, image));
                 break;
             case LinuxSoftwareMethod.Publisher:
-                var channel = Channel(entry, image)!;
-                if (options.Repositories.Add.All(r => !string.Equals(r.Name, entry.Repository, StringComparison.OrdinalIgnoreCase)))
+                if (options.Repositories.Add.All(r => r.Name != entry.Repository))
                 {
-                    options.Repositories.Add.Add(Repository(entry.Repository!, channel, image));
+                    options.Repositories.Add.Add(LinuxPackageCatalog.Default.Repository(entry.Repository)!.Create(Family(image), image?.Distribution, image?.Version)!);
                 }
 
                 Install(options, entry.RepositoryPackages);
@@ -209,32 +170,17 @@ public static class LinuxSoftwareCatalog
         _ => new LinuxSoftwareItem { Name = entry.Name, CatalogId = entry.Id, Kind = LinuxSoftwareKind.Package, Source = Address(entry, image)! },
     };
 
-    private static LinuxRepository Repository(string name, LinuxSoftwareChannel channel, LinuxImageInfo? image) => new()
-    {
-        Name = name,
-        Url = Expand(channel.Url, image),
-        Suite = channel.Suite is null or "{codename}" ? null : Expand(channel.Suite, image),
-        Components = [.. channel.Components],
-        Key = (channel.Keys.FirstOrDefault(k => k.Systems.Contains(System(image), StringComparer.OrdinalIgnoreCase)) ?? channel.Keys.FirstOrDefault())?.Address is { } key ? Expand(key, image) : null,
-        Priority = channel.Priority,
-        BuildOnly = channel.AddedByPackage,
-    };
-
     private static void Install(LinuxOptions options, IEnumerable<string> packages) =>
         options.Packages.Install.AddRange(packages.Where(p => !options.Packages.Install.Contains(p, StringComparer.Ordinal)).ToList());
 
-    private static LinuxSoftwareChannel? Channel(LinuxSoftwareEntry entry, LinuxImageInfo? image)
-    {
-        var repository = Repositories.FirstOrDefault(r => r.Id == entry.Repository);
-        return Family(image) switch
-        {
-            LinuxFamily.Debian => repository?.Deb,
-            LinuxFamily.RedHat or LinuxFamily.Suse => repository?.Rpm,
-            _ => null,
-        };
-    }
+    /// <summary>Dépôt de l'éditeur fait pour cette image, ou null.</summary>
+    private static LinuxVendorSource? Channel(LinuxSoftwareEntry entry, LinuxImageInfo? image) =>
+        LinuxPackageCatalog.Default.Repository(entry.Repository) is { } repository && repository.AppliesTo(Family(image), image?.Distribution, image?.Version)
+                && LinuxVendorRepository.Covers(entry.RepositorySystems, Family(image), image?.Distribution, image?.Version)
+            ? repository.For(Family(image))
+            : null;
 
-    private static bool Serves(LinuxSoftwareChannel channel, LinuxImageInfo? image) =>
+    private static bool Serves(LinuxVendorSource channel, LinuxImageInfo? image) =>
         image?.Architecture is not { } architecture || channel.Architectures.Count == 0 || channel.Architectures.Contains(architecture, StringComparer.OrdinalIgnoreCase);
 
     private static string? Address(LinuxSoftwareEntry entry, LinuxImageInfo? image) => image?.Architecture is null or "amd64"
@@ -251,33 +197,8 @@ public static class LinuxSoftwareCatalog
 
     private static string Distribution(LinuxImageInfo? image) => image?.Distribution?.ToLowerInvariant() ?? "ubuntu";
 
-    /// <summary>Nom que les éditeurs donnent au système : une distribution dérivée prend celui de son modèle.</summary>
-    private static string Vendor(LinuxImageInfo? image) => Family(image) switch
-    {
-        LinuxFamily.RedHat => Distribution(image) == "fedora" ? "fedora" : "rhel",
-        LinuxFamily.Suse => "opensuse",
-        LinuxFamily.Arch => "arch",
-        _ => Distribution(image) == "debian" ? "debian" : "ubuntu",
-    };
-
-    /// <summary>Version au format des éditeurs : <c>26.04</c>, <c>13</c>, <c>10</c>.</summary>
-    private static string Version(LinuxImageInfo? image)
-    {
-        var parts = (image?.Version ?? "26.04").Split('.');
-        return Vendor(image) == "ubuntu" && parts.Length > 1 ? parts[0] + "." + parts[1] : parts[0];
-    }
-
-    private static string System(LinuxImageInfo? image) => Vendor(image) + " " + Version(image);
-
-    private static string Expand(string text, LinuxImageInfo? image) => text
-        .Replace("{id}", Vendor(image), StringComparison.Ordinal)
-        .Replace("{version}", Version(image), StringComparison.Ordinal)
-        .Replace("{codename}", image?.Codename ?? "resolute", StringComparison.Ordinal);
-
     private sealed class Data
     {
-        public List<LinuxSoftwareRepository> Repositories { get; set; } = new();
-
         public List<LinuxSoftwareEntry> Software { get; set; } = new();
     }
 }

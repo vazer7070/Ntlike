@@ -120,7 +120,7 @@ internal sealed class SshLinuxSession(LinuxShellHost host, LinuxShellSession she
         var date = new DateTimeOffset(modified).ToUnixTimeSeconds();
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{name}|{size}|{date}")))[..24];
         var keep = size >= KeepSize && !name.EndsWith(".tar", StringComparison.Ordinal);
-        var target = $"{(keep ? host.WorkDirectory.TrimEnd('/') + "/cache/sent" : shell.Directory + "/sent")}/{key}/{name}";
+        var target = $"{(keep ? host.WorkDirectory + "/cache/sent" : shell.Directory + "/sent")}/{key}/{name}";
         var script = $$"""
             size={{size}} when={{date}} file={{LinuxShell.Quote(target)}} here={{LinuxShell.Quote(path)}}
             if [ -f "$here" ] && read -r s w < <(stat -L -c '%s %Y' -- "$here") && [ "$s" = "$size" ] && [ $((w - when)) -ge -2 ] && [ $((w - when)) -le 2 ]; then echo '{{Mark}}here'; exit 0; fi

@@ -30,12 +30,13 @@ public class CheckBoxTests
     [InlineData("Circle", false)]
     public void GlyphStaysOnTheFirstLineOfAWrappedText(string glyph, bool isPlain)
     {
-        const string text = "Supprimer les autres éditions de l'image";
+        const string text = "Supprimer les autres copies de cette image";
         var (lines, offset) = WpfHost.Run(() =>
         {
             ToggleButton button = glyph == "Box" ? new CheckBox() : new RadioButton();
             button.Content = isPlain ? text : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
-            button.Width = 170;
+            button.Width = 140;
+            button.FontSize = 13;
             button.HorizontalAlignment = HorizontalAlignment.Left;
             var window = new Window { Content = button, Width = 300, Height = 200, ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None };
             window.Show();
@@ -46,7 +47,8 @@ public class CheckBoxTests
                 var first = (FrameworkElement)button.Template.FindName("FirstLine", button);
                 var mark = (FrameworkElement)button.Template.FindName(glyph, button);
                 var centre = mark.TranslatePoint(new Point(0, mark.ActualHeight / 2), button).Y;
-                return (label.ActualHeight / first.ActualHeight, centre - label.TranslatePoint(new Point(0, first.ActualHeight / 2), button).Y);
+                var line = first.DesiredSize.Height;
+                return (label.ActualHeight / line, centre - label.TranslatePoint(new Point(0, line / 2), button).Y);
             }
             finally
             {

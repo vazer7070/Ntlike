@@ -26,6 +26,7 @@ ntl_close_layers() {
     local layer
     ntl_leave_root
     umount -- "$NTL_ROOT"
+    ntl_forget_lent "$1"
     for layer in "$NTL_SESSION/$1/lower"/*; do umount -- "$layer"; done
     ntl_forget "$NTL_SESSION/$1/upper"
 }

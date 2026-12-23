@@ -82,6 +82,21 @@ public class PresetValidatorRuleTests
             p.Features.AddCapabilities.Add("Media.WindowsMediaPlayer~~~~0.0.12.0");
             p.Components.RemoveCapabilities.Add("Media.WindowsMediaPlayer*");
         }, "features.addCapabilities[0]"),
+        ["COMP-110 désactivée par un ensemble"] = new("NTL-COMP-110", Warning, p =>
+        {
+            p.Features.EnableFeatures.Add("Microsoft-Hyper-V-All");
+            p.Components.RemoveBundles.Add("hyper-v");
+        }, "features.enableFeatures[0]"),
+        ["COMP-123 fonctionnalité d'un ensemble"] = new("NTL-COMP-123", Warning, p =>
+        {
+            p.Features.EnableFeatures.Add("Microsoft-Windows-Subsystem-Linux");
+            p.Components.RemoveBundles.Add("wsl");
+        }, "features.enableFeatures[0]"),
+        ["COMP-123 capacité d'un ensemble"] = new("NTL-COMP-123", Warning, p =>
+        {
+            p.Features.AddCapabilities.Add("Language.Fonts.Jpan~~~und-JPAN~0.0.1.0");
+            p.Components.RemoveBundles.Add("input-asia");
+        }, "features.addCapabilities[0]"),
         ["COMP-112 NetFx3 sans source"] = new("NTL-COMP-112", Error, p => { p.Features.EnableFeatures.Add("NetFx3"); p.Features.FeatureSource = null; }, "features.featureSource"),
         ["COMP-113 suppression des fichiers"] = new("NTL-COMP-113", Warning, p => { p.Components.DisableFeatures.Add("SMB1Protocol"); p.Components.RemoveFeaturePayload = true; }, "components.removeFeaturePayload"),
         ["COMP-114 WebView2"] = new("NTL-COMP-114", Warning, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
@@ -329,9 +344,8 @@ public class PresetValidatorRuleTests
         ["POST-130 redémarrage par utilisateur"] = new("NTL-POST-130", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Profil", Content = "Write-Output 1", Phase = PostSetupPhase.EveryUserFirstLogon, RestartAfter = RestartBehavior.Always }), "postSetup.scripts[0].restartAfter"),
         ["POST-131 ouvertures automatiques"] = new("NTL-POST-131", Warning, p =>
         {
-            Unattended(p);
-            p.Unattend.AutoLogon.Enabled = true;
-            p.Unattend.AutoLogon.LogonCount = 1;
+            AutoLogon(p, "Accueil");
+            p.Unattend.LocalAccounts.Add(Account("Accueil", admin: false));
             p.PostSetup.Scripts.Add(new ScriptItem { Name = "Session", Content = "Write-Output 1", Phase = PostSetupPhase.FirstLogon, RestartAfter = RestartBehavior.Always });
         }, "unattend.autoLogon.logonCount"),
         ["POST-132 dossier de travail"] = new("NTL-POST-132", Error, p => { var s = Msi("Lecteur"); s.WorkingDirectory = "C:\\Outils?"; p.PostSetup.Software.Add(s); }, "postSetup.software[0].workingDirectory"),

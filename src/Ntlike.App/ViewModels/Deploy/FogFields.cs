@@ -340,7 +340,7 @@ public sealed class FogSecretFieldViewModel : ObservableObject
 
     /// <summary>
     /// Façon de garder le secret. « Chiffré », « En clair » et « Variable » n'écrivent qu'une fois la valeur saisie : le secret
-    /// enregistré n'est pas perdu entre-temps.
+    /// enregistré n'est pas perdu entre-temps. « Chiffré » chiffre aussitôt un secret enregistré en clair.
     /// </summary>
     public FogSecretKind Kind
     {

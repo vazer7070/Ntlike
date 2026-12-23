@@ -70,7 +70,7 @@ public sealed partial class SecretFieldViewModel : ObservableObject
 
     /// <summary>
     /// Façon de conserver. « Chiffré », « En clair » et « Variable » ne changent le preset qu'une fois la valeur saisie : le
-    /// mot de passe déjà enregistré n'est pas perdu entre-temps.
+    /// mot de passe déjà enregistré n'est pas perdu entre-temps. « Chiffré » chiffre aussitôt un mot de passe enregistré en clair.
     /// </summary>
     public SecretKind Kind
     {

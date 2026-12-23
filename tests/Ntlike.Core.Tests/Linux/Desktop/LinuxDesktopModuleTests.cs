@@ -44,6 +44,33 @@ public sealed class LinuxDesktopModuleTests
         Assert.NotEmpty(name);
     }
 
+    [Theory]
+    [InlineData("xfce4-session", "libreoffice-calc network-manager-gnome initramfs-tools")]
+    [InlineData("", "initramfs-tools")]
+    public void A_removed_environment_leaves_what_the_computer_needs(string other, string kept)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            dpkg-query() {
+                local format=$3 name
+                shift 3
+                case $format in
+                    '${Section}') case $1 in libreoffice-calc) echo editors ;; *) echo universe/gnome ;; esac ;;
+                    '${Section} '*) echo 'metapackages gdm3 (>= 3), gnome-clocks | x, libreoffice-calc' ;;
+                    '${db:Status-Status}') case $1 in "$other") printf installed ;; esac ;;
+                    *) for name in "$@"; do case $name in libreoffice-calc | network-manager-gnome | initramfs-tools) echo "installed $name" ;; esac; done ;;
+                esac
+            }
+            apt-mark() { echo "garde $2" >&2; }
+            """;
+        var text = LinuxStepTrial.Functions($"other={other}\n" + Tools, "ntl_desktop_keep ubuntu-desktop gnome-shell");
+        Assert.Equal(kept.Split(' ').Order(StringComparer.Ordinal), text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l["garde ".Length..]).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void Images_of_the_system_are_not_copied()
     {

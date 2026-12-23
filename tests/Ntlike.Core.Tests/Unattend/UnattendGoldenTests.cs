@@ -269,7 +269,7 @@ public sealed class UnattendGoldenTests
         			<FirstLogonCommands>
         				<SynchronousCommand wcm:action="add">
         					<Order>1</Order>
-        					<CommandLine>reg.exe add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v AutoLogonCount /t REG_DWORD /d 0 /f</CommandLine>
+        					<CommandLine>cmd.exe /d /s /c "reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v NTLikeAutoLogonCount &amp; if errorlevel 1 reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v AutoLogonCount /t REG_DWORD /d 0 /f"</CommandLine>
         					<Description>Fin de la connexion automatique apr&#xE8;s la premi&#xE8;re ouverture de session</Description>
         				</SynchronousCommand>
         				<SynchronousCommand wcm:action="add">

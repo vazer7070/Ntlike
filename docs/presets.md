@@ -344,7 +344,7 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `registeredOwner`, `registeredOrganization` | — | Propriétaire et organisation enregistrés. |
 | `localAccounts` | `[]` | Comptes locaux : `name` (20 caractères au plus), `displayName`, `description`, `password` (secret), `isAdministrator` (`true`). |
 | `enableBuiltInAdministrator`, `administratorPassword` | `false`, — | Administrateur intégré et son mot de passe (secret). |
-| `autoLogon` | désactivée | Ouverture de session automatique : `enabled`, `username`, `password` (secret), `logonCount` (`1`), `domain`. |
+| `autoLogon` | désactivée | Ouverture de session automatique : `enabled`, `username`, `password` (secret), `logonCount` (`1` ; les redémarrages de la post-installation ne comptent pas pour un administrateur), `domain`. |
 | `hideOnlineAccountScreens`, `hideLocalAccountScreen`, `hideEulaPage`, `hideOemRegistration` | `true` | Écrans de l'OOBE masqués. |
 | `hideWirelessSetup` | si un compte est fourni | Masque la page « Connexion à un réseau », qui arrête sinon l'installation d'un poste sans réseau. |
 | `protectYourPc` | `off` | Réglages de confidentialité de l'OOBE : `recommended`, `updatesOnly` ou `off`. |
@@ -1091,6 +1091,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |
 | `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
 | `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
+| `NTL-COMP-123` | Avertissement | Fonctionnalité ou capacité ajoutée, alors qu'un ensemble de `removeBundles` retire les fichiers ou les services dont elle a besoin. |
 
 ### Mises à jour
 
@@ -1340,7 +1341,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-POST-128` | Avertissement | `embed` sans effet : fichier local, déjà copié, ou paquet Chocolatey. |
 | `NTL-POST-129` | Avertissement | `minimumBuild` plus grand que `maximumBuild` : l'élément n'est jamais exécuté. |
 | `NTL-POST-130` | Avertissement | `restartAfter` dans la phase `everyUserFirstLogon` : sans effet. |
-| `NTL-POST-131` | Avertissement | Ouvertures de session automatiques trop peu nombreuses pour les redémarrages de la phase `firstLogon`. |
+| `NTL-POST-131` | Avertissement | Ouvertures de session automatiques trop peu nombreuses pour les redémarrages de la phase `firstLogon` (compte non administrateur). |
 | `NTL-POST-132` | Erreur | `workingDirectory` invalide. |
 | `NTL-POST-133` | Avertissement | `maximumRestarts` à 0 ou moins : `restartAfter` est sans effet. |
 | `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |
