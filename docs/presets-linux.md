@@ -391,15 +391,15 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 
 | Propriété | Rôle |
 |---|---|
-| `source` | Partage : `//serveur/partage`, `\\serveur\partage` ou `smb://` (SMB), `serveur:/chemin` ou `nfs://` (NFS) ; pour un signet, toute adresse que le gestionnaire de fichiers sait ouvrir (`sftp://`, `davs://`). |
+| `source` | Partage : `//serveur/partage`, `\\serveur\partage` ou `smb://` (SMB), `serveur:/chemin` ou `nfs://` (NFS) ; pour un signet, toute adresse que le gestionnaire de fichiers sait ouvrir (`sftp://`, `davs://`). Un compte et un port peuvent y être écrits (`smb://alice@serveur:4450/partage`), jamais un mot de passe. |
 | `opening` | Façon de l'ouvrir : `folder` (dossier du système, pour tous ; par défaut), `bookmark` (signet du gestionnaire de fichiers : chacun ouvre le partage sous sa propre identité). |
 | `folder` | Dossier de l'image où le partage apparaît ; null = `/mnt/` suivi du nom du partage. |
 | `name` | Nom dans le gestionnaire de fichiers ; null = celui du partage. |
 | `signIn` | Identité présentée au serveur : `none` (invité pour SMB, adresse du poste pour NFS ; par défaut), `account` (le même compte pour tous, SMB), `kerberos` (le ticket de chaque utilisateur, sur un poste du domaine). |
-| `account` | Compte (`EXEMPLE\alice`), avec `account`. |
+| `account` | Compte (`EXEMPLE\alice`), avec `account` ; null = celui de l'adresse. |
 | `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
 | `version` | Version du protocole (`3.1.1`, `2.1`, `1.0` ; `4.2`, `3`) ; null = la plus récente que le serveur accepte. |
-| `group` | Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. |
+| `group` | Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. Sans effet avec NFS ou `kerberos` : le serveur décide. |
 | `readOnly` | Lecture seule. |
 | `onDemand` | Monté à la première ouverture du dossier, et non au démarrage ; par défaut `true`. |
 | `options` | Autres options de montage, séparées par des virgules ; elles l'emportent (`soft,timeo=100`). |
@@ -597,18 +597,22 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDEV-113` | Avertissement | Impression avec un ticket Kerberos sans jonction à un domaine. |
 | `NTL-LDEV-114` | Avertissement | Plusieurs imprimantes par défaut. |
 | `NTL-LDEV-115` | Avertissement | Imprimantes ajoutées, mais un réglage arrête l'impression. |
-| `NTL-LDEV-116` | Avertissement | Imprimante partagée derrière un pare-feu fermé. |
+| `NTL-LDEV-116` | Avertissement | Imprimante partagée derrière un pare-feu fermé, celui du preset ou celui de Fedora, Red Hat et openSUSE. |
 | `NTL-LDEV-121` | Erreur | Adresse du partage manquante ou impossible. |
 | `NTL-LDEV-122` | Erreur | Dossier du partage impossible. |
 | `NTL-LDEV-123` | Avertissement | Partage qui cacherait un dossier du système. |
 | `NTL-LDEV-124` | Erreur | Deux partages dans le même dossier. |
-| `NTL-LDEV-125` | Avertissement | Compte sans effet avec NFS. |
+| `NTL-LDEV-125` | Avertissement | Compte sans effet avec NFS, ou compte de l'adresse avec un ticket Kerberos. |
 | `NTL-LDEV-126` | Erreur | Options de montage sur plusieurs lignes. |
 | `NTL-LDEV-127` | Erreur | Nom de groupe impossible. |
 | `NTL-LDEV-128` | Erreur | Version du protocole impossible. |
 | `NTL-LDEV-129` | Avertissement | Signet pour une image sans bureau. |
 | `NTL-LDEV-130` | Erreur | Compte du partage manquant. |
 | `NTL-LDEV-131` | Avertissement | Partage ouvert avec un ticket Kerberos sans jonction à un domaine. |
+| `NTL-LDEV-132` | Erreur | Mot de passe écrit dans l'adresse du partage. |
+| `NTL-LDEV-133` | Erreur | L'adresse du partage nomme un autre compte que son champ. |
+| `NTL-LDEV-134` | Avertissement | Groupe sans effet avec NFS ou un ticket Kerberos : le serveur décide. |
+| `NTL-LDEV-135` | Avertissement | Mot de passe dans les options de montage, lisible par tous. |
 | `NTL-LDOM-101` | Erreur | Nom du domaine manquant. |
 | `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
 | `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |

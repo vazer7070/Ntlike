@@ -7,7 +7,7 @@ public sealed class LinuxShareOptions
 {
     /// <summary>
     /// Partage : <c>//serveur/partage</c>, <c>\\serveur\partage</c> ou <c>smb://</c> (SMB), <c>serveur:/chemin</c> ou <c>nfs://</c> (NFS) ; toute
-    /// adresse que le gestionnaire de fichiers sait ouvrir (<c>sftp://</c>, <c>davs://</c>) pour un signet.
+    /// adresse que le gestionnaire de fichiers sait ouvrir (<c>sftp://</c>, <c>davs://</c>) pour un signet. Un compte et un port peuvent y être écrits, jamais un mot de passe.
     /// </summary>
     public string Source { get; set; } = string.Empty;
 
@@ -23,7 +23,7 @@ public sealed class LinuxShareOptions
     /// <summary>Identité présentée au serveur ; un signet emploie toujours celle de l'utilisateur.</summary>
     public LinuxShareSignIn SignIn { get; set; }
 
-    /// <summary>Compte (<c>EXEMPLE\alice</c>), avec <see cref="LinuxShareSignIn.Account"/>.</summary>
+    /// <summary>Compte (<c>EXEMPLE\alice</c>), avec <see cref="LinuxShareSignIn.Account"/> ; null = celui de l'adresse.</summary>
     public string? Account { get; set; }
 
     /// <summary>Son mot de passe.</summary>
@@ -32,7 +32,7 @@ public sealed class LinuxShareOptions
     /// <summary>Version du protocole (<c>3.1.1</c>, <c>2.1</c>, <c>1.0</c> ; <c>4.2</c>, <c>3</c>) ; null = la plus récente que le serveur accepte.</summary>
     public string? Version { get; set; }
 
-    /// <summary>Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs.</summary>
+    /// <summary>Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. Sans effet avec NFS ou Kerberos : le serveur décide.</summary>
     public string? Group { get; set; }
 
     public bool ReadOnly { get; set; }

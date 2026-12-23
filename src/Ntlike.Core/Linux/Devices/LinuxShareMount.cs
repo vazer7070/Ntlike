@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Ntlike.Core.Linux.Hosts;
 
 namespace Ntlike.Core.Linux.Devices;
@@ -23,8 +25,27 @@ public static class LinuxShareMount
         return folder.Length > 1 ? folder.TrimEnd('/') : folder;
     }
 
-    /// <summary>Fichier du compte d'un partage SMB.</summary>
-    internal static string AccountFile(string folder) => Accounts + LinuxShell.Slug(folder.TrimStart('/'));
+    /// <summary>Fichier du compte d'un partage SMB : deux dossiers proches (<c>/mnt/a b</c>, <c>/mnt/a-b</c>) ont chacun le leur.</summary>
+    internal static string AccountFile(string folder) =>
+        $"{Accounts}{LinuxShell.Slug(folder.TrimStart('/'))}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..8]}";
+
+    /// <summary>Identité présentée au serveur : un compte écrit dans l'adresse (<c>smb://alice@serveur/x</c>) en est une.</summary>
+    public static LinuxShareSignIn SignIn(LinuxShareOptions share, LinuxShareSource source)
+    {
+        ArgumentNullException.ThrowIfNull(share);
+        ArgumentNullException.ThrowIfNull(source);
+        return share.SignIn == LinuxShareSignIn.None && source is { Kind: LinuxShareKind.Smb, User: not null } ? LinuxShareSignIn.Account : share.SignIn;
+    }
+
+    /// <summary>Le poste décide des droits : c'est le serveur avec NFS ou un ticket Kerberos.</summary>
+    public static bool HasGroup(LinuxShareOptions share, LinuxShareSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return source.Kind == LinuxShareKind.Smb && SignIn(share, source) != LinuxShareSignIn.Kerberos;
+    }
+
+    /// <summary>Compte du champ, sinon celui de l'adresse.</summary>
+    internal static string? Account(LinuxShareOptions share, LinuxShareSource source) => string.IsNullOrWhiteSpace(share.Account) ? source.User : share.Account.Trim();
 
     /// <summary>Options de <c>fstab</c>. Un serveur absent ne retient jamais le démarrage, sauf si l'utilisateur le demande.</summary>
     public static IReadOnlyList<string> Options(LinuxShareOptions share, LinuxShareSource source)
@@ -32,8 +53,9 @@ public static class LinuxShareMount
         ArgumentNullException.ThrowIfNull(share);
         ArgumentNullException.ThrowIfNull(source);
         var isSmb = source.Kind == LinuxShareKind.Smb;
+        var signIn = SignIn(share, source);
         List<string> options = [share.ReadOnly ? "ro" : "rw"];
-        if (share.SignIn == LinuxShareSignIn.Kerberos)
+        if (signIn == LinuxShareSignIn.Kerberos)
         {
             options.Add("sec=krb5");
             if (isSmb)
@@ -43,7 +65,7 @@ public static class LinuxShareMount
         }
         else if (isSmb)
         {
-            options.Add(share.SignIn == LinuxShareSignIn.Account ? "credentials=" + AccountFile(Folder(share, source)) : "guest");
+            options.Add(signIn == LinuxShareSignIn.Account ? "credentials=" + AccountFile(Folder(share, source)) : "guest");
             // Tout appartient à root : sans ces droits, seul root écrirait.
             var group = share.Group?.Trim();
             var mode = (string.IsNullOrEmpty(group), share.ReadOnly) switch { (true, false) => "0777", (true, true) => "0755", (false, false) => "0770", _ => "0750" };
@@ -53,6 +75,11 @@ public static class LinuxShareMount
         if (share.Version?.Trim() is { Length: > 0 } version)
         {
             options.Add("vers=" + version);
+        }
+
+        if (source.Port is { } port)
+        {
+            options.Add(FormattableString.Invariant($"port={port}"));
         }
 
         options.AddRange(["nosuid", "nodev", "nofail", "_netdev"]);
@@ -80,9 +107,10 @@ public static class LinuxShareMount
     /// <summary>Options écrites par l'utilisateur, une par une.</summary>
     internal static IEnumerable<string> Split(string? options) => (options ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <remarks><c>user</c> sans valeur ne nomme personne : cette option de <c>fstab</c> laisse un utilisateur ordinaire monter le partage.</remarks>
     private static string Key(string option) => option.Split('=')[0] switch
     {
-        "username" or "user" or "cred" => "credentials",
+        "username" or "user" or "cred" when option.Contains('=', StringComparison.Ordinal) => "credentials",
         "nfsvers" => "vers",
         "gvfs-hide" or "x-gvfs-hide" => "x-gvfs-show",
         "fmask" => "file_mode",
