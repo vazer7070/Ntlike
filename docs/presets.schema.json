@@ -4996,6 +4996,12 @@
                   "name": {
                     "type": "string"
                   },
+                  "catalogId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "enum": [
                       "package",
@@ -5015,6 +5021,10 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "copyWholeFolder": {
+                    "type": "boolean",
+                    "default": false
                   },
                   "arguments": {
                     "type": [
@@ -5296,6 +5306,28 @@
                 },
                 "additionalProperties": false
               }
+            }
+          },
+          "additionalProperties": false
+        },
+        "firstBoot": {
+          "type": "object",
+          "properties": {
+            "holdLogin": {
+              "type": "boolean",
+              "default": true
+            },
+            "networkTimeoutSeconds": {
+              "type": "integer",
+              "default": 300
+            },
+            "maximumRestarts": {
+              "type": "integer",
+              "default": 10
+            },
+            "restartWhenDone": {
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false

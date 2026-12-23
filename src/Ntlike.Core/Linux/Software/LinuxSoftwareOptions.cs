@@ -37,6 +37,9 @@ public sealed class LinuxSoftwareItem
 {
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Entrée du catalogue de NTLike dont vient ce logiciel ; null = ajouté à la main.</summary>
+    public string? CatalogId { get; set; }
+
     public LinuxSoftwareKind Kind { get; set; } = LinuxSoftwareKind.Package;
 
     /// <summary>Fichier de l'ordinateur ou adresse https ; identifiant pour un snap ou un Flatpak.</summary>
@@ -45,7 +48,10 @@ public sealed class LinuxSoftwareItem
     /// <summary>Empreinte SHA-256 attendue ; null = aucune vérification.</summary>
     public string? Sha256 { get; set; }
 
-    /// <summary>Arguments du programme d'installation.</summary>
+    /// <summary>Copie aussi le dossier qui contient le fichier : installateur en plusieurs fichiers.</summary>
+    public bool CopyWholeFolder { get; set; }
+
+    /// <summary>Arguments du programme d'installation ou du gestionnaire de paquets ; commande lancée dans le dossier pour une archive.</summary>
     public string? Arguments { get; set; }
 
     /// <summary>Arguments secrets : remplacent <c>{secret}</c> dans <see cref="Arguments"/>, ou s'ajoutent à la fin.</summary>

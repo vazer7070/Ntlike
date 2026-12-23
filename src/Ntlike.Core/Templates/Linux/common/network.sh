@@ -388,6 +388,8 @@ ntl_network_end() {
     fi
     if [ "$((${#NTL_NET_SERVERS[@]} + ${#NTL_NET_DOMAINS[@]}))" -gt 0 ]; then
         ntl_network_dns "${NTL_NET_SERVERS[*]}" "${NTL_NET_DOMAINS[*]}"
+        # Le poste reprend ces valeurs à son premier démarrage.
+        if [ "$NTL_MOMENT" = image ]; then printf '%s\n%s\n' "${NTL_NET_SERVERS[*]}" "${NTL_NET_DOMAINS[*]}" >/etc/ntlike-dns; fi
     fi
     case ${NTL_NET_RENDERER:-$NTL_NET} in
         networkManager) systemctl enable NetworkManager.service 2>/dev/null || true ;;
@@ -414,7 +416,8 @@ ntl_network_apply() {
 # ntl_network_settle "SERVEURS" "DOMAINES" [LIGNE_HOSTS…] : premier démarrage. Ce que l'installeur a écrit après la construction ne
 # s'ajoute pas à la configuration demandée, et ce qu'il a remplacé revient.
 ntl_network_settle() {
-    local file changed='' card cards=()
+    local file changed='' card cards=() dns=$1 search=$2 more=''
+    shift 2
     if [ -e /etc/netplan/90-ntlike.yaml ] && grep -q '^  ethernets:' /etc/netplan/90-ntlike.yaml; then
         for file in 00-installer-config 01-netcfg 50-cloud-init 00-network-manager-all; do
             if [ -e "/etc/netplan/$file.yaml" ] && grep -q '^ *ethernets:' "/etc/netplan/$file.yaml"; then rm -f -- "/etc/netplan/$file.yaml"; changed=1; fi
@@ -432,8 +435,12 @@ ntl_network_settle() {
             esac
         done
     fi
-    if [ -n "$1$2" ]; then ntl_network_dns "$1" "$2"; fi
-    shift 2
+    if [ -e /etc/ntlike-dns ]; then
+        { read -r more || true; dns+="${dns:+ }$more"; read -r more || true; search+="${search:+ }$more"; } </etc/ntlike-dns
+        rm -f /etc/ntlike-dns
+    fi
+    dns=${dns% } search=${search% }
+    if [ -n "$dns$search" ]; then ntl_network_dns "$dns" "$search"; fi
     [ $# -eq 0 ] || ntl_network_hosts "$@"
 }
 

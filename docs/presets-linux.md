@@ -309,10 +309,12 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|
 | `items` | Éléments, dans l'ordre. |
 | `items[].name` | Nom. |
+| `items[].catalogId` | Entrée du catalogue de NTLike dont vient ce logiciel ; null = ajouté à la main. |
 | `items[].kind` | Nature d'un logiciel hors dépôts : `package` (paquet `.deb`, `.rpm`… avec ses dépendances) (par défaut), `installer` (programme d'installation (`.run`, `.sh`, `.bin`) et ses arguments), `archive` (archive décompressée dans un dossier), `appImage` (fichier AppImage, avec son entrée de menu), `snap` (snap), `flatpak` (application Flatpak). |
 | `items[].source` | Fichier de l'ordinateur ou adresse https ; identifiant pour un snap ou un Flatpak. |
 | `items[].sha256` | Empreinte SHA-256 attendue ; null = aucune vérification. |
-| `items[].arguments` | Arguments du programme d'installation. |
+| `items[].copyWholeFolder` | Copie aussi le dossier qui contient le fichier : installateur en plusieurs fichiers. |
+| `items[].arguments` | Arguments du programme d'installation ou du gestionnaire de paquets ; commande lancée dans le dossier pour une archive. |
 | `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. |
 | `items[].destination` | Dossier de destination d'une archive ou d'une AppImage (`/opt/outil`). |
 | `items[].moment` | Moment de l'installation : `image` (à la construction de l'image ; à la fin de l'installation pour un installeur sans système racine) (par défaut), `install` (à la fin de l'installation, dans le système installé, disques en place), `firstBoot` (au premier démarrage de chaque poste : jonction au domaine, matériel, réseau). |
@@ -343,6 +345,15 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `60`. |
 | `items[].continueOnError` | Un échec n'interrompt pas la suite. |
 | `items[].enabled` | Pris en compte ; par défaut `true`. |
+
+#### `linux.firstBoot` : déroulement du premier démarrage
+
+| Propriété | Rôle |
+|---|---|
+| `holdLogin` | L'écran de connexion n'apparaît qu'à la fin des étapes ; par défaut `true`. |
+| `networkTimeoutSeconds` | Attente du réseau, en secondes, pour les étapes qui en ont besoin ; par défaut `300`. |
+| `maximumRestarts` | Nombre maximal de redémarrages demandés par les étapes ; au-delà, la suite continue sans redémarrer ; par défaut `10`. |
+| `restartWhenDone` | Redémarre toujours à la fin. |
 
 #### `linux.install` : installation sans question : réponses de l'installeur
 
@@ -407,4 +418,50 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|---|
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
+| `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
+| `NTL-LNET-102` | Erreur | Nom de carte impossible. |
+| `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |
+| `NTL-LNET-104` | Erreur | Adresse sans préfixe, ou invalide. |
+| `NTL-LNET-105` | Avertissement | Adresse IPv6 alors qu'IPv6 est désactivé. |
+| `NTL-LNET-106` | Avertissement | Carte sans aucune adresse. |
+| `NTL-LNET-107` | Erreur | Passerelle invalide. |
+| `NTL-LNET-108` | Erreur | Serveur DNS invalide. |
+| `NTL-LNET-109` | Erreur | Domaine de recherche invalide. |
+| `NTL-LNET-110` | Erreur | Numéro de VLAN hors de 1 à 4094. |
+| `NTL-LNET-111` | Erreur | MTU hors de 68 à 65535. |
+| `NTL-LNET-112` | Erreur | Nom du réseau Wi-Fi absent ou trop long. |
+| `NTL-LNET-113` | Avertissement | Wi-Fi protégé sans clé. |
+| `NTL-LNET-114` | Avertissement | Wi-Fi d'entreprise sans identifiant. |
+| `NTL-LNET-115` | Avertissement | Serveur d'authentification du Wi-Fi non vérifié. |
+| `NTL-LNET-116` | Erreur | Wi-Fi par certificat, sans certificat. |
+| `NTL-LNET-120` | Erreur | Format de connexion importée inconnu. |
+| `NTL-LNET-130` | Avertissement | Ligne hosts sans adresse ou sans nom. |
+| `NTL-LNET-140` | Erreur | Adresse de proxy invalide. |
+| `NTL-LNET-141` | Avertissement | Mot de passe du proxy lisible sur le poste. |
+| `NTL-LNET-142` | Erreur | Adresse du script de proxy invalide. |
+| `NTL-LNET-143` | Erreur | Exception de proxy invalide. |
+| `NTL-LSEC-101` | Erreur | Port du pare-feu invalide. |
+| `NTL-LSEC-102` | Erreur | Protocole inconnu. |
+| `NTL-LSEC-103` | Erreur | Origine d'une règle invalide. |
+| `NTL-LSEC-104` | Information | Règles alors que le pare-feu est arrêté. |
+| `NTL-LSEC-105` | Avertissement | Pare-feu actif sans règle pour le port de SSH. |
+| `NTL-LSEC-110` | Erreur | Port SSH invalide. |
+| `NTL-LSEC-111` | Erreur | Utilisateur ou groupe SSH invalide. |
+| `NTL-LSEC-112` | Avertissement | SSH sans mot de passe, et aucun compte n'a de clé. |
+| `NTL-LSEC-120` | Erreur | Clé privée au lieu d'un certificat. |
 | `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LSOF-101` | Erreur | Logiciel sans source. |
+| `NTL-LSOF-102` | Erreur | Format de paquet d'une autre famille. |
+| `NTL-LSOF-103` | Avertissement | Adresse http sans empreinte. |
+| `NTL-LSOF-104` | Erreur | Identifiants dans l'adresse. |
+| `NTL-LSOF-105` | Erreur | Empreinte SHA-256 invalide. |
+| `NTL-LSOF-106` | Erreur | Dossier de destination non absolu. |
+| `NTL-LSOF-107` | Information | Snap demandé pendant la construction : installé au premier démarrage. |
+| `NTL-LSOF-108` | Information | Installateur sans argument. |
+| `NTL-LSOF-109` | Avertissement | Dossier entier demandé pour une adresse. |
+| `NTL-LSOF-110` | Erreur | Délai négatif. |
+| `NTL-LSOF-111` | Avertissement | Conditions sans effet pendant la construction. |
+| `NTL-LSOF-112` | Avertissement | Condition sur le numéro de build de Windows. |
+| `NTL-LSOF-113` | Avertissement | Arguments secrets lisibles dans l'image. |
+| `NTL-LFBT-101` | Erreur | Attente du réseau négative. |
+| `NTL-LFBT-102` | Erreur | Nombre de redémarrages négatif. |
