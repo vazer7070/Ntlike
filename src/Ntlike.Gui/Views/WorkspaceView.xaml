@@ -19,6 +19,7 @@
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource OperationTemplate}" Focusable="False" />
+      <ContentControl Content="{Binding Linux.Operation}" ContentTemplate="{StaticResource OperationTemplate}" Focusable="False" />
     </Grid>
 
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -130,6 +131,8 @@
               </Grid>
             </StackPanel>
           </Border>
+
+          <ContentControl Content="{Binding Linux}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
           <!-- ===== Anciens montages ===== -->
           <Border Style="{StaticResource CardBorder}">

@@ -348,15 +348,16 @@ public sealed class BuildService
     {
         ArgumentNullException.ThrowIfNull(plan);
         return plan.System == PresetSystem.Linux
-            ? (_services?.GetService(typeof(LinuxSessions)) as LinuxSessions)?.Host.ScriptCommand(path) ?? "bash " + LinuxShell.Quote(path)
+            ? (_services?.GetService(typeof(LinuxSessions)) as LinuxSessions)?.Host.ScriptCommand(path, secrets) ?? "bash " + LinuxShell.Quote(path)
             : "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(path)
                 + (secrets is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(secrets))
                 + (plan.HasErrors ? " -AllowPlanErrors" : string.Empty);
     }
 
     /// <summary>Fichiers sensibles que le script exporté (sans leur contenu) demandera à son lancement.</summary>
-    public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan) =>
-        PowerShellScriptExporter.GetSensitiveParameters(plan);
+    public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan) => plan is { System: PresetSystem.Linux }
+        ? [.. BashScriptExporter.Secrets(plan).Keys.Select(name => new SensitiveContentParameter(name, string.Empty, 0, name, name, false))]
+        : PowerShellScriptExporter.GetSensitiveParameters(plan);
 
     /// <summary>
     /// Écrit les contenus sensibles attendus par le paramètre <c>-SensitiveContentDirectory</c> du script. <b>Les mots de
@@ -368,7 +369,9 @@ public sealed class BuildService
     {
         ArgumentNullException.ThrowIfNull(plan);
         ThrowIfPreview(plan);
-        return PowerShellScriptExporter.WriteSensitiveContentFiles(plan, directory);
+        return plan.System == PresetSystem.Linux
+            ? BashScriptExporter.WriteSecrets(plan, directory)
+            : PowerShellScriptExporter.WriteSensitiveContentFiles(plan, directory);
     }
 
     /// <summary>Aperçu texte du plan ; les secrets résolus pour ce plan sont masqués.</summary>

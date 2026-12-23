@@ -1,0 +1,203 @@
+using System.Text;
+using Ntlike.Core.Linux.Execution;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Linux.Hosts;
+using Xunit.Abstractions;
+
+namespace Ntlike.Core.Tests.Linux.Execution;
+
+/// <summary>Script exporté : contenu partout, exécution réelle sous Linux et en root.</summary>
+public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposable
+{
+    private const string Origin = @"D:\Atelier";
+
+    private readonly string _directory = LinuxMachine.IsUsable ? LinuxMachine.CreateDirectory() : Directory.CreateTempSubdirectory("ntlike-export-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public void Secrets_are_asked_never_written()
+    {
+        var plan = Plan();
+        var script = new BashScriptExporter().Export(plan, "essai.sh");
+
+        Assert.DoesNotContain("s3cret", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("cle-privee", script, StringComparison.Ordinal);
+        Assert.Contains("sudo bash essai.sh", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("@@", script, StringComparison.Ordinal);
+        var secrets = BashScriptExporter.Secrets(plan);
+        Assert.Equal(["1-acces.conf", "PASSWORD_ecrire", "PASSWORD_relire"], secrets.Keys);
+        Assert.Equal("s3cret d'un autre\n", secrets["PASSWORD_relire"]);
+    }
+
+    [Fact]
+    public void Windows_actions_are_refused_by_name()
+    {
+        var plan = Plan();
+        plan.Steps[0].Actions.Add(new RunProcessAction("oscdimg.exe", "-x") { Description = "Créer l'ISO" });
+
+        var error = Assert.Throws<NotSupportedException>(() => new BashScriptExporter().Export(plan));
+
+        Assert.Contains("Créer l'ISO", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => new BashScriptExporter().Export(new BuildPlan { Layout = new WorkspaceLayout(Origin) }));
+    }
+
+    [Fact]
+    public void Script_lists_its_steps_and_everything_missing_at_once()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var script = Export(Plan());
+
+        var (code, list) = Bash($"bash {script} --list");
+        Assert.Equal(0, code);
+        Assert.Contains("002  Écrire d'un secret", list, StringComparison.Ordinal);
+
+        (code, var missing) = Bash($"cd {_directory} && env PATH=/usr/bin:/bin:/usr/sbin:/sbin bash {script} --work {_directory}/travail");
+        output.WriteLine(missing);
+        Assert.Equal(1, code);
+        Assert.Contains("Programme absent : programme-inconnu", missing, StringComparison.Ordinal);
+        Assert.Contains(@"Introuvable : D:\Fichiers\source.txt (option --map)", missing, StringComparison.Ordinal);
+        Assert.Contains("Preset introuvable", missing, StringComparison.Ordinal);
+        Assert.DoesNotContain("[001/", missing, StringComparison.Ordinal);
+        Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail").Select(d => Path.GetFileName(d)!));
+
+        Assert.Equal(64, Bash($"bash {script} --inconnu").Code);
+        Assert.Equal(64, Bash($"bash {script} --map sans-valeur").Code);
+    }
+
+    [Fact]
+    public void Exported_script_runs_alone()
+    {
+        if (!LinuxMachine.IsUsable || Bash("command -v pwsh").Code != 0)
+        {
+            return;
+        }
+
+        var plan = Plan();
+        plan.Steps[1].Actions.RemoveAt(0);
+        var script = Export(plan);
+        Directory.CreateDirectory(_directory + "/secrets");
+        foreach (var (name, content) in BashScriptExporter.Secrets(plan))
+        {
+            File.WriteAllText($"{_directory}/secrets/{name}", content);
+        }
+
+        Directory.CreateDirectory(_directory + "/fichiers");
+        File.WriteAllText(_directory + "/fichiers/source.txt", "contenu");
+        File.WriteAllText(_directory + "/ici.json", "{}");
+        File.WriteAllText(_directory + "/ntlike", $"#!/bin/bash\nprintf '%s\\n' \"$@\" >{_directory}/appel\n");
+        Bash($"chmod 755 {_directory}/ntlike");
+
+        var (code, text) = Bash($"bash {script} --work {_directory}/travail --workspace {_directory}/sortie --secrets {_directory}/secrets "
+            + $"--map 'D:\\Fichiers={_directory}/fichiers' --preset {_directory}/ici.json --ntlike {_directory}/ntlike");
+        output.WriteLine(text);
+
+        // Une étape facultative a échoué : le reste est fait, et le code le dit.
+        Assert.Equal(2, code);
+        Assert.DoesNotContain("s3cret", text, StringComparison.Ordinal);
+        Assert.Contains("AVERTISSEMENT : étape facultative", text, StringComparison.Ordinal);
+        Assert.Contains("rangement", text, StringComparison.Ordinal);
+        Assert.Equal("avant BeforeBuild " + _directory + "/sortie/Output", File.ReadAllText(_directory + "/sortie/Output/avant.txt").Trim());
+        Assert.Equal("s3cret d'ici\\n|contenu", File.ReadAllText(_directory + "/sortie/Output/resultat.txt"));
+        Assert.Equal("s3cret d'un autre", File.ReadAllText(_directory + "/sortie/Output/autre.txt"));
+        Assert.Equal("cle-privee\n", File.ReadAllText(_directory + "/sortie/Output/acces.conf"));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(_directory + "/sortie/Output/acces.conf"));
+        Assert.Equal("é", Encoding.Unicode.GetString(File.ReadAllBytes(_directory + "/sortie/Output/seize.txt")[2..]));
+        Assert.Equal("après", File.ReadAllText(_directory + "/sortie/Output/apres.txt").Trim());
+        Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", _directory + "/ici.json", "--yes", "--workspace", _directory + "/sortie"], File.ReadAllLines(_directory + "/appel"));
+        Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail").Select(d => Path.GetFileName(d)!));
+        Assert.DoesNotContain(_directory, File.ReadAllText("/proc/mounts"), StringComparison.Ordinal);
+    }
+
+    private static (int Code, string Text) Bash(string command) => LinuxMachine.Run(command);
+
+    private string Export(BuildPlan plan)
+    {
+        var script = _directory + "/construction.sh";
+        File.WriteAllText(script, new BashScriptExporter().Export(plan, "construction.sh"));
+        var (code, text) = Bash($"bash -n {script}");
+        Assert.True(code == 0, text);
+        return script;
+    }
+
+    /// <summary>Plan complet : commandes libres du moteur, étapes de la machine, fichiers, publication.</summary>
+    private static BuildPlan Plan()
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Commands.Add(new()
+        {
+            Name = "Avant",
+            Stage = BuildStage.BeforeBuild,
+            Content = "New-Item -ItemType Directory -Force \"$env:NTLIKE_OUTPUT\" | Out-Null\n\"avant $env:NTLIKE_STAGE {output}\" | Set-Content '{output}/avant.txt'",
+        });
+        preset.Commands.Add(new() { Name = "Après", Stage = BuildStage.AfterBuild, Content = "'après' | Set-Content \"$env:NTLIKE_OUTPUT/apres.txt\"" });
+        var built = new PlanBuilder().Build(preset, new BuildRequest
+        {
+            SourcePath = @"D:\ISO\x.iso",
+            WorkspaceRoot = Origin,
+            PresetFile = @"D:\Presets\essai.ntlike.json",
+            LinuxImage = new LinuxImageInfo { Kind = LinuxImageKind.Casper, Family = LinuxFamily.Debian, Layers = [new LinuxLayer("minimal", 2048, 4096)] },
+        });
+        var commands = built.Steps.Where(s => s.Phase == PlanPhase.Commands).ToList();
+        Assert.Equal(2, commands.Count);
+        var results = built.Layout.OutputDirectory;
+        var plan = new BuildPlan { Title = "Essai\nsur deux lignes", System = PresetSystem.Linux, PresetFile = built.PresetFile, Layout = built.Layout };
+        plan.Steps.AddRange([
+            commands[0],
+            Step("Écrire d'un secret",
+                new OpenLinuxSessionAction { Tools = ["programme-inconnu"] },
+                new LinuxScriptAction(new LinuxScript
+                {
+                    Name = "ecrire",
+                    Place = LinuxPlace.Host,
+                    Body = "printf '%s|' \"$PASSWORD\" >\"$OUTPUT\"\ncat -- \"$NTL_DIR/inputs/source\" >>\"$OUTPUT\"\nntl_progress 50",
+                    Inputs = [new LinuxInput("source", @"D:\Fichiers\source.txt")],
+                    HostPaths = new Dictionary<string, string> { ["OUTPUT"] = results + @"\resultat.txt" },
+                    Secrets = new Dictionary<string, string> { ["PASSWORD"] = "s3cret d'ici\\n" },
+                })),
+            Step("Relire",
+                new LinuxScriptAction(new LinuxScript
+                {
+                    Name = "relire",
+                    Place = LinuxPlace.Host,
+                    Body = "printf '%s' \"$PASSWORD\" >\"$OUTPUT\"",
+                    HostPaths = new Dictionary<string, string> { ["OUTPUT"] = results + @"\autre.txt" },
+                    Secrets = new Dictionary<string, string> { ["PASSWORD"] = "s3cret d'un autre\n" },
+                }),
+                new WriteTextFileAction(results + @"\acces.conf", "cle-privee\n") { Sensitive = true },
+                new WriteTextFileAction(results + @"\seize.txt", "é") { Encoding = TextFileEncoding.Utf16LeBom }),
+            Step("Facultatif", FailurePolicy.Continue, [new MessageAction("rangement")],
+                new LinuxScriptAction(new LinuxScript { Name = "facultatif", Place = LinuxPlace.Host, Body = "ntl_warn 'étape facultative'\nfalse" })),
+            Step("Publier", new PublishAction()),
+            commands[1],
+            Step("Fermer", new CloseLinuxSessionAction()),
+        ]);
+        return plan;
+    }
+
+    private static PlanStep Step(string title, params PlanAction[] actions) => Step(title, FailurePolicy.Abort, [], actions);
+
+    private static PlanStep Step(string title, FailurePolicy policy, List<PlanAction> cleanup, params PlanAction[] actions) =>
+        new() { Id = "essai:" + title, Title = title, OnFailure = policy, Actions = [.. actions], Finally = cleanup };
+
+    private sealed record PublishAction : HostedAction
+    {
+        public override string Summary => "Publier";
+
+        public override string? Command => "fog publish";
+
+        public override string? CommandOptions => "--image \"Ubuntu 26\"";
+
+        public override IReadOnlyList<string> Details => [];
+
+        public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+}

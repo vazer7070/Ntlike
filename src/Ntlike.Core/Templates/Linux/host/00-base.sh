@@ -9,7 +9,21 @@
 # NTL_CACHE   : téléchargements gardés d'une session à l'autre.
 
 # ntl_dirs SESSION PARTAGE
-ntl_dirs() { export NTL_SESSION=$1 NTL_SHARE=$2 NTL_ROOT=$1/root NTL_OUT=$1/outputs NTL_CACHE=${NTLIKE_CACHE:-$(dirname -- "$1")/cache}; }
+ntl_dirs() {
+    export NTL_SESSION=$1 NTL_SHARE=$2 NTL_ROOT=$1/root NTL_OUT=$1/outputs NTL_CACHE=${NTLIKE_CACHE:-$(dirname -- "$1")/cache}
+    ntl_proxy
+}
+
+# Mandataire déclaré par ce système, si NTLike n'en donne pas : l'étape démarre sans aucune variable.
+ntl_proxy() {
+    local name value
+    if [ -n "${http_proxy:-}${https_proxy:-}" ] || [ ! -r /etc/environment ]; then return 0; fi
+    while IFS='=' read -r name value; do
+        name=${name#export } name=${name,,} value=${value%$'\r'}
+        value=${value#[\"\']} value=${value%[\"\']}
+        case $name in http_proxy | https_proxy | no_proxy) if [ -n "$value" ]; then export "$name=$value"; fi ;; esac
+    done </etc/environment
+}
 
 ntl_open() {
     mkdir -p -- "$NTL_SESSION/sources" "$NTL_SESSION/tmp" "$NTL_ROOT" "$NTL_OUT" "$NTL_CACHE" "$NTL_SHARE/inputs" "$NTL_SHARE/outputs"
@@ -19,17 +33,65 @@ ntl_open() {
     mount --bind -- "$NTL_OUT" "$NTL_SHARE/outputs"
 }
 
-# Chemin Linux d'un chemin de l'ordinateur : fichier envoyé (« paths »), disque Windows (WSL), sinon chemin local.
+# ntl_trim_cache OCTETS : retire du cache les fichiers les moins récemment employés, jusqu'à cette taille ; vide : aucune limite.
+ntl_trim_cache() {
+    local limit=$1 total size path
+    if [ -z "$limit" ]; then return 0; fi
+    total=$(du -s -B1 -- "$NTL_CACHE" | cut -f1)
+    if [ "$total" -le "$limit" ]; then return 0; fi
+    while IFS=' ' read -r -d '' _ size path; do
+        if [ "$total" -le "$limit" ]; then break; fi
+        rm -f -- "$path"
+        total=$((total - size * 512))
+    done < <(find "$NTL_CACHE" -xdev -type f -printf '%A@ %C@ %b %p\0' |
+        awk 'BEGIN { RS = ORS = "\0" } { used = $1 > $2 ? $1 : $2; sub(/^[^ ]+ [^ ]+ /, ""); print used " " $0 }' | sort -z -n)
+    find "$NTL_CACHE" -mindepth 1 -xdev -type d -empty -delete
+}
+
+# ntl_give CHEMIN : résultat remis au compte qui a lancé NTLike par sudo.
+ntl_give() { if [ -n "${NTLIKE_OWNER:-}" ] && [ -e "$1" ]; then chown -R -h -- "$NTLIKE_OWNER" "$1"; fi; }
+
+# ntl_drive SOURCE DOSSIER : disque ou partage de Windows que WSL n'a pas monté de lui-même (clé USB, disque réseau, partage UNC).
+ntl_drive() {
+    if mountpoint -q -- "$2"; then return 0; fi
+    mkdir -p -- "$2" && mount -t drvfs -- "$1" "$2"
+}
+
+# Chemin Linux d'un chemin de l'ordinateur : fichier envoyé (« paths »), dossier remplacé (« maps »), disque ou partage Windows (WSL),
+# sinon chemin local.
 ntl_path() {
-    local path=$1 name sent
+    local path=$1 name sent share wsl=''
     if [ -f "$NTL_SHARE/paths" ]; then
         while IFS=$'\t' read -r name sent; do
             if [ "$name" = "$path" ]; then printf '%s' "$sent"; return; fi
         done <"$NTL_SHARE/paths"
     fi
     path=${path//\\//}
+    if [ -f "$NTL_SHARE/maps" ]; then
+        while IFS=$'\t' read -r name sent; do
+            name=${name//\\//} name=${name%/} share=${path,,}
+            if [ "$share" = "${name,,}" ] || [[ $share == "${name,,}"/* ]]; then printf '%s%s' "${sent%/}" "${path:${#name}}"; return; fi
+        done <"$NTL_SHARE/maps"
+    fi
+    if [[ $(</proc/sys/kernel/osrelease) == *[Mm]icrosoft* ]]; then wsl=1; fi
     case $path in
-        [A-Za-z]:/*) name=${path%%:*}; printf '/mnt/%s%s' "${name,,}" "${path#?:}" ;;
+        [A-Za-z]:*)
+            name=${path:0:1}
+            sent=/mnt/${name,,}
+            if [ -n "$wsl" ] && ! mountpoint -q -- "$sent"; then
+                sent=$NTL_SESSION/drives/${name,,}
+                ntl_drive "${name^^}:" "$sent" >&2 || return
+            fi
+            printf '%s%s' "$sent" "${path:2}"
+            ;;
+        //[!/]*/?*)
+            if [ -z "$wsl" ]; then printf '%s' "$path"; return; fi
+            name=${path#//} share=${name#*/}
+            share=${name%%/*}/${share%%/*}
+            sent=$NTL_SESSION/drives/$(printf '%s' "${share,,}" | tr -c '[:alnum:].-' _)
+            ntl_drive "\\\\${share//\//\\}" "$sent" >&2 || return
+            printf '%s%s' "$sent" "${path:$((${#share} + 2))}"
+            ;;
         *) printf '%s' "$path" ;;
     esac
 }

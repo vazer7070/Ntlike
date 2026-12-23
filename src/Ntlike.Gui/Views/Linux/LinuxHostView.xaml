@@ -1,0 +1,132 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxHostView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy"
+             Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Deploy/FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <!-- Bloc « Linux » de l'espace de travail (DataContext : LinuxHostViewModel). -->
+  <Border Style="{StaticResource CardBorder}">
+    <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+        <Button DockPanel.Dock="Right" Content="Vérifier" Style="{StaticResource LinkButton}" Command="{Binding CheckCommand}" />
+        <TextBlock Text="Linux" Style="{StaticResource SectionTitleText}" Margin="0" />
+      </DockPanel>
+
+      <!-- ===== État ===== -->
+      <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8"
+              Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Left" FontSize="16" VerticalAlignment="Top" Margin="0,1,10,0">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource IconText}">
+                <Setter Property="Text" Value="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" />
+                <Setter Property="Foreground" Value="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Status.IsReady}" Value="True">
+                    <Setter Property="Text" Value="&#xE73E;" />
+                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <StackPanel>
+            <TextBlock Text="{Binding StateText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding StateDetail}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,2,0,0"
+                       Visibility="{Binding StateDetail, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Text="{Binding SystemText}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+                       Visibility="{Binding SystemText, Converter={StaticResource NullToVisibility}}" />
+            <TextBlock Text="{Binding CacheText}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+                       Visibility="{Binding CacheText, Converter={StaticResource NullToVisibility}}" />
+            <WrapPanel Margin="0,8,0,0">
+              <WrapPanel.Resources>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Setter Property="Margin" Value="0,0,8,4" />
+                </Style>
+              </WrapPanel.Resources>
+              <Button Content="{Binding InstallText}" Command="{Binding InstallCommand}" Visibility="{Binding CanInstall, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Redémarrer Windows" Command="{Binding RestartCommand}" Visibility="{Binding CanRestart, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Lire et accepter" Command="{Binding AcceptKeyCommand}" Visibility="{Binding CanTrust, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Réparer" Command="{Binding RepairCommand}" Visibility="{Binding CanRepair, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Vider le cache" Command="{Binding CleanCommand}" Visibility="{Binding HasCache, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Exporter…" ToolTip="Pour installer un ordinateur sans Internet" Command="{Binding ExportCommand}"
+                      Visibility="{Binding CanExport, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Installer depuis un fichier…" Command="{Binding InstallFromFileCommand}"
+                      Visibility="{Binding CanInstallFile, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="Retirer" Command="{Binding RemoveCommand}" Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" />
+            </WrapPanel>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- ===== Réglages ===== -->
+      <StackPanel IsEnabled="{Binding CanEdit}" Visibility="{Binding ShowSettings, Converter={StaticResource BoolToVisibility}}">
+        <deploy:FogField Header="Système">
+          <ComboBox ItemsSource="{Binding Kinds}" SelectedValue="{Binding Kind}" Style="{StaticResource ChoiceBox}" />
+        </deploy:FogField>
+
+        <StackPanel Visibility="{Binding IsSsh, Converter={StaticResource BoolToVisibility}}">
+          <deploy:FogField Header="Machine">
+            <TextBox Text="{Binding SshHost}" PreviewKeyDown="OnCommitKeyDown" infra:Placeholder.Text="linux.exemple.fr" />
+          </deploy:FogField>
+          <deploy:FogField Header="Port">
+            <TextBox Text="{Binding SshPort}" PreviewKeyDown="OnCommitKeyDown" Style="{StaticResource NumberBox}" />
+          </deploy:FogField>
+          <deploy:FogField Header="Compte" ToolTip="root, ou un compte qui a sudo">
+            <TextBox Text="{Binding SshUserName}" PreviewKeyDown="OnCommitKeyDown" />
+          </deploy:FogField>
+          <deploy:FogField Header="Mot de passe" ToolTip="Du compte et de sudo">
+            <ContentControl Content="{Binding Password}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          </deploy:FogField>
+          <deploy:FogField Header="Clé privée">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Parcourir…" Command="{Binding BrowseKeyCommand}" />
+              <TextBox Text="{Binding SshKeyFile}" PreviewKeyDown="OnCommitKeyDown" AutomationProperties.Name="Clé privée" />
+            </DockPanel>
+          </deploy:FogField>
+          <deploy:FogField Header="Phrase de la clé" Visibility="{Binding HasKeyFile, Converter={StaticResource BoolToVisibility}}">
+            <ContentControl Content="{Binding KeyPassphrase}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          </deploy:FogField>
+          <deploy:FogField Header="Empreinte">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Lire et accepter" Command="{Binding AcceptKeyCommand}" />
+              <TextBox Text="{Binding SshFingerprint}" PreviewKeyDown="OnCommitKeyDown" infra:Placeholder.Text="SHA256:…" AutomationProperties.Name="Empreinte" />
+            </DockPanel>
+          </deploy:FogField>
+        </StackPanel>
+
+        <StackPanel Visibility="{Binding IsWsl, Converter={StaticResource BoolToVisibility}}">
+          <deploy:FogField Header="Disque de la distribution">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Parcourir…" Command="{Binding BrowseWslDirectoryCommand}" />
+              <TextBox Text="{Binding WslDirectory}" PreviewKeyDown="OnCommitKeyDown" infra:Placeholder.Text="{Binding WslDirectoryPlaceholder}"
+                       AutomationProperties.Name="Disque de la distribution" />
+            </DockPanel>
+          </deploy:FogField>
+          <deploy:FogField Header="Dépôt Ubuntu">
+            <TextBox Text="{Binding Mirror}" PreviewKeyDown="OnCommitKeyDown" infra:Placeholder.Text="http://archive.ubuntu.com/ubuntu" />
+          </deploy:FogField>
+        </StackPanel>
+
+        <deploy:FogField Header="Dossier de travail">
+          <TextBox Text="{Binding WorkDirectory}" PreviewKeyDown="OnCommitKeyDown" />
+        </deploy:FogField>
+        <deploy:FogField Header="Cache">
+          <StackPanel Orientation="Horizontal">
+            <TextBox Text="{Binding CacheLimit}" PreviewKeyDown="OnCommitKeyDown" Style="{StaticResource NumberBox}" AutomationProperties.Name="Taille maximale du cache" />
+            <TextBlock Text="Go au plus ; 0 : aucune limite" Style="{StaticResource UnitText}" />
+          </StackPanel>
+        </deploy:FogField>
+      </StackPanel>
+      <TextBlock Text="{Binding InputError}" Style="{StaticResource ErrorText}" Margin="0,4,0,0" Visibility="{Binding InputError, Converter={StaticResource NullToVisibility}}" />
+    </StackPanel>
+  </Border>
+</UserControl>

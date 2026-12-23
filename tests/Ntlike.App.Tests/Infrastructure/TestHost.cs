@@ -4,12 +4,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Downloads;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 
@@ -47,6 +49,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<FakePxeNetwork>();
         services.AddSingleton<IPxeProbeNetwork>(sp => sp.GetRequiredService<FakePxeNetwork>());
 
+        // Ni WSL, ni droits, ni machine SSH.
+        services.AddSingleton<ILinuxHostManager>(Linux);
+        services.AddSingleton<ILinuxHostKeyReader>(Linux);
+
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
         configure?.Invoke(services);
@@ -62,6 +68,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Catalogues des constructeurs et identité de l'ordinateur.</summary>
     public FakeDriverPackCatalog DriverPacks { get; } = new();
+
+    /// <summary>Système des constructions Linux.</summary>
+    public FakeLinuxManager Linux { get; } = new();
 
     public IMessenger Messenger { get; } = new WeakReferenceMessenger();
 

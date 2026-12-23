@@ -20,10 +20,23 @@ internal sealed class BuildCommand(
     ErrorConsole errors,
     IHostEnvironment host,
     PlanPreparer preparer,
-    PlanRunner runner) : AsyncCommand<BuildCommand.Settings>
+    PlanRunner runner,
+    LinuxHostTrust linux) : AsyncCommand<BuildCommand.Settings>
 {
-    internal sealed class Settings : BuildSettings
+    internal sealed class Settings : BuildSettings, ILinuxHostOptions
     {
+        [CommandOption("--linux-host <HOTE>")]
+        [Description(LinuxHostTexts.Host)]
+        public string? LinuxHost { get; set; }
+
+        [CommandOption("--linux-key <FICHIER>")]
+        [Description(LinuxHostTexts.Key)]
+        public string? LinuxKey { get; set; }
+
+        [CommandOption("--linux-host-key <EMPREINTE>")]
+        [Description(LinuxHostTexts.HostKey)]
+        public string? LinuxHostKey { get; set; }
+
         [CommandOption("--what-if")]
         [Description("Simule : aucune action n'est exécutée.")]
         public bool WhatIf { get; set; }
@@ -116,6 +129,11 @@ internal sealed class BuildCommand(
         {
             errors.Console.WriteWarning("construction abandonnée : rien n'a été exécuté.");
             return ExitCodes.Cancelled;
+        }
+
+        if (!settings.WhatIf && prepared.Plan.System == PresetSystem.Linux)
+        {
+            await linux.EnsureAsync(errors.ForPrompts(console), cancellationToken).ConfigureAwait(false);
         }
 
         var logFile = runner.ResolveLogFile(settings.LogFile, prepared.Plan, settings.WhatIf);

@@ -30,13 +30,19 @@ public sealed class LinuxScript
     /// <summary>Arguments de position (<c>"$@"</c>), écrits dans le fichier.</summary>
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
-    /// <summary>Variables dont la valeur est un chemin de l'ordinateur.</summary>
+    /// <summary>
+    /// Variables dont la valeur est un chemin de l'ordinateur. Un nom qui commence par <c>OUTPUT</c> désigne un résultat : par SSH, il est
+    /// rapporté après l'étape ; les autres chemins sont envoyés avant elle.
+    /// </summary>
     public IReadOnlyDictionary<string, string> HostPaths { get; init; } = new Dictionary<string, string>();
 
     public IReadOnlyList<LinuxInput> Inputs { get; init; } = [];
 
     /// <summary>Secrets (variable, valeur), transmis par l'entrée standard.</summary>
     public IReadOnlyDictionary<string, string> Secrets { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Cette variable de <see cref="HostPaths"/> désigne un résultat.</summary>
+    public static bool IsOutput(string name) => name.StartsWith("OUTPUT", StringComparison.Ordinal);
 
     /// <summary>Texte du fichier <c>NOM.sh</c>, sans aucun secret : le même dans la session, le script exporté et la charge d'un support.</summary>
     public string Text()

@@ -5,6 +5,8 @@ using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
@@ -48,6 +50,12 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton<ISecretProtector>(Protector);
         Services.AddSingleton(new ErrorConsole(_errors));
 
+        // Ni WSL, ni machine SSH, ni réglages de l'utilisateur.
+        Services.AddSingleton<ILinuxHostManager>(Linux);
+        Services.AddSingleton<ILinuxHostKeys>(Linux);
+        Services.AddSingleton<IWslMachine, NoWslMachine>();
+        Services.AddSingleton(_ => new LinuxHostSettingsFile(LinuxSettings.File("settings.json")));
+
         // Aucune connexion : ni catalogue des mises à jour, ni téléchargement.
         Services.AddSingleton<IUpdateCatalog>(Updates);
         Services.AddSingleton<IDriverPackCatalog>(DriverPacks);
@@ -75,6 +83,12 @@ internal sealed class CliTestHost : IDisposable
     public FakeSecretProtector Protector { get; } = new();
 
     public FakeStandardInput StandardInput { get; } = new();
+
+    /// <summary>Système Linux des constructions.</summary>
+    public FakeLinux Linux { get; } = new();
+
+    /// <summary>Dossier des réglages, propre à cet hôte.</summary>
+    public TemporaryDirectory LinuxSettings { get; } = new();
 
     /// <summary>Console interactive (saisies à préparer dans <see cref="Input"/>).</summary>
     public bool Interactive { get; set; }
@@ -126,7 +140,11 @@ internal sealed class CliTestHost : IDisposable
         return new CliResult(result.ExitCode, result.Output, _errors.Output[errorsStart..]);
     }
 
-    public void Dispose() => _errors.Dispose();
+    public void Dispose()
+    {
+        _errors.Dispose();
+        LinuxSettings.Dispose();
+    }
 }
 
 /// <summary>Dossier temporaire supprimé en fin de test.</summary>

@@ -1,0 +1,140 @@
+using System.Diagnostics;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Hosts.Wsl;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Tests.Linux.Hosts;
+
+/// <summary>Essais réels de session : Linux et root seulement, dans des espaces de montage privés.</summary>
+internal static class LinuxMachine
+{
+    public static bool IsUsable { get; } = OperatingSystem.IsLinux() && Environment.IsPrivilegedProcess
+        && Run("unshare --mount --propagation private -- mount -t tmpfs essai /mnt").Code == 0;
+
+    /// <summary>Dossier d'un essai, sur un autre disque que la racine : une superposition ne peut pas s'écrire dans ce qu'elle montre.</summary>
+    public static string CreateDirectory()
+    {
+        var parent = Directory.Exists("/dev/shm") ? "/dev/shm" : Path.GetTempPath();
+        var directory = Path.Combine(parent, "ntlike-" + Guid.NewGuid().ToString("N")[..10]);
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    public static (int Code, string Text) Run(string command, string? input = null)
+    {
+        using var process = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", command + " 2>&1"]) { RedirectStandardOutput = true, RedirectStandardInput = true })!;
+        process.StandardInput.Write(input ?? string.Empty);
+        process.StandardInput.Close();
+        var text = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, text);
+    }
+}
+
+/// <summary>Cette machine, avec un <c>/run/ntlike</c> propre à l'essai.</summary>
+internal sealed class PrivateLinuxHost(string directory) : LinuxShellHost("Essai", directory + "/work")
+{
+    public int Terminated { get; private set; }
+
+    /// <summary>Dernière liaison ouverte.</summary>
+    public ILinuxTransport? Last { get; private set; }
+
+    public override string? Problem => null;
+
+    public override string ScriptCommand(string path) => "bash " + path;
+
+    /// <summary>Remplace <c>bash</c> par ce programme : l'hôte ne répond pas comme prévu.</summary>
+    public string? Instead { get; set; }
+
+    protected override Task<ILinuxTransport> ConnectAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(directory + "/run");
+        const string isolate = "mkdir -p /run/ntlike; mount --bind \"$0\" /run/ntlike; exec /bin/bash \"$@\"";
+        string[] line = Instead is null
+            ? ["--mount", "--propagation", "private", "--", "/bin/bash", "-c", isolate, directory + "/run", .. arguments]
+            : ["--mount", "--", "/bin/bash", "-c", Instead];
+        Last = ProcessTransport.Start(new ProcessRequest("unshare", CommandLine.Join(line)));
+        return Task.FromResult(Last);
+    }
+
+    protected internal override Task TerminateAsync()
+    {
+        Terminated++;
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Windows et WSL simulés : registre et CIM ici, <c>wsl.exe</c> par <c>TestData/Linux/fake-wsl.sh</c>.</summary>
+internal sealed class FakeWslMachine : IWslMachine
+{
+    private readonly string _state;
+
+    public FakeWslMachine(string state)
+    {
+        _state = state;
+        Directory.CreateDirectory(state);
+        Program = Path.Combine(state, "wsl.exe");
+        File.WriteAllText(Program, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "Linux", "fake-wsl.sh")).ReplaceLineEndings("\n"));
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(Program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    public string Program { get; }
+
+    /// <summary>Le paquet WSL ; <c>wsl --install</c> l'apporte.</summary>
+    public bool HasPackage { get; set; } = true;
+
+    /// <summary>La plateforme vient d'être activée : l'hyperviseur attend un redémarrage.</summary>
+    public bool NeedsRestart { get; set; }
+
+    public IReadOnlyList<string> Calls => File.Exists(_state + "/calls") ? File.ReadAllLines(_state + "/calls") : [];
+
+    public WslFacts Read() => new()
+    {
+        Program = Program,
+        IsElevated = true,
+        Build = 26100,
+        PackageVersion = HasPackage || File.Exists(_state + "/installed") ? "2.6.3.0" : null,
+        Distributions = Directory.Exists(_state + "/distributions")
+            ? Directory.GetFiles(_state + "/distributions").Select(f => new WslDistribution(Path.GetFileName(f), File.ReadAllText(f), 2)).ToList()
+            : [],
+    };
+
+    public Task<WslVirtualization> ReadVirtualizationAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(new WslVirtualization(true, !NeedsRestart, true, "Ordinateur d'essai"));
+
+    /// <summary>Réponse à la demande de droits d'administrateur.</summary>
+    public bool RefusesElevation { get; set; }
+
+    public async Task<int> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken) => RefusesElevation
+        ? throw new LinuxHostException("Droits refusés.") { State = LinuxHostState.RightsMissing }
+        : program == Program ? (await new WslCommand(program).RunAsync(arguments, TimeSpan.FromMinutes(1), cancellationToken)).ExitCode
+        : Elevated(program, arguments);
+
+    /// <summary>Programmes de Windows lancés en administrateur.</summary>
+    public List<string> WindowsCalls { get; } = [];
+
+    private int Elevated(string program, IReadOnlyList<string> arguments)
+    {
+        WindowsCalls.Add(program + " " + string.Join(' ', arguments));
+        if (program == "msiexec.exe")
+        {
+            File.WriteAllText(_state + "/installed", string.Empty);
+        }
+
+        return 3010;
+    }
+
+    /// <summary>Le prochain appel échoue avec ce code.</summary>
+    public void Break(string? code)
+    {
+        File.Delete(_state + "/broken");
+        if (code is not null)
+        {
+            File.WriteAllText(_state + "/broken", code);
+        }
+    }
+}

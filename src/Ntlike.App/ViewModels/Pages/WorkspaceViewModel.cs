@@ -4,8 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.ViewModels.Linux;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -110,7 +112,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         IDialogService dialogs,
         IHostEnvironment host,
         IAppSettingsStore settingsStore,
-        ActivityLog log)
+        ActivityLog log,
+        LinuxHostViewModel linux)
         : base(session)
     {
         _checker = checker;
@@ -123,6 +126,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         _host = host;
         _settingsStore = settingsStore;
         _log = log;
+        Linux = linux;
 
         _rootInput = EffectiveRoot;
         _adkRootInput = session.Settings.AdkRoot ?? string.Empty;
@@ -173,6 +177,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     /// <summary>Faux pendant une opération : changer de dossier au milieu d'un montage serait dangereux.</summary>
     public bool CanEditRoot => Operation.IsIdle;
 
+    /// <summary>Système des constructions Linux.</summary>
+    public LinuxHostViewModel Linux { get; }
+
     // ----- Outils et droits -----
 
     public ObservableCollection<ToolStatusItem> Tools { get; } = new();
@@ -195,8 +202,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public ObservableCollection<LeftoverRowViewModel> Leftovers { get; } = new();
 
-    /// <summary>Ce qui manque à la machine pour utiliser DISM, ou null.</summary>
-    public string? HostWarning => HostRequirements.ExplainMissing(_host);
+    /// <summary>Ce qui manque à la machine pour utiliser DISM, ou null ; une image Linux s'en passe.</summary>
+    public string? HostWarning => Session.Preset.System == PresetSystem.Linux ? null : DismProblem;
+
+    private string? DismProblem => HostRequirements.ExplainMissing(_host);
 
     // ----- Préférences -----
 
@@ -230,7 +239,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     private bool HasHistory => Session.Settings is { } s && (s.RecentPresets.Count > 0 || s.RecentSources.Count > 0 || s.LastSourcePath is not null);
 
-    private bool CanUseDism => Operation.IsIdle && HostWarning is null;
+    private bool CanUseDism => Operation.IsIdle && DismProblem is null;
 
     public override async Task OnActivatedAsync()
     {
@@ -240,10 +249,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(ConfirmRiskyRemovals));
         OnPropertyChanged(nameof(ReadOnlyBrowse));
         NotifyCommands();
-        if (HostWarning is null && Operation.IsIdle)
+        if (DismProblem is null && Operation.IsIdle)
         {
             await SearchLeftoversAsync().ConfigureAwait(true);
         }
+
+        await Linux.OnActivatedAsync().ConfigureAwait(true);
     }
 
     // ----- Commandes : dossier de travail -----

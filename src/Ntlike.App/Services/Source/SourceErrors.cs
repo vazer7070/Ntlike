@@ -1,4 +1,5 @@
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Hosts;
 
 namespace Ntlike.App.Services.Source;
 
@@ -39,7 +40,7 @@ public static class SourceErrors
     }
 
     /// <summary>
-    /// Vrai pour les erreurs attendues d'une opération externe (DISM, PowerShell, fichiers) : elles sont expliquées à
+    /// Vrai pour les erreurs attendues d'une opération externe (DISM, PowerShell, fichiers, système Linux) : elles sont expliquées à
     /// l'utilisateur au lieu d'interrompre l'application.
     /// </summary>
     public static bool IsExpected(Exception exception) => exception
@@ -51,7 +52,8 @@ public static class SourceErrors
         or System.Security.SecurityException
         or ArgumentException
         or NotSupportedException
-        or TimeoutException;
+        or TimeoutException
+        or LinuxHostException;
 
     private static string? ExplanationOf(Exception exception) => exception switch
     {

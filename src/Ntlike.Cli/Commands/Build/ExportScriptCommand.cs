@@ -5,6 +5,7 @@ using Ntlike.Cli.Reports;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Execution;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Updates;
@@ -15,10 +16,22 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli.Commands.Build;
 
 /// <summary>Exporte le plan d'un preset en script Windows PowerShell 5.1 autonome.</summary>
-internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, PlanPreparer preparer, IToolLocator tools) : AsyncCommand<ExportScriptCommand.Settings>
+internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, PlanPreparer preparer, IToolLocator tools, ILinuxHost linux) : AsyncCommand<ExportScriptCommand.Settings>
 {
-    internal sealed class Settings : PlanPreparationSettings
+    internal sealed class Settings : PlanPreparationSettings, ILinuxHostOptions
     {
+        [CommandOption("--linux-host <HOTE>")]
+        [Description(LinuxHostTexts.Host)]
+        public string? LinuxHost { get; set; }
+
+        [CommandOption("--linux-key <FICHIER>")]
+        [Description(LinuxHostTexts.Key)]
+        public string? LinuxKey { get; set; }
+
+        [CommandOption("--linux-host-key <EMPREINTE>")]
+        [Description(LinuxHostTexts.HostKey)]
+        public string? LinuxHostKey { get; set; }
+
         [CommandOption("-o|--output <FICHIER>")]
         [Description("Script à créer. Obligatoire.")]
         public string? Output { get; set; }
@@ -28,7 +41,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         public bool Portable { get; set; }
 
         [CommandOption("--sensitive-dir <DOSSIER>")]
-        [Description("Écrit les secrets, en clair, dans ce dossier (-SensitiveContentDirectory du script).")]
+        [Description("Écrit les secrets, en clair, dans ce dossier (-SensitiveContentDirectory ou --secrets du script).")]
         public string? SensitiveDirectory { get; set; }
 
         [CommandOption("--include-secrets")]
@@ -93,9 +106,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
 
         if (prepared.Plan.System == PresetSystem.Linux)
         {
-            var file = OutputFiles.WriteText(settings.Output!, new BashScriptExporter().Export(prepared.Plan, Path.GetFileName(settings.Output!)), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), sensitive: false);
-            console.WriteMarkupLine($"[green]Script exporté :[/] {file}");
-            console.WriteRawLine($"  sudo bash {CommandLine.Quote(OnBuildComputer(file))}");
+            WriteLinuxScript(prepared.Plan, settings);
             return exitCode;
         }
 
@@ -128,6 +139,38 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         }
 
         return exitCode;
+    }
+
+    /// <summary>Script bash : il demande ses secrets, ou les lit dans le dossier de <c>--sensitive-dir</c>.</summary>
+    private void WriteLinuxScript(BuildPlan plan, Settings settings)
+    {
+        if (settings.IncludeSecrets)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "--include-secrets : un script Linux ne contient jamais de secret.", "Utilisez --sensitive-dir <DOSSIER>.");
+        }
+
+        string script;
+        try
+        {
+            script = new BashScriptExporter().Export(plan, Path.GetFileName(settings.Output!));
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new CliException(ExitCodes.Error, ex.Message);
+        }
+
+        var file = OutputFiles.WriteText(settings.Output!, script, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), sensitive: false);
+        console.WriteMarkupLine($"[green]Script exporté :[/] {file}");
+        var command = linux.ScriptCommand(file);
+        if (settings.SensitiveDirectory is not null)
+        {
+            var directory = HostPaths.ToAbsolute(settings.SensitiveDirectory);
+            var count = BashScriptExporter.WriteSecrets(plan, directory).Count;
+            console.WriteMarkupLine($"[yellow]Mots de passe en clair ({count} fichier(s)) :[/] {directory}");
+            command = linux.ScriptCommand(file, directory);
+        }
+
+        console.WriteRawLine(command);
     }
 
     /// <summary>

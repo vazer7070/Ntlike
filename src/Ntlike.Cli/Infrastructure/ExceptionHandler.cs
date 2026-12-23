@@ -5,6 +5,7 @@ using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Spectre.Console;
@@ -69,12 +70,24 @@ internal static class ExceptionHandler
         FogServerShellException shell => (ExitCodes.RemoteServiceFailed, "Serveur FOG", shell.Message, null),
         FogCertificateException certificate => (ExitCodes.RemoteServiceFailed, "Certificat du serveur FOG", certificate.Message, null),
         FogConnectionException connection => (ExitCodes.RemoteServiceFailed, "Connexion impossible", connection.Message, null),
+        LinuxHostException linux => (LinuxExitCode(linux.State), "Système Linux", linux.Message, LinuxHostTrust.Advice(linux)),
         UpdateCatalogException catalog => (ExitCodes.RemoteServiceFailed, "Mises à jour", catalog.Message, catalog.Address),
         DownloadException download => (DownloadExitCode(download.Kind), "Erreur", download.Message, download.CanRetry ? "La même commande reprend." : null),
         HttpRequestException http => (ExitCodes.RemoteServiceFailed, "Connexion impossible", InnermostMessage(http), null),
         TimeoutException timeout => (ExitCodes.RemoteServiceFailed, "Délai dépassé", timeout.Message, null),
         UnauthorizedAccessException denied => (ExitCodes.Error, "Accès refusé", denied.Message, null),
         _ => (ExitCodes.Error, "Erreur", exception.Message, null),
+    };
+
+    /// <summary>Code de sortie d'un système Linux inutilisable.</summary>
+    internal static int LinuxExitCode(LinuxHostState state) => state switch
+    {
+        LinuxHostState.RightsMissing => ExitCodes.NotElevated,
+        LinuxHostState.WrongSystem => ExitCodes.WindowsRequired,
+        LinuxHostState.RestartPending => ExitCodes.RestartRequired,
+        LinuxHostState.SshNotConfigured or LinuxHostState.SshKeyUnknown => ExitCodes.InvalidArguments,
+        LinuxHostState.SshUnreachable or LinuxHostState.SshKeyChanged or LinuxHostState.SshRefused => ExitCodes.RemoteServiceFailed,
+        _ => ExitCodes.Error,
     };
 
     private static int DownloadExitCode(DownloadErrorKind kind) => kind switch

@@ -44,7 +44,7 @@ public abstract class LinuxMedia
         Title = "Ouverture du système Linux",
         Phase = PlanPhase.Prepare,
         OpensScope = new ScopeOpen(ScopeId, [new CloseLinuxSessionAction()]),
-        Actions = [new OpenLinuxSessionAction { Tools = tools }, .. scripts],
+        Actions = [new OpenLinuxSessionAction { Tools = tools, Source = context.Common.Request.SourcePath }, .. scripts],
     };
 
     protected static PlanStep Close(LinuxPlanContext context) => new()

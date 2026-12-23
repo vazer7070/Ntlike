@@ -1,6 +1,6 @@
 # Ligne de commande `ntlike`
 
-Construire, monter une image, créer un ISO ou capturer par FOG demande Windows et une console administrateur. Le reste
+Construire une image Windows, la monter, créer un ISO ou capturer par FOG demande Windows et une console administrateur. Le reste
 fonctionne sur tout système.
 
 - [Démarrage rapide](#démarrage-rapide)
@@ -10,6 +10,7 @@ fonctionne sur tout système.
 - [Options communes](#options-communes)
 - [Presets](#presets)
 - [Construction](#construction)
+- [Système Linux](#système-linux)
 - [Catalogues](#catalogues)
 - [Fichier de réponses](#fichier-de-réponses)
 - [Téléchargement](#téléchargement)
@@ -56,8 +57,15 @@ ntlike fog publish poste.ntlike.json --yes
 | [`preset schema`](#ntlike-preset-schema) | Écrit le schéma JSON des presets. | tous |
 | [`validate`](#ntlike-validate) | Contrôle un preset et, avec `--source`, le plan qu'il produit. | tous |
 | [`plan`](#ntlike-plan) | Affiche le plan d'un preset, sans rien exécuter. | tous |
-| [`build`](#ntlike-build) | Construit l'image décrite par un preset. | Windows, administrateur ; tous avec `--what-if` |
-| [`export-script`](#ntlike-export-script) | Exporte le plan d'un preset en script PowerShell autonome. | tous |
+| [`build`](#ntlike-build) | Construit l'image décrite par un preset. | Windows, administrateur ; tous avec `--what-if` ou pour une image Linux |
+| [`export-script`](#ntlike-export-script) | Exporte le plan d'un preset en script autonome, PowerShell ou bash. | tous |
+| [`linux status`](#ntlike-linux-status) | Affiche l'état du système Linux des constructions. | tous |
+| [`linux install`](#ntlike-linux-install) | Installe ce qui manque : WSL, la distribution NTLike, les programmes. | tous ; administrateur pour WSL |
+| [`linux repair`](#ntlike-linux-repair) | Refait la distribution NTLike, ou réinstalle les programmes. | tous |
+| [`linux remove`](#ntlike-linux-remove) | Retire la distribution NTLike ; ailleurs, le dossier de travail. | tous |
+| [`linux clean`](#ntlike-linux-clean) | Vide le cache et efface les restes des constructions interrompues. | tous |
+| [`linux export`](#ntlike-linux-export) | Enregistre la distribution NTLike pour un ordinateur sans Internet. | Windows |
+| [`linux set`](#ntlike-linux-set) | Affiche ou change les réglages du système Linux. | tous |
 | [`catalog list`](#ntlike-catalog-list) | Liste les entrées d'un catalogue. | tous |
 | [`catalog show`](#ntlike-catalog-show) | Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser. | tous |
 | [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source. | Windows, administrateur |
@@ -121,7 +129,7 @@ ntlike fog publish poste.ntlike.json --yes
 | [`usb create`](#ntlike-usb-create) | Crée une clé USB amorçable. | Windows, administrateur |
 | [`secret protect`](#ntlike-secret-protect) | Chiffre un secret (DPAPI, Windows) et affiche l'objet JSON à coller dans un preset. | Windows |
 | [`secret check`](#ntlike-secret-check) | Liste les secrets d'un preset, leur mode de stockage et leur disponibilité. | tous |
-| [`tools`](#ntlike-tools) | Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell), les droits et le système. | tous |
+| [`tools`](#ntlike-tools) | Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell, programmes Linux), les droits et le système. | tous |
 | [`version`](#ntlike-version) | Affiche la version de NTLike et l'environnement d'exécution. | tous |
 
 ## Règles générales
@@ -199,6 +207,7 @@ peut rester montée ; voyez `ntlike image mounted`, `ntlike image unmount --dir 
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
 | 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié. |
+| 11 | Windows doit redémarrer avant la suite (installation de WSL) : relancez ensuite la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
 Le script exporté par `export-script` a ses propres codes :
@@ -225,6 +234,17 @@ Le script exporté par `export-script` a ses propres codes :
 | `--iso <CHEMIN>` | ISO à créer, au lieu de celui du preset ; `{output}` désigne le dossier `Output` de l'espace de travail. |
 | `--no-online-updates` | Ignore [`updates.online`](presets.md#updatesonline--mises-à-jour-en-ligne) : aucune mise à jour n'est cherchée ni téléchargée. |
 | `--mounted <DOSSIER>` | Édition déjà montée dans ce dossier, laissée montée. |
+
+### Choix du système Linux
+
+Les images Linux se construisent sous Linux : dans WSL 2, sur cet ordinateur ou sur une machine SSH. Sans option, les réglages de
+[`linux set`](#ntlike-linux-set) servent ; ils sont communs avec la fenêtre.
+
+| Option | Description |
+|---|---|
+| `--linux-host <HOTE>` | `auto` (WSL 2 sous Windows, cet ordinateur ailleurs), `wsl`, `local`, `ssh` (machine gardée) ou `[compte@]machine[:port]`. |
+| `--linux-key <FICHIER>` | Clé privée SSH. Sans clé ni mot de passe gardé, le mot de passe est demandé. |
+| `--linux-host-key <EMPREINTE>` | Empreinte attendue de la machine SSH (`SHA256:…`). Sans elle, la clé d'une machine inconnue est montrée et doit être acceptée. |
 
 ### Connexion au serveur FOG
 
@@ -361,7 +381,8 @@ ntlike validate poste.ntlike.json --json
 ## Construction
 
 `plan`, `build` et `export-script` partent du même plan et acceptent les
-[options communes](#preset-source-et-espace-de-travail).
+[options communes](#preset-source-et-espace-de-travail). `build` et `export-script` emploient, pour une
+image Linux, le [système choisi](#choix-du-système-linux).
 
 ### `ntlike plan`
 
@@ -430,8 +451,8 @@ l'image est restée montée.
 
 ### `ntlike export-script`
 
-Exporte le plan en script Windows PowerShell 5.1. L'ordinateur de construction n'a pas besoin de NTLike, sauf pour publier,
-capturer ou envoyer des pilotes sur FOG.
+Exporte le plan en script Windows PowerShell 5.1, ou bash pour une image Linux. L'ordinateur de construction n'a pas besoin de
+NTLike, sauf pour publier, capturer ou envoyer des pilotes sur FOG.
 
 | Option | Description |
 |---|---|
@@ -442,7 +463,7 @@ capturer ou envoyer des pilotes sur FOG.
 | `--no-source-info` | Ne lit pas les éditions de la source. |
 | `-o`, `--output <FICHIER>` | Script à créer. Obligatoire. |
 | `--portable` | Utilise les outils du PATH au lieu des chemins de cet ordinateur. |
-| `--sensitive-dir <DOSSIER>` | Écrit les secrets, en clair, dans ce dossier (-SensitiveContentDirectory du script). |
+| `--sensitive-dir <DOSSIER>` | Écrit les secrets, en clair, dans ce dossier (-SensitiveContentDirectory ou --secrets du script). |
 | `--strict` | Un avertissement donne aussi le code de sortie 3. |
 | `--winre-per-edition` | Traite winre.wim dans chaque édition au lieu de copier celui de la première. |
 
@@ -470,6 +491,136 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File construction.ps1 -Sensit
 | `-Sensitive1`, `-Sensitive2`… | Contenu sensible, en `SecureString`. |
 | `-NtlikePath <fichier>`, `-PresetPath <fichier>` | `ntlike.exe` et preset, pour les étapes FOG que NTLike exécute lui-même. |
 | `-AllowPlanErrors` | Exécute un plan en erreur (export avec `--allow-errors`). |
+
+Le script bash s'exécute sur tout système Linux qui a les programmes nécessaires ; il nomme ceux qui manquent avant de commencer.
+
+```bash
+sudo bash construction.sh --map 'D:\ISO=/srv/iso' --workspace /srv/ntlike --secrets /root/secrets
+```
+
+| Option du script bash | Effet |
+|---|---|
+| `--list` | Affiche les étapes. |
+| `--secrets DOSSIER` | Un fichier par secret ; sans cette option, ils sont demandés. |
+| `--map 'ANCIEN=NOUVEAU'` | Remplace un dossier de l'ordinateur d'origine ; répétable. |
+| `--workspace DOSSIER` | Espace de travail et résultats. |
+| `--work DOSSIER` | Dossier temporaire et cache. |
+| `--preset FICHIER`, `--ntlike PROGRAMME` | Preset et programme `ntlike`, pour les étapes FOG que NTLike exécute lui-même. |
+
+Le script demande PowerShell 7 (`pwsh`) si le preset a des commandes libres.
+
+## Système Linux
+
+Sous Windows, NTLike installe WSL 2 et sa propre distribution, « NTLike », sans toucher aux autres. Toutes les commandes, sauf
+`linux export`, acceptent le [choix du système Linux](#choix-du-système-linux).
+
+### `ntlike linux status`
+
+Code de sortie 0 si le système est prêt, 11 si Windows doit redémarrer, 1 sinon. `--json` : sortie JSON.
+
+```powershell
+ntlike linux status
+ntlike linux status --linux-host root@srv-linux --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `kind`, `name` | Système : `wsl`, `local` ou `ssh` (`auto` est déjà résolu), et son nom. |
+| `ready`, `state`, `message`, `detail` | Prêt ou non, état, phrase et précision. |
+| `action` | Ce qui le remet en état : `none`, `install`, `repair`, `restart`, `configure` ou `trustKey`. |
+| `system`, `kernel`, `architecture`, `wslVersion` | Versions. |
+| `freeSpace`, `cacheSize`, `leftoverSize` | Place libre, cache et restes de constructions interrompues, en octets. |
+| `missingPrograms`, `canInstallTools` | Programmes absents ; NTLike peut les installer (`apt`). |
+| `hostKey` | Empreinte présentée par une machine SSH inconnue. |
+
+| État | Sens |
+|---|---|
+| `ready` | Prêt. |
+| `wslMissing`, `windowsTooOld`, `platformOff`, `virtualizationOff` | WSL absent, Windows trop ancien, plateforme ou virtualisation désactivée. |
+| `restartPending`, `forbiddenByPolicy`, `systemAccount` | Redémarrage attendu, WSL interdit par une stratégie, compte système. |
+| `distributionMissing`, `distributionBroken`, `distributionOutdated` | Distribution NTLike absente, inutilisable ou à mettre à jour. |
+| `toolsMissing`, `rightsMissing`, `wrongSystem` | Programmes absents, droits insuffisants, système inadapté. |
+| `sshNotConfigured`, `sshUnreachable`, `sshRefused` | Machine SSH à indiquer, injoignable, identifiants refusés. |
+| `sshKeyUnknown`, `sshKeyChanged` | Clé de la machine à accepter, ou différente de celle acceptée. |
+| `failed` | Autre échec, décrit par `detail`. |
+
+### `ntlike linux install`
+
+Installe ce qui manque. Windows demande ses droits d'administrateur pour WSL ; la distribution n'en a pas besoin. Sur un autre système
+Debian ou Ubuntu, les programmes absents sont installés par `apt` après confirmation ; ailleurs, ils sont nommés.
+
+| Option | Description |
+|---|---|
+| `--distribution <FICHIER>` | Distribution enregistrée par `ntlike linux export`, ou racine Ubuntu ; sans elle, téléchargée. |
+| `--wsl-package <FICHIER>` | Paquet `wsl.<version>.x64.msi`, pour un ordinateur sans Internet. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--json` | État après l'installation, comme `ntlike linux status`. |
+
+```powershell
+ntlike linux install
+ntlike linux install --distribution D:\NTLike\ntlike.tar.gz --wsl-package D:\NTLike\wsl.2.6.3.0.x64.msi --yes
+```
+
+Code de sortie 11 : redémarrez Windows, puis relancez la commande.
+
+### `ntlike linux repair`
+
+Refait la distribution, cache compris ; sur un autre système, réinstalle les programmes. Mêmes options que
+[`linux install`](#ntlike-linux-install) : `--distribution <FICHIER>`, `--wsl-package <FICHIER>`, `--yes`, `--json`.
+
+```powershell
+ntlike linux repair --yes
+```
+
+### `ntlike linux remove`
+
+Retire la distribution NTLike et son disque ; WSL et les autres distributions restent. Sur un autre système, efface le dossier de travail ;
+les programmes restent. `--yes` : sans confirmation.
+
+```powershell
+ntlike linux remove --yes
+```
+
+### `ntlike linux clean`
+
+`--json` : place libérée, en octets (`freed`). Refusé pendant une construction.
+
+```powershell
+ntlike linux clean
+```
+
+### `ntlike linux export`
+
+`-o`, `--output <FICHIER>` : archive à écrire, à donner ensuite à `ntlike linux install`. Le cache est vidé avant.
+
+```powershell
+ntlike linux export -o D:\NTLike\ntlike.tar.gz
+```
+
+### `ntlike linux set`
+
+Sans option, affiche les réglages ; sinon, garde ceux indiqués, avec le [système choisi](#choix-du-système-linux). Une valeur vide efface un
+réglage facultatif.
+
+| Option | Description |
+|---|---|
+| `--linux-password-env <VARIABLE>` | Variable d'environnement qui contient le mot de passe SSH ; sans elle, il est demandé. |
+| `--work-dir <DOSSIER>` | Dossier de travail sur le système Linux. Par défaut : `/var/tmp/ntlike`. |
+| `--cache-limit <GO>` | Taille maximale du cache, en gigaoctets ; 0 : aucune limite. Par défaut : 20. |
+| `--wsl-dir <DOSSIER>` | Dossier Windows du disque de la distribution, avant son installation. |
+| `--mirror <ADRESSE>` | Dépôt Ubuntu des programmes de la distribution. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike linux set --linux-host admin@srv-linux:2222 --linux-key C:\Users\admin\.ssh\id_ed25519
+ntlike linux set --linux-host auto --cache-limit 40
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `host` | `auto`, `wsl`, `local` ou `ssh`. |
+| `ssh`, `keyFile`, `hostKey` | Machine (`compte@machine:port`), clé privée et empreinte acceptée. |
+| `workDirectory`, `cacheLimit`, `wslDirectory`, `mirror` | Dossier de travail, limite du cache, dossier du disque et dépôt. |
 
 ## Catalogues
 
@@ -1714,7 +1865,7 @@ JSON : `preset`, `presetFile`, `valid`, et `secrets`, liste d'objets `path`, `pu
 
 ### `ntlike tools`
 
-`--json` : sortie JSON.
+`--json` : sortie JSON. Le système Linux affiché est celui [choisi](#choix-du-système-linux).
 
 ```powershell
 ntlike tools
@@ -1725,7 +1876,8 @@ ntlike tools --json
 |---|---|
 | `system`, `isWindows`, `architecture` | Système. |
 | `elevated`, `canElevate` | Console administrateur ; compte capable de l'être. |
-| `canBuild` | Cet ordinateur peut construire une image maintenant. |
+| `canBuild` | Cet ordinateur peut construire une image Windows maintenant. |
+| `linux` | Système Linux, comme dans [`linux status`](#ntlike-linux-status). |
 | `dism`, `systemDism` | DISM retenu et DISM de Windows : `path`, `version`, `source` (`system`, `adk`, `searchPath`). |
 | `reg`, `powerShell`, `oscdimg`, `winPEAddon` | Chemins des autres outils. |
 | `adk` | ADK : `installed`, `root`, `version`, `winPEAddonVersion`, `winPEArchitectures`, `missing`. |

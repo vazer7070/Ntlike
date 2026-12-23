@@ -111,7 +111,8 @@ yield return new LinuxStep
 ## 5. La machine qui construit
 
 `Templates/Linux/session.sh` tient une session par plan : un espace de montage et de processus privé, piloté par son entrée standard. Montages et processus
-disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change.
+disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change. Son
+protocole (mots et marques en anglais) est décrit au début du fichier ; les étapes n'en connaissent que `ntl_progress`, `ntl_warn` et `ntl_fail`.
 
 - Racine ouverte (`ntl_enter_root`) : `/dev` sans aucun disque de la machine, `/run` en mémoire, aucun service démarré (`policy-rc.d`), listes et paquets d'apt
   dans un cache hors de l'image (`NTL_CACHE`).
@@ -119,6 +120,16 @@ disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local
   effacées **dans la couche** et non dans la racine, où elles deviendraient des retraits.
 - ISO (`ntl_rebuild_iso`) : refaite par xorriso à partir de l'original, avec les seuls fichiers changés ; démarrage repris à l'identique.
 - Sous Windows : l'ISO source et les résultats restent sur les disques de Windows (`/mnt/c`), tout le reste vit dans la distribution.
+
+Trois systèmes derrière `ILinuxHost` : `WslLinuxHost` (distribution « NTLike »), `LocalLinuxHost`, `SshLinuxHost`. `LinuxHostSelector` rend celui que désignent les
+réglages (`LinuxHostSettings`, propriété `linux` de `%APPDATA%\NTLike\settings.json`), relus à chaque usage ; `ILinuxHostManager` l'installe, le répare, le vide
+et le retire. La fenêtre (`LinuxHostViewModel`) et `ntlike linux` n'appellent que lui.
+
+- État (`LinuxHostState`) : une phrase et une action (`LinuxHostStates`), relus sur la machine après chaque opération, jamais déduits d'un code de sortie.
+- Programmes : une seule liste, `LinuxTools.Packages`. La changer change `LinuxTools.Stamp` : les distributions installées sont alors à mettre à jour.
+- Droits : seule l'installation du paquet et des composants de WSL demande l'élévation (`IWslMachine.RunElevatedAsync`).
+- SSH : clé de la machine épinglée ; image envoyée une fois, reprise si l'envoi est coupé ; une liaison sans réponse depuis 90 s est perdue ; jamais de signal à une
+  commande qui vient de finir (OpenSSH couperait la liaison). Le mot de passe est demandé sur le fil de l'interface (`DispatchedSecretResolver`).
 
 ## 6. Types d'images
 
@@ -169,3 +180,5 @@ pour Windows (`DeploymentConditions`, `RestartBehavior`).
 - `tests/Shared/` : images d'exemple (`LinuxSamples`), système racine en mémoire (`FakeLinuxRoot`), communs aux quatre projets d'essais.
 - Règles du validateur : `tests/Ntlike.Core.Tests/Presets/PresetRuleCases.Linux<Section>.cs`, une classe par domaine.
 - Exécution réelle (root, Linux) : essais qui ne font rien sans `NTLIKE_LINUX_ISO`, le chemin d'une image `ubuntu-…-live-server`.
+- `fake-wsl.sh` tient lieu de `wsl.exe` ; `NTLIKE_LINUX_BASE=1` y installe la vraie distribution (téléchargement et dépôt Ubuntu, 2 minutes).
+- Vrai WSL 2 : `tests/EndToEnd/linux/Test-Wsl.ps1`, à lancer à la main sous Windows.
