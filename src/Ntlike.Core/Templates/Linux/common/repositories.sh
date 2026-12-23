@@ -1,7 +1,8 @@
 # Dépôts de paquets : ajout avec contrôle de la clé, retrait, désactivation, miroirs, suites et sections, dépôts de construction.
 
 # État gardé pendant la construction.
-NTL_REPOSITORIES=/var/lib/ntlike/repositories
+# Hors de /var/lib/ntlike, que les étapes du premier démarrage vident avant la dernière étape.
+NTL_REPOSITORIES=/var/lib/ntlike-build/repositories
 
 ntl_repositories_folder() {
     case $NTL_FAMILY in
