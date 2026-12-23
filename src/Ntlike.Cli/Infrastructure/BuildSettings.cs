@@ -35,8 +35,8 @@ public abstract class PresetSourceSettings : CommandSettings
     }
 
     [CommandOption("-w|--workspace <DOSSIER>")]
-    [Description("Espace de travail. Par défaut : C:\\NTLike.")]
-    public string Workspace { get; set; } = @"C:\NTLike";
+    [Description("Espace de travail. Par défaut : C:\\NTLike, ou ~/NTLike pour une image Linux construite sous Linux.")]
+    public string? Workspace { get; set; }
 
     [CommandOption("--preset-dir <DOSSIER>")]
     [Description("Dossier du preset sur l'ordinateur de construction (jeton {preset}).")]
@@ -62,7 +62,7 @@ public abstract class PresetSourceSettings : CommandSettings
             return ValidationResult.Error("Les index d'édition commencent à 1.");
         }
 
-        return string.IsNullOrWhiteSpace(Workspace)
+        return Workspace is not null && string.IsNullOrWhiteSpace(Workspace)
             ? ValidationResult.Error("L'espace de travail (--workspace) ne peut pas être vide.")
             : ValidationResult.Success();
     }
@@ -75,15 +75,30 @@ public abstract class PresetSourceSettings : CommandSettings
         PresetFile = PresetDirectory is null ? HostPaths.ToAbsolute(PresetPath) : WinPath.Combine(PresetDirectory, Path.GetFileName(PresetPath)),
         SourcePath = Source is null ? string.Empty : HostPaths.ToAbsolute(Source),
         Indexes = Indexes.Distinct().Order().ToList(),
-        WorkspaceRoot = HostPaths.ToAbsolute(Workspace),
+        WorkspaceRoot = HostPaths.Workspace(Workspace, null, isWindows: true),
         KnownImages = knownImages?.ToList() ?? [],
         PresetDirectory = presetDirectory ?? PresetDirectory ?? Path.GetDirectoryName(Path.GetFullPath(PresetPath)),
     };
 }
 
 /// <summary>Options des commandes qui construisent un plan complet (aperçu, exécution, export de script, contrôle).</summary>
-public class BuildSettings : PresetSourceSettings
+public class BuildSettings : PresetSourceSettings, ILinuxHostOptions
 {
+    /// <summary><c>--linux-host</c>.</summary>
+    [CommandOption("--linux-host <HOTE>")]
+    [Description(LinuxHostTexts.Host)]
+    public string? LinuxHost { get; set; }
+
+    /// <summary><c>--linux-key</c>.</summary>
+    [CommandOption("--linux-key <FICHIER>")]
+    [Description(LinuxHostTexts.Key)]
+    public string? LinuxKey { get; set; }
+
+    /// <summary><c>--linux-host-key</c>.</summary>
+    [CommandOption("--linux-host-key <EMPREINTE>")]
+    [Description(LinuxHostTexts.HostKey)]
+    public string? LinuxHostKey { get; set; }
+
     [CommandOption("--in-place")]
     [Description("Modifie le dossier de support sur place, sans le copier.")]
     public bool InPlace { get; set; }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Serialization;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -54,8 +55,8 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
         public string? Output { get; set; }
 
         [CommandOption("-w|--workspace <DOSSIER>")]
-        [Description("Espace de travail. Par défaut : C:\\NTLike.")]
-        public string Workspace { get; set; } = @"C:\NTLike";
+        [Description("Espace de travail. Par défaut : C:\\NTLike, ou ~/NTLike pour une image Linux construite sous Linux.")]
+        public string? Workspace { get; set; }
 
         [CommandOption("--what-if")]
         [Description("Compare le preset et le serveur, sans rien écrire.")]
@@ -85,7 +86,7 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
         using var publisher = new FogPublisher(
             connection.Client,
             connection.Preset,
-            FogPublishInputs.FromOutput(OutputDirectory(settings), PresetFilesDirectory(settings), host.ToLocalPath(HostPaths.ToAbsolute(settings.Workspace))),
+            FogPublishInputs.FromOutput(OutputDirectory(settings, connection.Preset), PresetFilesDirectory(settings), host.ToLocalPath(HostPaths.Workspace(settings.Workspace, connection.Preset, host.IsWindows))),
             connection.Secrets.Resolver,
             token => Connector.SignInAsync(connection, token));
         if (settings.WhatIf)
@@ -140,14 +141,14 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
     private static string? PresetFilesDirectory(Settings settings) => Planning.PresetFiles.DirectoryOf(settings.PresetPath);
 
     /// <summary>Dossier demandé, sinon celui de l'espace de travail s'il existe.</summary>
-    private string? OutputDirectory(Settings settings)
+    private string? OutputDirectory(Settings settings, Preset preset)
     {
         if (settings.Output is not null)
         {
             return Path.GetFullPath(settings.Output);
         }
 
-        var local = host.ToLocalPath(new WorkspaceLayout(HostPaths.ToAbsolute(settings.Workspace)).OutputDirectory);
+        var local = host.ToLocalPath(new WorkspaceLayout(HostPaths.Workspace(settings.Workspace, preset, host.IsWindows)).OutputDirectory);
         return local is not null && Directory.Exists(local) ? local : null;
     }
 

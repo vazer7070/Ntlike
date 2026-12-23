@@ -124,7 +124,7 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
             .Concat(plan.Issues)
             .Concat(contents.SelectMany(c => c.File.Writer.Validate(c.Text, image).Select(p => new ValidationIssue(p.IsError ? IssueSeverity.Error : IssueSeverity.Warning, "NTL-LINS-002", AnswerValidateCommand.Describe(p, c.File.Name)))))
             .Distinct().ToList();
-        IssueReport.Write(messages, issues, prepared.Secrets.CreateMasker());
+        IssueReport.Write(messages, issues, prepared.CreateMasker());
         var exitCode = IssueReport.ExitCode(issues, settings.Strict);
         if (exitCode != ExitCodes.Success)
         {

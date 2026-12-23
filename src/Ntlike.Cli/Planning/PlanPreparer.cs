@@ -33,7 +33,8 @@ internal sealed class PreparedPlan
 
     public bool HasErrors => Plan.HasErrors;
 
-    public SecretMasker Masker => Secrets.CreateMasker();
+    /// <summary>Masqueur des secrets, qui écrit les chemins comme cet ordinateur.</summary>
+    public SecretMasker Masker => field ??= Secrets.CreateMasker().WithLocalPaths(Plan, Request.SourcePath, Request.PresetDirectory);
 }
 
 /// <summary>
@@ -63,6 +64,9 @@ internal sealed class PreparedContext
 
     /// <summary>Remarques sur la préparation.</summary>
     public required List<string> Notes { get; init; }
+
+    /// <summary>Masqueur des secrets, qui écrit les chemins comme cet ordinateur.</summary>
+    public SecretMasker CreateMasker() => Secrets.CreateMasker().WithLocalPaths(Request.WorkspaceRoot, Request.SourcePath, Request.PresetDirectory);
 
     /// <summary>Contexte des planificateurs du moteur.</summary>
     /// <param name="secrets">Résolveur ; celui de <see cref="Secrets"/> par défaut.</param>
@@ -118,6 +122,7 @@ internal sealed class PlanPreparer(
         var loaded = PresetFiles.Load(settings.PresetPath);
         var notes = new List<string>();
         var request = settings.ToRequest();
+        request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
         request.Timestamp = host.Now;
         if (loaded.Preset.System == PresetSystem.Linux)
         {
@@ -166,6 +171,7 @@ internal sealed class PlanPreparer(
         var loaded = PresetFiles.Load(settings.PresetPath);
         var notes = new List<string>();
         var request = settings.ToRequest();
+        request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
         request.Timestamp = host.Now;
         if (string.IsNullOrWhiteSpace(settings.Source))
         {

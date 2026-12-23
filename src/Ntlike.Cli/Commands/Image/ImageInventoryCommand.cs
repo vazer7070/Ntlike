@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using Ntlike.Cli.Commands.Catalog;
+using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -13,7 +14,10 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli.Commands.Image;
 
 /// <summary>Élément présent dans une image (<c>image inventory --json</c>).</summary>
-/// <param name="Kind"><c>app</c>, <c>capability</c>, <c>feature</c>, <c>package</c>, <c>service</c>, <c>task</c>, <c>driver</c> ou <c>systemApp</c>.</param>
+/// <param name="Kind">
+/// Windows : <c>app</c>, <c>capability</c>, <c>feature</c>, <c>package</c>, <c>service</c>, <c>task</c>, <c>driver</c> ou <c>systemApp</c>.
+/// Linux : celles des sections de <see cref="LinuxInventory"/>.
+/// </param>
 /// <param name="Name">Nom à écrire dans un preset.</param>
 /// <param name="Title">Nom affiché.</param>
 /// <param name="State">État ou mode de démarrage.</param>
@@ -22,8 +26,8 @@ namespace Ntlike.Cli.Commands.Image;
 /// <param name="Detail">Programme d'un service ou d'une tâche, classe et éditeur d'un pilote, nom complet d'une application.</param>
 internal sealed record ImageItemJson(string Kind, string Name, string? Title, string? State, string? Version, long? SizeBytes, string? Detail);
 
-/// <summary>Contenu d'une image montée : tout ce qu'un preset peut retirer ou modifier.</summary>
-internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, IDismService dism, IImageInventory inventory)
+/// <summary>Contenu d'un Windows monté ou d'une image Linux : tout ce qu'un preset peut retirer ou modifier.</summary>
+internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, IDismService dism, IImageInventory inventory, LinuxInventory linux)
     : AsyncCommand<ImageInventoryCommand.Settings>
 {
     private sealed record Section(string Name, string Title, bool NeedsDism, Func<ImageInventoryCommand, string, CancellationToken, Task<IEnumerable<ImageItemJson>>> Read);
@@ -50,13 +54,29 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
 
     internal sealed class Settings : CommandSettings
     {
-        [CommandArgument(0, "<dossier>")]
-        [Description("Dossier de montage, ou racine d'un Windows appliqué.")]
-        public string Directory { get; set; } = string.Empty;
+        [CommandArgument(0, "<image>")]
+        [Description("Dossier de montage ou racine d'un Windows, image Linux.")]
+        public string Image { get; set; } = string.Empty;
 
         [CommandOption("--only <LISTE>")]
-        [Description("apps, capabilities, features, packages, services, tasks, drivers ou system-apps ; répétable. Par défaut : tout.")]
+        [Description("Windows : apps, capabilities, features, packages, services, tasks, drivers, system-apps. Linux : packages, apps, snaps, flatpaks, repositories, services, users, groups, settings, kernel, desktop, modules, dconf, printers, files, media. Répétable.")]
         public string[] Only { get; set; } = [];
+
+        [CommandOption("-i|--index <VARIANTE>")]
+        [Description("Linux : système à lire (numéro, identifiant ou nom). Par défaut : celui que l'image propose.")]
+        public string? Index { get; set; }
+
+        [CommandOption("--live")]
+        [Description("Linux : lit la session live.")]
+        public bool Live { get; set; }
+
+        [CommandOption("--language <LANGUE>")]
+        [Description("Linux : couche de cette langue et noms traduits. Par défaut : fr pour les noms.")]
+        public string? Language { get; set; }
+
+        [CommandOption("--path <CHEMIN>")]
+        [Description("Linux : contenu de ce dossier ; avec --search, de ses sous-dossiers aussi.")]
+        public string? Path { get; set; }
 
         [CommandOption("--search <TEXTE>")]
         [Description("Nom, titre ou détail qui contient ce texte.")]
@@ -69,8 +89,9 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         internal HashSet<string> Names => Only.SelectMany(o => o.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         public override ValidationResult Validate() =>
-            Names.FirstOrDefault(n => !Sections.Any(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) is { } unknown
-                ? ValidationResult.Error($"--only : « {unknown} » inconnu. Valeurs : {string.Join(", ", Sections.Select(s => s.Name))}.")
+            Names.FirstOrDefault(n => !Sections.Select(s => s.Name).Concat(LinuxInventory.Names).Contains(n, StringComparer.OrdinalIgnoreCase)) is { } unknown
+                ? ValidationResult.Error($"--only : « {unknown} » inconnu. Valeurs : {string.Join(", ", Sections.Select(s => s.Name).Union(LinuxInventory.Names))}.")
+                : Live && Index is not null ? ValidationResult.Error("--live et --index s'excluent.")
                 : ValidationResult.Success();
     }
 
@@ -80,13 +101,26 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var root = HostPaths.ToAbsolute(settings.Directory);
+        var root = HostPaths.ToAbsolute(settings.Image);
         if (!Directory.Exists(Path.Combine(root, "Windows")))
         {
-            throw new CliException(ExitCodes.InvalidArguments, $"Aucun Windows dans ce dossier : {root}");
+            if (LinuxImages.Read(host, root, cancellationToken) is { } image)
+            {
+                Write(await linux.ReadAsync(root, image, settings, errors.Console.WriteNote, cancellationToken).ConfigureAwait(false), settings);
+                return ExitCodes.Success;
+            }
+
+            throw Directory.Exists(root)
+                ? new CliException(ExitCodes.InvalidArguments, $"Ni Windows ni Linux dans ce dossier : {root}")
+                : new CliException(ExitCodes.InvalidArguments, $"Ce n'est pas une image Linux : {root}", "Une image Windows se lit une fois montée : ntlike image mount.");
         }
 
         var names = settings.Names;
+        if (names.FirstOrDefault(n => !Sections.Any(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) is { } unknown)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, $"--only : « {unknown} » n'existe pas pour Windows.", $"Valeurs : {string.Join(", ", Sections.Select(s => s.Name))}.");
+        }
+
         var sections = Sections.Where(s => names.Count == 0 || names.Contains(s.Name)).ToList();
         if (sections.Any(s => s.NeedsDism) && !(host.IsWindows && host.Elevation.IsElevated))
         {
@@ -99,10 +133,22 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
             errors.Console.WriteWarning("applications et fonctionnalités non lues : DISM demande Windows et un administrateur.");
         }
 
-        var all = new List<ImageItemJson>();
+        var found = new List<(string, IEnumerable<ImageItemJson>)>();
         foreach (var section in sections)
         {
-            var items = (await section.Read(this, root, cancellationToken).ConfigureAwait(false))
+            found.Add((section.Title, await section.Read(this, root, cancellationToken).ConfigureAwait(false)));
+        }
+
+        Write(found, settings);
+        return ExitCodes.Success;
+    }
+
+    private void Write(IEnumerable<(string Title, IEnumerable<ImageItemJson> Items)> sections, Settings settings)
+    {
+        var all = new List<ImageItemJson>();
+        foreach (var (title, read) in sections)
+        {
+            var items = read
                 .Where(i => TextSearch.Matches(settings.Search, [i.Name, i.Title, i.Detail]))
                 .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -112,7 +158,7 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
             }
             else if (items.Count > 0)
             {
-                Write(section.Title, items);
+                Write(title, items);
             }
         }
 
@@ -120,8 +166,6 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         {
             console.WriteJson(all);
         }
-
-        return ExitCodes.Success;
     }
 
     private void Write(string title, List<ImageItemJson> items)
@@ -162,6 +206,21 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         "superseded" => "remplacé",
         "partiallyInstalled" => "partiellement installé",
         "removed" => "retiré",
+        "held" => "retenu",
+        "required" => "indispensable",
+        "automatic" => "dépendance",
+        "requested" => "demandé",
+        "hidden" => "masquée",
+        "seeded" => "préinstallé",
+        "runtime" => "environnement",
+        "static" => "à la demande",
+        "masked" => "bloqué",
+        "applied" => "appliqué",
+        "notApplied" => "non appliqué",
+        "directory" => "dossier",
+        "file" => "fichier",
+        "link" => "lien",
+        "other" => "autre",
         "unknown" => "inconnu",
         "inbox" => "Windows",
         "added" => "ajouté",

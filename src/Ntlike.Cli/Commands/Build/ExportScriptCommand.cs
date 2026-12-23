@@ -18,20 +18,8 @@ namespace Ntlike.Cli.Commands.Build;
 /// <summary>Exporte le plan d'un preset en script Windows PowerShell 5.1 autonome.</summary>
 internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, PlanPreparer preparer, IToolLocator tools, ILinuxHost linux) : AsyncCommand<ExportScriptCommand.Settings>
 {
-    internal sealed class Settings : PlanPreparationSettings, ILinuxHostOptions
+    internal sealed class Settings : PlanPreparationSettings
     {
-        [CommandOption("--linux-host <HOTE>")]
-        [Description(LinuxHostTexts.Host)]
-        public string? LinuxHost { get; set; }
-
-        [CommandOption("--linux-key <FICHIER>")]
-        [Description(LinuxHostTexts.Key)]
-        public string? LinuxKey { get; set; }
-
-        [CommandOption("--linux-host-key <EMPREINTE>")]
-        [Description(LinuxHostTexts.HostKey)]
-        public string? LinuxHostKey { get; set; }
-
         [CommandOption("-o|--output <FICHIER>")]
         [Description("Script à créer. Obligatoire.")]
         public string? Output { get; set; }
@@ -149,28 +137,30 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
             throw new CliException(ExitCodes.InvalidArguments, "--include-secrets : un script Linux ne contient jamais de secret.", "Utilisez --sensitive-dir <DOSSIER>.");
         }
 
+        // .ps1 : le même script, lancé dans WSL depuis Windows.
+        var isWindows = settings.Output!.Trim().EndsWith(WslScriptExporter.FileExtension, StringComparison.OrdinalIgnoreCase);
+        var name = Path.GetFileName(settings.Output!.Trim());
         string script;
         try
         {
-            script = new BashScriptExporter().Export(plan, Path.GetFileName(settings.Output!));
+            script = isWindows ? WslScriptExporter.Export(plan, name) : new BashScriptExporter().Export(plan, name);
         }
         catch (NotSupportedException ex)
         {
             throw new CliException(ExitCodes.Error, ex.Message);
         }
 
-        var file = OutputFiles.WriteText(settings.Output!, script, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), sensitive: false);
+        var file = OutputFiles.WriteText(settings.Output!, script, isWindows ? WslScriptExporter.FileEncoding : new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), sensitive: false);
         console.WriteMarkupLine($"[green]Script exporté :[/] {file}");
-        var command = linux.ScriptCommand(file);
+        string? directory = null;
         if (settings.SensitiveDirectory is not null)
         {
-            var directory = HostPaths.ToAbsolute(settings.SensitiveDirectory);
+            directory = HostPaths.ToAbsolute(settings.SensitiveDirectory);
             var count = BashScriptExporter.WriteSecrets(plan, directory).Count;
             console.WriteMarkupLine($"[yellow]Mots de passe en clair ({count} fichier(s)) :[/] {directory}");
-            command = linux.ScriptCommand(file, directory);
         }
 
-        console.WriteRawLine(command);
+        console.WriteRawLine(isWindows ? WslScriptExporter.Command(OnBuildComputer(file), directory is null ? null : OnBuildComputer(directory)) : linux.ScriptCommand(file, directory));
     }
 
     /// <summary>

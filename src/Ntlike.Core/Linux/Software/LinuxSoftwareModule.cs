@@ -5,6 +5,7 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
@@ -52,6 +53,25 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
                 yield return Step(context, context.Options.Software.Items[i], Secret(context, context.Options.Software.Items[i], i));
             }
         }
+    }
+
+    /// <summary>
+    /// Fichiers que la construction téléchargera pour ces logiciels, là où elle les cherchera ; <see cref="SoftwareDownload.Index"/> est la
+    /// position du logiciel dans le preset.
+    /// </summary>
+    public static IReadOnlyList<SoftwareDownload> Downloads(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Preset.Linux.Software.Items
+            .Select((item, index) => (item, index))
+            .Where(s => s.item is { Enabled: true, Embed: true } && IsUrl(s.item.Source.Trim()) && Uri.IsWellFormedUriString(s.item.Source.Trim(), UriKind.Absolute))
+            .Select(s =>
+            {
+                var downloads = new LinuxDownloads(context);
+                downloads.Add(Name(s.item), s.item.Source.Trim(), s.item.Sha256);
+                return downloads.Items[0] with { Index = s.index };
+            })
+            .ToList();
     }
 
     /// <summary>Arguments secrets en clair ; null s'il n'y en a pas.</summary>

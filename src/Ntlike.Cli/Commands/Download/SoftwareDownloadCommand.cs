@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
@@ -41,9 +42,8 @@ internal sealed class SoftwareDownloadCommand(IAnsiConsole console, ErrorConsole
     protected override string NothingToDo => "Aucun logiciel à récupérer : l'option embed n'est pas activée.";
 
     protected override bool Concerns(ValidationIssue issue, Settings settings) =>
-        issue.Path is { } path && (settings.Item is { } item
-            ? path.StartsWith(string.Create(CultureInfo.InvariantCulture, $"postSetup.software[{item - 1}]"), StringComparison.Ordinal)
-            : path.StartsWith("postSetup.software[", StringComparison.Ordinal));
+        issue.Path is { } path && new[] { "postSetup.software[", "linux.software.items[" }.Any(list => path.StartsWith(
+            settings.Item is { } item ? string.Create(CultureInfo.InvariantCulture, $"{list}{item - 1}]") : list, StringComparison.Ordinal));
 
     protected override string Question(IReadOnlyList<PlanStep> steps) =>
         "Récupérer " + string.Join(", ", steps.Select(s => $"« {Download(s).Name} » ({Download(s).Origin})")) + " ?";
@@ -52,7 +52,7 @@ internal sealed class SoftwareDownloadCommand(IAnsiConsole console, ErrorConsole
     {
         // Un contenu sans version ni empreinte est récupéré à nouveau le lendemain, pas pour chaque édition d'un script exporté.
         var stamp = host.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        return SoftwareDownloads.Find(context)
+        return (context.Preset.System == PresetSystem.Linux ? LinuxSoftwareModule.Downloads(context) : SoftwareDownloads.Find(context))
             .Where(d => settings.Item is null || d.Index == settings.Item - 1)
             .Select(d => Step(
                 string.Create(CultureInfo.InvariantCulture, $"software-{d.Index + 1}"),

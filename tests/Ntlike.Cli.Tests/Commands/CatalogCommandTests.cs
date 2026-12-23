@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Catalog;
@@ -24,6 +25,12 @@ public sealed class CatalogCommandTests : IDisposable
     [InlineData("features", "SMB1Protocol")]
     [InlineData("packages", "package-windows-media-player")]
     [InlineData("software", "7zip.7zip")]
+    [InlineData("linux-settings", "ssh.no-root")]
+    [InlineData("linux-services", "cups.socket")]
+    [InlineData("linux-remove", "libreoffice")]
+    [InlineData("linux-install", "ssh-server")]
+    [InlineData("linux-repositories", "packages.mozilla.org")]
+    [InlineData("linux-software", "firefox-l10n-fr")]
     public void List_ShowsEveryEntryOfACatalog(string kind, string expected)
     {
         var result = _host.Run("catalog", "list", kind);
@@ -195,6 +202,78 @@ public sealed class CatalogCommandTests : IDisposable
         Assert.Empty(errors);
 
         static IEnumerable<T> Values<T>(CatalogKind kind) => CatalogItem.List(kind).SelectMany(i => i.PresetValues).Cast<T>();
+    }
+
+    /// <summary>Les valeurs proposées pour chaque distribution s'écrivent dans un preset et y sont acceptées.</summary>
+    [Theory]
+    [InlineData("ubuntu 24.04")]
+    [InlineData("debian")]
+    [InlineData("fedora")]
+    [InlineData("rhel 10")]
+    [InlineData("opensuse")]
+    [InlineData("arch")]
+    public void Linux_SuggestedPresetValuesAreValid(string distribution)
+    {
+        var system = LinuxCatalogs.ParseDistribution(distribution)!;
+        var preset = new JsonObject { ["schemaVersion"] = 1, ["name"] = distribution, ["system"] = "linux" };
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var kind in Enum.GetValues<CatalogKind>().Where(LinuxCatalogs.IsLinux))
+        {
+            var items = CatalogItem.List(kind, system);
+            Assert.NotEmpty(items);
+            foreach (var write in items.SelectMany(i => i.Also.Prepend(new CatalogWrite(i.PresetPath, i.PresetValues))))
+            {
+                JsonNode node = preset;
+                var names = write.Path.Split('.');
+                foreach (var name in names[..^1])
+                {
+                    node = node[name] ??= new JsonObject();
+                }
+
+                var list = (node[names[^1]] ??= new JsonArray()).AsArray();
+                foreach (var value in write.Values.Select(v => NtlikeJson.Serialize(v, indented: false)).Where(v => known.Add(write.Path + v)))
+                {
+                    list.Add(JsonNode.Parse(value));
+                }
+            }
+        }
+
+        var loaded = PresetSerializer.Load(preset.ToJsonString());
+
+        Assert.Empty(loaded.Issues);
+        Assert.Empty(PresetValidator.Validate(loaded.Preset, new PresetValidationContext { LinuxImage = system }).Where(i => i.Severity == IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void Linux_EntriesFollowTheDistribution()
+    {
+        Assert.Contains("firefox-esr", _host.Run("catalog", "show", "linux-software", "firefox", "--distribution", "debian").Output);
+        var fedora = _host.Run("catalog", "list", "linux-remove", "--distribution", "fedora");
+        Assert.DoesNotContain("landscape", fedora.Output);
+        Assert.Contains("sur", _host.Run("catalog", "list", "linux-settings", "--recommended").Output);
+
+        var both = JsonDocument.Parse(_host.Run("catalog", "show", "linux-software", "microsoft-edge", "--json").Output).RootElement;
+        Assert.Equal("linux.packages.install", both.GetProperty("presetPath").GetString());
+        Assert.Equal("linux.repositories.add", both.GetProperty("presetAlso")[0].GetProperty("path").GetString());
+
+        foreach (var refused in new[]
+        {
+            _host.Run("catalog", "list", "linux-settings", "--build", "26100"), _host.Run("catalog", "list", "appx", "--distribution", "debian"),
+            _host.Run("catalog", "list", "linux-software", "--distribution", "hurd"),
+        })
+        {
+            Assert.Equal(ExitCodes.InvalidArguments, refused.ExitCode);
+        }
+    }
+
+    [Fact]
+    public void Linux_AServiceIsFoundByAnyOfItsUnits()
+    {
+        var result = _host.Run("catalog", "show", "linux-services", "cups.socket");
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("cups.service", result.Output);
+        Assert.Contains("linux.services.", result.Output);
     }
 
     [Theory]

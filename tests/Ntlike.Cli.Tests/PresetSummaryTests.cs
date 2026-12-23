@@ -2,6 +2,11 @@ using System.Collections;
 using System.Reflection;
 using System.Text.Json;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Scripts;
+using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 
@@ -10,12 +15,16 @@ namespace Ntlike.Cli.Tests;
 /// <summary>Chaque option du modèle est activée tour à tour : le résumé doit en parler, ou l'option figure dans <see cref="Details"/>.</summary>
 public sealed class PresetSummaryTests
 {
-    /// <summary>Le système d'une image Linux a son propre résumé.</summary>
-    private static readonly string[] NotSummarized =
-        [nameof(Preset.SchemaVersion), nameof(Preset.Name), nameof(Preset.System), nameof(Preset.Description), nameof(Preset.Author), nameof(Preset.CreatedAt), nameof(Preset.ModifiedAt), nameof(Preset.Linux)];
+    /// <summary>Propriétés du modèle résumées pour un système ; les autres décrivent le preset ou l'autre système.</summary>
+    private static readonly Dictionary<PresetSystem, Func<string, bool>> Summarized = new()
+    {
+        [PresetSystem.Windows] = name => name is not (nameof(Preset.SchemaVersion) or nameof(Preset.Name) or nameof(Preset.System) or nameof(Preset.Description) or nameof(Preset.Author)
+            or nameof(Preset.CreatedAt) or nameof(Preset.ModifiedAt) or nameof(Preset.Linux)),
+        [PresetSystem.Linux] = name => name is nameof(Preset.Linux) or nameof(Preset.Commands),
+    };
 
     /// <summary>Options qui précisent un réglage affiché, ou que seul un autre mode affiche (nom de l'ordinateur, domaine).</summary>
-    private static readonly string[] Details =
+    private static readonly string[] WindowsDetails =
     [
         .. In("features", "featureSource limitAccess capabilitySource"),
         .. In("updates", "autoOrder"),
@@ -42,42 +51,91 @@ public sealed class PresetSummaryTests
         .. In("deployment.pxe.linux", "source url nfsPath publish serverFolder folder entry menuSeconds kernelParameters removeKernelParameters bootFiles fogHostName machines"),
     ];
 
-    [Fact]
-    public void Every_active_option_appears_or_is_a_known_detail()
+    /// <summary>Mêmes précisions pour un preset Linux.</summary>
+    private static readonly string[] LinuxDetails =
+    [
+    ];
+
+    [Theory]
+    [InlineData(PresetSystem.Windows)]
+    [InlineData(PresetSystem.Linux)]
+    public void Every_active_option_appears_or_is_a_known_detail(PresetSystem system)
     {
-        var silent = Options(typeof(Preset), [])
-            .Where(option => !Changes(option, filled: false) && !Changes(option, filled: true))
+        var silent = Options(system)
+            .Where(option => !Changes(system, option, filled: false) && !Changes(system, option, filled: true))
             .Select(Name)
             .ToList();
 
-        Assert.Equal(Details.Order(StringComparer.Ordinal), silent.Order(StringComparer.Ordinal));
+        Assert.Equal((system == PresetSystem.Linux ? LinuxDetails : WindowsDetails).Order(StringComparer.Ordinal), silent.Order(StringComparer.Ordinal));
     }
 
     [Fact]
     public void Every_section_appears_when_everything_is_active()
     {
-        var preset = new Preset();
-        foreach (var option in Options(typeof(Preset), []))
+        var expected = typeof(Preset).GetProperties().Where(p => p.CanWrite && Summarized[PresetSystem.Windows](p.Name)).SelectMany(p =>
+            p.Name == nameof(Preset.Deployment) ? typeof(DeploymentOptions).GetProperties().Select(d => "deployment." + Camel(d.Name)) : [Camel(p.Name)]);
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), Sections(Filled(PresetSystem.Windows)));
+    }
+
+    [Fact]
+    public void Every_section_of_a_Linux_preset_appears_and_no_section_of_Windows()
+    {
+        var preset = Filled(PresetSystem.Linux);
+        foreach (var option in Options(PresetSystem.Windows))
         {
             Set(preset, option, Active(option[^1], new Preset(), option));
         }
 
-        var expected = typeof(Preset).GetProperties().Where(p => p.CanWrite && !NotSummarized.Contains(p.Name)).SelectMany(p =>
-            p.Name == nameof(Preset.Deployment) ? typeof(DeploymentOptions).GetProperties().Select(d => "deployment." + Camel(d.Name)) : [Camel(p.Name)]);
+        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "deployment.fog", "deployment.pxe"]);
 
-        Assert.Equal(expected.Order(StringComparer.Ordinal), PresetSummary.Describe(preset).Select(s => s.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), Sections(preset));
+    }
+
+    /// <summary>Preset vierge, puis avec un contenu réel : rien de ce qui peut porter un secret n'est repris.</summary>
+    [Fact]
+    public void Linux_addresses_and_values_never_show_a_password()
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        Assert.Equal(["ISO"], PresetSummary.Describe(preset).SelectMany(s => s.Groups).Select(g => g.Title));
+
+        preset.Linux.Network.Proxy.Url = "http://alice:MotDePasse@proxy.exemple.local:3128";
+        preset.Linux.Repositories.Mirror = "https://alice:MotDePasse@miroir.exemple.local/ubuntu?a=b@c";
+        preset.Linux.Repositories.Add.Add(new LinuxRepository { Name = "interne", Url = "https://alice:Mot@DePasse@depot.exemple.local/deb" });
+        preset.Linux.Shares.Add(new LinuxShareOptions { Source = "smb://alice:MotDePasse@srv/commun", Opening = LinuxShareOpening.Bookmark });
+        preset.Linux.Printers.Add(new LinuxPrinterOptions { Name = "Accueil", Address = "smb://alice:MotDePasse@srv/accueil" });
+        preset.Linux.Settings.Values.Add(new LinuxConfigValue { File = "/etc/outil.conf", Key = "password", Value = "MotDePasse" });
+        preset.Linux.Install.Enabled = true;
+        preset.Linux.Install.CommandsAfter.Add("echo MotDePasse");
+        preset.Linux.Scripts.Items.Add(new LinuxScriptItem { Name = "Fin", Content = "echo MotDePasse", Arguments = "MotDePasse" });
+
+        var text = JsonSerializer.Serialize(PresetSummary.Describe(preset), new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+
+        Assert.DoesNotContain("MotDePasse", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("DePasse", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("alice", text, StringComparison.Ordinal);
+        Assert.Contains("http://proxy.exemple.local:3128", text, StringComparison.Ordinal);
+        Assert.Contains("https://miroir.exemple.local/ubuntu?a=b@c", text, StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> Sections(Preset preset) => PresetSummary.Describe(preset).Select(s => s.Id).Order(StringComparer.Ordinal);
+
+    /// <summary>Preset dont chaque option du système est activée.</summary>
+    private static Preset Filled(PresetSystem system)
+    {
+        var preset = new Preset { System = system };
+        foreach (var option in Options(system))
+        {
+            Set(preset, option, Active(option[^1], new Preset(), option));
+        }
+
+        return preset;
     }
 
     /// <summary>Le résumé change avec cette seule option : dans un preset vide dont les sections parentes sont actives, ou parmi toutes les autres.</summary>
-    private static bool Changes(PropertyInfo[] option, bool filled)
+    private static bool Changes(PresetSystem system, PropertyInfo[] option, bool filled)
     {
-        Preset without = new(), with = new();
-        foreach (var other in filled ? Options(typeof(Preset), []) : [])
-        {
-            Set(without, other, Active(other[^1], new Preset(), other));
-            Set(with, other, Active(other[^1], new Preset(), other));
-        }
-
+        Preset without = filled ? Filled(system) : new() { System = system }, with = filled ? Filled(system) : new() { System = system };
         if (filled)
         {
             Set(without, option, Get(new Preset(), option));
@@ -94,15 +152,17 @@ public sealed class PresetSummaryTests
         static string Text(Preset preset) => JsonSerializer.Serialize(PresetSummary.Describe(preset));
     }
 
+    private static IEnumerable<PropertyInfo[]> Options(PresetSystem system) => Options(typeof(Preset), [], Summarized[system]);
+
     /// <summary>Chemins des options du modèle, sans entrer dans les éléments des listes.</summary>
-    private static IEnumerable<PropertyInfo[]> Options(Type type, PropertyInfo[] parents)
+    private static IEnumerable<PropertyInfo[]> Options(Type type, PropertyInfo[] parents, Func<string, bool> isSummarized)
     {
-        foreach (var property in type.GetProperties().Where(p => p.CanWrite && p.SetMethod!.IsPublic && (parents.Length > 0 || !NotSummarized.Contains(p.Name))))
+        foreach (var property in type.GetProperties().Where(p => p.CanWrite && p.SetMethod!.IsPublic && (parents.Length > 0 || isSummarized(p.Name))))
         {
             PropertyInfo[] path = [.. parents, property];
             if (IsGroup(property))
             {
-                foreach (var option in Options(property.PropertyType, path))
+                foreach (var option in Options(property.PropertyType, path, isSummarized))
                 {
                     yield return option;
                 }

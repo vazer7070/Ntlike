@@ -64,7 +64,7 @@ public sealed class ImageInventoryCommandTests : IDisposable
         var host = Host(new CliTestHost());
         Assert.Equal(ExitCodes.InvalidArguments, host.Run("image", "inventory", _directory.Path, "--only", "autre").ExitCode);
         var empty = Directory.CreateDirectory(_directory.File("vide")).FullName;
-        Assert.Contains("Aucun Windows", host.Run("image", "inventory", empty, "--only", "services").Errors);
+        Assert.Contains("Ni Windows ni Linux", host.Run("image", "inventory", empty, "--only", "services").Errors);
     }
 
     private CliTestHost Host(CliTestHost host)

@@ -144,7 +144,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
             Issues = issues,
             Notes = prepared.Notes,
             Inputs = prepared.Inputs,
-            Masker = prepared.Secrets.CreateMasker(),
+            Masker = prepared.CreateMasker(),
             HasPlaceholders = noSecrets && used.Count > 0,
         };
     }

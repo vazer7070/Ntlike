@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.Cli.Planning;
 
@@ -36,6 +37,39 @@ internal static class LinuxImages
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
             throw new CliException(ExitCodes.Error, $"Image illisible : {source}", ex.Message);
+        }
+    }
+
+    /// <summary>Système d'une image donnée à une commande de preset, sans en exiger la lecture complète.</summary>
+    /// <exception cref="CliException">Fichier ou dossier introuvable.</exception>
+    public static PresetSystem SystemOf(IHostEnvironment host, string source, CancellationToken cancellationToken)
+    {
+        var path = HostPaths.ToAbsolute(source);
+        return !File.Exists(path) && !Directory.Exists(path) ? throw new CliException(ExitCodes.InvalidArguments, $"Source introuvable : {path}")
+            : Read(host, path, cancellationToken) is null ? PresetSystem.Windows : PresetSystem.Linux;
+    }
+
+    /// <summary>Refuse une image Linux dans une commande qui ne sert que Windows ; une source absente ou illisible est laissée à la commande.</summary>
+    /// <param name="host">Ordinateur.</param>
+    /// <param name="source">Fichier ou dossier donné à la commande.</param>
+    /// <param name="advice">Ce qui convient à une image Linux.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <exception cref="CliException">Image Linux.</exception>
+    public static void Refuse(IHostEnvironment host, string source, string advice, CancellationToken cancellationToken)
+    {
+        LinuxImageInfo? image;
+        try
+        {
+            image = Read(host, source, cancellationToken);
+        }
+        catch (CliException)
+        {
+            return;
+        }
+
+        if (image is not null)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "Commande réservée aux images Windows.", advice);
         }
     }
 

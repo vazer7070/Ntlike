@@ -1,8 +1,13 @@
 using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Components;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Services;
+using Ntlike.Core.Linux.Settings;
+using Ntlike.Core.Linux.Software;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -15,10 +20,12 @@ namespace Ntlike.Cli.Commands.Catalog;
 /// <summary>Liste les entrées d'un catalogue.</summary>
 internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole errors) : Command<CatalogListCommand.Settings>
 {
+    internal const string DistributionHelp = "Catalogues Linux : système visé, version comprise au besoin (« debian », « ubuntu 24.04 »).";
+
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<catalogue>")]
-        [Description("tweaks, services, appx, capabilities, features, packages ou software.")]
+        [Description("tweaks, services, appx, capabilities, features, packages, software, linux-settings, linux-services, linux-remove, linux-install, linux-repositories ou linux-software.")]
         public string Kind { get; set; } = string.Empty;
 
         [CommandOption("--search <TEXTE>")]
@@ -33,8 +40,12 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
         [Description("Ne garde que les entrées qui concernent cette build de Windows (ex. 26100).")]
         public int? Build { get; set; }
 
+        [CommandOption("--distribution <NOM>")]
+        [Description(DistributionHelp)]
+        public string? Distribution { get; set; }
+
         [CommandOption("--recommended")]
-        [Description("Réglages recommandés seulement (catalogue tweaks).")]
+        [Description("Réglages recommandés seulement (tweaks, linux-settings).")]
         public bool Recommended { get; set; }
 
         [CommandOption("--json")]
@@ -45,12 +56,18 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var kind = CatalogItem.ParseKind(settings.Kind);
-        if (settings.Recommended && kind != CatalogKind.Tweaks)
+        if (settings.Recommended && kind is not (CatalogKind.Tweaks or CatalogKind.LinuxSettings))
         {
-            throw new CliException(ExitCodes.InvalidArguments, "--recommended ne concerne que le catalogue tweaks.");
+            throw new CliException(ExitCodes.InvalidArguments, "--recommended ne concerne que les catalogues tweaks et linux-settings.");
         }
 
-        var all = CatalogItem.List(kind);
+        if (settings.Build is not null && LinuxCatalogs.IsLinux(kind))
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "--build ne concerne que les catalogues Windows.", "Pour Linux : --distribution.");
+        }
+
+        var system = System(kind, settings.Distribution);
+        var all = CatalogItem.List(kind, system);
         var items = all.Where(i => i.Matches(settings.Search, settings.Category, settings.Build) && (!settings.Recommended || i.Recommended)).ToList();
         if (settings.Json)
         {
@@ -84,6 +101,11 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
         return ExitCodes.Success;
     }
 
+    /// <summary>Système demandé pour un catalogue Linux.</summary>
+    internal static LinuxImageInfo? System(CatalogKind kind, string? distribution) => distribution is not null && !LinuxCatalogs.IsLinux(kind)
+        ? throw new CliException(ExitCodes.InvalidArguments, "--distribution ne concerne que les catalogues linux-….")
+        : LinuxCatalogs.ParseDistribution(distribution);
+
     internal static string ReferenceTitle(CatalogKind kind) => kind switch
     {
         CatalogKind.Services => "Service",
@@ -91,6 +113,9 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
         CatalogKind.Capabilities => "Capacité",
         CatalogKind.Features => "Fonctionnalité",
         CatalogKind.Packages => "Paquet",
+        CatalogKind.LinuxServices => "Unités",
+        CatalogKind.LinuxRepositories => "Adresse",
+        CatalogKind.LinuxSoftware => "Paquets ou source",
         _ => "Paquet winget",
     };
 
@@ -104,12 +129,16 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<catalogue>")]
-        [Description("tweaks, services, appx, capabilities, features, packages ou software.")]
+        [Description("tweaks, services, appx, capabilities, features, packages, software, linux-settings, linux-services, linux-remove, linux-install, linux-repositories ou linux-software.")]
         public string Kind { get; set; } = string.Empty;
 
         [CommandArgument(1, "<id>")]
         [Description("Identifiant ou nom technique (service, application…).")]
         public string Id { get; set; } = string.Empty;
+
+        [CommandOption("--distribution <NOM>")]
+        [Description(CatalogListCommand.DistributionHelp)]
+        public string? Distribution { get; set; }
 
         [CommandOption("--json")]
         [Description("Sortie JSON (entrée complète du catalogue et valeur à écrire dans un preset).")]
@@ -119,7 +148,8 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var kind = CatalogItem.ParseKind(settings.Kind);
-        var item = CatalogItem.Find(kind, settings.Id) ?? throw NotFound(kind, settings.Id);
+        var system = CatalogListCommand.System(kind, settings.Distribution);
+        var item = CatalogItem.Find(kind, settings.Id, system) ?? throw NotFound(kind, settings.Id, system);
         if (settings.Json)
         {
             console.WriteJson(CatalogItemJson.Of(item, complete: true));
@@ -132,9 +162,10 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         table.AddTextRow("Nom", entry.Name);
         AddOptional(table, "Description", entry.Description);
         AddOptional(table, "Catégorie", entry.Category);
-        table.AddTextRow("Risque", CatalogItem.RiskLabel(entry.Risk) + (item.Protected ? " — Windows en dépend" : string.Empty));
+        table.AddTextRow("Risque", CatalogItem.RiskLabel(entry.Risk) + (item.Protected ? LinuxCatalogs.IsLinux(kind) ? " — le système en dépend" : " — Windows en dépend" : string.Empty));
         AddOptional(table, CatalogListCommand.ReferenceTitle(kind), item.Reference);
         AddSpecific(table, entry);
+        AddLinux(table, entry, system);
         AddOptional(table, "Builds", DescribeBuilds(entry));
         AddOptional(table, "Étiquettes", string.Join(", ", entry.Tags));
         AddOptional(table, "Remarques", entry.Notes);
@@ -145,10 +176,10 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
             WriteOperations(tweak);
         }
 
-        if (item.PresetValues.Count > 0)
+        foreach (var write in item.Also.Prepend(new CatalogWrite(item.PresetPath, item.PresetValues)).Where(w => w.Values.Count > 0))
         {
-            console.WriteMarkupLine($"À ajouter à la liste [bold]{item.PresetPath}[/] du preset :");
-            foreach (var value in item.PresetValues)
+            console.WriteMarkupLine($"À ajouter à la liste [bold]{write.Path}[/] du preset :");
+            foreach (var value in write.Values)
             {
                 console.WriteRawLine("  " + NtlikeJson.Serialize(value, indented: false));
             }
@@ -166,15 +197,15 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         return ExitCodes.Success;
     }
 
-    private static CliException NotFound(CatalogKind kind, string id)
+    private static CliException NotFound(CatalogKind kind, string id, LinuxImageInfo? system)
     {
-        var close = CatalogItem.List(kind).Where(i => i.Matches(id.Replace('.', ' ').Replace('-', ' '), null, null)).Select(i => i.Entry.Id).Take(5).ToList();
+        var close = CatalogItem.List(kind, system).Where(i => i.Matches(id.Replace('.', ' ').Replace('-', ' '), null, null)).Select(i => i.Entry.Id).Take(5).ToList();
         return new CliException(
             ExitCodes.InvalidArguments,
-            $"Entrée inconnue dans le catalogue {kind.ToString().ToLowerInvariant()} : « {id} ».",
+            $"Entrée inconnue dans le catalogue {CatalogItem.Argument(kind)} : « {id} ».",
             close.Count > 0
                 ? $"Entrées proches : {string.Join(", ", close)}."
-                : $"Liste des entrées : ntlike catalog list {kind.ToString().ToLowerInvariant()}");
+                : $"Liste des entrées : ntlike catalog list {CatalogItem.Argument(kind)}");
     }
 
     private static void AddSpecific(Table table, CatalogEntry entry)
@@ -225,6 +256,51 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
             table.AddTextRow("Autres noms", string.Join(", ", component.AlternateNames));
         }
     }
+
+    private static void AddLinux(Table table, CatalogEntry entry, LinuxImageInfo? system)
+    {
+        AddOptional(table, entry is LinuxRemovalGroup ? "Paquets retirés" : "Paquets ajoutés", string.Join(", ", LinuxCatalogs.Packages(entry, system)));
+        switch (entry)
+        {
+            case LinuxSetting setting:
+                table.AddTextRow("Recommandé", setting.Recommended ? "oui" : "non");
+                AddOptional(table, "Distributions", string.Join(", ", setting.Families));
+                AddOptional(table, "Bureaux", string.Join(", ", setting.Desktops));
+                AddOptional(table, "Valeur", setting.Input is { } input ? DescribeInput(input) : null);
+                break;
+            case LinuxServiceInfo service:
+                table.AddTextRow("Conseil", service.Advice switch
+                {
+                    LinuxServiceAdvice.Keep => "à garder",
+                    LinuxServiceAdvice.Disable => "à arrêter",
+                    _ => "selon l'usage",
+                });
+                break;
+            case LinuxRemovalGroup group:
+                AddOptional(table, "Snaps", string.Join(", ", group.Snaps));
+                AddOptional(table, "Flatpaks", string.Join(", ", group.Flatpaks));
+                AddOptional(table, "Fichiers effacés", string.Join(", ", group.Files.Concat(group.Exclude)));
+                AddOptional(table, "Distributions", string.Join(", ", group.Only));
+                break;
+            case LinuxInstallGroup group:
+                AddOptional(table, "Version complète", group.Full.Count > 0 ? $"{group.Id}:full" : null);
+                AddOptional(table, "Services activés", string.Join(", ", group.Services.For(system?.Family ?? LinuxFamily.Debian, system is null ? "ubuntu" : system.Distribution)));
+                break;
+            case LinuxVendorRepository repository:
+                AddOptional(table, "Systèmes", string.Join(", ", repository.Versions));
+                break;
+            case LinuxSoftwareEntry software:
+                table.AddTextRow("Installation", string.Join(", ", LinuxSoftwareCatalog.Methods(software, system).Select(LinuxCatalogs.MethodLabel)));
+                break;
+        }
+    }
+
+    private static string DescribeInput(LinuxSettingInput input) => input switch
+    {
+        { Choices.Count: > 0 } => string.Join(", ", input.Choices.Select(c => c.Value)),
+        { Min: { } min, Max: { } max } => string.Create(CultureInfo.InvariantCulture, $"{min} à {max}") + (input.Unit is { } unit ? " " + unit : string.Empty),
+        _ => string.Join(" ", new[] { input.Default ?? (input.Example is { } example ? "ex. " + example : null), input.Unit }.OfType<string>()),
+    };
 
     private void WriteOperations(TweakEntry tweak)
     {
