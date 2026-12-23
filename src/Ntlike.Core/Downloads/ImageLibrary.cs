@@ -4,6 +4,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Downloads;
 
@@ -230,7 +231,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
         {
             if (item.Entry is not { } entry)
             {
-                MediaPreparer.DeleteFolder(item.Path);
+                FileTree.Delete(item.Path);
                 DeleteFile(item.Path);
                 return;
             }
@@ -239,8 +240,8 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
             DeleteFile(FilePath(entry));
             if (entry.NeedsPreparation)
             {
-                MediaPreparer.DeleteFolder(MediaPath(entry) + MediaPreparer.WorkExtension);
-                MediaPreparer.DeleteFolder(MediaPath(entry));
+                FileTree.Delete(MediaPath(entry) + MediaPreparer.WorkExtension);
+                FileTree.Delete(MediaPath(entry));
             }
 
             DeleteFile(EntryPath(entry.Name));

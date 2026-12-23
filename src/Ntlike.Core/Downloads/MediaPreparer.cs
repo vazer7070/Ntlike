@@ -1,5 +1,6 @@
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Downloads;
 
@@ -54,7 +55,7 @@ public sealed class MediaPreparer(IDismService dism)
                 throw new DownloadException(DownloadErrorKind.Preparation, "Ce fichier ne contient pas de support d'installation Windows.");
             }
 
-            DeleteFolder(work);
+            FileTree.Delete(work);
             var sources = Path.Combine(work, "sources");
             var boot = Path.Combine(sources, "boot.wim");
             var install = Path.Combine(sources, "install.wim");
@@ -123,30 +124,11 @@ public sealed class MediaPreparer(IDismService dism)
         }
     }
 
-    /// <summary>Supprime un dossier de support, y compris ses fichiers en lecture seule.</summary>
-    internal static void DeleteFolder(string folder)
-    {
-        if (!Directory.Exists(folder))
-        {
-            return;
-        }
-
-        foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
-        {
-            if (file.IsReadOnly)
-            {
-                file.IsReadOnly = false;
-            }
-        }
-
-        Directory.Delete(folder, recursive: true);
-    }
-
     private static void TryDeleteFolder(string folder)
     {
         try
         {
-            DeleteFolder(folder);
+            FileTree.Delete(folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

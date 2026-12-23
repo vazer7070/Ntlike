@@ -64,7 +64,7 @@ internal static class CatalogCabinet
     {
         try
         {
-            Directory.Delete(folder, recursive: true);
+            FileTree.Delete(folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

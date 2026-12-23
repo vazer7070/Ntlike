@@ -26,7 +26,7 @@ public static class DriverCabinet
         var temporary = folder + ".partiel";
         try
         {
-            Delete(temporary);
+            FileTree.Delete(temporary);
             Directory.CreateDirectory(temporary);
             for (var i = 0; i < cabinets.Count; i++)
             {
@@ -47,7 +47,7 @@ public static class DriverCabinet
                 throw new DownloadException(DownloadErrorKind.Preparation, "Le paquet ne contient aucun pilote (.inf).");
             }
 
-            Delete(folder);
+            FileTree.Delete(folder);
             Directory.Move(temporary, folder);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -58,7 +58,7 @@ public static class DriverCabinet
         {
             try
             {
-                Delete(temporary);
+                FileTree.Delete(temporary);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -69,12 +69,4 @@ public static class DriverCabinet
 
     private static bool FindInf(string folder) =>
         Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(f => Path.GetExtension(f).Equals(".inf", StringComparison.OrdinalIgnoreCase));
-
-    private static void Delete(string folder)
-    {
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
 }

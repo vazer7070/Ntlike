@@ -52,6 +52,22 @@ internal static class FileTree
         return entries.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>Supprime un dossier, fichiers en lecture seule compris ; sans effet s'il est absent.</summary>
+    public static void Delete(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (var file in Files(directory, "*", recurse: true).Select(f => new FileInfo(f)).Where(f => f.IsReadOnly))
+        {
+            file.IsReadOnly = false;
+        }
+
+        Directory.Delete(directory, recursive: true);
+    }
+
     private static bool HasTarget(Func<FileSystemInfo?> resolve)
     {
         try

@@ -140,11 +140,7 @@ public sealed class DriverPackStore
             try
             {
                 await ExtractAsync(archive, temporary, pack, cancellationToken).ConfigureAwait(false);
-                if (Directory.Exists(folder))
-                {
-                    Directory.Delete(folder, recursive: true);
-                }
-
+                FileTree.Delete(folder);
                 Directory.Move(temporary, folder);
             }
             finally
@@ -334,10 +330,7 @@ public sealed class DriverPackStore
     {
         try
         {
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
+            FileTree.Delete(folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
