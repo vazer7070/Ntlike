@@ -783,7 +783,7 @@ placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
 
 ## Packs de pilotes
 
-Pilotes pour Windows. Ceux d'une image Linux viennent de ses dépôts, avec [`linux.drivers`](presets-linux.md).
+Pilotes pour Windows. Ceux d'une image Linux viennent de ses dépôts, avec [`linux.kernel`](presets-linux.md#linuxkernel--noyaux-modules-pilotes-et-microprogrammes).
 
 ### `ntlike drivers packs search`
 

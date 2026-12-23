@@ -138,15 +138,6 @@ public sealed class SourceWindowTests
         {
             var list = Find<ListBox>(dialog);
             Assert.Equal(templates.Count, list.Items.Count);
-            if (Environment.GetEnvironmentVariable("NTLIKE_CAPTURES") is { Length: > 0 } captures)
-            {
-                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)dialog.ActualWidth, (int)dialog.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-                bitmap.Render(dialog);
-                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder { Frames = { System.Windows.Media.Imaging.BitmapFrame.Create(bitmap) } };
-                using var stream = System.IO.File.Create(System.IO.Path.Combine(captures, "modeles.png"));
-                encoder.Save(stream);
-            }
-
             Assert.Equal(templates[0].Name, Find<TextBox>(dialog).Text);
             list.SelectedIndex = 1;
             Assert.Equal(templates[1].Name, Find<TextBox>(dialog).Text);
