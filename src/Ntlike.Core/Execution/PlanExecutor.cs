@@ -140,7 +140,7 @@ public sealed partial class PlanExecutor
             _plan = plan;
             _options = options;
             _cancellation = cancellation;
-            _masker = new SecretMasker(options.SensitiveValues);
+            _masker = new SecretMasker(options.SensitiveValues).WithLocalPaths(plan);
             if (!options.WhatIf && options.LogFile is { } logFile)
             {
                 // Le journal est le premier fichier écrit : c'est lui qui crée l'espace de travail.

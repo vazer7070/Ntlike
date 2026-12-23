@@ -1,4 +1,7 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Execution;
 
@@ -20,6 +23,7 @@ public sealed partial class SecretMasker
     private const string SensitiveWords = "password|passwd|passphrase|pwd|secret|token|apikey|api-key|api_key|credential";
 
     private readonly string[] _knownSecrets;
+    private readonly Regex? _localPaths;
 
     /// <param name="knownSecrets">Valeurs à masquer partout où elles apparaissent (les valeurs vides sont ignorées).</param>
     public SecretMasker(IEnumerable<string>? knownSecrets = null)
@@ -29,6 +33,45 @@ public sealed partial class SecretMasker
             .Distinct(StringComparer.Ordinal)
             .OrderByDescending(s => s.Length)
             .ToArray();
+    }
+
+    private SecretMasker(string[] knownSecrets, Regex localPaths) => (_knownSecrets, _localPaths) = (knownSecrets, localPaths);
+
+    /// <summary>
+    /// Même masqueur, qui écrit aussi les chemins d'un ordinateur Linux comme on les y tape : le moteur les tient au format Windows
+    /// (<c>\home\admin\NTLike</c>). Sans effet sur les chemins avec lettre de lecteur et les partages.
+    /// </summary>
+    /// <param name="folders">Dossiers et fichiers de cet ordinateur ; leur contenu suit.</param>
+    public SecretMasker WithLocalPaths(params IEnumerable<string?> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        var roots = folders
+            .Where(f => !string.IsNullOrWhiteSpace(f) && f.Length > 1 && f[0] is '\\' or '/' && !WinPath.IsUnc(f))
+            .Select(f => WinPath.TrimTrailingSeparator(WinPath.Normalize(f!)))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(f => f.Length)
+            .ToList();
+        var kept = roots.Where((f, i) => !roots.Take(i).Any(r => f.StartsWith(r + WinPath.Separator, StringComparison.Ordinal))).ToList();
+        return kept.Count == 0
+            ? this
+            : new SecretMasker(_knownSecrets, new Regex(
+                $@"(?<![\w.~:\\/-])(?:{string.Join('|', kept.OrderByDescending(f => f.Length).Select(Regex.Escape))})(?![\w-])(?:\\[^\\""'«»\r\n\t<>|;]+)*",
+                RegexOptions.CultureInvariant));
+    }
+
+    /// <summary>Même masqueur, avec les chemins de ce plan.</summary>
+    /// <param name="plan">Plan de la construction.</param>
+    /// <param name="others">Autres dossiers et fichiers de cet ordinateur.</param>
+    public SecretMasker WithLocalPaths(BuildPlan plan, params IEnumerable<string?> others)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return WithLocalPaths(plan.Steps.SelectMany(s => s.Actions.Concat(s.Finally)).SelectMany(a => a switch
+        {
+            LinuxScriptAction linux => linux.Script.Inputs.Select(i => i.HostPath),
+            CopyAction copy => [copy.Source, copy.Destination],
+            WriteTextFileAction file => [file.Path],
+            _ => Enumerable.Empty<string?>(),
+        }).Prepend(plan.Layout.Root).Concat(others));
     }
 
     /// <summary>Masqueur sans valeur connue (détection automatique seule).</summary>
@@ -46,6 +89,11 @@ public sealed partial class SecretMasker
         foreach (var secret in _knownSecrets)
         {
             result = result.Replace(secret, Mask, StringComparison.Ordinal);
+        }
+
+        if (_localPaths is not null)
+        {
+            result = _localPaths.Replace(result, m => m.Value.Replace(WinPath.Separator, '/'));
         }
 
         result = OptionValue().Replace(result, m => m.Groups["prefix"].Value + Mask);
