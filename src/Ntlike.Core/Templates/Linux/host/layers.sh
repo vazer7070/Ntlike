@@ -45,6 +45,11 @@ ntl_forget() {
 var/lib/apt/lists
 var/lib/apt/periodic
 var/cache/apt
+var/cache/dnf
+var/cache/libdnf5
+var/cache/yum
+var/cache/zypp
+var/cache/pacman/pkg
 var/cache/man
 var/cache/debconf/*-old
 var/lib/dpkg/*-old
