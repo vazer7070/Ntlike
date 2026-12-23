@@ -62,6 +62,7 @@ internal static partial class PresetSummary
         yield return List("Langues gardées", options.Languages);
         yield return Statement(options.RemoveOthers, "Autres systèmes et langues retirés");
         yield return Statement(options.ModifyLive, "Session live modifiée aussi");
+        yield return Statement(options.Passphrase is not null, "Disque chiffré ouvert par sa phrase de passe");
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeRepositories(LinuxRepositoryOptions options)
@@ -297,6 +298,17 @@ internal static partial class PresetSummary
         yield return Statement(!options.ShortNames, "Noms d'utilisateurs avec le domaine");
         yield return Value("Dossier personnel", options.HomeFolder);
         yield return Statement(options.GroupPolicyAccess, "Stratégies de groupe d'accès appliquées");
+        yield return Value("Nom court du domaine", options.NetbiosDomain);
+        yield return Value("Interpréteur de commandes", options.Shell);
+        yield return Statement(!options.OfflineLogin, "Sessions refusées hors connexion");
+        yield return Statement(!options.CreateHomes, "Dossiers personnels non créés");
+        yield return Statement(options.DirectoryIds, "Numéros d'utilisateurs de l'annuaire");
+        yield return Statement(!options.DynamicDns, "Adresse absente du DNS du domaine");
+        yield return Statement(!options.TimeFromDomain, "Heure indépendante du domaine");
+        yield return Statement(options.KeepPassword, "Mot de passe de l'ordinateur jamais changé");
+        yield return Statement(!options.InstallPackages, "Paquets du domaine non ajoutés");
+        yield return Statement(!string.IsNullOrWhiteSpace(options.JoinArguments), "Arguments ajoutés à la jonction");
+        yield return Statement(options.ExtraLines.Count > 0, $"Lignes ajoutées à la configuration : {Number(options.ExtraLines.Count)}");
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribePrinters(IReadOnlyList<LinuxPrinterOptions> printers)
@@ -347,6 +359,9 @@ internal static partial class PresetSummary
     {
         yield return Statement(!options.HoldLogin, "Écran de connexion sans attendre la fin des étapes");
         yield return Statement(options.RestartWhenDone, "Redémarrage à la fin");
+        var usual = new LinuxFirstBootOptions();
+        yield return options.NetworkTimeoutSeconds == usual.NetworkTimeoutSeconds ? null : Value("Attente du réseau", Number(options.NetworkTimeoutSeconds) + " s");
+        yield return options.MaximumRestarts == usual.MaximumRestarts ? null : Value("Redémarrages au plus", Number(options.MaximumRestarts));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeInstall(LinuxInstallOptions options)
@@ -368,13 +383,25 @@ internal static partial class PresetSummary
         {
             var disks = string.Join(", ", options.MoreDisks.Prepend(options.Disk));
             yield return Statement(true, (options.KeepExisting ? $"Place libre du disque {disks}" : $"Disque {disks} effacé")
-                + Details(options.Layout == LinuxDiskLayout.Lvm ? "LVM" : null, options.Raid == LinuxRaid.None ? null : options.Raid.ToString().ToUpperInvariant(), options.FileSystem));
+                + Details(options.Layout == LinuxDiskLayout.Lvm ? ("LVM " + options.VolumeGroup).TrimEnd() : null, options.Raid == LinuxRaid.None ? null : options.Raid.ToString().ToUpperInvariant(), options.FileSystem));
         }
 
         yield return List("Partitions", options.Layout != LinuxDiskLayout.Custom ? [] : options.Partitions.Select(p =>
             $"{p.Mount} : {(p.Megabytes is { } size ? Number(size) + " Mo" : "le reste")}" + Details(p.FileSystem, p.Keep ? "contenu gardé" : null)));
         yield return options.SwapMegabytes is { } swap ? Value("Espace d'échange", swap == 0 ? "aucun" : Number(swap) + " Mo") : null;
         yield return Statement(options.DiskPassphrase is not null, options.Tpm ? "Disque chiffré, ouvert par le TPM" : "Disque chiffré");
+        yield return Statement(options is { DiskPassphrase: not null, RecoveryPassphrase: not null }, "Phrase de passe de secours");
+        yield return Statement(options is { DiskPassphrase: not null, EraseDisk: true }, "Disque rempli de données aléatoires avant le chiffrement");
+        yield return List("Partitions de démarrage", new[]
+        {
+            options.Firmware == LinuxFirmware.Automatic ? null : options.Firmware.ToString().ToUpperInvariant(),
+            options.EfiMegabytes is { } efi ? $"EFI de {Number(efi)} Mo" : null,
+            options.BootMegabytes is { } boot ? boot == 0 ? "sans /boot" : $"/boot de {Number(boot)} Mo" : null,
+        }.OfType<string>());
+        yield return Value("Chargeur de démarrage", options.Bootloader == "none" ? "aucun" : options.Bootloader);
+        yield return Statement(options.RemovableBootloader, "Chargeur copié au chemin de secours de l'UEFI");
+        yield return Value("Miroir de l'installeur", WithoutUser(options.Mirror));
+        yield return Value("Proxy de l'installeur", WithoutUser(options.Proxy));
         yield return options.Updates is { } updates ? Statement(true, updates ? "Mises à jour pendant l'installation" : "Aucune mise à jour pendant l'installation") : null;
         yield return Statement(options.ThirdParty, "Pilotes propriétaires et codecs");
         yield return options.Offline is { } offline ? Statement(true, offline ? "Installation sans réseau" : "Paquets pris sur un miroir") : null;
@@ -408,27 +435,44 @@ internal static partial class PresetSummary
 
     private static IEnumerable<PresetSummaryGroup?> DescribeOutput(LinuxOutputOptions options)
     {
-        var (iso, disk, archive) = (options.Iso, options.Disk, options.Archive);
+        var (iso, disk, archive, content, wsl) = (options.Iso, options.Disk, options.Archive, options.Content, options.Archive.Wsl);
         yield return iso.Enabled ? Statement(true, "ISO" + Named(iso.Path) + Details(iso.Label is null ? null : "étiquette " + iso.Label, iso.Check ? null : "sans contrôle")) : null;
         yield return disk.Enabled
             ? Statement(true, "Disque" + Named(disk.Path) + Details(
-                disk.Format.ToString().ToLowerInvariant(),
+                [.. disk.Formats.Select(f => f == LinuxDiskFormat.VhdFixed ? "vhd fixe" : f.ToString().ToLowerInvariant()),
                 disk.Boot switch { LinuxDiskBoot.Uefi => "UEFI", LinuxDiskBoot.Bios => "BIOS", _ => "UEFI et BIOS" },
-                disk.FileSystem,
-                disk.Gigabytes is { } size ? Number(size) + " Go" : null))
+                disk.Partitions == LinuxDiskPartitions.Install ? "partitions de l'installation" : disk.FileSystem,
+                disk.SwapMegabytes > 0 ? $"échange {Number(disk.SwapMegabytes)} Mo" : null,
+                disk.Gigabytes is { } size ? Number(size) + " Go" : null,
+                disk.Rebuild ? "disque refait" : null,
+                disk.Grow ? null : "taille fixe"]))
             : null;
         yield return archive.Enabled
-            ? Statement(true, "Archive" + Named(archive.Path) + Details(archive.Format switch
+            ? Statement(true, "Archive" + Named(archive.Path) + Details([.. archive.Formats.Select(f => f switch
             {
                 LinuxArchiveFormat.TarGz => "tar.gz",
                 LinuxArchiveFormat.TarXz => "tar.xz",
                 LinuxArchiveFormat.TarZst => "tar.zst",
                 LinuxArchiveFormat.Wsl => "distribution WSL",
-                _ => "squashfs",
-            }))
+                LinuxArchiveFormat.Folder => "dossier",
+                _ => f.ToString().ToLowerInvariant(),
+            })]))
             : null;
+        yield return archive.Enabled && archive.Formats.Contains(LinuxArchiveFormat.Wsl)
+            && Details(wsl.Name, wsl.User is { } user ? "compte " + user : null, wsl.AskAccount ? null : "sans création de compte",
+                wsl.Systemd switch { null => null, true => "avec systemd", _ => "sans systemd" }, wsl.Icon) is { Length: > 0 } details
+            ? Statement(true, "Distribution WSL" + details)
+            : null;
+        yield return content.Enabled
+            ? Statement(true, "Contenu de l'ISO" + Named(content.Path) + Details(
+                content.Format switch { LinuxContentFormat.Folder => "dossier", LinuxContentFormat.TarGz => "tar.gz", LinuxContentFormat.TarZst => "tar.zst", _ => "zip" },
+                content.NetworkOnly ? "démarrage par le réseau seulement" : null,
+                content.SplitMegabytes > 0 ? $"fichiers de {Number(content.SplitMegabytes)} Mo au plus" : null))
+            : null;
+        yield return List("Systèmes en disque et en archive", options.Variants);
         yield return Value("Compression", options.Compression == LinuxCompression.Same ? null : options.Compression.ToString().ToLowerInvariant());
         yield return Statement(options.Compact, "Couches partagées allégées");
+        yield return Statement(!options.Generalize, "Identifiant, clés SSH et journaux gardés dans les disques et les archives");
 
         static string Named(string? path) => string.IsNullOrWhiteSpace(path) ? string.Empty : $" : {path}";
     }

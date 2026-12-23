@@ -25,6 +25,9 @@ internal static class AnswerFormats
         ["archinstall"] = LinuxInstaller.Archinstall,
     };
 
+    /// <summary>Formats autres qu'autoinstall, pour l'aide.</summary>
+    public const string Others = "desktop, preseed, ubiquity, kickstart, autoyast, agama ou archinstall";
+
     /// <summary>Noms que NTLike sait écrire.</summary>
     public static IEnumerable<string> Names => Installers.Where(i => LinuxAnswerWriter.For(i.Value) is { IsAvailable: true }).Select(i => i.Key);
 
@@ -50,7 +53,7 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
         public string? Output { get; set; }
 
         [CommandOption("--format <FORMAT>")]
-        [Description("Sans image : autoinstall (par défaut), desktop, preseed, ubiquity…")]
+        [Description("Sans image : autoinstall (par défaut), " + AnswerFormats.Others + ".")]
         public string? Format { get; set; }
 
         [CommandOption("--profile <NOM>")]
@@ -99,7 +102,9 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
         var files = LinuxAnswerFiles.Generate(plan, image);
         if (files.Count == 0)
         {
-            throw new CliException(ExitCodes.InvalidArguments, $"L'installeur de cette image n'accepte pas de réponses de NTLike : {image.Installer}.");
+            throw new CliException(ExitCodes.InvalidArguments, image.Installer == LinuxInstaller.None
+                ? "Cette image n'a pas d'installeur."
+                : $"L'installeur de cette image n'accepte pas de réponses : {image.Installer}.");
         }
 
         if (settings.Profile is { } name)
@@ -157,6 +162,12 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
     private static string ReadOwn(string path) => AnswerValidateCommand.Read(HostPaths.ToLocal(path) ?? path);
 }
 
+/// <summary>Contrôle d'un fichier de réponses, en JSON.</summary>
+internal sealed record AnswerCheckJson(string Format, bool Valid, IReadOnlyList<AnswerProblemJson> Problems);
+
+/// <summary>Écart d'un fichier de réponses, en JSON.</summary>
+internal sealed record AnswerProblemJson(bool Error, int? Line, string Message);
+
 /// <summary>Contrôle un fichier de réponses Linux.</summary>
 internal sealed class AnswerValidateCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host) : Command<AnswerValidateCommand.Settings>
 {
@@ -171,8 +182,12 @@ internal sealed class AnswerValidateCommand(IAnsiConsole console, ErrorConsole e
         public string? Image { get; set; }
 
         [CommandOption("--format <FORMAT>")]
-        [Description("autoinstall, desktop, preseed ou ubiquity. Par défaut : reconnu au contenu.")]
+        [Description("autoinstall, " + AnswerFormats.Others + ". Par défaut : reconnu au contenu.")]
         public string? Format { get; set; }
+
+        [CommandOption("--json")]
+        [Description("Sortie JSON.")]
+        public bool Json { get; set; }
 
         public override ValidationResult Validate() =>
             string.IsNullOrWhiteSpace(File) ? ValidationResult.Error("Indiquez le fichier de réponses.") : AnswerFormats.Check(Format);
@@ -192,6 +207,13 @@ internal sealed class AnswerValidateCommand(IAnsiConsole console, ErrorConsole e
             ?? (image is null ? LinuxAnswerWriter.All.FirstOrDefault(w => w.IsAvailable && w.Recognizes(text)) : LinuxAnswerWriter.For(image.Installer) is { IsAvailable: true } known ? known : null)
             ?? throw new CliException(ExitCodes.InvalidArguments, "Format de réponses non reconnu.", "Indiquez --format.");
         var problems = writer.Validate(text, image);
+        var isValid = !problems.Any(p => p.IsError);
+        if (settings.Json)
+        {
+            console.WriteJson(new AnswerCheckJson(writer.Name, isValid, problems.Select(p => new AnswerProblemJson(p.IsError, p.Line > 0 ? p.Line : null, p.Message)).ToList()));
+            return isValid ? ExitCodes.Success : ExitCodes.ValidationFailed;
+        }
+
         foreach (var problem in problems)
         {
             var line = Describe(problem, Path.GetFileName(settings.File));
@@ -205,7 +227,7 @@ internal sealed class AnswerValidateCommand(IAnsiConsole console, ErrorConsole e
             }
         }
 
-        if (problems.Any(p => p.IsError))
+        if (!isValid)
         {
             return ExitCodes.ValidationFailed;
         }

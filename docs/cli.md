@@ -137,7 +137,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`info`](#ntlike-info) | Affiche les éditions d'une source, ou le système et les variantes d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
-| [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes, fichiers… | tous |
+| [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers. | tous |
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
@@ -308,8 +308,8 @@ ntlike preset new --template linux-serveur-minimal -o serveur.ntlike.json
 
 ### `ntlike preset templates`
 
-Liste les modèles, ceux qui conviennent à l'image de `-s`, `--source <IMAGE>` d'abord. `--json` : objets `id`, `fileName`, `system`,
-`name` et `description`.
+Liste les modèles, ceux qui conviennent à l'image de `-s`, `--source <IMAGE>` d'abord. `--json` : objets `id`, `fileName`, `system`
+(`windows` ou `linux`), `name` et `description`.
 
 ```powershell
 ntlike preset templates --source D:\ISO\ubuntu.iso
@@ -365,7 +365,7 @@ ntlike preset schema -o presets.schema.json
 Contrôle un preset et, avec `--source`, le plan qu'il produit. Les [codes des
 problèmes](presets.md#validation-et-codes-des-problèmes) sont stables.
 
-En plus des [options communes](#preset-source-et-espace-de-travail) :
+En plus des [options communes](#preset-source-et-espace-de-travail) et du [choix du système Linux](#choix-du-système-linux) :
 
 | Option | Description |
 |---|---|
@@ -686,7 +686,7 @@ ntlike catalog list linux-remove --distribution "ubuntu 24.04"
 
 | Propriété JSON | Contenu |
 |---|---|
-| `kind`, `id`, `name`, `description`, `category` | Catalogue, identifiant, nom, description et catégorie. |
+| `kind`, `id`, `name`, `description`, `category` | Catalogue (`tweaks`…, `linuxSettings`, `linuxServices`, `linuxRemove`, `linuxInstall`, `linuxRepositories`, `linuxSoftware`), identifiant, nom, description et catégorie. |
 | `risk` | `safe`, `caution`, `risky` ou `dangerous`. |
 | `reference` | Nom technique : service, application, paquet, identifiant winget. |
 | `recommended`, `protected` | Réglage recommandé ; composant dont Windows dépend (avertissement). |
@@ -869,12 +869,12 @@ quel ; `-o` est alors obligatoire.
 
 ### `ntlike answer generate`
 
-Écrit les [réponses d'installation](presets-linux.md) d'un preset Linux : autoinstall ou preseed, selon l'installeur de
-l'image. L'image facultative suit le preset. En plus des [options communes](#preset-source-et-espace-de-travail) :
+Écrit les [réponses d'installation](presets-linux.md) d'un preset Linux, dans le format de l'installeur de l'image : autoinstall, preseed,
+kickstart, AutoYaST, Agama ou archinstall. L'image facultative suit le preset. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `--format <FORMAT>` | Sans image : autoinstall (par défaut), desktop, preseed, ubiquity… |
+| `--format <FORMAT>` | Sans image : autoinstall (par défaut), desktop, preseed, ubiquity, kickstart, autoyast, agama ou archinstall. |
 | `--no-secrets` | Remplace les secrets par des valeurs fictives. |
 | `-o`, `--output <CHEMIN>` | Fichier ou dossier. Par défaut : sortie standard. |
 | `--profile <NOM>` | Autre installation du preset (linux.install.profiles), par son nom. |
@@ -895,7 +895,8 @@ Contrôle un fichier de réponses, et ce qu'il demande à l'image si elle est do
 
 | Option | Description |
 |---|---|
-| `--format <FORMAT>` | autoinstall, desktop, preseed ou ubiquity. Par défaut : reconnu au contenu. |
+| `--format <FORMAT>` | autoinstall, desktop, preseed, ubiquity, kickstart, autoyast, agama ou archinstall. Par défaut : reconnu au contenu. |
+| `--json` | Sortie JSON : `format`, `valid` et `problems` (`error`, faux pour un avertissement, `line` et `message`). |
 
 ```powershell
 ntlike answer validate autoinstall.yaml

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Presets;
@@ -76,6 +77,10 @@ public sealed class AnswerCommandTests : IDisposable
     [InlineData("preseed")]
     [InlineData("desktop")]
     [InlineData("ubiquity")]
+    [InlineData("kickstart")]
+    [InlineData("autoyast")]
+    [InlineData("agama")]
+    [InlineData("archinstall")]
     public void Validate_AcceptsWhatGenerateWrites(string format)
     {
         var file = _directory.File("reponses.txt");
@@ -94,6 +99,13 @@ public sealed class AnswerCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.ValidationFailed, result.ExitCode);
         Assert.Contains("ligne 4", result.Errors);
+
+        result = _host.Run("answer", "validate", file, "--json");
+        Assert.Equal(ExitCodes.ValidationFailed, result.ExitCode);
+        var check = JsonDocument.Parse(result.Output).RootElement;
+        Assert.False(check.GetProperty("valid").GetBoolean());
+        Assert.Equal("autoinstall", check.GetProperty("format").GetString());
+        Assert.Contains(check.GetProperty("problems").EnumerateArray(), p => p.TryGetProperty("line", out var line) && line.GetInt32() == 4);
     }
 
     [Fact]

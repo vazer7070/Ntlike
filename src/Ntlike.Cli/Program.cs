@@ -206,7 +206,7 @@ public static class Program
 
         config.AddBranch("answer", answer =>
         {
-            answer.SetDescription("Réponses d'installation de Linux : autoinstall, preseed.");
+            answer.SetDescription("Réponses d'installation de Linux : autoinstall, preseed, kickstart, AutoYaST, Agama et archinstall.");
             answer.AddCommand<AnswerGenerateCommand>("generate")
                 .WithDescription("Écrit le fichier de réponses d'un preset Linux.")
                 .WithExample("answer", "generate", "poste.ntlike.json", @"D:\ISO\ubuntu.iso", "-o", "autoinstall.yaml")
@@ -425,7 +425,7 @@ public static class Program
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage")
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage", "--read-only");
             image.AddCommand<ImageInventoryCommand>("inventory")
-                .WithDescription("Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes, fichiers…")
+                .WithDescription("Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers.")
                 .WithExample("image", "inventory", @"C:\Montage", "--only", "apps,services")
                 .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json")
                 .WithExample("image", "inventory", @"D:\ISO\ubuntu.iso", "--only", "packages,snaps", "--search", "firefox");

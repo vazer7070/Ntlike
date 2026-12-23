@@ -30,7 +30,7 @@ public sealed class CatalogCommandTests : IDisposable
     [InlineData("linux-remove", "libreoffice")]
     [InlineData("linux-install", "ssh-server")]
     [InlineData("linux-repositories", "packages.mozilla.org")]
-    [InlineData("linux-software", "firefox-l10n-fr")]
+    [InlineData("linux-software", "libreoffice")]
     public void List_ShowsEveryEntryOfACatalog(string kind, string expected)
     {
         var result = _host.Run("catalog", "list", kind);
@@ -241,7 +241,7 @@ public sealed class CatalogCommandTests : IDisposable
         var loaded = PresetSerializer.Load(preset.ToJsonString());
 
         Assert.Empty(loaded.Issues);
-        Assert.Empty(PresetValidator.Validate(loaded.Preset, new PresetValidationContext { LinuxImage = system }).Where(i => i.Severity == IssueSeverity.Error));
+        Assert.DoesNotContain(PresetValidator.Validate(loaded.Preset, new PresetValidationContext { LinuxImage = system }), i => i.Severity == IssueSeverity.Error);
     }
 
     [Fact]

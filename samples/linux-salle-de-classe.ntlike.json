@@ -53,8 +53,8 @@
         "logon.no-user-switching",
         "power.disable-sleep",
         "update.no-notification",
-        "shared.lock-wallpaper",
-        "shared.lock-dock",
+        "shared.lock-wallpaper=/usr/share/backgrounds/warty-final-ubuntu.png",
+        "shared.lock-dock=firefox.desktop,org.gnome.Nautilus.desktop,libreoffice-writer.desktop",
         "shared.no-account-changes",
         "shared.no-command-line",
         "firefox.homepage=https://www.contoso.local/",
@@ -79,12 +79,7 @@
     },
     "desktop": {
       "autoLogin": "eleve",
-      "skipWelcome": true,
-      "favorites": [
-        "firefox.desktop",
-        "org.gnome.Nautilus.desktop",
-        "libreoffice-writer.desktop"
-      ]
+      "skipWelcome": true
     },
     "install": {
       "enabled": true

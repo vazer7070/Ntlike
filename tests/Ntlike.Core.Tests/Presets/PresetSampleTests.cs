@@ -166,7 +166,10 @@ public class PresetSampleTests
         Assert.Equal(id is "reference-fog-sysprep" or "windows11-entreprise-domaine-hors-ligne", files.Count > 0);
     }
 
-    /// <summary>Chaque modèle Linux donne un plan sans erreur ni avertissement pour les images auxquelles il s'adresse.</summary>
+    /// <summary>
+    /// Chaque modèle Linux donne un plan sans erreur ni avertissement pour les images auxquelles il s'adresse, sauf le rappel que ses mots
+    /// de passe attendent le premier démarrage dans l'image.
+    /// </summary>
     [Theory]
     [MemberData(nameof(LinuxTemplateIds))]
     public void LinuxTemplate_IsPlannedWithoutIssue(string id)
@@ -176,7 +179,7 @@ public class PresetSampleTests
 
         var plan = new PlanBuilder().Build(PresetTemplates.Load(id).Preset, request, new AvailableSecrets());
 
-        Assert.Empty(plan.Issues.Where(i => i.Severity != IssueSeverity.Info).Select(i => i.ToString()));
+        Assert.Empty(plan.Issues.Where(i => i.Severity != IssueSeverity.Info && i.Code != "NTL-LFBT-001").Select(i => i.ToString()));
         Assert.NotEmpty(plan.Steps);
     }
 

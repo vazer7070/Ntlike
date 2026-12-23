@@ -68,7 +68,7 @@ public sealed class LinuxInventoryCommandTests : IDisposable
     [InlineData("snaps", "snap", "firefox")]
     [InlineData("users", "user", "alice")]
     [InlineData("groups", "group", "sudo")]
-    [InlineData("settings", "setting", "ads.motd-news")]
+    [InlineData("settings", "setting", "boot.flat-menu")]
     public void A_section_as_json(string section, string kind, string name)
     {
         var items = JsonDocument.Parse(_host.Run("image", "inventory", _iso, "--only", section, "--json").Output).RootElement.EnumerateArray().ToList();
@@ -132,7 +132,7 @@ public sealed class LinuxInventoryCommandTests : IDisposable
 
     /// <summary>Une phrase, et la commande qui convient ; ni droits ni Windows demandés avant.</summary>
     [Theory]
-    [InlineData("ntlike image inventory", "image", "mount", "*", "--index", "1")]
+    [InlineData("ntlike image inventory", "image", "mount", "*", "--index", "1", "--dir", "montage")]
     [InlineData("linux.packages.upgrade", "updates", "list", "*")]
     public void Windows_commands_name_the_one_for_linux(string expected, params string[] command)
     {
@@ -145,8 +145,8 @@ public sealed class LinuxInventoryCommandTests : IDisposable
 
     [Theory]
     [InlineData("ntlike answer generate", "unattend", "generate", "*")]
-    [InlineData("ntlike pxe linux", "wds", "scripts", "*")]
-    [InlineData("ntlike pxe linux", "network-kit", "generate", "*")]
+    [InlineData("ntlike pxe linux", "wds", "scripts", "*", "--output", "wds")]
+    [InlineData("ntlike pxe linux", "network-kit", "generate", "*", "--output", "kit")]
     public void Windows_artifacts_name_the_one_for_linux(string expected, params string[] command)
     {
         var preset = _directory.Save(new Preset { Name = "Serveur", System = PresetSystem.Linux });
@@ -167,9 +167,34 @@ public sealed class LinuxInventoryCommandTests : IDisposable
         preset.Linux.Packages.Remove.Add("snapd");
         var file = _directory.Save(preset);
 
-        var result = _host.Run(command, file, "--source", _iso, "--linux-host", "root@atelier", "--linux-host-key", "SHA256:abc");
+        var result = _host.Run(command, file, "--source", _iso, "--linux-host", "root@atelier", "--linux-host-key", "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU");
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
+    }
+
+    /// <summary>Sur un ordinateur Linux, les chemins sont ceux qu'on y tape, et l'espace de travail y est par défaut.</summary>
+    [Theory]
+    [InlineData]
+    [InlineData("--commands")]
+    [InlineData("--commands", "--json")]
+    public void Paths_of_a_linux_computer_are_written_as_typed(params string[] options)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var preset = new Preset { Name = "Serveur", System = PresetSystem.Linux };
+        preset.Linux.Files.Copy.Add(new() { Source = _iso, Path = "/opt/copie" });
+        preset.Linux.Output.Iso.Path = "{output}\\resultat\\serveur.iso";
+        var file = _directory.Save(preset);
+
+        var chosen = _host.Run(["plan", file, "--source", _iso, "-w", "/srv/atelier", .. options]).Output;
+        Assert.Contains("/srv/atelier", chosen);
+        Assert.DoesNotMatch(@"\\(srv|tmp|Output|resultat)", chosen);
+
+        Assert.Contains(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "NTLike"), _host.Run(["plan", file, "--source", _iso, .. options]).Output);
+        Assert.Contains(@"C:\NTLike", _host.Run("plan", _directory.Save(new Preset { Name = "Poste" }, "poste.ntlike.json"), "--source", @"D:\ISO\Win11.iso", "--no-source-info").Output);
     }
 
     [Fact]

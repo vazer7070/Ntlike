@@ -54,6 +54,10 @@ public sealed class PresetSummaryTests
     /// <summary>Mêmes précisions pour un preset Linux.</summary>
     private static readonly string[] LinuxDetails =
     [
+        .. In("linux.kernel.signing", "certificateFile"),
+        .. In("linux.domain", "password retryCount retryDelaySeconds"),
+        .. In("linux.install", "partitions"),
+        .. In("linux.output.archive.wsl", "name user askAccount systemd icon"),
     ];
 
     [Theory]
@@ -66,7 +70,9 @@ public sealed class PresetSummaryTests
             .Select(Name)
             .ToList();
 
-        Assert.Equal((system == PresetSystem.Linux ? LinuxDetails : WindowsDetails).Order(StringComparer.Ordinal), silent.Order(StringComparer.Ordinal));
+        var known = system == PresetSystem.Linux ? LinuxDetails : WindowsDetails;
+        Assert.True(silent.Order(StringComparer.Ordinal).SequenceEqual(known.Order(StringComparer.Ordinal)),
+            $"Absentes du résumé : {string.Join(' ', silent.Except(known))}\nPrésentes, ou inconnues : {string.Join(' ', known.Except(silent))}");
     }
 
     [Fact]
