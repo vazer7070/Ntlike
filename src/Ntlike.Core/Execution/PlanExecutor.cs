@@ -124,6 +124,9 @@ public sealed partial class PlanExecutor
         private readonly ExecutionResult _result = new();
         private readonly List<OpenScope> _scopes = new();
         private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _restricted = new(StringComparer.OrdinalIgnoreCase);
+        private string? _pendingRightsNote;
+        private bool _rightsNoted;
         private string? _yesAnswer;
         private bool _logErrorReported;
         private IDisposable? _lock;
@@ -135,6 +138,12 @@ public sealed partial class PlanExecutor
             _options = options;
             _cancellation = cancellation;
             _masker = new SecretMasker(options.SensitiveValues);
+            if (!options.WhatIf && options.LogFile is { } logFile)
+            {
+                // Le journal est le premier fichier écrit : c'est lui qui crée l'espace de travail.
+                RestrictFolderOf(logFile);
+            }
+
             _log = ExecutionLog.Open(options.LogFile, _masker, owner.Clock);
             _observer = new SafeObserver(observer, _masker, _log);
         }
@@ -281,6 +290,7 @@ public sealed partial class PlanExecutor
             var stop = StopReason.None;
             var nextIndex = steps.Count;
             PlanStep? stoppedStep = null;
+            RestrictWorkspace();
             if (!WhatIf && _scopes.Count == 0 && startIndex < steps.Count)
             {
                 try

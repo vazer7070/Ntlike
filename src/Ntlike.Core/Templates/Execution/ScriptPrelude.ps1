@@ -37,6 +37,8 @@ $script:NtlLastExitCode = 0
 $script:NtlLastOutput = New-Object System.Collections.Generic.List[string]
 $script:NtlYesAnswer = $null
 $script:NtlFileCounter = 0
+$script:NtlRestricted = @{}
+$script:NtlRightsNote = $null
 $script:NtlLineEnds = [char[]]@([char]13, [char]10)
 $script:NtlBlanks = [char[]]@([char]32, [char]9)
 $script:NtlRunWatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -683,15 +685,78 @@ function Invoke-NtlHosted {
     Invoke-NtlProcess -FileName $program -Arguments $arguments -Description $Description
 }
 
+# Crée un dossier ; celui de l'espace de travail qui le contient est d'abord réservé aux administrateurs, une fois par
+# exécution. Le dossier des montages l'est sans son contenu : les droits d'une image montée font partie de l'image.
+function New-NtlRestrictedDirectory {
+    param([string]$Path)
+    if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        try {
+            $folder = $script:NtlWorkFolders | Where-Object { Test-NtlSameOrUnder -Path $Path -Root $_ } | Select-Object -First 1
+            if ($folder -and -not $script:NtlRestricted.ContainsKey($folder)) {
+                $script:NtlRestricted[$folder] = $true
+                if ($null -eq ('Ntlike.Core.Execution.FolderRights' -as [type])) {
+                    Add-Type -TypeDefinition $script:NtlFolderRightsSource -IgnoreWarnings
+                }
+                $note = [Ntlike.Core.Execution.FolderRights]::Restrict($folder, ($folder -ne $script:NtlMountDirectory))
+                if ($note) {
+                    throw $note
+                }
+            }
+        }
+        catch {
+            # Une seule ligne : la même réserve vaut souvent pour tous les dossiers (disque sans droits).
+            if (-not $script:NtlRightsNote) {
+                $script:NtlRightsNote = Get-NtlErrorText $_
+            }
+        }
+    }
+    [void][System.IO.Directory]::CreateDirectory($Path)
+}
+
+# Dossiers de l'espace de travail laissés par une exécution précédente.
+function Protect-NtlWorkspace {
+    foreach ($folder in $script:NtlWorkFolders) {
+        if ([System.IO.Directory]::Exists($folder)) {
+            New-NtlRestrictedDirectory -Path $folder
+        }
+    }
+    if ($script:NtlRightsNote) {
+        Write-NtlLog -Message $script:NtlRightsNote -Level Warning -NoConsole
+    }
+}
+
 function New-NtlTemporaryPath {
     param([string]$Prefix, [string]$Extension)
-    [void][System.IO.Directory]::CreateDirectory($script:NtlTempDirectory)
+    New-NtlRestrictedDirectory -Path $script:NtlTempDirectory
     $script:NtlFileCounter++
     $name = ($Prefix -replace '[^A-Za-z0-9._-]', '_').Trim('.')
     if (-not $name) {
         $name = 'ntlike'
     }
     return [System.IO.Path]::Combine($script:NtlTempDirectory, $name + '-' + $script:NtlFileCounter + $Extension)
+}
+
+# Écrit un fichier neuf et le tient, lisible mais non modifiable ni remplaçable, jusqu'à Dispose : c'est lui que lira le
+# programme lancé ensuite.
+function Open-NtlHeldFile {
+    param([string]$Path, [AllowEmptyString()][string]$Text)
+    [byte[]]$bytes = $script:NtlUtf8Bom.GetPreamble() + $script:NtlUtf8Bom.GetBytes($Text)
+    [System.IO.File]::Delete($Path)
+    $writer = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    try {
+        $writer.Write($bytes, 0, $bytes.Length)
+    }
+    finally {
+        $writer.Dispose()
+    }
+    $held = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    $copy = New-Object System.IO.MemoryStream
+    $held.CopyTo($copy)
+    if ([System.Convert]::ToBase64String($copy.ToArray()) -cne [System.Convert]::ToBase64String($bytes)) {
+        $held.Dispose()
+        throw ('Fichier modifié par un autre programme : ' + $Path)
+    }
+    return $held
 }
 
 # Script PowerShell d'une étape : écrit dans un fichier temporaire (UTF-8 avec
@@ -720,13 +785,14 @@ function Invoke-NtlPowerShellScript {
         $Text = $Text -replace "`r?`n", "`r`n"
     }
     $path = New-NtlTemporaryPath -Prefix $StepId -Extension '.ps1'
-    [System.IO.File]::WriteAllText($path, $Text, $script:NtlUtf8Bom)
+    $held = Open-NtlHeldFile -Path $path -Text $Text
     $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (ConvertTo-NtlArgument -Value $path)
     $script:NtlLastProcessOk = $false
     try {
         Invoke-NtlProcess -FileName $script:NtlPowerShell -Arguments $arguments -Description $Description -TimeoutSeconds $TimeoutSeconds -OutputKind $OutputKind -AllowFailure:$AllowFailure
     }
     finally {
+        $held.Dispose()
         if ($script:NtlLastProcessOk) {
             try {
                 [System.IO.File]::Delete($path)
@@ -801,7 +867,7 @@ function Write-NtlBytes {
     }
     $parent = [System.IO.Path]::GetDirectoryName($Path)
     if ($parent) {
-        [void][System.IO.Directory]::CreateDirectory($parent)
+        New-NtlRestrictedDirectory -Path $parent
     }
     if ([System.IO.File]::Exists($Path)) {
         Clear-NtlReadOnly -Path $Path
@@ -903,7 +969,7 @@ function Write-NtlSensitiveFile {
 
 function New-NtlDirectory {
     param([Parameter(Mandatory = $true)][string]$Path)
-    [void][System.IO.Directory]::CreateDirectory($Path)
+    New-NtlRestrictedDirectory -Path $Path
     Write-NtlLog -Message ('Dossier créé : ' + $Path) -NoConsole
 }
 
@@ -2087,7 +2153,7 @@ function Initialize-NtlRun {
             $full = Resolve-NtlPath -Path $LogPath
             $parent = [System.IO.Path]::GetDirectoryName($full)
             if ($parent) {
-                [void][System.IO.Directory]::CreateDirectory($parent)
+                New-NtlRestrictedDirectory -Path $parent
             }
             $script:NtlLogPath = $full
         }
@@ -2153,6 +2219,7 @@ function Initialize-NtlRun {
         $script:NtlStartNumber = $found['Number']
         Write-NtlLog -Message ('Reprise à l''étape ' + $found['Number'] + '/' + $script:NtlStepCount + ' : ' + $found['Title'] + ' [' + $found['Id'] + '].')
     }
+    Protect-NtlWorkspace
     try {
         Resolve-NtlSensitiveContent
     }

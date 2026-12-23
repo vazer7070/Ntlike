@@ -33,6 +33,10 @@ public sealed class LocalPathFileSystem(IFileSystem inner) : IFileSystem
 
     public IDisposable? TryLock(string path) => inner.TryLock(Local(path));
 
+    public string? RestrictDirectory(string path, bool contents) => inner.RestrictDirectory(Local(path), contents);
+
+    public IDisposable WriteHeldText(string path, string content, TextFileEncoding encoding) => inner.WriteHeldText(Local(path), content, encoding);
+
     public VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(Local(path));
 
     private static string Local(string path) => path.Replace('\\', '/');
