@@ -32,54 +32,68 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|
 | `add` | Dépôts ajoutés. |
 | `add[].name` | Nom du fichier du dépôt, sans extension. |
-| `add[].url` | Adresse du dépôt, ou `ppa:equipe/nom`. |
+| `add[].url` | Adresse du dépôt, `ppa:equipe/nom`, fichier `.repo`, ou paquet `.deb` ou `.rpm` qui ajoute le dépôt. `{id}`, `{version}` et `{codename}` sont remplacés par ceux de l'image. Un dossier de l'ordinateur ne sert qu'à la construction. |
 | `add[].suite` | Suite d'un dépôt deb (`noble`, `stable`) ; null = nom de code de l'image. Sans effet pour rpm. |
 | `add[].components` | Sections d'un dépôt deb (`main`). |
-| `add[].key` | Clé publique : fichier de l'ordinateur ou adresse https ; null = dépôt non signé. |
-| `add[].priority` | Priorité des paquets de ce dépôt ; null = celle de la distribution. |
+| `add[].architectures` | Architectures d'un dépôt deb (`amd64`) ; vide = celles de l'image. |
+| `add[].key` | Clé publique : fichier de l'ordinateur ou adresse https ; null = dépôt non signé, ou clé d'un PPA demandée à Launchpad. |
+| `add[].fingerprint` | Empreinte attendue de la clé (40 ou 64 chiffres hexadécimaux) ; une autre clé arrête la construction. Null = la clé reçue est acceptée telle quelle. |
+| `add[].signature` | Contrôle des signatures : `automatic` (par défaut : contrôle si une clé est donnée), `required` (paquets et listes), `packages` (paquets seulement), `none`. |
+| `add[].priority` | Priorité ; null = celle de la distribution. Le plus grand nombre l'emporte pour apt (500 d'ordinaire), le plus petit pour dnf et zypper (99 d'ordinaire) ; pour pacman, tout nombre place le dépôt avant les autres. |
 | `add[].buildOnly` | Le dépôt ne sert qu'à la construction et ne reste pas dans l'image. |
 | `add[].enabled` | Pris en compte ; par défaut `true`. |
-| `remove` | Dépôts retirés : nom de leur fichier ou partie de leur adresse, `*` accepté. |
+| `remove` | Dépôts retirés : nom de leur fichier ou partie de leur adresse, `*` accepté. Un dépôt livré par un paquet (Fedora, AlmaLinux…) est désactivé : son fichier reviendrait à la mise à jour. |
 | `disable` | Dépôts gardés mais désactivés, désignés de la même façon. |
-| `mirror` | Adresse du miroir qui remplace celui de la distribution. |
+| `mirror` | Adresse du miroir qui remplace celui de la distribution : dossier qui contient `dists` (deb), `releases` ou la version (rpm), `core` (Arch). |
+| `securityMirror` | Miroir des correctifs de sécurité ; null = `mirror` pour Ubuntu, inchangé pour Debian. |
+| `mirrorBuildOnly` | Les miroirs ne servent qu'à la construction : le poste garde ceux de la distribution. |
+| `suites` | Suites ajoutées à celles de la distribution (`backports`, `proposed`) ; dépôts à activer pour rpm et pacman (`crb`, `multilib`). |
 | `components` | Sections activées dans les dépôts de la distribution (`universe`, `multiverse`, `non-free`). |
 
 #### `linux.packages` : paquets retirés, ajoutés, mis à jour, retenus
 
 | Propriété | Rôle |
 |---|---|
-| `removeGroups` | Groupes du catalogue à retirer, par identifiant. |
-| `remove` | Paquets à retirer avec leurs réglages, `*` accepté ; ce qui dépend d'eux part aussi. |
+| `removeGroups` | Groupes du catalogue à retirer, par identifiant (`libreoffice`, `games`, `snapd`). |
+| `remove` | Paquets à retirer avec leurs réglages ; ce qui dépend d'eux part aussi. `*`, `section:games` et `hunspell-{l}` (toute langue non gardée) sont acceptés ; `!nom` sort un paquet du choix. |
 | `removeOnly` | Paquets à retirer seuls : ce qui dépend d'eux reste. |
 | `keep` | Paquets jamais retirés par conséquence. |
 | `removeUnused` | Retire aussi les paquets devenus inutiles ; par défaut `true`. |
-| `install` | Paquets à ajouter depuis les dépôts, avec une version facultative (`nom=version`). |
+| `keepConfiguration` | Garde les réglages des paquets retirés (`/etc`) ; sans effet pour rpm, qui garde ceux qui ont été modifiés. |
+| `block` | Paquets qui ne reviendront pas, même comme dépendance d'un autre ; `*` accepté. |
+| `excludeFiles` | Fichiers effacés et refusés aux mises à jour (`/usr/share/man`), `*` accepté ; `!` devant une exception. |
+| `installGroups` | Groupes du catalogue à ajouter, par identifiant ; `gnome:full` pour la version complète. |
+| `install` | Paquets à ajouter depuis les dépôts, avec une version (`nom=version`) ou une suite (`nom/noble-backports`) facultative ; `@groupe` pour dnf et pacman, `tache^` pour apt, `pattern:nom` pour zypper. |
 | `files` | Fichiers `.deb`, `.rpm`… de l'ordinateur, ou dossiers qui en contiennent. |
 | `recommended` | Ajoute aussi les paquets recommandés ; null = choix de la distribution. |
 | `upgrade` | Paquets mis à jour pendant la construction : `none` (par défaut), `security` (correctifs de sécurité seulement), `all`. |
-| `hold` | Paquets gardés à leur version par les mises à jour du poste. |
+| `automaticUpdates` | Mises à jour faites seules par le poste : `unchanged` (par défaut : choix de la distribution), `none`, `security`, `all`. |
+| `languages` | Langues dont les traductions sont ajoutées et gardées (`fr`, `pt_BR`), en plus de celle du système. |
+| `hold` | Paquets gardés à leur version par les mises à jour du poste ; `nom=1.2*` pour une version précise. |
 
 #### `linux.snaps` : snaps retirés et ajoutés
 
 | Propriété | Rôle |
 |---|---|
-| `remove` | Snaps à retirer. |
+| `remove` | Snaps à retirer ; `*` accepté. Ce qui ne servait qu'à eux part aussi. |
 | `removeSnapd` | Retire tous les snaps, snapd compris, et empêche son retour. |
 | `install` | Snaps à ajouter. |
 | `install[].name` | Nom. |
 | `install[].channel` | Canal (`latest/stable`) ; null = celui par défaut. |
 | `install[].classic` | Confinement classique. |
 | `install[].file` | Fichier `.snap` de l'ordinateur ; null = téléchargé du magasin. |
+| `install[].assertion` | Fichier `.assert` qui accompagne le snap ; sans lui, le snap n'est ni vérifié ni mis à jour. |
 
 #### `linux.flatpaks` : applications Flatpak retirées et ajoutées
 
 | Propriété | Rôle |
 |---|---|
-| `remove` | Applications à retirer, par identifiant. |
-| `install` | Applications à ajouter, par identifiant (`org.videolan.VLC`). |
+| `remove` | Applications à retirer, par identifiant ; `*` accepté. |
+| `install` | Applications à ajouter, par identifiant (`org.videolan.VLC`), précédé d'un dépôt au besoin (`flathub/org.videolan.VLC`). |
+| `files` | Fichiers `.flatpak` et `.flatpakref` de l'ordinateur. |
 | `remotes` | Dépôts Flatpak ajoutés. |
 | `remotes[].name` | Nom. |
-| `remotes[].url` | Adresse du fichier `.flatpakrepo`. |
+| `remotes[].url` | Adresse ou fichier `.flatpakrepo` ; une autre adresse est celle d'un dépôt sans signature. |
 
 #### `linux.kernel` : noyaux, modules, pilotes et microprogrammes
 
@@ -405,6 +419,36 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LFLT-101` | Erreur | Identifiant Flatpak impossible. |
+| `NTL-LFLT-102` | Erreur | Dépôt Flatpak sans nom ou sans adresse. |
+| `NTL-LFLT-103` | Avertissement | Application Flatpak retirée et ajoutée. |
+| `NTL-LFLT-104` | Erreur | Fichier qui n'est ni un `.flatpak` ni un `.flatpakref`. |
+| `NTL-LFLT-105` | Avertissement | Dépôt Flatpak sans clé. |
+| `NTL-LFLT-106` | Avertissement | Application Flatpak ajoutée à une image sans dépôt Flatpak. |
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
-| `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LPKG-103` | Erreur | Groupe de paquets inconnu. |
+| `NTL-LPKG-104` | Avertissement | Groupe sans contenu pour cette image. |
+| `NTL-LPKG-105` | Avertissement | Paquet bloqué et ajouté. |
+| `NTL-LPKG-106` | Avertissement | Retrait qui empêche une fonction importante ; il est fait quand même. |
+| `NTL-LPKG-107` | Erreur | Fichier qui n'est pas un paquet de cette distribution. |
+| `NTL-LPKG-108` | Erreur | Chemin incorrect dans les fichiers refusés. |
+| `NTL-LPKG-109` | Erreur | Code de langue impossible. |
+| `NTL-LPKG-110` | Avertissement | Arch : ajout sans mise à jour complète. |
+| `NTL-LPKG-111` | Avertissement | Arch : correctifs de sécurité seuls demandés. |
+| `NTL-LREP-101` | Erreur | Nom de dépôt impossible. |
+| `NTL-LREP-102` | Erreur | Deux dépôts du même nom. |
+| `NTL-LREP-103` | Erreur | Adresse de dépôt ou de miroir absente ou impossible. |
+| `NTL-LREP-104` | Erreur | Dépôt d'un format que l'image ne lit pas (`.repo` pour deb, PPA hors d'Ubuntu…). |
+| `NTL-LREP-105` | Avertissement | PPA d'Ubuntu ajouté à Debian. |
+| `NTL-LREP-106` | Avertissement | Adresse de dépôt ajoutée deux fois. |
+| `NTL-LREP-107` | Erreur | Empreinte de clé impossible. |
+| `NTL-LREP-108` | Avertissement | Dépôt sans clé : ses paquets ne sont pas vérifiés. |
+| `NTL-LREP-109` | Avertissement | Clé de dépôt acceptée sans empreinte attendue. |
+| `NTL-LREP-110` | Erreur | Suite, section ou architecture impossible. |
+| `NTL-LREP-111` | Avertissement | Sections demandées pour une image sans dépôt deb. |
+| `NTL-LSNP-101` | Erreur | Nom de snap impossible. |
+| `NTL-LSNP-102` | Avertissement | Snap retiré et ajouté. |
+| `NTL-LSNP-103` | Avertissement | Snaps ajoutés alors que snapd est retiré. |
+| `NTL-LSNP-104` | Avertissement | Snap de l'ordinateur sans son fichier `.assert`. |

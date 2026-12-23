@@ -25,7 +25,7 @@ public class PresetPlannerAgreementTests
         var rule = PresetValidatorRuleTests.RuleCases[name];
         var preset = new Preset { Name = "Accord" };
         rule.Arrange(preset);
-        var context = Context();
+        var context = rule.Context is { LinuxImage: not null } linux ? linux : Context();
         if (PresetValidator.Validate(preset, context).Any(i => i.Severity == IssueSeverity.Error))
         {
             return;
