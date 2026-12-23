@@ -536,6 +536,6 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             return _session.Preset.Drivers.Sources.Any(s => s is not null && WinPath.EqualsPath(s.Path, folder));
         }
 
-        return row.Title?.Kb is { } kb && _session.Preset.Updates.Packages.Any(p => p is { Path: { Length: > 0 } path } && UpdateClassifier.Classify(path).KbNumber == kb);
+        return row.Title?.Kb is { } kb && _session.Preset.Updates.Packages.Any(p => p is not null && UpdateStore.IsFileOf(p.Path, kb));
     }
 }

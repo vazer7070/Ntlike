@@ -302,6 +302,7 @@ internal sealed class UpdateGetCommand(
                 throw error;
             }
 
+            store.Remember(target, settings.Previews, advices);
             updates = advices.Where(a => a.State == UpdateAdviceState.Missing).Select(a => (a.Update!, a.Kind)).ToList();
             if (updates.Count == 0)
             {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
@@ -225,10 +226,10 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
             {
                 folder = await store.GetAsync(run.Root, pack, run.Forward(pack.Name), cancellationToken).ConfigureAwait(false);
                 isPresent = true;
-                run.Stored = [.. run.Stored, new StoredDriverPack(pack, folder)];
+                run.Stored = [.. run.Stored.Where(s => !s.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)), new StoredDriverPack(pack, folder)];
             }
 
-            folder ??= DriverPackStore.FolderOf(run.Root, pack);
+            folder ??= DriverPackStore.FolderOf(run.Root, pack, run.Packs.Values.Select(p => p.Resolved));
             run.Packs.TryAdd(folder, new Found(new ResolvedDriverPack(pack, folder, isPresent), entry.Path));
             entry.Apply(copy, folder, pack.FullName);
         }
@@ -249,7 +250,9 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
         var query = QueryOf(entry.Reference);
         var os = DriverPackOs.Parse(entry.Reference.OsVersion)
             ?? (entry.IsWinPE && run.Os is { } image ? new DriverPackOs(image.Name, null, true, image.Architecture) : entry.IsWinPE ? null : run.Os);
-        var stored = Select(run.Stored.Select(s => s.Pack), query, os, entry.IsWinPE);
+
+        // Sans le catalogue, seul un pack qui est sûrement celui du modèle répond : un autre modèle peut porter un nom plus proche.
+        var stored = Select(run.Stored.Select(s => s.Pack).Where(p => DriverPackFinder.IsCertain(p, query)), query, os, entry.IsWinPE);
         if (stored is { Choice.Fit: DriverPackFit.Exact, Models.Count: 1 } && !entry.Reference.Latest)
         {
             return stored.Choice.Pack;
@@ -259,10 +262,11 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
         var found = Select(known.Packs, query, os, entry.IsWinPE);
         var source = DriverPackSources.Default.Find(query.Manufacturer);
         var failures = known.Sources.Where(s => s.Error is not null && (source is null || s.Manufacturer == source.Name)).ToList();
-        if (found.Choice is null && stored.Choice is not null)
+        if (found.Choice is null)
         {
-            // Hors ligne et sans catalogue : les pilotes déjà extraits suffisent.
-            found = stored;
+            // Hors ligne et sans catalogue : les pilotes déjà extraits suffisent, ceux d'un nom approchant si le modèle reste inconnu.
+            var last = stored.Choice is null && found.Models.Count == 0 ? Select(run.Stored.Select(s => s.Pack), query, os, entry.IsWinPE) : stored;
+            found = last.Choice is null ? found : last;
         }
 
         if (found.Models.Count > 1)
@@ -280,12 +284,25 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
 
         if (failures.Count > 0)
         {
+            var own = failures.Find(f => f.Manufacturer == choice.Pack.Manufacturer);
             run.Add(
                 IssueSeverity.Warning,
                 DriverIssueCodes.PackLastCopyUsed,
                 entry.Path,
-                "Catalogue de pilotes non relu : dernière copie utilisée.",
+                own is null ? $"Catalogue {string.Join(", ", failures.Select(f => f.Manufacturer))} non lu."
+                    : own.ReadAt is { } date ? $"Catalogue {own.Manufacturer} non relu : copie {date.LocalDateTime.ToString("'du' dd/MM/yyyy", CultureInfo.InvariantCulture)} utilisée."
+                    : $"Catalogue {own.Manufacturer} non lu : pack déjà téléchargé utilisé.",
                 string.Join("\n", failures.Select(f => f.Error)));
+        }
+
+        if (DriverPackFinder.IsApproaching(choice.Pack, query))
+        {
+            run.Add(
+                IssueSeverity.Warning,
+                DriverIssueCodes.PackOfAnotherModel,
+                entry.Path,
+                $"Pack de {choice.Pack.Name} utilisé pour {NameOf(entry.Reference)}.",
+                choice.Pack.Identifiers.Count == 0 ? null : "Identifiants : " + string.Join(", ", choice.Pack.Identifiers));
         }
 
         if (choice.Fit != DriverPackFit.Exact)
@@ -306,16 +323,7 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
     private static void ReportMissing(Run run, Entry entry, Selection found, DriverPackOs? os, DriverPackCatalog known, List<DriverPackSourceState> failures)
     {
         var name = NameOf(entry.Reference);
-        if (failures.Count > 0)
-        {
-            run.Add(
-                IssueSeverity.Error, DriverIssueCodes.PackUnavailable, entry.Path, $"Pack de pilotes {name} non obtenu : catalogue non lu.", string.Join("\n", failures.Select(f => f.Error)));
-        }
-        else if (run.Mode == OnlineUpdateMode.Offline && known.Sources.Any(s => s.ReadAt is null))
-        {
-            run.Add(IssueSeverity.Info, DriverIssueCodes.PackToDownload, entry.Path, $"Pack de pilotes à chercher au lancement : {name}.", null);
-        }
-        else if (entry.IsWinPE && found.Models.Count > 0)
+        if (entry.IsWinPE && found.Models.Count > 0)
         {
             run.Add(
                 IssueSeverity.Warning,
@@ -323,6 +331,20 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
                 entry.Path,
                 $"{name} : aucun pack Windows PE chez le constructeur.",
                 "Les images de démarrage restent sans ces pilotes. Pour y mettre ceux de Windows, indiquez osVersion (« 11 »).");
+        }
+        else if (failures.Count > 0 && entry.IsWinPE && DriverPackFinder.OfModel(run.Stored.Select(s => s.Pack), QueryOf(entry.Reference)).Any(p => p.Os is { IsWinPE: false }))
+        {
+            run.Add(
+                IssueSeverity.Warning, DriverIssueCodes.PackWithoutWinPE, entry.Path, $"{name} : pack Windows PE non cherché, catalogue non lu.", string.Join("\n", failures.Select(f => f.Error)));
+        }
+        else if (failures.Count > 0)
+        {
+            run.Add(
+                IssueSeverity.Error, DriverIssueCodes.PackUnavailable, entry.Path, $"Pack de pilotes {name} non obtenu : catalogue non lu.", string.Join("\n", failures.Select(f => f.Error)));
+        }
+        else if (run.Mode == OnlineUpdateMode.Offline && known.Sources.Any(s => s.ReadAt is null))
+        {
+            run.Add(IssueSeverity.Info, DriverIssueCodes.PackToDownload, entry.Path, $"Pack de pilotes à chercher au lancement : {name}.", null);
         }
         else
         {
@@ -401,8 +423,15 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
             return _catalog;
         }
 
-        public void Add(IssueSeverity severity, string code, string path, string message, string? detail) =>
-            Issues.Add(new ValidationIssue(severity, code, message.Length <= 120 ? message : message[..117] + "…") { Path = path, Detail = detail });
+        /// <summary>Un même problème n'est dit qu'une fois pour l'image et les images de démarrage d'un pack.</summary>
+        public void Add(IssueSeverity severity, string code, string path, string message, string? detail)
+        {
+            message = message.Length <= 120 ? message : message[..117] + "…";
+            if (!Issues.Any(i => i.Code == code && i.Path == path && i.Message == message))
+            {
+                Issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+            }
+        }
 
         public IProgress<DownloadProgress>? Forward(string name) => progress is null ? null : new Relay(p => progress.Report(new OnlineUpdateProgress(
             p.Stage switch

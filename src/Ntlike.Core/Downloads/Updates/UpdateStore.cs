@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Serialization;
@@ -42,6 +44,27 @@ public sealed record StoredUpdate
     public IReadOnlyList<StoredUpdateFile> Files { get; init; } = [];
 }
 
+/// <summary>Dernière réponse du catalogue pour un type : elle dit, sans réseau, ce qu'il faut à une image.</summary>
+internal sealed record StoredAnswer
+{
+    public UpdateKind Kind { get; init; }
+
+    /// <summary>Les préversions étaient acceptées.</summary>
+    public bool Previews { get; init; }
+
+    public DateTimeOffset ReadAt { get; init; }
+
+    /// <summary>Mise à jour trouvée ; null si le catalogue n'en a pas.</summary>
+    public CatalogUpdate? Update { get; init; }
+
+    /// <summary>La mise à jour était déjà dans une image de cette révision ou de cette date.</summary>
+    public bool WasIncluded { get; init; }
+
+    public int? ImageRevision { get; init; }
+
+    public DateOnly? ImageDate { get; init; }
+}
+
 /// <summary>
 /// Dossier des mises à jour d'une version de Windows : un sous-dossier par mise à jour (la cumulative à côté de ses points de
 /// contrôle, comme DISM le demande) et la liste <c>ntlike-updates.json</c>, qui permet de s'en resservir sans réseau.
@@ -50,6 +73,9 @@ public sealed class UpdateStore
 {
     /// <summary>Nom de la liste des mises à jour téléchargées.</summary>
     public const string ManifestName = "ntlike-updates.json";
+
+    /// <summary>Nom de la liste des dernières réponses du catalogue.</summary>
+    internal const string AnswersName = "ntlike-catalogue.json";
 
     private readonly string _folder;
 
@@ -82,6 +108,11 @@ public sealed class UpdateStore
                 || UpdateClassifier.Classify(f.Name).Architecture is var own && (own == ImageArchitecture.Unknown || own == architecture))
             .ToList();
     }
+
+    /// <summary>Le chemin est celui d'un fichier de cette mise à jour : son dossier ou son nom porte le numéro KB.</summary>
+    /// <remarks>Les fichiers d'une mise à jour .NET groupée ont leurs propres numéros ; leur dossier a celui de la mise à jour.</remarks>
+    public static bool IsFileOf(string? path, int kb) => !string.IsNullOrWhiteSpace(path)
+        && (Regex.IsMatch(path, $@"KB{kb.ToString(CultureInfo.InvariantCulture)}(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) || UpdateClassifier.Classify(path).KbNumber == kb);
 
     /// <summary>Paquets à intégrer pour les fichiers d'une mise à jour, avec leur type explicite.</summary>
     /// <param name="kind">Type de la mise à jour.</param>
@@ -177,6 +208,60 @@ public sealed class UpdateStore
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Garde les réponses du catalogue à côté des fichiers, pour qu'un dossier préparé suffise sans réseau. Sans effet si le dossier ne peut
+    /// pas être écrit.
+    /// </summary>
+    public void Remember(UpdateTarget target, bool includePreviews, IEnumerable<UpdateAdvice> advices)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(advices);
+        var answers = advices
+            .Where(a => a.State != UpdateAdviceState.Failed && a.ReadAt is not null)
+            .Select(a => new StoredAnswer
+            {
+                Kind = a.Kind,
+                Previews = includePreviews,
+                ReadAt = a.ReadAt!.Value,
+                Update = a.Update,
+                WasIncluded = a.State == UpdateAdviceState.Included,
+                ImageRevision = target.Revision,
+                ImageDate = target.Date,
+            })
+            .ToList();
+        if (answers.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(_folder);
+            AtomicFile.Write(Join(_folder, AnswersName), JsonSerializer.SerializeToUtf8Bytes<List<StoredAnswer>>(
+                [.. ReadAnswers().Where(o => !answers.Exists(a => a.Kind == o.Kind && a.Previews == o.Previews)), .. answers], ManifestJson));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Aide facultative : la construction en cours a ses réponses.
+        }
+    }
+
+    /// <summary>Dernières réponses gardées.</summary>
+    internal IReadOnlyList<StoredAnswer> ReadAnswers()
+    {
+        try
+        {
+            var path = Join(_folder, AnswersName);
+            return File.Exists(path) && JsonSerializer.Deserialize<List<StoredAnswer>>(File.ReadAllBytes(path), ManifestJson) is { } answers
+                ? answers.Where(a => a is { Update: null or { Id: not null, Title: not null } }).ToList()
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return [];
+        }
     }
 
     /// <summary>Supprime ce qui a été reçu des fichiers non terminés d'une mise à jour.</summary>
