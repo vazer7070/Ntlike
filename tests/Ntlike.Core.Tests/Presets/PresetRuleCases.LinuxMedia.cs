@@ -21,6 +21,7 @@ internal sealed class LinuxMediaRuleCases : IRuleCaseSource
         ["LMED-104 retrait vide"] = Case("NTL-LMED-104", Error, "remove[0]", m => m.Remove.Add("!/")),
         ["LMED-105 retrait essentiel"] = Case("NTL-LMED-105", Warning, "remove[0]", m => m.Remove.Add("/casper")),
         ["LMED-105 tout le support"] = Case("NTL-LMED-105", Warning, "remove[0]", m => m.Remove.Add("*")),
+        ["LMED-105 autre dossier gardé"] = Case("NTL-LMED-105", Warning, "remove[0]", m => m.Remove.AddRange(["/casper", "!/pool/main"])),
         ["LMED-106 guillemet"] = Case("NTL-LMED-106", Error, "kernelParameters[0]", m => m.KernelParameters.Add("a=\"b")),
         ["LMED-106 séparateur"] = Case("NTL-LMED-106", Error, "kernelParameters[0]", m => m.KernelParameters.Add("a --- b")),
         ["LMED-106 retrait vide"] = Case("NTL-LMED-106", Error, "removeKernelParameters[0]", m => m.RemoveKernelParameters.Add(" ")),

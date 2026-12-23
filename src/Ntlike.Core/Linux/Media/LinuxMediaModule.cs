@@ -70,7 +70,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
             {
                 context.Error("NTL-LMED-104", path, "Chemin à retirer impossible.");
             }
-            else if (!media.Remove.Any(r => r.TrimStart().StartsWith('!')) && Essential.FirstOrDefault(e => Covers(pattern, e)) is { } essential)
+            else if (Essential.FirstOrDefault(e => Covers(pattern, e) && !media.Remove.Any(r => r.Trim() is ['!', .. var kept] && CanRemove(kept, e))) is { } essential)
             {
                 context.Warn("NTL-LMED-105", path, $"Sans « /{essential} », le support ne démarre pas ou n'installe rien.");
             }
@@ -120,7 +120,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
     public static string Destination(LinuxMediaCopy copy)
     {
         ArgumentNullException.ThrowIfNull(copy);
-        return "/" + Target(copy).TrimEnd('/');
+        return Target(copy).TrimEnd('/') is { Length: > 0 } path ? "/" + path : string.Empty;
     }
 
     /// <summary>Paquet pris sur l'ordinateur, fichier ou dossier, et non dans les dépôts.</summary>

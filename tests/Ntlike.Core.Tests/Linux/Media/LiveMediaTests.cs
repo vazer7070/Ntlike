@@ -187,6 +187,16 @@ public sealed class LiveMediaTests
     }
 
     [Fact]
+    public void Live_commands_of_a_single_image_open_its_system()
+    {
+        var plan = Plan(Single(LinuxImageKind.Casper, "casper"), l => l.Media.StartCommands.Add("touch /run/essai"));
+
+        Assert.Contains("ntl_media_start", Script(plan, "live-start"));
+        Assert.Contains("ntl_pack_root", Script(plan, "linux-pack"));
+        Assert.Contains("ntlike/live-start.sh", Script(plan, "linux-media"));
+    }
+
+    [Fact]
     public void Compaction_follows_the_kept_systems()
     {
         var plan = Plan(LinuxSamples.UbuntuServer(), l =>

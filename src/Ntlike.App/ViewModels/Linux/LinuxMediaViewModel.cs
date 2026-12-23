@@ -105,7 +105,7 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
             AddPaths = paths => InitrdFiles!.Add(paths.Select(p => NewCopy(services.Paths.ToPortablePath(p)))),
         };
         IsoPath = _fields.Output("output.iso.path", "Fichier", () => Output.Iso.Path, v => Output.Iso.Path = v, "Image ISO (*.iso)|*.iso", () => IsoOutputPath.DefaultFileName(Session.Preset.Name));
-        IsoLabel = _fields.Text("output.iso.label", "Étiquette", () => Output.Iso.Label, v => Output.Iso.Label = v);
+        IsoLabel = _fields.Text("output.iso.label", "Étiquette", () => Output.Iso.Label, v => Output.Iso.Label = v, "Inchangée");
         CheckIso = _fields.Check("output.iso.check", "Contrôler l'ISO avant de la livrer", () => Output.Iso.Check, v => Output.Iso.Check = v);
         Compact = _fields.Check("output.compact", "Alléger les couches partagées", () => Output.Compact, v => Output.Compact = v, "Image plus petite, construction plus longue");
         CreateIso = _fields.Check("output.iso.enabled", "Créer l'ISO", () => Output.Iso.Enabled, v => Output.Iso.Enabled = v);
@@ -164,9 +164,6 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
     public TextFieldViewModel IsoPath { get; }
 
     public TextFieldViewModel IsoLabel { get; }
-
-    /// <summary>Étiquette de l'image ouverte, qui reste si le champ est vide.</summary>
-    public string? CurrentLabel => Session.LinuxImage?.Label;
 
     public IReadOnlyList<Choice<LinuxCompression>> Compressions { get; } =
     [
@@ -323,7 +320,6 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
         MenuDefault.Choices = entries.Select(e => new Choice<string>(e.Title, e.Title, e.IsDefault ? "Celle de l'image" : null)).ToList();
         RemoveEntries.Choices = entries.Select(e => new Choice<string>(e.Title, e.Title)).ToList();
         RemoveKernelParameters.Choices = entries.SelectMany(e => e.Parameters.Concat(e.InstalledParameters)).Distinct(StringComparer.Ordinal).Select(p => new Choice<string>(p, p)).ToList();
-        OnPropertyChanged(nameof(CurrentLabel));
     }
 
     private void OnRemovalsChanged()
