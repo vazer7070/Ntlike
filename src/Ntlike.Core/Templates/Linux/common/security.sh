@@ -17,7 +17,6 @@ ntl_firewall_begin() {
     fi
     [ -n "$NTL_FW" ] || NTL_FW=nftables
     printf 'Pare-feu : %s\n' "$NTL_FW"
-    if [ "$NTL_FW" = ufw ] && [ ! -d /proc/sys/net/ipv6 ] && ! ntl_live; then ntl_warn "Pare-feu : règles IPv4 seulement, l'ordinateur qui construit n'a pas IPv6."; fi
     case $NTL_FW:$1 in
         ufw:1) if [ "$2" = 1 ]; then ntl_ufw default deny incoming; else ntl_ufw default allow incoming; fi ;;
         firewalld:1)
@@ -29,8 +28,16 @@ ntl_firewall_begin() {
     esac
 }
 
-# ufw interroge le noyau même pour écrire ses fichiers : un espace réseau à part protège celui de la machine qui construit.
-ntl_ufw() { if ntl_live; then ufw "$@"; else unshare --net ufw "$@"; fi; }
+# ufw interroge le noyau même pour écrire ses fichiers : un espace réseau à part protège celui de la machine qui construit, et lui
+# montre IPv6 si elle n'en a pas, sans quoi les règles IPv6 manqueraient au poste.
+ntl_ufw() {
+    if ntl_live; then
+        ufw "$@"
+    else
+        # shellcheck disable=SC2016
+        unshare --net --mount bash -c '[ -d /proc/sys/net/ipv6 ] || { mount -t tmpfs ntlike /proc/sys/net && mkdir /proc/sys/net/ipv6; } 2>/dev/null; exec ufw "$@"' ufw "$@"
+    fi
+}
 
 ntl_firewalld_running() { ntl_live && firewall-cmd --state >/dev/null 2>&1; }
 ntl_firewalld() { if ntl_firewalld_running; then firewall-cmd --permanent "$@"; else firewall-offline-cmd "$@"; fi; }
@@ -231,7 +238,7 @@ Type=oneshot
 ExecStart=/usr/bin/ssh-keygen -A
 
 [Install]
-WantedBy=multi-user.target ssh.service sshd.service
+WantedBy=multi-user.target '"$(ntl_ssh_units | grep '\.service$' | tr '\n' ' ')"'
 '
     systemctl enable ntlike-ssh-keys.service
 }
@@ -240,15 +247,18 @@ WantedBy=multi-user.target ssh.service sshd.service
 
 # ntl_certificates ENTRÉE : ses certificats, en PEM, quel que soit le format (PEM, DER, PKCS #7).
 ntl_certificates() {
+    local form=DER
     if grep -aq -e '-----BEGIN \(TRUSTED \|X509 \)\{0,1\}CERTIFICATE-----' "$1"; then
         tr -d '\r' <"$1" | sed -n 's/BEGIN X509 CERT/BEGIN CERT/; s/END X509 CERT/END CERT/; /-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p'
-    elif command -v openssl >/dev/null && openssl pkcs7 -inform DER -in "$1" -print_certs 2>/dev/null | grep -q BEGIN; then
-        openssl pkcs7 -inform DER -in "$1" -print_certs | sed -n '/-----BEGIN/,/-----END/p'
-    elif command -v openssl >/dev/null && openssl pkcs7 -in "$1" -print_certs 2>/dev/null | grep -q BEGIN; then
-        openssl pkcs7 -in "$1" -print_certs | sed -n '/-----BEGIN/,/-----END/p'
-    else
-        printf -- '-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n' "$(base64 -w 64 "$1")"
+        return
     fi
+    if grep -aq -e '-----BEGIN PKCS7-----' "$1"; then form=PEM
+    elif [[ $(head -c 32 "$1" | od -An -v -tx1 | tr -d ' \n') != *06092a864886f70d010702* ]]; then
+        printf -- '-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n' "$(base64 -w 64 "$1")"
+        return
+    fi
+    ntl_provide openssl openssl openssl openssl openssl >&2 || return 0
+    openssl pkcs7 -inform "$form" -in "$1" -print_certs | sed -n '/-----BEGIN/,/-----END/p'
 }
 
 # ntl_authorities ENTRÉE NOM [ENTRÉE NOM]… : ajoutées au magasin du système et, s'il y a un bureau, à celui des navigateurs.
@@ -282,7 +292,7 @@ ntl_authorities() {
         if command -v openssl >/dev/null && ! openssl x509 -noout -in "$file" 2>/dev/null; then ntl_fail "$name : certificat illisible."; fi
     done
     if command -v "$command" >/dev/null; then "$command"; else ntl_warn "$command absent : certificats copiés dans $folder."; fi
-    if [ -d /usr/share/xsessions ] || [ -d /usr/share/wayland-sessions ]; then ntl_browser_authorities "${files[@]}"; fi
+    if compgen -G '/usr/share/xsessions/*.desktop' >/dev/null || compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null; then ntl_browser_authorities "${files[@]}"; fi
 }
 
 # Navigateurs qui ne lisent pas le magasin du système : Firefox de Debian et d'Ubuntu, Chromium et ses dérivés.
