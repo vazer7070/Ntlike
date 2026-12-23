@@ -783,6 +783,8 @@ placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
 
 ## Packs de pilotes
 
+Pilotes pour Windows. Ceux d'une image Linux viennent de ses dépôts, avec [`linux.drivers`](presets-linux.md).
+
 ### `ntlike drivers packs search`
 
 Cherche un modèle dans les catalogues de Dell, HP et Lenovo : chaque mot du texte est dans le constructeur, le modèle, un

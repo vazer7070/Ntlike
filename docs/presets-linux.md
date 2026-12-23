@@ -743,7 +743,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LMED-113` | Avertissement | Étiquette écrite sans ses espaces ni ses signes : les menus de l'image cherchent leur support par ce nom. |
 | `NTL-LMED-114` | Erreur | Paquet à joindre au support impossible. |
 | `NTL-LMED-115` | Avertissement | Noyau ajouté demandé pour le support, sans noyau ajouté. |
-| `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive, ni contenu. |
+| `NTL-LMED-116` | Avertissement | Aucun résultat : ni ISO, ni disque, ni archive, ni contenu, ni image FOG. |
 | `NTL-LMED-117` | Avertissement | Commandes au démarrage d'une image qui n'a pas de session live. |
 | `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
 | `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Fedora live, Arch, archive, disque. |

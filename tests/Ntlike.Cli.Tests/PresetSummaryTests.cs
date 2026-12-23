@@ -56,7 +56,7 @@ public sealed class PresetSummaryTests
     [
         .. In("linux.kernel.signing", "certificateFile"),
         .. In("linux.domain", "password retryCount retryDelaySeconds"),
-        .. In("linux.install", "partitions"),
+        .. In("linux.install", "partitions volumeGroup"),
         .. In("linux.output.archive.wsl", "name user askAccount systemd icon"),
     ];
 
