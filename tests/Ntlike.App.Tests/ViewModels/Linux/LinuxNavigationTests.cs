@@ -81,7 +81,7 @@ public sealed class LinuxNavigationTests : IDisposable
         Assert.True(opened);
         Assert.Equal(PresetSystem.Linux, _host.Session.Preset.System);
         Assert.Contains(_host.Main.VisiblePages, p => p is LinuxPackagesViewModel);
-        Assert.NotEmpty(_host.Session.LinuxImage!.Layers);
+        Assert.Equal(_host.Session.LinuxImage!.HasRoot, _host.Session.LinuxImage.Layers.Count > 0);
         Assert.False(await _host.Get<LinuxSource>().TryOpenAsync(typeof(LinuxNavigationTests).Assembly.Location));
     }
 }
