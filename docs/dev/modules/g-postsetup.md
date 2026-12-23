@@ -107,6 +107,9 @@ une seule instance, exécution rattrapée si une échéance a été manquée. El
 
 Elle se supprime elle-même quand il ne reste rien à faire, puis supprime Deferred.ps1 (si `DeletePayloadWhenDone`).
 
+La tâche `\NTLike\LocalAdministrators` (`Register-NtlikeAdministratorRetry`) ajoute après le redémarrage les administrateurs locaux
+que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modules/c-unattend-domain.md, § 4.4).
+
 ## 3. Déroulement de PostSetup.ps1
 
 1. Extraits « début » (`PostSetupHookStage.Early`) ;

@@ -262,12 +262,16 @@ fois au plan).
 Comptes de jonction : un UPN (`nom@domaine`) est utilisé tel quel ; sinon `CredentialDomain\nom` (domaine du compte,
 NetBIOS ou DNS, par défaut le domaine joint). Administrateurs locaux (`LocalAdministrators`) : `DOMAINE\Nom`,
 `nom@domaine` ou `Nom` (complété par le domaine joint) ; ajoutés au groupe `S-1-5-32-544` (nom localisé) par
-`Add-LocalGroupMember`, un membre déjà présent n'étant pas une erreur.
+`Add-LocalGroupMember`, un membre déjà présent n'étant pas une erreur. Juste après la jonction, avant le redémarrage, Windows
+peut ne pas encore résoudre ces noms : ceux qui manquent sont confiés à la tâche SYSTEM `\NTLike\LocalAdministrators`
+(`Scripts\LocalAdministrators.ps1`, sans secret, au démarrage pendant sept jours au plus), qui réessaie pendant dix minutes, note le
+résultat dans `LocalAdministrators.log` et se supprime une fois tous les membres ajoutés.
 
 ### 4.5 Extraits de post-installation
 
 Tous en Windows PowerShell 5.1, exécutés en SYSTEM dans le script principal du module Post-installation ; des
-fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork` et `Request-NtlikeReboot`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
+fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Request-NtlikeReboot` et
+`Register-NtlikeAdministratorRetry`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
 insérés dans le script principal) et préfixent leurs variables par `$ntl`.
 
 | Libellé (constante de `DomainPlanner`) | Étape | Ordre | Secret | Redémarrage |

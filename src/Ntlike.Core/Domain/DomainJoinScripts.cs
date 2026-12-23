@@ -36,7 +36,7 @@ internal sealed record PostSetupJoinSettings(
 
 /// <summary>
 /// Extraits PowerShell 5.1 des jonctions exécutées par la post-installation (SetupComplete, compte SYSTEM). Ils utilisent
-/// les fonctions du script principal (<c>Write-NtlikeLog</c>, <c>Wait-NtlikeNetwork</c>, <c>Request-NtlikeReboot</c>),
+/// les fonctions du script principal (<c>Write-NtlikeLog</c>, <c>Wait-NtlikeNetwork</c>, <c>Request-NtlikeReboot</c>, <c>Register-NtlikeAdministratorRetry</c>),
 /// signalent un échec en levant une exception, ne journalisent jamais de secret et ne lisent jamais le texte (localisé) d'un
 /// outil de Windows.
 /// </summary>
@@ -413,8 +413,13 @@ internal static class DomainJoinScripts
         return script.ToString();
     }
 
+    /// <summary>
+    /// Ajoute les membres ; ceux que le domaine ne résout pas encore (jonction pas encore suivie du redémarrage, réseau absent)
+    /// sont confiés à une tâche du prochain démarrage (<c>Register-NtlikeAdministratorRetry</c>, Maintenance.ps1).
+    /// </summary>
     private static void AppendLocalAdministrators(Action<string> line, IReadOnlyList<string> members, string indent)
     {
+        line($"{indent}$ntlMissing = @()");
         line($"{indent}foreach ($ntlMember in {PowerShellLiteral.Array(members)}) {{");
         line($"{indent}    try {{");
         line($"{indent}        Add-LocalGroupMember -SID '{AdministratorsSid}' -Member $ntlMember -ErrorAction Stop");
@@ -425,9 +430,13 @@ internal static class DomainJoinScripts
         line($"{indent}            Write-NtlikeLog -Message \"$ntlMember est déjà administrateur local.\"");
         line($"{indent}        }}");
         line($"{indent}        else {{");
+        line($"{indent}            $ntlMissing += $ntlMember");
         line($"{indent}            Write-NtlikeLog -Message \"Impossible d'ajouter $ntlMember aux administrateurs locaux : $($_.Exception.Message)\" -Level Warning");
         line($"{indent}        }}");
         line($"{indent}    }}");
+        line($"{indent}}}");
+        line($"{indent}if ($ntlMissing.Count -gt 0) {{");
+        line($"{indent}    Register-NtlikeAdministratorRetry -Members $ntlMissing");
         line($"{indent}}}");
     }
 
