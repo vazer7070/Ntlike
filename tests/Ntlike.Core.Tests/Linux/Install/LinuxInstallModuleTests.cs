@@ -140,14 +140,14 @@ public sealed class LinuxInstallModuleTests
             o.Install.Profiles.Add(new() { Name = "Salle", AnswerFile = profile ? "/preset/b.yaml" : null });
         }
 
-        const string Useradd = "ntl_identity_account paul ";
+        const string Useradd = "ntl_identity_account 'paul'";
         var work = Collect(LinuxSamples.UbuntuServer(), Change);
         var image = work.Targets[0].Steps;
         var first = image.SingleOrDefault(s => s.Name == "first-boot")?.Body ?? string.Empty;
         Assert.Equal(main && profile, image.Any(s => s.Name == "accounts" && s.Body.Contains(Useradd, StringComparison.Ordinal)));
         Assert.Equal(!main || !profile, work.Install.Any(s => s.Body.Contains(Useradd, StringComparison.Ordinal)));
         Assert.Equal(main || profile, first.Contains("script-01.sh", StringComparison.Ordinal));
-        Assert.Equal(main != profile, first.Contains(Useradd, StringComparison.Ordinal));
+        Assert.Equal(main != profile, first.Contains(Useradd.Replace("'", "'\\''", StringComparison.Ordinal), StringComparison.Ordinal));
 
         // Compte, nom et script : une installation automatique a pu les faire.
         Assert.Equal(main != profile ? 3 : 0, first.Split("if [ -e /var/lib/ntlike/installed ]; then exit 0; fi").Length - 1);
