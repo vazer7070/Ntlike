@@ -138,6 +138,19 @@ public sealed class PreseedWriterTests
         Assert.Contains("d-i apt-setup/non-free-firmware boolean true\n", text);
     }
 
+    /// <summary>Les volumes d'un groupe porté par un RAID ne sont pas aussi des partitions des disques.</summary>
+    [Theory]
+    [InlineData(LinuxRaid.Raid1, true)]
+    [InlineData(LinuxRaid.None, false)]
+    public void Volumes_of_a_raid_are_not_partitions(LinuxRaid raid, bool isIgnored) =>
+        Assert.Equal(isIgnored, Of(LinuxSamples.UbuntuLegacy(), o =>
+        {
+            o.Install.Layout = LinuxDiskLayout.Lvm;
+            o.Install.Disk = "/dev/sda";
+            o.Install.MoreDisks.Add("/dev/sdb");
+            o.Install.Raid = raid;
+        }).Contains("mountpoint{ / } $defaultignore{ } $lvmok{ } lv_name{ root }", StringComparison.Ordinal));
+
     [Fact]
     public void Raid_names_the_partitions_of_every_disk()
     {
