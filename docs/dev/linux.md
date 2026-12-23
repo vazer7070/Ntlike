@@ -166,8 +166,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 
 ## 7. Premier démarrage
 
-Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité et `run.sh` ne font rien : l'image y est la même que celle du poste installé. Casper est
-essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
+Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité, `run.sh` et les scripts de première session ne font rien : l'image
+y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
 
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.
