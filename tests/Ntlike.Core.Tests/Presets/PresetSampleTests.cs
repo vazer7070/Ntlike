@@ -1,8 +1,12 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Catalog.Linux;
+using Ntlike.Core.Linux.Settings;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Presets;
 
@@ -32,13 +36,25 @@ public class PresetSampleTests
         ["reference-fog-sysprep"] = "Référence FOG (capture sysprep)",
         ["deploiement-wds"] = "Déploiement WDS",
         ["kit-deploiement-reseau-winpe"] = "Kit de déploiement réseau WinPE",
+        ["linux-poste-bureautique"] = "Linux : poste bureautique",
+        ["linux-poste-domaine"] = "Linux : poste du domaine",
+        ["linux-reference-fog"] = "Linux : référence FOG",
+        ["linux-salle-de-classe"] = "Linux : salle de classe",
+        ["linux-serveur-minimal"] = "Linux : serveur minimal",
     };
+
+    /// <summary>Modèles des images Linux et image pour laquelle chacun est fait.</summary>
+    private static readonly string[] LinuxTemplates = ["linux-poste-bureautique", "linux-poste-domaine", "linux-reference-fog", "linux-salle-de-classe", "linux-serveur-minimal"];
 
     private static readonly string TemplatesDirectory = PresetTestFiles.InRepo("src", "Ntlike.Core", "Templates", "Presets");
 
     private static readonly string SamplesDirectory = PresetTestFiles.InRepo("samples");
 
     public static TheoryData<string> TemplateIds => new(ExpectedTemplates.Keys.Order(StringComparer.Ordinal));
+
+    public static TheoryData<string> WindowsTemplateIds => new(ExpectedTemplates.Keys.Except(LinuxTemplates).Order(StringComparer.Ordinal));
+
+    public static TheoryData<string> LinuxTemplateIds => new(LinuxTemplates);
 
     private static PresetValidationContext Context(int? build = 26200) => new()
     {
@@ -48,14 +64,17 @@ public class PresetSampleTests
     };
 
     [Fact]
-    public void List_ReturnsTheFiveTemplatesSortedById()
+    public void List_ReturnsTheTemplatesOfWindowsThenLinuxSortedById()
     {
         var templates = PresetTemplates.List();
 
-        Assert.Equal(ExpectedTemplates.Keys.Order(StringComparer.OrdinalIgnoreCase), templates.Select(t => t.Id));
+        Assert.Equal(ExpectedTemplates.Keys.Except(LinuxTemplates).Order(StringComparer.OrdinalIgnoreCase).Concat(LinuxTemplates), templates.Select(t => t.Id));
+        Assert.Equal(LinuxTemplates, PresetTemplates.For(PresetSystem.Linux).Take(LinuxTemplates.Length).Select(t => t.Id));
+        Assert.Equal(templates.Count, PresetTemplates.For(PresetSystem.Linux).Count);
         Assert.All(templates, t =>
         {
             Assert.Equal(ExpectedTemplates[t.Id], t.Name);
+            Assert.Equal(LinuxTemplates.Contains(t.Id) ? PresetSystem.Linux : PresetSystem.Windows, t.System);
             Assert.Equal(t.Id + PresetSerializer.FileExtension, t.FileName);
             Assert.False(string.IsNullOrWhiteSpace(t.Description));
         });
@@ -93,7 +112,7 @@ public class PresetSampleTests
     }
 
     [Theory]
-    [MemberData(nameof(TemplateIds))]
+    [MemberData(nameof(WindowsTemplateIds))]
     public void Template_UsesOnlyCanonicalTweaks(string id)
     {
         var tweaks = PresetTemplates.Load(id).Preset.Registry.Tweaks;
@@ -145,6 +164,37 @@ public class PresetSampleTests
 
         Assert.All(files, f => Assert.Contains(f, description, StringComparison.Ordinal));
         Assert.Equal(id is "reference-fog-sysprep" or "windows11-entreprise-domaine-hors-ligne", files.Count > 0);
+    }
+
+    /// <summary>Chaque modèle Linux donne un plan sans erreur ni avertissement pour les images auxquelles il s'adresse.</summary>
+    [Theory]
+    [MemberData(nameof(LinuxTemplateIds))]
+    public void LinuxTemplate_IsPlannedWithoutIssue(string id)
+    {
+        var image = id == "linux-serveur-minimal" ? LinuxSamples.UbuntuServer() : LinuxSamples.UbuntuDesktop();
+        var request = new BuildRequest { SourcePath = "/images/ubuntu.iso", WorkspaceRoot = "/srv/ntlike", LinuxImage = image };
+
+        var plan = new PlanBuilder().Build(PresetTemplates.Load(id).Preset, request, new AvailableSecrets());
+
+        Assert.Empty(plan.Issues.Where(i => i.Severity != IssueSeverity.Info).Select(i => i.ToString()));
+        Assert.NotEmpty(plan.Steps);
+    }
+
+    /// <summary>Une option que l'image ne connaît pas se découvre ici, et non sur un poste.</summary>
+    [Theory]
+    [MemberData(nameof(LinuxTemplateIds))]
+    public void LinuxTemplate_UsesOnlyKnownCatalogEntries(string id)
+    {
+        var options = PresetTemplates.Load(id).Preset.Linux;
+
+        Assert.All(options.Packages.RemoveGroups, g => Assert.NotNull(LinuxPackageCatalog.Default.RemovalGroup(g)));
+        Assert.All(options.Packages.InstallGroups, g => Assert.NotNull(LinuxPackageCatalog.Default.InstallGroup(g).Group));
+        Assert.All(options.Settings.Apply, s => Assert.NotNull(LinuxSettingCatalog.Default.Find(s.Split('=')[0])));
+        Assert.All(options.Repositories.Add, r =>
+        {
+            var vendor = LinuxPackageCatalog.Default.Repository(r.Name)?.Deb;
+            Assert.Equal((vendor?.Url, vendor?.Suite, vendor?.Key, vendor?.Fingerprint, vendor?.Priority), (r.Url, r.Suite, r.Key, r.Fingerprint, r.Priority));
+        });
     }
 
     [Theory]
@@ -278,5 +328,11 @@ public class PresetSampleTests
         Assert.Null(second.ModifiedAt);
         Assert.NotEmpty(second.Registry.Tweaks);
         Assert.NotEmpty(PresetTemplates.Load("deploiement-wds").Preset.Registry.Tweaks);
+    }
+
+    /// <summary>Secrets toujours disponibles : le plan se fait sans rien demander.</summary>
+    private sealed class AvailableSecrets : ISecretResolver
+    {
+        public string? Resolve(SecretValue? secret, string purpose) => secret is null || secret.IsEmpty ? null : "s3cret-de-test";
     }
 }

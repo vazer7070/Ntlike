@@ -122,7 +122,9 @@ public sealed class PresetDocumentService
 
         try
         {
-            if (_presetDialogs.ChooseTemplate(PresetTemplates.List()) is not { } choice)
+            // Les modèles de l'image ouverte d'abord ; sans image, ceux du système du preset.
+            var system = string.IsNullOrEmpty(_session.SourcePath) ? _session.Preset.System : _session.LinuxImage is null ? PresetSystem.Windows : PresetSystem.Linux;
+            if (_presetDialogs.ChooseTemplate(PresetTemplates.For(system)) is not { } choice)
             {
                 return;
             }

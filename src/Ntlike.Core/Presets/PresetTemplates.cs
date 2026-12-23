@@ -7,7 +7,8 @@ namespace Ntlike.Core.Presets;
 /// <param name="FileName">Nom du fichier (ex. <c>windows11-pro-allege.ntlike.json</c>), identique à celui du dossier <c>samples</c> du dépôt.</param>
 /// <param name="Name">Nom affiché : champ <c>name</c> du modèle.</param>
 /// <param name="Description">Description affichée : champ <c>description</c> du modèle.</param>
-public sealed record PresetTemplateInfo(string Id, string FileName, string Name, string? Description);
+/// <param name="System">Système des images que le modèle modifie.</param>
+public sealed record PresetTemplateInfo(string Id, string FileName, string Name, string? Description, PresetSystem System = PresetSystem.Windows);
 
 /// <summary>
 /// Modèles de presets intégrés à l'assembly (<c>Templates/Presets/*.ntlike.json</c>). Le dossier <c>samples</c> du dépôt en contient
@@ -20,9 +21,12 @@ public static class PresetTemplates
 
     private static readonly Lazy<IReadOnlyList<PresetTemplateInfo>> Templates = new(Discover);
 
-    /// <summary>Modèles disponibles, triés par identifiant.</summary>
+    /// <summary>Modèles disponibles, ceux de Windows puis ceux de Linux, triés par identifiant.</summary>
     /// <exception cref="PresetFormatException">Un modèle intégré est illisible (défaut de construction de NTLike).</exception>
     public static IReadOnlyList<PresetTemplateInfo> List() => Templates.Value;
+
+    /// <summary>Modèles, ceux de ce système d'abord.</summary>
+    public static IReadOnlyList<PresetTemplateInfo> For(PresetSystem system) => List().OrderBy(t => t.System != system).ToList();
 
     /// <summary>Recherche un modèle par identifiant ou par nom de fichier (insensible à la casse) ; <see langword="null"/> s'il n'existe pas.</summary>
     public static PresetTemplateInfo? Find(string idOrFileName)
@@ -87,9 +91,9 @@ public static class PresetTemplates
             }
 
             var preset = PresetSerializer.Load(EmbeddedTemplates.ReadText(name), fileName).Preset;
-            templates.Add(new PresetTemplateInfo(fileName[..^PresetSerializer.FileExtension.Length], fileName, preset.Name, preset.Description));
+            templates.Add(new PresetTemplateInfo(fileName[..^PresetSerializer.FileExtension.Length], fileName, preset.Name, preset.Description, preset.System));
         }
 
-        return templates.OrderBy(t => t.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+        return templates.OrderBy(t => t.System).ThenBy(t => t.Id, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 }

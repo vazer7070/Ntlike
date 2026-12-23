@@ -1,0 +1,96 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Linux : salle de classe",
+  "description": "Ubuntu Desktop en libre service : la session « eleve » s'ouvre seule et son dossier est remis à neuf à chaque démarrage ; ni terminal, ni changement de compte, ni nouvelle extension dans Firefox. Le disque est effacé ; les mots de passe sont demandés à la construction. À adapter : page d'accueil.",
+  "system": "linux",
+  "author": "NTLike",
+  "linux": {
+    "repositories": {
+      "add": [
+        {
+          "name": "mozilla",
+          "url": "https://packages.mozilla.org/apt",
+          "suite": "mozilla",
+          "components": [ "main" ],
+          "key": "https://packages.mozilla.org/apt/repo-signing-key.gpg",
+          "fingerprint": "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3",
+          "priority": 1000
+        }
+      ]
+    },
+    "packages": {
+      "removeGroups": [ "snapd", "games", "error-reports", "welcome", "ubuntu-pro", "mail" ],
+      "install": [ "firefox", "firefox-l10n-fr", "libreoffice", "libreoffice-gnome" ],
+      "upgrade": "security",
+      "automaticUpdates": "security",
+      "languages": [ "fr" ]
+    },
+    "identity": {
+      "hostName": "CLASSE-{SERIAL:6}",
+      "language": "fr_FR.UTF-8",
+      "keyboardLayout": "fr",
+      "timeZone": "Europe/Paris",
+      "accounts": [
+        {
+          "name": "technicien",
+          "fullName": "Technicien",
+          "password": { "storage": "prompt", "data": "Mot de passe du compte technicien" },
+          "administrator": true
+        },
+        {
+          "name": "eleve",
+          "fullName": "Élève",
+          "password": { "storage": "prompt", "data": "Mot de passe du compte eleve" }
+        }
+      ]
+    },
+    "settings": {
+      "apply": [
+        "ads.no-welcome-screen",
+        "ads.ubuntu-pro-desktop",
+        "logon.no-screen-lock",
+        "logon.no-user-switching",
+        "power.disable-sleep",
+        "update.no-notification",
+        "shared.lock-wallpaper",
+        "shared.lock-dock",
+        "shared.no-account-changes",
+        "shared.no-command-line",
+        "firefox.homepage=https://www.contoso.local/",
+        "firefox.lock-settings",
+        "firefox.no-accounts",
+        "firefox.no-extensions",
+        "firefox.no-saved-passwords",
+        "firefox.no-telemetry",
+        "firefox.no-welcome-pages"
+      ]
+    },
+    "services": {
+      "add": [
+        {
+          "name": "dossier-eleve.service",
+          "content": "[Unit]\nDescription=Dossier de l'élève remis à neuf\nBefore=display-manager.service\nConditionPathExists=/home/eleve\n\n[Service]\nType=oneshot\nExecStart=/bin/sh -c 'rm -rf /home/eleve && cp -a /etc/skel /home/eleve && chown -R eleve:eleve /home/eleve && chmod 0750 /home/eleve'\n\n[Install]\nWantedBy=graphical.target\n"
+        }
+      ]
+    },
+    "security": {
+      "firewall": { "enabled": true }
+    },
+    "desktop": {
+      "autoLogin": "eleve",
+      "skipWelcome": true,
+      "favorites": [
+        "firefox.desktop",
+        "org.gnome.Nautilus.desktop",
+        "libreoffice-writer.desktop"
+      ]
+    },
+    "install": {
+      "enabled": true
+    },
+    "output": {
+      "iso": { "path": "{output}\\Linux-Salle-de-classe.iso" }
+    }
+  }
+}
