@@ -49,7 +49,7 @@ ntl_wsl_system() {
     ntl_wsl_units
     # WSL les écrit lui-même ; les partitions de fstab n'existent pas chez lui.
     rm -f -- /etc/resolv.conf
-    if [ -f /etc/fstab ]; then sed -i -E 's/^([^#[:space:]]+[[:space:]]+(\/|\/boot|\/boot\/efi|\/efi|none|swap)[[:space:]].*)$/# \1/' /etc/fstab; fi
+    if [ -f /etc/fstab ]; then sed -i -E 's/^([^#[:space:]]+[[:space:]]+(\/|\/boot|\/boot\/efi|\/efi|none|swap)[[:space:]].*)$/# \1/; s/^[[:space:]]*(((PART)?(UUID|LABEL)|ID)=|\/dev\/).*$/# &/' /etc/fstab; fi
 }
 
 # Services que Microsoft demande d'écarter : le réseau, la console et /tmp viennent de WSL.

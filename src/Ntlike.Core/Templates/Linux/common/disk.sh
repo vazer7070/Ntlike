@@ -2,16 +2,20 @@
 # Exécuté dans la racine du disque ; la partie qui écrit le disque est dans host/disk.sh.
 
 # ntl_disk_packages [OUTIL…] : noyau et chargeurs absents, pris dans les dépôts de l'image, et ce que demandent les partitions du disque :
-# xfs, btrfs, lvm2, cryptsetup, grow.
+# xfs, btrfs, lvm2, cryptsetup, grow. Une image FOG n'en dit rien : sa racine, déjà là, est regardée.
 ntl_disk_packages() {
-    local names=() machine kernel bios='' tool
+    local names=() extra=() machine kernel bios='' tool direct=1 initramfs='' name code
     machine=$(uname -m)
-    for tool in "$@"; do
+    for tool in $(printf '%s\n' "$@" "$(stat -f -c %T /)" | sort -u); do
         case $tool in
-            xfs) command -v mkfs.xfs >/dev/null || names+=(xfsprogs) ;;
-            btrfs) command -v btrfs >/dev/null || case $NTL_FAMILY in suse) names+=(btrfsprogs) ;; *) names+=(btrfs-progs) ;; esac ;;
-            lvm2) command -v lvm >/dev/null || names+=(lvm2) ;;
+            xfs) command -v mkfs.xfs >/dev/null || extra+=(xfsprogs) ;;
+            btrfs) command -v btrfs >/dev/null || case $NTL_FAMILY in suse) extra+=(btrfsprogs) ;; *) extra+=(btrfs-progs) ;; esac ;;
+            lvm2)
+                direct=''
+                command -v lvm >/dev/null || names+=(lvm2)
+                ;;
             cryptsetup)
+                direct=''
                 if [ "$NTL_FAMILY" = debian ]; then
                     # Seul ce paquet met cryptsetup dans l'initramfs d'initramfs-tools ; dracut s'en passe.
                     if [ -d /etc/initramfs-tools ] || ! command -v dracut >/dev/null; then [ -e /usr/share/initramfs-tools/hooks/cryptroot ] || names+=(cryptsetup-initramfs); fi
@@ -19,7 +23,7 @@ ntl_disk_packages() {
                 command -v cryptsetup >/dev/null || names+=(cryptsetup)
                 ;;
             # sfdisk est dans un paquet à part.
-            grow) command -v sfdisk >/dev/null || case $NTL_FAMILY in debian) names+=(fdisk) ;; *) names+=(util-linux) ;; esac ;;
+            grow) command -v sfdisk >/dev/null || case $NTL_FAMILY in debian) extra+=(fdisk) ;; *) extra+=(util-linux) ;; esac ;;
         esac
     done
     if [ "$machine" = x86_64 ]; then bios=1; fi
@@ -30,6 +34,8 @@ ntl_disk_packages() {
             [ "$machine" != aarch64 ] || machine=arm64
             [ "$machine" != x86_64 ] || machine=amd64
             command -v grub-mkconfig >/dev/null || names+=(grub2-common)
+            # Les images « minimal » d'Ubuntu n'en ont pas : leur noyau n'ouvre seul que la partition ext4 d'origine.
+            if ! ntl_disk_initramfs_tool && ! ntl_disk_alone "$direct"; then initramfs=1 extra+=(initramfs-tools); fi
             ls /usr/lib/shim/shim*.efi.signed >/dev/null 2>&1 || names+=(shim-signed)
             ls /usr/lib/grub/*-efi-signed/grub*.efi.signed >/dev/null 2>&1 || names+=("grub-efi-$machine-signed")
             [ -z "$bios" ] || [ -d /usr/lib/grub/i386-pc ] || names+=(grub-pc)
@@ -55,10 +61,30 @@ ntl_disk_packages() {
             [ -d /usr/lib/grub/i386-pc ] || names+=(grub)
             ;;
     esac
-    if [ "${#names[@]}" -eq 0 ]; then return 0; fi
-    printf 'Paquets ajoutés : %s\n' "${names[*]}"
+    if [ "${#names[@]}" -gt 0 ] || [ "${#extra[@]}" -gt 0 ]; then printf 'Paquets ajoutés : %s\n' "${names[*]} ${extra[*]}"; fi
     # shellcheck disable=SC2046
-    INITRD=No ntl_packages_install $(printf 'package %s ' "${names[@]}")
+    if [ "${#names[@]}" -gt 0 ]; then INITRD=No ntl_packages_install $(printf 'package %s ' "${names[@]}"); fi
+    # Sans eux, le disque se fait quand même.
+    for name in "${extra[@]}"; do
+        set +e
+        (set -e; INITRD=No ntl_packages_install package "$name")
+        code=$?
+        set -e
+        if [ "$code" != 0 ]; then ntl_warn "Paquet non installé : $name"; fi
+    done
+    if [ -n "$initramfs" ] && ! ntl_disk_initramfs_tool; then ntl_warn 'Ce disque ne démarrera pas : aucun initramfs, et le noyau seul ne lit pas sa racine.'; fi
+}
+
+ntl_disk_initramfs_tool() { command -v update-initramfs >/dev/null || command -v dracut >/dev/null; }
+
+# ntl_disk_alone PARTITION : vrai si les noyaux ouvrent la racine sans initramfs. PARTITION : vide quand elle est dans LVM ou LUKS.
+ntl_disk_alone() {
+    local version type
+    [ -n "$1" ] || return 1
+    type=$(stat -f -c %T /)
+    ntl_kernel_versions
+    if [ "${#NTL_KERNELS[@]}" -eq 0 ]; then return 1; fi
+    for version in "${NTL_KERNELS[@]}"; do grep -qs "/${type/ext2*/ext4}\.ko" "/usr/lib/modules/$version/modules.builtin" || return 1; done
 }
 
 # Noyau courant de la distribution.
@@ -132,14 +158,62 @@ DHCP=yes
     fi
 }
 
-# ntl_disk_grub [RACINE] [PARAMÈTRES] : réglages du menu, avant de l'écrire. RACINE : périphérique d'un volume LVM, que GRUB ne peut pas trouver
-# ici.
+# ntl_disk_forget RACINE [PARAMÈTRES] : retire des réglages de l'image ce qui nomme les partitions de son ancien disque.
+ntl_disk_forget() {
+    local file line swap filter
+    filter="s/([\"'[:space:]])(root|rootfstype|resume|resume_offset|cryptdevice|cryptopts|rd\\.(luks|lvm)|rd\\.luks\\.(uuid|name|options|key)|rd\\.lvm\\.(lv|vg)|rd\\.md\\.uuid)=[^\"'[:space:]]*/\\1/g; s/([\"'[:space:]])rootflags=[^\"'[:space:]]*subvol[^\"'[:space:]]*/\\1/g"
+    for file in /etc/default/grub /etc/default/grub.d/*.cfg /etc/dracut.conf /etc/dracut.conf.d/*.conf; do
+        case $file in */90-ntlike.*) continue ;; esac   # paramètres demandés par le preset
+        if [ ! -f "$file" ]; then continue; fi
+        # Les trois premiers réglages feraient nommer au menu le périphérique de cette machine.
+        sed -i --follow-symlinks -E "/^[[:space:]]*(GRUB_DEVICE|GRUB_DISABLE(_LINUX)?_UUID|GRUB_ENABLE_LINUX_LABEL|add_device\+?)=/d; /^[[:space:]]*(GRUB_CMDLINE_LINUX|kernel_cmdline)/ { $filter }" "$file"
+    done
+    if [ -f /etc/kernel/cmdline ]; then
+        line=$(printf ' %s' "$(tr '\n' ' ' </etc/kernel/cmdline)" | sed -E "$filter" | tr -s ' ')
+        line="root=$1${2:+ $2}$line"
+        printf '%s\n' "${line% }" >/etc/kernel/cmdline
+    fi
+    if [ -d /etc/initramfs-tools ]; then
+        # Sans ce choix, l'initramfs chercherait l'échange de cette machine.
+        swap=$(awk '$3 == "swap" && $1 ~ /^UUID=/ { print $1; exit }' /etc/fstab)
+        ntl_write /etc/initramfs-tools/conf.d/resume 0644 "RESUME=${swap:-none}"$'\n'
+        # Les seuls pilotes de l'ancien ordinateur.
+        if grep -qs '^[[:space:]]*MODULES=dep' /etc/initramfs-tools/initramfs.conf /etc/initramfs-tools/conf.d/*; then ntl_write /etc/initramfs-tools/conf.d/zz-ntlike 0644 $'MODULES=most\n'; fi
+    fi
+}
+
+# ntl_disk_archiso : le système d'un support d'Arch a un /boot vide, et ne sait faire que l'initramfs de la session live.
+ntl_disk_archiso() {
+    local version name preset
+    rm -f /etc/mkinitcpio.conf.d/archiso.conf
+    ntl_kernel_versions
+    for version in "${NTL_KERNELS[@]}"; do
+        if [ ! -f "/usr/lib/modules/$version/pkgbase" ] || [ ! -f "/usr/lib/modules/$version/vmlinuz" ]; then continue; fi
+        name=$(<"/usr/lib/modules/$version/pkgbase")
+        preset=/etc/mkinitcpio.d/$name.preset
+        if [ ! -f "/boot/vmlinuz-$name" ]; then cp -- "/usr/lib/modules/$version/vmlinuz" "/boot/vmlinuz-$name"; fi
+        if [ ! -f "$preset" ] || grep -q archiso "$preset"; then
+            ntl_write "$preset" 0644 "ALL_kver=\"/boot/vmlinuz-$name\"
+PRESETS=('default')
+default_image=\"/boot/initramfs-$name.img\"
+"
+        fi
+    done
+}
+
+# ntl_disk_grub [RACINE] [PARAMÈTRES] [PARTUUID] : réglages du menu, avant de l'écrire. RACINE : périphérique d'un volume LVM, que GRUB ne peut
+# pas trouver ici ; PARTUUID : partition de la racine, vide dans LVM ou LUKS.
 ntl_disk_grub() {
-    local file=/etc/default/grub text
+    local file=/etc/default/grub text forced
     if [ "$NTL_FAMILY" = debian ]; then
         # Ubuntu laisse 30 s de menu après un arrêt brutal, et à chaque démarrage si GRUB ne peut pas écrire dans /boot.
         text=$'GRUB_DISABLE_OS_PROBER=true\nGRUB_RECORDFAIL_TIMEOUT=5\n'
         if [ -n "${2:-}" ]; then text+="GRUB_CMDLINE_LINUX=\"\$GRUB_CMDLINE_LINUX $2\""$'\n'; fi
+        # Les images d'Ubuntu démarrent d'abord sans initramfs, et leur racine y est nommée. Sans initramfs du tout, c'est la seule façon.
+        # shellcheck disable=SC1090
+        forced=$(set +eu; for file in /etc/default/grub /etc/default/grub.d/*.cfg; do if [ -f "$file" ]; then . "$file" >/dev/null 2>&1; fi; done; printf '%s' "${GRUB_FORCE_PARTUUID:-}")
+        if [ -n "${3:-}" ] && { ! ntl_disk_initramfs_tool || { [ -n "$forced" ] && ntl_disk_alone "$3"; }; }; then text+="GRUB_FORCE_PARTUUID=${3,,}"$'\n'
+        elif [ -n "$forced" ]; then text+=$'GRUB_FORCE_PARTUUID=\n'; fi
         ntl_write /etc/default/grub.d/60-ntlike-disk.cfg 0644 "$text"
         file=/etc/default/grub.d/60-ntlike-disk.cfg
     else
@@ -204,7 +278,7 @@ ntl_disk_loaders() {
 
     machine=$(uname -m) short=x64
     if [ "$machine" = aarch64 ]; then short=aa64; fi
-    if ls /boot/efi/EFI/*/"grub$short.efi" >/dev/null 2>&1; then
+    if [ "$NTL_FAMILY" = redhat ] && ls /boot/efi/EFI/*/"grub$short.efi" >/dev/null 2>&1; then
         # Famille Red Hat : les paquets posent les chargeurs signés dans /boot/efi, qui sera la partition du disque.
         cp -R -- /boot/efi/EFI/. "$out/efi/EFI/"
         for path in "$out"/efi/EFI/*/"grub$short.efi"; do
@@ -213,7 +287,6 @@ ntl_disk_loaders() {
             for name in "shim$short.efi" "mm$short.efi"; do if [ -f "${path%/*}/$name" ]; then cp -- "${path%/*}/$name" "$out/efi/EFI/BOOT/"; fi; done
             if [ -f "$out/efi/EFI/BOOT/shim$short.efi" ]; then mv -f -- "$out/efi/EFI/BOOT/shim$short.efi" "$out/efi/EFI/BOOT/BOOT${short^^}.EFI"; fi
         done
-        find /boot/efi -mindepth 1 -delete
     elif ls /usr/lib/grub/*-efi-signed/"grub$short.efi.signed" >/dev/null 2>&1; then
         source=$(ls /usr/lib/grub/*-efi-signed/"grub$short.efi.signed")
         brand=$NTL_ID
@@ -245,6 +318,8 @@ ntl_disk_loaders() {
     else
         ntl_disk_loader "$grub" "$out" "$short" "$machine" "$2"
     fi
+    # Caché ensuite par la partition UEFI.
+    if [ -d /boot/efi ]; then find /boot/efi -mindepth 1 -delete; fi
 
     # Un GRUB signé ne lit que le dossier inscrit dans son code.
     for path in "$out"/efi/EFI/*/; do cp -- "$out/efi.cfg" "$path/grub.cfg"; done
@@ -270,21 +345,23 @@ ntl_disk_system() {
     ntl_disk_network
 }
 
-# ntl_disk_boot UUID TYPE [prefix=CHEMIN] [root=RACINE] [crypt=UUID] [args=PARAMÈTRES] [grow=1] [keep] : menu et chargeurs. UUID et TYPE : système de
-# fichiers de /boot ; « keep » : l'identité et les journaux restent.
+# ntl_disk_boot UUID TYPE [prefix=CHEMIN] [root=RACINE] [partuuid=PARTITION] [crypt=UUID] [args=PARAMÈTRES] [grow=1] [keep] : menu et chargeurs.
+# UUID et TYPE : système de fichiers de /boot ; PARTITION : celle de la racine ; « keep » : l'identité et les journaux restent.
 ntl_disk_boot() {
-    local option prefix=/boot root=UUID=$1 crypt='' args='' keep='' type=${2/ext4/ext2}
+    local option prefix=/boot root=UUID=$1 partuuid='' crypt='' args='' keep='' type=${2/ext4/ext2}
     for option in "${@:3}"; do
         case $option in
             prefix=*) prefix=${option#*=} ;;
             root=*) root=${option#*=} ;;
+            partuuid=*) partuuid=${option#*=} ;;
             crypt=?*) crypt=${option#*=} ;;
             args=*) args=${option#*=} ;;
             grow=1) ntl_disk_grow ;;
             keep) keep=1 ;;
         esac
     done
-    ntl_disk_grub "$root" "$args"
+    ntl_disk_forget "$root" "$args"
+    ntl_disk_grub "$root" "$args" "$partuuid"
     if [ -n "$crypt" ]; then
         if [ -f /etc/crypttab ]; then sed -i '/^crypt[[:space:]]/d' /etc/crypttab; fi
         printf 'crypt UUID=%s none luks,discard%s\n' "$crypt" "$([ "$NTL_FAMILY" != debian ] || printf ',initramfs')" >>/etc/crypttab
@@ -292,6 +369,7 @@ ntl_disk_boot() {
     # L'initramfs doit servir sur un autre ordinateur que celui-ci.
     if command -v dracut >/dev/null; then ntl_write /etc/dracut.conf.d/60-ntlike.conf 0644 $'hostonly="no"\n'; fi
     if command -v mkinitcpio >/dev/null; then
+        ntl_disk_archiso
         ntl_write /etc/mkinitcpio.conf.d/60-ntlike.conf 0644 "HOOKS=(base systemd modconf kms keyboard sd-vconsole block${crypt:+ sd-encrypt} $([ ! -x /usr/bin/lvm ] || printf 'lvm2 ')filesystems fsck)"$'\n'
     fi
     NTL_MOMENT=install ntl_kernel_finish
