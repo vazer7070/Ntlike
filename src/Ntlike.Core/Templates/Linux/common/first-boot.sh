@@ -51,10 +51,12 @@ ntl_network_ready() {
         awk '$1 ~ /^0+$/ && $2 == "00" && $10 != "lo" { found = 1 } END { exit !found }' /proc/net/ipv6_route 2>/dev/null
 }
 
-# ntl_network_wait [SECONDES] : attend une route par défaut ; échoue au bout du délai. Immédiat pendant la construction.
+# ntl_network_wait [SECONDES] : attend une route par défaut ; échoue au bout du délai. Immédiat pendant la construction ; court pendant
+# l'installation, où l'installeur a déjà réglé le réseau.
 ntl_network_wait() {
-    local end=$((SECONDS + ${1:-${NTL_NETWORK_TIMEOUT:-300}}))
-    if [ "$NTL_MOMENT" = image ]; then return 0; fi
+    local end=300
+    case $NTL_MOMENT in image) return 0 ;; install) end=5 ;; esac
+    end=$((SECONDS + ${1:-${NTL_NETWORK_TIMEOUT:-$end}}))
     until ntl_network_ready; do
         if [ "$SECONDS" -ge "$end" ]; then return 1; fi
         sleep 2
