@@ -78,7 +78,7 @@ ntl_image_extend() {
         while IFS='|' read -r vg lv kind start size; do if [ "/dev/mapper/${vg//-/--}-${lv//-/--}" = "$name" ]; then break; fi; done < <(ntl_disk_linear "$parent")
         losetup -d "$device"
         ntl_disk_lvm "$parent" pvresize -q "$parent" >/dev/null
-        ntl_disk_lvm "$parent" lvextend -q -an -l +100%FREE "$vg/$lv" >/dev/null || true
+        ntl_disk_lvm "$parent" lvextend -q -l +100%FREE "$vg/$lv" >/dev/null || true
         IFS='|' read -r _ _ kind start size < <(ntl_disk_linear "$parent" | grep "^$vg|$lv|")
         if [ "$kind" != linear ]; then
             # Un autre volume le suit : la place ne serait pas d'un seul tenant.
@@ -152,6 +152,9 @@ ntl_image_mounts() {
     done < <(grep -vE '^[[:space:]]*(#|$)' "$NTL_ROOT/etc/fstab" | LC_ALL=C sort -k 2,2)
 }
 
+# mtools annonce qu'un périphérique de boucle n'a pas de géométrie : rien à en faire.
+ntl_image_esp() { MTOOLS_SKIP_CHECK=1 "$@" 2> >(sed '/^Could not get geometry of device/d' >&2); }
+
 ntl_image_sums() { (cd -- "$1" && find . -type f -exec sha256sum {} + | LC_ALL=C sort -k 2); }
 
 # ntl_image_close [keep] : rend le système propre à être copié, puis referme tout. Reste $NTL_SESSION/disks/image/disk.raw.
@@ -169,8 +172,8 @@ ntl_image_close() {
         esp=$NTL_ROOT$mount
         ntl_image_sums "$esp" >"$disk/esp.after"
         if ! cmp -s -- "$disk/esp.before" "$disk/esp.after"; then
-            while IFS= read -r file; do MTOOLS_SKIP_CHECK=1 mdel -i "$device" "::$file" || true; done < <(comm -23 <(cut -c 68- "$disk/esp.before") <(cut -c 68- "$disk/esp.after"))
-            MTOOLS_SKIP_CHECK=1 mcopy -s -m -o -i "$device" "$esp"/* ::/
+            while IFS= read -r file; do ntl_image_esp mdel -i "$device" "::$file" || true; done < <(comm -23 <(cut -c 68- "$disk/esp.before") <(cut -c 68- "$disk/esp.after"))
+            ntl_image_esp mcopy -s -m -o -i "$device" "$esp"/* ::/
         fi
     fi
     while IFS='|' read -r _ mount _; do fstrim -- "$NTL_ROOT$mount" 2>/dev/null || true; done <"$disk/mounts"
