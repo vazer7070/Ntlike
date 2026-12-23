@@ -219,7 +219,7 @@ internal sealed class Vhdx : BlockDisk
         : base(file, layout.Length, layout.BlockSize)
     {
         _table = layout.Table;
-        _ratio = (layout.Sector << 23) / layout.BlockSize is var ratio && layout.Sector is 512 or 4096 && ratio > 0 ? ratio : throw VirtualDisk.Damaged();
+        _ratio = ((long)layout.Sector << 23) / layout.BlockSize is var ratio && layout.Sector is 512 or 4096 && ratio > 0 ? ratio : throw VirtualDisk.Damaged();
     }
 
     protected override long Locate(long block)

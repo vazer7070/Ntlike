@@ -139,7 +139,7 @@ internal sealed class Ext4 : ImageFileSystem
 
         var device = UInt32(data, 40);
         string? link = null;
-        var node = new Node(name, mode, number, data.AsSpan(40, 60).ToArray(), flags, (mode & 0xF000) == 0xA000 && size < 60 && (flags & ExtentsFlag) == 0 || (flags & InlineFlag) != 0)
+        var node = new Node(name, mode, number, (flags & InlineFlag) != 0 ? ReadInline(data) : data.AsSpan(40, 60).ToArray(), flags, (mode & 0xF000) == 0xA000 && size < 60 && (flags & ExtentsFlag) == 0 || (flags & InlineFlag) != 0)
         {
             Size = size,
             Owner = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) | BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(120)) << 16,
@@ -161,6 +161,34 @@ internal sealed class Ext4 : ImageFileSystem
         }
 
         return link is null ? node : node.WithLink(link);
+    }
+
+    /// <summary>Contenu rangé dans l'élément : 60 octets, puis la suite dans son attribut <c>system.data</c>.</summary>
+    private static byte[] ReadInline(byte[] inode)
+    {
+        const int SystemIndex = 7;
+        var data = inode.AsSpan(40, 60).ToArray();
+        var start = inode.Length > 130 ? 132 + BinaryPrimitives.ReadUInt16LittleEndian(inode.AsSpan(128)) : inode.Length;
+        if (start > inode.Length - 4 || UInt32(inode, start - 4) != 0xEA020000)
+        {
+            return data;
+        }
+
+        for (var position = start; position <= inode.Length - 16 && UInt32(inode, position) != 0;)
+        {
+            int nameLength = inode[position];
+            var name = inode.AsSpan(position + 16, Math.Min(nameLength, inode.Length - position - 16));
+            if (inode[position + 1] == SystemIndex && name.SequenceEqual("data"u8))
+            {
+                var offset = start + BinaryPrimitives.ReadUInt16LittleEndian(inode.AsSpan(position + 2));
+                var size = UInt32(inode, position + 8);
+                return size <= inode.Length - offset ? [.. data, .. inode.AsSpan(offset, (int)size)] : throw Damaged("attribut impossible");
+            }
+
+            position += (16 + nameLength + 3) & ~3;
+        }
+
+        return data;
     }
 
     /// <summary>Petite lecture, dans les blocs gardés.</summary>
@@ -314,7 +342,7 @@ internal sealed class Ext4 : ImageFileSystem
             }
             else if (node.Size > node.Map.Length)
             {
-                throw new NotSupportedException("Fichier rangé dans les attributs d'ext4.");
+                throw Damaged("contenu incomplet");
             }
         }
 
