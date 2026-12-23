@@ -585,7 +585,8 @@ public static partial class ImagePlanner
 
         if (!string.IsNullOrWhiteSpace(settings.InputLocale))
         {
-            var value = settings.InputLocale.Trim();
+            // Sans guillemets, une espace après « ; » ferait du clavier suivant un argument à part.
+            var value = string.Join(';', settings.InputLocale.Split(';', StringSplitOptions.TrimEntries));
             if (IsValidInputLocale(value))
             {
                 actions.Add(DismCommand.Create(context, DismArgs.SetInputLocale(image, value), $"Disposition du clavier (Set-InputLocale) : {value}", servicing: true));
