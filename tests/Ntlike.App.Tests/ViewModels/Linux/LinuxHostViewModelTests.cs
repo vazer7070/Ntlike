@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.Tests.ViewModels.Source;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Linux;
@@ -41,7 +42,7 @@ public sealed class LinuxHostViewModelTests
     // ----- État -----
 
     [Fact]
-    public async Task The_state_is_read_for_a_Linux_image_only()
+    public void The_state_is_read_for_a_Linux_image_only() => UiThread.Run(async () =>
     {
         using var windows = Bench(linux: false);
         Assert.False((await ActivatedAsync(windows)).HasStatus);
@@ -62,7 +63,7 @@ public sealed class LinuxHostViewModelTests
         await bench.Host.Get<WorkspaceViewModel>().OnActivatedAsync();
         Assert.Equal(["status"], bench.Host.Linux.Calls);
         Assert.Empty(bench.Dialogs.Messages);
-    }
+    });
 
     [Fact]
     public void Dism_rights_are_not_asked_for_a_Linux_image()
@@ -81,7 +82,7 @@ public sealed class LinuxHostViewModelTests
     [InlineData(LinuxHostState.DistributionBroken, "Installer", false, true, true)]
     [InlineData(LinuxHostState.VirtualizationOff, "Installer", false, false, false)]
     [InlineData(LinuxHostState.RestartPending, "Installer", false, false, false)]
-    public async Task Each_state_offers_what_solves_it(LinuxHostState state, string text, bool install, bool repair, bool file)
+    public void Each_state_offers_what_solves_it(LinuxHostState state, string text, bool install, bool repair, bool file) => UiThread.Run(async () =>
     {
         using var bench = Bench();
         bench.Host.Linux.Status = Status(state);
@@ -90,22 +91,22 @@ public sealed class LinuxHostViewModelTests
         Assert.Equal(state == LinuxHostState.RestartPending, block.CanRestart);
         Assert.NotEqual(IssueSeverity.Info, block.Severity);
         Assert.Equal(LinuxHostStates.Message(state), block.StateText);
-    }
+    });
 
     [Fact]
-    public async Task An_unreadable_state_is_explained_once()
+    public void An_unreadable_state_is_explained_once() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         bench.Host.Linux.Failure = new LinuxHostException("La machine SSH ne répond pas.");
         var block = await ActivatedAsync(bench);
         Assert.False(block.HasStatus);
         Assert.Equal([("error", "Système Linux", "La machine SSH ne répond pas.")], bench.Dialogs.Messages);
-    }
+    });
 
     // ----- Opérations -----
 
     [Fact]
-    public async Task Installing_shows_the_steps_then_the_state()
+    public void Installing_shows_the_steps_then_the_state() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         bench.Host.Linux.Status = Status(LinuxHostState.WslMissing);
@@ -124,10 +125,10 @@ public sealed class LinuxHostViewModelTests
         Assert.True(block.Status!.IsReady);
         Assert.True(block.CanEdit);
         Assert.Contains("Système Linux prêt.", bench.LogText, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task A_failed_installation_is_explained_and_the_state_read_again()
+    public void A_failed_installation_is_explained_and_the_state_read_again() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         bench.Host.Linux.Status = Status(LinuxHostState.WslMissing);
@@ -140,12 +141,12 @@ public sealed class LinuxHostViewModelTests
         Assert.Equal(["status", "install", "status"], bench.Host.Linux.Calls);
         Assert.Equal(LinuxHostState.DistributionMissing, block.Status!.State);
         Assert.Single(bench.Dialogs.Messages, m => m.Kind == "error");
-    }
+    });
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Windows_restarts_only_after_an_agreement(bool agreed)
+    public void Windows_restarts_only_after_an_agreement(bool agreed) => UiThread.Run(async () =>
     {
         using var bench = Bench();
         bench.Host.Linux.Status = Status(LinuxHostState.WslMissing);
@@ -158,10 +159,10 @@ public sealed class LinuxHostViewModelTests
         Assert.True(block.CanRestart);
         Assert.Single(bench.Dialogs.Messages, m => m is { Kind: "confirm", Title: "Redémarrer Windows" });
         Assert.Equal(agreed ? 1 : 0, bench.Processes.Requests.Count(r => r is { FileName: "shutdown.exe", Arguments: "/r /t 0" }));
-    }
+    });
 
     [Fact]
-    public async Task Programs_of_another_machine_are_named_before_their_installation()
+    public void Programs_of_another_machine_are_named_before_their_installation() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         bench.Host.Linux.Status = Status(LinuxHostState.ToolsMissing, LinuxHostKind.Ssh) with { MissingPrograms = ["mksquashfs", "unsquashfs", "xorriso"], CanInstallTools = true };
@@ -175,10 +176,10 @@ public sealed class LinuxHostViewModelTests
         bench.Host.Linux.Status = bench.Host.Linux.Status with { CanInstallTools = false };
         await block.CheckCommand.ExecuteAsync(null);
         Assert.False(block.CanInstall);
-    }
+    });
 
     [Fact]
-    public async Task The_cache_is_emptied_and_the_distribution_removed()
+    public void The_cache_is_emptied_and_the_distribution_removed() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         var block = await ActivatedAsync(bench);
@@ -195,10 +196,10 @@ public sealed class LinuxHostViewModelTests
         await block.RemoveCommand.ExecuteAsync(null);
         Assert.Equal(LinuxHostState.DistributionMissing, block.Status!.State);
         Assert.True(block.CanInstall);
-    }
+    });
 
     [Fact]
-    public async Task A_distribution_is_exported_then_installed_without_Internet()
+    public void A_distribution_is_exported_then_installed_without_Internet() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         var block = await ActivatedAsync(bench);
@@ -219,7 +220,7 @@ public sealed class LinuxHostViewModelTests
         await block.InstallFromFileCommand.ExecuteAsync(null);
         Assert.Equal("repair", bench.Host.Linux.Calls[^1]);
         Assert.Null(bench.Host.Linux.Files!.WslPackage);
-    }
+    });
 
     // ----- Réglages -----
 
@@ -237,7 +238,7 @@ public sealed class LinuxHostViewModelTests
     }
 
     [Fact]
-    public async Task Another_choice_is_saved_and_forgets_the_state()
+    public void Another_choice_is_saved_and_forgets_the_state() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         var block = await ActivatedAsync(bench);
@@ -252,7 +253,7 @@ public sealed class LinuxHostViewModelTests
         Assert.Equal(("linux.exemple.fr", 2222, "marie", @"C:\Users\marie\.ssh\id_ed25519"), (saved.Ssh.Host, saved.Ssh.Port, saved.Ssh.UserName, saved.Ssh.KeyFile));
         Assert.Equal(("linux.exemple.fr", "2222", "marie"), (block.SshHost, block.SshPort, block.SshUserName));
         Assert.True(block.HasKeyFile);
-    }
+    });
 
     [Fact]
     public void The_page_shows_the_folder_really_used()
@@ -298,7 +299,7 @@ public sealed class LinuxHostViewModelTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task The_key_of_the_machine_is_kept_after_an_agreement(bool agreed)
+    public void The_key_of_the_machine_is_kept_after_an_agreement(bool agreed) => UiThread.Run(async () =>
     {
         using var bench = Bench();
         var block = Block(bench);
@@ -314,10 +315,10 @@ public sealed class LinuxHostViewModelTests
         Assert.Equal(("Clé SSH", "Accepter cette clé pour linux.exemple.fr ?\n" + FakeLinuxManager.Key), (bench.Dialogs.Messages[^1].Title, bench.Dialogs.Messages[^1].Message));
         Assert.Equal(agreed ? FakeLinuxManager.Key : null, block.SshFingerprint);
         Assert.Equal(agreed ? ["key root@linux.exemple.fr", "status"] : ["key root@linux.exemple.fr"], bench.Host.Linux.Calls);
-    }
+    });
 
     [Fact]
-    public async Task Opening_the_page_never_asks_for_a_password()
+    public void Opening_the_page_never_asks_for_a_password() => UiThread.Run(async () =>
     {
         using var bench = Bench();
         var ssh = bench.Session.Settings.Linux;
@@ -331,10 +332,10 @@ public sealed class LinuxHostViewModelTests
         Assert.Equal((SecretStorage.Plain, "secret"), (ssh.Ssh.Password!.Storage, ssh.Ssh.Password.Data));
         await ActivatedAsync(bench);
         Assert.Equal(["status"], bench.Host.Linux.Calls);
-    }
+    });
 
     [Fact]
-    public async Task A_password_is_asked_on_the_thread_of_the_window()
+    public void A_password_is_asked_on_the_thread_of_the_window() => UiThread.Run(async () =>
     {
         var dispatcher = new RecordingDispatcher();
         var asked = new CountingResolver();
@@ -344,7 +345,7 @@ public sealed class LinuxHostViewModelTests
         Assert.Equal(1, dispatcher.Invoked);
         Assert.Equal("réponse", await Task.Run(() => resolver.Resolve(SecretValue.FromPlain("x"), "ssh")));
         Assert.Equal((1, 2), (dispatcher.Invoked, asked.Count));
-    }
+    });
 
     private sealed class RecordingDispatcher : IUiDispatcher
     {

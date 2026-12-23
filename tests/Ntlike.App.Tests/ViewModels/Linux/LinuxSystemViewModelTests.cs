@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Linux;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.PostSetup;
@@ -120,7 +121,7 @@ public sealed class LinuxSystemViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task The_accounts_and_groups_of_the_image_can_be_removed()
+    public void The_accounts_and_groups_of_the_image_can_be_removed() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
 
@@ -139,10 +140,10 @@ public sealed class LinuxSystemViewModelTests : IDisposable
 
         _bench.AssertWritten(() => Page.RemovedAccounts.Rows[0].IsRemoved = false);
         Assert.Equal(["root"], Identity.RemoveAccounts);
-    }
+    });
 
     [Fact]
-    public async Task Any_name_can_be_removed_even_without_an_image()
+    public void Any_name_can_be_removed_even_without_an_image() => UiThread.Run(async () =>
     {
         var removals = Page.RemovedAccounts;
         Assert.Empty(removals.Rows);
@@ -162,10 +163,10 @@ public sealed class LinuxSystemViewModelTests : IDisposable
         await _bench.OpenImageAsync();
         removals.SearchText = string.Empty;
         Assert.Contains(removals.Rows, r => r is { Name: "pi", IsRemoved: true });
-    }
+    });
 
     [Fact]
-    public async Task Problems_are_shown_on_the_fields()
+    public void Problems_are_shown_on_the_fields() => UiThread.Run(async () =>
     {
         _bench.Load(p =>
         {
@@ -183,7 +184,7 @@ public sealed class LinuxSystemViewModelTests : IDisposable
         Page.HostName.Text = "poste";
         await _bench.SettleAsync();
         Assert.Null(Page.HostName.Issue);
-    }
+    });
 
     [Fact]
     public void Another_preset_replaces_every_value()

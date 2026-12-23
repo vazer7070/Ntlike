@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Linux.Hosts;
 
@@ -33,18 +34,12 @@ internal sealed class PrivateSshServer : IDisposable
     private readonly Process _process;
     private readonly TcpListener _relay = new(IPAddress.Loopback, 0);
     private readonly List<Socket> _links = [];
-    private readonly int _port;
+    private readonly int _port = TestPorts.Free();
 
     public PrivateSshServer(string directory)
     {
         Directory = directory;
         System.IO.Directory.CreateDirectory(Local);
-        using (var probe = new TcpListener(IPAddress.Loopback, 0))
-        {
-            probe.Start();
-            _port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        }
-
         var (code, text) = LinuxMachine.Run($"cd {directory} && ssh-keygen -q -t ed25519 -N '' -f host && ssh-keygen -q -t ed25519 -N 'phrase' -f client && cp client.pub keys && chmod 755 . && openssl passwd -6 -stdin", Password + "\n");
         Assert.True(code == 0, text);
         File.WriteAllText(directory + "/sshd_config", $"""

@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Imaging;
@@ -309,7 +307,7 @@ public sealed class FogModelDriversTests : IDisposable
             Assert.Equal(0, Run("/usr/bin/ssh-keygen", null, "-q", "-t", "ed25519", "-N", name == "user" ? "phrase" : "", "-f", Path.Combine(_root.FullName, name)).Code);
         }
 
-        var port = FreePort();
+        var port = TestPorts.Free();
         var configuration = Path.Combine(_root.FullName, "sshd_config");
         File.WriteAllText(configuration, $"""
             Port {port}
@@ -457,13 +455,6 @@ public sealed class FogModelDriversTests : IDisposable
         $"[Version]\r\nSignature=\"$Windows NT$\"\r\nClass=Net\r\nCatalogFile=a.cat\r\n[Manufacturer]\r\n%M%=Models,{decoration}\r\n[Models.{decoration}]\r\n%D%=Install,PCI\\VEN_8086\r\n[Strings]\r\nM=\"M\"\r\nD=\"D\"\r\n";
 
     private static bool Bash() => !OperatingSystem.IsWindows() && File.Exists("/bin/bash");
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
 
     private static (int Code, string Output) Run(string file, string? script, params string[] arguments)
     {

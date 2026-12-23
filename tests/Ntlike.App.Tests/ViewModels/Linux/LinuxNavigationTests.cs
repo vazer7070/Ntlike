@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Pages;
@@ -69,7 +70,7 @@ public sealed class LinuxNavigationTests : IDisposable
 
     /// <summary>NTLIKE_LINUX_ISO désigne une image réelle.</summary>
     [Fact]
-    public async Task Opening_a_linux_image_changes_the_preset_and_the_pages()
+    public void Opening_a_linux_image_changes_the_preset_and_the_pages() => UiThread.Run(async () =>
     {
         if (Environment.GetEnvironmentVariable("NTLIKE_LINUX_ISO") is not { Length: > 0 } iso)
         {
@@ -83,5 +84,5 @@ public sealed class LinuxNavigationTests : IDisposable
         Assert.Contains(_host.Main.VisiblePages, p => p is LinuxPackagesViewModel);
         Assert.Equal(_host.Session.LinuxImage!.HasRoot, _host.Session.LinuxImage.Layers.Count > 0);
         Assert.False(await _host.Get<LinuxSource>().TryOpenAsync(typeof(LinuxNavigationTests).Assembly.Location));
-    }
+    });
 }

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Ntlike.App.Services.Unattend;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.Tests.ViewModels.Unattend;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Linux;
@@ -26,7 +27,7 @@ public sealed class LinuxDomainViewModelTests : IDisposable
     private LinuxDomainOptions Model => _host.Session.Preset.Linux.Domain;
 
     [Fact]
-    public async Task Chaque_reglage_est_ecrit()
+    public void Chaque_reglage_est_ecrit() => UiThread.Run(async () =>
     {
         await OpenAsync();
 
@@ -64,7 +65,7 @@ public sealed class LinuxDomainViewModelTests : IDisposable
 
         _page.When = LinuxDomainTime.Install;
         Assert.False(TakeDirty());
-    }
+    });
 
     /// <summary>Une propriété ajoutée au preset doit avoir son champ : la page n'en laisse aucune de côté.</summary>
     [Fact]
@@ -81,7 +82,7 @@ public sealed class LinuxDomainViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Aucune_jonction_garde_les_reglages()
+    public void Aucune_jonction_garde_les_reglages() => UiThread.Run(async () =>
     {
         Load(Joined);
         await OpenAsync();
@@ -95,10 +96,10 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         _page.Method = _page.Methods[2];
         Assert.True(Model.Enabled);
         Assert.Equal("Mot de passe à usage unique", _page.Password.Label);
-    }
+    });
 
     [Fact]
-    public async Task Un_champ_sans_objet_reste_visible_tant_qu_il_est_rempli()
+    public void Un_champ_sans_objet_reste_visible_tant_qu_il_est_rempli() => UiThread.Run(async () =>
     {
         Load(Joined);
         await OpenAsync();
@@ -115,10 +116,10 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         Assert.False(_page.Account.IsVisible);
         Assert.False(_page.OrganizationalUnit.IsVisible);
         Assert.False(_page.ShowsPassword);
-    }
+    });
 
     [Fact]
-    public async Task Les_remarques_sont_sous_leurs_champs()
+    public void Les_remarques_sont_sous_leurs_champs() => UiThread.Run(async () =>
     {
         Load(l =>
         {
@@ -141,10 +142,10 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         _page.DomainName.Text = "contoso.local";
         await _page.Inspection;
         Assert.Null(_page.DomainName.Issue);
-    }
+    });
 
     [Fact]
-    public async Task Un_fichier_de_cles_absent_est_signale()
+    public void Un_fichier_de_cles_absent_est_signale() => UiThread.Run(async () =>
     {
         Load(l => { Joined(l); l.Domain.Method = LinuxDomainMethod.Keytab; l.Domain.KeytabFile = @"C:\Cles\poste.keytab"; });
         await OpenAsync();
@@ -158,10 +159,10 @@ public sealed class LinuxDomainViewModelTests : IDisposable
 
         Assert.Equal(@"C:\Cles\autre.keytab", Model.KeytabFile);
         Assert.Null(_page.KeytabFile.Issue);
-    }
+    });
 
     [Fact]
-    public async Task L_essai_cherche_un_controleur_et_s_efface_quand_le_domaine_change()
+    public void L_essai_cherche_un_controleur_et_s_efface_quand_le_domaine_change() => UiThread.Run(async () =>
     {
         await OpenAsync();
         Assert.False(_page.TestCommand.CanExecute(null));
@@ -176,10 +177,10 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         Assert.Equal("_ldap._tcp.dc._msdcs.contoso.local", _host.Dns.LastName);
         _page.DomainName.Text = "autre.local";
         Assert.Null(_page.TestOutcome);
-    }
+    });
 
     [Fact]
-    public async Task Le_fichier_de_djoin_reprend_et_remplit_le_preset_linux()
+    public void Le_fichier_de_djoin_reprend_et_remplit_le_preset_linux() => UiThread.Run(async () =>
     {
         Load(l => { Joined(l); l.Domain.Method = LinuxDomainMethod.Keytab; l.Identity.HostName = "poste1.contoso.local"; });
         await OpenAsync();
@@ -194,10 +195,10 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         Assert.Equal(("poste2", @"{preset}\poste2.txt"), (_page.HostName.Text, _page.KeytabFile.Text));
         Assert.Null(_host.Session.Preset.Domain.OfflineBlobFile);
         Assert.Null(_host.Session.Preset.Unattend.ComputerName);
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_remplace_tout()
+    public void Un_autre_preset_remplace_tout() => UiThread.Run(async () =>
     {
         await OpenAsync();
         Load(Joined);
@@ -207,7 +208,7 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         Assert.Equal(["@Postes Linux"], _page.Allow.Items);
         Assert.Equal(SecretKeeping.Protected, _page.Password.Keeping);
         Assert.False(_host.Session.IsDirty);
-    }
+    });
 
     public void Dispose() => _host.Dispose();
 

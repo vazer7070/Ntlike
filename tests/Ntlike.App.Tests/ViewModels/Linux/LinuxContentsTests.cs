@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
 
@@ -14,7 +15,7 @@ public sealed class LinuxContentsTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task Contents_are_read_once_per_system()
+    public void Contents_are_read_once_per_system() => UiThread.Run(async () =>
     {
         var contents = Open();
         var reads = 0;
@@ -26,10 +27,10 @@ public sealed class LinuxContentsTests : IDisposable
         contents.Target = contents.Targets[1];
         Assert.Equal("grand2", await Read());
         Assert.Equal(["petit", "grand"], _reader.Roots.Select(r => r.Name));
-    }
+    });
 
     [Fact]
-    public async Task Another_image_closes_the_first_one()
+    public void Another_image_closes_the_first_one() => UiThread.Run(async () =>
     {
         var contents = Open();
         await contents.ReadAsync("nom", (root, _) => root.ReadText("/etc/hostname")!);
@@ -43,7 +44,7 @@ public sealed class LinuxContentsTests : IDisposable
         Assert.Null(contents.Target);
         Assert.True(_reader.Roots.Single().Disposed);
         Assert.Null(await contents.ReadAsync("nom", (_, _) => "rien"));
-    }
+    });
 
     [Fact]
     public void The_chosen_system_stays_selected_when_the_choices_change()
