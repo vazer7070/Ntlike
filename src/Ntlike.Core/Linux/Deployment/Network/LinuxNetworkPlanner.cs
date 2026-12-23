@@ -60,7 +60,7 @@ public sealed class LinuxNetworkModule : LinuxModule
             return [];
         }
 
-        iso ??= LinuxMedia.OutputPath(new LinuxPlanContext(context, new LinuxImageInfo { Kind = LinuxImageKind.Casper }), context.Preset.Linux.Output.Iso.Path, ".iso");
+        iso ??= LinuxMedia.IsoPath(new LinuxPlanContext(context, new LinuxImageInfo { Kind = LinuxImageKind.Casper }));
         var work = WinPath.Combine(context.Layout.TempDirectory, "netboot");
         var steps = new List<PlanStep>();
         if (settings.Folder is not null)

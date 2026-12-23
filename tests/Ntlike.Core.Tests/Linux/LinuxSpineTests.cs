@@ -8,6 +8,7 @@ using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Linux.Hosts;
 using Ntlike.Core.Validation;
 using Xunit.Abstractions;
 
@@ -111,7 +112,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(plan.Issues, i => i.Code == "NTL-LIN-001");
     }
 
-    /// <summary>Exécution réelle : NTLIKE_LINUX_ISO désigne une ISO d'Ubuntu, NTLIKE_LINUX_LAYER le nom de sa couche.</summary>
+    /// <summary>Exécution réelle : NTLIKE_LINUX_ISO désigne l'ISO d'Ubuntu Server.</summary>
     [Fact]
     public async Task Executor_and_exported_script_give_the_same_layer()
     {
@@ -120,13 +121,17 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
             return;
         }
 
-        var image = Read(iso);
+        var image = LinuxImageProbe.Read(iso)!;
         var preset = Preset();
+        preset.Linux.Image.Variants.Add("ubuntu-server-minimal");
         File.WriteAllText(Path.Combine(_directory, "entrée.txt"), "contenu de l'ordinateur\n");
         preset.Linux.Files.Copy.Add(new() { Source = Path.Combine(_directory, "entrée.txt"), Path = "/opt/essai/entrée.txt" });
         preset.Linux.Files.Remove.Add("/usr/share/doc");
         var executed = await Execute(Plan(preset, image, iso, "a"), CancellationToken.None);
         Assert.True(executed.Result.Success, executed.Result.Error + string.Join('\n', executed.Observer.Outputs.TakeLast(30)));
+        var native = Content("a");
+        Assert.Contains("squashfs-root/opt/essai/entrée.txt", native);
+        Assert.Contains("squashfs-root/etc/motd", native);
 
         var script = Path.Combine(_directory, "construction.sh");
         File.WriteAllText(script, new BashScriptExporter().Export(Plan(preset, image, iso, "b")));
@@ -134,10 +139,19 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         var (code, text) = await Bash($"NTLIKE_WORK={_directory}/travail bash {script}");
         output.WriteLine($"script exporté : code {code}, {watch.ElapsedMilliseconds} ms\n{text}");
         Assert.Equal(0, code);
-        var (_, lists) = await Bash($"unsquashfs -ll {_directory}/a/Output/system.squashfs | sed -E 's/ [0-9]{{4}}(-[0-9]{{2}}){{2}} [0-9]{{2}}:[0-9]{{2}} / /' | grep -v 'var/log\\|var/cache' >{_directory}/1; "
-            + $"unsquashfs -ll {_directory}/b/Output/system.squashfs | sed -E 's/ [0-9]{{4}}(-[0-9]{{2}}){{2}} [0-9]{{2}}:[0-9]{{2}} / /' | grep -v 'var/log\\|var/cache' >{_directory}/2; diff {_directory}/1 {_directory}/2 && wc -l <{_directory}/1; ls -la {_directory}/a/Output");
-        output.WriteLine(lists);
-        Assert.DoesNotContain('<', lists);
+        Assert.Equal(native, Content("b"));
+
+        // Fichiers de l'ISO produite, puis ceux de la couche ajoutée, sans leurs dates. L'ISO est effacée : deux ne tiendraient pas partout.
+        string Content(string workspace)
+        {
+            var result = Assert.Single(Directory.GetFiles(Path.Combine(_directory, workspace, "Output"), "*.iso"));
+            var layer = LinuxMachine.AddedLayer(result, "ubuntu-server-minimal", Path.Combine(_directory, workspace));
+            var (_, files) = LinuxMachine.Run($"xorriso -indev '{result}' -find / -type f 2>/dev/null | LC_ALL=C sort");
+            var (_, added) = LinuxMachine.Run($"unsquashfs -ll '{layer}' | sed -E 's/ [0-9]{{4}}(-[0-9]{{2}}){{2}} [0-9]{{2}}:[0-9]{{2}} / /' | grep -v 'var/log\\|var/cache'");
+            output.WriteLine($"{workspace} : {files.Split('\n').Length} fichiers, couche de {added.Split('\n').Length} éléments et {new FileInfo(layer).Length} octets");
+            File.Delete(result);
+            return files + added;
+        }
     }
 
     [Fact]
@@ -233,8 +247,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
     private static LinuxImageInfo Read(string iso)
     {
         var image = LinuxImageProbe.Read(iso)!;
-        var layer = Environment.GetEnvironmentVariable("NTLIKE_LINUX_LAYER") ?? "ubuntu-server-minimal";
-        return new LinuxImageInfo { Kind = image.Kind, Family = image.Family, Name = image.Name, Layers = [image.Layers.Single(l => l.Name == layer)] };
+        return new LinuxImageInfo { Kind = image.Kind, Family = image.Family, Name = image.Name, Layers = [image.Layers.Single(l => l.Name == "ubuntu-server-minimal")] };
     }
 
     private BuildPlan Plan(Preset preset, LinuxImageInfo? image, string iso = "/images/x.iso", string workspace = "w") =>

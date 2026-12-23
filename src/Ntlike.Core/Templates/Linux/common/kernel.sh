@@ -512,7 +512,7 @@ ntl_kernel_module_text() {
 # Module compilé : rangé dans « updates » du noyau pour lequel il a été fait.
 ntl_kernel_module() {
     local file=$1 name=${1##*/} version folder
-    version=$(ntl_kernel_module_text "$file" | tr '\0' '\n' | sed -n 's/^vermagic=\([^ ]*\).*/\1/p' | head -n 1) || true
+    version=$(ntl_kernel_module_text "$file" | tr '\0' '\n' | sed -n 's/^vermagic=\([^ ]*\).*/\1/p' | sed -n 1p) || true
     [ -n "$version" ] || ntl_fail "Pas un module du noyau : $name"
     ntl_kernel_headers_for_sign "$version"
     folder=/usr/lib/modules/$version
@@ -533,7 +533,7 @@ ntl_kernel_der() {
     fi
 }
 
-ntl_kernel_is_signed() { ntl_kernel_module_text "$1" | tail -c 28 | grep -aq 'Module signature appended'; }
+ntl_kernel_is_signed() { ntl_kernel_module_text "$1" | tail -c 28 | grep -a 'Module signature appended' >/dev/null; }
 
 # ntl_kernel_sign VERSION MODULE : avec la clé du preset (NTL_DIR/inputs/kernel-key et kernel-certificate), s'il en a une.
 ntl_kernel_sign() {
@@ -577,7 +577,7 @@ ntl_kernel_dkms() {
     if [ -z "$name" ] || [ -z "$release" ]; then ntl_fail "dkms.conf sans PACKAGE_NAME ou PACKAGE_VERSION"; fi
     mkdir -p -- "/usr/src/${name:?}-${release:?}"
     cp -R -- "$1/." "/usr/src/$name-$release/"
-    dkms status -m "$name" -v "$release" 2>/dev/null | grep -q . || dkms add -m "$name" -v "$release"
+    [ -n "$(dkms status -m "$name" -v "$release" 2>/dev/null)" ] || dkms add -m "$name" -v "$release"
     ntl_kernel_versions
     if [ ${#NTL_KERNELS[@]} -eq 0 ]; then ntl_warn "Aucun noyau dans ce système : $name sera construit avec celui de l'installeur, s'il a ses en-têtes"; fi
     for version in "${NTL_KERNELS[@]}"; do
@@ -606,7 +606,7 @@ ntl_kernel_certificate_enroll() {
         printf 'Pas de Secure Boot sur ce poste.\n'
         return
     fi
-    if mokutil --test-key "$certificate" 2>/dev/null | grep -q 'already enrolled'; then return; fi
+    if grep -q 'already enrolled' <<<"$(mokutil --test-key "$certificate" 2>/dev/null)"; then return; fi
     printf '%s\n%s\n' "$MOK_PASSWORD" "$MOK_PASSWORD" | mokutil --import "$certificate" || code=$?
     [ "$code" = 0 ] || ntl_fail 'Certificat non inscrit'
     ntl_kernel_restart

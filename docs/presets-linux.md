@@ -304,7 +304,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `write[].append` | Ajoute le contenu à la fin du fichier au lieu de le remplacer, sauf s'il y est déjà. |
 | `copy` | Fichiers et dossiers copiés depuis l'ordinateur de construction. |
 | `copy[].source` | Chemin sur l'ordinateur de construction (jetons `{preset}`, `{workspace}`…). |
-| `copy[].path` | Chemin absolu dans l'image ; terminé par `/`, dossier qui reçoit la source. Un dossier copié rejoint celui qui existe, ou le remplace s'il est aussi dans `remove`. |
+| `copy[].path` | Chemin absolu dans l'image ; terminé par `/`, il reçoit la source, comme un dossier de l'image reçoit un fichier. Un dossier copié rejoint celui qui existe, ou le remplace s'il est aussi dans `remove`. |
 | `copy[].mode` | Droits des fichiers, en octal ; null = 0644, ou 0755 pour un programme. |
 | `copy[].owner` | Propriétaire et groupe (`root:root`) ; par défaut `root:root`. |
 | `remove` | Chemins retirés de l'image : `*` et `?` valent pour un nom, `**` pour tous les niveaux, `!` devant un chemin le garde. La dernière ligne qui désigne un élément l'emporte. |
@@ -501,7 +501,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `compression` | Compression du système de fichiers racine : `same` (celle de la source) (par défaut), `zstd`, `xz`, `gzip`. |
 | `compact` | Retire aussi des couches partagées ce que tous les systèmes gardés ont perdu : image plus petite, construction plus longue. |
 | `iso.enabled` | Refait l'ISO ; sans effet si la source n'en est pas une ; par défaut `true`. |
-| `iso.path` | Fichier produit ; null = nom du preset dans `{output}`. |
+| `iso.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin), qui le reçoit sous le nom du preset ; null = ce nom dans `{output}`. |
 | `iso.label` | Étiquette ; null = celle de la source, que les chargeurs de démarrage recherchent. |
 | `iso.check` | Contrôle l'ISO avant de la livrer (démarrage, sommes, systèmes, menus, dépôt) ; un défaut arrête la construction ; par défaut `true`. |
 | `disk.enabled` | Pris en compte. |

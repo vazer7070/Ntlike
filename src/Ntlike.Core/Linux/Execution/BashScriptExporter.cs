@@ -325,7 +325,7 @@ public sealed partial class BashScriptExporter
             foreach (var input in script.Inputs)
             {
                 NeedPath(input.HostPath);
-                Line($"ntl_input {LinuxShell.Quote(input.Name)} {LinuxShell.Quote(input.HostPath)}");
+                Line(input.Call);
             }
 
             foreach (var (name, path) in script.HostPaths)

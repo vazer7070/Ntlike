@@ -68,8 +68,11 @@ public sealed class AnacondaMedia : InstallerMedia
         IReadOnlyList<(string Name, string Title, LinuxScript Script, IReadOnlyList<string> Lines)> tasks, string before, string after)
     {
         var (old, label) = (context.Image.Label ?? string.Empty, MediaLabel.Of(context.Image, context.Options));
-        var iso = RebuildIso(context, files, remove, "mkdir -p -- \"$NTL_SESSION/media\"", label == old ? null : label).ToList();
-        yield return iso[0];
+        foreach (var step in PlaceContent(context, files, remove, "mkdir -p -- \"$NTL_SESSION/media\""))
+        {
+            yield return step;
+        }
+
         foreach (var (name, title, script, lines) in tasks)
         {
             yield return Host(context, null, name, title, PlanPhase.Media, script, lines);
@@ -81,10 +84,11 @@ public sealed class AnacondaMedia : InstallerMedia
             context, null, "boot", "Démarrage du support", PlanPhase.Media,
             context.HostScript("boot", $"{before}ntl_media_list \"$SOURCE\"\nntl_media_label \"$SOURCE\" {names}\nntl_efi_menus \"$SOURCE\" {names}\n{after}", source),
             label == old ? [] : ["Nom du volume : " + label]);
-        yield return iso[1];
+        var iso = BuildIso(context, label == old ? null : label).ToList();
+        yield return iso[0];
         yield return Host(
             context, null, "sum", "Somme de l'ISO", PlanPhase.Iso,
             context.HostScript("sum", "ntl_media_sum \"$SOURCE\" \"$OUTPUT.partial\"", new Dictionary<string, string>(source) { ["OUTPUT"] = IsoPath(context) }));
-        yield return iso[2];
+        yield return iso[1];
     }
 }
