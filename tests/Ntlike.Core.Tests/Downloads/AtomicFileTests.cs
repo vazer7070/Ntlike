@@ -14,13 +14,16 @@ public sealed class AtomicFileTests : IDisposable
         // Un dossier à la place du fichier refuse le remplacement sur tous les systèmes, comme un fichier tenu par un antivirus.
         var path = _sandbox.At("etat.json");
         Directory.CreateDirectory(path);
-        var release = Task.Run(async () =>
+
+        // Un fil à part : ceux du groupe partagé peuvent manquer quand toute la suite tourne.
+        var release = new Thread(() =>
         {
-            await Task.Delay(100);
+            Thread.Sleep(100);
             Directory.Delete(path);
         });
+        release.Start();
         await Task.Run(() => AtomicFile.Write(path, [1, 2]));
-        await release;
+        release.Join();
         Assert.Equal([1, 2], await File.ReadAllBytesAsync(path));
         Assert.Single(Directory.EnumerateFileSystemEntries(_sandbox.Folder));
     }
