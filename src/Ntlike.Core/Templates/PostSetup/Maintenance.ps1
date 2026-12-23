@@ -400,4 +400,6 @@ function Invoke-NtlikeRestart {
     }
 
     Invoke-NtlikeShutdown -Comment 'NTLike: redemarrage apres la post-installation'
+    # FirstLogon.ps1 ne commence rien avant ce redémarrage.
+    Set-NtlikeRunMarker -Path (Get-NtlikeFinalRestartPath)
 }

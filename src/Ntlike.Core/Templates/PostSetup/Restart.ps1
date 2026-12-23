@@ -168,8 +168,10 @@ function Unregister-NtlikeResume {
 }
 
 function Enable-NtlikeResume {
-    # Arme la reprise avant une étape qui peut redémarrer ; renvoie $false si aucun redémarrage n'est possible.
-    if ($script:NtlikeRestartCount -ge $script:NtlikeMaximumRestarts) {
+    # Arme la reprise avant une étape qui peut redémarrer ; renvoie $false si aucun redémarrage n'est possible. -Certain :
+    # le redémarrage aura lieu quoi qu'il arrive, le nombre maximal ne compte pas.
+    param([switch]$Certain)
+    if ((-not $Certain) -and ($script:NtlikeRestartCount -ge $script:NtlikeMaximumRestarts)) {
         if (-not $script:NtlikeResumeRefused) {
             Write-NtlikeLog -Message ('Nombre maximal de redémarrages atteint ({0}) : la suite continue sans redémarrer.' -f $script:NtlikeMaximumRestarts) -Level Warning
             $script:NtlikeResumeRefused = $true
@@ -215,13 +217,28 @@ function Suspend-NtlikePhase {
     Write-NtlikeLog -Message ('Redémarrage intermédiaire {0} sur {1} après « {2} ».' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $Reason)
 }
 
+function Get-NtlikeFinalRestartPath { return (Join-Path $NtlikeRoot 'State\PostSetup.restart') }
+
+function Test-NtlikeFinalRestartPending {
+    # Vrai si PostSetup.ps1 vient de programmer son redémarrage final (délai de 30 s, puis arrêt de Windows).
+    try {
+        $file = Get-Item -LiteralPath (Get-NtlikeFinalRestartPath) -Force -ErrorAction Stop
+        return (((Get-Date).ToUniversalTime() - $file.LastWriteTimeUtc).TotalMinutes -lt 2)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Wait-NtlikePostSetup {
-    # La première ouverture de session peut avoir lieu entre deux redémarrages de la phase SetupComplete : attend sa fin.
+    # La première ouverture de session peut avoir lieu entre deux redémarrages de la phase SetupComplete, ou pendant le délai
+    # du dernier : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
     param([int]$TimeoutMinutes = 240)
 
-    if (-not (Test-NtlikeResumePending -Name 'PostSetup')) { return }
-    $null = Enable-NtlikeResume
-    Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
+    $pending = Test-NtlikeResumePending -Name 'PostSetup'
+    if ((-not $pending) -and (-not (Test-NtlikeFinalRestartPending))) { return }
+    $null = Enable-NtlikeResume -Certain
+    if ($pending) { Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.' }
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     while (Test-NtlikeResumePending -Name 'PostSetup') {
         if ((Get-Date) -ge $deadline) {
@@ -232,7 +249,11 @@ function Wait-NtlikePostSetup {
         Start-Sleep -Seconds 10
     }
 
-    Write-NtlikeLog -Message 'La phase SetupComplete est terminée.'
+    if ($pending) { Write-NtlikeLog -Message 'La phase SetupComplete est terminée.' }
+    if (Test-NtlikeFinalRestartPending) {
+        Write-NtlikeLog -Message 'Redémarrage final programmé : la suite l''attend.'
+        while (Test-NtlikeFinalRestartPending) { Start-Sleep -Seconds 5 }
+    }
 }
 
 function Invoke-NtlikeShutdown {
