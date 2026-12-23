@@ -91,7 +91,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
             }
         }
 
-        if (media.Packages.Count > 0 && context.Image is { Kind: LinuxImageKind.Archiso or LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
+        if (media.Packages.Count > 0 && context.Image is { Kind: LinuxImageKind.LiveOs or LinuxImageKind.Archiso or LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
         {
             context.Warn("NTL-LMED-119", Prefix + "packages", "Cette image n'a pas de support où joindre des paquets.");
         }

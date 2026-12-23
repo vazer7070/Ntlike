@@ -414,6 +414,7 @@ internal sealed class SyslinuxMenu
                 label.AppendLine = line;
                 break;
             case "config":
+            case "com32" when words.Length > 1 && words[1].EndsWith("whichsys.c32", StringComparison.OrdinalIgnoreCase):
                 label.IsNavigation = true;
                 break;
             case "menu":
