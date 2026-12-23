@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
@@ -148,7 +149,7 @@ internal sealed class FogSnapinContent : IDisposable
             }
 
             _previous?.Dispose();
-            File.Move(temporary, path, overwrite: true);
+            FileTree.Replace(temporary, path);
         }
         catch
         {

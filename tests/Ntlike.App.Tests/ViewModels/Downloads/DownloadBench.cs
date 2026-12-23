@@ -10,6 +10,7 @@ using Ntlike.App.Tests.ViewModels.Source;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Imaging;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Downloads;
 
@@ -333,7 +334,7 @@ internal sealed class DownloadBench : IDisposable
         Server.Dispose();
         if (_ownsFolder)
         {
-            Directory.Delete(Folder, recursive: true);
+            TestFolder.Delete(Folder);
         }
     }
 }

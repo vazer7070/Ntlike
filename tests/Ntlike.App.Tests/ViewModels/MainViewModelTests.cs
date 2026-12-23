@@ -7,6 +7,7 @@ using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Serialization;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels;
 
@@ -18,7 +19,7 @@ public sealed class MainViewModelTests : IDisposable
     public void Dispose()
     {
         _host.Dispose();
-        Directory.Delete(_directory, recursive: true);
+        TestFolder.Delete(_directory);
     }
 
     [Fact]

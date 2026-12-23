@@ -8,6 +8,7 @@ using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Integrate;
 
@@ -46,7 +47,7 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
     public void Dispose()
     {
         _host.Dispose();
-        Directory.Delete(_workspace, recursive: true);
+        TestFolder.Delete(_workspace);
     }
 
     private async Task<OnlineUpdatesViewModel> OpenAsync(bool withSource = true)

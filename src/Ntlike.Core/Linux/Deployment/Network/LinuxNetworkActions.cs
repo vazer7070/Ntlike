@@ -118,7 +118,7 @@ public sealed record WriteLinuxNetworkAction(string Iso, LinuxNetworkSettings Se
         }
 
         File.SetLastWriteTimeUtc(temporary, file.ModifiedUtc);
-        File.Move(temporary, path, overwrite: true);
+        FileTree.Replace(temporary, path);
     }
 }
 

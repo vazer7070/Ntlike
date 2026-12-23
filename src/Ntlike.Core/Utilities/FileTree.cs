@@ -10,6 +10,12 @@ namespace Ntlike.Core.Utilities;
 /// </remarks>
 internal static class FileTree
 {
+    /// <summary>Attentes, en millisecondes, quand un autre programme (antivirus, indexation) tient un fichier un instant.</summary>
+    private static readonly int[] RetryDelays = [50, 100, 200, 300, 350, 1000, 2000, 3000, 3000];
+
+    /// <summary>Une seconde en tout : un petit fichier, ou un reste à effacer.</summary>
+    private const int ShortWait = 5;
+
     /// <summary>
     /// Vrai pour un lien symbolique ou une jonction, même dont la cible est absente. Un point d'analyse illisible compte comme un
     /// lien : il ne doit pas être suivi. Faux pour un chemin absent.
@@ -65,7 +71,37 @@ internal static class FileTree
             file.IsReadOnly = false;
         }
 
-        Directory.Delete(directory, recursive: true);
+        Retry(() => Directory.Delete(directory, recursive: true), () => Directory.Exists(directory), ShortWait);
+    }
+
+    /// <summary>Supprime un fichier qu'un autre programme peut lire à cet instant.</summary>
+    public static void DeleteFile(string path) => Retry(() => File.Delete(path), () => File.Exists(path), ShortWait);
+
+    /// <summary>
+    /// Renomme un dossier. Windows le refuse tant qu'un fichier y est ouvert, ce que fait un antivirus juste après l'écriture : dix
+    /// secondes d'attente en tout, car ce dossier peut avoir demandé une longue préparation.
+    /// </summary>
+    public static void Move(string source, string destination) =>
+        Retry(() => Directory.Move(source, destination), () => Directory.Exists(source), RetryDelays.Length);
+
+    /// <summary>Donne son nom à un fichier en remplaçant celui qui le porte.</summary>
+    public static void Replace(string source, string destination) =>
+        Retry(() => File.Move(source, destination, overwrite: true), () => File.Exists(source), ShortWait);
+
+    private static void Retry(Action action, Func<bool> isStillThere, int attempts)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < attempts && isStillThere())
+            {
+                Thread.Sleep(RetryDelays[attempt]);
+            }
+        }
     }
 
     private static bool HasTarget(Func<FileSystemInfo?> resolve)

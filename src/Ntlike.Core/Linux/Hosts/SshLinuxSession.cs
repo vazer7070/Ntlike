@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Linux.Hosts;
 
@@ -214,7 +215,7 @@ internal sealed class SshLinuxSession(LinuxShellHost host, LinuxShellSession she
                 }
             }
 
-            File.Move(temporary, local, overwrite: true);
+            FileTree.Replace(temporary, local);
         }
         finally
         {

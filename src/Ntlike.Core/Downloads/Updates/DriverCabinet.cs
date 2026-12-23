@@ -48,7 +48,7 @@ public static class DriverCabinet
             }
 
             FileTree.Delete(folder);
-            Directory.Move(temporary, folder);
+            FileTree.Move(temporary, folder);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
         {

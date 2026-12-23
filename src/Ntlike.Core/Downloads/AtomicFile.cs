@@ -1,13 +1,12 @@
+using Ntlike.Core.Utilities;
+
 namespace Ntlike.Core.Downloads;
 
 /// <summary>Écriture d'un petit fichier sans risque d'en laisser une moitié.</summary>
 internal static class AtomicFile
 {
-    /// <summary>Attentes quand un autre programme (antivirus) tient le fichier un instant : une seconde en tout.</summary>
-    private static readonly int[] RetryDelays = [50, 100, 200, 300, 350];
-
     /// <summary>Écrit ou remplace un fichier.</summary>
-    public static void Write(string path, byte[] content) => Store(path, content, temporary => Move(temporary, path));
+    public static void Write(string path, byte[] content) => Store(path, content, temporary => FileTree.Replace(temporary, path));
 
     /// <summary>Crée un fichier ; faux s'il existe déjà, même créé à l'instant par un autre programme.</summary>
     public static bool TryCreate(string path, byte[] content)
@@ -52,23 +51,6 @@ internal static class AtomicFile
         {
             TryDelete(path);
             throw;
-        }
-    }
-
-    /// <summary>Donne son nom à un fichier en remplaçant celui qui le porte.</summary>
-    public static void Move(string source, string destination)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                File.Move(source, destination, overwrite: true);
-                return;
-            }
-            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < RetryDelays.Length && File.Exists(source))
-            {
-                Thread.Sleep(RetryDelays[attempt]);
-            }
         }
     }
 

@@ -8,6 +8,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.Services;
 
@@ -237,10 +238,7 @@ public class BuildServiceTests
         }
         finally
         {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
+            TestFolder.Delete(directory);
         }
     }
 
@@ -392,7 +390,7 @@ public class BuildServiceTests
         }
         finally
         {
-            Directory.Delete(workspace, recursive: true);
+            TestFolder.Delete(workspace);
         }
     }
 
@@ -411,7 +409,7 @@ public class BuildServiceTests
         }
         finally
         {
-            Directory.Delete(workspace, recursive: true);
+            TestFolder.Delete(workspace);
         }
     }
 
@@ -445,7 +443,7 @@ public class BuildServiceTests
         }
         finally
         {
-            Directory.Delete(workspace, recursive: true);
+            TestFolder.Delete(workspace);
         }
     }
 
