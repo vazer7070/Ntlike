@@ -17,12 +17,12 @@ ntl_disk_labels() { udevadm info -q property -n "$1" 2>/dev/null | sed -nE 's/^I
 
 # ntl_disk_is MOTIF : vrai si une ligne lue convient.
 ntl_disk_is() {
-    local text
+    local text found=1
     while read -r text; do
         # shellcheck disable=SC2254
-        case $text in $1) return 0 ;; esac
+        case $text in $1) found=0 ;; esac
     done
-    return 1
+    return $found
 }
 
 # ntl_disk_choose largest|smallest|ssd|hdd|first|path|name [MOTIF] : ajoute un disque à $NTL_DISKS ; rien si aucun ne convient.
