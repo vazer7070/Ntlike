@@ -130,7 +130,12 @@ ntl_packages_wanted() {
 }
 
 # ntl_dpkg OPTIONS… : sudo refuse de partir sans mot de passe root, sauf demande expresse.
-ntl_dpkg() { SUDO_FORCE_REMOVE=yes dpkg --force-bad-path --force-remove-essential --force-remove-protected --force-remove-reinstreq --force-hold "$@"; }
+ntl_dpkg() {
+    local protected=()
+    # Option inconnue avant dpkg 1.20.1 (Ubuntu 20.04) ; dpkg s'arrête sur une option qu'il ne connaît pas.
+    case $(dpkg --force-help 2>/dev/null) in *remove-protected*) protected=(--force-remove-protected) ;; esac
+    SUDO_FORCE_REMOVE=yes dpkg --force-bad-path --force-remove-essential "${protected[@]}" --force-remove-reinstreq --force-hold "$@"
+}
 
 # Ceux de la liste qui sont encore là, entiers ou à moitié.
 ntl_dpkg_left() { dpkg-query -W -f '${db:Status-Status}|${binary:Package}\n' "$@" 2>/dev/null | sed -nE '/^(not-installed|config-files)\|/!s/^[^|]*\|//p' || true; }
