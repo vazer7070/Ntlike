@@ -501,11 +501,11 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `oem` | Le compte est créé par l'utilisateur au premier démarrage. |
 | `questions` | Écrans gardés, avec la réponse déjà remplie : `storage`, `identity`, `network`, `locale`, `keyboard`…, ou nom d'une question de l'installeur Debian (`netcfg/get_hostname`). |
 | `commandsBefore` | Commandes exécutées par l'installeur avant le partitionnement. |
-| `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (`/mnt/sysimage` pour Fedora). |
+| `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (Fedora, Red Hat : `/mnt/sysimage` ; openSUSE, SUSE, Arch : `/mnt`). |
 | `removeFromMedia` | Paquets retirés du support de l'installeur Debian ; `*` accepté. |
 | `end` | Fin de l'installation : `restart` (par défaut), `shutDown`, `wait` (attend une touche). |
 | `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. |
-| `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image). |
+| `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. |
 | `profiles` | Autres installations proposées dans le menu, chacune avec ses différences. |
 | `profiles[].name` | Titre dans le menu. |
 | `profiles[].hostName` | Nom de l'ordinateur. |
@@ -702,6 +702,17 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
 | `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
 | `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
+| `NTL-LINS-140` | Erreur | L'installeur de Fedora et de Red Hat ne sait pas créer de volume ZFS ou JFS. |
+| `NTL-LINS-141` | Avertissement | Btrfs demandé à une distribution dont le noyau ne l'a pas. |
+| `NTL-LINS-142` | Avertissement | Installation sans réseau d'une image qui ne porte aucun paquet. |
+| `NTL-LINS-143` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur de Fedora ou de Red Hat. |
+| `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS ; YaST, ni F2FS ni JFS non plus. |
+| `NTL-LINS-151` | Avertissement | Installation sans réseau d'une image d'openSUSE ou de SUSE qui ne porte aucun paquet. |
+| `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
+| `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |
+| `NTL-LINS-160` | Erreur | Volume ZFS demandé pour Arch, qui ne l'a pas dans ses dépôts. |
+| `NTL-LINS-161` | Avertissement | Installation d'Arch sans réseau : l'image ne porte aucun paquet. |
+| `NTL-LINS-162` | Erreur | `extra` n'est pas un objet JSON (archinstall). |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
 | `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |
@@ -729,13 +740,13 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LMED-110` | Avertissement | Entrée à retirer absente du menu de l'image. |
 | `NTL-LMED-111` | Avertissement | Toutes les entrées qui démarrent l'image sont retirées. |
 | `NTL-LMED-112` | Erreur | Étiquette de l'ISO de plus de 32 caractères, ou avec un accent. |
-| `NTL-LMED-113` | Avertissement | Étiquette changée sur une image qui cherche son support par elle. |
+| `NTL-LMED-113` | Avertissement | Étiquette écrite sans ses espaces ni ses signes : les menus de l'image cherchent leur support par ce nom. |
 | `NTL-LMED-114` | Erreur | Paquet à joindre au support impossible. |
 | `NTL-LMED-115` | Avertissement | Noyau ajouté demandé pour le support, sans noyau ajouté. |
 | `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive, ni contenu. |
-| `NTL-LMED-117` | Avertissement | Commandes au démarrage sur une image qui n'est pas live, de Debian ou d'Ubuntu. |
+| `NTL-LMED-117` | Avertissement | Commandes au démarrage d'une image qui n'a pas de session live. |
 | `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
-| `NTL-LMED-119` | Avertissement | Paquets joints à un support qui n'est ni de Debian, ni d'Ubuntu. |
+| `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Fedora live, Arch, archive, disque. |
 | `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
 | `NTL-LNET-102` | Erreur | Nom de carte impossible. |
 | `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |

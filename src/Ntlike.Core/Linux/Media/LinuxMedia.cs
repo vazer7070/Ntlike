@@ -9,8 +9,8 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.Core.Linux.Media;
 
 /// <summary>Type d'image : dispose, autour des étapes des modules, ce qu'il faut pour les appliquer et refaire l'image.</summary>
-/// <remarks>Une classe par famille de supports. <see cref="Edit"/> exécute les étapes dans une racine ouverte ; <see cref="Payload"/> les
-/// écrit pour qu'un installeur les exécute dans le système installé.</remarks>
+/// <remarks>Une classe par famille de supports. <see cref="Edit"/> exécute les étapes dans une racine ouverte ; <see cref="Install.LinuxInstallPayload"/>
+/// les écrit pour qu'un installeur les exécute dans le système installé.</remarks>
 public abstract class LinuxMedia
 {
     /// <summary>Portée des étapes qui ont besoin de la session : une seule par plan.</summary>
@@ -112,12 +112,6 @@ public abstract class LinuxMedia
         Actions = [new LinuxScriptAction(context.Script(step, step.Place)) { Description = step.Title, Lines = step.Lines }],
     });
 
-    /// <summary>Les mêmes étapes, en fichiers à joindre au support, sous <see cref="PayloadFolder"/>.</summary>
-    protected static IReadOnlyList<LinuxFile> Payload(LinuxPlanContext context, IEnumerable<LinuxStep> steps) => LinuxPayload
-        .Files(context, steps)
-        .Select(f => new LinuxFile { Path = $"{PayloadFolder}/{f.Path}", Content = f.Content, Source = f.Source, Mode = f.Mode, Sensitive = f.Sensitive })
-        .ToList();
-
     /// <summary>
     /// Refait l'ISO de la source : <paramref name="files"/>, calculés au moment du plan, et ce que les étapes ont laissé sous
     /// <c>$NTL_OUT/media</c> et <c>$NTL_SESSION/media</c>, sans <paramref name="remove"/> (chemins ou motifs depuis la racine du support ;
@@ -153,7 +147,10 @@ public abstract class LinuxMedia
     }
 
     /// <summary>Seconde partie de <see cref="RebuildIso"/> : l'ISO sous un nom provisoire, puis son contrôle, qui lui donne son nom.</summary>
-    protected static IEnumerable<PlanStep> BuildIso(LinuxPlanContext context)
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="label">Nom du volume ; null = celui du preset.</param>
+    /// <param name="complete">Commande exécutée sur la nouvelle image avant son contrôle ; elle en reçoit le chemin.</param>
+    protected static IEnumerable<PlanStep> BuildIso(LinuxPlanContext context, string? label = null, string? complete = null)
     {
         var (iso, extra) = (context.Options.Output.Iso, context.Options.Output.Content);
         if (!iso.Enabled && !extra.Enabled)
@@ -172,7 +169,7 @@ public abstract class LinuxMedia
 
         var step = Host(
             context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
-            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"{output}\" {LinuxShell.Quote(iso.Label)}", new Dictionary<string, string>(paths)),
+            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"{output}\" {LinuxShell.Quote(label ?? iso.Label)}{(complete is null ? string.Empty : $"\n{complete} \"{output}.partial\"")}", new Dictionary<string, string>(paths)),
             iso.Enabled ? [path] : []);
         yield return new PlanStep
         {
@@ -195,21 +192,6 @@ public abstract class LinuxMedia
 
         yield return Host(context, null, "check", iso.Enabled ? "Contrôle de l'ISO" : "Contenu de l'ISO", PlanPhase.Iso, context.HostScript("check", deliver, paths), lines);
     }
-
-    /// <summary>Écrit des fichiers dans un dossier de l'ordinateur.</summary>
-    protected static PlanStep Write(LinuxPlanContext context, string title, string directory, IEnumerable<LinuxFile> files) => new()
-    {
-        Id = context.Common.StepId("linux-files"),
-        Title = title,
-        Phase = PlanPhase.Media,
-        Actions = files.Select(PlanAction (f) =>
-        {
-            var path = WinPath.Combine([directory, .. f.Path.Split('/')]);
-            return f.Source is { } source
-                ? new CopyAction(source, path) { Description = f.Path }
-                : new WriteTextFileAction(path, f.Content ?? string.Empty) { Encoding = TextFileEncoding.Utf8, Sensitive = f.Sensitive, Description = f.Path };
-        }).ToList(),
-    };
 }
 
 /// <summary>Types d'images pris en charge. Une équipe remplit sa classe sans modifier cette liste.</summary>

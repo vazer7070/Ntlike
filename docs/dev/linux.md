@@ -148,7 +148,7 @@ et le retire. La fenêtre (`LinuxHostViewModel`) et `ntlike linux` n'appellent q
 ## 6. Types d'images
 
 `LinuxMedia` : une classe par famille de supports, dans `Linux/Media/`. `LayeredMedia` ouvre chaque cible, exécute ses étapes, paquète la couche des
-modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge et les réponses sur le support.
+modifications, puis `Rebuild` refait l'image. Un installeur reçoit la charge et les réponses sur son support, qu'il lit à la fin de l'installation.
 
 | Classe | Images | Changement du système installé |
 |---|---|---|
@@ -188,7 +188,25 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Un paramètre du support s'écrit avant « --- », un paramètre du système installé après (images Casper et installeur Debian seulement) ; « clé=valeur » remplace la
   même clé, sauf `console`, `ip` et les autres clés qui se répètent.
 - Une entrée par défaut dans un menu qui attendait sans fin démarre après 10 secondes.
-- `md5sum.txt` est remis à jour par `ntl_build_iso`. Restent aux classes des supports : la copie d'un `grub.cfg` dans une image FAT (`images/efiboot.img`), les entrées de systemd-boot.
+- `md5sum.txt` est remis à jour par `ntl_build_iso`.
+- systemd-boot (`SystemdBootMenu`) : une entrée par fichier de `loader/entries` ; `loader.conf` donne le choix par défaut.
+- Copie d'un menu dans la partition EFI de l'ISO (`images/efiboot.img`, archiso) : `ntl_efi_menus` (`host/efi.sh`) la change dans l'image FAT, agrandie s'il le faut.
+
+**Fedora, Red Hat, openSUSE, Arch.**
+- Étiquette du volume : dracut et Anaconda cherchent le support par elle. La changer (`MediaLabel`) change les menus, `.treeinfo` et la partition EFI ; Agama
+  l'a dans son initrd, Arch cherche un fichier `boot/<date>.uuid`. Une image extraite l'a perdue : `FolderMedia` la lit dans les menus, et `ntl_iso_boot_other`
+  refait la partition EFI et le démarrage.
+- `AnacondaMedia`, `SuseMedia` : `ntlike/auto.ks`, `auto.json` ou `auto.xml`, la charge `ntlike/run.sh`, et une entrée de menu qui les nomme. `install/media.sh` retrouve le
+  support de l'installeur monté, démonté ou servi par le réseau (`ntlike/.list`), puis lance `install.sh` dans le système installé.
+- Disques : `storage.sh` choisit et prépare sur le poste. Kickstart : `%pre` écrit la partie `part`. Agama : `inst.script` complète le profil avant `inst.auto`.
+  AutoYaST : `pre-scripts` écrit `modified.xml`. archinstall : NTLike partitionne et monte, archinstall installe dans `/mnt` (`pre_mounted_config`).
+- Dépôt du support (`rpm.sh`, `RpmMediaPool`) : `ntlike/repo`, paquets et dépendances pris par `dnf` dans un système vide de la même version, index de `createrepo_c`.
+- `LiveRootMedia` (`FedoraLiveMedia`, `ArchisoMedia`) : le système entier est refait dans sa forme (squashfs, erofs, ext4 dans un squashfs) par
+  `ntl_live_pack` ; son noyau et son initrd (dracut, mkinitcpio) suivent ceux du système (`ntl_live_kernel`) ; la somme et la signature d'archiso sont refaites ou retirées.
+- SELinux : `ntl_labels` étiquette avec la règle de l'image (`setfiles`) tout le système. Dans un overlay, `setfiles` saute les fichiers sans rien dire : ils lui sont nommés un à un. Sans `setfiles`, un système installé reçoit
+  `/.autorelabel` ; pas une session live, qui l'exécuterait à chaque démarrage.
+- Somme inscrite dans l'ISO (`implantisomd5`), que contrôle « Test this media » : refaite par `ntl_media_sum`.
+- Installeur de la session live (`ntl_live_install`) : un `post-scripts/*.ks` d'Anaconda, ou un `shellprocess` de Calamares avant le dernier « umount ».
 
 **Sorties d'un système.** `LinuxRootOutputs.Plan` prend une racine ouverte (couches, archive ou disque) et ajoute disques, archives et distribution WSL.
 - La racine à livrer est une vue par-dessus le système ouvert : préparation générale, noyau et GRUB n'y changent que le résultat, jamais l'ISO.

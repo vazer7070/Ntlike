@@ -12,7 +12,7 @@ namespace Ntlike.Core.Linux.Media;
 /// Installeur Debian (Debian, Ubuntu Server « legacy ») : l'ISO refaite porte les étapes, que l'installeur lance lui-même à la fin de toute
 /// installation, même manuelle ; les réponses, chacune dans un petit initrd ; les paquets ajoutés, avec leurs dépendances.
 /// </summary>
-public sealed class DebianInstallerMedia : InstallerMedia
+public sealed class DebianInstallerMedia : LinuxMedia
 {
     public override IReadOnlyList<LinuxImageKind> Kinds { get; } = [LinuxImageKind.DebianInstaller];
 

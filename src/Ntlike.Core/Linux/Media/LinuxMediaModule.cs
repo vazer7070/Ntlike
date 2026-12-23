@@ -91,9 +91,9 @@ public sealed partial class LinuxMediaModule : LinuxModule
             }
         }
 
-        if (media.Packages.Count > 0 && context.Image is { Kind: not (LinuxImageKind.Casper or LinuxImageKind.DebianLive or LinuxImageKind.DebianInstaller) })
+        if (media.Packages.Count > 0 && context.Image is { Kind: LinuxImageKind.LiveOs or LinuxImageKind.Archiso or LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
         {
-            context.Warn("NTL-LMED-119", Prefix + "packages", "Paquets joints au support : images Debian et Ubuntu seulement.");
+            context.Warn("NTL-LMED-119", Prefix + "packages", "Cette image n'a pas de support où joindre des paquets.");
         }
 
         CheckIso(context);
@@ -187,7 +187,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
     }
 
     /// <summary>Paquet pris sur l'ordinateur, fichier ou dossier, et non dans les dépôts.</summary>
-    public static bool IsFile(string package) => package is not null && (package.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) || package.IndexOfAny(['\\', '{']) >= 0
+    public static bool IsFile(string package) => package is not null && (package.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) || package.EndsWith(".rpm", StringComparison.OrdinalIgnoreCase) || package.IndexOfAny(['\\', '{']) >= 0
         || package.StartsWith('/') || (package.Length > 1 && package[1] == ':'));
 
     /// <summary>Vrai si ce motif de retrait peut toucher au contenu d'un dossier du support.</summary>
@@ -277,9 +277,9 @@ public sealed partial class LinuxMediaModule : LinuxModule
             }
         }
 
-        if (media.StartCommands.Count > 0 && context.Image is { Kind: not (LinuxImageKind.Casper or LinuxImageKind.DebianLive) })
+        if (media.StartCommands.Count > 0 && context.Image is { Kind: not (LinuxImageKind.Casper or LinuxImageKind.DebianLive or LinuxImageKind.LiveOs or LinuxImageKind.Archiso) })
         {
-            context.Warn("NTL-LMED-117", Prefix + "startCommands", "Commandes au démarrage : images live de Debian et d'Ubuntu seulement.");
+            context.Warn("NTL-LMED-117", Prefix + "startCommands", "Commandes au démarrage : cette image n'a pas de session live.");
         }
 
         if (media.InstalledKernel && context.Options.Kernel.Install.Count == 0)
@@ -302,9 +302,9 @@ public sealed partial class LinuxMediaModule : LinuxModule
             {
                 context.Error("NTL-LMED-112", "linux.output.iso.label", "Étiquette impossible.", "32 caractères au plus, sans accent.");
             }
-            else if (context.Image is { Kind: LinuxImageKind.Anaconda or LinuxImageKind.LiveOs or LinuxImageKind.SuseInstaller or LinuxImageKind.Archiso } image && image.Label != label)
+            else if (context.Image is { Kind: LinuxImageKind.Anaconda or LinuxImageKind.LiveOs or LinuxImageKind.SuseInstaller or LinuxImageKind.Archiso } && MediaLabel.Clean(label.Trim()) != label.Trim())
             {
-                context.Warn("NTL-LMED-113", "linux.output.iso.label", "Cette image cherche son support par son étiquette.");
+                context.Warn("NTL-LMED-113", "linux.output.iso.label", $"Étiquette écrite « {MediaLabel.Clean(label.Trim())} ».", "Les menus de cette image cherchent leur support par ce nom, sans espace ni signe.");
             }
         }
 
@@ -314,6 +314,6 @@ public sealed partial class LinuxMediaModule : LinuxModule
         }
     }
 
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?([=/][^\s]+)?\^?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^@?\^?[A-Za-z0-9][A-Za-z0-9+._-]*(:[a-z0-9]+)?([=/][^\s]+)?\^?$", RegexOptions.CultureInvariant)]
     private static partial Regex PackageName();
 }

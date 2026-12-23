@@ -39,12 +39,15 @@ public sealed class LiveMediaTests
     public void Every_iso_built_is_delivered()
     {
         LinuxImageInfo[] images =
-            [LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop(), LinuxSamples.UbuntuLegacy(), LinuxSamples.DebianInstaller(), LinuxSamples.Mint(), LinuxSamples.AlmaLinux(), LinuxSamples.Arch()];
+        [
+            LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop(), LinuxSamples.UbuntuLegacy(), LinuxSamples.DebianInstaller(), LinuxSamples.Mint(),
+            LinuxSamples.AlmaLinux(), LinuxSamples.FedoraLive(), LinuxSamples.Leap15(), LinuxSamples.Leap16(), LinuxSamples.Arch(),
+        ];
         foreach (var image in images)
         {
             var plan = Plan(image, l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
             var calls = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().SelectMany(a => a.Script.Body.Split('\n')).Select(l => l.Split(' ')[0]).Where(l => l is "ntl_build_iso" or "ntl_deliver_iso");
-            Assert.True(calls.ToList() is [] or ["ntl_build_iso", "ntl_deliver_iso"], image.Name);
+            Assert.True(calls.ToList() is ["ntl_build_iso", "ntl_deliver_iso"], image.Name);
         }
     }
 
