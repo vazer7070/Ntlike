@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Media;
-using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 

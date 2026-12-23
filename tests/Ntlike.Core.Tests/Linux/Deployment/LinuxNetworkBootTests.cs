@@ -11,12 +11,14 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Deployment.Fog;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux.Deployment;
@@ -97,7 +99,7 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
                 .Select(l => l.Split(' ', 4)).Where(l => l.Length > 2 && l[1].StartsWith("mirror/", StringComparison.Ordinal)).ToDictionary(l => l[1], l => l.ElementAtOrDefault(3) ?? string.Empty, StringComparer.Ordinal);
             Assert.Equal(!offline || proxy is not null, answers.Count > 0);
             Assert.All(answers, a => Assert.Equal(a.Value, words.FirstOrDefault(w => w.StartsWith(a.Key + "=", StringComparison.Ordinal))?[(a.Key.Length + 1)..] ?? (a.Key.EndsWith("proxy", StringComparison.Ordinal) ? proxy : a.Key == "mirror/protocol" ? "http" : null)));
-            Assert.Contains(answers, a => proxy is null || a.Value.EndsWith(proxy, StringComparison.Ordinal));
+            Assert.True(proxy is null || answers.Values.Any(a => a.EndsWith(proxy, StringComparison.Ordinal)));
         }
     }
 

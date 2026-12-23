@@ -13,6 +13,7 @@ using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
 
@@ -50,10 +51,10 @@ public sealed class LinuxNetworkStepsTests : IDisposable
         var entries = media.Entries(new(), null);
         Assert.All(entries.SelectMany(e => e.Initrds.Prepend(e.Kernel)), p => Assert.Contains(p, web.Keys));
         var prepared = entries.Where(e => e.Title is "Installation automatique" or "Salle").ToList();
-        Assert.Equal(name == "fedora" ? 0 : 2, prepared.Count);
+        Assert.Equal(2, prepared.Count);
 
         var archive = web.TryGetValue("netboot/ntlike.gz", out var added) ? Unpack(Read(added)) : [];
-        foreach (var (entry, id) in (prepared.Count > 0 ? prepared : [.. entries]).Select((e, i) => (e, prepared.Count > 0 && e.Title == "Salle" ? "auto-2" : "auto")))
+        foreach (var (entry, id) in prepared.Select(e => (e, e.Title == "Salle" ? "auto-2" : "auto")))
         {
             // Tout ce que l'entrée nomme existe là où le poste le cherche.
             foreach (var word in entry.Arguments)
@@ -124,7 +125,8 @@ public sealed class LinuxNetworkStepsTests : IDisposable
         var context = new LinuxPlanContext(new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), new NoPlanInputs()), image);
         var work = LinuxPlanBuilder.Collect(context, LinuxModules.All);
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in LinuxBootMenus.Apply(image, work.Content, preset.Linux.Media).Concat(work.Content.Files).Concat(LinuxInstallPayload.Files(context, work.Install)))
+        var menus = LinuxBootMenus.Apply(image, work.Content, preset.Linux.Media).ToList();
+        foreach (var file in menus.Concat(work.Content.Files).Concat(LinuxInstallPayload.Files(context, work.Install)))
         {
             texts[file.Path] = file.Content ?? "x";
         }
@@ -156,10 +158,15 @@ public sealed class LinuxNetworkStepsTests : IDisposable
         }
 
         var texted = files;
-        var changed = image with { Texts = image.Texts.Keys.ToDictionary(k => k, k => texted[k]) };
+        var changed = image with { Texts = image.Texts.Keys.Union(menus.Select(m => m.Path)).ToDictionary(k => k, k => texted[k]) };
         foreach (var path in LinuxBootMenus.Read(changed).Where(e => e.StartsImage).SelectMany(e => e.Initrds.Append(e.Kernel!)).Select(p => p[(p.IndexOf(')', StringComparison.Ordinal) + 1)..].TrimStart('/')))
         {
             files.TryAdd(path, "x");
+        }
+
+        if (image.Installer == LinuxInstaller.Agama)
+        {
+            files["install/repodata/repomd.xml"] = "x";
         }
 
         if (image.Kind == LinuxImageKind.DebianInstaller)
@@ -175,7 +182,10 @@ public sealed class LinuxNetworkStepsTests : IDisposable
     {
         "server" => LinuxSamples.UbuntuServer(),
         "server-20.04" => LinuxSamples.UbuntuServer() with { Version = "20.04.6", Codename = "focal" },
-        "desktop" => LinuxSamples.UbuntuDesktop(),
+        "desktop" => LinuxSamples.UbuntuDesktop() with
+        {
+            Texts = new Dictionary<string, string> { ["boot/grub/grub.cfg"] = "menuentry \"Try or Install Ubuntu\" {\n\tlinux\t/casper/vmlinuz  --- quiet splash\n\tinitrd\t/casper/initrd\n}\n" },
+        },
         "mint" => LinuxSamples.Mint() with
         {
             Texts = new Dictionary<string, string> { ["boot/grub/grub.cfg"] = "menuentry \"Start Linux Mint\" {\n\tlinux\t/casper/vmlinuz  file=/cdrom/preseed/linuxmint.seed boot=casper quiet splash --\n\tinitrd\t/casper/initrd.lz\n}\n" },
