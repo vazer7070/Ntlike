@@ -23,6 +23,12 @@ public sealed class LinuxMediaContent
     /// <summary>Paramètres du noyau pour le support seulement, ajoutés à toutes les entrées qui démarrent l'image.</summary>
     public List<string> KernelParameters { get; } = [];
 
+    /// <summary>Paramètres des seules entrées qui démarrent le noyau principal de l'image (<c>layerfs-path=</c>).</summary>
+    public List<string> MainKernelParameters { get; } = [];
+
+    /// <summary>initrd ajoutés à toutes les entrées qui démarrent l'image, par chemin sur le support, chargés après le premier.</summary>
+    public List<string> Initrds { get; } = [];
+
     /// <summary>Paramètres du noyau du système installé.</summary>
     public List<string> InstalledKernelParameters { get; } = [];
 

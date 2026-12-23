@@ -57,11 +57,16 @@ internal sealed partial class GrubMenu
         {
             var line = new KernelLine(command.Words.Skip(1), Quote);
             var before = line.ToString();
-            var after = line.Change(changes).ToString();
+            var after = line.Change(changes, command.Words[0].Value).ToString();
             if (after != before)
             {
                 edits.Add((command.ArgumentsStart, command.End, after.Length > 0 ? " " + after : string.Empty));
             }
+        }
+
+        if (changes.Initrds.Count > 0)
+        {
+            edits.AddRange(kept.Where(e => e.StartsImage).Select(e => (e.Initrd!.End, e.Initrd.End, string.Concat(changes.Initrds.Select(i => " " + Quote(i))))));
         }
 
         var main = _entries.FirstOrDefault(e => e.StartsImage);
@@ -100,14 +105,14 @@ internal sealed partial class GrubMenu
     {
         var kernel = main.Kernels[0];
         var initrd = main.Initrd!;
-        var line = Line(main)!.Change(changes);
+        var line = Line(main)!.Change(changes, kernel.Words[0].Value);
         line.Remove(entry.Without);
         line.Add(entry.Parameters);
         var body = Edit(
             _text[main.BodyStart..main.BodyEnd],
             [
                 (kernel.Start - main.BodyStart, kernel.End - main.BodyStart, string.Join(' ', new[] { entry.Kernel is { } k ? Quote(k) : kernel.Words[0].Raw, line.ToString() }.Where(s => s.Length > 0))),
-                (initrd.Start - main.BodyStart, initrd.End - main.BodyStart, string.Join(' ', (entry.Initrd is { } i ? [Quote(i)] : initrd.Words.Select(w => w.Raw)).Concat(entry.Initrds.Select(Quote)))),
+                (initrd.Start - main.BodyStart, initrd.End - main.BodyStart, string.Join(' ', (entry.Initrd is { } i ? [Quote(i)] : initrd.Words.Select(w => w.Raw)).Concat(changes.Initrds.Concat(entry.Initrds).Select(Quote)))),
             ]);
         var classes = string.Concat(main.Classes.Select(c => " --class " + c));
         return $"menuentry {Literal(entry.Title)}{classes} --id {BootMenuChanges.NameOf(entry)} {{{(body.StartsWith('\n') ? string.Empty : "\n")}{body}}}\n";
