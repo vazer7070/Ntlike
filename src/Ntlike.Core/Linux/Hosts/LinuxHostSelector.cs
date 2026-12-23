@@ -15,6 +15,9 @@ public sealed class LinuxHostSelector(IWslMachine machine, ISecretResolver secre
 
     public LinuxHostSettings Settings => settings();
 
+    /// <summary>Appelé quand la machine SSH refuse un mot de passe : une réponse gardée en mémoire est à oublier.</summary>
+    public Action? SecretRefused { get; init; }
+
     public string Name => Current.Name;
 
     public string? Problem => Current.Problem;
@@ -107,7 +110,7 @@ public sealed class LinuxHostSelector(IWslMachine machine, ISecretResolver secre
         return kind switch
         {
             LinuxHostKind.Local => new LocalLinuxHost(folder) { CacheLimit = options.CacheLimitBytes },
-            LinuxHostKind.Ssh => new SshLinuxHost(options.Ssh, secrets, folder) { CacheLimit = options.CacheLimitBytes },
+            LinuxHostKind.Ssh => new SshLinuxHost(options.Ssh, secrets, folder) { CacheLimit = options.CacheLimitBytes, SecretRefused = SecretRefused },
             _ => new WslLinuxHost(Machine, workDirectory: folder) { CacheLimit = options.CacheLimitBytes },
         };
     }

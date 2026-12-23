@@ -281,6 +281,11 @@ internal sealed class LinuxShellSession : ILinuxSession
 
     private LinuxHostException Stopped()
     {
+        if (_transport.Exit is { IsCompletedSuccessfully: true, Result: null })
+        {
+            return new LinuxHostException($"Liaison perdue avec {_host.Name}.");
+        }
+
         var details = _transport.Errors.Trim();
         return new LinuxHostException("La session Linux s'est arrêtée." + (details.Length > 0 ? " " + details : string.Empty));
     }

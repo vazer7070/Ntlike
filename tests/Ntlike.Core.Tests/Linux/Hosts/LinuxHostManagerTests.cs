@@ -94,6 +94,28 @@ public sealed class LinuxHostManagerTests(ITestOutputHelper output) : IDisposabl
     }
 
     [Fact]
+    public async Task Offline_package_is_installed_with_the_platform()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var (manager, machine, files) = Create();
+        machine.HasPackage = false;
+        machine.RefusesElevation = true;
+        var refused = await Assert.ThrowsAsync<LinuxHostException>(() => manager.InstallAsync(files with { WslPackage = "/x/wsl.msi" }));
+        Assert.Equal(LinuxHostState.RightsMissing, refused.State);
+
+        machine.RefusesElevation = false;
+        Assert.True((await manager.InstallAsync(files with { WslPackage = "/x/wsl.msi" })).IsReady);
+
+        Assert.Equal(["dism.exe", "msiexec.exe"], machine.WindowsCalls.Select(c => c.Split(' ')[0]));
+        Assert.Contains("/i /x/wsl.msi /qn", machine.WindowsCalls[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("--install --no-distribution", machine.Calls);
+    }
+
+    [Fact]
     public async Task Failures_give_their_reason()
     {
         if (!LinuxMachine.IsUsable)
@@ -147,7 +169,7 @@ public sealed class LinuxHostManagerTests(ITestOutputHelper output) : IDisposabl
         var view = _directory + "/ntlike-distribution";
         File.WriteAllText(view, View.Replace("@@PROGRAMS@@", string.Join(' ', LinuxTools.Programs), StringComparison.Ordinal).ReplaceLineEndings("\n") + "\n" + more + "\n");
         var hosts = new LinuxHostSelector(machine, SecretResolver.Basic, () => settings);
-        return (new LinuxHostManager(hosts, new FileDownloader(DownloadHttp.CreateClient()), new ProcessRunner()), machine, new LinuxInstallFiles { Distribution = view });
+        return (new LinuxHostManager(hosts, new FileDownloader(DownloadHttp.CreateClient())), machine, new LinuxInstallFiles { Distribution = view });
     }
 
     private sealed class Steps : IProgress<LinuxHostProgress>

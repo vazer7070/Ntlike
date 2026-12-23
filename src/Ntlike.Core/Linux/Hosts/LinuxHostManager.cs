@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Ntlike.Core.Downloads;
-using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Utilities;
 
@@ -32,7 +31,32 @@ public sealed record LinuxBaseImage(string Address, long Size, string Sha256)
 }
 
 /// <summary>État, installation, réparation, retrait et ménage du système Linux qui construit.</summary>
-public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader downloads, IProcessRunner processes)
+public interface ILinuxHostManager
+{
+    /// <summary>État complet ; démarre la distribution ou se connecte à la machine pour lire ses programmes et son cache.</summary>
+    Task<LinuxHostStatus> StatusAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Installe ce qui manque : WSL, la distribution et ses programmes ; sur une autre machine, les programmes seulement.</summary>
+    /// <returns>État après l'installation ; <see cref="LinuxHostState.RestartPending"/> demande un redémarrage, puis de recommencer.</returns>
+    /// <exception cref="LinuxHostException">Installation impossible.</exception>
+    Task<LinuxHostStatus> InstallAsync(LinuxInstallFiles? files = null, IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Refait la distribution, ou réinstalle les programmes d'une autre machine.</summary>
+    Task<LinuxHostStatus> RepairAsync(LinuxInstallFiles? files = null, IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Retire la distribution et son disque ; ailleurs, le dossier de travail et le cache. WSL et les programmes restent.</summary>
+    Task RemoveAsync(IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Vide le cache et efface ce qu'ont laissé des constructions tuées ; rend la place libérée.</summary>
+    /// <exception cref="LinuxHostException">Une construction est en cours.</exception>
+    Task<long> CleanAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Enregistre la distribution, prête à installer sur un ordinateur sans Internet. Le cache n'y est pas : il est vidé avant.</summary>
+    Task ExportAsync(string file, IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc cref="ILinuxHostManager" />
+public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader downloads) : ILinuxHostManager
 {
     /// <summary>Place demandée par la distribution et ses programmes, sans les constructions.</summary>
     private const long DistributionSpace = 3L * 1024 * 1024 * 1024;
@@ -46,7 +70,6 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
 
     private IWslMachine Machine => Hosts.Machine;
 
-    /// <summary>État complet ; démarre la distribution ou se connecte à la machine pour lire ses programmes et son cache.</summary>
     public async Task<LinuxHostStatus> StatusAsync(CancellationToken cancellationToken = default)
     {
         var kind = Hosts.Kind;
@@ -85,9 +108,6 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         }
     }
 
-    /// <summary>Installe ce qui manque : WSL, la distribution et ses programmes ; sur une autre machine, les programmes seulement.</summary>
-    /// <returns>État après l'installation ; <see cref="LinuxHostState.RestartPending"/> demande un redémarrage, puis de recommencer.</returns>
-    /// <exception cref="LinuxHostException">Installation impossible.</exception>
     public async Task<LinuxHostStatus> InstallAsync(LinuxInstallFiles? files = null, IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         files ??= new LinuxInstallFiles();
@@ -117,7 +137,6 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         return status.State is LinuxHostState.Ready or LinuxHostState.RestartPending or LinuxHostState.ToolsMissing ? status : throw Refused(status);
     }
 
-    /// <summary>Refait la distribution, ou réinstalle les programmes d'une autre machine.</summary>
     public async Task<LinuxHostStatus> RepairAsync(LinuxInstallFiles? files = null, IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         if (Hosts.Kind == LinuxHostKind.Wsl)
@@ -136,7 +155,6 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         return await StatusAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Retire la distribution et son disque ; ailleurs, le dossier de travail et le cache. WSL et les programmes restent.</summary>
     public async Task RemoveAsync(IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         if (Hosts.Kind == LinuxHostKind.Wsl)
@@ -150,8 +168,6 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         await host.ExecuteAsync($"rm -rf --one-file-system -- {LinuxShell.Quote(host.WorkDirectory)}", cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Vide le cache et efface ce qu'ont laissé des constructions tuées ; rend la place libérée.</summary>
-    /// <exception cref="LinuxHostException">Une construction est en cours.</exception>
     public async Task<long> CleanAsync(CancellationToken cancellationToken = default)
     {
         var host = Hosts.Current;
@@ -176,7 +192,6 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         return Math.Max(0, before - await UsedAsync(host, cancellationToken).ConfigureAwait(false));
     }
 
-    /// <summary>Enregistre la distribution, prête à installer sur un ordinateur sans Internet. Le cache n'y est pas : il est vidé avant.</summary>
     public async Task ExportAsync(string file, IProgress<LinuxHostProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(file);
@@ -274,39 +289,37 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
     private async Task InstallWslAsync(LinuxHostState state, string? package, IProgress<LinuxHostProgress>? progress, CancellationToken cancellationToken)
     {
         var facts = Machine.Read();
-        if (!facts.IsElevated)
-        {
-            throw new LinuxHostException("L'installation de WSL demande les droits d'administrateur.") { State = state };
-        }
-
         progress?.Report(new LinuxHostProgress("Installation de WSL"));
-        if (package is null && state == LinuxHostState.WslMissing && facts.Program is not null)
+        if (package is null && state == LinuxHostState.WslMissing && facts.Program is { } program)
         {
             // Son code de sortie n'est pas documenté quand un redémarrage est nécessaire : l'état est relu ensuite.
-            var result = await RunWslAsync(["--install", "--no-distribution"], Long, cancellationToken).ConfigureAwait(false);
-            if (result.ExitCode is not (0 or 3010) && Machine.Read() is { PackageVersion: null, RestartPending: false })
+            var code = await Machine.RunElevatedAsync(program, ["--install", "--no-distribution"], cancellationToken).ConfigureAwait(false);
+            if (code is not (0 or 3010) && Machine.Read() is { PackageVersion: null, RestartPending: false })
             {
-                Check(result, "WSL ne s'est pas installé");
+                throw Failed("wsl --install", code);
             }
 
             return;
         }
 
         // Sans Internet, ou composant seul : les deux moitiés de « wsl --install ».
-        await RunWindowsAsync("dism.exe", "/Online /Enable-Feature /FeatureName:VirtualMachinePlatform /All /NoRestart /Quiet", [0, 3010], cancellationToken).ConfigureAwait(false);
+        await RunAsync("dism.exe", ["/Online", "/Enable-Feature", "/FeatureName:VirtualMachinePlatform", "/All", "/NoRestart", "/Quiet"], 0, 3010).ConfigureAwait(false);
         if (package is not null)
         {
-            await RunWindowsAsync("msiexec.exe", CommandLine.Join(["/i", package, "/qn", "/norestart"]), [0, 1638, 1641, 3010], cancellationToken).ConfigureAwait(false);
+            await RunAsync("msiexec.exe", ["/i", Path.GetFullPath(package), "/qn", "/norestart"], 0, 1638, 1641, 3010).ConfigureAwait(false);
         }
-    }
 
-    private async Task RunWindowsAsync(string program, string arguments, int[] accepted, CancellationToken cancellationToken)
-    {
-        var result = await processes.RunAsync(new ProcessRequest(program, arguments) { Timeout = Long }, null, cancellationToken).ConfigureAwait(false);
-        if (!accepted.Contains(result.ExitCode))
+        async Task RunAsync(string name, string[] arguments, params int[] accepted)
         {
-            throw new LinuxHostException($"WSL ne s'est pas installé : {program}, code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}.");
+            var code = await Machine.RunElevatedAsync(name, arguments, cancellationToken).ConfigureAwait(false);
+            if (!accepted.Contains(code))
+            {
+                throw Failed(name, code);
+            }
         }
+
+        static LinuxHostException Failed(string name, int code) =>
+            new($"WSL ne s'est pas installé : {name}, code {code.ToString(CultureInfo.InvariantCulture)}.") { State = LinuxHostState.WslMissing };
     }
 
     private async Task ImportAsync(string? archive, IProgress<LinuxHostProgress>? progress, CancellationToken cancellationToken)

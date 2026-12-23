@@ -1,11 +1,14 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security;
 using System.Security.Principal;
 using System.Text.Json;
 using Microsoft.Win32;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Platform.Windows.Wsl;
 
@@ -65,6 +68,30 @@ public sealed class WindowsWslMachine(IProcessRunner processes) : IWslMachine
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
             return unknown;
+        }
+    }
+
+    public async Task<int> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var info = Elevation.IsElevated()
+            ? new ProcessStartInfo(program, CommandLine.Join(arguments)) { UseShellExecute = false, CreateNoWindow = true }
+            : Elevation.CreateElevatedStartInfo(program, arguments);
+        info.WindowStyle = ProcessWindowStyle.Hidden;
+        info.WorkingDirectory = Environment.SystemDirectory;
+        try
+        {
+            using var process = Process.Start(info) ?? throw new LinuxHostException($"Impossible de démarrer « {program} ».");
+            // Une installation commencée va à son terme : l'arrêter au milieu laisserait un composant à moitié posé.
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return process.ExitCode;
+        }
+        catch (Win32Exception ex)
+        {
+            const int cancelled = 1223, denied = 5, elevationRequired = 740;
+            throw ex.NativeErrorCode is cancelled or denied or elevationRequired
+                ? new LinuxHostException("L'installation de WSL demande les droits d'administrateur.", ex) { State = LinuxHostState.RightsMissing }
+                : new LinuxHostException($"Impossible de démarrer « {program} » : {ex.Message}", ex);
         }
     }
 

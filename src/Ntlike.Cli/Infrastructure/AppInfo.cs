@@ -37,6 +37,9 @@ public static class ExitCodes
     /// <summary>Une vérification faite avant la première étape a échoué (droits FOG, clé SSH, Hyper-V) : rien n'a été exécuté.</summary>
     public const int ChecksFailed = 10;
 
+    /// <summary>Windows doit redémarrer avant la suite (installation de WSL).</summary>
+    public const int RestartRequired = 11;
+
     /// <summary>Opération annulée (Ctrl+C).</summary>
     public const int Cancelled = 130;
 }

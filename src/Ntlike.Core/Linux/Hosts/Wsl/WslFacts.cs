@@ -47,6 +47,10 @@ public interface IWslMachine
     WslFacts Read();
 
     Task<WslVirtualization> ReadVirtualizationAsync(CancellationToken cancellationToken);
+
+    /// <summary>Exécute un programme avec les droits d'administrateur, demandés à l'utilisateur s'ils manquent ; rend son code de sortie.</summary>
+    /// <exception cref="LinuxHostException">Droits refusés (<see cref="LinuxHostState.RightsMissing"/>).</exception>
+    Task<int> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
 }
 
 /// <summary>Machine sans WSL (NTLike hors de Windows).</summary>
@@ -56,6 +60,9 @@ public sealed class NoWslMachine : IWslMachine
 
     public Task<WslVirtualization> ReadVirtualizationAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new WslVirtualization(null, false, false, null));
+
+    public Task<int> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
+        throw new LinuxHostException(LinuxHostStates.Message(LinuxHostState.WrongSystem)) { State = LinuxHostState.WrongSystem };
 }
 
 /// <summary>État de WSL d'après ces lectures, jamais d'après les textes de <c>wsl.exe</c>, qui sont traduits.</summary>

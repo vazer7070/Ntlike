@@ -1,3 +1,4 @@
+using Ntlike.Core.Linux.Hosts.Wsl;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
@@ -13,6 +14,7 @@ using Ntlike.Core.Security;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Platform.Windows;
 using Ntlike.Platform.Windows.Registry;
+using Ntlike.Platform.Windows.Wsl;
 
 namespace Ntlike.Gui;
 
@@ -58,6 +60,7 @@ public partial class App : Application
         services.AddSingleton<IUsbKeyDialog, WpfUsbKeyDialog>();
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
+        services.AddSingleton<IWslMachine, WindowsWslMachine>();
         services.AddSingleton<IHostEnvironment>(_ => new HostEnvironment(Elevation.IsElevated));
         services.AddNtlikeApp();
         Services = services.BuildServiceProvider();

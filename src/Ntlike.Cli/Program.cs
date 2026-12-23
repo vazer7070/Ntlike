@@ -9,6 +9,7 @@ using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Secret;
@@ -431,8 +432,37 @@ public static class Program
                 .WithExample("secret", "check", "poste.ntlike.json", "--strict", "--json");
         });
 
+        config.AddBranch("linux", linux =>
+        {
+            linux.SetDescription("Système Linux qui construit les images Linux : WSL 2, cet ordinateur ou une machine SSH.");
+            linux.AddCommand<LinuxStatusCommand>("status")
+                .WithDescription("Affiche l'état du système Linux ; code de sortie 1 s'il n'est pas prêt.")
+                .WithExample("linux", "status")
+                .WithExample("linux", "status", "--linux-host", "root@srv-linux", "--json");
+            linux.AddCommand<LinuxInstallCommand>("install")
+                .WithDescription("Installe ce qui manque : WSL, la distribution NTLike, les programmes.")
+                .WithExample("linux", "install")
+                .WithExample("linux", "install", "--distribution", @"D:\NTLike\ntlike.tar.gz", "--wsl-package", @"D:\NTLike\wsl.2.6.3.0.x64.msi", "--yes");
+            linux.AddCommand<LinuxRepairCommand>("repair")
+                .WithDescription("Refait la distribution NTLike, ou réinstalle les programmes d'une autre machine.")
+                .WithExample("linux", "repair", "--yes");
+            linux.AddCommand<LinuxRemoveCommand>("remove")
+                .WithDescription("Retire la distribution NTLike et son disque ; ailleurs, le dossier de travail.")
+                .WithExample("linux", "remove", "--yes");
+            linux.AddCommand<LinuxCleanCommand>("clean")
+                .WithDescription("Vide le cache et efface ce qu'ont laissé des constructions interrompues.")
+                .WithExample("linux", "clean");
+            linux.AddCommand<LinuxExportCommand>("export")
+                .WithDescription("Enregistre la distribution NTLike pour un ordinateur sans Internet.")
+                .WithExample("linux", "export", "-o", @"D:\NTLike\ntlike.tar.gz");
+            linux.AddCommand<LinuxSetCommand>("set")
+                .WithDescription("Affiche ou change les réglages du système Linux, communs avec la fenêtre.")
+                .WithExample("linux", "set", "--linux-host", "admin@srv-linux:2222", "--linux-key", @"C:\Users\admin\.ssh\id_ed25519")
+                .WithExample("linux", "set", "--linux-host", "auto", "--cache-limit", "40");
+        });
+
         config.AddCommand<ToolsCommand>("tools")
-            .WithDescription("Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell), les droits et le système.")
+            .WithDescription("Affiche les outils détectés (DISM, ADK, oscdimg, PowerShell, programmes Linux), les droits et le système.")
             .WithExample("tools", "--json");
 
         config.AddCommand<VersionCommand>("version")

@@ -106,6 +106,28 @@ internal sealed class FakeWslMachine : IWslMachine
     public Task<WslVirtualization> ReadVirtualizationAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new WslVirtualization(true, !NeedsRestart, true, "Ordinateur d'essai"));
 
+    /// <summary>Réponse à la demande de droits d'administrateur.</summary>
+    public bool RefusesElevation { get; set; }
+
+    public async Task<int> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken) => RefusesElevation
+        ? throw new LinuxHostException("Droits refusés.") { State = LinuxHostState.RightsMissing }
+        : program == Program ? (await new WslCommand(program).RunAsync(arguments, TimeSpan.FromMinutes(1), cancellationToken)).ExitCode
+        : Elevated(program, arguments);
+
+    /// <summary>Programmes de Windows lancés en administrateur.</summary>
+    public List<string> WindowsCalls { get; } = [];
+
+    private int Elevated(string program, IReadOnlyList<string> arguments)
+    {
+        WindowsCalls.Add(program + " " + string.Join(' ', arguments));
+        if (program == "msiexec.exe")
+        {
+            File.WriteAllText(_state + "/installed", string.Empty);
+        }
+
+        return 3010;
+    }
+
     /// <summary>Le prochain appel échoue avec ce code.</summary>
     public void Break(string? code)
     {

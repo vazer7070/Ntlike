@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Security;
+using Ntlike.Core.Serialization;
 
 namespace Ntlike.Core.Linux.Hosts;
 
@@ -39,6 +41,22 @@ public sealed class LinuxHostSettings
     /// <summary>Dépôt Ubuntu des programmes de la distribution ; null : celui d'Ubuntu.</summary>
     public string? Mirror { get; set; }
 
+    /// <summary>Ce qui empêche d'employer ce dossier de travail, ou null.</summary>
+    public static string? CheckWorkDirectory(string? path)
+    {
+        var text = path?.Trim() ?? string.Empty;
+        return text is ['/', not '/', ..] && !text.Split('/').Contains("..") && !text.Any(char.IsControl)
+            ? null
+            : "Dossier Linux absolu attendu (/var/tmp/ntlike).";
+    }
+
+    /// <summary>Adresse de dépôt utilisable par apt.</summary>
+    public static bool IsMirror(string? address) =>
+        Uri.TryCreate(address?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && !address!.Trim().Any(char.IsWhiteSpace);
+
+    /// <summary>Copie.</summary>
+    public LinuxHostSettings Clone() => NtlikeJson.Clone(this);
+
     [JsonIgnore]
     internal long? CacheLimitBytes => CacheLimit > 0 ? CacheLimit * 1024L * 1024 * 1024 : null;
 
@@ -69,8 +87,22 @@ public sealed class LinuxSshSettings
     /// <summary>Empreinte attendue de la clé de la machine (<c>SHA256:…</c>) ; sans elle, aucune connexion.</summary>
     public string? HostKeyFingerprint { get; set; }
 
+    /// <summary>Empreinte sous la forme <c>SHA256:…</c>, ou null si ce n'en est pas une.</summary>
+    public static string? NormalizeFingerprint(string? value) => FogServerShell.NormalizeFingerprint(value);
+
     [JsonIgnore]
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Host);
+
+    /// <summary><c>compte@machine</c>, suivi du port s'il n'est pas 22.</summary>
+    [JsonIgnore]
+    public string Address
+    {
+        get
+        {
+            var host = Host?.Trim() ?? string.Empty;
+            return $"{UserName}@" + (Port == 22 ? host : $"{(host.Contains(':', StringComparison.Ordinal) ? $"[{host}]" : host)}:{Port.ToString(CultureInfo.InvariantCulture)}");
+        }
+    }
 
     /// <summary>Copie dont l'hôte, le port et le compte viennent de <c>[compte@]machine[:port]</c>.</summary>
     /// <returns>Null si l'adresse est incorrecte.</returns>

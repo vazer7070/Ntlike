@@ -90,5 +90,7 @@ public sealed class WslStatesTests
         public WslFacts Read() => facts;
 
         public Task<WslVirtualization> ReadVirtualizationAsync(CancellationToken cancellationToken) => Task.FromResult(Running);
+
+        public Task<int> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken) => Task.FromResult(0);
     }
 }

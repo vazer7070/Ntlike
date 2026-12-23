@@ -162,7 +162,11 @@ public sealed class SshLinuxHostTests(ITestOutputHelper output) : IDisposable
         }
 
         using var server = new PrivateSshServer(_directory);
-        await using var host = new SshLinuxHost(server.Settings(), SecretResolver.Basic, server.Work);
+        await using var host = new SshLinuxHost(server.Settings(), SecretResolver.Basic, server.Work)
+        {
+            WatchInterval = TimeSpan.FromSeconds(1),
+            WatchTimeout = TimeSpan.FromSeconds(10),
+        };
         var session = await host.OpenAsync();
         var started = new TaskCompletionSource();
         var run = session.RunAsync(new LinuxScript { Name = "long", Place = LinuxPlace.Host, Body = "echo prêt; sleep 600" }, _ => started.TrySetResult());

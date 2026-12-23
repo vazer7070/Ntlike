@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Serialization;
 
 namespace Ntlike.App.Services;
@@ -58,6 +59,9 @@ public sealed class AppSettings
 
     /// <summary>Garde le fichier <c>.esd</c> téléchargé après la préparation du support.</summary>
     public bool KeepDownloadedEsd { get; set; }
+
+    /// <summary>Système Linux des constructions, commun avec la ligne de commande.</summary>
+    public LinuxHostSettings Linux { get; set; } = new();
 }
 
 public interface IAppSettingsStore

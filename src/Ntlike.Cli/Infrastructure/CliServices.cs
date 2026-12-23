@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
+using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads;
@@ -9,12 +10,16 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Platform.Windows;
 using Ntlike.Platform.Windows.Registry;
+using Ntlike.Platform.Windows.Wsl;
+using Spectre.Console;
+using Spectre.Console.Cli;
 
 namespace Ntlike.Cli;
 
@@ -42,7 +47,22 @@ public static class CliServices
         services.AddSingleton<IUpdateCatalog>(sp => new UpdateCatalogClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp => new FileDownloader(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IOnlineUpdateResolver, OnlineUpdateResolver>();
-        services.AddSingleton<ILinuxHost>(_ => OperatingSystem.IsWindows() ? new WslLinuxHost() : new LocalLinuxHost());
+        services.AddSingleton(_ => new LinuxHostSettingsFile());
+        services.AddSingleton<LinuxHostChoice>();
+        services.AddSingleton<ICommandInterceptor, LinuxHostInterceptor>();
+        services.AddSingleton<IWslMachine, WindowsWslMachine>();
+        services.AddSingleton(sp => new LinuxHostSelector(
+            sp.GetRequiredService<IWslMachine>(),
+            LinuxHostTrust.CreateSecrets(
+                sp.GetRequiredService<ErrorConsole>().ForPrompts(sp.GetRequiredService<IAnsiConsole>()),
+                sp.GetServices<ISecretProtector>(),
+                sp.GetRequiredService<IHostEnvironment>().GetEnvironmentVariable),
+            () => sp.GetRequiredService<LinuxHostChoice>().Settings));
+        services.AddSingleton<ILinuxHost>(sp => sp.GetRequiredService<LinuxHostSelector>());
+        services.AddSingleton<ILinuxHostManager, LinuxHostManager>();
+        services.AddSingleton<ILinuxHostKeys, LinuxHostKeys>();
+        services.AddSingleton<LinuxHostTrust>();
+        services.AddSingleton<LinuxCommandContext>();
         services.AddSingleton<LinuxSessions>();
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();

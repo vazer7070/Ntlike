@@ -18,10 +18,16 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SshClient? _client;
 
+    /// <summary>Annulé quand la liaison ne répond plus : SSH.NET ne le dit pas aux commandes en cours.</summary>
+    private CancellationToken _lost;
+
     /// <summary>Mot de passe attendu par <c>sudo</c> ; vide s'il n'en demande pas ; null tant que rien n'est su.</summary>
     private string? _sudo;
 
     private bool _isRoot;
+
+    /// <summary>Appelé quand la machine refuse un mot de passe : une réponse gardée en mémoire est à oublier.</summary>
+    public Action? SecretRefused { get; init; }
 
     public SshLinuxHost(LinuxSshSettings settings, ISecretResolver secrets, string workDirectory = "/var/tmp/ntlike")
         : base(NameOf(settings), workDirectory)
@@ -34,7 +40,15 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
         : FogServerShell.NormalizeFingerprint(_settings.HostKeyFingerprint) is null ? "Clé SSH de la machine à accepter"
         : null;
 
+    /// <summary>Temps entre deux contrôles de la liaison.</summary>
+    internal TimeSpan WatchInterval { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Sans réponse pendant ce temps, la liaison est perdue ; un envoi en cours sur une liaison lente retarde la réponse.</summary>
+    internal TimeSpan WatchTimeout { get; init; } = TimeSpan.FromSeconds(90);
+
     private string Host => _settings.Host!.Trim();
+
+    private bool HasKey => !string.IsNullOrWhiteSpace(_settings.KeyFile);
 
     private string User => string.IsNullOrWhiteSpace(_settings.UserName) ? "root" : _settings.UserName.Trim();
 
@@ -87,7 +101,7 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
             var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
             await PrepareRightsAsync(client, cancellationToken).ConfigureAwait(false);
             var sudo = _isRoot ? string.Empty : _sudo!.Length > 0 ? "sudo -k -S -p '' -- " : "sudo -n -- ";
-            var transport = new SshTransport(client, sudo + "/bin/bash " + string.Join(' ', arguments.Select(LinuxShell.Quote)));
+            var transport = new SshTransport(client, sudo + "/bin/bash " + string.Join(' ', arguments.Select(LinuxShell.Quote)), _lost);
             if (!_isRoot && _sudo is { Length: > 0 } password)
             {
                 // Lu par sudo sur l'entrée, avant tout le reste : jamais sur une ligne de commande.
@@ -112,6 +126,7 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
         if (!_isRoot && exitCode == 1)
         {
             _sudo = null;
+            SecretRefused?.Invoke();
             return new LinuxHostException($"sudo refuse le mot de passe ou les droits de {User}.") { State = LinuxHostState.RightsMissing };
         }
 
@@ -149,7 +164,7 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
             throw new LinuxHostException($"Clé SSH de {Host} à accepter : {key}") { State = LinuxHostState.SshKeyUnknown, HostKey = key };
         }
 
-        var password = Secret(_settings.Password, $"Mot de passe de {User}@{Host}") ?? string.Empty;
+        var password = (HasKey && _settings.Password is null ? null : ReadPassword()) ?? string.Empty;
         using var key1 = OpenKey();
         using var interactive = new KeyboardInteractiveAuthenticationMethod(User);
         interactive.AuthenticationPrompt += (_, e) =>
@@ -172,11 +187,7 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
         }
 
         string? changed = null;
-        var client = new SshClient(new ConnectionInfo(Host, _settings.Port, User, [.. methods]) { Timeout = TimeSpan.FromSeconds(30) })
-        {
-            // Une liaison perdue se voit ainsi sans attendre la fin d'une étape muette.
-            KeepAliveInterval = TimeSpan.FromSeconds(15),
-        };
+        var client = new SshClient(new ConnectionInfo(Host, _settings.Port, User, [.. methods]) { Timeout = TimeSpan.FromSeconds(30) });
         client.HostKeyReceived += (_, e) =>
         {
             e.CanTrust = string.Equals("SHA256:" + e.FingerPrintSHA256, expected, StringComparison.Ordinal);
@@ -185,11 +196,19 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
         try
         {
             await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            var lost = new CancellationTokenSource();
+            _lost = lost.Token;
+            _ = WatchAsync(client, lost);
             return _client = client;
         }
         catch (Exception ex)
         {
             client.Dispose();
+            if (ex is SshAuthenticationException && changed is null)
+            {
+                SecretRefused?.Invoke();
+            }
+
             throw ex switch
             {
                 _ when changed is not null => new LinuxHostException($"La clé SSH de {Host} a changé : {changed}. Connexion refusée.", ex)
@@ -203,6 +222,49 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
             };
         }
     }
+
+    /// <summary>
+    /// Ferme une liaison qui ne répond plus (câble débranché, machine éteinte) : une étape muette l'attendrait sans fin. Une réponse est
+    /// demandée, car un envoi seul ne dit rien de l'autre bout.
+    /// </summary>
+    private async Task WatchAsync(SshClient client, CancellationTokenSource lost)
+    {
+        try
+        {
+            while (client.IsConnected)
+            {
+                await Task.Delay(WatchInterval).ConfigureAwait(false);
+
+                // L'ouverture d'un canal attend sa réponse sans rendre la main.
+                await Task.Run(() => AnswersAsync(client)).WaitAsync(WatchTimeout).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (IsConnectionFailure(ex) || ex is TimeoutException or InvalidOperationException or OperationCanceledException)
+        {
+            await lost.CancelAsync().ConfigureAwait(false);
+            client.Dispose();
+        }
+    }
+
+    private static async Task AnswersAsync(SshClient client)
+    {
+        using var command = client.CreateCommand(":");
+        try
+        {
+            await command.ExecuteAsync().ConfigureAwait(false);
+        }
+        catch (SshOperationTimeoutException)
+        {
+            throw;
+        }
+        catch (SshException) when (client.IsConnected)
+        {
+            // Canal refusé (MaxSessions) : la machine répond.
+        }
+    }
+
+    /// <summary>Mot de passe du compte ; demandé s'il n'est pas dans les réglages.</summary>
+    private string? ReadPassword() => Secret(_settings.Password is { IsEmpty: false } known ? known : SecretValue.PromptAtBuild(), $"Mot de passe de {User}@{Host}");
 
     private string? Secret(SecretValue? value, string purpose)
     {
@@ -218,12 +280,12 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
 
     private PrivateKeyFile? OpenKey()
     {
-        if (string.IsNullOrWhiteSpace(_settings.KeyFile))
+        if (!HasKey)
         {
             return null;
         }
 
-        var file = _settings.KeyFile.Trim();
+        var file = _settings.KeyFile!.Trim();
         try
         {
             var phrase = Secret(_settings.KeyPassphrase, "Phrase de la clé SSH");
@@ -256,7 +318,7 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
         _sudo = command.ExitStatus switch
         {
             0 => string.Empty,
-            4 => Secret(_settings.Password, $"Mot de passe de {User}@{Host}") is { Length: > 0 } password
+            4 => ReadPassword() is { Length: > 0 } password
                 ? password
                 : throw new LinuxHostException($"sudo demande le mot de passe de {User} sur {Host}.") { State = LinuxHostState.RightsMissing },
             _ => throw new LinuxHostException($"{User} n'est pas root et sudo est absent de {Host}.") { State = LinuxHostState.RightsMissing },

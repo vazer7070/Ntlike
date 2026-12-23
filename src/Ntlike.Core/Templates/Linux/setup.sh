@@ -40,10 +40,9 @@ fi
 
 # setup_apt DÉBUT TÉLÉCHARGÉ FIN COMMANDE… : apt-get, dont l'avancement devient celui de l'étape.
 setup_apt() {
-    local from=$1 middle=$2 to=$3
+    local from=$1 middle=$2 to=$3 code=0 reader
     shift 3
-    apt-get -q -y -o Acquire::Retries=3 -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=false -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        -o APT::Status-Fd=5 "$@" 5> >(
+    exec 5> >(
         while IFS=: read -r kind _ percent _; do
             percent=${percent%%.*}
             [[ $percent =~ ^[0-9]+$ ]] || continue
@@ -52,6 +51,12 @@ setup_apt() {
                 pmstatus) ntl_progress $((middle + percent * (to - middle) / 100)) ;;
             esac
         done | uniq)
+    reader=$!
+    apt-get -q -y -o Acquire::Retries=3 -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=false -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        -o APT::Status-Fd=5 "$@" || code=$?
+    exec 5>&-
+    wait "$reader" || :
+    return "$code"
 }
 
 echo "Listes de paquets"
