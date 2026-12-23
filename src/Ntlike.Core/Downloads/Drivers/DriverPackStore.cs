@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
@@ -17,7 +18,8 @@ public sealed record StoredDriverPack(DriverPack Pack, string Folder);
 
 /// <summary>
 /// Télécharge et extrait les packs dans <c>Drivers\&lt;constructeur&gt;\&lt;modèle&gt;\&lt;système&gt;</c>. Une note à côté du dossier
-/// (<c>&lt;système&gt;.json</c>) dit ce qu'il contient : il ressert sans réseau.
+/// (<c>&lt;système&gt;.json</c>) dit ce qu'il contient : il ressert sans réseau. Un second pack de même nom a son propre dossier
+/// (<c>&lt;système&gt; (3f2a)</c>).
 /// </summary>
 /// <remarks>
 /// Seuls programmes lancés : <c>expand.exe</c>, et l'auto-extracteur d'un constructeur connu dont l'empreinte est celle du catalogue
@@ -26,6 +28,9 @@ public sealed record StoredDriverPack(DriverPack Pack, string Folder);
 public sealed class DriverPackStore
 {
     private const int MaxNameLength = 48;
+
+    /// <summary>Deux téléchargements ne choisissent pas leur dossier en même temps.</summary>
+    private static readonly Lock Placing = new();
 
     private static readonly string[] ArchiveExtensions = [".cab", ".zip", ".exe"];
 
@@ -50,13 +55,21 @@ public sealed class DriverPackStore
     /// <summary>Racine des packs d'un espace de travail.</summary>
     public static string DefaultRoot(string workspaceRoot) => UpdateStore.Join(workspaceRoot, "Drivers");
 
-    /// <summary>Dossier des pilotes d'un pack.</summary>
-    public static string FolderOf(string root, DriverPack pack)
+    /// <summary>
+    /// Dossier des pilotes d'un pack, suivi d'un suffixe tiré de son adresse si un autre pack occupe déjà ce nom.
+    /// </summary>
+    /// <param name="root">Racine des packs.</param>
+    /// <param name="pack">Pack.</param>
+    /// <param name="planned">Autres packs de la même construction, pas encore extraits.</param>
+    public static string FolderOf(string root, DriverPack pack, IEnumerable<ResolvedDriverPack>? planned = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return UpdateStore.Join(
-            UpdateStore.Join(UpdateStore.Join(root, SafeName(pack.Manufacturer, "Autre")), SafeName(pack.Model, "Tous les modèles")),
-            SafeName(pack.Os?.Text ?? string.Empty, "Toutes versions"));
+        var others = (planned ?? []).Where(p => !IsAt(p.Pack, pack.Address)).Select(p => p.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name = NamedFolder(root, pack);
+        return new[] { 0, 4, 8, 16 }
+            .Select(length => length == 0 ? name : name + Suffix(pack, length))
+            .FirstOrDefault(f => !others.Contains(f) && (ReadNote(f + ".json") is not { } owner || IsAt(owner.Pack, pack.Address)))
+            ?? name + Suffix(pack, 64);
     }
 
     /// <summary>Packs déjà extraits sous une racine.</summary>
@@ -122,12 +135,15 @@ public sealed class DriverPackStore
             throw new DownloadException(DownloadErrorKind.Preparation, refusal);
         }
 
-        var folder = FolderOf(root, pack);
         try
         {
             if (Find(root, pack) is { } present)
             {
-                WriteNote(root, folder, pack, present);
+                lock (Placing)
+                {
+                    WriteNote(root, FolderOf(root, pack), pack, present);
+                }
+
                 return present;
             }
 
@@ -137,18 +153,23 @@ public sealed class DriverPackStore
 
             // Dossier court et sans espace : les auto-extracteurs y créent des chemins profonds.
             var temporary = UpdateStore.Join(root, "~" + Guid.NewGuid().ToString("N")[..6]);
+            string folder;
             try
             {
                 await ExtractAsync(archive, temporary, pack, cancellationToken).ConfigureAwait(false);
-                FileTree.Delete(folder);
-                Directory.Move(temporary, folder);
+                lock (Placing)
+                {
+                    folder = FolderOf(root, pack);
+                    FileTree.Delete(folder);
+                    Directory.Move(temporary, folder);
+                    WriteNote(root, folder, pack, folder);
+                }
             }
             finally
             {
                 TryDelete(temporary);
             }
 
-            WriteNote(root, folder, pack, folder);
             File.Delete(archive);
             return folder;
         }
@@ -182,7 +203,8 @@ public sealed class DriverPackStore
     /// <summary>Octets déjà reçus d'un pack.</summary>
     public static long ReceivedBytes(string root, DriverPack pack) => FileDownloader.ReceivedBytes(ArchivePath(root, pack));
 
-    internal static string ArchivePath(string root, DriverPack pack) => FolderOf(root, pack) + pack.Extension;
+    /// <summary>Fichier reçu d'un pack : son nom ne dépend que du pack, pour qu'une reprise ne prenne jamais celui d'un autre.</summary>
+    internal static string ArchivePath(string root, DriverPack pack) => NamedFolder(root, pack) + Suffix(pack, 4) + pack.Extension;
 
     /// <summary>Nom de dossier Windows lisible.</summary>
     internal static string SafeName(string name, string fallback)
@@ -194,6 +216,16 @@ public sealed class DriverPackStore
             : SafeFileName.From(text, fallback).StartsWith('_') && text[0] != '_' && char.IsAsciiLetter(text[0]) ? "_" + text
             : text;
     }
+
+    /// <summary>Dossier <c>constructeur\modèle\système</c>, que plusieurs packs peuvent demander.</summary>
+    private static string NamedFolder(string root, DriverPack pack) => UpdateStore.Join(
+        UpdateStore.Join(UpdateStore.Join(root, SafeName(pack.Manufacturer, "Autre")), SafeName(pack.Model, "Tous les modèles")),
+        SafeName(pack.Os?.Text ?? string.Empty, "Toutes versions"));
+
+    private static string Suffix(DriverPack pack, int length) =>
+        $" ({Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(pack.Address.ToLowerInvariant())))[..length]})";
+
+    private static bool IsAt(DriverPack pack, string address) => pack.Address.Equals(address, StringComparison.OrdinalIgnoreCase);
 
     private async Task ExtractAsync(string archive, string folder, DriverPack pack, CancellationToken cancellationToken)
     {

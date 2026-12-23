@@ -74,8 +74,8 @@ public static partial class DriverPackFinder
     }
 
     /// <summary>
-    /// Packs d'un modèle : par identifiant, sinon par son nom exact, sinon par un nom qui contient tous ses mots. Plusieurs modèles
-    /// restent quand le nom ne suffit pas à les départager.
+    /// Packs d'un modèle : par identifiant, sinon par son nom exact, sinon par un nom qui contient tous ses mots
+    /// (<see cref="IsApproaching"/>). Plusieurs modèles restent quand le nom ne suffit pas à les départager.
     /// </summary>
     public static IReadOnlyList<DriverPack> OfModel(IEnumerable<DriverPack> packs, DriverPackQuery query)
     {
@@ -99,8 +99,26 @@ public static partial class DriverPackFinder
 
         var exact = candidates.Where(p => NormalizeModel(p.Model) == name).ToList();
         var words = Words(name);
-        return exact.Count > 0 ? exact : candidates.Where(p => Contains(Fold(p.Model), words)).ToList();
+        return exact.Count > 0 ? exact : candidates.Where(p => Words(p.Model).ToHashSet(StringComparer.Ordinal).IsSupersetOf(words)).ToList();
     }
+
+    /// <summary>Le pack n'a ni le nom du modèle demandé ni un de ses identifiants : seuls les mots de son nom conviennent.</summary>
+    public static bool IsApproaching(DriverPack pack, DriverPackQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(query);
+        return pack.Model.Length > 0 && !IsNamed(pack, query) && !HasIdentifier(pack, query.Model?.Trim() ?? string.Empty) && !HasCommonIdentifier(pack, query);
+    }
+
+    /// <summary>
+    /// Le pack est sûrement celui du modèle demandé, sans rien connaître des autres : ni son nom ni ses identifiants ne s'y opposent.
+    /// </summary>
+    internal static bool IsCertain(DriverPack pack, DriverPackQuery query) =>
+        pack.Model.Length == 0
+        || HasIdentifier(pack, query.Model?.Trim() ?? string.Empty)
+        || (string.IsNullOrWhiteSpace(query.Model)
+            ? HasCommonIdentifier(pack, query)
+            : IsNamed(pack, query) && (query.Identifiers.Count == 0 || pack.Identifiers.Count == 0 || HasCommonIdentifier(pack, query)));
 
     /// <summary>Le modèle annonce cet identifiant, ou son début pour un type de machine Lenovo (<c>21ML0010FR</c> : <c>21ML</c>).</summary>
     public static bool HasIdentifier(DriverPack pack, string identifier)
@@ -171,6 +189,10 @@ public static partial class DriverPackFinder
 
         return folded.Trim();
     }
+
+    private static bool IsNamed(DriverPack pack, DriverPackQuery query) => NormalizeModel(query.Model) is { Length: > 0 } name && NormalizeModel(pack.Model) == name;
+
+    private static bool HasCommonIdentifier(DriverPack pack, DriverPackQuery query) => query.Identifiers.Any(i => HasIdentifier(pack, i.Trim()));
 
     private static bool IsManufacturer(DriverPack pack, string? manufacturer) =>
         string.IsNullOrWhiteSpace(manufacturer)

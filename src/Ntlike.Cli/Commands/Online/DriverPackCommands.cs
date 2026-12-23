@@ -287,6 +287,11 @@ internal sealed class DriverPackGetCommand(IAnsiConsole console, ErrorConsole er
             throw new CliException(ExitCodes.InvalidArguments, $"Plusieurs modèles pour « {name} ».", "Indiquez le nom complet ou un identifiant.");
         }
 
+        if (DriverPackFinder.IsApproaching(choice.Pack, query))
+        {
+            errors.Console.WriteWarning($"pack de {choice.Pack.Name} utilisé pour « {name} ».");
+        }
+
         if (choice.Fit == DriverPackFit.Closest)
         {
             errors.Console.WriteWarning($"pas de pack {os!.Text} : celui de {choice.Pack.Os!.Text} est utilisé.");

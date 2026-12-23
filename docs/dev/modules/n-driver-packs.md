@@ -27,11 +27,13 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 
 ## Choix
 
-- **Modèle** : identifiants d'abord (SKU Dell, carte mère HP, quatre premiers caractères du type Lenovo), puis nom exact, puis nom qui contient tous les mots.
-  Plusieurs modèles pour un nom : erreur `NTL-DRV-030`, sauf s'ils partagent la même archive.
+- **Modèle** : identifiants d'abord (SKU Dell, carte mère HP, quatre premiers caractères du type Lenovo), puis nom exact, puis nom qui contient tous les mots,
+  entiers (`G1` ne donne pas `G10`) : ce nom approchant sert avec un avertissement (`NTL-DRV-031`). Plusieurs modèles pour un nom : erreur `NTL-DRV-030`,
+  sauf s'ils partagent la même archive.
 - **Système** : celui de l'image, sinon le plus proche avant (24H2 puis 23H2, Windows 11 puis 10), sinon le premier après ; un écart est dit (`NTL-DRV-026`).
   Plusieurs éditions : la plus ancienne. Windows Server reçoit les pilotes du Windows client de même génération.
-- **Images de démarrage** : pack Windows PE du modèle, sinon celui du constructeur ; s'il n'en a pas, `NTL-DRV-027`. `osVersion` impose un seul pack à toutes les images.
+- **Images de démarrage** : pack Windows PE du modèle, sinon celui du constructeur ; s'il n'en a pas, ou si le catalogue n'est pas lu alors que
+  le pack Windows du modèle est là, `NTL-DRV-027`. `osVersion` impose un seul pack à toutes les images.
 
 ## Extraction
 
@@ -40,6 +42,7 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
   ne peut pas être remplacé entre les deux.
 - Sans fenêtre, 30 minutes au plus ; le résultat doit contenir un `.inf`. L'archive est supprimée ensuite.
 - Un `.exe` d'un autre constructeur n'est jamais lancé.
+- Deux packs de mêmes constructeur, modèle et système : le second va dans `<système> (3f2a)`, suffixe tiré de son adresse. L'archive reçue porte toujours ce suffixe.
 
 | Constructeur | Paramètres | Codes acceptés |
 |---|---|---|
@@ -49,9 +52,13 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 
 ## Construction
 
-`IDriverPackResolver.ResolveAsync` suit le même contrat que `IOnlineUpdateResolver` et ses modes ([module M](m-online-updates.md)). Un pack déjà extrait qui
-convient exactement sert sans réseau ni catalogue ; `latest` cherche plus récent à chaque fois. « FOG, envoyer maintenant », `fog drivers` et `fog publish`
-ne prennent que les packs des modèles de FOG.
+`IDriverPackResolver.ResolveAsync` suit le même contrat que `IOnlineUpdateResolver` et ses modes ([module M](m-online-updates.md)).
+
+- **Pack déjà extrait** : il sert sans lire le catalogue s'il est sûrement celui du modèle (identifiant, ou même nom sans identifiant contraire) et du système ;
+  `latest` cherche plus récent à chaque fois.
+- **Sinon le catalogue décide**. S'il ne donne rien, les packs extraits servent, même d'un nom approchant.
+- **Catalogue injoignable** : sa dernière copie sert, avec sa date (`NTL-DRV-029`).
+- « FOG, envoyer maintenant », `fog drivers` et `fog publish` ne prennent que les packs des modèles de FOG.
 
 ## Interface
 

@@ -53,4 +53,7 @@ public static class DriverIssueCodes
 
     /// <summary>Plusieurs modèles correspondent au nom (erreur).</summary>
     public const string PackAmbiguous = "NTL-DRV-030";
+
+    /// <summary>Modèle introuvable : le pack du seul modèle au nom approchant est utilisé (avertissement).</summary>
+    public const string PackOfAnotherModel = "NTL-DRV-031";
 }

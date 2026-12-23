@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
@@ -213,6 +214,163 @@ public sealed class DriverPackResolverTests : IAsyncLifetime
         Assert.Contains("Lecture des catalogues de pilotes…", texts);
         Assert.Contains(texts, t => t.StartsWith("Téléchargement de Dell Latitude 5450 : ", StringComparison.Ordinal));
         Assert.Contains("Extraction de Dell Latitude 5450…", texts);
+    }
+
+    [Fact]
+    public async Task StoredPack_OfAnotherModel_IsNotUsed()
+    {
+        // Le nom demandé est contenu dans celui du modèle déjà extrait : dans la même construction, puis d'un jour à l'autre.
+        var catalog = new FixedCatalog(Zip("Latitude 5430 Rugged", "b", "0B8F"), Zip("Latitude 5430", "a", "0B05"));
+        var both = await ResolveAsync(Create(Dell("Latitude 5430 Rugged"), Dell("Latitude 5430")), catalog: catalog);
+        Assert.Empty(both.Issues);
+        Assert.Equal(["b.inf", "a.inf"], Infs(both));
+
+        Directory.Delete(both.Packs[1].Folder, recursive: true);
+        var alone = await ResolveAsync(Create(Dell("Latitude 5430", "0B05")), catalog: catalog);
+        Assert.Empty(alone.Issues);
+        Assert.Equal(["a.inf"], Infs(alone));
+    }
+
+    [Fact]
+    public async Task StoredPack_OfTheSameName_IsNotUsed_WhenIdentifiersDiffer()
+    {
+        var catalog = new FixedCatalog(Zip("Tower 7", "a1", "A1"), Zip("Tower 7", "a2", "A2"));
+        Assert.Equal(["a1.inf", "a2.inf"], Infs(await ResolveAsync(Create(Dell("Tower 7", "A1"), Dell("Tower 7", "A2")), catalog: catalog)));
+
+        // Une carte commune ne suffit pas quand le nom en désigne un autre.
+        catalog = new FixedCatalog(Zip("Slim 8", "s8", "C1"), Zip("Slim 9", "s9", "C1"));
+        Assert.Equal(["s8.inf", "s9.inf"], Infs(await ResolveAsync(Create(Dell("Slim 8", "C1"), Dell("Slim 9", "C1")), catalog: catalog)));
+    }
+
+    [Fact]
+    public async Task StoredPack_DoesNotHideAnAmbiguousName()
+    {
+        var catalog = new FixedCatalog(Zip("ThinkPad T14 Gen 4", "g4"), Zip("ThinkPad T14 Gen 5", "g5"));
+        var result = await ResolveAsync(Create(Dell("ThinkPad T14 Gen 4"), Dell("ThinkPad T14")), catalog: catalog);
+        Assert.Equal(DriverIssueCodes.PackAmbiguous, Assert.Single(result.Issues).Code);
+    }
+
+    [Theory]
+    [InlineData("Pro 14 G1", "Pro 14 G10", false)]
+    [InlineData("ProBook 440 G10", "ProBook 440 14 inch G10 Notebook PC", true)]
+    public async Task OnlyWholeWords_MakeAnApproachingName_WhichIsSaid(string asked, string known, bool isUsed)
+    {
+        var result = await ResolveAsync(Create(Dell(asked)), catalog: new FixedCatalog(Zip(known, "g10")));
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("drivers.packs[0]", issue.Path);
+        if (isUsed)
+        {
+            Assert.Equal((IssueSeverity.Warning, DriverIssueCodes.PackOfAnotherModel, $"Pack de Dell {known} utilisé pour Dell {asked}."), (issue.Severity, issue.Code, issue.Message));
+            Assert.Equal(["g10.inf"], Infs(result));
+        }
+        else
+        {
+            Assert.Equal((IssueSeverity.Error, DriverIssueCodes.PackUnavailable), (issue.Severity, issue.Code));
+            Assert.Empty(result.Packs);
+        }
+    }
+
+    [Fact]
+    public async Task ApproachingStoredName_ServesWithoutCatalog_WithAWarning()
+    {
+        await ResolveAsync(Create(Dell("Latitude 5430 Rugged")), catalog: new FixedCatalog(Zip("Latitude 5430 Rugged", "b")));
+        var result = await ResolveAsync(Create(Dell("Latitude 5430")), catalog: FixedCatalog.Unreachable);
+        Assert.Equal([DriverIssueCodes.PackLastCopyUsed, DriverIssueCodes.PackOfAnotherModel], result.Issues.Select(i => i.Code));
+        Assert.Equal("Catalogue Dell non lu : pack déjà téléchargé utilisé.", result.Issues[0].Message);
+        Assert.All(result.Issues, i => Assert.Equal(IssueSeverity.Warning, i.Severity));
+        Assert.Equal(["b.inf"], Infs(result));
+    }
+
+    [Fact]
+    public async Task PacksWithTheSameName_KeepTheirOwnFolder_FromOneBuildToTheNext()
+    {
+        const string network = "https://vendor.example/nic/drivers.zip";
+        const string video = "https://vendor.example/video/drivers.zip";
+        _site.Serve(network, ZipBytes("nic"));
+        _site.Serve(video, ZipBytes("video"));
+        var preset = Create(new DriverPackReference { Address = network }, new DriverPackReference { Address = video });
+
+        var planned = await ResolveAsync(preset, OnlineUpdateMode.Search);
+        Assert.Equal(2, planned.Packs.Count);
+        for (var build = 0; build < 3; build++)
+        {
+            var result = await ResolveAsync(preset);
+            Assert.Empty(result.Issues);
+            Assert.Equal(["nic.inf", "video.inf"], Infs(result));
+            Assert.Equal(planned.Packs.Select(p => p.Folder), result.Packs.Select(p => p.Folder));
+        }
+
+        Assert.Equal(1, _site.Server.Hits(network));
+        Assert.Equal(1, _site.Server.Hits(video));
+        Assert.Equal(Path.Combine(_site.Root, "Autre", "drivers", "Toutes versions"), planned.Packs[0].Folder);
+        Assert.Matches(@"Toutes versions \([0-9a-f]{4}\)$", planned.Packs[1].Folder);
+    }
+
+    [Fact]
+    public async Task WithoutCatalog_MissingWinPEPack_IsAWarning_WhenTheWindowsPackIsThere()
+    {
+        await ResolveAsync(Create(Dell("Latitude 5430")), catalog: new FixedCatalog(Zip("Latitude 5430", "a")));
+        var wanted = Dell("Latitude 5430");
+        wanted.Targets = ImageTargets.Install | ImageTargets.WinRE;
+        var result = await ResolveAsync(Create(wanted), catalog: FixedCatalog.Unreachable);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal((IssueSeverity.Warning, DriverIssueCodes.PackWithoutWinPE), (issue.Severity, issue.Code));
+        Assert.Equal("Dell Latitude 5430 : pack Windows PE non cherché, catalogue non lu.", issue.Message);
+        Assert.Equal(ImageTargets.Install, Assert.Single(result.Preset.Drivers.Sources).Targets);
+
+        // Sans le pack Windows, rien n'est obtenu : erreur.
+        var other = Dell("Latitude 9999");
+        other.Targets = ImageTargets.WinRE;
+        Assert.Equal(IssueSeverity.Error, Assert.Single((await ResolveAsync(Create(other), catalog: FixedCatalog.Unreachable)).Issues).Severity);
+    }
+
+    [Fact]
+    public async Task OldCopyOfTheCatalog_StillSaysThatThereIsNoWinPEPack()
+    {
+        var wanted = Dell("Latitude 5430");
+        wanted.Targets = ImageTargets.Install | ImageTargets.WinRE;
+        var old = new FixedCatalog(Zip("Latitude 5430", "a")) { ReadAt = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), Error = "Dell : serveur injoignable." };
+        var result = await ResolveAsync(Create(wanted), catalog: old);
+        Assert.Equal([DriverIssueCodes.PackLastCopyUsed, DriverIssueCodes.PackWithoutWinPE], result.Issues.Select(i => i.Code));
+        Assert.All(result.Issues, i => Assert.Equal(IssueSeverity.Warning, i.Severity));
+        Assert.Equal("Catalogue Dell non relu : copie du 01/12/2026 utilisée.", result.Issues[0].Message);
+    }
+
+    private static DriverPackReference Dell(string model, params string[] identifiers) => new() { Manufacturer = "Dell", Model = model, Identifiers = [.. identifiers] };
+
+    /// <summary>Pack .zip dont le seul pilote porte le nom donné.</summary>
+    private DriverPack Zip(string model, string inf, params string[] identifiers)
+    {
+        var address = $"https://downloads.dell.com/{inf}.zip";
+        _site.Serve(address, ZipBytes(inf));
+        return new DriverPack { Manufacturer = "Dell", Model = model, Identifiers = identifiers, Os = DriverPackOs.Parse("11"), Address = address };
+    }
+
+    private static byte[] ZipBytes(string inf)
+    {
+        using var memory = new MemoryStream();
+        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(inf + ".inf").Open());
+            writer.Write("[Version]");
+        }
+
+        return memory.ToArray();
+    }
+
+    /// <summary>Pilotes de chaque source ajoutée, dans l'ordre.</summary>
+    private static IEnumerable<string?> Infs(DriverPackResult result) => result.Preset.Drivers.Sources.SelectMany(s => Directory.GetFiles(s.Path, "*.inf")).Select(Path.GetFileName);
+
+    private sealed class FixedCatalog(params DriverPack[] packs) : IDriverPackCatalog
+    {
+        public static FixedCatalog Unreachable => new() { ReadAt = null, Error = "Dell : serveur injoignable." };
+
+        public DateTimeOffset? ReadAt { get; init; } = DateTimeOffset.UnixEpoch;
+
+        public string? Error { get; init; }
+
+        public Task<DriverPackCatalog> LoadAsync(DriverPackRead read = DriverPackRead.Normal, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DriverPackCatalog(packs, [new DriverPackSourceState("Dell", ReadAt, Error)]));
     }
 
     private static Preset Create(params DriverPackReference[] packs)
