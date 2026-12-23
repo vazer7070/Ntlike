@@ -88,14 +88,33 @@ public sealed partial class LinuxSettingReader
     private bool Concerns(LinuxSettingOperation o) =>
         (o.Families.Count == 0 || o.Families.Any(_families.Value.Contains))
         && (o.Desktops.Count == 0 || o.Desktops.Any(d => _root.Find("/usr/bin/" + Program(d)) is not null))
-        && (o.Exists is null || _root.Find(o.Exists, follow: false) is not null)
-        && (o.Missing is null || _root.Find(o.Missing, follow: false) is null);
+        && (o.Exists is null || Exists(o.Exists))
+        && (o.Missing is null || !Exists(o.Missing));
+
+    private bool Exists(string path) => _root.Find(path, follow: false) is not null || (Vendor(path) is { } vendor && _root.Find(vendor, follow: false) is not null);
+
+    /// <summary>openSUSE garde dans <c>/usr/etc</c> les fichiers qu'<c>/etc</c> peut remplacer.</summary>
+    private static string? Vendor(string path) => path.StartsWith("/etc/", StringComparison.Ordinal) ? "/usr" + path : null;
+
+    /// <summary>Valeur d'une clé ; ce que NTLike écrit dans un dossier de compléments (<c>ntl_setting_place</c>) l'emporte.</summary>
+    private string? Value(LinuxSettingOperation o)
+    {
+        var place = o.File switch
+        {
+            "/etc/login.defs" => "/etc/login.defs.d/zz-ntlike.defs",
+            "/etc/zypp/zypp.conf" => "/etc/zypp/zypp.conf.d/zz-ntlike.conf",
+            _ => null,
+        };
+        return (place is null ? null : Read(place)) ?? Read(o.File!);
+
+        string? Read(string path) => LinuxConfigFile.Value(Text(path), o.Section, o.Key!, LinuxConfigFile.IsSsh(path));
+    }
 
     private Answer Read(LinuxSettingOperation o, LinuxSetting setting) => o.Op switch
     {
         _ when o.FirstBoot => new(true, null),
         LinuxSettingOperationKind.Sysctl => Compare(o.Text!, _sysctl.Value.GetValueOrDefault(o.Key!), setting),
-        LinuxSettingOperationKind.Ini or LinuxSettingOperationKind.KeyValue => Compare(o.Text!, LinuxConfigFile.Value(Text(o.File!), o.Section, o.Key!, LinuxConfigFile.IsSsh(o.File!)), setting),
+        LinuxSettingOperationKind.Ini or LinuxSettingOperationKind.KeyValue => Compare(o.Text!, Value(o), setting),
         LinuxSettingOperationKind.File => Compare(o.Content!.TrimEnd('\n'), Text(o.Path!)?.TrimEnd('\n'), setting),
         LinuxSettingOperationKind.Link => new(true, _root.Find(o.Path!, follow: false)?.LinkTarget == o.Target),
         LinuxSettingOperationKind.Mode => _root.Find(o.Path!) is { } entry ? new(true, entry.Mode == Convert.ToInt32(o.Mode, 8)) : default,
@@ -327,7 +346,7 @@ public sealed partial class LinuxSettingReader
     {
         if (!_texts.TryGetValue(path, out var text))
         {
-            _texts[path] = text = _root.ReadText(path);
+            _texts[path] = text = _root.ReadText(path) ?? (Vendor(path) is { } vendor ? _root.ReadText(vendor) : null);
         }
 
         return text;

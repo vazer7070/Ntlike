@@ -220,7 +220,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `interfaces[].dnsServers` | Serveurs DNS. |
 | `interfaces[].searchDomains` | Domaines de recherche. |
 | `interfaces[].mtu` | Taille maximale des trames. |
-| `interfaces[].vlan` | Numéro du réseau virtuel (VLAN). |
+| `interfaces[].vlan` | Numéro du réseau virtuel (VLAN). Une carte peut avoir une ligne sans VLAN et une ligne par VLAN. |
 | `interfaces[].wakeOnLan` | Réveil par le réseau. |
 | `wifi` | Réseaux Wi-Fi connus. |
 | `wifi[].ssid` | Nom du réseau. |
@@ -644,7 +644,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LSEC-105` | Avertissement | Pare-feu actif sans règle pour le port de SSH. |
 | `NTL-LSEC-110` | Erreur | Port SSH invalide. |
 | `NTL-LSEC-111` | Erreur | Utilisateur ou groupe SSH invalide. |
-| `NTL-LSEC-112` | Avertissement | SSH sans mot de passe, et aucun compte n'a de clé. |
+| `NTL-LSEC-112` | Avertissement | SSH sans mot de passe, et aucun compte n'a de clé, ni `root` s'il peut entrer. |
 | `NTL-LSEC-120` | Erreur | Clé privée au lieu d'un certificat. |
 | `NTL-LSET-101` | Erreur | Réglage absent du catalogue. |
 | `NTL-LSET-102` | Erreur | Valeur impossible, ou manquante, pour ce réglage. |

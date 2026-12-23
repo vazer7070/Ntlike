@@ -224,4 +224,45 @@ public sealed class LinuxSettingTests
 
         LinuxSettingReading Read(string id) => reader.Read(Catalog.Find(id)!);
     }
+
+    /// <summary>openSUSE : un fichier d'<c>/etc</c> remplace celui de <c>/usr/etc</c>, dont il garde donc le contenu.</summary>
+    [Fact]
+    public void Files_kept_in_usr_etc_are_completed()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial().WithFile("/usr/etc/login.defs", "UMASK 022\nCREATE_HOME yes\n").WithFile("/usr/etc/zypp/zypp.conf", "[main]\nmultiversion = kernel\n")
+            .WithFile("/usr/etc/a.conf", "un 1\ndeux 2\n").WithFile("/usr/etc/b.conf", "un 1\n").WithFile("/etc/zypp/zypp.conf.d/x");
+        trial.InRoot(string.Empty, """
+            ntl_setting_key /etc/login.defs '' UMASK 'UMASK 077'
+            ntl_setting_key /etc/zypp/zypp.conf main K K=1
+            ntl_value /etc/a.conf '' deux 'deux 3'
+            ntl_value /etc/b.conf '' absent ''
+            ntl_setting_if '' '' /etc/a.conf ''
+            ! ntl_setting_if '' '' /etc/c.conf ''
+            """, hasTarget: true);
+
+        Assert.Equal("UMASK 077\nCREATE_HOME yes\n", trial.Read("/etc/login.defs"));
+        Assert.Equal("[main]\nK=1\n", trial.Read("/etc/zypp/zypp.conf.d/zz-ntlike.conf"));
+        Assert.Equal("un 1\ndeux 3\n", trial.Read("/etc/a.conf"));
+        Assert.False(File.Exists(trial.In("/etc/b.conf")) || File.Exists(trial.In("/etc/zypp/zypp.conf")));
+
+        Directory.CreateDirectory(trial.In("/etc/login.defs.d"));
+        trial.InRoot(string.Empty, "ntl_setting_key /etc/login.defs '' UMASK 'UMASK 027'", hasTarget: true);
+        Assert.Equal("UMASK 027\n", trial.Read("/etc/login.defs.d/zz-ntlike.defs"));
+    }
+
+    [Fact]
+    public void State_is_also_read_in_usr_etc()
+    {
+        using var root = LinuxRootSamples.Services().File("/etc/os-release", "ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\n")
+            .File("/usr/etc/login.defs", "UMASK 022\nHOME_MODE 0700\nPASS_MAX_DAYS 99999\n").File("/etc/login.defs.d/zz-ntlike.defs", "PASS_MAX_DAYS 90\nPASS_WARN_AGE 14\n");
+        var reader = new LinuxSettingReader(root, LinuxServiceInventory.Read(root));
+
+        Assert.Equal(new(LinuxSettingState.Applied, "90"), reader.Read(Catalog.Find("security.password-expiry")!));
+        Assert.Equal(new(LinuxSettingState.Applied, "022"), reader.Read(Catalog.Find("security.private-new-files")!));
+    }
 }
