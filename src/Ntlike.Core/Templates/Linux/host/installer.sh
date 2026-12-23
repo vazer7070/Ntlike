@@ -65,7 +65,7 @@ ntl_installer_pool() {
 ntl_installer_keyring() {
     local path work=$2/keyring
     mkdir -p -- "$3" "$work"
-    path=$(grep -E '^/pool/.*/(ubuntu-keyring|debian-archive-keyring)_[^/]*\.deb$' "$2/files" | head -n 1) || path=''
+    path=$(grep -E '^/pool/.*/(ubuntu-keyring|debian-archive-keyring)_[^/]*\.deb$' "$2/files" | sed -n 1p) || path=''
     if [ -n "$path" ] && ntl_media_extract "$1" "$path" "$work/keyring.deb" && dpkg-deb -x "$work/keyring.deb" "$work/root"; then
         find "$work/root/usr/share/keyrings" "$work/root/etc/apt/trusted.gpg.d" -name '*-keyring*.gpg' ! -name '*removed*' -exec cp -Lf -t "$3" -- {} + 2>/dev/null || true
     fi

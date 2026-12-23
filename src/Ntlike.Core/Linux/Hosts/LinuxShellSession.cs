@@ -89,7 +89,7 @@ internal sealed class LinuxShellSession : ILinuxSession
             var call = new StringBuilder(_prologue);
             foreach (var input in script.Inputs)
             {
-                call.Append(CultureInfo.InvariantCulture, $"ntl_input {LinuxShell.Quote(input.Name)} {LinuxShell.Quote(input.HostPath)}\n");
+                call.Append(input.Call).Append('\n');
             }
 
             if (script.Secrets.Count > 0)

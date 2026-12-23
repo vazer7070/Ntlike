@@ -126,7 +126,7 @@ ntl_disk_do() {
 # n'arrête rien.
 ntl_disk_install() {
     local root=$NTL_SESSION/disks/$1/root
-    ntl_disk_do "$1" <<'STEPS' || ntl_warn "Étapes de fin d'installation en échec : $(sed -nE 's/^ {4}échec \(code [0-9]+\) : //p' "$root/var/log/ntlike/ntlike.log" 2>/dev/null | head -n 3 | paste -sd ' ')"
+    ntl_disk_do "$1" <<'STEPS' || ntl_warn "Étapes de fin d'installation en échec : $(sed -nE 's/^ {4}échec \(code [0-9]+\) : //p' "$root/var/log/ntlike/ntlike.log" 2>/dev/null | sed -n 1,3p | paste -sd ' ')"
 NTL_MOMENT=install bash /run/ntlike-install/run.sh
 STEPS
     rm -rf -- "$root/run/ntlike-install"

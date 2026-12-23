@@ -97,7 +97,7 @@ public sealed class LinuxInstallModuleTests
             o.Packages.Install.Add("jq");
             o.Files.Write.Add(new() { Path = "/etc/motd", Content = "x\n" });
         });
-        Assert.Equal(["linux-open", "linux-media", "linux-initrd", "linux-pool", "linux-iso", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
+        Assert.Equal(["linux-open", "linux-media", "linux-initrd", "linux-pool", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
         var scripts = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Select(a => a.Script).ToList();
         Assert.Contains(" '/install/initrd.gz'", scripts[1].Body);
         Assert.Contains("ntl_initrd_answers", scripts[1].Body);
@@ -125,6 +125,14 @@ public sealed class LinuxInstallModuleTests
     }
 
     [Fact]
+    public void Packages_only_removed_from_the_media_leave_before_the_iso()
+    {
+        var plan = Plan(LinuxSamples.UbuntuLegacy(), o => o.Install.RemoveFromMedia.Add("samba*"));
+
+        Assert.Equal(["linux-open", "linux-pool", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
+    }
+
+    [Fact]
     public void Untouched_pool_is_left_alone()
     {
         var plan = Plan(LinuxSamples.UbuntuLegacy(), o => o.Files.Write.Add(new() { Path = "/etc/motd", Content = "x\n" }));
@@ -143,14 +151,19 @@ public sealed class LinuxInstallModuleTests
         Assert.StartsWith("http://security.debian.org/debian-security ", LinuxInstallSources.Of(LinuxSamples.DebianInstaller(), options)[2], StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Requested_iso_path_wins()
+    [Theory]
+    [InlineData("/sortie/demande.iso", "/sortie/preset.iso", "/sortie/demande.iso")]
+    [InlineData(null, "/sortie/preset", "/sortie/preset.iso")]
+    [InlineData(null, "/sortie/", "/sortie/Essai d'été.iso")]
+    [InlineData(null, @"D:\Sorties\", @"D:\Sorties\Essai d'été.iso")]
+    [InlineData(null, null, @"\travail\Output\Essai d'été.iso")]
+    public void The_iso_takes_the_path_asked_or_the_name_of_the_preset(string? asked, string? path, string expected)
     {
-        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
-        preset.Linux.Output.Iso.Path = "/sortie/preset.iso";
-        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = LinuxSamples.UbuntuLegacy(), IsoOutputPath = "/sortie/demande.iso" });
+        var preset = new Preset { Name = "Essai d'été", System = PresetSystem.Linux };
+        preset.Linux.Output.Iso.Path = path;
+        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = LinuxSamples.UbuntuLegacy(), IsoOutputPath = asked });
         var iso = plan.Steps.Single(s => s.Id.Contains("linux-iso", StringComparison.Ordinal)).Actions.OfType<LinuxScriptAction>().Single().Script;
-        Assert.Equal("/sortie/demande.iso", iso.HostPaths["OUTPUT"]);
+        Assert.Equal(expected, iso.HostPaths["OUTPUT"]);
     }
 
     private static void Script(LinuxOptions options) => options.Scripts.Items.Add(new() { Name = "fin", Moment = LinuxScriptMoment.Install, Content = "echo fin" });

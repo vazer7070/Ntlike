@@ -13,10 +13,13 @@ public class DownloadQueueTests
         var changes = 0;
         bench.Queue.LibraryChanged += (_, _) => changes++;
 
+        // Le serveur attend : sans cela, un si petit fichier peut être reçu avant les contrôles.
+        bench.Server.Gate.Reset();
         var item = bench.Queue.Add(bench.Serve("win.iso"), null, allowInsecure: false);
         Assert.True(bench.Queue.IsActive);
         Assert.Equal("win.iso", bench.Queue.Name);
         Assert.Equal(1, bench.Sleep.Active);
+        bench.Server.Gate.Set();
         await bench.Queue.WhenIdleAsync();
 
         Assert.Equal(DownloadItemState.Done, item.State);

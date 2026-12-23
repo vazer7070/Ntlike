@@ -34,7 +34,7 @@ ntl_media_seed() {
         ntl_seed_remove "$name" "$file"
     done < <(ntl_seed_list)
     # Les installeurs d'Ubuntu sont des snaps, ou des paquets sur les images anciennes et dérivées.
-    if ! ntl_seed_list | cut -f1 | grep -qxE 'subiquity|ubuntu-desktop-bootstrap|ubuntu-desktop-installer' && ! ntl_has ubiquity && ! ntl_has calamares; then
+    if ! grep -qxE 'subiquity|ubuntu-desktop-bootstrap|ubuntu-desktop-installer' <<<"$(ntl_seed_list | cut -f1)" && ! ntl_has ubiquity && ! ntl_has calamares; then
         ntl_warn "Session live sans programme d'installation."
     fi
 }

@@ -116,6 +116,18 @@ public class LinuxPackageModuleTests
         Assert.Contains("url input:depot-1 keyfile cle-2.asc signature automatic build yes", Bare(steps[0].Text));
     }
 
+    /// <summary>Le dossier sert à l'étape qui pose les paquets, plus loin ; le fichier d'un éditeur, à la sienne seulement.</summary>
+    [Fact]
+    public void Folders_of_packages_stay_visible_under_their_own_names()
+    {
+        var scripts = Scripts(l => l.Repositories.Add.AddRange([
+            new LinuxRepository { Name = "un", Url = @"D:\Depots\un" },
+            new LinuxRepository { Name = "editeur", Url = @"D:\editeur.deb" },
+            new LinuxRepository { Name = "deux", Url = "/depots/deux" }]));
+
+        Assert.Equal([("depot-1", true), ("depot-2.deb", false), ("depot-3", true)], scripts.SelectMany(s => s.Script.Inputs).Select(i => (i.Name, i.Stays)));
+    }
+
     [Fact]
     public void A_vendor_repository_is_not_added_twice_by_its_packages()
     {
@@ -206,7 +218,10 @@ public class LinuxPackageModuleTests
     private static string Bare(string text) => text.Replace("'", string.Empty, StringComparison.Ordinal);
 
     /// <summary>Étapes faites dans l'image, avec le texte exécuté.</summary>
-    private static List<(string Name, string Text)> Steps(Action<LinuxOptions> change, LinuxFamily family = LinuxFamily.Debian, string distribution = "ubuntu")
+    private static List<(string Name, string Text)> Steps(Action<LinuxOptions> change, LinuxFamily family = LinuxFamily.Debian, string distribution = "ubuntu") =>
+        Scripts(change, family, distribution).ConvertAll(s => (s.Name, s.Script.Text()));
+
+    private static List<(string Name, LinuxScript Script)> Scripts(Action<LinuxOptions> change, LinuxFamily family = LinuxFamily.Debian, string distribution = "ubuntu")
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         change(preset.Linux);
@@ -214,6 +229,6 @@ public class LinuxPackageModuleTests
         var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image });
         return plan.Steps
             .Select(s => (Name: s.Id.Split(':')[1], Script: s.Actions.OfType<LinuxScriptAction>().Select(a => a.Script).FirstOrDefault(a => a.Place == LinuxPlace.Root)))
-            .Where(s => s.Script is not null).Select(s => (s.Name, s.Script!.Text())).ToList();
+            .Where(s => s.Script is not null).Select(s => (s.Name, s.Script!)).ToList();
     }
 }

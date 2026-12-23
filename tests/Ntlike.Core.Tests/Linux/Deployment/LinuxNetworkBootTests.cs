@@ -128,6 +128,18 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.Contains(shell.Commands, c => c.Contains("mv '\\''/srv/x.ntlike-new'\\'' '\\''/srv/x'\\''", StringComparison.Ordinal));
     }
 
+    /// <summary>L'ISO servie est celle de cette construction, même quand son chemin ne vient pas du preset.</summary>
+    [Fact]
+    public void The_iso_asked_for_the_build_is_the_one_served()
+    {
+        var preset = Preset(p => p.Deployment.Pxe.ServerAddress = "10.0.0.1");
+        preset.Linux.Output.Iso.Path = "/sortie/preset.iso";
+        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", IsoOutputPath = "/sortie/demande.iso" };
+        var context = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), DefaultToolLocator.Instance, new NoPlanInputs());
+
+        Assert.Equal("/sortie/demande.iso", Assert.IsType<WriteLinuxNetworkAction>(Assert.Single(LinuxNetworkModule.CreateSteps(context, null)).Actions[0]).Iso);
+    }
+
     [Fact]
     public void Dhcp_gives_the_script_without_fog()
     {

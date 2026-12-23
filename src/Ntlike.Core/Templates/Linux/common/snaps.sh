@@ -127,7 +127,7 @@ ntl_seed_add() {
     while IFS=$'\t' read -r old needed; do if [ "$old" = "$name" ]; then ntl_seed_remove "$old" "$needed"; fi; done < <(ntl_seed_list)
     # Un nom de fichier de la graine a la forme NOM_RÉVISION.snap.
     needed=${name}_x1
-    if [ -n "$assertion" ]; then needed=${name}_$(sed -nE 's/^snap-revision: *//p' "$assertion" | head -n 1); fi
+    if [ -n "$assertion" ]; then needed=${name}_$(sed -nE 's/^snap-revision: *//p' "$assertion" | sed -n 1p); fi
     install -m 600 -- "$file" "/var/lib/snapd/seed/snaps/$needed.snap"
     {
         printf '  -\n    name: %s\n    channel: %s\n' "$name" "$channel"

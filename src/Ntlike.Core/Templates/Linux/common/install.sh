@@ -22,12 +22,12 @@ ntl_disk_tpm() {
     if command -v update-initramfs >/dev/null && ! command -v dracut >/dev/null; then
         if ! command -v clevis-luks-bind >/dev/null; then ntl_install clevis-luks clevis-tpm2 clevis-initramfs; fi
         for device in $(ntl_disk_encrypted); do
-            if clevis luks list -d "$device" 2>/dev/null | grep -q tpm2; then continue; fi
+            if grep -q tpm2 <<<"$(clevis luks list -d "$device" 2>/dev/null)"; then continue; fi
             printf '%s' "$PASSPHRASE" | clevis luks bind -k - -d "$device" tpm2 '{"pcr_ids":"7"}' && changed=1
         done
     else
         for device in $(ntl_disk_encrypted); do
-            if cryptsetup luksDump "$device" | grep -q systemd-tpm2; then continue; fi
+            if grep -q systemd-tpm2 <<<"$(cryptsetup luksDump "$device")"; then continue; fi
             PASSWORD=$PASSPHRASE systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 "$device" && changed=1
         done
         # Quatrième colonne de crypttab : options, « - » ou absente si aucune.
