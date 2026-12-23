@@ -326,14 +326,22 @@ ntl_kernel_file() {
 
 # ntl_kernel_initramfs MODULE… : modules présents dès l'initramfs, quel que soit l'outil qui le fait.
 ntl_kernel_initramfs() {
-    local name
+    local name found=''
     [ $# -gt 0 ] || return 0
     if [ -d /etc/initramfs-tools ]; then
+        found=1
         touch /etc/initramfs-tools/modules
         for name in "$@"; do grep -qxF -- "$name" /etc/initramfs-tools/modules || printf '%s\n' "$name" >>/etc/initramfs-tools/modules; done
     fi
-    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "add_drivers+=\" $* \""; fi
-    if [ -f /etc/mkinitcpio.conf ]; then ntl_kernel_line /etc/mkinitcpio.conf.d/ntlike.conf "MODULES+=($*)"; fi
+    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then
+        found=1
+        ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "add_drivers+=\" $* \""
+    fi
+    if [ -f /etc/mkinitcpio.conf ]; then
+        found=1
+        ntl_kernel_line /etc/mkinitcpio.conf.d/ntlike.conf "MODULES+=($*)"
+    fi
+    [ -n "$found" ] || ntl_warn "Aucun outil d'initramfs dans ce système : modules non ajoutés"
 }
 
 # ntl_kernel_line FICHIER LIGNE : ajoutée si elle n'y est pas.

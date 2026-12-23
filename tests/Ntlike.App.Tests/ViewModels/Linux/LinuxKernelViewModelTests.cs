@@ -156,9 +156,9 @@ public sealed class LinuxKernelViewModelTests
 
         using var broken = new LinuxBench(reader: new FakeLinuxRootReader(_ => throw new IOException("Image illisible.")));
         var other = await broken.OpenAsync<LinuxKernelViewModel>();
-        Assert.Contains("illisible", other.Error, StringComparison.Ordinal);
+        Assert.Contains("illisible", other.Reading.Error, StringComparison.Ordinal);
         broken.Session.LinuxImage = null;
         await other.Inspection;
-        Assert.Null(other.Error);
+        Assert.Null(other.Reading.Error);
     }
 }
