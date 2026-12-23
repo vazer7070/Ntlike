@@ -5,8 +5,13 @@ ntl_install() {
     ntl_network_wait || ntl_warn 'Réseau absent.'
     case $NTL_FAMILY in
         debian)
-            if [ -z "$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -print -quit 2>/dev/null)" ] || ntl_live; then ntl_retry 3 apt-get -q update || true; fi
-            DEBIAN_FRONTEND=noninteractive ntl_retry 3 apt-get -y -q -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold install "$@" ;;
+            local apt=(env DEBIAN_FRONTEND=noninteractive apt-get -y -q -o DPkg::Lock::Timeout=600 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dpkg::Options::=--force-confold)
+            # Un fichier sans dépendance absente s'installe sans dépôt : les listes ne sont relues qu'après un échec.
+            if [ -n "$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -print -quit 2>/dev/null)" ] || [ "${1#/}" != "$1" ]; then
+                if "${apt[@]}" install "$@"; then return 0; fi
+            fi
+            ntl_retry 3 "${apt[@]}" update || true
+            ntl_retry 3 "${apt[@]}" -o Acquire::Retries=3 install "$@" ;;
         redhat) dnf -y install "$@" ;;
         suse) zypper --non-interactive --no-gpg-checks install --auto-agree-with-licenses --no-recommends "$@" ;;
         arch)

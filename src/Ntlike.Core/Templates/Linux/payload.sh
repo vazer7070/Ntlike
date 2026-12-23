@@ -45,7 +45,10 @@ say() { printf '%s\n' "$*" | tee -a -- "$logs/ntlike.log"; }
 # Ligne montrée sur l'écran d'attente et sur la console.
 show() {
     [ "$NTL_MOMENT" = firstboot ] || return 0
-    if command -v plymouth >/dev/null && plymouth --ping 2>/dev/null; then plymouth display-message --text="$1" 2>/dev/null; fi
+    if command -v plymouth >/dev/null && plymouth --ping 2>/dev/null; then
+        plymouth display-message --text="$1" 2>/dev/null
+        return 0
+    fi
     if [ "${NTL_HOLD:-1}" = 1 ] && [ -n "$1" ]; then { printf '%s\r\n' "$1" >/dev/console; } 2>/dev/null; fi
     return 0
 }
