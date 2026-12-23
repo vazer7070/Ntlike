@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -58,7 +59,7 @@ public sealed record FogSnapinPackAction : HostedAction
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return WriteAsync(static path => path, Destination, context.Report, context.ReportProgress, cancellationToken);
+        return WriteAsync(LocalPathFileSystem.PathForThisComputer, LocalPathFileSystem.PathForThisComputer(Destination), context.Report, context.ReportProgress, cancellationToken);
     }
 
     /// <summary>Écrit le paquet hors d'une construction, sur un ordinateur où les chemins du plan peuvent avoir une autre forme.</summary>

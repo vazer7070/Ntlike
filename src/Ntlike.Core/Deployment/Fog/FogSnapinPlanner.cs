@@ -61,7 +61,7 @@ internal static class FogSnapinPlanner
             .ToList();
         if (packages.Count == 0)
         {
-            context.Report(IssueSeverity.Warning, "NTL-FOG-023", "Aucun logiciel de la post-installation ne peut devenir un snapin FOG.", option);
+            context.Report(IssueSeverity.Warning, "NTL-FOG-023", "Aucun logiciel ne peut devenir un snapin FOG.", option);
             return packages;
         }
 

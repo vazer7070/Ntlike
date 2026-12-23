@@ -127,7 +127,7 @@ public sealed class FogHostNameTests : IDisposable
         return file;
     }
 
-    private sealed class HostedContext(FakeShell shell) : IHostedActionContext, IFogServerShellFactory
+    internal sealed class HostedContext(FakeShell shell) : IHostedActionContext, IFogServerShellFactory
     {
         public List<string> Warnings { get; } = [];
 

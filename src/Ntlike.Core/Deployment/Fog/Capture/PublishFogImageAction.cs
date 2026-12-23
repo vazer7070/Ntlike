@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -71,7 +72,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
     private string ProtectedImage => $"L'image FOG « {Image.Name} » est protégée contre l'écrasement.";
 
-    private string LocalFolder => OperatingSystem.IsWindows() ? Folder : Folder.Replace('\\', '/');
+    private string LocalFolder => LocalPathFileSystem.PathForThisComputer(Folder);
 
     /// <summary>Définition conforme aux fichiers : leur type et leur format ne dépendent pas des réglages d'une image déjà connue.</summary>
     private async Task RegisterAsync(FogApiClient client, FogImage? existing, string path, CancellationToken cancellationToken)

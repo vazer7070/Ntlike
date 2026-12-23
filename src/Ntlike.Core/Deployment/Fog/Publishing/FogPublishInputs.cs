@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -25,10 +26,10 @@ public sealed class FogPublishInputs
     public int? OsId { get; init; }
 
     /// <summary>Dossier des paquets de snapins (<c>{output}\FOG\Snapins</c>), ou null.</summary>
-    public string? SnapinsDirectory { get; init; }
+    public string? SnapinsDirectory { get; init => field = value is null ? null : LocalPathFileSystem.PathForThisComputer(value); }
 
     /// <summary>Support WinPE du kit réseau (<c>{output}\NetworkKit\Media</c>), ou null.</summary>
-    public string? WinPEMediaDirectory { get; init; }
+    public string? WinPEMediaDirectory { get; init => field = value is null ? null : LocalPathFileSystem.PathForThisComputer(value); }
 
     /// <summary>Dossier du preset, valeur de <c>{preset}</c>.</summary>
     public string? PresetDirectory { get; init; }
@@ -62,10 +63,10 @@ public sealed class FogPublishInputs
 
     /// <summary>Définition de l'image d'après le preset et ces entrées.</summary>
     internal FogImageDefinition ImageDefinition(Preset preset) =>
-        FogImageDefinition.FromOptions(preset.Deployment.Fog, preset.Name, Build, IsServer, OsId);
+        FogImageDefinition.FromOptions(preset.Deployment.Fog, preset.Name, Build, IsServer, OsId ?? (preset.System == PresetSystem.Linux ? FogOperatingSystems.Linux : null));
 
     /// <summary>Le système d'exploitation vient du preset ou de la construction, pas d'une supposition.</summary>
-    internal bool KnowsOs(Preset preset) => preset.Deployment.Fog.OsId is not null || OsId is not null || Build is not null || IsServer;
+    internal bool KnowsOs(Preset preset) => preset.Deployment.Fog.OsId is not null || OsId is not null || Build is not null || IsServer || preset.System == PresetSystem.Linux;
 
     /// <summary>Chemin du preset, jetons remplacés ; un jeton sans valeur ici est laissé, le fichier sera dit introuvable.</summary>
     internal string Expand(string path)
@@ -84,7 +85,7 @@ public sealed class FogPublishInputs
             result = preset.TrimEnd('\\', '/') + "\\" + result;
         }
 
-        return OperatingSystem.IsWindows() ? result : result.Replace('\\', '/');
+        return LocalPathFileSystem.PathForThisComputer(result);
     }
 
     /// <summary>Contexte d'analyse du preset, hors construction. Les secrets n'y sont pas lus.</summary>

@@ -10,6 +10,7 @@ using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Deployment.Fog;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
@@ -138,13 +139,61 @@ public sealed class LinuxFogTests : IDisposable
         Assert.Equal("Paquet zip du snapin « Un »", Assert.Single(plan.Steps.SelectMany(s => s.Actions).OfType<FogSnapinPackAction>()).Summary);
     }
 
-    private static BuildPlan Plan(Action<Preset> change)
+    [Fact]
+    public async Task Snapins_of_a_plan_are_written_in_the_workspace()
+    {
+        var source = Write("un.deb", "paquet");
+        var plan = Plan(
+            p =>
+            {
+                p.Deployment.Fog.InstallClient = false;
+                p.Deployment.Fog.GenerateSnapins = true;
+                p.Linux.Software.Items.Add(new() { Name = "Un", Source = source });
+            },
+            _temp.FullName);
+
+        await plan.Steps.SelectMany(s => s.Actions).OfType<FogSnapinPackAction>().Single().RunAsync(new FogHostNameTests.HostedContext(new FogModelDriversTests.FakeShell()), CancellationToken.None);
+
+        using var zip = ZipFile.OpenRead(_temp.Combine("Output", "FOG", "Snapins", "Un.zip"));
+        Assert.Contains(zip.Entries, e => e.FullName == "files/001-software-un/logiciel" && e.Length == 6);
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains('\\'));
+    }
+
+    [Fact]
+    public async Task Publishing_names_linux_and_leaves_the_type_of_a_direct_image()
+    {
+        using var model = new FogServerModel();
+        var preset = Preset();
+        var fog = preset.Deployment.Fog;
+        (fog.Enabled, fog.Capture.Enabled, fog.ImageTypeId, fog.Publish.Enabled, fog.Publish.CreateImage) = (true, true, 4, true, true);
+
+        Assert.Equal(FogOperatingSystems.Linux, new FogPublishInputs().ImageDefinition(preset).OsId);
+        await Publish(model, preset);
+        var image = Assert.Single(model.All("image"));
+        Assert.Equal("50", image["osID"]?.ToString());
+        image["imageTypeID"] = 1;
+        await Publish(model, preset);
+        Assert.Equal("1", image["imageTypeID"]?.ToString());
+
+        fog.Capture.Method = FogCaptureMethod.Machine;
+        await Publish(model, preset);
+        Assert.Equal("4", image["imageTypeID"]?.ToString());
+
+        static async Task Publish(FogServerModel server, Preset preset)
+        {
+            using var publisher = new FogPublisher(server.Client(), preset, new FogPublishInputs(), new SecretResolver());
+            var report = await publisher.PublishAsync();
+            Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        }
+    }
+
+    private static BuildPlan Plan(Action<Preset> change, string workspace = "/travail")
     {
         var preset = Preset();
         preset.Deployment.Fog.Enabled = true;
         preset.Deployment.Fog.ServerUrl = "https://fog.exemple/fog";
         change(preset);
-        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = LinuxSamples.UbuntuServer() });
+        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = workspace, LinuxImage = LinuxSamples.UbuntuServer() });
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
         return plan;
     }
