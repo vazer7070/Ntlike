@@ -4807,6 +4807,10 @@
                   "locked": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "loginScreen": {
+                    "type": "boolean",
+                    "default": false
                   }
                 },
                 "additionalProperties": false

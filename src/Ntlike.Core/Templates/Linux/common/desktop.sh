@@ -428,7 +428,10 @@ ntl_desktop_wallpaper() {
                 ntl_desktop_dconf_set /org/mate/desktop/background/picture-filename "$(ntl_desktop_text "$1")"
                 ntl_desktop_dconf_set /org/mate/desktop/background/picture-options "'zoom'"
                 ;;
-            kde) ntl_desktop_plasma wallpaper "$(ntl_desktop_uri "$1")" ;;
+            kde)
+                ntl_desktop_plasma wallpaper "$(ntl_desktop_uri "$1")"
+                ntl_desktop_lock_plasma "$1"
+                ;;
             xfce) ntl_desktop_session_line xfce_wallpaper "$1" ;;
             lxqt)
                 for file in /etc/xdg /etc/xdg/xdg-Lubuntu; do
@@ -459,14 +462,16 @@ ntl_desktop_lock() {
     ntl_desktop_any || return 0
     for name in "${NTL_DESKTOPS[@]}"; do
         case $name in
-            kde)
-                ntl_desktop_ini /etc/xdg/kscreenlockerrc Greeter WallpaperPlugin org.kde.image
-                ntl_desktop_ini /etc/xdg/kscreenlockerrc 'Greeter][Wallpaper][org.kde.image][General' Image "$(ntl_desktop_uri "$1")"
-                ;;
+            kde) ntl_desktop_lock_plasma "$1" ;;
             gnome) ntl_warn 'GNOME verrouille avec le fond du bureau' ;;
             *) ntl_warn "Écran de verrouillage : pas d'image à part sous $name" ;;
         esac
     done
+}
+
+ntl_desktop_lock_plasma() {
+    ntl_desktop_ini /etc/xdg/kscreenlockerrc Greeter WallpaperPlugin org.kde.image
+    ntl_desktop_ini /etc/xdg/kscreenlockerrc 'Greeter][Wallpaper][org.kde.image][General' Image "$(ntl_desktop_uri "$1")"
 }
 
 # ntl_desktop_login CHEMIN : écran de connexion.

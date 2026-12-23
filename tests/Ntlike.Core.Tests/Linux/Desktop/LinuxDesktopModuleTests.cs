@@ -1,0 +1,132 @@
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Tests.Shared;
+
+namespace Ntlike.Core.Tests.Linux.Desktop;
+
+/// <summary>Bureau d'une image Linux.</summary>
+public sealed class LinuxDesktopModuleTests
+{
+    [Theory]
+    [InlineData("true")]
+    [InlineData("-5.5e3")]
+    [InlineData("uint32 5")]
+    [InlineData("'l\\'été'")]
+    [InlineData("\"a\"")]
+    [InlineData("['a', 'b']")]
+    [InlineData("@as []")]
+    [InlineData("[('xkb', 'fr+oss')]")]
+    [InlineData("{'a': <uint32 1>, 'b': <'x'>}")]
+    [InlineData("b'abc'")]
+    public void Dconf_values_are_accepted(string value) => Assert.Null(LinuxDconfText.Problem(value));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Bonjour")]
+    [InlineData("'l'été'")]
+    [InlineData("['a'")]
+    [InlineData("'a")]
+    [InlineData("1 2")]
+    [InlineData("a, b")]
+    [InlineData("uint32")]
+    [InlineData("]")]
+    public void Dconf_values_that_break_the_database_are_refused(string value) => Assert.NotNull(LinuxDconfText.Problem(value));
+
+    [Fact]
+    public void Dconf_texts_are_quoted() => Assert.Equal(@"'l\'\\a'", LinuxDconfText.Quote(@"l'\a"));
+
+    [Fact]
+    public void The_environment_is_installed_before_others_leave()
+    {
+        var (name, body) = Assert.Single(Bodies(d => (d.Environment, d.RemoveEnvironments) = ("kde", ["gnome", "kde"]), LinuxSamples.UbuntuDesktop()), s => s.Name.EndsWith("desktop-environment", StringComparison.Ordinal));
+        Assert.Equal("ntl_desktop_install 'kde'\nntl_desktop_remove 'gnome'", body);
+        Assert.NotEmpty(name);
+    }
+
+    [Fact]
+    public void Images_of_the_system_are_not_copied()
+    {
+        var plan = LinuxStepTrial.Plan(l => (l.Desktop.Wallpaper, l.Desktop.LockScreen) = (@"C:\images\Fond été.jpg", "/usr/share/backgrounds/a.png"));
+        var step = Assert.Single(LinuxStepTrial.Scripts(plan));
+
+        Assert.Equal(
+            "ntl_desktop_image desktop-wallpaper 'wallpaper-Fond été.jpg'\nntl_desktop_wallpaper \"$NTL_IMAGE\"\nntl_desktop_image '/usr/share/backgrounds/a.png'\nntl_desktop_lock \"$NTL_IMAGE\"\nntl_desktop_finish",
+            step.Body);
+        Assert.Equal("desktop-wallpaper", Assert.Single(step.Inputs).Name);
+    }
+
+    [Fact]
+    public void Keys_of_the_user_come_after_those_of_the_settings()
+    {
+        var body = Assert.Single(Bodies(d =>
+        {
+            (d.Dark, d.Theme, d.Favorites) = (true, "Yaru", ["firefox", "a.desktop"]);
+            d.Dconf.Add(new() { Key = "/org/gnome/desktop/interface/gtk-theme", Value = "'X'", Locked = true });
+            d.Dconf.Add(new() { Key = "/org/gnome/login-screen/disable-user-list", Value = "true", LoginScreen = true });
+        })).Body;
+
+        Assert.Equal(
+            """
+            ntl_desktop_look 'sombre' 'Yaru' '-'
+            ntl_desktop_favorites 'firefox.desktop' 'a.desktop'
+            ntl_desktop_dconf_set '/org/gnome/desktop/interface/gtk-theme' ''\''X'\''' 'verrou'
+            ntl_desktop_greeter_set '/org/gnome/login-screen/disable-user-list' 'true'
+            ntl_desktop_finish
+            """.ReplaceLineEndings("\n"),
+            body);
+    }
+
+    [Fact]
+    public void Shortcuts_with_the_same_name_keep_their_files()
+    {
+        var plan = LinuxStepTrial.Plan(l => l.Desktop.Shortcuts.AddRange([new() { Name = "Été & co", Target = "https://x", Icon = @"C:\i\Logo.PNG" }, new() { Name = "ete co", Target = "top", Terminal = true, OnDesktop = false }]));
+        var step = Assert.Single(LinuxStepTrial.Scripts(plan));
+
+        Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co' 'Été & co' 'https://x' 'entrée:desktop-icon-1.png' 'false' '1' '1'", step.Body, StringComparison.Ordinal);
+        Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co-2' 'ete co' 'top' '' 'true' '1' ''", step.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_live_session_keeps_its_environment_and_its_account()
+    {
+        var plan = LinuxStepTrial.Plan(
+            l =>
+            {
+                l.Image.ModifyLive = true;
+                l.Image.Variants.Add("ubuntu-desktop");
+                (l.Desktop.Environment, l.Desktop.AutoLogin, l.Desktop.Dark) = ("kde", "alice", true);
+            },
+            LinuxSamples.UbuntuDesktop());
+        var bodies = LinuxStepTrial.Scripts(plan).Where(s => s.Name.EndsWith("desktop", StringComparison.Ordinal) || s.Name.EndsWith("environment", StringComparison.Ordinal)).Select(s => s.Body).ToList();
+
+        Assert.Equal(3, bodies.Count);
+        Assert.Contains("ntl_desktop_autologin 'alice' 'kde'", bodies[1], StringComparison.Ordinal);
+        Assert.Equal("ntl_desktop_look 'sombre' '-' '-'\nntl_desktop_finish", bodies[2]);
+    }
+
+    [Fact]
+    public void The_assistant_that_creates_the_first_account_stays_without_one()
+    {
+        Assert.StartsWith("ntl_desktop_welcome\n", Assert.Single(Bodies(d => d.SkipWelcome = true)).Body, StringComparison.Ordinal);
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            l.Desktop.SkipWelcome = true;
+            l.Identity.Accounts.Add(new() { Name = "alice" });
+        });
+        Assert.Contains(LinuxStepTrial.Scripts(plan), s => s.Body.StartsWith("ntl_desktop_welcome comptes\n", StringComparison.Ordinal));
+    }
+
+    private static List<(string Name, string Body)> Bodies(Action<LinuxDesktopOptions> change, LinuxImageInfo? image = null)
+    {
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            change(l.Desktop);
+            if (image is not null)
+            {
+                l.Image.Variants.Add(image.Variants[0].Id);
+            }
+        }, image);
+        return LinuxStepTrial.Scripts(plan).Where(s => !s.Name.Contains("initramfs", StringComparison.Ordinal)).Select(s => (s.Name, s.Body)).ToList();
+    }
+}

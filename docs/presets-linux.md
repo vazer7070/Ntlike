@@ -232,12 +232,12 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `environment` | Environnement installé et choisi (`gnome`, `kde`, `xfce`, `cinnamon`, `mate`, `lxqt`, `budgie`) ; null = celui de l'image. |
+| `environment` | Environnement installé et choisi (`gnome`, `kde`, `xfce`, `cinnamon`, `mate`, `lxqt`, `budgie`, ou un paquet des dépôts) ; null = celui de l'image. |
 | `removeEnvironments` | Environnements retirés. |
 | `session` | Session proposée par défaut (`ubuntu`, `plasma`) ; null = celle de l'environnement. |
 | `autoLogin` | Compte dont la session s'ouvre sans mot de passe. |
 | `skipWelcome` | Passe l'assistant de première ouverture de session. |
-| `wallpaper` | Image de fond : fichier de l'ordinateur ou chemin de l'image. |
+| `wallpaper` | Image de fond : fichier de l'ordinateur, ou chemin de l'image sous `/usr`, `/opt`, `/srv` ou `/var`. |
 | `lockScreen` | Image de l'écran de verrouillage ; null = celle du fond. |
 | `loginScreen` | Image de l'écran de connexion. |
 | `dark` | Apparence sombre (`true`) ou claire (`false`) ; null = inchangée. |
@@ -259,6 +259,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `dconf[].key` | Clé complète (`/org/gnome/desktop/interface/clock-show-seconds`). |
 | `dconf[].value` | Valeur au format GVariant (`true`, `'texte'`, `uint32 5`). |
 | `dconf[].locked` | L'utilisateur ne peut pas la changer. |
+| `dconf[].loginScreen` | La clé vaut pour l'écran de connexion (GDM), pas pour les comptes. |
 
 #### `linux.files` : fichiers ajoutés, retirés, modifiés
 
@@ -414,6 +415,22 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|---|
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
+| `NTL-LDSK-101` | Erreur | Environnement de bureau impossible. |
+| `NTL-LDSK-102` | Avertissement | Environnement installé et retiré. |
+| `NTL-LDSK-103` | Erreur | Session impossible. |
+| `NTL-LDSK-104` | Erreur | Compte de la session automatique impossible. |
+| `NTL-LDSK-105` | Avertissement | Compte de la session automatique retiré par le preset. |
+| `NTL-LDSK-106` | Avertissement | Fichier sans extension d'image. |
+| `NTL-LDSK-107` | Erreur | Nom de thème impossible. |
+| `NTL-LDSK-108` | Erreur | Nom d'application impossible. |
+| `NTL-LDSK-109` | Erreur | Type de fichier incorrect. |
+| `NTL-LDSK-110` | Erreur | Raccourci sans nom, ou cible incorrecte. |
+| `NTL-LDSK-111` | Avertissement | Raccourci ni dans le menu ni sur le bureau. |
+| `NTL-LDSK-112` | Erreur | Police non indiquée. |
+| `NTL-LDSK-113` | Erreur | Clé dconf incorrecte. |
+| `NTL-LDSK-114` | Erreur | Valeur dconf que GVariant ne sait pas lire : elle empêcherait de compiler toute la base. |
+| `NTL-LDSK-115` | Avertissement | Clé dconf donnée plusieurs fois. |
+| `NTL-LDSK-116` | Avertissement | Réglages du bureau pour une image de serveur sans environnement à installer. |
 | `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
 | `NTL-LFIC-102` | Avertissement | Élément essentiel au système retiré. |
 | `NTL-LFIC-103` | Avertissement | Ligne « ! » sans effet : aucune ligne placée avant elle ne retire ce qu'elle garde. |
