@@ -5450,6 +5450,244 @@
           },
           "additionalProperties": false
         },
+        "printers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "ppdFile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "location": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paperSize": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "twoSided": {
+                "enum": [
+                  "unchanged",
+                  "oneSided",
+                  "longEdge",
+                  "shortEdge"
+                ],
+                "default": "unchanged"
+              },
+              "color": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "isDefault": {
+                "type": "boolean",
+                "default": false
+              },
+              "shared": {
+                "type": "boolean",
+                "default": false
+              },
+              "allow": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "deny": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "signIn": {
+                "enum": [
+                  "none",
+                  "account",
+                  "ask",
+                  "kerberos"
+                ],
+                "default": "none"
+              },
+              "account": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "password": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "shares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "opening": {
+                "enum": [
+                  "folder",
+                  "bookmark"
+                ],
+                "default": "folder"
+              },
+              "folder": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signIn": {
+                "enum": [
+                  "none",
+                  "account",
+                  "kerberos"
+                ],
+                "default": "none"
+              },
+              "account": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "password": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "readOnly": {
+                "type": "boolean",
+                "default": false
+              },
+              "onDemand": {
+                "type": "boolean",
+                "default": true
+              },
+              "options": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "software": {
           "type": "object",
           "properties": {
