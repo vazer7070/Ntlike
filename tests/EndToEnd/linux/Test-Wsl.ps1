@@ -10,7 +10,7 @@
 .PARAMETER Image
   ISO Ubuntu Server ; sans elle, celle de releases.ubuntu.com est téléchargée et contrôlée.
 .PARAMETER Quick
-  Saute le partage réseau, le chemin long, le compte SYSTEM et l'arrêt automatique.
+  Saute le script bash seul, le partage réseau, le chemin long, le compte SYSTEM et l'arrêt automatique.
 .PARAMETER Force
   Refait la distribution « NTLike » si elle existe déjà.
 .PARAMETER Keep
@@ -56,6 +56,8 @@ function Start-Program([string] $FilePath, [string[]] $Arguments) {
     $info.StandardErrorEncoding = $utf8
     $info.WorkingDirectory = [Environment]::SystemDirectory
     $info.EnvironmentVariables['WSL_UTF8'] = '1'
+    # Lancé depuis PowerShell 7, Windows PowerShell ne trouverait pas ses propres modules.
+    $info.EnvironmentVariables.Remove('PSModulePath')
     [System.Diagnostics.Process]::Start($info)
 }
 
@@ -221,14 +223,21 @@ try {
         $left = Invoke-Linux 'losetup -l -n; grep -c ntlike /proc/mounts || true'
         (Get-Sessions) -eq 0 -and $left.Text -eq '0'
     }
-    Confirm-Step 'Script exporté, joué dans la distribution' {
+    Confirm-Step 'Script PowerShell exporté, joué sans NTLike' {
+        $workspace = Join-Path $root 'powershell'; $script = Join-Path $root 'construction.ps1'
+        Assert-Success (Invoke-Ntlike @('export-script', $presetFile, '--source', $Image, '--workspace', $workspace, '--linux-host', 'wsl', '-o', $script))
+        $run = Invoke-Program (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script)
+        Assert-Success $run
+        Confirm-Result (ConvertTo-LinuxPath (Get-Result $workspace)); '{0:n0} s' -f $run.Seconds
+    }
+    if (-not $Quick) { Confirm-Step 'Script bash exporté, joué dans la distribution' {
         $workspace = Join-Path $root 'script'; $script = Join-Path $root 'construction.sh'
         Assert-Success (Invoke-Ntlike @('export-script', $presetFile, '--source', $Image, '--workspace', $workspace, '--linux-host', 'wsl', '-o', $script))
         New-Item -ItemType Directory -Force -Path (Join-Path $workspace 'Output') | Out-Null
         $run = Invoke-Linux ('bash ' + (ConvertTo-BashText (ConvertTo-LinuxPath $script)) + ' </dev/null') 3600
         Assert-Success $run
         Confirm-Result (ConvertTo-LinuxPath (Get-Result $workspace)); '{0:n0} s' -f $run.Seconds
-    }
+    } }
 
     Write-Section 'Construction coupée'
     Confirm-Step 'ntlike.exe tué : la session Linux disparaît' {

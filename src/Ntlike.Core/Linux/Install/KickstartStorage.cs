@@ -91,7 +91,7 @@ internal static partial class KickstartStorage
             }
 
             // Le chargeur de démarrage lit la partition EFI et /boot : un miroir, toujours.
-            var isEncrypted = secret is not null && volume.Kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap;
+            var isEncrypted = volume.IsEncrypted;
             var lines = level is null
                 ? Volume(volume, "part", $"--ondisk={Disk(volume.Disk)}", isEncrypted ? secret : null)
                 : Raid(volume, volume.Kind is LinuxVolumeKind.Efi or LinuxVolumeKind.Boot ? "RAID1" : level, isEncrypted ? secret : null);

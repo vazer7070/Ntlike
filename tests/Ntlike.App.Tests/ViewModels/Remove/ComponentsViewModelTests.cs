@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services.Remove;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Core.Catalog;
@@ -61,7 +62,7 @@ public class ComponentsViewModelTests
         page.AllRows.Single(r => r.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase) || r.Identities.Contains(identity) && r.IsInImage);
 
     [Fact]
-    public async Task Sans_image_les_catalogues_sont_proposes()
+    public void Sans_image_les_catalogues_sont_proposes() => UiThread.Run(async () =>
     {
         using var image = new RemoveTestImage(mounted: false);
         var page = await OpenAsync(image);
@@ -75,10 +76,10 @@ public class ComponentsViewModelTests
 
         Assert.Empty(image.Dism.Calls);
         Assert.False(page.IsBusy);
-    }
+    });
 
     [Fact]
-    public async Task L_image_montee_donne_les_lignes_et_leurs_tailles()
+    public void L_image_montee_donne_les_lignes_et_leurs_tailles() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -104,17 +105,17 @@ public class ComponentsViewModelTests
             page.Rows.Select(r => r.Target.Patterns[0]).Order(StringComparer.Ordinal));
         Assert.True(page.Rows.Single(r => r.Identity == Math).IsHidden);
         Assert.Equal(7000, page.AllRows.Single(r => r.Identity == "edge").Size);
-    }
+    });
 
     [Fact]
-    public async Task Sans_paquets_dans_le_registre_ceux_de_DISM_sont_lus()
+    public void Sans_paquets_dans_le_registre_ceux_de_DISM_sont_lus() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Inventory.Packages.Clear();
         image.Dism.Packages.Add(new PackageInfo { Identity = "Package_for_KB1~31bf3856ad364e35~amd64~~1.0.0.0", State = InstallState.Installed });
         var page = await OpenAsync(image);
         Assert.Equal("Package_for_KB1", Assert.Single(page.AllRows, r => r is { Group: ComponentGroup.Package, IsInImage: true }).Identity);
-    }
+    });
 
     [Theory]
     [InlineData(ComponentGroup.Appx, "Contoso.Poste", "Contoso.Poste")]
@@ -123,7 +124,7 @@ public class ComponentsViewModelTests
     [InlineData(ComponentGroup.Feature, "SMB1Protocol", "SMB1Protocol")]
     [InlineData(ComponentGroup.Package, Math, Math + "~*")]
     [InlineData(ComponentGroup.Bundle, "onedrive", "onedrive")]
-    public async Task Chaque_ligne_ecrit_dans_sa_liste(ComponentGroup group, string identity, string pattern)
+    public void Chaque_ligne_ecrit_dans_sa_liste(ComponentGroup group, string identity, string pattern) => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -140,10 +141,10 @@ public class ComponentsViewModelTests
         page.Selection = [row];
         page.KeepCommand.Execute(null);
         Assert.Equal(group == ComponentGroup.Bundle ? [] : ["!" + pattern], ComponentGroups.ListOf(image.Session.Preset, group));
-    }
+    });
 
     [Fact]
-    public async Task La_case_d_une_ligne_selectionnee_s_applique_a_la_selection()
+    public void La_case_d_une_ligne_selectionnee_s_applique_a_la_selection() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -156,10 +157,10 @@ public class ComponentsViewModelTests
         page.ToggleSelectionCommand.Execute(null);
         Assert.Empty(image.Session.Preset.Components.RemoveAppx);
         Assert.Equal("0 élément retiré", page.Summary);
-    }
+    });
 
     [Fact]
-    public async Task Un_ensemble_retire_ses_elements_et_l_un_d_eux_peut_etre_conserve()
+    public void Un_ensemble_retire_ses_elements_et_l_un_d_eux_peut_etre_conserve() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -190,10 +191,10 @@ public class ComponentsViewModelTests
         Assert.Equal(["!Microsoft.BingNews"], image.Session.Preset.Components.RemoveAppx);
         Assert.Equal("Conservé", news.Choice);
         Assert.True(Row(page, "Microsoft.BingWeather_1.0.0.0_neutral_~_8wekyb3d8bbwe").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Un_ensemble_entraine_par_un_autre_peut_etre_conserve()
+    public void Un_ensemble_entraine_par_un_autre_peut_etre_conserve() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -209,10 +210,10 @@ public class ComponentsViewModelTests
         Assert.True(xbox.IsRemoved);
         Assert.Empty(image.Session.Preset.Components.RemoveAppx);
         Assert.Equal(["consumer"], image.Session.Preset.Components.RemoveBundles);
-    }
+    });
 
     [Fact]
-    public async Task Un_element_protege_se_retire_comme_un_autre()
+    public void Un_element_protege_se_retire_comme_un_autre() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -220,10 +221,10 @@ public class ComponentsViewModelTests
         store.IsRemoved = true;
         Assert.Equal(["Microsoft.WindowsStore"], image.Session.Preset.Components.RemoveAppx);
         Assert.Empty(image.Host.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task Les_filtres_et_la_recherche_ignorent_les_accents()
+    public void Les_filtres_et_la_recherche_ignorent_les_accents() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -245,18 +246,18 @@ public class ComponentsViewModelTests
         Assert.Empty(page.Rows);
         page.Filter = ComponentFilter.Safe;
         Assert.All(page.Rows, r => Assert.Equal(RiskLevel.Safe, r.Risk));
-    }
+    });
 
     [Fact]
-    public async Task Les_ensembles_d_une_autre_version_sont_masques()
+    public void Les_ensembles_d_une_autre_version_sont_masques() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
         Assert.DoesNotContain(page.AllRows, r => r.Identity == "windows10-only");
-    }
+    });
 
     [Fact]
-    public async Task Les_options_sont_ecrites_et_relues()
+    public void Les_options_sont_ecrites_et_relues() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -271,10 +272,10 @@ public class ComponentsViewModelTests
         Assert.True(page is { RemoveFeaturePayload: false, UnhidePackages: true, TrimComponentStore: false });
         Assert.Equal("Contoso*", Row(page, "Contoso.Poste").Choice);
         Assert.False(image.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task Les_motifs_libres_sont_ajoutes_comptes_et_retires()
+    public void Les_motifs_libres_sont_ajoutes_comptes_et_retires() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -296,10 +297,10 @@ public class ComponentsViewModelTests
         patterns.RemoveCommand.Execute(null);
         Assert.Equal(["!Microsoft.WindowsStore"], image.Session.Preset.Components.RemoveAppx);
         Assert.False(patterns.RemoveCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Une_liste_illisible_n_empeche_pas_les_autres()
+    public void Une_liste_illisible_n_empeche_pas_les_autres() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Dism.FailNext = new DismException("Lecture impossible.\nCode 87", 87, "/Get-ProvisionedAppxPackages", string.Empty);
@@ -313,10 +314,10 @@ public class ComponentsViewModelTests
         await page.ReloadCommand.ExecuteAsync(null);
         Assert.Empty(page.Errors);
         Assert.Contains(page.AllRows, r => r is { Group: ComponentGroup.Appx, IsInImage: true });
-    }
+    });
 
     [Fact]
-    public async Task Quitter_la_page_annule_la_lecture_et_la_reprend_au_retour()
+    public void Quitter_la_page_annule_la_lecture_et_la_reprend_au_retour() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Dism.Delay = TimeSpan.FromMinutes(5);
@@ -330,10 +331,10 @@ public class ComponentsViewModelTests
         image.Dism.Delay = TimeSpan.Zero;
         await page.OnActivatedAsync();
         Assert.Contains(page.AllRows, r => r is { Group: ComponentGroup.Appx, IsInImage: true });
-    }
+    });
 
     [Fact]
-    public async Task L_image_est_relue_quand_son_contenu_change_ou_disparait()
+    public void L_image_est_relue_quand_son_contenu_change_ou_disparait() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -347,7 +348,7 @@ public class ComponentsViewModelTests
         await page.Loading;
         Assert.DoesNotContain(page.AllRows, r => r.Name == "Contoso.Nouveau");
         Assert.All(page.AllRows, r => Assert.True(r.IsInImage));
-    }
+    });
 
     [Fact]
     public void Chaque_application_systeme_est_unique()
@@ -357,7 +358,7 @@ public class ComponentsViewModelTests
     }
 
     [Fact]
-    public async Task Un_grand_nombre_de_paquets_reste_utilisable()
+    public void Un_grand_nombre_de_paquets_reste_utilisable() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         for (var i = 0; i < 1200; i++)
@@ -375,5 +376,5 @@ public class ComponentsViewModelTests
         page.RestoreCommand.Execute(null);
         Assert.Empty(image.Session.Preset.Components.RemovePackages);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
-    }
+    });
 }

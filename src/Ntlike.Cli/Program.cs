@@ -91,7 +91,7 @@ public static class Program
             .WithExample("plan", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--json", "-o", "plan.json");
 
         config.AddCommand<BuildCommand>("build")
-            .WithDescription("Construit l'image décrite par un preset (Windows, administrateur) ; --what-if simule.")
+            .WithDescription("Construit l'image décrite par un preset ; --what-if simule.")
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--index", "6", "--iso", @"D:\ISO\Win11-perso.iso")
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--yes", "--log", @"D:\Journaux\build.log")
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--what-if");
@@ -100,7 +100,8 @@ public static class Program
             .WithDescription("Exporte le plan d'un preset en script autonome, PowerShell ou bash.")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--portable", "--preset-dir", @"D:\Presets")
-            .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--sensitive-dir", @"E:\Secrets");
+            .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--sensitive-dir", @"E:\Secrets")
+            .WithExample("export-script", "serveur.ntlike.json", "--source", @"D:\ISO\ubuntu.iso", "-o", "construction.sh");
 
         config.AddCommand<ValidateCommand>("validate")
             .WithDescription("Contrôle un preset et, avec --source, le plan qu'il produit.")
@@ -114,9 +115,11 @@ public static class Program
             preset.AddCommand<PresetNewCommand>("new")
                 .WithDescription("Crée un preset, vide ou à partir d'un modèle.")
                 .WithExample("preset", "new", "-o", "poste.ntlike.json", "--name", "\"Poste de travail\"")
-                .WithExample("preset", "new", "--template", "windows11-pro-allege", "-o", "poste.ntlike.json");
+                .WithExample("preset", "new", "--template", "windows11-pro-allege", "-o", "poste.ntlike.json")
+                .WithExample("preset", "new", "--source", @"D:\ISO\ubuntu.iso", "-o", "serveur.ntlike.json");
             preset.AddCommand<PresetTemplatesCommand>("templates")
                 .WithDescription("Liste les modèles de presets fournis.")
+                .WithExample("preset", "templates", "--source", @"D:\ISO\ubuntu.iso")
                 .WithExample("preset", "templates", "--json");
             preset.AddCommand<PresetShowCommand>("show")
                 .WithDescription("Résume ce que change un preset, sans afficher ses secrets.")
@@ -135,7 +138,7 @@ public static class Program
         {
             updates.SetDescription("Cherche et télécharge les mises à jour du catalogue Microsoft Update.");
             updates.AddCommand<UpdateListCommand>("list")
-                .WithDescription("Mises à jour à ajouter aux éditions d'une source.")
+                .WithDescription("Mises à jour à ajouter aux éditions d'une source Windows.")
                 .WithExample("updates", "list", @"D:\ISO\Win11.iso", "--index", "6");
             updates.AddCommand<UpdateSearchCommand>("search")
                 .WithDescription("Cherche un texte, un numéro KB ou un identifiant matériel.")
@@ -182,18 +185,20 @@ public static class Program
                 .WithDescription("Liste les entrées d'un catalogue.")
                 .WithExample("catalog", "list", "tweaks", "--category", "confidentialité")
                 .WithExample("catalog", "list", "services", "--search", "télémétrie")
-                .WithExample("catalog", "list", "software", "--json");
+                .WithExample("catalog", "list", "software", "--json")
+                .WithExample("catalog", "list", "linux-remove", "--distribution", "\"ubuntu 24.04\"");
             catalog.AddCommand<CatalogShowCommand>("show")
                 .WithDescription("Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser.")
                 .WithExample("catalog", "show", "tweaks", "privacy.disable-telemetry")
-                .WithExample("catalog", "show", "services", "DiagTrack");
+                .WithExample("catalog", "show", "services", "DiagTrack")
+                .WithExample("catalog", "show", "linux-software", "microsoft-edge", "--distribution", "debian");
         });
 
         config.AddBranch("unattend", unattend =>
         {
             unattend.SetDescription("Génère les fichiers de réponses de Windows (autounattend.xml, unattend.xml).");
             unattend.AddCommand<UnattendGenerateCommand>("generate")
-                .WithDescription("Génère le fichier de réponses d'un preset.")
+                .WithDescription("Génère le fichier de réponses d'un preset Windows.")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "-o", "autounattend.xml")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--scenario", "sysprep", "--build", "26100", "-o", "sysprep.xml")
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--no-secrets");
@@ -201,7 +206,7 @@ public static class Program
 
         config.AddBranch("answer", answer =>
         {
-            answer.SetDescription("Réponses d'installation de Linux : autoinstall, preseed.");
+            answer.SetDescription("Réponses d'installation de Linux : autoinstall, preseed, kickstart, AutoYaST, Agama et archinstall.");
             answer.AddCommand<AnswerGenerateCommand>("generate")
                 .WithDescription("Écrit le fichier de réponses d'un preset Linux.")
                 .WithExample("answer", "generate", "poste.ntlike.json", @"D:\ISO\ubuntu.iso", "-o", "autoinstall.yaml")
@@ -354,7 +359,7 @@ public static class Program
                 .WithExample("wds", "status")
                 .WithExample("wds", "status", "--server", "wds01.exemple.local", "--json");
             wds.AddCommand<WdsScriptsCommand>("scripts")
-                .WithDescription("Génère les scripts et fichiers de réponses WDS d'un preset.")
+                .WithDescription("Génère les scripts et fichiers de réponses WDS d'un preset Windows.")
                 .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds")
                 .WithExample("wds", "scripts", "poste.ntlike.json", "-o", "wds", "--target-dir", @"D:\NTLike\WDS");
         });
@@ -380,7 +385,7 @@ public static class Program
         {
             kit.SetDescription("Kit de déploiement réseau : WinPE qui applique l'image depuis un partage.");
             kit.AddCommand<NetworkKitCommand>("generate")
-                .WithDescription("Génère le partage et les scripts du kit d'un preset.")
+                .WithDescription("Génère le partage et les scripts du kit d'un preset Windows.")
                 .WithExample("network-kit", "generate", "poste.ntlike.json", "-o", "kit");
         });
 
@@ -404,24 +409,26 @@ public static class Program
         });
 
         config.AddCommand<InfoCommand>("info")
-            .WithDescription("Affiche les éditions d'une source (Windows, administrateur).")
+            .WithDescription("Affiche les éditions d'une source, ou décrit une image Linux.")
             .WithExample("info", @"D:\ISO\Win11.iso")
-            .WithExample("info", @"E:\", "--index", "6", "--json");
+            .WithExample("info", @"E:\", "--index", "6", "--json")
+            .WithExample("info", @"D:\ISO\ubuntu.iso");
 
         config.AddBranch("image", image =>
         {
-            image.SetDescription("Lit, monte et démonte les images d'un fichier WIM (Windows, administrateur).");
+            image.SetDescription("Lit une image Windows ou Linux ; monte et démonte celles d'un fichier WIM.");
             image.AddCommand<ImageListCommand>("list")
-                .WithDescription("Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX.")
+                .WithDescription("Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux.")
                 .WithExample("image", "list", @"D:\Support\sources\boot.wim", "--details");
             image.AddCommand<ImageMountCommand>("mount")
                 .WithDescription("Monte une image dans un dossier vide.")
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage")
                 .WithExample("image", "mount", @"D:\Images\install.wim", "--index", "6", "--dir", @"C:\Montage", "--read-only");
             image.AddCommand<ImageInventoryCommand>("inventory")
-                .WithDescription("Liste le contenu d'une image montée : applications, services, tâches, pilotes, paquets.")
+                .WithDescription("Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers.")
                 .WithExample("image", "inventory", @"C:\Montage", "--only", "apps,services")
-                .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json");
+                .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json")
+                .WithExample("image", "inventory", @"D:\ISO\ubuntu.iso", "--only", "packages,snaps", "--search", "firefox");
             image.AddCommand<ImageUnmountCommand>("unmount")
                 .WithDescription("Démonte une image, avec (--commit) ou sans (--discard) ses modifications.")
                 .WithExample("image", "unmount", "--dir", @"C:\Montage", "--commit");
@@ -440,7 +447,7 @@ public static class Program
         {
             iso.SetDescription("Crée des ISO d'installation de Windows.");
             iso.AddCommand<IsoCreateCommand>("create")
-                .WithDescription("Crée un ISO amorçable (Windows, administrateur).")
+                .WithDescription("Crée un ISO Windows amorçable.")
                 .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--label", "WIN11_PERSO")
                 .WithExample("iso", "create", @"D:\Support", "-o", @"D:\ISO\Win11-perso.iso", "--boot", "uefi", "--certificate", "uefica2023");
         });

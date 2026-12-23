@@ -56,6 +56,9 @@ public sealed class LinuxCheckContext(Preset preset, LinuxImageInfo? image, Acti
 
     public void Info(string code, string path, string message, string? detail = null) => Report(IssueSeverity.Info, code, path, message, detail);
 
+    /// <summary>Signale un problème déjà formé.</summary>
+    internal void Report(ValidationIssue issue) => add(issue);
+
     private void Report(IssueSeverity severity, string code, string path, string message, string? detail) =>
         add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
 }

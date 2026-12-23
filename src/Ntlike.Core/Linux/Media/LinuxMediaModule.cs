@@ -308,7 +308,9 @@ public sealed partial class LinuxMediaModule : LinuxModule
             }
         }
 
-        if (output is { Iso.Enabled: false, Disk.Enabled: false, Archive.Enabled: false, Content.Enabled: false } && context.Image is not { Kind: LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
+        if (output is { Iso.Enabled: false, Disk.Enabled: false, Archive.Enabled: false, Content.Enabled: false }
+            && context.Preset.Deployment.Fog is not { Enabled: true, Capture.Enabled: true }
+            && context.Image is not { Kind: LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
         {
             context.Warn("NTL-LMED-116", "linux.output.iso.enabled", "Aucun résultat demandé.");
         }

@@ -1,3 +1,4 @@
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli;
@@ -17,6 +18,18 @@ internal static class HostPaths
             ? trimmed
             : Path.GetFullPath(trimmed);
     }
+
+    /// <summary>
+    /// Espace de travail demandé, sinon <c>C:\NTLike</c> ; une image Linux se construit sur l'ordinateur Linux lui-même, dans
+    /// <c>~/NTLike</c>.
+    /// </summary>
+    /// <param name="workspace">Valeur de <c>--workspace</c> ; null = par défaut.</param>
+    /// <param name="preset">Preset construit ; null = Windows.</param>
+    /// <param name="isWindows">Vrai sur un ordinateur Windows.</param>
+    public static string Workspace(string? workspace, Preset? preset, bool isWindows) =>
+        workspace is not null ? ToAbsolute(workspace)
+        : !isWindows && preset?.System == PresetSystem.Linux ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "NTLike")
+        : @"C:\NTLike";
 
     /// <summary>Comme <see cref="ToAbsolute"/>, mais conserve un chemin qui commence par un jeton (<c>{output}\win.iso</c>).</summary>
     public static string ToAbsoluteOrToken(string path)

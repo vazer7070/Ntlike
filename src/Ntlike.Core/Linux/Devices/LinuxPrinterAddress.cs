@@ -57,8 +57,8 @@ public static partial class LinuxPrinterAddress
     public static string? Scheme(string? address) =>
         SchemePart().Match(address?.Trim() ?? string.Empty) is { Success: true } match ? match.Groups[1].Value.ToLowerInvariant() : null;
 
-    /// <summary>Un mot de passe est écrit dans l'adresse.</summary>
-    internal static bool HasPassword(string address) => UserPart().IsMatch(address);
+    /// <summary>Un mot de passe est écrit dans l'adresse, telle qu'elle est saisie.</summary>
+    internal static bool HasPassword(string? address) => UserPart().IsMatch(address?.Trim() ?? string.Empty);
 
     /// <summary>Une imprimante de ce protocole peut donner elle-même son pilote.</summary>
     internal static bool IsAutomatic(string uri) => Scheme(uri) is "ipp" or "ipps" || (Scheme(uri) is "dnssd" or "mdns" && uri.Contains("._ipp", StringComparison.Ordinal));
@@ -72,6 +72,6 @@ public static partial class LinuxPrinterAddress
     [GeneratedRegex(@":[0-9]{1,5}$", RegexOptions.CultureInvariant)]
     private static partial Regex HasPort();
 
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/]*@", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//[^/]*:[^/]*@|\\\\[^\\]*:[^\\]*@)", RegexOptions.CultureInvariant)]
     private static partial Regex UserPart();
 }

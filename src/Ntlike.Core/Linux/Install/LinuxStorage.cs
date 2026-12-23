@@ -1,3 +1,5 @@
+using Ntlike.Core.Linux.Images;
+
 namespace Ntlike.Core.Linux.Install;
 
 /// <summary>Rôle d'un volume.</summary>
@@ -27,6 +29,9 @@ public sealed record LinuxVolume(LinuxVolumeKind Kind, string Mount, int? Megaby
 
     /// <summary>Volume logique du groupe LVM.</summary>
     public bool IsLogical { get; init; }
+
+    /// <summary>Chiffré : par son propre conteneur, ou par celui du groupe LVM.</summary>
+    public bool IsEncrypted { get; init; }
 
     /// <summary>Numéro du disque, à partir de 1.</summary>
     public int Disk { get; init; } = 1;
@@ -77,7 +82,9 @@ public sealed record LinuxStorage
     /// <summary>Taille minimale du disque principal, en Mo : la somme des tailles données et 5 Go pour ce qui prend le reste.</summary>
     public long MinimumMegabytes => Volumes.Where(v => v.Disk == 1).Sum(v => (long)(v.Megabytes ?? 5000));
 
-    public static LinuxStorage Of(LinuxInstallOptions options)
+    /// <param name="options">Réglages d'une installation.</param>
+    /// <param name="installer">Installeur : celui de Debian et ubiquity ne chiffrent que le groupe LVM, où tout volume à chiffrer va alors.</param>
+    public static LinuxStorage Of(LinuxInstallOptions options, LinuxInstaller installer = LinuxInstaller.None)
     {
         ArgumentNullException.ThrowIfNull(options);
         var isEncrypted = options.DiskPassphrase is { IsEmpty: false };
@@ -100,6 +107,7 @@ public sealed record LinuxStorage
         var isCustom = options.Layout == LinuxDiskLayout.Custom && options.Partitions.Count > 0;
         var root = string.IsNullOrWhiteSpace(options.FileSystem) ? "ext4" : options.FileSystem.Trim();
         var hasGroup = isEncrypted || options.Layout == LinuxDiskLayout.Lvm || (isCustom && (group is not null || options.Partitions.Any(p => p.Lvm == true))) || (disks.Count > 1 && storage.Raid == LinuxRaid.None && !isCustom);
+        var encryptsGroupOnly = isEncrypted && (installer is LinuxInstaller.DebianInstaller or LinuxInstaller.Ubiquity);
         var volumes = new List<LinuxVolume>();
         if (options.Firmware != LinuxFirmware.Uefi)
         {
@@ -121,10 +129,10 @@ public sealed record LinuxStorage
         {
             if (options.SwapMegabytes > 0)
             {
-                volumes.Add(new LinuxVolume(LinuxVolumeKind.Swap, string.Empty, options.SwapMegabytes) { FileSystem = "swap", IsLogical = hasGroup });
+                volumes.Add(new LinuxVolume(LinuxVolumeKind.Swap, string.Empty, options.SwapMegabytes) { FileSystem = "swap", IsLogical = hasGroup, IsEncrypted = isEncrypted });
             }
 
-            volumes.Add(new LinuxVolume(LinuxVolumeKind.Data, "/", null) { FileSystem = root, IsLogical = hasGroup });
+            volumes.Add(new LinuxVolume(LinuxVolumeKind.Data, "/", null) { FileSystem = root, IsLogical = hasGroup, IsEncrypted = isEncrypted });
             return storage with
             {
                 Volumes = volumes,
@@ -136,6 +144,10 @@ public sealed record LinuxStorage
         {
             var mount = (partition.Mount ?? string.Empty).Trim();
             var kind = mount is "swap" or "none" ? LinuxVolumeKind.Swap : mount == "/boot/efi" ? LinuxVolumeKind.Efi : mount == "/boot" ? LinuxVolumeKind.Boot : LinuxVolumeKind.Data;
+            var isNew = string.IsNullOrWhiteSpace(partition.Device);
+
+            // La partition EFI et /boot sont lus par le chargeur de démarrage, avant LVM et le chiffrement.
+            var isPlain = kind is not (LinuxVolumeKind.Data or LinuxVolumeKind.Swap);
             volumes.Add(new LinuxVolume(kind, kind == LinuxVolumeKind.Swap ? string.Empty : mount, partition.Megabytes is > 0 ? partition.Megabytes : null)
             {
                 FileSystem = kind switch
@@ -144,9 +156,10 @@ public sealed record LinuxStorage
                     LinuxVolumeKind.Efi => "vfat",
                     _ => string.IsNullOrWhiteSpace(partition.FileSystem) ? (kind == LinuxVolumeKind.Boot ? "ext4" : root) : partition.FileSystem.Trim(),
                 },
+                IsLogical = !isPlain && isNew && (encryptsGroupOnly || (partition.Lvm ?? (hasGroup && (isEncrypted || group is not null)))),
 
-                // La partition EFI et /boot sont lus par le chargeur de démarrage, avant LVM et le chiffrement.
-                IsLogical = kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap && string.IsNullOrWhiteSpace(partition.Device) && (partition.Lvm ?? (hasGroup && (isEncrypted || group is not null))),
+                // Chiffrer un contenu gardé l'effacerait.
+                IsEncrypted = isEncrypted && !isPlain && (isNew || !partition.Keep),
                 Disk = Math.Clamp(partition.Disk, 1, disks.Count),
                 Partition = partition,
             });

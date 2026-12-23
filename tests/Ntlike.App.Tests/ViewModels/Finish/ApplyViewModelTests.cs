@@ -5,6 +5,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.Tests.ViewModels.Source;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
@@ -35,7 +36,7 @@ public class ApplyViewModelTests
     // ------------------------------------------------------------------------------------------------------ Vérification
 
     [Fact]
-    public async Task WithoutSource_ThePresetIsStillValidated()
+    public void WithoutSource_ThePresetIsStillValidated() => UiThread.Run(async () =>
     {
         using var host = new FinishHost();
         host.Session.Preset.Services.Changes.Add(new ServiceChange { Name = " " });
@@ -54,10 +55,10 @@ public class ApplyViewModelTests
         var opened = host.Capture<NavigateToPageNamedRequest>();
         await page.ResolvePreconditionCommand.ExecuteAsync(source);
         Assert.Equal("SourceViewModel", Assert.Single(opened).PageTypeName);
-    }
+    });
 
     [Fact]
-    public async Task ReadyPlan_IsDescribedStepByStep()
+    public void ReadyPlan_IsDescribedStepByStep() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -87,10 +88,10 @@ public class ApplyViewModelTests
 
         page.CopyPlanTextCommand.Execute(null);
         Assert.Equal(page.PlanText, host.Host.Clipboard.Text);
-    }
+    });
 
     [Fact]
-    public async Task Issues_AreGroupedBySeverity_AndOpenTheirPage()
+    public void Issues_AreGroupedBySeverity_AndOpenTheirPage() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Session.Preset.Output.Compression = CompressionKind.Recovery;
@@ -123,12 +124,12 @@ public class ApplyViewModelTests
         host.Session.Preset.Output.SplitImage = false;
         await page.OnActivatedAsync();
         Assert.True(page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Theory]
     [InlineData(true, false, "administrateur")]
     [InlineData(false, false, "Windows")]
-    public async Task MissingPrecondition_AllowsTheSimulationOnly(bool isWindows, bool isElevated, string reason)
+    public void MissingPrecondition_AllowsTheSimulationOnly(bool isWindows, bool isElevated, string reason) => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Environment.IsWindows = isWindows;
@@ -140,10 +141,10 @@ public class ApplyViewModelTests
         Assert.Contains(reason, Assert.Single(page.PreconditionIssues).Text, StringComparison.Ordinal);
         Assert.False(page.ApplyCommand.CanExecute(null));
         Assert.True(page.SimulateCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task HostChangedSinceTheCheck_IsNoticedBeforeRunning()
+    public void HostChangedSinceTheCheck_IsNoticedBeforeRunning() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -154,10 +155,10 @@ public class ApplyViewModelTests
         Assert.Null(page.Run);
         Assert.Contains(host.Dialogs.Messages, m => m.Kind == "warning" && m.Message.Contains("administrateur", StringComparison.Ordinal));
         Assert.False(page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task AFileThatDisappears_AsksBeforeRunning()
+    public void AFileThatDisappears_AsksBeforeRunning() => UiThread.Run(async () =>
     {
         var inputs = new SwitchInputs();
         using var host = Ready(services => services.AddSingleton<IPlanInputs>(inputs));
@@ -173,10 +174,10 @@ public class ApplyViewModelTests
         Assert.StartsWith("Appliquer « Poste standard » malgré ", question.Message, StringComparison.Ordinal);
         Assert.Contains("introuvable", question.Message, StringComparison.Ordinal);
         Assert.Equal((ApplyReadiness.Blocked, ApplyViewModel.CheckTab), (page.Readiness, page.SelectedTab));
-    }
+    });
 
     [Fact]
-    public async Task APlanWithErrors_RunsAfterOneConfirmation()
+    public void APlanWithErrors_RunsAfterOneConfirmation() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Session.Preset.Output.Compression = CompressionKind.Recovery;
@@ -194,10 +195,10 @@ public class ApplyViewModelTests
         Assert.Equal("confirm", Assert.Single(host.Dialogs.Messages).Kind);
         Assert.True(page.Run!.Options.AllowPlanWithErrors);
         Assert.Contains(host.Runner.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
-    public async Task MissingRights_OfferToRestart()
+    public void MissingRights_OfferToRestart() => UiThread.Run(async () =>
     {
         var tools = new FakeToolStatusProvider();
         using var host = Ready(services => services.AddSingleton<IToolStatusProvider>(tools));
@@ -210,10 +211,10 @@ public class ApplyViewModelTests
         await page.ResolvePreconditionCommand.ExecuteAsync(row);
 
         Assert.Equal(1, tools.Restarts);
-    }
+    });
 
     [Fact]
-    public async Task IssueDetail_IsKeptForTheTooltip()
+    public void IssueDetail_IsKeptForTheTooltip() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Session.Preset.Output.SplitImage = true;
@@ -222,10 +223,10 @@ public class ApplyViewModelTests
 
         var expected = page.Plan!.Issues.Select(i => (i.Code, i.Detail)).ToHashSet();
         Assert.All(page.IssueGroups.SelectMany(g => g.Issues), i => Assert.Contains((i.Code, i.Detail), expected));
-    }
+    });
 
     [Fact]
-    public async Task PresetReplaced_RefreshesTheVisiblePage_AndForgetsTheOldPlanOtherwise()
+    public void PresetReplaced_RefreshesTheVisiblePage_AndForgetsTheOldPlanOtherwise() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -240,10 +241,10 @@ public class ApplyViewModelTests
         Assert.Null(page.Plan);
         Assert.Empty(page.PlanRows);
         Assert.False(page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task LeavingThePage_StopsTheCheck()
+    public void LeavingThePage_StopsTheCheck() => UiThread.Run(async () =>
     {
         var inputs = new SwitchInputs { Gate = new ManualResetEventSlim() };
         using var host = Ready(services => services.AddSingleton<IPlanInputs>(inputs));
@@ -260,10 +261,10 @@ public class ApplyViewModelTests
         Assert.False(page.IsChecking);
         Assert.Null(page.Plan);
         Assert.Empty(host.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task ANewerCheck_ReplacesTheOneInProgress()
+    public void ANewerCheck_ReplacesTheOneInProgress() => UiThread.Run(async () =>
     {
         var inputs = new SwitchInputs { Gate = new ManualResetEventSlim() };
         using var host = Ready(services => services.AddSingleton<IPlanInputs>(inputs));
@@ -276,10 +277,10 @@ public class ApplyViewModelTests
 
         Assert.False(page.IsChecking);
         Assert.Equal("Plus récent", page.Plan?.PresetName);
-    }
+    });
 
     [Fact]
-    public async Task PlanThatCannotBeBuilt_ShowsTheReason()
+    public void PlanThatCannotBeBuilt_ShowsTheReason() => UiThread.Run(async () =>
     {
         var inputs = new SwitchInputs();
         using var host = Ready(services => services.AddSingleton<IPlanInputs>(inputs));
@@ -294,12 +295,12 @@ public class ApplyViewModelTests
         inputs.Failure = null;
         await page.RefreshCommand.ExecuteAsync(null);
         Assert.True(page.SimulateCommand.CanExecute(null));
-    }
+    });
 
     // --------------------------------------------------------------------------------------------------------- Exécution
 
     [Fact]
-    public async Task Simulation_ChangesNothing()
+    public void Simulation_ChangesNothing() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -319,10 +320,10 @@ public class ApplyViewModelTests
 
         // La vérification est refaite après chaque exécution.
         await WaitAsync(() => page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Apply_RunsThePlanWithoutQuestion_WhenNothingIsLost()
+    public void Apply_RunsThePlanWithoutQuestion_WhenNothingIsLost() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Session.Preset.Output.CreateIso = true;
@@ -349,10 +350,10 @@ public class ApplyViewModelTests
         Assert.Equal([@"fichier " + page.Artifacts[0].Path, "ouvrir " + run.LogFile], host.Shell.Opened.Take(2));
         page.CopyOutputCommand.Execute(null);
         Assert.Contains("Étape 1/", host.Host.Clipboard.Text, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task Apply_AsksBeforeReplacingAFile()
+    public void Apply_AsksBeforeReplacingAFile() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var output = host.Session.Preset.Output;
@@ -372,10 +373,10 @@ public class ApplyViewModelTests
         Assert.Null(page.Run);
         Assert.Empty(host.Runner.Commands);
         Assert.True(page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Failure_OffersToResumeTheSamePlan()
+    public void Failure_OffersToResumeTheSamePlan() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Runner.Answer("/Mount-Image", 5, "Error: 5", "Access is denied.");
@@ -403,10 +404,10 @@ public class ApplyViewModelTests
         Assert.False(page.ResumeCommand.CanExecute(null));
         Assert.NotEmpty(page.Artifacts);
         Assert.Equal(2, page.History.Count);
-    }
+    });
 
     [Fact]
-    public async Task Resume_StartsAtTheChosenStep()
+    public void Resume_StartsAtTheChosenStep() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -428,10 +429,10 @@ public class ApplyViewModelTests
         Assert.All(page.Run!.Steps.Take(export.Number - 1), s => Assert.Equal(RunStepStatus.Skipped, s.Status));
         Assert.DoesNotContain(host.Runner.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
         Assert.Contains(host.Runner.Commands, c => c.Contains("/Export-Image", StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
-    public async Task ContinueOnError_RunsTheOtherSteps()
+    public void ContinueOnError_RunsTheOtherSteps() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Runner.Answer("/Remove-ProvisionedAppxPackage", 5);
@@ -446,10 +447,10 @@ public class ApplyViewModelTests
         Assert.Equal(PlanRunState.CompletedWithErrors, page.Run!.State);
         Assert.Contains("en échec", page.ResultText, StringComparison.Ordinal);
         Assert.NotEmpty(page.Artifacts);
-    }
+    });
 
     [Fact]
-    public async Task Cancel_IsConfirmed()
+    public void Cancel_IsConfirmed() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var mount = host.Runner.Hold("/Mount-Image");
@@ -479,10 +480,10 @@ public class ApplyViewModelTests
         Assert.Equal(PlanRunState.Cancelled, page.Run.State);
         Assert.True(page.ResumeCommand.CanExecute(null));
         Assert.False(page.CancelRunCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Run_SurvivesLeavingThePage_AndGuardsTheClosing()
+    public void Run_SurvivesLeavingThePage_AndGuardsTheClosing() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var export = host.Runner.Hold("/Export-Image");
@@ -502,10 +503,10 @@ public class ApplyViewModelTests
         Assert.True(host.Get<AppLifetime>().CanClose());
         await page.OnActivatedAsync();
         Assert.True(page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task RunStartedFromAnotherPage_IsShown()
+    public void RunStartedFromAnotherPage_IsShown() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -516,12 +517,12 @@ public class ApplyViewModelTests
 
         Assert.Equal(ApplyViewModel.RunTab, page.SelectedTab);
         Assert.Equal((iso, true), (page.Artifacts[0].Path, page.Artifacts[0].Exists));
-    }
+    });
 
     // ------------------------------------------------------------------------------------------------ Mots de passe saisis
 
     [Fact]
-    public async Task PromptedSecret_IsAskedAtLaunchOnly_AndNeverShown()
+    public void PromptedSecret_IsAskedAtLaunchOnly_AndNeverShown() => UiThread.Run(async () =>
     {
         using var host = Ready();
         AddAccount(host, SecretStorage.Prompt);
@@ -547,12 +548,12 @@ public class ApplyViewModelTests
         Assert.False(page.HasPromptedSecrets);
         await page.ApplyCommand.ExecuteAsync(null);
         Assert.Single(page.History);
-    }
+    });
 
     // ----------------------------------------------------------------------------------------------------- Images montées
 
     [Fact]
-    public async Task MountedImage_IsUnmountedFromTheChecks()
+    public void MountedImage_IsUnmountedFromTheChecks() => UiThread.Run(async () =>
     {
         using var host = Ready();
         Mount(host, host.Workspace + @"\Mount\Install", readOnly: false);
@@ -574,10 +575,10 @@ public class ApplyViewModelTests
         Assert.Null(host.Session.Mounted);
         Assert.DoesNotContain(page.PreconditionRows, r => r.Title == "Image montée");
         Assert.True(page.ApplyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task ReadOnlyImage_IsUnmountedByTheRun()
+    public void ReadOnlyImage_IsUnmountedByTheRun() => UiThread.Run(async () =>
     {
         using var host = Ready();
         Mount(host, host.Workspace + @"\Mount\Install", readOnly: true);
@@ -589,10 +590,10 @@ public class ApplyViewModelTests
         Assert.Empty(host.Dialogs.Messages);
         Assert.Null(host.Session.Mounted);
         Assert.NotNull(page.Run);
-    }
+    });
 
     [Fact]
-    public async Task UnmountFailure_IsExplained()
+    public void UnmountFailure_IsExplained() => UiThread.Run(async () =>
     {
         using var host = Ready();
         Mount(host, host.Workspace + @"\Mount\Install", readOnly: true);
@@ -607,10 +608,10 @@ public class ApplyViewModelTests
         Assert.Contains("Démontage impossible", error.Message, StringComparison.Ordinal);
         Assert.False(host.Get<BusyService>().IsBusy);
         Assert.True(page.SimulateCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task LeftoverMounts_AreUnmountedInTheRightOrder()
+    public void LeftoverMounts_AreUnmountedInTheRightOrder() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var layout = new WorkspaceLayout(host.Workspace);
@@ -639,10 +640,10 @@ public class ApplyViewModelTests
             host.Dism.Calls.Where(c => c.StartsWith("Unmount", StringComparison.Ordinal)));
         Assert.Equal([@"D:\Autre"], host.Dism.Mounted.Select(m => m.MountDir));
         Assert.NotNull(page.Run);
-    }
+    });
 
     [Fact]
-    public async Task UnreadableMountList_DoesNotBlockTheRun()
+    public void UnreadableMountList_DoesNotBlockTheRun() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -652,12 +653,12 @@ public class ApplyViewModelTests
 
         Assert.NotNull(page.Run);
         Assert.Contains(host.Get<ActivityLog>().Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Accès refusé", StringComparison.Ordinal));
-    }
+    });
 
     // ----------------------------------------------------------------------------------------------- Dossier de support
 
     [Fact]
-    public async Task MediaFolder_CanBeModifiedInPlace()
+    public void MediaFolder_CanBeModifiedInPlace() => UiThread.Run(async () =>
     {
         using var host = Ready(source: @"D:\Win11");
         var page = await OpenAsync(host);
@@ -678,10 +679,10 @@ public class ApplyViewModelTests
         host.Session.SourcePath = @"D:\ISO\Win11.iso";
         await page.RefreshCommand.ExecuteAsync(null);
         Assert.False(page.CanModifyMediaInPlace);
-    }
+    });
 
     [Fact]
-    public async Task WinRE_CanBeServicedInEveryEdition()
+    public void WinRE_CanBeServicedInEveryEdition() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -699,12 +700,12 @@ public class ApplyViewModelTests
         await WaitAsync(() => !page.IsChecking && !ReferenceEquals(shared, page.Plan));
         Assert.DoesNotContain(page.Plan!.Issues, i => i.Code == "NTL-DISM-036");
         Assert.True(page.Plan.Steps.Count > shared.Steps.Count);
-    }
+    });
 
     // ------------------------------------------------------------------------------------------------------------- Export
 
     [Fact]
-    public async Task Script_IsExportedWithoutSecretsByDefault()
+    public void Script_IsExportedWithoutSecretsByDefault() => UiThread.Run(async () =>
     {
         using var host = Ready();
         AddAccount(host, SecretStorage.Prompt);
@@ -729,10 +730,10 @@ public class ApplyViewModelTests
         Assert.Equal(script.LaunchCommand, host.Host.Clipboard.Text);
         page.ShowScriptCommand.Execute(null);
         Assert.Equal(["fichier " + path], host.Shell.Opened);
-    }
+    });
 
     [Fact]
-    public async Task Script_NamesTheOnlineUpdates_OnceDownloaded()
+    public void Script_NamesTheOnlineUpdates_OnceDownloaded() => UiThread.Run(async () =>
     {
         using var host = Ready();
         AddAccount(host, SecretStorage.Prompt);
@@ -747,10 +748,10 @@ public class ApplyViewModelTests
         Assert.Empty(host.Dialogs.Messages);
         Assert.Contains(FakeUpdateCatalog.Lcu, host.Host.UpdateCatalog.Transfers);
         Assert.Contains(FakeUpdateCatalog.Lcu, File.ReadAllText(path), StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task Script_WritesTheSecretsNextToItOnRequest()
+    public void Script_WritesTheSecretsNextToItOnRequest() => UiThread.Run(async () =>
     {
         using var host = Ready();
         AddAccount(host, SecretStorage.Prompt);
@@ -770,10 +771,10 @@ public class ApplyViewModelTests
         Assert.Empty(host.Dialogs.Messages);
         Assert.Equal(page.SensitiveFiles.Select(f => f.FileName).Order(), Directory.GetFiles(folder).Select(Path.GetFileName).Order());
         Assert.DoesNotContain(Secret, File.ReadAllText(path), StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task Script_IncludesTheSecretsOnRequest()
+    public void Script_IncludesTheSecretsOnRequest() => UiThread.Run(async () =>
     {
         using var host = Ready();
         AddAccount(host, SecretStorage.Prompt);
@@ -792,10 +793,10 @@ public class ApplyViewModelTests
         Assert.True(new FileInfo(including).Length > new FileInfo(asking).Length);
         Assert.Null(page.ExportedScript!.SensitiveFolder);
         Assert.Empty(Directory.GetDirectories(host.Workspace));
-    }
+    });
 
     [Fact]
-    public async Task Script_OfALinuxImage_NeverHoldsItsSecrets()
+    public void Script_OfALinuxImage_NeverHoldsItsSecrets() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -806,10 +807,10 @@ public class ApplyViewModelTests
 
         Assert.Equal([SensitiveContentMode.AskAtLaunch, SensitiveContentMode.SeparateFolder], page.SensitiveModes.Select(m => m.Value));
         Assert.Equal(SensitiveContentMode.AskAtLaunch, page.SensitiveMode);
-    }
+    });
 
     [Fact]
-    public async Task Script_OfAPlanWithErrors_IsLaunchedDespiteThem()
+    public void Script_OfAPlanWithErrors_IsLaunchedDespiteThem() => UiThread.Run(async () =>
     {
         using var host = Ready();
         host.Session.Preset.Output.Compression = CompressionKind.Recovery;
@@ -823,10 +824,10 @@ public class ApplyViewModelTests
         Assert.True(File.Exists(path));
         Assert.Empty(host.Dialogs.Messages);
         Assert.EndsWith(" -AllowPlanErrors", page.ExportedScript!.LaunchCommand, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task ExportFailure_IsShown_AndTheCommandStaysUsable()
+    public void ExportFailure_IsShown_AndTheCommandStaysUsable() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -841,10 +842,10 @@ public class ApplyViewModelTests
         Assert.False(page.IsWorking);
         Assert.False(host.Get<BusyService>().IsBusy);
         Assert.True(page.ExportScriptCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Plan_IsSavedAsTextWithoutSecrets()
+    public void Plan_IsSavedAsTextWithoutSecrets() => UiThread.Run(async () =>
     {
         using var host = Ready();
         AddAccount(host, SecretStorage.Plain);
@@ -859,10 +860,10 @@ public class ApplyViewModelTests
         Assert.Contains("1. ", text, StringComparison.Ordinal);
         Assert.Contains("/Mount-Image", text, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, text, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task ShellErrors_AreShown()
+    public void ShellErrors_AreShown() => UiThread.Run(async () =>
     {
         using var host = Ready();
         var page = await OpenAsync(host);
@@ -876,7 +877,7 @@ public class ApplyViewModelTests
         host.Shell.Error = "Explorateur indisponible";
         page.OpenLogDirectoryCommand.Execute(null);
         Assert.Equal(("error", "Explorateur indisponible"), (host.Dialogs.Messages[^1].Kind, host.Dialogs.Messages[^1].Message));
-    }
+    });
 
     private static FinishHost Ready(Action<IServiceCollection>? configure = null, string source = @"D:\ISO\Win11.iso")
     {

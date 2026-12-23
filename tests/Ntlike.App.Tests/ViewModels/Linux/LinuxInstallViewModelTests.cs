@@ -3,6 +3,7 @@ using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Install;
 using Ntlike.App.ViewModels.Linux.Rows;
 using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -152,6 +153,10 @@ public sealed class LinuxInstallViewModelTests
         Assert.Contains(bars[0].Parts, p => p is { Title: "/", Size: "1,5 Go" });
 
         Assert.Empty(LinuxDiskBarViewModel.Of(new LinuxInstallOptions { Layout = LinuxDiskLayout.Ask }));
+
+        var encrypted = new LinuxInstallOptions { DiskPassphrase = new() { Storage = SecretStorage.Prompt }, Layout = LinuxDiskLayout.Custom, Partitions = { new() { Mount = "/", Megabytes = 9000 }, new() { Mount = "/srv", Lvm = false } } };
+        Assert.Equal("ext4, chiffré", LinuxDiskBarViewModel.Of(encrypted)[0].Parts.Single(p => p.Title == "/srv").ToolTip);
+        Assert.Equal("ext4, LVM, chiffré", LinuxDiskBarViewModel.Of(encrypted, LinuxInstaller.DebianInstaller)[0].Parts.Single(p => p.Title == "/srv").ToolTip);
         Assert.All(LinuxDiskBarViewModel.Of(new LinuxInstallOptions { Layout = LinuxDiskLayout.Lvm })[0].Parts.Where(p => p.Title == "/"), p => Assert.True(p.IsLogical));
     }
 
@@ -185,6 +190,11 @@ public sealed class LinuxInstallViewModelTests
         Assert.Equal("Le plus grand SSD", row.Kind);
         Assert.Equal("minimal", row.Extra);
         await page.Inspection;
+        Assert.Null(fields[1].Issue);
+
+        fields[1].Text = "salle_1";
+        await page.Inspection;
+        Assert.Equal(IssueSeverity.Error, fields[1].Issue?.Severity);
     });
 
     [Fact]
@@ -199,6 +209,13 @@ public sealed class LinuxInstallViewModelTests
         Assert.StartsWith("version: 1", page.Preview.Text, StringComparison.Ordinal);
         Assert.True(page.Preview.ShowFormats);
         Assert.False(page.Preview.HasSeveral);
+        Assert.Null(page.Preview.Error);
+
+        page.Extra.Field.Text = "apt: [";
+        await page.Inspection;
+        Assert.StartsWith("Ligne ", page.Preview.Error, StringComparison.Ordinal);
+        Assert.NotNull(page.Preview.Text);
+        page.Extra.Field.Text = string.Empty;
 
         page.Preview.Format = Ntlike.Core.Linux.Images.LinuxInstaller.DebianInstaller;
         await page.Inspection;

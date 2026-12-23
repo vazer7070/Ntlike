@@ -40,11 +40,14 @@ internal static class AnswerJson
     }
 
     /// <summary>Ajoute les clés de <paramref name="text"/> ; celles d'un objet présent des deux côtés sont réunies.</summary>
-    public static void Merge(JsonObject root, string? text)
+    /// <param name="root">Objet complété.</param>
+    /// <param name="text">Objet JSON.</param>
+    /// <param name="lists">Listes complétées au lieu d'être remplacées (<c>software/packages</c>, <c>scripts/*</c>).</param>
+    public static void Merge(JsonObject root, string? text, params string[] lists)
     {
         if (!string.IsNullOrWhiteSpace(text) && Parse(text) is { } extra)
         {
-            Merge(root, extra);
+            Merge(root, extra, string.Empty, lists);
         }
     }
 
@@ -55,13 +58,20 @@ internal static class AnswerJson
     /// <summary>Première ligne où paraît une clé ; 0 si elle est absente.</summary>
     public static int LineOf(string text, string key) => text.IndexOf($"\"{key}\"", StringComparison.Ordinal) is >= 0 and var at ? text.AsSpan(0, at).Count('\n') + 1 : 0;
 
-    private static void Merge(JsonObject root, JsonObject extra)
+    private static void Merge(JsonObject root, JsonObject extra, string parent, string[] lists)
     {
         foreach (var (key, value) in extra)
         {
             if (value is JsonObject inner && root[key] is JsonObject present)
             {
-                Merge(present, inner);
+                Merge(present, inner, parent + key + "/", lists);
+            }
+            else if (value is JsonArray added && root[key] is JsonArray list && lists.Any(l => l == parent + key || l == parent + "*"))
+            {
+                foreach (var item in added)
+                {
+                    list.Add(item?.DeepClone());
+                }
             }
             else
             {

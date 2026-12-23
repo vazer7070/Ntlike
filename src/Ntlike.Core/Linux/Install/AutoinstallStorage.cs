@@ -116,6 +116,7 @@ internal static class AutoinstallStorage
         private readonly LinuxStorage _storage = answers.Storage;
         private readonly JsonArray _actions = [];
         private readonly List<JsonObject> _mounts = [];
+        private readonly string? _passphrase = answers.Passphrase();
         private int _containers;
 
         public JsonArray Build()
@@ -141,8 +142,6 @@ internal static class AutoinstallStorage
                 }
             }
 
-            // Une phrase de passe, résolue une seule fois.
-            var passphrase = answers.Passphrase();
             var groups = new List<string>();
             if (_storage.Raid == LinuxRaid.None)
             {
@@ -150,7 +149,7 @@ internal static class AutoinstallStorage
                 {
                     var disk = i;
                     var mine = _storage.Volumes.Where(v => !v.IsLogical && v.Disk == disk).ToList();
-                    Fill(Disk(i), mine, _storage.HasGroup && (i == 1 || count == _storage.Disks.Count) ? groups : null, passphrase);
+                    Fill(Disk(i), mine, _storage.HasGroup && (i == 1 || count == _storage.Disks.Count) ? groups : null);
                 }
             }
             else
@@ -181,15 +180,15 @@ internal static class AutoinstallStorage
                 _actions.Add(raid);
                 if (!isWhole)
                 {
-                    Fill("raid", inside, _storage.HasGroup ? groups : null, passphrase);
+                    Fill("raid", inside, _storage.HasGroup ? groups : null);
                 }
                 else if (_storage.HasGroup)
                 {
-                    groups.Add(Container("raid", passphrase));
+                    groups.Add(Container("raid"));
                 }
                 else
                 {
-                    Format("raid", inside[0]);
+                    Format(inside[0].IsEncrypted ? Container("raid") : "raid", inside[0]);
                 }
             }
 
@@ -213,7 +212,7 @@ internal static class AutoinstallStorage
         }
 
         /// <summary>Partitions d'un disque ou d'un RAID ; ce qui prend le reste passe à la fin.</summary>
-        private void Fill(string device, List<LinuxVolume> volumes, List<string>? groups, string? passphrase)
+        private void Fill(string device, List<LinuxVolume> volumes, List<string>? groups)
         {
             var number = 0;
             foreach (var volume in volumes.OrderBy(v => v.Megabytes is null))
@@ -225,7 +224,7 @@ internal static class AutoinstallStorage
             {
                 var id = $"{device}-lvm";
                 _actions.Add(new JsonObject { ["type"] = "partition", ["id"] = id, ["device"] = device, ["size"] = -1 });
-                groups.Add(Container(id, passphrase));
+                groups.Add(Container(id));
             }
         }
 
@@ -240,7 +239,7 @@ internal static class AutoinstallStorage
                     action["grub_device"] = true;
                 }
             }
-            else if (volume.Kind == LinuxVolumeKind.Swap)
+            else if (volume is { Kind: LinuxVolumeKind.Swap, IsEncrypted: false })
             {
                 action["flag"] = "swap";
             }
@@ -253,19 +252,20 @@ internal static class AutoinstallStorage
             _actions.Add(action);
             if (volume.Kind != LinuxVolumeKind.BiosBoot)
             {
-                Format(id, volume);
+                Format(volume.IsEncrypted ? Container(id) : id, volume);
             }
         }
 
-        private string Container(string volume, string? passphrase)
+        /// <summary>Conteneur chiffré posé sur une partition ou un RAID ; lui-même si l'installation ne chiffre rien.</summary>
+        private string Container(string volume)
         {
-            if (passphrase is null)
+            if (_passphrase is null)
             {
                 return volume;
             }
 
             var name = string.Create(CultureInfo.InvariantCulture, $"dm_crypt-{_containers++}");
-            _actions.Add(new JsonObject { ["type"] = "dm_crypt", ["id"] = name, ["dm_name"] = name, ["volume"] = volume, ["key"] = passphrase });
+            _actions.Add(new JsonObject { ["type"] = "dm_crypt", ["id"] = name, ["dm_name"] = name, ["volume"] = volume, ["key"] = _passphrase });
             return name;
         }
 

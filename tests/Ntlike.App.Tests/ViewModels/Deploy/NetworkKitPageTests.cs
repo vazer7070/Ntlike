@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Deploy;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.Core.Imaging;
@@ -83,7 +84,7 @@ public sealed class NetworkKitPageTests
     }
 
     [Fact]
-    public async Task DriversAreListedAddedAndRemovedByModel()
+    public void DriversAreListedAddedAndRemovedByModel() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Files.AddFile(WdsHost.Share + @"\Drivers\Common\vmd\vmd.inf").AddFile(@"D:\Pilotes\Dell\net\e1d.inf").AddFile(@"D:\Pilotes\Dell\net\e1d.sys");
@@ -115,10 +116,10 @@ public sealed class NetworkKitPageTests
         host.Shell.Failure = "Dossier introuvable.";
         page.Share.OpenDriversCommand.Execute(null);
         Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error" && m.Message == "Dossier introuvable.");
-    }
+    });
 
     [Fact]
-    public async Task TheMenuIsEditedThenSavedOnTheChosenShare()
+    public void TheMenuIsEditedThenSavedOnTheChosenShare() => UiThread.Run(async () =>
     {
         var preset = new Preset();
         preset.Deployment.Network.SharePath = @"\\srv\kit$";
@@ -145,10 +146,10 @@ public sealed class NetworkKitPageTests
         Assert.EndsWith("Poste d'ete|Images\\ete.wim|2\r\n", host.Files.Files[@"\\srv\kit$\Scripts\menu-local.txt"], StringComparison.Ordinal);
         Assert.False(share.IsMenuModified);
         Assert.Equal("Poste d'ete", share.Entries.Single().Title);
-    }
+    });
 
     [Fact]
-    public async Task AnUnsavedMenuIsNotLostSilently()
+    public void AnUnsavedMenuIsNotLostSilently() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var share = host.KitPage.Share;
@@ -165,10 +166,10 @@ public sealed class NetworkKitPageTests
         host.Dialogs.ConfirmAnswer = true;
         await share.ReloadMenuCommand.ExecuteAsync(null);
         Assert.Empty(share.Entries);
-    }
+    });
 
     [Fact]
-    public async Task ExportWritesTheKitFilesWithoutWindows()
+    public void ExportWritesTheKitFilesWithoutWindows() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(isWindows: false);
         host.Dialogs.FoldersToOpen.Enqueue(@"E:\Kit");
@@ -176,19 +177,19 @@ public sealed class NetworkKitPageTests
         Assert.DoesNotContain(host.Dialogs.Messages, m => m.Kind == "error");
         Assert.Contains(@"E:\Kit\Share\Scripts\deploy.cmd", host.Files.Files.Keys);
         Assert.Contains("fichiers écrits", host.KitPage.Build.Result, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task BuildingNeedsWindows()
+    public void BuildingNeedsWindows() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(isWindows: false);
         await host.KitPage.Build.BuildCommand.ExecuteAsync(null);
         Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error");
         Assert.Null(host.KitPage.Build.Result);
-    }
+    });
 
     [Fact]
-    public async Task BuildingTheKitCopiesTheChosenImageAndSaysWhatIsMissing()
+    public void BuildingTheKitCopiesTheChosenImageAndSaysWhatIsMissing() => UiThread.Run(async () =>
     {
         var preset = new Preset();
         preset.Deployment.Network.KitImageSource = NetworkKitImageSource.None;
@@ -200,10 +201,10 @@ public sealed class NetworkKitPageTests
         Assert.DoesNotContain(host.Dialogs.Messages, m => m.Kind == "error");
         Assert.Equal("image", host.Files.Files[WdsHost.Share + @"\Images\install.wim"]);
         Assert.Contains("WinPE non construit", build.Result, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task ThePreviewFollowsTheSettings()
+    public void ThePreviewFollowsTheSettings() => UiThread.Run(async () =>
     {
         var preset = new Preset();
         var kit = preset.Deployment.Network;
@@ -217,5 +218,5 @@ public sealed class NetworkKitPageTests
         page.Settings.SharePath.Text = @"\\nouveau\kit$";
         await page.Build.Preview.Completion;
         Assert.Contains(page.Build.Preview.Files, f => f.Content.Contains(@"\\nouveau\kit$", StringComparison.Ordinal));
-    }
+    });
 }

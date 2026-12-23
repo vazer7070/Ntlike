@@ -85,7 +85,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             });
         }
 
-        AnswerJson.Merge(root, install.Extra);
+        AnswerJson.Merge(root, install.Extra, "packages");
         return AnswerJson.Text(root);
     }
 
@@ -105,11 +105,11 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
         });
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var install = context.Options.Install;
-        if (install.Partitions.Select(p => p.FileSystem).Prepend(install.FileSystem).Any(n => n?.Trim() == "zfs"))
+        ArgumentNullException.ThrowIfNull(install);
+        if (FileSystems(install).Contains("zfs"))
         {
             context.Error("NTL-LINS-160", "linux.install.fileSystem", "Arch n'a pas ZFS dans ses dépôts : volume impossible à créer.");
         }
@@ -187,7 +187,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             text.Append(CultureInfo.InvariantCulture, $"export http_proxy={LinuxShell.Quote(proxy)}\nexport https_proxy=$http_proxy ftp_proxy=$http_proxy\n");
         }
 
-        if (answers is { IsMain: false, HostName: { } name })
+        if (answers.OwnHostName is { } name)
         {
             text.Append(CultureInfo.InvariantCulture, $"echo {LinuxShell.Quote(name)} >/tmp/ntlike-host\n");
         }
@@ -275,10 +275,9 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
         foreach (var (volume, index) in partitions.Select((v, i) => (v, i)))
         {
             var kind = volume.Kind switch { LinuxVolumeKind.BiosBoot => "bios", LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.Boot => "boot", LinuxVolumeKind.Swap => "swap", _ => "data" };
-            var isLocked = storage.IsEncrypted && volume.Kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap;
             // Les partitions sans taille et le groupe LVM d'un même disque se partagent le reste.
             var size = Size(volume, partitions.Skip(index + 1).Count(v => v.Disk == volume.Disk && IsRest(v)) + (logical.Count > 0 ? 1 : 0));
-            Call("volume", kind, volume.Mount.Length == 0 ? "-" : volume.Mount, size, volume.FileSystem, level, isLocked && storage.IsEncrypted ? "1" : string.Empty, volume.Disk.ToString(CultureInfo.InvariantCulture),
+            Call("volume", kind, volume.Mount.Length == 0 ? "-" : volume.Mount, size, volume.FileSystem, level, volume.IsEncrypted ? "1" : string.Empty, volume.Disk.ToString(CultureInfo.InvariantCulture),
                 volume.Partition?.Device?.Trim(), volume.Partition?.Keep == true ? "1" : string.Empty, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Kind switch { LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.BiosBoot => "bios", _ => volume.Name });
         }
 

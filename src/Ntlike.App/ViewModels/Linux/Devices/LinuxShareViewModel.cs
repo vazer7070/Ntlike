@@ -13,13 +13,15 @@ namespace Ntlike.App.ViewModels.Linux.Devices;
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Linux.Devices.LinuxShareView</c>.</remarks>
 public sealed class LinuxShareViewModel : LinuxRowViewModel<LinuxShareOptions>
 {
+    private const string AccountExample = @"EXEMPLE\partages";
+
     public LinuxShareViewModel(LinuxShareOptions item, AdditionServices services)
         : base(item, services, "linux.shares")
     {
         Source = Field("source", "Partage", () => Item.Source, v => Item.Source = v ?? string.Empty, "//serveur/partage", toolTip: "//serveur/partage (SMB), serveur:/chemin (NFS) ou autre adresse pour un signet");
         Folder = Field("folder", "Dossier", () => Item.Folder, v => Item.Folder = v, "/mnt/partage");
         ShareName = Field("name", "Nom affiché", () => Item.Name, v => Item.Name = v);
-        Account = Field("account", "Compte", () => Item.Account, v => Item.Account = v, @"EXEMPLE\partages");
+        Account = Field("account", "Compte", () => Item.Account, v => Item.Account = v, AccountExample);
         Password = Secret("password", "Mot de passe", () => Item.Password, v => Item.Password = v);
         Version = new RowSuggestion(Field("version", "Version du protocole", () => Item.Version, v => Item.Version = v, "La plus récente"));
         Group = new RowSuggestion(Field("group", "Groupe qui a accès au dossier", () => Item.Group, v => Item.Group = v, "Tous les utilisateurs"));
@@ -89,7 +91,7 @@ public sealed class LinuxShareViewModel : LinuxRowViewModel<LinuxShareOptions>
 
     public RowSuggestion Group { get; }
 
-    public bool HasGroup => (!IsBookmark && Parsed?.Kind != LinuxShareKind.Nfs) || Item.Group is not null;
+    public bool HasGroup => (!IsBookmark && Item.SignIn != LinuxShareSignIn.Kerberos && Parsed?.Kind != LinuxShareKind.Nfs) || Item.Group is not null;
 
     public TextFieldViewModel Options { get; }
 
@@ -167,8 +169,10 @@ public sealed class LinuxShareViewModel : LinuxRowViewModel<LinuxShareOptions>
         ShareName.Placeholder = source?.Name;
         Folder.IsVisible = !IsBookmark || Item.Folder is not null;
         Options.IsVisible = !IsBookmark || Item.Options is not null;
-        Account.IsVisible = (!IsBookmark && Item.SignIn == LinuxShareSignIn.Account) || Item.Account is not null;
-        Password.IsVisible = (!IsBookmark && Item.SignIn == LinuxShareSignIn.Account) || Item.Password is not null;
+        var hasAccount = !IsBookmark && (source is null ? Item.SignIn : LinuxShareMount.SignIn(Item, source)) == LinuxShareSignIn.Account;
+        Account.IsVisible = hasAccount || Item.Account is not null;
+        Account.Placeholder = source?.User ?? AccountExample;
+        Password.IsVisible = hasAccount || Item.Password is not null;
         Version.Choices = source?.Kind == LinuxShareKind.Nfs ? NfsVersions : SmbVersions;
     }
 

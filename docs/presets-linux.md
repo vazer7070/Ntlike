@@ -178,7 +178,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `environment[].value` | Valeur. |
 | `limits` | Limites des processus (`limits.conf`). |
 | `limits[].domain` | Utilisateur, groupe (`@groupe`) ou `*` ; par défaut `*`. |
-| `limits[].kind` | Portée d'une limite : `both` (souple et stricte) (par défaut), `soft` (souple : l'utilisateur peut la relever jusqu'à la limite stricte), `hard` (stricte). |
+| `limits[].kind` | Portée d'une limite : `both` (souple et stricte ; par défaut), `soft` (souple : l'utilisateur peut la relever jusqu'à la limite stricte), `hard` (stricte). |
 | `limits[].item` | Ressource (`nofile`, `nproc`, `core`). |
 | `limits[].value` | Valeur, ou `unlimited`. |
 | `temporaryFiles` | Règles des fichiers temporaires (`tmpfiles.d`), une par ligne : `d /srv/echange 1777 root root 7d`. |
@@ -212,7 +212,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `renderer` | Service qui configure le réseau : `automatic` (celui de l'image) (par défaut), `networkManager`, `networkd`. |
+| `renderer` | Service qui configure le réseau : `automatic` (celui de l'image ; par défaut), `networkManager`, `networkd`. |
 | `interfaces` | Cartes réseau configurées ; vide = adresse automatique, comme dans l'image. |
 | `interfaces[].match` | Nom (`enp1s0`), motif (`en*`) ou adresse MAC. |
 | `interfaces[].dhcp` | Adresse obtenue automatiquement ; par défaut `true`. |
@@ -225,7 +225,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `interfaces[].wakeOnLan` | Réveil par le réseau. |
 | `wifi` | Réseaux Wi-Fi connus. |
 | `wifi[].ssid` | Nom du réseau. |
-| `wifi[].security` | Protection d'un réseau Wi-Fi : `open`, `wpa2` (WPA2 personnel) (par défaut), `wpa3` (WPA3 personnel), `enterprise` (WPA entreprise, par identifiant et mot de passe (PEAP)), `enterpriseCertificate` (WPA entreprise, par certificat (EAP-TLS)). |
+| `wifi[].security` | Protection d'un réseau Wi-Fi : `open`, `wpa2` (WPA2 personnel ; par défaut), `wpa3` (WPA3 personnel), `enterprise` (WPA entreprise, par identifiant et mot de passe (PEAP)), `enterpriseCertificate` (WPA entreprise, par certificat (EAP-TLS)). |
 | `wifi[].key` | Clé du réseau, ou mot de passe de l'identifiant. |
 | `wifi[].identity` | Identifiant d'un réseau d'entreprise. |
 | `wifi[].authorityFile` | Autorité qui signe le serveur d'authentification : fichier de l'ordinateur. |
@@ -331,8 +331,8 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `enabled` | Pris en compte. |
 | `domain` | Domaine (`exemple.local`). |
 | `netbiosDomain` | Nom court du domaine (`EXEMPLE`) ; null = demandé au contrôleur. |
-| `method` | Moyen de joindre le domaine : `account` (avec un compte du domaine) (par défaut), `oneTimePassword` (avec le mot de passe à usage unique d'un ordinateur déjà créé dans l'annuaire), `keytab` (hors ligne : fichier de clés (`.keytab`) ou fichier de `djoin /provision`). |
-| `when` | Quand le domaine est joint, sauf pour `keytab` : `firstBoot` (au premier démarrage de chaque poste) (par défaut), `install` (à la fin de l'installation), `build` (à la construction, pour un seul poste au nom fixe : l'image ne reçoit que les clés de l'ordinateur). |
+| `method` | Moyen de joindre le domaine : `account` (avec un compte du domaine ; par défaut), `oneTimePassword` (avec le mot de passe à usage unique d'un ordinateur déjà créé dans l'annuaire), `keytab` (hors ligne : fichier de clés (`.keytab`) ou fichier de `djoin /provision`). |
+| `when` | Quand le domaine est joint, sauf pour `keytab` : `firstBoot` (au premier démarrage de chaque poste ; par défaut), `install` (à la fin de l'installation), `build` (à la construction, pour un seul poste au nom fixe : l'image ne reçoit que les clés de l'ordinateur). |
 | `account` | Compte autorisé à joindre des ordinateurs. |
 | `password` | Son mot de passe, ou le mot de passe à usage unique (vide : celui d'un compte ordinateur réinitialisé). |
 | `keytabFile` | Fichier de clés de l'ordinateur ou fichier de `djoin`, pour `keytab`. |
@@ -340,7 +340,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `organizationalUnit` | Unité d'organisation (`OU=Postes,DC=exemple,DC=local`). |
 | `server` | Contrôleur de domaine à joindre ; null = trouvé par le DNS. |
 | `dnsServers` | Serveurs DNS du domaine, si le réseau ne les donne pas. |
-| `client` | Service qui relie le poste au domaine : `sssd` (SSSD) (par défaut), `winbind` (winbind, de Samba). |
+| `client` | Service qui relie le poste au domaine : `sssd` (SSSD ; par défaut), `winbind` (winbind, de Samba). |
 | `installPackages` | Ajoute depuis les dépôts les paquets nécessaires ; par défaut `true`. |
 | `allow` | Utilisateurs et groupes (`@groupe`) qui peuvent ouvrir une session ; vide = tous. |
 | `administrators` | Utilisateurs et groupes (`@groupe`) du domaine qui administrent le poste. |
@@ -374,14 +374,14 @@ premier démarrage, jusqu'à sa réponse.
 | `location` | Emplacement (`Hall, étage 2`). |
 | `description` | Nom affiché ; null = le nom. |
 | `paperSize` | Papier par défaut (`A4`) ; null = celui du pilote. |
-| `twoSided` | Recto-verso par défaut : `unchanged` (celui du pilote) (par défaut), `oneSided` (recto), `longEdge` (recto-verso, reliure du grand côté), `shortEdge` (recto-verso, reliure du petit côté). |
+| `twoSided` | Recto-verso par défaut : `unchanged` (celui du pilote ; par défaut), `oneSided` (recto), `longEdge` (recto-verso, reliure du grand côté), `shortEdge` (recto-verso, reliure du petit côté). |
 | `color` | Couleur (`true`) ou noir et blanc (`false`) par défaut ; null = celle du pilote. |
 | `options` | Autres options du pilote ou de CUPS : `InputSlot=Tray2`, `printer-error-policy=abort-job`. |
 | `isDefault` | Imprimante par défaut du poste. |
 | `shared` | Partagée sur le réseau par le poste. |
 | `allow` | Utilisateurs et groupes (`@groupe`) qui peuvent imprimer ; vide = tous. |
 | `deny` | Utilisateurs et groupes qui ne peuvent pas imprimer ; sans effet avec `allow`. |
-| `signIn` | Identité présentée : `none` (aucune) (par défaut), `account` (le même compte pour tous), `ask` (demandée à chacun quand il imprime), `kerberos` (le ticket de l'utilisateur, sur un poste du domaine). |
+| `signIn` | Identité présentée : `none` (aucune ; par défaut), `account` (le même compte pour tous), `ask` (demandée à chacun quand il imprime), `kerberos` (le ticket de l'utilisateur, sur un poste du domaine). |
 | `account` | Compte (`EXEMPLE\impression`), avec `account`. |
 | `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
 
@@ -391,15 +391,15 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 
 | Propriété | Rôle |
 |---|---|
-| `source` | Partage : `//serveur/partage`, `\\serveur\partage` ou `smb://` (SMB), `serveur:/chemin` ou `nfs://` (NFS) ; pour un signet, toute adresse que le gestionnaire de fichiers sait ouvrir (`sftp://`, `davs://`). |
-| `opening` | Façon de l'ouvrir : `folder` (dossier du système, pour tous) (par défaut), `bookmark` (signet du gestionnaire de fichiers : chacun ouvre le partage sous sa propre identité). |
+| `source` | Partage : `//serveur/partage`, `\\serveur\partage` ou `smb://` (SMB), `serveur:/chemin` ou `nfs://` (NFS) ; pour un signet, toute adresse que le gestionnaire de fichiers sait ouvrir (`sftp://`, `davs://`). Un compte et un port peuvent y être écrits (`smb://alice@serveur:4450/partage`), jamais un mot de passe. |
+| `opening` | Façon de l'ouvrir : `folder` (dossier du système, pour tous ; par défaut), `bookmark` (signet du gestionnaire de fichiers : chacun ouvre le partage sous sa propre identité). |
 | `folder` | Dossier de l'image où le partage apparaît ; null = `/mnt/` suivi du nom du partage. |
 | `name` | Nom dans le gestionnaire de fichiers ; null = celui du partage. |
-| `signIn` | Identité présentée au serveur : `none` (invité pour SMB, adresse du poste pour NFS) (par défaut), `account` (le même compte pour tous, SMB), `kerberos` (le ticket de chaque utilisateur, sur un poste du domaine). |
-| `account` | Compte (`EXEMPLE\alice`), avec `account`. |
+| `signIn` | Identité présentée au serveur : `none` (invité pour SMB, adresse du poste pour NFS ; par défaut), `account` (le même compte pour tous, SMB), `kerberos` (le ticket de chaque utilisateur, sur un poste du domaine). |
+| `account` | Compte (`EXEMPLE\alice`), avec `account` ; null = celui de l'adresse. |
 | `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
 | `version` | Version du protocole (`3.1.1`, `2.1`, `1.0` ; `4.2`, `3`) ; null = la plus récente que le serveur accepte. |
-| `group` | Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. |
+| `group` | Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. Sans effet avec NFS ou `kerberos` : le serveur décide. |
 | `readOnly` | Lecture seule. |
 | `onDemand` | Monté à la première ouverture du dossier, et non au démarrage ; par défaut `true`. |
 | `options` | Autres options de montage, séparées par des virgules ; elles l'emportent (`soft,timeo=100`). |
@@ -411,22 +411,22 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `items` | Éléments, dans l'ordre. |
 | `items[].name` | Nom. |
 | `items[].catalogId` | Entrée du catalogue de NTLike dont vient ce logiciel ; null = ajouté à la main. |
-| `items[].kind` | Nature d'un logiciel hors dépôts : `package` (paquet `.deb`, `.rpm`… avec ses dépendances) (par défaut), `installer` (programme d'installation (`.run`, `.sh`, `.bin`) et ses arguments), `archive` (archive décompressée dans un dossier), `appImage` (fichier AppImage, avec son entrée de menu), `snap` (snap), `flatpak` (application Flatpak). |
+| `items[].kind` | Nature d'un logiciel hors dépôts : `package` (paquet `.deb`, `.rpm`… avec ses dépendances ; par défaut), `installer` (programme d'installation (`.run`, `.sh`, `.bin`) et ses arguments), `archive` (archive décompressée dans un dossier), `appImage` (fichier AppImage, avec son entrée de menu), `snap` (snap), `flatpak` (application Flatpak). |
 | `items[].source` | Fichier de l'ordinateur ou adresse https ; identifiant pour un snap ou un Flatpak. |
 | `items[].sha256` | Empreinte SHA-256 attendue ; null = aucune vérification. |
 | `items[].copyWholeFolder` | Copie aussi le dossier qui contient le fichier : installateur en plusieurs fichiers. |
 | `items[].arguments` | Arguments du programme d'installation ou du gestionnaire de paquets ; commande lancée dans le dossier pour une archive. |
 | `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, comme une seule valeur quels que soient ses caractères, ou s'ajoutent à la fin. |
 | `items[].destination` | Dossier de destination d'une archive ou d'une AppImage (`/opt/outil`). |
-| `items[].moment` | Moment de l'installation : `image` (à la construction de l'image ; à la fin de l'installation pour un installeur sans système racine) (par défaut), `install` (à la fin de l'installation, dans le système installé, disques en place), `firstBoot` (au premier démarrage de chaque poste : jonction au domaine, matériel, réseau). |
+| `items[].moment` | Moment de l'installation : `image` (à la construction de l'image ; à la fin de l'installation pour un installeur sans système racine ; par défaut), `install` (à la fin de l'installation, dans le système installé, disques en place), `firstBoot` (au premier démarrage de chaque poste : jonction au domaine, matériel, réseau). |
 | `items[].embed` | Télécharge pendant la construction ; le poste n'a plus besoin du réseau ; par défaut `true`. |
-| `items[].conditions` | [Conditions](presets.md) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. |
+| `items[].conditions` | [Conditions](presets.md#domain-et-postsetup--domaine-et-post-installation) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. `editions` : distribution, version ou variante (`ubuntu`, `ubuntu-24.04`, `workstation`) ; les numéros de build sont propres à Windows. |
 | `items[].detection` | Commande qui réussit si le logiciel est déjà présent (`command -v outil`). |
-| `items[].restartAfter` | Redémarrage après l'installation, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande) (par défaut), `whenRequested` (aussitôt, si l'installation crée `/run/reboot-required`), `always` (aussitôt, sauf si l'installation échoue ou est ignorée). La suite reprend après le redémarrage. |
+| `items[].restartAfter` | Redémarrage après l'installation, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande ; par défaut), `whenRequested` (aussitôt, si l'installation crée `/run/reboot-required`), `always` (aussitôt, sauf si l'installation échoue ou est ignorée). La suite reprend après le redémarrage. |
 | `items[].successExitCodes` | Codes de sortie d'un succès. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `30`. |
 | `items[].continueOnError` | Un échec n'interrompt pas la suite ; par défaut `true`. |
-| `items[].snapin` | Snapin FOG, si [`deployment.fog`](presets.md#fog) en demande : `withImage` (image et snapin) (par défaut), `only` (snapin seulement), `never` (image seulement). |
+| `items[].snapin` | Snapin FOG, si [`deployment.fog`](presets.md#fog) en demande : `withImage` (image et snapin ; par défaut), `only` (snapin seulement), `never` (image seulement). |
 | `items[].enabled` | Pris en compte ; par défaut `true`. |
 
 #### `linux.scripts` : scripts de l'utilisateur
@@ -435,13 +435,13 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 |---|---|
 | `items` | Éléments, dans l'ordre. |
 | `items[].name` | Nom. |
-| `items[].moment` | Moment d'un script de l'utilisateur : `imageStart` (dans l'image, avant toute modification), `image` (dans l'image, après toutes les modifications) (par défaut), `build` (sur le système Linux qui construit, racine de l'image ouverte (`$NTL_TARGET`)), `install` (à la fin de l'installation, dans le système installé), `firstBoot` (au premier démarrage du poste), `firstLogin` (à la première ouverture de session de chaque utilisateur). |
+| `items[].moment` | Moment d'un script de l'utilisateur : `imageStart` (dans l'image, avant toute modification), `image` (dans l'image, après toutes les modifications ; par défaut), `build` (sur le système Linux qui construit, racine de l'image ouverte (`$NTL_TARGET`)), `install` (à la fin de l'installation, dans le système installé), `firstBoot` (au premier démarrage du poste), `firstLogin` (à la première ouverture de session de chaque utilisateur). |
 | `items[].content` | Contenu ; le programme est celui de la première ligne (`#!/usr/bin/python3`), `bash` par défaut. |
 | `items[].path` | Fichier de l'ordinateur ; ignoré si `content` est renseigné. |
 | `items[].arguments` | Arguments, découpés comme par un shell, sans développer variables ni motifs. |
 | `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. |
-| `items[].conditions` | [Conditions](presets.md) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. |
-| `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande) (par défaut), `whenRequested` (aussitôt, si le script le demande), `always` (aussitôt, sauf si le script échoue ou est ignoré). La suite reprend après le redémarrage. |
+| `items[].conditions` | [Conditions](presets.md#domain-et-postsetup--domaine-et-post-installation) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. `editions` : distribution, version ou variante (`ubuntu`, `ubuntu-24.04`, `workstation`) ; les numéros de build sont propres à Windows. |
+| `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande ; par défaut), `whenRequested` (aussitôt, si le script le demande), `always` (aussitôt, sauf si le script échoue ou est ignoré). La suite reprend après le redémarrage. |
 | `items[].needsNetwork` | Le script a besoin d'Internet. |
 | `items[].successExitCodes` | Codes de sortie d'un succès. Au premier démarrage, `3010`, `1641` et la création de `/run/reboot-required` demandent un redémarrage. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `60`. |
@@ -465,12 +465,12 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `unattended` | Commence sans confirmation : le disque est effacé ; par défaut `true`. |
 | `keepManual` | Garde dans le menu l'installation manuelle ; par défaut `true`. |
 | `variant` | Variante installée ; null = celle par défaut de l'image. Installeur Debian : tâches séparées par des virgules (`standard, ssh-server`), `minimal` = aucune ; ubiquity : `minimal`. |
-| `layout` | Partitionnement du disque : `wholeDisk` (tout le disque, une partition par système de fichiers) (par défaut), `lvm` (tout le disque, avec LVM), `custom` (partitions de `partitions`), `ask` (l'installeur pose la question). |
+| `layout` | Partitionnement du disque : `wholeDisk` (tout le disque, une partition par système de fichiers ; par défaut), `lvm` (tout le disque, avec LVM), `custom` (partitions de `partitions`), `ask` (l'installeur pose la question). |
 | `disk` | Disque : `largest`, `smallest`, `ssd`, chemin (`/dev/nvme0n1`), modèle ou numéro de série avec `*` ; par défaut `largest`. |
 | `moreDisks` | Autres disques, dans l'ordre, choisis par les mêmes règles : ils agrandissent le groupe LVM ou forment le RAID. |
 | `raid` | RAID logiciel sur tous les disques choisis : `none` (par défaut), `raid0` (réparties, sans copie), `raid1` (copiées sur chaque disque), `raid5`, `raid6`, `raid10`. |
 | `keepExisting` | Garde ce que contient le disque et s'installe dans la plus grande place libre. |
-| `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste) (par défaut), `uefi`, `bios`. |
+| `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste ; par défaut), `uefi`, `bios`. |
 | `efiMegabytes` | Taille de la partition EFI en Mo ; null = 512. |
 | `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement). |
 | `bootloader` | Disque ou partition du chargeur de démarrage ; `none` = aucun, null = le disque du système. |
@@ -492,23 +492,23 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `partitions[].label` | Étiquette du système de fichiers. |
 | `partitions[].options` | Options de montage (`noatime,nodev`). |
 | `partitions[].disk` | Numéro du disque choisi, à partir de 1 : le principal, puis les autres dans l'ordre ; par défaut `1`. |
-| `partitions[].lvm` | Dans le groupe LVM ; null = oui si le disque est chiffré ou si `volumeGroup` est donné. |
+| `partitions[].lvm` | Dans le groupe LVM ; null = oui si le disque est chiffré ou si `volumeGroup` est donné. Hors du groupe, elle est chiffrée à part ; les installeurs de Debian et de Mint l'y laissent. |
 | `updates` | Installe les mises à jour pendant l'installation ; null = choix de l'installeur. |
 | `thirdParty` | Installe les pilotes propriétaires et les codecs. |
 | `mirror` | Miroir employé par l'installeur ; null = celui de `linux.repositories`, sinon le choix de l'installeur. |
 | `proxy` | Proxy de l'installeur ; null = celui de `linux.network`. |
-| `offline` | L'installeur ne cherche aucun paquet sur le réseau (`true`) ou en prend sur un miroir (`false`) ; null = selon l'image. |
+| `offline` | L'installeur ne cherche aucun paquet sur le réseau (`true`) ou en prend sur un miroir (`false`) ; null = selon l'image. Le poste installé garde les dépôts de sa distribution. |
 | `oem` | Le compte est créé par l'utilisateur au premier démarrage. |
 | `questions` | Écrans gardés, avec la réponse déjà remplie : `storage`, `identity`, `network`, `locale`, `keyboard`…, ou nom d'une question de l'installeur Debian (`netcfg/get_hostname`). |
 | `commandsBefore` | Commandes exécutées par l'installeur avant le partitionnement. |
 | `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (Fedora, Red Hat : `/mnt/sysimage` ; openSUSE, SUSE, Arch : `/mnt`). |
 | `removeFromMedia` | Paquets retirés du support de l'installeur Debian ; `*` accepté. |
 | `end` | Fin de l'installation : `restart` (par défaut), `shutDown`, `wait` (attend une touche). |
-| `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. |
-| `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. |
+| `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. Les étapes de fin d'installation se font alors au premier démarrage. |
+| `extra` | Lignes ajoutées au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. Leurs commandes et leurs scripts suivent ceux de NTLike ; le reste remplace ce qu'il a écrit. |
 | `profiles` | Autres installations proposées dans le menu, chacune avec ses différences. |
 | `profiles[].name` | Titre dans le menu. |
-| `profiles[].hostName` | Nom de l'ordinateur. |
+| `profiles[].hostName` | Nom de l'ordinateur, avec les mêmes jetons ; null = celui de `linux.identity`. |
 | `profiles[].variant` | Variante installée ; null = celle de la première installation. |
 | `profiles[].layout` | Partitionnement du disque ; null = celui de la première installation. |
 | `profiles[].disk` | Disque ; null = celui de la première installation. |
@@ -544,7 +544,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 
 | Propriété | Rôle |
 |---|---|
-| `compression` | Compression du système de fichiers racine : `same` (celle de la source) (par défaut), `zstd`, `xz`, `gzip`. |
+| `compression` | Compression du système de fichiers racine : `same` (celle de la source ; par défaut), `zstd`, `xz`, `gzip`. |
 | `compact` | Retire aussi des couches partagées ce que tous les systèmes gardés ont perdu : image plus petite, construction plus longue. |
 | `variants` | Systèmes mis en disque et en archive ; vide = tous ceux que l'image installe. |
 | `generalize` | Retire des disques, des archives et de l'image FOG ce qui est propre à un poste : identifiant, clés SSH, baux, journaux, historiques, état de cloud-init ; par défaut `true`. |
@@ -597,18 +597,22 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDEV-113` | Avertissement | Impression avec un ticket Kerberos sans jonction à un domaine. |
 | `NTL-LDEV-114` | Avertissement | Plusieurs imprimantes par défaut. |
 | `NTL-LDEV-115` | Avertissement | Imprimantes ajoutées, mais un réglage arrête l'impression. |
-| `NTL-LDEV-116` | Avertissement | Imprimante partagée derrière un pare-feu fermé. |
+| `NTL-LDEV-116` | Avertissement | Imprimante partagée derrière un pare-feu fermé, celui du preset ou celui de Fedora, Red Hat et openSUSE. |
 | `NTL-LDEV-121` | Erreur | Adresse du partage manquante ou impossible. |
 | `NTL-LDEV-122` | Erreur | Dossier du partage impossible. |
 | `NTL-LDEV-123` | Avertissement | Partage qui cacherait un dossier du système. |
 | `NTL-LDEV-124` | Erreur | Deux partages dans le même dossier. |
-| `NTL-LDEV-125` | Avertissement | Compte sans effet avec NFS. |
+| `NTL-LDEV-125` | Avertissement | Compte sans effet avec NFS, ou compte de l'adresse avec un ticket Kerberos. |
 | `NTL-LDEV-126` | Erreur | Options de montage sur plusieurs lignes. |
 | `NTL-LDEV-127` | Erreur | Nom de groupe impossible. |
 | `NTL-LDEV-128` | Erreur | Version du protocole impossible. |
 | `NTL-LDEV-129` | Avertissement | Signet pour une image sans bureau. |
 | `NTL-LDEV-130` | Erreur | Compte du partage manquant. |
 | `NTL-LDEV-131` | Avertissement | Partage ouvert avec un ticket Kerberos sans jonction à un domaine. |
+| `NTL-LDEV-132` | Erreur | Mot de passe écrit dans l'adresse du partage. |
+| `NTL-LDEV-133` | Erreur | L'adresse du partage nomme un autre compte que son champ. |
+| `NTL-LDEV-134` | Avertissement | Groupe sans effet avec NFS ou un ticket Kerberos : le serveur décide. |
+| `NTL-LDEV-135` | Avertissement | Mot de passe dans les options de montage, lisible par tous. |
 | `NTL-LDOM-101` | Erreur | Nom du domaine manquant. |
 | `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
 | `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |
@@ -691,11 +695,12 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-113` | Avertissement | Aucun compte : personne ne pourra ouvrir de session. |
 | `NTL-LINS-114` | Avertissement | L'installeur de cette image n'accepte pas de réponses de NTLike. |
 | `NTL-LINS-115` | Avertissement | Partition sur un disque qui n'est pas choisi. |
-| `NTL-LINS-116` | Erreur | Deux partitions prennent tout le reste. |
+| `NTL-LINS-116` | Erreur | Deux partitions, ou une partition et le groupe LVM, prennent tout le reste d'un disque. |
 | `NTL-LINS-117` | Avertissement | Système de fichiers inconnu de NTLike. |
+| `NTL-LINS-118` | Avertissement | Partition gardée d'un disque chiffré : elle reste en clair. |
 | `NTL-LINS-120` | Avertissement | L'installeur demandera où s'installer. |
-| `NTL-LINS-121` | Avertissement | L'installeur Debian ne partitionne que le premier disque. |
-| `NTL-LINS-122` | Erreur | L'installeur Debian ne sait pas créer de volume ZFS. |
+| `NTL-LINS-121` | Avertissement | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne partitionne que le premier disque. |
+| `NTL-LINS-122` | Erreur | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne sait pas créer de volume ZFS. |
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
@@ -743,7 +748,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LMED-113` | Avertissement | Étiquette écrite sans ses espaces ni ses signes : les menus de l'image cherchent leur support par ce nom. |
 | `NTL-LMED-114` | Erreur | Paquet à joindre au support impossible. |
 | `NTL-LMED-115` | Avertissement | Noyau ajouté demandé pour le support, sans noyau ajouté. |
-| `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive, ni contenu. |
+| `NTL-LMED-116` | Avertissement | Aucun résultat : ni ISO, ni disque, ni archive, ni contenu, ni image FOG. |
 | `NTL-LMED-117` | Avertissement | Commandes au démarrage d'une image qui n'a pas de session live. |
 | `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
 | `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Fedora live, Arch, archive, disque. |

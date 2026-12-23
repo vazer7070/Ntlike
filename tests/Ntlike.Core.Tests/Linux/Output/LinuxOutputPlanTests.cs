@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Hosts;
@@ -79,11 +80,16 @@ public sealed class LinuxOutputPlanTests
             l.Install.VolumeGroup = "postes";
             l.Install.DiskPassphrase = SecretValue.FromPlain("phrase-secrete");
             l.Install.RecoveryPassphrase = SecretValue.FromPlain("phrase-secours");
-            l.Install.Partitions.AddRange([new() { Mount = "/", Megabytes = 20000 }, new() { Mount = "/srv", FileSystem = "xfs", Options = "noatime,nodev" }, new() { Mount = "swap", FileSystem = "swap", Megabytes = 2048 }]);
+            l.Install.Partitions.AddRange([new() { Mount = "/", Megabytes = 20000 }, new() { Mount = "/srv", FileSystem = "xfs", Options = "noatime,nodev" }, new() { Mount = "swap", FileSystem = "swap", Megabytes = 2048 }, new() { Mount = "/home", Megabytes = 5000, Lvm = false }, new() { Mount = "/data", Megabytes = 1000, Keep = true, Device = "/dev/sda5" }]);
         });
 
         var disk = Script(plan, "linux-output-disk").Body;
         Assert.Contains("ntl_disk_make disk '' 40960 vg=postes crypt=1 grow=1", disk);
+
+        // Hors du groupe, une partition serait en clair.
+        Assert.Contains("lv|5000|ext4|/home|", disk);
+        Assert.Contains("lv|1000|ext4|/data|", disk);
+        Assert.Equal(2, Regex.Count(disk, @"(?<![a-z])(esp|part)\|"));
         Assert.DoesNotContain("bios|", disk);
         Assert.Contains("part|1024|ext4|/boot|", disk);
         Assert.Contains("lv|20000|ext4|/|", disk);

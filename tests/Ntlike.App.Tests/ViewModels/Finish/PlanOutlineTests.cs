@@ -38,6 +38,12 @@ public class PlanOutlineTests
         using var host = new FinishHost();
         host.Session.LoadPreset(PresetTemplates.Create(template), null);
         host.OpenSource(@"D:\ISO\Win11.iso", 2);
+        if (host.Session.Preset.System == PresetSystem.Linux)
+        {
+            host.Session.SourcePath = @"D:\ISO\ubuntu.iso";
+            host.Session.LinuxImage = Ntlike.Tests.Shared.LinuxSamples.UbuntuDesktop();
+        }
+
         var plan = host.Get<BuildService>().CreatePreviewPlan();
 
         foreach (var includeCommands in new[] { false, true })

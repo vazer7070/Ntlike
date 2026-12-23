@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.Tests.ViewModels.Registry;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Remove;
@@ -49,7 +50,7 @@ public class FilesViewModelTests
     private static void Select(FilesViewModel page, params string[] paths) => page.Explorer.Selection = paths.Select(p => Row(page, p)).ToList();
 
     [Fact]
-    public async Task Les_dossiers_sont_lus_a_leur_ouverture()
+    public void Les_dossiers_sont_lus_a_leur_ouverture() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -69,24 +70,24 @@ public class FilesViewModelTests
         windows.IsExpanded = true;
         await page.Explorer.Loading;
         Assert.Equal(2, image.Inventory.Calls.Count(c => c.StartsWith("ListFolder", StringComparison.Ordinal)));
-    }
+    });
 
     [Theory]
     [InlineData(true, true, "\nCaché, système")]
     [InlineData(true, false, "\nCaché")]
     [InlineData(false, true, "\nSystème")]
     [InlineData(false, false, "")]
-    public async Task Les_attributs_cache_et_systeme_se_voient(bool isHidden, bool isSystem, string expected)
+    public void Les_attributs_cache_et_systeme_se_voient(bool isHidden, bool isSystem, string expected) => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
         var row = Row(page, "Windows");
         row.Info = new ImageFileInfo("Windows") { IsDirectory = true, IsHidden = isHidden, IsSystem = isSystem };
         Assert.Equal((isHidden || isSystem, "Windows" + expected), (row.IsHidden, row.ToolTip));
-    }
+    });
 
     [Fact]
-    public async Task Une_lecture_impossible_referme_le_dossier_et_peut_etre_refaite()
+    public void Une_lecture_impossible_referme_le_dossier_et_peut_etre_refaite() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -100,10 +101,10 @@ public class FilesViewModelTests
         await page.Explorer.Loading;
         Assert.Null(page.Explorer.Error);
         Assert.Contains(page.Explorer.Rows, r => r.Name == "explorer.exe");
-    }
+    });
 
     [Fact]
-    public async Task Quitter_la_page_arrete_la_lecture_qui_reprend_au_retour()
+    public void Quitter_la_page_arrete_la_lecture_qui_reprend_au_retour() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Inventory.Delay = TimeSpan.FromMinutes(5);
@@ -119,10 +120,10 @@ public class FilesViewModelTests
         image.Inventory.Delay = TimeSpan.Zero;
         await page.OnActivatedAsync();
         Assert.Equal(3, page.Explorer.Rows.Count);
-    }
+    });
 
     [Fact]
-    public async Task Une_case_retire_ou_retablit_un_fichier()
+    public void Une_case_retire_ou_retablit_un_fichier() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image, "Windows");
@@ -139,10 +140,10 @@ public class FilesViewModelTests
         Row(page, @"Windows\explorer.exe").IsRemoved = false;
         Assert.Empty(paths);
         Assert.False(Row(page, "Windows").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Un_choix_s_applique_a_toute_la_selection()
+    public void Un_choix_s_applique_a_toute_la_selection() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image, "Windows", @"Windows\Web", Wallpaper);
@@ -169,10 +170,10 @@ public class FilesViewModelTests
         Select(page, Wallpaper);
         page.Explorer.RestoreCommand.Execute(null);
         Assert.Empty(paths);
-    }
+    });
 
     [Fact]
-    public async Task Un_fichier_retire_par_un_ensemble_ou_un_motif_l_indique_et_peut_etre_garde()
+    public void Un_fichier_retire_par_un_ensemble_ou_un_motif_l_indique_et_peut_etre_garde() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var components = image.Session.Preset.Components;
@@ -188,10 +189,10 @@ public class FilesViewModelTests
         Row(page, Wallpaper + @"\img0.jpg").IsRemoved = false;
         Assert.Equal([Wallpaper + @"\*", @"!Program Files (x86)\Microsoft\Edge", "!" + Wallpaper + @"\img0.jpg"], components.RemovePaths);
         Assert.True(Row(page, Wallpaper + @"\img1.jpg").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Des_fichiers_sont_ajoutes_dans_le_dossier_selectionne_et_apparaissent_dans_l_image()
+    public void Des_fichiers_sont_ajoutes_dans_le_dossier_selectionne_et_apparaissent_dans_l_image() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image, "Windows");
@@ -214,10 +215,10 @@ public class FilesViewModelTests
         page.Explorer.RemoveCommand.Execute(null);
         Assert.Equal("outil.exe", Assert.Single(files).Destination);
         Assert.Empty(image.Session.Preset.Components.RemovePaths);
-    }
+    });
 
     [Fact]
-    public async Task Un_fichier_est_remplace_puis_retabli()
+    public void Un_fichier_est_remplace_puis_retabli() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image, "Windows");
@@ -244,10 +245,10 @@ public class FilesViewModelTests
         page.Explorer.RestoreCommand.Execute(null);
         Assert.Empty(image.Session.Preset.Settings.Files);
         Assert.Null(Row(page, @"Windows\explorer.exe").Choice);
-    }
+    });
 
     [Fact]
-    public async Task La_selection_est_extraite_avec_ses_dossiers()
+    public void La_selection_est_extraite_avec_ses_dossiers() => UiThread.Run(async () =>
     {
         const string root = RemoveTestImage.MountDirectory;
         var files = new FakeFileSystem()
@@ -271,10 +272,10 @@ public class FilesViewModelTests
         Assert.Equal("exe", files.Files[@"D:\Sortie\explorer.exe"]);
         Assert.Equal("image", files.Files[@"D:\Sortie\Wallpaper\img0.jpg"]);
         Assert.DoesNotContain(image.Host.Dialogs.Messages, m => m.Kind == "error");
-    }
+    });
 
     [Fact]
-    public async Task Un_lien_n_apporte_pas_les_fichiers_de_l_ordinateur()
+    public void Un_lien_n_apporte_pas_les_fichiers_de_l_ordinateur() => UiThread.Run(async () =>
     {
         const string root = RemoveTestImage.MountDirectory;
         var files = new FakeFileSystem()
@@ -292,10 +293,10 @@ public class FilesViewModelTests
         Assert.Equal(
             [(@"D:\Sortie\All Users\Editeur\licence.key", "image"), (@"D:\Sortie\Windows\explorer.exe", "exe")],
             files.Files.Where(f => f.Key.StartsWith(@"D:\", StringComparison.Ordinal)).Select(f => (f.Key, f.Value)).Order());
-    }
+    });
 
     [Fact]
-    public async Task Une_extraction_impossible_est_signalee()
+    public void Une_extraction_impossible_est_signalee() => UiThread.Run(async () =>
     {
         using var image = CreateImage(new ReadOnlyFileSystem());
         var page = await OpenAsync(image, "Windows");
@@ -306,10 +307,10 @@ public class FilesViewModelTests
         var message = Assert.Single(image.Host.Dialogs.Messages);
         Assert.Equal("error", message.Kind);
         Assert.Contains("Accès refusé", message.Message, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task Une_extraction_annulee_s_arrete()
+    public void Une_extraction_annulee_s_arrete() => UiThread.Run(async () =>
     {
         var files = new FakeFileSystem().AddFile(RemoveTestImage.MountDirectory + @"\Windows\explorer.exe");
         using var cancelled = new CancellationTokenSource();
@@ -317,10 +318,10 @@ public class FilesViewModelTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new ImageFileExtractor(files).ExtractAsync(
             RemoveTestImage.MountDirectory, [@"Windows\explorer.exe"], @"D:\Sortie", new Progress<(int Done, int Total)>(), cancelled.Token));
         Assert.Single(files.Files);
-    }
+    });
 
     [Fact]
-    public async Task La_taille_d_un_dossier_est_calculee_a_la_demande()
+    public void La_taille_d_un_dossier_est_calculee_a_la_demande() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -329,13 +330,13 @@ public class FilesViewModelTests
         await page.Explorer.Measuring;
         Assert.Equal(37, Row(page, "Windows").Size);
         Assert.False(page.Explorer.IsBusy);
-    }
+    });
 
     [Theory]
     [InlineData(@"windows\web\wallpaper\img1.jpg")]
     [InlineData(@"C:\Windows\Web\Wallpaper\img1.jpg")]
     [InlineData(RemoveTestImage.MountDirectory + @"\Windows\Web\Wallpaper\img1.jpg")]
-    public async Task Un_chemin_saisi_ouvre_ses_dossiers(string address)
+    public void Un_chemin_saisi_ouvre_ses_dossiers(string address) => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -347,10 +348,10 @@ public class FilesViewModelTests
         page.Explorer.Address = @"Windows\absent";
         await page.Explorer.GoToCommand.ExecuteAsync(null);
         Assert.Equal(@"Introuvable : Windows\absent", page.Explorer.Error);
-    }
+    });
 
     [Fact]
-    public async Task Les_motifs_libres_sont_normalises_et_comptes()
+    public void Les_motifs_libres_sont_normalises_et_comptes() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -361,10 +362,10 @@ public class FilesViewModelTests
         Assert.Equal([Wallpaper + @"\*.jpg", "!" + Wallpaper + @"\img0.jpg", @"Windows\absent"], image.Session.Preset.Components.RemovePaths);
         Assert.Equal([3, 1, 0], page.Removals.Rows.Select(r => r.Count));
         Assert.Null(Row(page, "Windows").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Sans_image_seules_les_listes_sont_proposees()
+    public void Sans_image_seules_les_listes_sont_proposees() => UiThread.Run(async () =>
     {
         using var image = CreateImage(mounted: false);
         image.Session.Preset.Components.RemovePaths.Add(@"Windows\Help");
@@ -379,10 +380,10 @@ public class FilesViewModelTests
         Assert.Equal(3, page.Explorer.Rows.Count);
         image.Session.Mounted = null;
         Assert.Empty(page.Explorer.Rows);
-    }
+    });
 
     [Fact]
-    public async Task Une_copie_se_modifie_champ_par_champ()
+    public void Une_copie_se_modifie_champ_par_champ() => UiThread.Run(async () =>
     {
         using var image = CreateImage(mounted: false);
         var page = await OpenAsync(image);
@@ -413,10 +414,10 @@ public class FilesViewModelTests
         image.Host.Dialogs.FoldersToOpen.Enqueue(RemoveTestImage.MountDirectory + @"\Windows\System32");
         row.BrowseDestinationCommand.Execute(null);
         Assert.Equal(@"Windows\System32\", copy.Destination);
-    }
+    });
 
     [Fact]
-    public async Task Les_copies_se_reordonnent_se_dupliquent_et_se_suppriment()
+    public void Les_copies_se_reordonnent_se_dupliquent_et_se_suppriment() => UiThread.Run(async () =>
     {
         using var image = CreateImage(mounted: false);
         var files = image.Session.Preset.Settings.Files;
@@ -436,10 +437,10 @@ public class FilesViewModelTests
         copies.RemoveCommand.Execute(null);
         Assert.Empty(files);
         Assert.Null(copies.Selected);
-    }
+    });
 
     [Fact]
-    public async Task Le_dossier_oem_se_saisit_ou_se_choisit()
+    public void Le_dossier_oem_se_saisit_ou_se_choisit() => UiThread.Run(async () =>
     {
         using var image = CreateImage(mounted: false);
         var page = await OpenAsync(image);
@@ -453,10 +454,10 @@ public class FilesViewModelTests
         Assert.Null(image.Session.Preset.Settings.OemFolder);
         await page.Copies.Checking;
         Assert.Null(page.Copies.OemFolderIssue);
-    }
+    });
 
     [Fact]
-    public async Task Les_problemes_sont_montres_sur_leur_copie()
+    public void Les_problemes_sont_montres_sur_leur_copie() => UiThread.Run(async () =>
     {
         using var image = CreateImage(mounted: false);
         image.Session.Preset.Settings.Files.AddRange(
@@ -468,10 +469,10 @@ public class FilesViewModelTests
         await page.Copies.Checking;
         Assert.NotNull(page.Copies.Rows[0].Issue);
         Assert.Null(page.Copies.Rows[1].Issue);
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_remplace_les_listes()
+    public void Un_autre_preset_remplace_les_listes() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image, "Windows");
@@ -491,5 +492,5 @@ public class FilesViewModelTests
 
         page.Copies.Rows[0].Destination = "b.txt";
         Assert.Equal("b.txt", image.Session.Preset.Settings.Files[0].Destination);
-    }
+    });
 }

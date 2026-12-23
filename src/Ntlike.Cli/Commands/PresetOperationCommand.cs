@@ -49,7 +49,7 @@ internal abstract class PresetOperationCommand<TSettings>(IAnsiConsole console, 
         var plan = prepared.CreatePlanContext();
         var steps = CreateSteps(plan, settings);
         var issues = plan.Issues.Concat(prepared.Packs?.Issues ?? []).Distinct().Where(i => Concerns(i, settings)).ToList();
-        IssueReport.Write(console, issues, prepared.Secrets.CreateMasker());
+        IssueReport.Write(console, issues, prepared.CreateMasker());
         if (IssueReport.ExitCode(issues) is not ExitCodes.Success and var invalid)
         {
             return invalid;
@@ -74,7 +74,7 @@ internal abstract class PresetOperationCommand<TSettings>(IAnsiConsole console, 
         var result = await runner.RunAsync(
             build,
             new ExecutionOptions { WhatIf = settings.WhatIf, SensitiveValues = prepared.Secrets.Values },
-            new ConsoleExecutionObserver(console, verbose: true, prepared.Secrets.CreateMasker(), settings.WhatIf),
+            new ConsoleExecutionObserver(console, verbose: true, prepared.CreateMasker(), settings.WhatIf),
             cancellationToken).ConfigureAwait(false);
         return ExecutionReport.ExitCode(result);
     }

@@ -117,6 +117,7 @@ internal sealed class IsoCreateCommand(
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        LinuxImages.Refuse(host, HostPaths.ToAbsolute(settings.Folder), "L'ISO d'une image Linux est créé par « ntlike build ».", cancellationToken);
         if (!settings.WhatIf)
         {
             const string operation = "La création d'un ISO";

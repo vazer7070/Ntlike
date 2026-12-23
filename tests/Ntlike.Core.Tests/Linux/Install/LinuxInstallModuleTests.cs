@@ -61,6 +61,46 @@ public sealed class LinuxInstallModuleTests
         Assert.DoesNotContain(LinuxPlans.Steps(new LinuxInstallModule(), o => o.Install.Enabled = true, LinuxSamples.UbuntuServer()), s => s.Name == "installed-repositories");
     }
 
+    /// <summary>Un volume nouveau est toujours chiffré ; celui que l'on garde, jamais : le chiffrer l'effacerait.</summary>
+    [Theory]
+    [InlineData(LinuxInstaller.Subiquity, false)]
+    [InlineData(LinuxInstaller.Anaconda, false)]
+    [InlineData(LinuxInstaller.DebianInstaller, true)]
+    [InlineData(LinuxInstaller.Ubiquity, true)]
+    public void Encryption_covers_every_new_volume(LinuxInstaller installer, bool inGroup)
+    {
+        var options = new LinuxInstallOptions { DiskPassphrase = Plain("phrase"), Layout = LinuxDiskLayout.Custom, BootMegabytes = 1000 };
+        options.Partitions.AddRange([new() { Mount = "/", Megabytes = 9000 }, new() { Mount = "/srv", Lvm = false }, new() { Mount = "/neuf", Device = "4" }, new() { Mount = "/home", Device = "3", Keep = true }]);
+        var volumes = LinuxStorage.Of(options, installer).Volumes;
+        Assert.Equal(["/", "/neuf", "/srv"], volumes.Where(v => v.IsEncrypted).Select(v => v.Mount).Order(StringComparer.Ordinal));
+        Assert.Equal(inGroup, volumes.Single(v => v.Mount == "/srv").IsLogical);
+    }
+
+    /// <summary>Dans chaque format : le volume nouveau hors du groupe est chiffré, celui que l'on garde ne l'est pas.</summary>
+    [Fact]
+    public void Every_format_encrypts_what_is_out_of_the_group()
+    {
+        static string Text(LinuxImageInfo image, bool keep) => string.Concat(Content(image, o =>
+        {
+            Account(o);
+            o.Install.DiskPassphrase = Plain("phrase");
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Megabytes = 9000, Lvm = false });
+            o.Install.Partitions.Add(new() { Mount = "/srv", Megabytes = 7000, Lvm = false, Device = keep ? "5" : null, Keep = keep });
+        }).Files.Select(f => f.Content));
+
+        Assert.Matches(@"part /srv .*--size=7000 .*--encrypted", Text(LinuxSamples.AlmaLinux(), false));
+        Assert.Matches(@"part /srv --onpart=\S+ --noformat *\n", Text(LinuxSamples.AlmaLinux(), true));
+        Assert.Matches(@"ntl_storage_volume 'data' '/srv' '7000' 'ext4' '' '1'", Text(LinuxSamples.Arch(), false));
+        foreach (var (image, mark) in new[] { (LinuxSamples.Leap15(), "crypt_key"), (LinuxSamples.Leap16(), "\"luks2\"") })
+        {
+            Assert.Equal((2, 1), (Text(image, false).Split(mark == "crypt_key" ? "<crypt_key" : mark).Length - 1, Text(image, true).Split(mark == "crypt_key" ? "<crypt_key" : mark).Length - 1));
+        }
+
+        Assert.Matches(@"lv_name\{ srv \}", Text(LinuxSamples.DebianInstaller(), false));
+        Assert.Matches(@"lv_name\{ srv \}", Text(LinuxSamples.Mint(), false));
+    }
+
     [Fact]
     public void Nothing_is_planned_when_disabled() =>
         Assert.Empty(LinuxPlans.Steps(new LinuxInstallModule(), o => { o.Install.DiskPassphrase = Plain("phrase"); o.Install.Tpm = true; o.Install.RemovableBootloader = true; }));
@@ -76,6 +116,47 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal(inInstaller, work.Install.Any(s => s.Name.StartsWith("script", StringComparison.Ordinal)));
         var first = work.Targets.SelectMany(t => t.Steps).FirstOrDefault(s => s.Name == "first-boot");
         Assert.Equal(atFirstBoot, first is not null);
+    }
+
+    /// <summary>
+    /// Chaque installation peut avoir les réponses de NTLike ou celles de l'utilisateur, qui ne lancent pas les étapes : le compte reste hors
+    /// de l'image dès qu'un installeur le crée, et ce que le fichier de l'utilisateur ne fait pas se fait au premier démarrage.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Each_installation_may_have_the_answers_of_the_user(bool main, bool profile)
+    {
+        void Change(LinuxOptions o)
+        {
+            Account(o);
+            Script(o);
+            o.Identity.HostName = "poste";
+            o.Install.Enabled = true;
+            o.Install.KeepManual = false;
+            o.Install.AnswerFile = main ? "/preset/a.yaml" : null;
+            o.Install.Profiles.Add(new() { Name = "Salle", AnswerFile = profile ? "/preset/b.yaml" : null });
+        }
+
+        const string Useradd = "ntl_identity_account 'paul'";
+        var work = Collect(LinuxSamples.UbuntuServer(), Change);
+        var image = work.Targets[0].Steps;
+        var first = image.SingleOrDefault(s => s.Name == "first-boot")?.Body ?? string.Empty;
+        Assert.Equal(main && profile, image.Any(s => s.Name == "accounts" && s.Body.Contains(Useradd, StringComparison.Ordinal)));
+        Assert.Equal(!main || !profile, work.Install.Any(s => s.Body.Contains(Useradd, StringComparison.Ordinal)));
+        Assert.Equal(main || profile, first.Contains("script-01.sh", StringComparison.Ordinal));
+        Assert.Equal(main != profile, first.Contains(Useradd.Replace("'", "'\\''", StringComparison.Ordinal), StringComparison.Ordinal));
+
+        // Compte, nom et script : une installation automatique a pu les faire.
+        Assert.Equal(main != profile ? 3 : 0, first.Split("if [ -e /var/lib/ntlike/installed ]; then exit 0; fi").Length - 1);
+
+        // Sans système racine, l'installeur lance toujours les étapes du support.
+        work = Collect(LinuxSamples.UbuntuLegacy(), Change);
+        Assert.Contains(work.Targets[0].Steps, s => s.Body.Contains(Useradd, StringComparison.Ordinal));
+        Assert.Contains(work.Install, s => s.Name == "script-01");
+        Assert.DoesNotContain(work.Targets[0].Steps, s => s.Name == "first-boot");
     }
 
     [Fact]

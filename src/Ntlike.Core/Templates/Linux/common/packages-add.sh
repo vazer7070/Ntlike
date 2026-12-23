@@ -49,12 +49,15 @@ ntl_pacman_add() {
 
 # Listes d'apt, relues si une source a changé depuis la dernière fois.
 ntl_apt_update() {
-    local stamp=/run/ntlike-apt-updated log
+    local stamp=/run/ntlike-apt-updated log lines line code=0
     if [ -e "$stamp" ] && [ -z "$(find /etc/apt -newer "$stamp" \( -name '*.sources' -o -name '*.list' -o -name '*.pref' \) -print -quit)" ]; then return 0; fi
     log=$(mktemp)
     # Réglage de « --error-on=any », option que les anciens apt refusent ; ils ne signalent une source illisible que dans leur texte.
-    if apt-get -q -o Acquire::Languages=none -o APT::Update::Error-Mode=any update 2>&1 | tee "$log" && ! grep -q '^W: Some index files' "$log"; then : >"$stamp"
-    else grep -E '^(E|Err|W):?' "$log" | sort -u | sed -n 1,5p | while IFS= read -r line; do ntl_warn "$line"; done; fi
+    apt-get -q -o Acquire::Languages=none -o APT::Update::Error-Mode=any update 2>&1 | tee "$log" || code=$?
+    ! grep -q '^W: Some index files' "$log" || code=100
+    # Le support d'installation n'est relu que par apt-cdrom : apt le dit illisible, mais s'en sert.
+    lines=$(grep -E '^([EW]: |Err:.*Release( |$))' "$log" | grep -vE 'cdrom:|Some index files|: Symlinking file' | sort -u | sed -n 1,5p) || lines=''
+    if [ "$code" = 0 ] || [ -z "$lines" ]; then : >"$stamp"; else while IFS= read -r line; do ntl_warn "$line"; done <<<"$lines"; fi
     rm -f -- "${log:?}"
 }
 

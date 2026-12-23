@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
@@ -41,7 +42,7 @@ public sealed class SourceViewModelTests
     }
 
     [Fact]
-    public async Task LoadsAPastedPathAndDescribesTheMedia()
+    public void LoadsAPastedPathAndDescribesTheMedia() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
 
@@ -64,10 +65,10 @@ public sealed class SourceViewModelTests
             (row.Index, row.Name, row.EditionId, row.Architecture, row.Build, row.Languages, row.Size));
         Assert.Equal(("24H2 (26100.1742)", "Windows 11 24H2"), (row.Version, row.ReleaseName));
         Assert.Same(row, page.SelectedEdition);
-    }
+    });
 
     [Fact]
-    public async Task ChoosesAnIso()
+    public void ChoosesAnIso() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddIso();
         bench.Inputs.AddBytes(SourceTestBench.IsoFile, new byte[3 * 1024 * 1024]);
@@ -81,10 +82,10 @@ public sealed class SourceViewModelTests
         Assert.Equal(@"E:\ (CCCOMA_X64FRE_FR-FR_DV9)", page.MediaText);
         Assert.False(page.CanAllowChanges);
         Assert.Contains("ISO", page.ChangesHint);
-    }
+    });
 
     [Fact]
-    public async Task ChoosesAFolderOrASingleImage()
+    public void ChoosesAFolderOrASingleImage() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = bench.Host.Get<SourceViewModel>();
@@ -109,10 +110,10 @@ public sealed class SourceViewModelTests
         await page.OpenPathCommand.ExecuteAsync(page.ContainingMedia);
         Assert.Equal(Media, bench.Session.SourcePath);
         Assert.Null(page.ContainingMedia);
-    }
+    });
 
     [Fact]
-    public async Task CheckedEditionsAreTheOnesToProcess()
+    public void CheckedEditionsAreTheOnesToProcess() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -138,10 +139,10 @@ public sealed class SourceViewModelTests
         // Modification faite ailleurs : les cases suivent.
         bench.Session.SelectedIndexes.Add(5);
         Assert.True(page.Editions[1].IsChecked);
-    }
+    });
 
     [Fact]
-    public async Task SelectedRowIsTheCurrentEdition()
+    public void SelectedRowIsTheCurrentEdition() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -153,10 +154,10 @@ public sealed class SourceViewModelTests
         // La grille perd sa sélection pendant une mise à jour : l'édition de la session est conservée.
         page.SelectedEdition = null;
         Assert.Same(page.Editions[1], page.SelectedEdition);
-    }
+    });
 
     [Fact]
-    public async Task MountsTheSelectedEditionReadOnlyThenUnmounts()
+    public void MountsTheSelectedEditionReadOnlyThenUnmounts() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -183,10 +184,10 @@ public sealed class SourceViewModelTests
         Assert.True(page.CanOfferMount);
         Assert.Empty(bench.Dialogs.Messages);
         Assert.Equal(2, bench.ContentsChangedCount);
-    }
+    });
 
     [Fact]
-    public async Task ChangesCanBeSavedOnlyAfterConfirmation()
+    public void ChangesCanBeSavedOnlyAfterConfirmation() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -207,10 +208,10 @@ public sealed class SourceViewModelTests
         await page.SaveAndUnmountCommand.ExecuteAsync(null);
         Assert.Equal([$"Unmount {Browse} commit=True"], bench.DismCalls("Unmount "));
         Assert.False(page.IsMounted);
-    }
+    });
 
     [Fact]
-    public async Task ReadOnlyPreferenceDisablesChanges()
+    public void ReadOnlyPreferenceDisablesChanges() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Session.Settings.ReadOnlyBrowse = true;
@@ -222,10 +223,10 @@ public sealed class SourceViewModelTests
         await page.MountCommand.ExecuteAsync(null);
 
         Assert.Contains($"Mount {Wim} 6 {Browse} readOnly=True", bench.Dism.Calls);
-    }
+    });
 
     [Fact]
-    public async Task EsdIsExportedAndTheQuestionIsAskedOnlyWithoutSpace()
+    public void EsdIsExportedAndTheQuestionIsAskedOnlyWithoutSpace() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia(installName: "install.esd");
         var page = await LoadedAsync(bench);
@@ -247,10 +248,10 @@ public sealed class SourceViewModelTests
         Assert.Equal("Lecture seule", page.MountedModeText);
         Assert.True(page.Editions[^1].IsMounted);
         Assert.False(page.CanOfferMount);
-    }
+    });
 
     [Fact]
-    public async Task MountingAnotherEditionReplacesTheCurrentOne()
+    public void MountingAnotherEditionReplacesTheCurrentOne() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -268,10 +269,10 @@ public sealed class SourceViewModelTests
         Assert.Equal(1, bench.Session.Mounted?.Index);
         Assert.Equal([$"Unmount {Browse} commit=False"], bench.DismCalls("Unmount "));
         Assert.Equal([true, false, false], page.Editions.Select(r => r.IsMounted));
-    }
+    });
 
     [Fact]
-    public async Task ChangingTheSourceUnmountsFirst()
+    public void ChangingTheSourceUnmountsFirst() => UiThread.Run(async () =>
     {
         const string Other = @"D:\Support\Win10";
         using var bench = new SourceTestBench().AddMedia().AddMedia(Other);
@@ -297,10 +298,10 @@ public sealed class SourceViewModelTests
         await page.RefreshCommand.ExecuteAsync(null);
         Assert.True(page.IsMounted);
         Assert.Empty(bench.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task ClosingTheSourceEmptiesThePage()
+    public void ClosingTheSourceEmptiesThePage() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddIso();
         var page = await LoadedAsync(bench, SourceTestBench.IsoFile);
@@ -312,10 +313,10 @@ public sealed class SourceViewModelTests
         Assert.Equal(string.Empty, page.PathInput);
         Assert.Equal(1, bench.CountDismounts());
         Assert.False(page.CloseSourceCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task DismErrorIsExplainedAndThePreviousSourceKept()
+    public void DismErrorIsExplainedAndThePreviousSourceKept() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia().AddMedia(@"D:\Support\Win10");
         var page = await LoadedAsync(bench);
@@ -332,10 +333,10 @@ public sealed class SourceViewModelTests
         Assert.Equal(Media, bench.Session.SourcePath);
         Assert.False(page.Operation.IsRunning);
         Assert.True(page.LoadCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task LoadingCanBeCancelled()
+    public void LoadingCanBeCancelled() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Dism.Delay = TimeSpan.FromMinutes(5);
@@ -359,10 +360,10 @@ public sealed class SourceViewModelTests
         Assert.Contains("Ouvrir une image : opération annulée.", bench.LogText);
         Assert.Null(bench.Session.SourcePath);
         Assert.True(page.LoadCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task MountCannotBeCancelledOnceStarted()
+    public void MountCannotBeCancelledOnceStarted() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -379,12 +380,12 @@ public sealed class SourceViewModelTests
 
         Assert.Contains(cancellable, c => c is { Text: "Montage de « Windows 11 Professionnel »…", CanCancel: false });
         Assert.False(page.Operation.CanCancel);
-    }
+    });
 
     [Theory]
     [InlineData(false, false, "Windows")]
     [InlineData(true, false, "administrateur")]
-    public async Task ExplainsWhatTheMachineLacks(bool isWindows, bool isElevated, string expected)
+    public void ExplainsWhatTheMachineLacks(bool isWindows, bool isElevated, string expected) => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Machine.IsWindows = isWindows;
@@ -400,10 +401,10 @@ public sealed class SourceViewModelTests
         Assert.Equal("warning", Assert.Single(bench.Dialogs.Messages).Kind);
         Assert.Empty(bench.Dism.Calls);
         Assert.False(page.MountCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task MissingRecentSourceCanBeForgotten()
+    public void MissingRecentSourceCanBeForgotten() => UiThread.Run(async () =>
     {
         const string Gone = @"D:\ISO\Disparu.iso";
         using var bench = new SourceTestBench();
@@ -420,10 +421,10 @@ public sealed class SourceViewModelTests
         await page.LoadCommand.ExecuteAsync(null);
         Assert.Empty(page.RecentSources);
         Assert.Equal(Gone, page.PathInput);
-    }
+    });
 
     [Fact]
-    public async Task DroppedFilesAreLoadedAndPresetsOpened()
+    public void DroppedFilesAreLoadedAndPresetsOpened() => UiThread.Run(async () =>
     {
         const string Split = @"D:\Images\install.swm";
         using var bench = new SourceTestBench();
@@ -447,10 +448,10 @@ public sealed class SourceViewModelTests
         }
 
         Assert.Equal(Split, bench.Session.SourcePath);
-    }
+    });
 
     [Fact]
-    public async Task CommandsWaitForOtherOperations()
+    public void CommandsWaitForOtherOperations() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -466,10 +467,10 @@ public sealed class SourceViewModelTests
         }
 
         Assert.All(commands, c => Assert.True(c.CanExecute(null)));
-    }
+    });
 
     [Fact]
-    public async Task OpensTheSourceFolder()
+    public void OpensTheSourceFolder() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = await LoadedAsync(bench);
@@ -483,10 +484,10 @@ public sealed class SourceViewModelTests
         bench.Shell.Failure = "Impossible d'ouvrir le dossier.";
         page.ShowSourceCommand.Execute(null);
         Assert.Equal("Impossible d'ouvrir le dossier.", Assert.Single(bench.Dialogs.Messages).Message);
-    }
+    });
 
     [Fact]
-    public async Task LastSourceIsProposedWithoutBeingLoaded()
+    public void LastSourceIsProposedWithoutBeingLoaded() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var page = bench.Host.Get<SourceViewModel>();
@@ -500,7 +501,7 @@ public sealed class SourceViewModelTests
         Assert.Null(bench.Session.SourcePath);
         Assert.Empty(bench.Dism.Calls);
         Assert.True(page.LoadCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
     public void FollowsASourceSetElsewhere()

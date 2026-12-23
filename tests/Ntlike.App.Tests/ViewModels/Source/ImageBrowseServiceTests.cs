@@ -1,5 +1,6 @@
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 
@@ -15,7 +16,7 @@ public sealed class ImageBrowseServiceTests
         new(file, kind, SourceTestBench.Edition(6, "Windows 11 Professionnel", "Professional"), readOnly);
 
     [Fact]
-    public async Task MountsReadOnlyInTheBrowseFolder()
+    public void MountsReadOnlyInTheBrowseFolder() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -33,10 +34,10 @@ public sealed class ImageBrowseServiceTests
 
         // Le montage ne s'interrompt pas : l'interface désactive « Annuler » pendant ce temps.
         Assert.Contains(steps, s => s is { CanCancel: false, Percent: 100 });
-    }
+    });
 
     [Fact]
-    public async Task ReadWriteIsOnlyOnRequest()
+    public void ReadWriteIsOnlyOnRequest() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
 
@@ -44,12 +45,12 @@ public sealed class ImageBrowseServiceTests
 
         Assert.False(state.ReadOnly);
         Assert.Contains($"Mount {Wim} 6 {Browse} readOnly=False", bench.Dism.Calls);
-    }
+    });
 
     [Theory]
     [InlineData(SourceKind.Esd, "install.esd")]
     [InlineData(SourceKind.Swm, "install.swm")]
-    public async Task CompressedImagesAreExportedFirstThenDeleted(SourceKind kind, string name)
+    public void CompressedImagesAreExportedFirstThenDeleted(SourceKind kind, string name) => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         var source = SourceTestBench.MediaFolder + @"\sources\" + name;
@@ -74,10 +75,10 @@ public sealed class ImageBrowseServiceTests
         Assert.Null(bench.Session.Mounted);
         Assert.False(bench.Files.FileExists(state.ImageFile));
         Assert.False(service.IsTemporaryImage);
-    }
+    });
 
     [Fact]
-    public async Task UnmountByAnotherPageAlsoDeletesTheTemporaryImage()
+    public void UnmountByAnotherPageAlsoDeletesTheTemporaryImage() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -91,10 +92,10 @@ public sealed class ImageBrowseServiceTests
         Assert.False(service.IsTemporaryImage);
         Assert.True(service.ConfirmClose());
         Assert.Empty(bench.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task CancelledExportDeletesThePartialFile()
+    public void CancelledExportDeletesThePartialFile() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         using var cancellation = new CancellationTokenSource();
@@ -114,10 +115,10 @@ public sealed class ImageBrowseServiceTests
         Assert.Null(bench.Session.Mounted);
         Assert.Empty(bench.DismCalls("Mount "));
         Assert.DoesNotContain(bench.Files.Files.Keys, f => f.StartsWith(SourceTestBench.TemporaryDirectory, StringComparison.OrdinalIgnoreCase));
-    }
+    });
 
     [Fact]
-    public async Task FailedMountLeavesNothingBehind()
+    public void FailedMountLeavesNothingBehind() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -139,10 +140,10 @@ public sealed class ImageBrowseServiceTests
         Assert.Null(bench.Session.Mounted);
         Assert.Empty(bench.Files.Files);
         Assert.Equal(0, bench.ContentsChangedCount);
-    }
+    });
 
     [Fact]
-    public async Task HealthyMountOfTheSameEditionIsReused()
+    public void HealthyMountOfTheSameEditionIsReused() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Dism.Mounted.Add(new MountedImageInfo { MountDir = Browse, ImageFile = Wim.ToUpperInvariant(), Index = 6, ReadWrite = false, Status = "Ok" });
@@ -152,10 +153,10 @@ public sealed class ImageBrowseServiceTests
         Assert.Equal(Browse, state.MountDirectory);
         Assert.Empty(bench.DismCalls("Mount "));
         Assert.Same(state, bench.Session.Mounted);
-    }
+    });
 
     [Fact]
-    public async Task OccupiedBrowseFoldersAreSkipped()
+    public void OccupiedBrowseFoldersAreSkipped() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Dism.Mounted.Add(new MountedImageInfo { MountDir = Browse, ImageFile = @"D:\autre.wim", Index = 1, Status = "Invalid" });
@@ -165,10 +166,10 @@ public sealed class ImageBrowseServiceTests
         var state = await bench.Host.Get<ImageBrowseService>().MountAsync(Request());
 
         Assert.Equal(Browse + "3", state.MountDirectory);
-    }
+    });
 
     [Fact]
-    public async Task NoFreeBrowseFolderIsExplained()
+    public void NoFreeBrowseFolderIsExplained() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         foreach (var suffix in new[] { "", "2", "3", "4", "5", "6", "7", "8", "9" })
@@ -179,10 +180,10 @@ public sealed class ImageBrowseServiceTests
         var error = await Assert.ThrowsAsync<SourceOperationException>(() => bench.Host.Get<ImageBrowseService>().MountAsync(Request()));
 
         Assert.Contains("Espace de travail", error.Explanation);
-    }
+    });
 
     [Fact]
-    public async Task OnlyOneEditionIsMountedAtATime()
+    public void OnlyOneEditionIsMountedAtATime() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -191,10 +192,10 @@ public sealed class ImageBrowseServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.MountAsync(Request()));
 
         Assert.Single(bench.DismCalls("Mount "));
-    }
+    });
 
     [Fact]
-    public async Task CommitNeedsAReadWriteMount()
+    public void CommitNeedsAReadWriteMount() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -212,12 +213,12 @@ public sealed class ImageBrowseServiceTests
         // Plus rien à démonter : sans effet.
         await service.UnmountAsync();
         Assert.Equal(2, bench.DismCalls("Unmount").Count);
-    }
+    });
 
     [Theory]
     [InlineData("Ok", true)]
     [InlineData("Invalid", false)]
-    public async Task FailedUnmountKeepsTheSessionOnlyWhileTheMountIsHealthy(string status, bool stillMounted)
+    public void FailedUnmountKeepsTheSessionOnlyWhileTheMountIsHealthy(string status, bool stillMounted) => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -228,10 +229,10 @@ public sealed class ImageBrowseServiceTests
         await Assert.ThrowsAsync<DismException>(() => service.UnmountAsync());
 
         Assert.Equal(stillMounted, bench.Session.IsMounted);
-    }
+    });
 
     [Fact]
-    public async Task ClosingAsksThenUnmountsBeforeEjectingTheIso()
+    public void ClosingAsksThenUnmountsBeforeEjectingTheIso() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddIso();
         await bench.Host.Get<SourceInspector>().LoadAsync(SourceTestBench.IsoFile);
@@ -256,17 +257,17 @@ public sealed class ImageBrowseServiceTests
         Assert.Equal(1, bench.CountDismounts());
         Assert.Contains($"Unmount {Browse} commit=False", bench.Dism.Calls);
         Assert.All(bench.Dialogs.Messages, m => Assert.Contains("seront perdues", m.Message));
-    }
+    });
 
     [Fact]
-    public async Task ClosingWithAReadOnlyImageAsksNothing()
+    public void ClosingWithAReadOnlyImageAsksNothing() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         await bench.Host.Get<ImageBrowseService>().MountAsync(Request());
 
         Assert.True(bench.Host.Get<AppLifetime>().CanClose());
         Assert.Empty(bench.Dialogs.Messages);
-    }
+    });
 
     [Fact]
     public void ClosingWithoutImageAsksNothing()
@@ -279,7 +280,7 @@ public sealed class ImageBrowseServiceTests
     }
 
     [Fact]
-    public async Task LeftoversListEverythingExceptTheCurrentImage()
+    public void LeftoversListEverythingExceptTheCurrentImage() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -299,10 +300,10 @@ public sealed class ImageBrowseServiceTests
                 (@"C:\NTLike\Mount\Boot", LeftoverKind.OrphanFolder, true, false),
             ],
             leftovers.Select(l => (l.MountDirectory, l.Kind, l.IsInWorkspace, l.IsBrowseFolder)));
-    }
+    });
 
     [Fact]
-    public async Task UnusedTemporaryImagesAreDeletedDuringTheSearch()
+    public void UnusedTemporaryImagesAreDeletedDuringTheSearch() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         const string Used = SourceTestBench.TemporaryDirectory + @"\utilise.wim";
@@ -315,12 +316,12 @@ public sealed class ImageBrowseServiceTests
         Assert.True(bench.Files.FileExists(Used));
         Assert.False(bench.Files.FileExists(Unused));
         Assert.Contains("oublie.wim", bench.LogText);
-    }
+    });
 
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public async Task LeftoversAreNotSearchedWithoutDism(bool windows, bool elevated)
+    public void LeftoversAreNotSearchedWithoutDism(bool windows, bool elevated) => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Machine.IsWindows = windows;
@@ -328,10 +329,10 @@ public sealed class ImageBrowseServiceTests
 
         Assert.Empty(await bench.Host.Get<ImageBrowseService>().FindLeftoversAsync());
         Assert.Empty(bench.Dism.Calls);
-    }
+    });
 
     [Fact]
-    public async Task ResumingRemountsWhenNeededAndIdentifiesTheEdition()
+    public void ResumingRemountsWhenNeededAndIdentifiesTheEdition() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -345,10 +346,10 @@ public sealed class ImageBrowseServiceTests
         Assert.True(state.ReadOnly);
         Assert.Same(state, bench.Session.Mounted);
         Assert.Empty(await service.FindLeftoversAsync());
-    }
+    });
 
     [Fact]
-    public async Task ResumedTemporaryImageIsDeletedAfterUse()
+    public void ResumedTemporaryImageIsDeletedAfterUse() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         const string Temporary = SourceTestBench.TemporaryDirectory + @"\install-6-20260101000000.wim";
@@ -363,10 +364,10 @@ public sealed class ImageBrowseServiceTests
         Assert.True(service.IsTemporaryImage);
         await service.UnmountAsync();
         Assert.False(bench.Files.FileExists(Temporary));
-    }
+    });
 
     [Fact]
-    public async Task DiscardingABrokenMountFallsBackToCleanup()
+    public void DiscardingABrokenMountFallsBackToCleanup() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         var service = bench.Host.Get<ImageBrowseService>();
@@ -380,10 +381,10 @@ public sealed class ImageBrowseServiceTests
         // Un montage sain qui refuse le démontage n'est pas nettoyé de force : l'erreur est montrée.
         bench.Dism.FailNext = new DismException("Fichiers ouverts", 1, "0xc1420117", string.Empty);
         await Assert.ThrowsAsync<DismException>(() => service.DiscardAsync(invalid with { Kind = LeftoverKind.Mounted }));
-    }
+    });
 
     [Fact]
-    public async Task OrphanFolderIsCleanedThenDeleted()
+    public void OrphanFolderIsCleanedThenDeleted() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Files.AddFile(Browse + @"\Windows\System32\notepad.exe");
@@ -395,10 +396,10 @@ public sealed class ImageBrowseServiceTests
         Assert.Equal(["GetMountedImages", "CleanupMountpoints"], bench.Dism.Calls);
         Assert.False(bench.Files.DirectoryExists(Browse));
         Assert.Empty(await service.FindLeftoversAsync());
-    }
+    });
 
     [Fact]
-    public async Task MountDemandsWindowsAndAdministratorRights()
+    public void MountDemandsWindowsAndAdministratorRights() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Machine.IsElevated = false;
@@ -408,5 +409,5 @@ public sealed class ImageBrowseServiceTests
         await Assert.ThrowsAsync<SourceOperationException>(() => service.CleanupAsync());
 
         Assert.Empty(bench.Dism.Calls);
-    }
+    });
 }

@@ -20,36 +20,47 @@ internal sealed record PresetSummarySection(string Id, string Title, IReadOnlyLi
 /// Résumé français de ce que change un preset. Seuls les réglages actifs apparaissent ; les secrets, le contenu des
 /// scripts, les lignes de commande et la clé de produit ne sont jamais repris.
 /// </summary>
-internal static class PresetSummary
+internal static partial class PresetSummary
 {
     /// <summary>Sections actives, dans l'ordre du fichier.</summary>
     public static IReadOnlyList<PresetSummarySection> Describe(Preset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        PresetSummarySection[] sections =
-        [
-            Section("components", "Suppression de composants", DescribeComponents(preset.Components)),
-            Section("features", "Fonctionnalités et applications ajoutées", DescribeFeatures(preset.Features)),
-            Section("updates", "Mises à jour", DescribeUpdates(preset.Updates)),
-            Section("drivers", "Pilotes", DescribeDrivers(preset.Drivers)),
-            Section("registry", "Registre", DescribeRegistry(preset.Registry)),
-            Section("services", "Services", DescribeServices(preset.Services)),
-            Section("settings", "Paramètres système", DescribeSettings(preset.Settings)),
-            Section("additions", "Ajouts à l'image", DescribeAdditions(preset.Additions)),
-            Section("commands", "Commandes de construction", [List("Commandes", preset.Commands.Where(c => c.Enabled).Select(c => $"{c.Name} — {StageLabel(c.Stage)}"))]),
-            Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend)),
-            Section("domain", "Domaine", DescribeDomain(preset.Domain)),
-            Section("postSetup", "Post-installation", DescribePostSetup(preset.PostSetup)),
-            Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
-            Section("media", "Support d'installation", DescribeMedia(preset.Media)),
-            Section("output", "Image et support produits", DescribeOutput(preset.Output)),
-            Section("deployment.fog", "Intégration FOG", DescribeFog(preset, preset.Deployment.Fog)),
-            Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
-            Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
-            Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset.Deployment.Pxe)),
-        ];
+        PresetSummarySection[] sections = preset.System == PresetSystem.Linux
+            ? [.. LinuxSections(preset.Linux), Commands(preset), .. Deployments(preset).Where(s => s.Id is "deployment.fog" or "deployment.pxe")]
+            : [.. WindowsSections(preset), .. Deployments(preset)];
         return sections.Where(s => s.Groups.Count > 0).ToList();
     }
+
+    private static PresetSummarySection[] WindowsSections(Preset preset) =>
+    [
+        Section("components", "Suppression de composants", DescribeComponents(preset.Components)),
+        Section("features", "Fonctionnalités et applications ajoutées", DescribeFeatures(preset.Features)),
+        Section("updates", "Mises à jour", DescribeUpdates(preset.Updates)),
+        Section("drivers", "Pilotes", DescribeDrivers(preset.Drivers)),
+        Section("registry", "Registre", DescribeRegistry(preset.Registry)),
+        Section("services", "Services", DescribeServices(preset.Services)),
+        Section("settings", "Paramètres système", DescribeSettings(preset.Settings)),
+        Section("additions", "Ajouts à l'image", DescribeAdditions(preset.Additions)),
+        Commands(preset),
+        Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend)),
+        Section("domain", "Domaine", DescribeDomain(preset.Domain)),
+        Section("postSetup", "Post-installation", DescribePostSetup(preset.PostSetup)),
+        Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
+        Section("media", "Support d'installation", DescribeMedia(preset.Media)),
+        Section("output", "Image et support produits", DescribeOutput(preset.Output)),
+    ];
+
+    private static PresetSummarySection Commands(Preset preset) =>
+        Section("commands", "Commandes de construction", [List("Commandes", preset.Commands.Where(c => c.Enabled).Select(c => $"{c.Name} — {StageLabel(c.Stage)}"))]);
+
+    private static PresetSummarySection[] Deployments(Preset preset) =>
+    [
+        Section("deployment.fog", "Intégration FOG", DescribeFog(preset, preset.Deployment.Fog)),
+        Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
+        Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
+        Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset.Deployment.Pxe)),
+    ];
 
     private static PresetSummarySection Section(string id, string title, IEnumerable<PresetSummaryGroup?> groups) =>
         new(id, title, groups.OfType<PresetSummaryGroup>().ToList());

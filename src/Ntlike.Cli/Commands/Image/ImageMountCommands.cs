@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Dism.Parsing;
@@ -45,8 +46,9 @@ internal sealed class ImageMountCommand(IAnsiConsole console, ErrorConsole error
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        host.RequireElevatedWindows("Le montage d'une image", ImageArguments.OtherSystemAdvice);
         var file = HostPaths.ToAbsolute(settings.ImageFile);
+        LinuxImages.Refuse(host, file, "Une image Linux se lit sans montage : ntlike image inventory.", cancellationToken);
+        host.RequireElevatedWindows("Le montage d'une image", ImageArguments.OtherSystemAdvice);
         var directory = HostPaths.ToAbsolute(settings.Directory!);
         EnsureCanBeMounted(file, settings.Index ?? 1);
 

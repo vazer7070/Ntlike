@@ -1,6 +1,7 @@
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 
@@ -9,7 +10,7 @@ namespace Ntlike.App.Tests.ViewModels.Source;
 public sealed class SourceInspectorTests
 {
     [Fact]
-    public async Task IsoIsAttachedAndItsEditionsFillTheSession()
+    public void IsoIsAttachedAndItsEditionsFillTheSession() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddIso();
         bench.Inputs.AddBytes(SourceTestBench.IsoFile, new byte[2048]);
@@ -47,10 +48,10 @@ public sealed class SourceInspectorTests
         Assert.Equal(SourceTestBench.IsoFile, session.Settings.LastSourcePath);
         Assert.Equal([SourceTestBench.IsoFile], session.Settings.RecentSources);
         Assert.Same(session.Settings, bench.Host.Get<IAppSettingsStore>().Load());
-    }
+    });
 
     [Fact]
-    public async Task MediaFolderIsReadWithoutPowerShell()
+    public void MediaFolderIsReadWithoutPowerShell() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia(installName: "install.esd", bootWim: false);
 
@@ -61,10 +62,10 @@ public sealed class SourceInspectorTests
         Assert.Equal(SourceKind.Esd, inspection.InstallImage.Kind);
         Assert.False(inspection.HasBootWim);
         Assert.Empty(bench.Processes.Requests);
-    }
+    });
 
     [Fact]
-    public async Task SourcesFolderIsBroughtBackToTheMediaRoot()
+    public void SourcesFolderIsBroughtBackToTheMediaRoot() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
 
@@ -73,10 +74,10 @@ public sealed class SourceInspectorTests
         Assert.Equal(SourceTestBench.MediaFolder, inspection.Path);
         Assert.Equal(SourceTestBench.MediaFolder, bench.Session.SourcePath);
         Assert.Equal(SourceTestBench.MediaFolder, bench.Session.MediaRoot);
-    }
+    });
 
     [Fact]
-    public async Task ImageChosenAloneHasNoMediaRootButKnowsItsMedia()
+    public void ImageChosenAloneHasNoMediaRootButKnowsItsMedia() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
 
@@ -86,10 +87,10 @@ public sealed class SourceInspectorTests
         Assert.Null(bench.Session.MediaRoot);
         Assert.Equal(SourceTestBench.MediaInstallWim, bench.Session.InstallImagePath);
         Assert.Equal(SourceTestBench.MediaFolder, inspection.ContainingMedia);
-    }
+    });
 
     [Fact]
-    public async Task SplitImageAddsUpItsFiles()
+    public void SplitImageAddsUpItsFiles() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia(installName: "install.swm");
         foreach (var part in new[] { "install2.swm", "install3.swm" })
@@ -108,7 +109,7 @@ public sealed class SourceInspectorTests
         var second = await Assert.ThrowsAsync<SourceOperationException>(
             () => bench.Host.Get<SourceInspector>().LoadAsync(SourceTestBench.MediaFolder + @"\sources\install2.swm"));
         Assert.Contains("install.swm", second.Explanation);
-    }
+    });
 
     [Theory]
     [InlineData("", "Aucune image choisie")]
@@ -117,7 +118,7 @@ public sealed class SourceInspectorTests
     [InlineData(@"D:\lisezmoi.txt", "non pris en charge")]
     [InlineData(@"D:\Vide", "n'est pas un support")]
     [InlineData(@"D:\Double", "plusieurs architectures (x64, x86)")]
-    public async Task UnusableSourcesAreExplained(string path, string expected)
+    public void UnusableSourcesAreExplained(string path, string expected) => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Files.AddFile(@"D:\lisezmoi.txt").AddFile(@"D:\Vide\setup.exe");
@@ -129,12 +130,12 @@ public sealed class SourceInspectorTests
         Assert.Null(bench.Session.SourcePath);
         Assert.Empty(bench.Dism.Calls);
         Assert.Empty(bench.Session.Settings.RecentSources);
-    }
+    });
 
     [Theory]
     [InlineData(false, false, "Windows est nécessaire")]
     [InlineData(true, false, "Droits d'administrateur")]
-    public async Task MissingWindowsOrRightsIsExplainedBeforeAnything(bool windows, bool elevated, string expected)
+    public void MissingWindowsOrRightsIsExplainedBeforeAnything(bool windows, bool elevated, string expected) => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddIso();
         bench.Machine.IsWindows = windows;
@@ -145,10 +146,10 @@ public sealed class SourceInspectorTests
         Assert.Contains(expected, error.Explanation);
         Assert.Empty(bench.Processes.Requests);
         Assert.Empty(bench.Dism.Calls);
-    }
+    });
 
     [Fact]
-    public async Task FailedIsoIsEjectedAndThePreviousSourceStays()
+    public void FailedIsoIsEjectedAndThePreviousSourceStays() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia().AddIso();
         var inspector = bench.Host.Get<SourceInspector>();
@@ -161,10 +162,10 @@ public sealed class SourceInspectorTests
         Assert.Equal(SourceTestBench.MediaFolder, bench.Session.SourcePath);
         Assert.Equal(3, bench.Session.Editions.Count);
         Assert.Equal(SourceTestBench.MediaFolder, inspector.Current?.Path);
-    }
+    });
 
     [Fact]
-    public async Task PreviousIsoIsEjectedWhenAnotherSourceIsLoaded()
+    public void PreviousIsoIsEjectedWhenAnotherSourceIsLoaded() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia().AddIso();
         var inspector = bench.Host.Get<SourceInspector>();
@@ -174,10 +175,10 @@ public sealed class SourceInspectorTests
 
         Assert.Equal(1, bench.CountDismounts());
         Assert.Equal([SourceTestBench.MediaFolder, SourceTestBench.IsoFile], bench.Session.Settings.RecentSources);
-    }
+    });
 
     [Fact]
-    public async Task IsoUsedByTheMountedEditionIsNotEjected()
+    public void IsoUsedByTheMountedEditionIsNotEjected() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia().AddIso();
         var inspector = bench.Host.Get<SourceInspector>();
@@ -188,10 +189,10 @@ public sealed class SourceInspectorTests
 
         Assert.Equal(0, bench.CountDismounts());
         Assert.Single(bench.Host.Get<IsoMountService>().Active);
-    }
+    });
 
     [Fact]
-    public async Task ReloadingKeepsTheChosenEditions()
+    public void ReloadingKeepsTheChosenEditions() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var inspector = bench.Host.Get<SourceInspector>();
@@ -206,10 +207,10 @@ public sealed class SourceInspectorTests
         Assert.Equal(1, bench.Session.SelectedEdition?.Index);
         Assert.Equal([1], bench.Session.SelectedIndexes);
         Assert.Single(bench.Session.Settings.RecentSources);
-    }
+    });
 
     [Fact]
-    public async Task AnotherSourceForgetsIndexesButKeepsTheSameKindOfEdition()
+    public void AnotherSourceForgetsIndexesButKeepsTheSameKindOfEdition() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.AddMedia(@"D:\Autre", editions: [SourceTestBench.Edition(1, "Windows 11 Pro", "Professional"), SourceTestBench.Edition(2, "Windows 11 Enterprise", "Enterprise")]);
@@ -222,10 +223,10 @@ public sealed class SourceInspectorTests
 
         Assert.Empty(bench.Session.SelectedIndexes);
         Assert.Equal(2, bench.Session.SelectedEdition?.Index);
-    }
+    });
 
     [Fact]
-    public async Task CancellationWhileReadingDetailsKeepsTheEditions()
+    public void CancellationWhileReadingDetailsKeepsTheEditions() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         var summary = SourceTestBench.FrenchEditions().Select(e => new WimImageInfo { Index = e.Index, Name = e.Name, SizeBytes = e.SizeBytes }).ToList();
@@ -244,10 +245,10 @@ public sealed class SourceInspectorTests
         Assert.Equal(SourceTestBench.MediaFolder, inspection.Path);
         Assert.Equal(3, bench.Session.Editions.Count);
         Assert.Contains("détails non lus pour 2 édition(s)", bench.LogText);
-    }
+    });
 
     [Fact]
-    public async Task UnreadableEditionKeepsItsSummary()
+    public void UnreadableEditionKeepsItsSummary() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         var progress = new ImmediateProgress<SourceProgress>(p =>
@@ -262,10 +263,10 @@ public sealed class SourceInspectorTests
 
         Assert.Equal(3, bench.Session.Editions.Count);
         Assert.Contains("Index illisible", bench.LogText);
-    }
+    });
 
     [Fact]
-    public async Task ClosingTheSourceEmptiesTheSessionAndEjectsTheIso()
+    public void ClosingTheSourceEmptiesTheSessionAndEjectsTheIso() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddIso();
         var inspector = bench.Host.Get<SourceInspector>();
@@ -280,7 +281,7 @@ public sealed class SourceInspectorTests
         Assert.Empty(bench.Session.Editions);
         Assert.Null(inspector.Current);
         Assert.Equal(1, bench.CountDismounts());
-    }
+    });
 
     [Theory]
     [InlineData("  \"C:\\Images\\Win 11.iso\"  ", @"C:\Images\Win 11.iso")]

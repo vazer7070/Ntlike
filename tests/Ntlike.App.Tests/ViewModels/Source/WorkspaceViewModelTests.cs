@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
@@ -30,7 +31,7 @@ public sealed class WorkspaceViewModelTests
     // ----- Présentation -----
 
     [Fact]
-    public async Task ShowsTheFolderTheToolsAndThePreferences()
+    public void ShowsTheFolderTheToolsAndThePreferences() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Files.Directories.Add(@"C:\NTLike\Output");
@@ -51,7 +52,7 @@ public sealed class WorkspaceViewModelTests
         Assert.False(page.ConfirmRiskyRemovals);
         Assert.False(page.ReadOnlyBrowse);
         Assert.Equal("Aucun montage", page.LeftoversText);
-    }
+    });
 
     // ----- Dossier de travail -----
 
@@ -219,7 +220,7 @@ public sealed class WorkspaceViewModelTests
     }
 
     [Fact]
-    public async Task WithoutAdministratorRightsNothingTouchesDism()
+    public void WithoutAdministratorRightsNothingTouchesDism() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Machine.IsElevated = false;
@@ -233,7 +234,7 @@ public sealed class WorkspaceViewModelTests
         Assert.False(page.RefreshLeftoversCommand.CanExecute(null));
         Assert.False(page.CleanupCommand.CanExecute(null));
         Assert.Empty(bench.Dism.Calls);
-    }
+    });
 
     [Fact]
     public void RestartsAsAdministrator()
@@ -271,7 +272,7 @@ public sealed class WorkspaceViewModelTests
     // ----- Montages laissés de côté -----
 
     [Fact]
-    public async Task ListsTheLeftoversWithTheirActions()
+    public void ListsTheLeftoversWithTheirActions() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Dism.Mounted.AddRange(
@@ -306,10 +307,10 @@ public sealed class WorkspaceViewModelTests
         Assert.All(page.Leftovers, r => Assert.False(string.IsNullOrWhiteSpace(r.StatusText)));
 
         static (bool, bool, IssueSeverity) Describe(LeftoverRowViewModel row) => (row.CanResume, row.CanRemount, row.Severity);
-    }
+    });
 
     [Fact]
-    public async Task ResumesABrowseMount()
+    public void ResumesABrowseMount() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Dism.Mounted.Add(Mount(Browse, "Needs Remount"));
@@ -326,10 +327,10 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal("Aucun montage", page.LeftoversText);
         Assert.Contains("de nouveau l'image consultée", bench.LogText);
         Assert.Empty(bench.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task CannotResumeWhileAnotherImageIsMounted()
+    public void CannotResumeWhileAnotherImageIsMounted() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();
         bench.Dism.Mounted.Add(Mount(Browse + "2", "Ok"));
@@ -343,10 +344,10 @@ public sealed class WorkspaceViewModelTests
         Assert.True(changes > 0);
         Assert.False(page.ResumeCommand.CanExecute(row));
         Assert.True(page.DiscardCommand.CanExecute(row));
-    }
+    });
 
     [Fact]
-    public async Task RemountsAnInterruptedPlan()
+    public void RemountsAnInterruptedPlan() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Dism.Mounted.Add(Mount(PlanMount, "Needs Remount", readWrite: true));
@@ -359,10 +360,10 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal([$"Remount {PlanMount}", "GetMountedImages"], bench.Dism.Calls);
         Assert.Null(bench.Session.Mounted);
         Assert.Contains($"Image remontée : {PlanMount}", bench.LogText);
-    }
+    });
 
     [Fact]
-    public async Task DiscardsALeftoverAfterConfirmation()
+    public void DiscardsALeftoverAfterConfirmation() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Dism.Mounted.Add(Mount(PlanMount, "Ok", readWrite: true));
@@ -379,10 +380,10 @@ public sealed class WorkspaceViewModelTests
         Assert.Equal([$"Unmount {PlanMount} commit=False", "GetMountedImages"], bench.Dism.Calls);
         Assert.Empty(page.Leftovers);
         Assert.Contains($"Montage nettoyé : {PlanMount}", bench.LogText);
-    }
+    });
 
     [Fact]
-    public async Task WarnsBeforeTouchingAMountOfAnotherTool()
+    public void WarnsBeforeTouchingAMountOfAnotherTool() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Dism.Mounted.Add(Mount(@"D:\MDT\Montage", "Ok"));
@@ -393,10 +394,10 @@ public sealed class WorkspaceViewModelTests
 
         Assert.Contains("autre outil", Assert.Single(bench.Dialogs.Messages).Message, StringComparison.Ordinal);
         Assert.Single(bench.Dism.Mounted);
-    }
+    });
 
     [Fact]
-    public async Task DeletesAnOrphanFolder()
+    public void DeletesAnOrphanFolder() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Files.AddFile(Browse + @"\Windows\System32\config\SOFTWARE");
@@ -408,10 +409,10 @@ public sealed class WorkspaceViewModelTests
         Assert.Contains("CleanupMountpoints", bench.Dism.Calls);
         Assert.Empty(page.Leftovers);
         Assert.Contains("et son contenu", bench.Dialogs.Messages[0].Message, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task ShowsADismFailureAndRefreshesTheList()
+    public void ShowsADismFailureAndRefreshesTheList() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Dism.Mounted.Add(Mount(PlanMount, "Ok"));
@@ -424,10 +425,10 @@ public sealed class WorkspaceViewModelTests
         Assert.Contains("GetMountedImages", bench.Dism.Calls);
         Assert.Single(page.Leftovers);
         Assert.False(page.Operation.IsRunning);
-    }
+    });
 
     [Fact]
-    public async Task CleansTheDamagedMountsOfTheMachine()
+    public void CleansTheDamagedMountsOfTheMachine() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         var page = await ActivatedAsync(bench);
@@ -436,10 +437,10 @@ public sealed class WorkspaceViewModelTests
 
         Assert.Equal(["CleanupMountpoints", "GetMountedImages"], bench.Dism.Calls);
         Assert.Contains("Montages endommagés nettoyés.", bench.LogText);
-    }
+    });
 
     [Fact]
-    public async Task AFailedSearchIsOnlyAWarning()
+    public void AFailedSearchIsOnlyAWarning() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Dism.FailNext = new DismException("DISM ne répond pas.", 1, null, string.Empty);
@@ -451,10 +452,10 @@ public sealed class WorkspaceViewModelTests
         Assert.Contains("DISM ne répond pas.", page.LeftoversText, StringComparison.Ordinal);
         Assert.Contains("Recherche des montages impossible", bench.LogText);
         Assert.False(page.IsBusy);
-    }
+    });
 
     [Fact]
-    public async Task AChangedFolderRefreshesTheLeftovers()
+    public void AChangedFolderRefreshesTheLeftovers() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Files.AddFile(@"D:\Images\Mount\Install\Windows\System32\config\SOFTWARE");
@@ -465,7 +466,7 @@ public sealed class WorkspaceViewModelTests
         await (page.RefreshLeftoversCommand.ExecutionTask ?? Task.CompletedTask);
 
         Assert.Equal(@"D:\Images\Mount\Install", Assert.Single(page.Leftovers).Mount.MountDirectory);
-    }
+    });
 
     // ----- Préférences -----
 
@@ -484,7 +485,7 @@ public sealed class WorkspaceViewModelTests
     }
 
     [Fact]
-    public async Task ClearsTheHistory()
+    public void ClearsTheHistory() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench();
         bench.Session.Settings.AddRecentPreset(@"D:\a.ntlike.json");
@@ -499,5 +500,5 @@ public sealed class WorkspaceViewModelTests
         Assert.Empty(bench.Session.Settings.RecentSources);
         Assert.Null(bench.Session.Settings.LastSourcePath);
         Assert.False(page.ClearHistoryCommand.CanExecute(null));
-    }
+    });
 }

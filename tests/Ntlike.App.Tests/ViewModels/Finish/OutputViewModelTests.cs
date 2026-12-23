@@ -2,6 +2,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -377,7 +378,7 @@ public class OutputViewModelTests
     }
 
     [Fact]
-    public async Task IsoFromAFolder_IsBuiltAndFollowedOnTheApplyPage()
+    public void IsoFromAFolder_IsBuiltAndFollowedOnTheApplyPage() => UiThread.Run(async () =>
     {
         using var host = new FinishHost();
         host.Files.Directories.Add(@"D:\Support");
@@ -395,10 +396,10 @@ public class OutputViewModelTests
         var run = host.Get<PlanRunService>().Current!;
         Assert.Equal(@"E:\ISO\support.iso", Assert.Single(run.Options.Artifacts).Path);
         Assert.False(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task IsoFromAFolder_StopsWithoutRights_WithoutAnswer_OrWithAnError()
+    public void IsoFromAFolder_StopsWithoutRights_WithoutAnswer_OrWithAnError() => UiThread.Run(async () =>
     {
         using var host = new FinishHost();
         host.Environment.IsElevated = false;
@@ -423,10 +424,10 @@ public class OutputViewModelTests
 
         Assert.Null(host.Get<PlanRunService>().Current);
         Assert.Empty(host.Runner.Commands);
-    }
+    });
 
     [Fact]
-    public async Task Activation_FollowsChangesMadeOnOtherPages()
+    public void Activation_FollowsChangesMadeOnOtherPages() => UiThread.Run(async () =>
     {
         using var host = new FinishHost();
         host.OpenSource();
@@ -438,7 +439,7 @@ public class OutputViewModelTests
 
         Assert.Equal(@"{output}\Salle 12.iso", page.DefaultIsoPath);
         Assert.Equal(@"E:\Atelier\Output", page.OutputDirectory);
-    }
+    });
 
     [Fact]
     public void VirtualDisk_ProposesTheEditionsOfTheFinalImage()

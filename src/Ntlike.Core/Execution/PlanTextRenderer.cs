@@ -31,7 +31,7 @@ public static class PlanTextRenderer
         sb.AppendLine("Plan : " + masker.Apply(plan.Title));
         sb.AppendLine("Preset : " + (string.IsNullOrWhiteSpace(plan.PresetName) ? "(aucun)" : masker.Apply(plan.PresetName)));
         sb.AppendLine("Créé le : " + plan.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture));
-        sb.AppendLine("Espace de travail : " + plan.Layout.Root);
+        sb.AppendLine("Espace de travail : " + masker.Apply(plan.Layout.Root));
         sb.AppendLine("Étapes : " + plan.Steps.Count.ToString(CultureInfo.InvariantCulture)
                       + (longSteps > 0 ? $" (dont {ActionText.Count(longSteps, "longue", "longues")})" : string.Empty));
         sb.AppendLine();

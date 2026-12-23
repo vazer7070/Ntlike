@@ -1,6 +1,7 @@
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Imaging;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
@@ -22,7 +23,7 @@ public sealed class PageOperationTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task ReportsItsProgressEverywhere()
+    public void ReportsItsProgressEverywhere() => UiThread.Run(async () =>
     {
         var gate = new TaskCompletionSource();
         var idleChanges = 0;
@@ -47,10 +48,10 @@ public sealed class PageOperationTests : IDisposable
         Assert.True(_operation.IsPercentUnknown);
         Assert.False(Busy.IsBusy);
         Assert.True(idleChanges >= 2);
-    }
+    });
 
     [Fact]
-    public async Task CanBeCancelledExceptDuringAnUninterruptibleStep()
+    public void CanBeCancelledExceptDuringAnUninterruptibleStep() => UiThread.Run(async () =>
     {
         IProgress<SourceProgress>? reporter = null;
         var stopped = new TaskCompletionSource();
@@ -78,10 +79,10 @@ public sealed class PageOperationTests : IDisposable
         Assert.Contains("Consulter l'édition : opération annulée.", Log.ToText(), StringComparison.Ordinal);
         Assert.Empty(_host.Dialogs.Messages);
         Assert.True(_operation.IsIdle);
-    }
+    });
 
     [Fact]
-    public async Task ShowsAnExpectedErrorThenRunsTheFollowUp()
+    public void ShowsAnExpectedErrorThenRunsTheFollowUp() => UiThread.Run(async () =>
     {
         Exception? seen = null;
         var failure = new DismException("L'image est utilisée.", 5, "0x80070005", string.Empty) { };
@@ -95,10 +96,10 @@ public sealed class PageOperationTests : IDisposable
         Assert.Contains("L'image est utilisée.", message.Message, StringComparison.Ordinal);
         Assert.Contains("Monter l'édition", Log.ToText(), StringComparison.Ordinal);
         Assert.False(Busy.IsBusy);
-    }
+    });
 
     [Fact]
-    public async Task RefusesToOverlapAnotherOperation()
+    public void RefusesToOverlapAnotherOperation() => UiThread.Run(async () =>
     {
         using (Busy.Begin("Autre page"))
         {
@@ -113,10 +114,10 @@ public sealed class PageOperationTests : IDisposable
         }
 
         Assert.True(_operation.IsIdle);
-    }
+    });
 
     [Fact]
-    public async Task IgnoresAReportThatArrivesTooLate()
+    public void IgnoresAReportThatArrivesTooLate() => UiThread.Run(async () =>
     {
         IProgress<SourceProgress>? reporter = null;
         await _operation.RunAsync("x", "x", (progress, _) =>
@@ -130,16 +131,16 @@ public sealed class PageOperationTests : IDisposable
         Assert.Null(_operation.Text);
         Assert.Null(_operation.Percent);
         Assert.False(_operation.CanCancel);
-    }
+    });
 
     [Fact]
-    public async Task AProgrammingErrorIsNotHidden()
+    public void AProgrammingErrorIsNotHidden() => UiThread.Run(async () =>
     {
         await Assert.ThrowsAsync<NullReferenceException>(() => _operation.RunAsync("x", "x", (_, _) => throw new NullReferenceException()));
 
         Assert.True(_operation.IsIdle);
         Assert.False(Busy.IsBusy);
-    }
+    });
 
     [Fact]
     public void EachPageHasItsOwnOperation() => Assert.NotSame(_operation, _host.Get<PageOperation>());

@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.PostSetup;
@@ -72,7 +73,7 @@ public sealed class WdsPageTests
     }
 
     [Fact]
-    public async Task ReplacingThePresetReloadsThePageAndForgetsTheServer()
+    public void ReplacingThePresetReloadsThePageAndForgetsTheServer() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var page = host.WdsPage;
@@ -91,7 +92,7 @@ public sealed class WdsPageTests
 
         page.Import.InstallImageName.Text = "Autre";
         Assert.Equal("Autre", other.Deployment.Wds.InstallImageName);
-    }
+    });
 
     [Fact]
     public void RiskyOrWrongValuesAreKeptWithARemark()

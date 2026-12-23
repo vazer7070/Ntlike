@@ -96,10 +96,10 @@ internal sealed class FogHostNameCommand(IAnsiConsole console, ErrorConsole erro
 }
 
 /// <summary>Image FOG de l'image déjà produite : capture dans une machine Hyper-V jetable, ou envoi des fichiers faits par la construction.</summary>
-internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, FogSsh ssh, IHostEnvironment host)
+internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, FogSsh ssh, IHostEnvironment host, LinuxHostTrust linux)
     : PresetOperationCommand<FogCaptureCommand.Settings>(console, errors, preparer, runner)
 {
-    internal sealed class Settings : PresetOperationSettings
+    internal sealed class Settings : PresetOperationSettings, ILinuxHostOptions
     {
         [CommandOption("--recreate")]
         [Description("Refait le disque et la machine virtuelle, ou l'image directe de Windows, même s'ils sont prêts.")]
@@ -112,6 +112,18 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
         [CommandOption("--no-send")]
         [Description("Méthode directe, Windows : fait l'image sans l'envoyer.")]
         public bool NoSend { get; set; }
+
+        [CommandOption("--linux-host <HOTE>")]
+        [Description(LinuxHostTexts.Host)]
+        public string? LinuxHost { get; set; }
+
+        [CommandOption("--linux-key <FICHIER>")]
+        [Description(LinuxHostTexts.Key)]
+        public string? LinuxKey { get; set; }
+
+        [CommandOption("--linux-host-key <EMPREINTE>")]
+        [Description(LinuxHostTexts.HostKey)]
+        public string? LinuxHostKey { get; set; }
 
         public override ValidationResult Validate() => FogSsh.ValidateHostKey(HostKey) ?? base.Validate();
     }
@@ -170,14 +182,21 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
         return !settings.Recreate && IsReady(context, action) ? [Step("fog-capture", action)] : steps;
     }
 
-    protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken) =>
-        steps is [.. var before, { Actions: [PublishFogImageAction direct] }]
+    protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken)
+    {
+        if (steps.Exists(s => s.Actions.Exists(a => a is SaveFogWindowsImageAction)))
+        {
+            await linux.EnsureAsync(Prompts, cancellationToken).ConfigureAwait(false);
+        }
+
+        return steps is [.. var before, { Actions: [PublishFogImageAction direct] }]
             ? [.. before, Step("fog-image-publish", direct with
             {
                 Ssh = await ssh.TrustAsync(direct.Ssh, settings.HostKey, Prompts, cancellationToken).ConfigureAwait(false),
                 Folder = host.ToLocalPath(direct.Folder) ?? direct.Folder,
             })]
             : steps;
+    }
 
     /// <summary>L'image FOG de Windows est faite, et son disque n'a pas changé depuis.</summary>
     private bool HasImage(PlanContext context)

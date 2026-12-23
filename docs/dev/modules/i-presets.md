@@ -8,7 +8,7 @@ Le module rend les presets (`*.ntlike.json`) sûrs à lire, à écrire et à par
 - chaîne de migrations entre versions du format (version 1 : identité) ;
 - schéma JSON publié (`docs/presets.schema.json`), vérifié par les tests ;
 - validation de cohérence (`PresetValidator`, codes `NTL-<DOMAINE>-NNN`) ;
-- cinq modèles livrés et documentation utilisateur (`docs/presets.md`).
+- dix modèles livrés et documentation utilisateur (`docs/presets.md`).
 
 ## Fichiers du module
 
@@ -23,7 +23,7 @@ Le module rend les presets (`*.ntlike.json`) sûrs à lire, à écrire et à par
 | `Presets/PresetSecrets.cs` | Inventaire des secrets d'un preset. |
 | `Presets/PresetTemplates.cs` | Accès aux modèles intégrés. |
 | `Presets/PresetValidator.cs`, `Presets/PresetValidator.<Domaine>.cs` | Point d'entrée, contexte et règles de validation, réparties par domaine. |
-| `src/Ntlike.Core/Templates/Presets/*.ntlike.json`, `samples/*.ntlike.json` | Les cinq modèles ; les copies de `samples/` sont identiques à l'octet près (test). |
+| `src/Ntlike.Core/Templates/Presets/*.ntlike.json`, `samples/*.ntlike.json` | Les dix modèles, cinq par système ; les copies de `samples/` sont identiques à l'octet près (test). |
 | `docs/presets.md`, `docs/presets.schema.json` | Documentation utilisateur, schéma publié. |
 | `tests/Ntlike.Core.Tests/Presets/**` | Tests du module. |
 

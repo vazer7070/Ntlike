@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
@@ -190,7 +191,7 @@ public sealed class MainWindowTests : IDisposable
     // ----- Montages laissés de côté -----
 
     [Fact]
-    public async Task StartupReportsTheMountsOfAnInterruptedSession()
+    public void StartupReportsTheMountsOfAnInterruptedSession() => UiThread.Run(async () =>
     {
         _bench.Dism.Mounted.Add(new MountedImageInfo { MountDir = @"C:\NTLike\Mount\Install", ImageFile = SourceTestBench.MediaInstallWim, Index = 1, Status = "Needs Remount" });
         _bench.Dism.Mounted.Add(new MountedImageInfo { MountDir = @"D:\MDT\Montage", ImageFile = @"D:\MDT\x.wim", Index = 1, Status = "Ok" });
@@ -211,10 +212,10 @@ public sealed class MainWindowTests : IDisposable
         await page.RefreshLeftoversCommand.ExecuteAsync(null);
         Assert.Null(_main.LeftoversText);
         Assert.Empty(page.Leftovers);
-    }
+    });
 
     [Fact]
-    public async Task StartupNeverUsesDismWithoutItsRights()
+    public void StartupNeverUsesDismWithoutItsRights() => UiThread.Run(async () =>
     {
         _bench.Machine.IsElevated = false;
 
@@ -222,10 +223,10 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.Empty(_bench.Dism.Calls);
         Assert.Null(_main.LeftoversText);
-    }
+    });
 
     [Fact]
-    public async Task AFailedSearchAtStartupIsOnlyLogged()
+    public void AFailedSearchAtStartupIsOnlyLogged() => UiThread.Run(async () =>
     {
         _bench.Dism.FailNext = new DismException("DISM ne répond pas.", 1, null, string.Empty);
 
@@ -234,12 +235,12 @@ public sealed class MainWindowTests : IDisposable
         Assert.Empty(_bench.Dialogs.Messages);
         Assert.Contains("DISM ne répond pas.", _bench.LogText);
         Assert.DoesNotContain(_main.Log.Entries, e => e.Level == LogLevel.Error);
-    }
+    });
 
     // ----- Barre d'état -----
 
     [Fact]
-    public async Task TheStatusBarFollowsTheSourceAndTheEditions()
+    public void TheStatusBarFollowsTheSourceAndTheEditions() => UiThread.Run(async () =>
     {
         Assert.Equal("Aucune source", _main.SourceText);
         _bench.AddMedia();
@@ -258,10 +259,10 @@ public sealed class MainWindowTests : IDisposable
 
         await page.CloseSourceCommand.ExecuteAsync(null);
         Assert.Equal("Aucune source", _main.SourceText);
-    }
+    });
 
     [Fact]
-    public async Task AnImageOpenedElsewhereIsLoadedByTheSourcePage()
+    public void AnImageOpenedElsewhereIsLoadedByTheSourcePage() => UiThread.Run(async () =>
     {
         _bench.AddMedia();
 
@@ -270,10 +271,10 @@ public sealed class MainWindowTests : IDisposable
         var page = Assert.IsType<SourceViewModel>(_main.SelectedPage);
         await page.OpenPathCommand.ExecutionTask!;
         Assert.Equal(SourceTestBench.MediaFolder, _bench.Session.SourcePath);
-    }
+    });
 
     [Fact]
-    public async Task BackgroundActivitiesAreRestoredAtStartup()
+    public void BackgroundActivitiesAreRestoredAtStartup() => UiThread.Run(async () =>
     {
         var activity = new Activity();
         using var bench = new SourceTestBench(services => services.AddSingleton<IBackgroundActivity>(activity));
@@ -282,7 +283,7 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.Equal(1, activity.Restored);
         Assert.Contains("Reprise impossible", bench.LogText);
-    }
+    });
 
     [Fact]
     public void BackgroundActivitiesLeadToTheirPage()

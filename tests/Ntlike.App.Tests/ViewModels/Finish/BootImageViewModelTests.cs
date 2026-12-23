@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -124,7 +125,7 @@ public class BootImageViewModelTests
     }
 
     [Fact]
-    public async Task Targets_CountEnabledItems_AndSignalIgnoredOnes()
+    public void Targets_CountEnabledItems_AndSignalIgnoredOnes() => UiThread.Run(async () =>
     {
         using var host = new TestHost();
         var page = host.Get<BootImageViewModel>();
@@ -157,10 +158,10 @@ public class BootImageViewModelTests
         Assert.True(preset.BootImage is { Enabled: true, ProcessSetup: true, ProcessWinPE: true, ServiceWinRE: true });
         Assert.All(page.Targets, t => Assert.False(t.IsIgnored));
         Assert.True(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task PacksAndOnlineUpdates_AreShownOnTheImagesTheyReach()
+    public void PacksAndOnlineUpdates_AreShownOnTheImagesTheyReach() => UiThread.Run(async () =>
     {
         using var host = new TestHost();
         var page = host.Get<BootImageViewModel>();
@@ -186,11 +187,11 @@ public class BootImageViewModelTests
         await page.OnActivatedAsync();
         Assert.Equal(["Aucune mise à jour", "Aucune mise à jour", "1 mise à jour, en ligne"], page.Targets.Select(t => t.UpdatesText));
         Assert.Equal("1 source, 1 pack", page.Targets[2].DriversText);
-    }
+    });
 
     /// <summary>Toute liste du preset dont les éléments visent des images se voit sur la page.</summary>
     [Fact]
-    public async Task EveryListWithTargets_IsShown()
+    public void EveryListWithTargets_IsShown() => UiThread.Run(async () =>
     {
         var lists = new[] { typeof(DriverOptions), typeof(UpdateOptions) }
             .SelectMany(o => o.GetProperties().Where(p => p.PropertyType.IsGenericType && p.PropertyType.GetGenericArguments()[0].GetProperty("Targets") is not null))
@@ -208,7 +209,7 @@ public class BootImageViewModelTests
             await page.OnActivatedAsync();
             Assert.All(page.Targets, t => Assert.True(t.IsIgnored, list.Name + " n'apparaît pas."));
         }
-    }
+    });
 
     [Theory]
     [InlineData(@"D:\ISO\Win11.iso", false)]

@@ -4,6 +4,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Imaging;
@@ -49,7 +50,7 @@ public class SettingsViewModelTests
     // ----- Chargement -----
 
     [Fact]
-    public async Task ThePresetIsShownWithoutBeingModified()
+    public void ThePresetIsShownWithoutBeingModified() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host, new SystemSettingsOptions
@@ -86,10 +87,10 @@ public class SettingsViewModelTests
             [page.Manufacturer, page.Model, page.SupportPhone, page.SupportHours, page.SupportUrl]);
         Assert.False(host.Session.IsDirty);
         Assert.False(page.IsBusy);
-    }
+    });
 
     [Fact]
-    public async Task OpeningAnotherPresetReloadsEverything()
+    public void OpeningAnotherPresetReloadsEverything() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host, new SystemSettingsOptions
@@ -110,12 +111,12 @@ public class SettingsViewModelTests
         Assert.Null(page.ProblemsText);
         Assert.False(host.Session.IsDirty);
         Assert.Null(host.Session.Preset.Settings.Oem);
-    }
+    });
 
     // ----- Paramètres internationaux -----
 
     [Fact]
-    public async Task InternationalValuesAreWrittenWithoutSpacesAndRemovedWhenBlank()
+    public void InternationalValuesAreWrittenWithoutSpacesAndRemovedWhenBlank() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -144,7 +145,7 @@ public class SettingsViewModelTests
         Assert.Null(Settings(host).AllIntl);
         Assert.Null(Settings(host).TimeZone);
         Assert.Empty(page.AllIntl.Messages);
-    }
+    });
 
     [Theory]
     [InlineData("AllIntl", "français", "Tout en une fois")]
@@ -153,7 +154,7 @@ public class SettingsViewModelTests
     [InlineData("SystemLocale", "40c", "Programmes non Unicode")]
     [InlineData("InputLocale", "azerty", "Clavier")]
     [InlineData("TimeZone", "Europe/Paris", "Fuseau horaire")]
-    public async Task InvalidInternationalValuesAreExplained(string field, string value, string label)
+    public void InvalidInternationalValuesAreExplained(string field, string value, string label) => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -166,10 +167,10 @@ public class SettingsViewModelTests
         Assert.Contains(value, message.Message);
         Assert.True(target.HasError);
         Assert.Equal($"À corriger : {label}", page.ProblemsText);
-    }
+    });
 
     [Fact]
-    public async Task ValuesOutsideTheCatalogAreAcceptedWithAWarning()
+    public void ValuesOutsideTheCatalogAreAcceptedWithAWarning() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -182,10 +183,10 @@ public class SettingsViewModelTests
         Assert.Null(page.UserLocale.Description);
         Assert.Null(page.ProblemsText);
         Assert.Equal("fr-ZZ", Settings(host).UserLocale);
-    }
+    });
 
     [Fact]
-    public async Task TheInterfaceLanguageMustBeInTheImage()
+    public void TheInterfaceLanguageMustBeInTheImage() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host, new SystemSettingsOptions { AllIntl = "fr-BE", UILanguage = "de-DE", UserLocale = "de-DE" });
@@ -204,10 +205,10 @@ public class SettingsViewModelTests
 
         Assert.Empty(page.UILanguage.Messages);
         Assert.Empty(page.AllIntl.Messages);
-    }
+    });
 
     [Fact]
-    public async Task AFieldTranslatesItsValue()
+    public void AFieldTranslatesItsValue() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -220,10 +221,10 @@ public class SettingsViewModelTests
         Assert.Equal("Anglais (États-Unis), clavier Français (France)", page.InputLocale.Description);
         Assert.Contains("Paris", page.TimeZone.Description);
         Assert.Equal("Français (Canada)", page.AllIntl.Description);
-    }
+    });
 
     [Fact]
-    public async Task ACityIsTurnedIntoATimeZone()
+    public void ACityIsTurnedIntoATimeZone() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -239,10 +240,10 @@ public class SettingsViewModelTests
         Assert.Null(page.TimeZone.Suggestion);
         Assert.Null(page.TimeZone.SuggestionText);
         Assert.Empty(page.TimeZone.Messages);
-    }
+    });
 
     [Fact]
-    public async Task ValuesReplacedByTheAnswerFileAreReported()
+    public void ValuesReplacedByTheAnswerFileAreReported() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host, new SystemSettingsOptions { TimeZone = "Romance Standard Time" });
@@ -260,12 +261,12 @@ public class SettingsViewModelTests
 
         page.TimeZone.Value = string.Empty;
         Assert.False(page.IsOverridden);
-    }
+    });
 
     // ----- Ordinateur -----
 
     [Fact]
-    public async Task TheComputerNameAndOwnerAreWrittenInTheAnswerFileSection()
+    public void TheComputerNameAndOwnerAreWrittenInTheAnswerFileSection() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -296,12 +297,12 @@ public class SettingsViewModelTests
 
         page.Owner = "  ";
         Assert.Null(unattend.RegisteredOwner);
-    }
+    });
 
     // ----- Édition -----
 
     [Fact]
-    public async Task TheEditionAndItsGenericKeyAreProposed()
+    public void TheEditionAndItsGenericKeyAreProposed() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -332,10 +333,10 @@ public class SettingsViewModelTests
         Assert.Null(Settings(host).ProductKey);
         Assert.Null(Settings(host).Edition);
         Assert.Null(page.ProblemsText);
-    }
+    });
 
     [Fact]
-    public async Task TheEditionsThatDismAcceptsAreProposedForTheMountedImage()
+    public void TheEditionsThatDismAcceptsAreProposedForTheMountedImage() => UiThread.Run(async () =>
     {
         var dism = new FakeDismService { RunOutput = "Target Edition : Enterprise\r\nTarget Edition : Education\r\n" };
         using var host = CreateHost(dism: dism);
@@ -353,10 +354,10 @@ public class SettingsViewModelTests
         // DISM n'est interrogé qu'une fois par image.
         await page.OnActivatedAsync();
         Assert.Single(dism.Calls, c => c.Contains("Get-TargetEditions", StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
-    public async Task WithoutAnAnswerFromDismTheCatalogIsProposed()
+    public void WithoutAnAnswerFromDismTheCatalogIsProposed() => UiThread.Run(async () =>
     {
         using var host = CreateHost(dism: new FakeDismService { FailNext = new DismException("Échec.", 50, "50", string.Empty) });
         host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
@@ -365,12 +366,12 @@ public class SettingsViewModelTests
         Assert.True(page.Edition.Choices.Count > 5);
         Assert.Empty(page.Edition.Messages);
         Assert.Empty(host.Dialogs.Messages);
-    }
+    });
 
     // ----- Alimentation -----
 
     [Fact]
-    public async Task ThePowerOptionsAreWritten()
+    public void ThePowerOptionsAreWritten() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs().AddText(PresetFolder + @"\mode.pow", "x"));
         var page = await ShowAsync(host);
@@ -407,12 +408,12 @@ public class SettingsViewModelTests
         page.PowerPlanFile.Path = @"C:\absent.pow";
         await page.Checks;
         Assert.Contains("introuvable", Assert.Single(page.PowerPlanFile.Messages).Message);
-    }
+    });
 
     // ----- Applications par défaut et menu Démarrer -----
 
     [Fact]
-    public async Task TheAssociationsFileIsChecked()
+    public void TheAssociationsFileIsChecked() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs()
             .AddText(PresetFolder + @"\associations.xml", """<DefaultAssociations><Association Identifier=".pdf" /><Association Identifier="https" /></DefaultAssociations>""")
@@ -446,10 +447,10 @@ public class SettingsViewModelTests
         Assert.Null(Settings(host).DefaultAppAssociations);
         Assert.Empty(page.DefaultAppAssociations.Messages);
         Assert.Null(page.ProblemsText);
-    }
+    });
 
     [Fact]
-    public async Task TheStartLayoutMustMatchTheTargetEdition()
+    public void TheStartLayoutMustMatchTheTargetEdition() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs()
             .AddText(@"C:\Modeles\menu.json", "{}")
@@ -476,12 +477,12 @@ public class SettingsViewModelTests
         page.StartLayout.Path = @"C:\Modeles\menu.xml";
         await page.Checks;
         Assert.Empty(page.StartLayout.Messages);
-    }
+    });
 
     // ----- Informations du fabricant -----
 
     [Fact]
-    public async Task OemInformationExistsOnlyWhenAFieldIsFilled()
+    public void OemInformationExistsOnlyWhenAFieldIsFilled() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -511,14 +512,14 @@ public class SettingsViewModelTests
         Assert.NotNull(Settings(host).Oem);
         page.SupportUrl = string.Empty;
         Assert.Null(Settings(host).Oem);
-    }
+    });
 
     [Theory]
     [InlineData("logo.bmp", null, null)]
     [InlineData("petit.bmp", IssueSeverity.Warning, "64×64")]
     [InlineData("logo.png", IssueSeverity.Warning, ".bmp")]
     [InlineData("absent.bmp", IssueSeverity.Error, "introuvable")]
-    public async Task TheLogoIsChecked(string file, IssueSeverity? severity, string? text)
+    public void TheLogoIsChecked(string file, IssueSeverity? severity, string? text) => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs()
             .AddBytes(PresetFolder + @"\logo.bmp", Bitmap(120, 120))
@@ -543,12 +544,12 @@ public class SettingsViewModelTests
             Assert.Equal(severity, message.Severity);
             Assert.Contains(text!, message.Message);
         }
-    }
+    });
 
     // ----- Contrôles en arrière-plan -----
 
     [Fact]
-    public async Task FilesAreReadOnlyWhileThePageIsShown()
+    public void FilesAreReadOnlyWhileThePageIsShown() => UiThread.Run(async () =>
     {
         var inputs = new CountingInputs();
         using var host = CreateHost(inputs);
@@ -566,10 +567,10 @@ public class SettingsViewModelTests
         page.DefaultAppAssociations.Path = @"C:\c.xml";
         await page.Checks;
         Assert.Equal(reads, inputs.Reads);
-    }
+    });
 
     [Fact]
-    public async Task OnlyTheLastValueIsChecked()
+    public void OnlyTheLastValueIsChecked() => UiThread.Run(async () =>
     {
         var inputs = new CountingInputs();
         using var host = CreateHost(inputs);
@@ -591,10 +592,10 @@ public class SettingsViewModelTests
 
         Assert.Equal([@"C:\associations.xml"], inputs.Paths.Distinct());
         Assert.Contains(@"C:\associations.xml", Assert.Single(page.DefaultAppAssociations.Messages).Message);
-    }
+    });
 
     [Fact]
-    public async Task LeavingThePageCancelsTheChecks()
+    public void LeavingThePageCancelsTheChecks() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = await ShowAsync(host);
@@ -607,10 +608,10 @@ public class SettingsViewModelTests
 
         Assert.False(page.IsBusy);
         Assert.Equal("menu.json", Settings(host).StartLayout);
-    }
+    });
 
     [Fact]
-    public async Task AnUnreadableFileIsReportedNextToItsField()
+    public void AnUnreadableFileIsReportedNextToItsField() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new CountingInputs { Failure = new UnauthorizedAccessException("Accès refusé.") });
 
@@ -624,7 +625,7 @@ public class SettingsViewModelTests
         Assert.Contains("Accès refusé", Assert.Single(page.StartLayout.Messages).Message);
         Assert.False(page.IsBusy);
         Assert.Empty(host.Dialogs.Messages);
-    }
+    });
 
     /// <summary>Entrées qui notent les chemins consultés, et peuvent échouer.</summary>
     private sealed class CountingInputs : IPlanInputs

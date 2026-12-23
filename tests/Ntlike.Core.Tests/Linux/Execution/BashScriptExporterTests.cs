@@ -5,6 +5,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Linux.Hosts;
 using Xunit.Abstractions;
 
@@ -115,6 +116,78 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", _directory + "/ici.json", "--yes", "--workspace", _directory + "/sortie"], File.ReadAllLines(_directory + "/appel"));
         Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail/ntlike").Select(d => Path.GetFileName(d)!));
         Assert.DoesNotContain(_directory, File.ReadAllText("/proc/mounts"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Script_for_Windows_carries_the_same_script()
+    {
+        var plan = Plan();
+        plan.Steps[0].Actions.Add(new WriteTextFileAction(@"D:\Atelier\Output\texte.txt", "avant\n'@\naprès") { Encoding = TextFileEncoding.Utf8 });
+
+        var script = WslScriptExporter.Export(plan, "Mon script.ps1");
+
+        Assert.DoesNotContain("s3cret", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("@@", script, StringComparison.Ordinal);
+        Assert.Contains("-File \"Mon script.ps1\"", script, StringComparison.Ordinal);
+        Assert.Contains("$Distribution = 'NTLike'", script, StringComparison.Ordinal);
+        Assert.Equal(2, script.Split("\n'@").Length);
+        Assert.Equal("powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"D:\\Mes scripts\\a.ps1\" -Secrets D:\\Secrets", WslScriptExporter.Command(@"D:\Mes scripts\a.ps1", @"D:\Secrets"));
+    }
+
+    /// <summary>WSL est joué par un programme du même nom, qui lance la même commande ici.</summary>
+    [Fact]
+    public void Script_for_Windows_runs_in_WSL_and_returns_its_code()
+    {
+        if (!LinuxMachine.IsUsable || !ScriptRuntime.Available())
+        {
+            return;
+        }
+
+        var plan = Plan();
+        plan.Steps[1].Actions.RemoveAt(0);
+        plan.Steps[0].Actions.Add(new WriteTextFileAction(@"D:\Atelier\Output\texte.txt", "avant\n'@\naprès"));
+        var script = _directory + "/construction.ps1";
+        File.WriteAllText(script, WslScriptExporter.Export(plan), WslScriptExporter.FileEncoding);
+        foreach (var folder in new[] { "secrets", "fichiers", "bin", "temp" })
+        {
+            Directory.CreateDirectory(_directory + "/" + folder);
+        }
+
+        foreach (var (name, content) in BashScriptExporter.Secrets(plan))
+        {
+            File.WriteAllText($"{_directory}/secrets/{name}", content);
+        }
+
+        File.WriteAllText(_directory + "/fichiers/source.txt", "contenu");
+        File.WriteAllText(_directory + "/ici.json", "{}");
+        File.WriteAllText(_directory + "/bin/wsl.exe", $"#!/bin/bash\nprintf '%s\\n' \"$*\" >>{_directory}/wsl.txt\n[ \"$2\" = Ubuntu ] || exit 1\nshift 5\nexec \"$@\"\n");
+        File.WriteAllText(_directory + "/bin/wslpath", "#!/bin/bash\nprintf 'W:%s\\n' \"$2\"\n");
+        File.WriteAllText(_directory + "/ntlike.exe", $"#!/bin/bash\nprintf '%s\\n' \"$@\" >{_directory}/appel\n");
+        Bash($"chmod 755 {_directory}/bin/* {_directory}/ntlike.exe");
+        var start = $"cd {_directory} && env TMPDIR={_directory}/temp PATH={_directory}/bin:$PATH {ScriptRuntime.Pwsh} -NoProfile -File construction.ps1";
+
+        var (code, absent) = Bash(start);
+        Assert.Equal(1, code);
+        Assert.Contains("Distribution WSL absente ou en panne", absent.ReplaceLineEndings(" "), StringComparison.Ordinal);
+
+        (code, var list) = Bash(start + " -Distribution Ubuntu -List");
+        Assert.Equal(0, code);
+        Assert.Contains("002  Écrire d'un secret", list, StringComparison.Ordinal);
+
+        (code, var text) = Bash(start + $" -Distribution Ubuntu -Work {_directory}/travail -Workspace sortie -Secrets secrets -Preset ici.json -Ntlike {_directory}/ntlike.exe -Map 'D:\\Fichiers=fichiers|D:\\Autres=/srv'");
+        output.WriteLine(text);
+        Assert.Equal(2, code);
+        Assert.Equal("s3cret d'ici\\n|contenu", File.ReadAllText(_directory + "/sortie/Output/resultat.txt"));
+        Assert.Equal("avant\n'@\naprès", File.ReadAllText(_directory + "/sortie/Output/texte.txt"));
+        Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", $"W:{_directory}/ici.json", "--yes", "--workspace", $"W:{_directory}/sortie"], File.ReadAllLines(_directory + "/appel"));
+        Assert.Contains("--distribution Ubuntu --user root --exec /bin/bash " + _directory + "/temp/ntlike-", File.ReadAllText(_directory + "/wsl.txt"), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetDirectories(_directory + "/temp", "ntlike-*"));
+
+        // Le script enregistré avec des fins de ligne de Windows marche encore.
+        File.WriteAllText(script, File.ReadAllText(script).ReplaceLineEndings("\r\n"), WslScriptExporter.FileEncoding);
+        (code, list) = Bash(start + " -Distribution Ubuntu -List");
+        Assert.Equal(0, code);
+        Assert.Contains("002  Écrire d'un secret", list, StringComparison.Ordinal);
     }
 
     private static (int Code, string Text) Bash(string command) => LinuxMachine.Run(command);

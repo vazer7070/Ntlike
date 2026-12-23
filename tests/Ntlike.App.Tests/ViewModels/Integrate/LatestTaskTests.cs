@@ -5,7 +5,7 @@ namespace Ntlike.App.Tests.ViewModels.Integrate;
 public sealed class LatestTaskTests
 {
     [Fact]
-    public async Task ANewRequestCancelsThePreviousOne()
+    public void ANewRequestCancelsThePreviousOne() => UiThread.Run(async () =>
     {
         var latest = new LatestTask();
         var first = CancellationToken.None;
@@ -16,11 +16,11 @@ public sealed class LatestTaskTests
 
         Assert.True(first.IsCancellationRequested);
         Assert.True(latest.Completion.IsCompletedSuccessfully);
-    }
+    });
 
     /// <summary>Une demande qui arrive au moment où la précédente finit sur un autre fil ne trouve pas une source déjà libérée.</summary>
     [Fact]
-    public async Task TheSourceOfAFinishedRequestStaysUsable()
+    public void TheSourceOfAFinishedRequestStaysUsable() => UiThread.Run(async () =>
     {
         var latest = new LatestTask();
         var finished = CancellationToken.None;
@@ -33,5 +33,5 @@ public sealed class LatestTaskTests
 
         Assert.False(finished.WaitHandle.WaitOne(0));
         latest.Cancel();
-    }
+    });
 }

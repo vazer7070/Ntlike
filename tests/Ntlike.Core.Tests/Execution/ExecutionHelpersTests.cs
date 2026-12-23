@@ -121,6 +121,24 @@ public sealed class SecretMaskerTests
     }
 
     [Theory]
+    [InlineData(@"Copier \tmp\un\Media\a b.iso → \srv\depot\x", "Copier /tmp/un/Media/a b.iso → /srv/depot/x")]
+    [InlineData(@"\tmp\un", "/tmp/un")]
+    [InlineData(@"« \tmp\un\Output » écrit ; HKLM\SOFTWARE\Test", @"« /tmp/un/Output » écrit ; HKLM\SOFTWARE\Test")]
+    [InlineData(@"\tmp\un\x vers \\srv\partage\y", @"/tmp/un/x vers \\srv\partage\y")]
+    [InlineData(@"\tmp\unautre et C:\tmp\un\x et \Windows\Temp", @"\tmp\unautre et C:\tmp\un\x et \Windows\Temp")]
+    public void Paths_of_a_Linux_computer_are_written_as_typed_there(string text, string expected) =>
+        Assert.Equal(expected, SecretMasker.Default.WithLocalPaths("/tmp/un/", "/tmp/un/Output", @"\srv\depot", null).Apply(text));
+
+    [Fact]
+    public void Windows_paths_are_never_rewritten()
+    {
+        Assert.Same(SecretMasker.Default, SecretMasker.Default.WithLocalPaths(@"C:\NTLike", @"\\serveur\partage", null, string.Empty));
+
+        var plan = new BuildPlan { Title = "Essai", Layout = new WorkspaceLayout(@"C:\NTLike"), Steps = [] };
+        Assert.Same(SecretMasker.Default, SecretMasker.Default.WithLocalPaths(plan));
+    }
+
+    [Theory]
     [InlineData("DefaultPassword", true)]
     [InlineData("AdminPwd", true)]
     [InlineData("ApiToken", true)]

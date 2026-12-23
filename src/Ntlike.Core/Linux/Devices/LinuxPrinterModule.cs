@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -94,7 +95,7 @@ public sealed partial class LinuxPrinterModule : LinuxModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var printers = context.Options.Printers.Select((printer, i) => (Printer: printer, Index: i, Uri: LinuxPrinterAddress.Complete(printer.Address, IsAutomatic(printer))))
-            .Where(p => p.Uri is not null && p.Printer.Name.Trim().Length > 0).ToList();
+            .Where(p => p.Uri is not null && p.Printer.Name.Trim().Length > 0 && !LinuxPrinterAddress.HasPassword(p.Printer.Address)).ToList();
         if (printers.Count == 0)
         {
             yield break;
@@ -121,7 +122,7 @@ public sealed partial class LinuxPrinterModule : LinuxModule
             var arguments = Arguments(context, printer, index, uri!, inputs, secrets);
             if (IsAutomatic(printer))
             {
-                later.Append(CultureInfo.InvariantCulture, $"ntl_printer_later {index + 1} ").AppendJoin(' ', arguments.Select(LinuxShell.Quote)).Append('\n');
+                later.Append("ntl_printer_later ").AppendJoin(' ', arguments.Select(LinuxShell.Quote)).Append('\n');
             }
             else
             {
@@ -180,17 +181,18 @@ public sealed partial class LinuxPrinterModule : LinuxModule
     private static void CheckAddress(LinuxCheckContext context, LinuxPrinterOptions printer, string path)
     {
         path += ".address";
+        if (LinuxPrinterAddress.HasPassword(printer.Address))
+        {
+            context.Error("NTL-LDEV-104", path, "Mot de passe écrit dans l'adresse : il serait visible.", "Le compte et son mot de passe ont leurs champs.");
+            return;
+        }
+
         if (LinuxPrinterAddress.Complete(printer.Address, IsAutomatic(printer)) is not { } uri)
         {
             context.Error(
                 "NTL-LDEV-103", path, string.IsNullOrWhiteSpace(printer.Address) ? "Adresse de l'imprimante manquante." : $"Adresse impossible : {ShortText.Cut(printer.Address.Trim(), 60)}",
                 @"Formes attendues : 192.168.1.20, ipp://serveur/printers/hall, socket://192.168.1.20:9100, lpd://serveur/file, \\serveur\imprimante.");
             return;
-        }
-
-        if (LinuxPrinterAddress.HasPassword(uri))
-        {
-            context.Error("NTL-LDEV-104", path, "Mot de passe écrit dans l'adresse : il serait visible.", "Le compte et son mot de passe ont leurs champs.");
         }
 
         var scheme = LinuxPrinterAddress.Scheme(uri)!;
@@ -236,8 +238,10 @@ public sealed partial class LinuxPrinterModule : LinuxModule
             context.Warn("NTL-LDEV-115", Root, "Imprimantes sans effet : un réglage arrête le service d'impression.");
         }
 
+        // Fedora, Red Hat et openSUSE installent un pare-feu actif, qui n'ouvre pas ce port ; une racine seule n'en a pas.
         var firewall = context.Options.Security.Firewall;
-        if (printers.FindIndex(p => p.Shared) is var shared and >= 0 && firewall is { Enabled: true, BlockIncoming: true } && !firewall.Rules.Any(r => r.Port.Trim() is "631" or "ipp" or "cups" or "CUPS"))
+        var isClosed = firewall.Enabled is { } enabled ? enabled && firewall.BlockIncoming : context.Image is { Family: LinuxFamily.RedHat or LinuxFamily.Suse, Kind: not LinuxImageKind.RootFileSystem };
+        if (printers.FindIndex(p => p.Shared) is var shared and >= 0 && isClosed && !firewall.Rules.Any(r => r.Port.Trim() is "631" or "ipp" or "cups" or "CUPS"))
         {
             context.Warn("NTL-LDEV-116", PresetPath.Index(Root, shared) + ".shared", "Partage sans effet : le pare-feu ferme le port 631.");
         }
@@ -260,11 +264,6 @@ public sealed partial class LinuxPrinterModule : LinuxModule
             if (scheme is "dnssd" or "mdns" || printer.Shared || uri.Contains(".local", StringComparison.OrdinalIgnoreCase))
             {
                 yield return "mdns";
-            }
-
-            if (scheme == "usb")
-            {
-                yield return "usb";
             }
 
             foreach (var package in printer.Packages.Select(p => p.Trim()).Where(p => p.Length > 0))

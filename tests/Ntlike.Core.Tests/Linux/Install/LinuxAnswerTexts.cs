@@ -7,6 +7,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 using YamlDotNet.RepresentationModel;
 
 namespace Ntlike.Core.Tests.Linux.Install;
@@ -14,6 +15,13 @@ namespace Ntlike.Core.Tests.Linux.Install;
 /// <summary>Contenu que <c>linux.install</c> ajoute au support d'une image d'exemple.</summary>
 internal static class LinuxAnswerTexts
 {
+    /// <summary>Une image de chaque installeur que NTLike sait préparer.</summary>
+    public static IEnumerable<LinuxImageInfo> EveryImage() => new[]
+    {
+        LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop(), LinuxSamples.DebianInstaller(), LinuxSamples.UbuntuLegacy(), LinuxSamples.Mint(),
+        LinuxSamples.AlmaLinux(), LinuxSamples.Arch(), LinuxSamples.FedoraLive(), LinuxSamples.Leap15(), LinuxSamples.Leap16(),
+    }.Where(i => LinuxAnswerWriter.For(i.Installer) is { IsAvailable: true });
+
     public static SecretValue Plain(string value) => new() { Storage = SecretStorage.Plain, Data = value };
 
     public static LinuxMediaContent Content(LinuxImageInfo image, Action<LinuxOptions> change)

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -280,7 +281,7 @@ public class FogPresetEditingTests
     }
 
     [Fact]
-    public async Task ClientHash_IsComputedFromTheChosenFile()
+    public void ClientHash_IsComputedFromTheChosenFile() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         var client = host.Page.Client;
@@ -302,11 +303,11 @@ public class FogPresetEditingTests
 
         Assert.Equal(file, host.Fog.ClientMsiPath);
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", host.Fog.ClientMsiSha256);
-    }
+    });
 
     /// <summary>Les jetons sont développés comme à la planification, qui refuse un chemin relatif.</summary>
     [Fact]
-    public async Task ClientHash_ReadsAPathWithATokenLikeThePlan()
+    public void ClientHash_ReadsAPathWithATokenLikeThePlan() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         var client = host.Page.Client;
@@ -333,10 +334,10 @@ public class FogPresetEditingTests
         {
             TestFolder.Delete(folder);
         }
-    }
+    });
 
     [Fact]
-    public async Task CaptureSwitches_AreProposed_AndTheNameStaysFree()
+    public void CaptureSwitches_AreProposed_AndTheNameStaysFree() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         var capture = host.Page.Capture;
@@ -346,10 +347,10 @@ public class FogPresetEditingTests
 
         capture.VirtualSwitch.Text = "Autre réseau";
         Assert.Equal("Autre réseau", host.Fog.Capture.VirtualSwitch);
-    }
+    });
 
     [Fact]
-    public async Task OutputFolder_OpensOnlyOnceBuilt()
+    public void OutputFolder_OpensOnlyOnceBuilt() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         await host.Page.Files.OpenFolderCommand.ExecuteAsync(null);
@@ -359,7 +360,7 @@ public class FogPresetEditingTests
         await host.Page.Files.OpenFolderCommand.ExecuteAsync(null);
         Assert.Null(host.Page.Files.Operation.Error);
         Assert.Equal(["dossier " + host.Page.Files.Folder], host.Shell.Opened);
-    }
+    });
 
     /// <summary>Valeurs affichées par une section : propriétés simples et champs composés.</summary>
     private static Dictionary<string, string> Shown(object model, string prefix = "")

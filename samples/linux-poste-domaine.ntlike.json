@@ -1,0 +1,66 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Linux : poste du domaine",
+  "description": "Ubuntu Desktop joint à Active Directory au premier démarrage, avec un compte autorisé à joindre des ordinateurs : sessions du domaine, utilisables hors connexion, administrateurs pris dans un groupe, partage ouvert avec le ticket de l'utilisateur. Le disque est effacé ; les mots de passe sont demandés à la construction. À adapter : domaine, unité d'organisation, compte, groupe et partage.",
+  "system": "linux",
+  "author": "NTLike",
+  "linux": {
+    "packages": {
+      "removeGroups": [ "games", "error-reports", "welcome", "ubuntu-pro" ],
+      "upgrade": "security",
+      "automaticUpdates": "security",
+      "languages": [ "fr" ]
+    },
+    "identity": {
+      "hostName": "PC-{SERIAL:8}",
+      "language": "fr_FR.UTF-8",
+      "keyboardLayout": "fr",
+      "timeZone": "Europe/Paris",
+      "accounts": [
+        {
+          "name": "support",
+          "fullName": "Support informatique",
+          "password": { "storage": "prompt", "data": "Mot de passe du compte support" },
+          "administrator": true
+        }
+      ]
+    },
+    "settings": {
+      "apply": [
+        "privacy.disable-usage-statistics",
+        "ads.no-welcome-screen",
+        "ads.ubuntu-pro-desktop",
+        "logon.hide-users"
+      ]
+    },
+    "security": {
+      "firewall": { "enabled": true }
+    },
+    "desktop": {
+      "skipWelcome": true
+    },
+    "domain": {
+      "enabled": true,
+      "domain": "contoso.local",
+      "account": "jonction",
+      "password": { "storage": "prompt", "data": "Mot de passe du compte de jonction" },
+      "organizationalUnit": "OU=Postes Linux,DC=contoso,DC=local",
+      "administrators": [ "@Support-Postes" ]
+    },
+    "shares": [
+      {
+        "source": "//fichiers.contoso.local/commun",
+        "opening": "bookmark",
+        "name": "Commun",
+        "signIn": "kerberos"
+      }
+    ],
+    "install": {
+      "enabled": true
+    },
+    "output": {
+      "iso": { "path": "{output}\\Linux-Poste-domaine.iso" }
+    }
+  }
+}

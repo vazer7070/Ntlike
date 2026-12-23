@@ -114,6 +114,7 @@ internal sealed class WdsScriptsCommand(IAnsiConsole console, ErrorConsole error
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
+        PresetFiles.RequireWindows(preset, "WDS n'installe pas Linux.", "Par le réseau : ntlike pxe linux.");
         preset.Deployment.Wds.Enabled = true;
         preset.Deployment.Wds.RunImport = false;
     }
@@ -146,7 +147,7 @@ internal sealed class WdsScriptsCommand(IAnsiConsole console, ErrorConsole error
             return ExitCodes.Error;
         }
 
-        var layout = new WorkspaceLayout(HostPaths.ToAbsolute(settings.Workspace));
+        var layout = new WorkspaceLayout(HostPaths.Workspace(settings.Workspace, null, host.IsWindows));
         var plan = new BuildPlan
         {
             Title = "Export pour WDS",
@@ -187,6 +188,7 @@ internal sealed class NetworkKitCommand(IAnsiConsole console, ErrorConsole error
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
+        PresetFiles.RequireWindows(preset, "Le kit de déploiement réseau n'installe pas Linux.", "Par le réseau : ntlike pxe linux.");
         var network = preset.Deployment.Network;
         network.Enabled = true;
         if (network.StageImage)

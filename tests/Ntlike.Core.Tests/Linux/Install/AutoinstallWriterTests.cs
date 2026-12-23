@@ -86,6 +86,61 @@ public sealed class AutoinstallWriterTests
         Assert.Equal("0", (string?)root["storage"]!["swap"]!["size"]);
     }
 
+    /// <summary>Un disque par numéro : chacun garde ses partitions, celle qui prend le reste à la fin.</summary>
+    [Fact]
+    public void Each_disk_receives_its_partitions()
+    {
+        var actions = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.MoreDisks.Add("smallest");
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/" });
+            o.Install.Partitions.Add(new() { Mount = "/var", Megabytes = 8000 });
+            o.Install.Partitions.Add(new() { Mount = "/srv", Disk = 2 });
+            o.Install.Partitions.Add(new() { Mount = "swap", Megabytes = 1000, Disk = 2 });
+        })["storage"]!["config"]!.AsArray();
+        Assert.Equal(["1M", "512M", "8000M", "-1"], Sizes("disk1"));
+        Assert.Equal(["1000M", "-1"], Sizes("disk2"));
+        Assert.Equal("format-disk2-2", (string?)Assert.Single(actions, a => (string?)a!["path"] == "/srv")!["device"]);
+
+        IEnumerable<string?> Sizes(string disk) => actions.Where(a => (string?)a!["type"] == "partition" && (string?)a["device"] == disk).Select(a => (string?)a!["size"]);
+    }
+
+    /// <summary>Hors du groupe LVM, une partition a son propre conteneur chiffré, sur un RAID aussi.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Encrypted_partitions_out_of_the_group_have_their_container(bool isRaid)
+    {
+        var actions = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.DiskPassphrase = Plain("phrase");
+            if (isRaid)
+            {
+                o.Install.MoreDisks.Add("smallest");
+                o.Install.Raid = LinuxRaid.Raid1;
+            }
+
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/" });
+            o.Install.Partitions.Add(new() { Mount = "/srv", Megabytes = 8000, Lvm = false });
+            o.Install.Partitions.Add(new() { Mount = "swap", Megabytes = 1000, Lvm = false });
+        })["storage"]!["config"]!.AsArray();
+        var containers = actions.Where(a => (string?)a!["type"] == "dm_crypt").ToDictionary(a => (string)a!["id"]!, a => (string?)a!["volume"]);
+        Assert.Equal(3, containers.Count);
+        Assert.All(actions.Where(a => (string?)a!["type"] == "dm_crypt"), a => Assert.Equal("phrase", (string?)a!["key"]));
+        foreach (var path in new[] { "/srv", "" })
+        {
+            var format = (string)Assert.Single(actions, a => (string?)a!["type"] == "mount" && (string?)a["path"] == path)!["device"]!;
+            var volume = (string)Assert.Single(actions, a => (string?)a!["id"] == format)!["volume"]!;
+            var partition = Assert.Single(actions, a => (string?)a!["id"] == containers[volume])!;
+            Assert.Equal(path.Length > 0 ? "8000M" : "1000M", (string?)partition["size"]);
+            Assert.Null(partition["flag"]);
+        }
+    }
+
     [Fact]
     public void Raid_mirrors_every_disk_and_carries_lvm()
     {
@@ -144,6 +199,9 @@ public sealed class AutoinstallWriterTests
         var desktop = Yaml(LinuxSamples.UbuntuDesktop(), o => o.Install.Oem = true);
         Assert.Null(desktop["identity"]);
         Assert.Null(desktop["user-data"]);
+
+        // Écran du compte gardé : la liste vide retirerait à cloud-init celui qui y est saisi.
+        Assert.All(["identity", "*"], q => Assert.Null(Yaml(LinuxSamples.UbuntuServer(), o => o.Install.Questions.Add(q))["user-data"]));
     }
 
     [Fact]
@@ -162,7 +220,7 @@ public sealed class AutoinstallWriterTests
         Assert.Equal(["*"], media.RemovedEntries);
         var second = media.Files.Single(f => f.Path == "ntlike/auto-2.yaml").Content!;
         Assert.Contains("hostname: salle2", second);
-        Assert.Contains("NTL_HOST=salle2 sh /cdrom/ntlike/install.sh", second);
+        Assert.Contains("NTL_HOST='salle2' sh /cdrom/ntlike/install.sh", second);
         Assert.EndsWith("ssh:\n  install-server: true\n", second);
     }
 

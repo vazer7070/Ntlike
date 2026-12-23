@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
+using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Dism;
@@ -12,6 +13,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -70,6 +72,8 @@ public static class CliServices
         services.AddSingleton<LinuxHostTrust>();
         services.AddSingleton<LinuxCommandContext>();
         services.AddSingleton<LinuxSessions>();
+        services.AddSingleton<ILinuxRootReader, LinuxRootReader>();
+        services.AddSingleton<LinuxInventory>();
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
         services.AddSingleton<DeploymentArtifacts>();
