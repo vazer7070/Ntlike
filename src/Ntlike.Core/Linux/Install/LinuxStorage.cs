@@ -1,0 +1,160 @@
+namespace Ntlike.Core.Linux.Install;
+
+/// <summary>Rôle d'un volume.</summary>
+public enum LinuxVolumeKind
+{
+    /// <summary>Code de GRUB pour un démarrage BIOS sur un disque GPT.</summary>
+    BiosBoot,
+
+    Efi,
+
+    Boot,
+
+    Swap,
+
+    /// <summary>Racine et autres systèmes de fichiers.</summary>
+    Data,
+}
+
+/// <summary>Partition ou volume logique à créer.</summary>
+/// <param name="Kind">Rôle.</param>
+/// <param name="Mount">Point de montage ; vide pour l'espace d'échange et le code de GRUB.</param>
+/// <param name="Megabytes">Taille en Mo ; null = tout le reste.</param>
+public sealed record LinuxVolume(LinuxVolumeKind Kind, string Mount, int? Megabytes)
+{
+    /// <summary>Système de fichiers ; <c>swap</c>, <c>vfat</c> pour la partition EFI, vide pour le code de GRUB.</summary>
+    public string FileSystem { get; init; } = string.Empty;
+
+    /// <summary>Volume logique du groupe LVM.</summary>
+    public bool IsLogical { get; init; }
+
+    /// <summary>Numéro du disque, à partir de 1.</summary>
+    public int Disk { get; init; } = 1;
+
+    /// <summary>Partition du preset, ou null si NTLike l'ajoute.</summary>
+    public LinuxPartition? Partition { get; init; }
+
+    /// <summary>Nom du volume logique : celui du preset, sinon d'après son point de montage.</summary>
+    public string Name => Partition?.Name is { Length: > 0 } name ? name
+        : Kind == LinuxVolumeKind.Swap ? "swap"
+        : Mount is "/" or "" ? "root"
+        : Mount.Trim('/').Replace('/', '-');
+}
+
+/// <summary>Disques et volumes que demande <c>linux.install</c> : un seul calcul pour les réponses de tous les installeurs et pour l'interface.</summary>
+public sealed record LinuxStorage
+{
+    /// <summary>Taille par défaut de la partition EFI, en Mo.</summary>
+    public const int DefaultEfi = 512;
+
+    /// <summary>Taille par défaut de <c>/boot</c>, en Mo.</summary>
+    public const int DefaultBoot = 1024;
+
+    /// <summary>L'installeur pose la question.</summary>
+    public bool IsAsked { get; init; }
+
+    /// <summary>Disques, le principal d'abord.</summary>
+    public IReadOnlyList<LinuxDiskRule> Disks { get; init; } = [];
+
+    public LinuxRaid Raid { get; init; }
+
+    public bool IsEncrypted { get; init; }
+
+    /// <summary>Un groupe LVM reçoit les volumes <see cref="LinuxVolume.IsLogical"/>.</summary>
+    public bool HasGroup => Volumes.Any(v => v.IsLogical);
+
+    public string? Group { get; init; }
+
+    /// <summary>Garde les partitions existantes.</summary>
+    public bool KeepsExisting { get; init; }
+
+    /// <summary>Partitions et volumes, dans l'ordre du disque.</summary>
+    public IReadOnlyList<LinuxVolume> Volumes { get; init; } = [];
+
+    /// <summary>La disposition est celle que tout installeur sait faire seul : une racine sur un disque, en ext4, sans taille imposée.</summary>
+    public bool IsPlain { get; init; }
+
+    /// <summary>Taille minimale du disque principal, en Mo : la somme des tailles données et 5 Go pour ce qui prend le reste.</summary>
+    public long MinimumMegabytes => Volumes.Where(v => v.Disk == 1).Sum(v => (long)(v.Megabytes ?? 5000));
+
+    public static LinuxStorage Of(LinuxInstallOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var isEncrypted = options.DiskPassphrase is { IsEmpty: false };
+        var disks = new[] { options.Disk }.Concat(options.MoreDisks.Where(d => !string.IsNullOrWhiteSpace(d))).Select(LinuxDiskRule.Parse).ToList();
+        var group = string.IsNullOrWhiteSpace(options.VolumeGroup) ? null : options.VolumeGroup.Trim();
+        var storage = new LinuxStorage
+        {
+            IsAsked = options.Layout == LinuxDiskLayout.Ask,
+            Disks = disks,
+            Raid = disks.Count > 1 ? options.Raid : LinuxRaid.None,
+            IsEncrypted = isEncrypted,
+            Group = group,
+            KeepsExisting = options.KeepExisting || (options.Layout == LinuxDiskLayout.Custom && options.Partitions.Any(p => p.Keep || !string.IsNullOrWhiteSpace(p.Device))),
+        };
+        if (storage.IsAsked)
+        {
+            return storage;
+        }
+
+        var isCustom = options.Layout == LinuxDiskLayout.Custom && options.Partitions.Count > 0;
+        var root = string.IsNullOrWhiteSpace(options.FileSystem) ? "ext4" : options.FileSystem.Trim();
+        var hasGroup = isEncrypted || options.Layout == LinuxDiskLayout.Lvm || (isCustom && (group is not null || options.Partitions.Any(p => p.Lvm == true))) || (disks.Count > 1 && storage.Raid == LinuxRaid.None && !isCustom);
+        var volumes = new List<LinuxVolume>();
+        if (options.Firmware != LinuxFirmware.Uefi)
+        {
+            volumes.Add(new LinuxVolume(LinuxVolumeKind.BiosBoot, string.Empty, 1));
+        }
+
+        if (options.Firmware != LinuxFirmware.Bios && !HasMount("/boot/efi"))
+        {
+            volumes.Add(new LinuxVolume(LinuxVolumeKind.Efi, "/boot/efi", options.EfiMegabytes ?? DefaultEfi) { FileSystem = "vfat" });
+        }
+
+        var boot = options.BootMegabytes ?? (isEncrypted ? DefaultBoot : 0);
+        if (boot > 0 && !HasMount("/boot"))
+        {
+            volumes.Add(new LinuxVolume(LinuxVolumeKind.Boot, "/boot", boot) { FileSystem = "ext4" });
+        }
+
+        if (!isCustom)
+        {
+            if (options.SwapMegabytes > 0)
+            {
+                volumes.Add(new LinuxVolume(LinuxVolumeKind.Swap, string.Empty, options.SwapMegabytes) { FileSystem = "swap", IsLogical = hasGroup });
+            }
+
+            volumes.Add(new LinuxVolume(LinuxVolumeKind.Data, "/", null) { FileSystem = root, IsLogical = hasGroup });
+            return storage with
+            {
+                Volumes = volumes,
+                IsPlain = root is "ext4" or "zfs" && disks.Count == 1 && options is { Firmware: LinuxFirmware.Automatic, EfiMegabytes: null, BootMegabytes: null, VolumeGroup: null or "" },
+            };
+        }
+
+        foreach (var partition in options.Partitions)
+        {
+            var mount = (partition.Mount ?? string.Empty).Trim();
+            var kind = mount is "swap" or "none" ? LinuxVolumeKind.Swap : mount == "/boot/efi" ? LinuxVolumeKind.Efi : mount == "/boot" ? LinuxVolumeKind.Boot : LinuxVolumeKind.Data;
+            volumes.Add(new LinuxVolume(kind, kind == LinuxVolumeKind.Swap ? string.Empty : mount, partition.Megabytes is > 0 ? partition.Megabytes : null)
+            {
+                FileSystem = kind switch
+                {
+                    LinuxVolumeKind.Swap => "swap",
+                    LinuxVolumeKind.Efi => "vfat",
+                    _ => string.IsNullOrWhiteSpace(partition.FileSystem) ? (kind == LinuxVolumeKind.Boot ? "ext4" : root) : partition.FileSystem.Trim(),
+                },
+
+                // La partition EFI et /boot sont lus par le chargeur de démarrage, avant LVM et le chiffrement.
+                IsLogical = kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap && string.IsNullOrWhiteSpace(partition.Device) && (partition.Lvm ?? (hasGroup && (isEncrypted || group is not null))),
+                Disk = Math.Clamp(partition.Disk, 1, disks.Count),
+                Partition = partition,
+            });
+        }
+
+        // Une partition existante garde sa place ; ce qui prend le reste passe à la fin de son disque ou de son groupe.
+        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.Disk).ThenBy(v => v.Megabytes is null).ToList() };
+
+        bool HasMount(string path) => isCustom && options.Partitions.Any(p => p.Mount?.Trim() == path);
+    }
+}

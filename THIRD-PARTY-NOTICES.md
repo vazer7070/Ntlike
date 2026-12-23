@@ -13,6 +13,7 @@ commune à la plupart d'entre eux, figure à la fin de ce document.
 | [System.Security.Cryptography.ProtectedData](https://github.com/dotnet/dotnet) | 10.0.16 | MIT | © Microsoft Corporation |
 | [SSH.NET](https://github.com/sshnet/SSH.NET) (dépôt des pilotes sur le serveur FOG) | 2026.0.1 | MIT | Copyright © Renci 2010-2026 |
 | [ZstdSharp.Port](https://github.com/oleg-st/ZstdSharp) (lecture des images Linux) | 0.9.1 | MIT | Copyright Oleg Stepanischev 2026 |
+| [YamlDotNet](https://github.com/aaubry/YamlDotNet) (contrôle des réponses autoinstall) | 18.1.2 | MIT | Copyright (c) Antoine Aubry and contributors |
 | [Bouncy Castle](https://github.com/bcgit/bc-csharp) (cryptographie de SSH.NET) | 2.7.0 | MIT | Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. |
 | [Microsoft.Extensions.Logging.Abstractions](https://github.com/dotnet/dotnet) (dépendance de SSH.NET) | 8.0.3 | MIT | © Microsoft Corporation |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | MIT | Copyright © .NET Foundation and Contributors |
