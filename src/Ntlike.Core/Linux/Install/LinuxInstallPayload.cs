@@ -36,11 +36,11 @@ public static class LinuxInstallPayload
 
     /// <summary>Commande de fin d'installation qui appelle le lanceur s'il est sur le support ; elle réussit toujours.</summary>
     /// <param name="folder">Dossier <c>ntlike</c> vu par l'installeur (<c>/cdrom/ntlike</c>).</param>
-    /// <param name="answers">Installation : un nom d'ordinateur propre à un profil remplace celui que posent les étapes.</param>
+    /// <param name="answers">Installation : le nom d'ordinateur propre à un profil, jetons compris, remplace celui des étapes.</param>
     public static string Command(string folder, LinuxAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        var host = answers is { IsMain: false, HostName: { } name } ? $"NTL_HOST={name} " : string.Empty;
+        var host = answers.OwnHostName is { } name ? $"NTL_HOST={LinuxShell.Quote(name)} " : string.Empty;
         return $"if [ -f {folder}/{Launcher} ]; then {host}sh {folder}/{Launcher}; fi";
     }
 }

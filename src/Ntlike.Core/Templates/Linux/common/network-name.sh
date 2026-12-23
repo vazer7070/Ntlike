@@ -25,6 +25,8 @@ ntl_net_name() {
     fi
     [[ $name =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || ntl_fail "Nom de poste impossible : $name"
     ntl_identity_host "$name"
+    # Le premier démarrage garde ce nom.
+    if [ "$NTL_MOMENT" = install ] && [ -d "$NTL_TARGET/var/lib/ntlike" ]; then printf '%s\n' "$name" >"$NTL_TARGET/var/lib/ntlike/host"; fi
     echo "Nom du poste : $name"
 }
 

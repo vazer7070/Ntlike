@@ -420,7 +420,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
     {
         var install = answers.Install;
         var before = new StringBuilder();
-        if (answers is { IsMain: false, HostName: { } name })
+        if (answers.OwnHostName is { } name)
         {
             before.Append(CultureInfo.InvariantCulture, $"echo {LinuxShell.Quote(name)} >/tmp/ntlike-host\n");
         }

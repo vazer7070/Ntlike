@@ -2,7 +2,7 @@
 # Lance les étapes de NTLike dans le système qui vient d'être installé. Appelé par les réponses de l'installeur (late-commands,
 # success_command) ou par son propre crochet de fin (Debian, Anaconda, Agama). Lu par le sh réduit de l'installeur Debian : ni bash, ni
 # option longue.
-# NTL_ROOT : système installé (/target) ; NTL_HOST : nom d'ordinateur posé après les étapes ; NTL_MEDIA : adresse du support, lu par le réseau.
+# NTL_ROOT : système installé (/target) ; NTL_HOST : nom d'ordinateur propre à cette installation, jetons compris ; NTL_MEDIA : adresse du support, lu par le réseau.
 # Rend toujours 0 : un échec est noté dans /var/log/ntlike/install et montré à l'ouverture de session, l'installation se termine.
 root=${NTL_ROOT:-/target}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -70,18 +70,17 @@ if [ -s "$here/.repos" ] && [ -d "$root$repos" ] && { [ -n "$NTL_MEDIA" ] || mkd
 fi
 
 code=0
-inside env NTL_MOMENT=install bash "$place/run.sh" "$logs" || code=$?
-if [ -n "$NTL_HOST" ]; then
-    # shellcheck disable=SC2016
-    inside env NTL_DIR="$place" NTL_TARGET= NTL_MOMENT=install bash -c '. "$NTL_DIR/common.sh"; ntl_identity_host "$1"' ntlike "$NTL_HOST" || code=$?
-fi
+inside env NTL_MOMENT=install NTL_HOST="$NTL_HOST" bash "$place/run.sh" "$logs" || code=$?
 if [ -f "$root$list" ]; then rm -f "$root$list" "$root"/var/lib/apt/lists/*ntlike-media*; fi
 if [ -n "$found" ]; then rm -rf "$root$found" "$root"/var/cache/dnf/ntlike-media-* "$root"/var/cache/libdnf5/ntlike-media-* "$root"/var/cache/zypp/*/ntlike-media-*; fi
 if mounted "$root$media"; then umount "$root$media" 2>/dev/null || umount -l "$root$media"; fi
 rmdir "$root$media" 2>/dev/null
 
-# Le premier démarrage n'a pas à refaire ces étapes.
-if [ -d "$root/var/lib/ntlike" ]; then : >"$root/var/lib/ntlike/installed"; fi
+# Le premier démarrage n'a pas à refaire ces étapes, ni à remettre le nom commun à toutes les installations.
+if [ -d "$root/var/lib/ntlike" ]; then
+    : >"$root/var/lib/ntlike/installed"
+    if [ -n "$NTL_HOST" ] && [ ! -e "$root/var/lib/ntlike/host" ]; then cp "$root/etc/hostname" "$root/var/lib/ntlike/host"; fi
+fi
 
 if [ "$code" = 0 ]; then
     say "terminé"

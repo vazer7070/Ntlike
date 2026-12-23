@@ -49,9 +49,9 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(file);
         var path = $"{LinuxMedia.PayloadFolder}/{answers.Id}";
         content.Files.Add(Place(file, path + Extension));
-        if (answers is { IsMain: false, HostName: { } name })
+        if (answers.OwnHostName is { } name)
         {
-            // Lu par le crochet de fin : les étapes communes posent le nom de la première installation.
+            // Lu par le crochet de fin : les étapes sont communes à toutes les installations.
             content.Files.Add(new LinuxFile { Path = path + ".host", Content = name + "\n" });
         }
 

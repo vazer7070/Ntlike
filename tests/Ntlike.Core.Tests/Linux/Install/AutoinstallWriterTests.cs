@@ -162,7 +162,7 @@ public sealed class AutoinstallWriterTests
         Assert.Equal(["*"], media.RemovedEntries);
         var second = media.Files.Single(f => f.Path == "ntlike/auto-2.yaml").Content!;
         Assert.Contains("hostname: salle2", second);
-        Assert.Contains("NTL_HOST=salle2 sh /cdrom/ntlike/install.sh", second);
+        Assert.Contains("NTL_HOST='salle2' sh /cdrom/ntlike/install.sh", second);
         Assert.EndsWith("ssh:\n  install-server: true\n", second);
     }
 

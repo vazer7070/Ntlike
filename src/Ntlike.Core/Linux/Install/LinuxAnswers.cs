@@ -26,7 +26,8 @@ public sealed class LinuxAnswers
         Title = profile is null || string.IsNullOrWhiteSpace(profile.Name) ? (install.Unattended ? "Installation automatique" : "Installation préparée") : profile.Name.Trim();
         Path = profile is null ? "linux.install" : $"linux.install.profiles[{install.Profiles.IndexOf(profile)}]";
         var identity = context.Options.Identity;
-        HostName = LinuxAccounts.InstallerHostName(string.IsNullOrWhiteSpace(profile?.HostName) ? identity.HostName : profile.HostName);
+        OwnHostName = First(profile?.HostName);
+        HostName = LinuxAccounts.InstallerHostName(OwnHostName ?? identity.HostName);
         Account = install.Oem ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
         Storage = LinuxStorage.Of(Install);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
@@ -58,6 +59,9 @@ public sealed class LinuxAnswers
 
     /// <summary>Nom que l'installeur peut écrire, ou null.</summary>
     public string? HostName { get; }
+
+    /// <summary>Nom propre au profil, avec ses jetons ; null si l'installation prend celui du preset.</summary>
+    public string? OwnHostName { get; }
 
     /// <summary>Compte créé par l'installeur ; null s'il n'y en a pas ou si l'utilisateur le crée au premier démarrage.</summary>
     public LinuxAccount? Account { get; }

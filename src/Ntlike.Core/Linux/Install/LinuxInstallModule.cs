@@ -61,6 +61,11 @@ public sealed partial class LinuxInstallModule : LinuxModule
                 context.Error("NTL-LINS-101", path + ".name", "Installation sans nom.");
             }
 
+            if (install.Profiles[i].HostName is { Length: > 0 } host && LinuxHostName.Problem(host) is { } problem)
+            {
+                context.Error("NTL-LSYS-101", path + ".hostName", $"Nom « {ShortText.Cut(host, 40)} » impossible : {problem}.");
+            }
+
             if (install.Profiles[i].Layout is not null || install.Profiles[i].Partitions.Count > 0)
             {
                 CheckStorage(context, LinuxAnswers.Merge(install, install.Profiles[i]), install, path);

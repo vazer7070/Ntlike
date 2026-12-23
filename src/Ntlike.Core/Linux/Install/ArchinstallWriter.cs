@@ -187,7 +187,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             text.Append(CultureInfo.InvariantCulture, $"export http_proxy={LinuxShell.Quote(proxy)}\nexport https_proxy=$http_proxy ftp_proxy=$http_proxy\n");
         }
 
-        if (answers is { IsMain: false, HostName: { } name })
+        if (answers.OwnHostName is { } name)
         {
             text.Append(CultureInfo.InvariantCulture, $"echo {LinuxShell.Quote(name)} >/tmp/ntlike-host\n");
         }

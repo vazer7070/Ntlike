@@ -264,7 +264,7 @@ public sealed class KickstartWriter : LinuxAnswerWriter
     private static void Scripts(KickstartText text, LinuxAnswers answers)
     {
         var before = Lines(answers.Install.CommandsBefore);
-        var host = answers is { IsMain: false, HostName: { } name } ? $"echo {LinuxShell.Quote(name)} >{HostFile}\n" : string.Empty;
+        var host = answers.OwnHostName is { } name ? $"echo {LinuxShell.Quote(name)} >{HostFile}\n" : string.Empty;
         var storage = answers.Storage.IsAsked ? string.Empty : KickstartStorage.Script(answers, answers.Passphrase(), Waits(answers));
         if (before.Length + host.Length + storage.Length > 0)
         {

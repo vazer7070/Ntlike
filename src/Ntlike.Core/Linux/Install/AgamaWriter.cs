@@ -367,7 +367,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         var (storage, isOwn) = (answers.Storage, !string.IsNullOrEmpty(answers.Install.AnswerFile));
         var text = new StringBuilder("#!/bin/bash\n# Installation préparée par NTLike : écrit le profil que lit Agama.\n");
         text.Append(LinuxShell.Template("install/suse.sh"));
-        if (answers is { IsMain: false, HostName: { } name })
+        if (answers.OwnHostName is { } name)
         {
             text.Append(CultureInfo.InvariantCulture, $"echo {LinuxShell.Quote(name)} >/tmp/ntlike-host\n");
         }

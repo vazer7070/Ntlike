@@ -25,6 +25,10 @@ ntl_steps() {
 # shellcheck source=/dev/null
 . "$NTL_DIR/common.sh"
 if [ "$NTL_MOMENT" = firstboot ] && ntl_live_session; then exit 0; fi   # les étapes attendent le poste installé
+# Nom propre à l'installation choisie dans le menu, ou qu'elle a laissé au premier démarrage : il passe avant celui du preset.
+if [ "$NTL_MOMENT" = firstboot ]; then NTL_HOST=$(cat -- "$NTL_DIR/host" 2>/dev/null); fi
+NTL_HOST=$(ntl_identity_name "${NTL_HOST:-}")
+export NTL_HOST
 logs=${1:-/var/log/ntlike} counting=1 total=0 number=0 failed=0 restart_now='' network_absent=''
 mkdir -p -- "$logs"
 if [ "$NTL_MOMENT" = firstboot ]; then
