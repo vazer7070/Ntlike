@@ -123,4 +123,78 @@ public class LinuxPackageShellTests
             "##ntlike warning Dépôt absent : autre\n",
             LinuxStepTrial.Functions(tools + "NTL_FAMILY=redhat", "ntl_repositories_change disable outils editeur rpm.example autre"));
     }
+
+    /// <summary>Un paquet qui déclare des dépôts suit les options du dépôt, et part à la fin s'il ne sert qu'à la construction.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public void A_repository_package_follows_the_options(bool isBuildOnly, bool wasThere, bool isNeeded)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/depots/ancien.repo", "[ancien]\nbaseurl=https://ancien.example\n").WithFile("/etat/build").WithFile("/travail/x");
+        var file = trial.In("/depots/editeur.repo");
+        var tools = $$"""
+            NTL_FAMILY=redhat NTL_REPOSITORIES='{{trial.In("/etat")}}' work='{{trial.In("/travail")}}' name=x gpgkey='' enabled=no priority=7 build={{(isBuildOnly ? "yes" : "''")}}
+            present={{(wasThere ? "1" : "''")}}
+            ntl_installed() { [ -n "$present" ]; }
+            ntl_repository_files() { ntl_lines '{{trial.Root}}'/depots/*.repo; }
+            rpm() { case $1 in -qp) echo editeur-release ;; -ql) echo '{{file}}' ;; esac; }
+            ntl_dnf() { present=1; printf '[editeur]\nbaseurl=https://editeur.example\nenabled = 1\npriority=50\n\n[editeur-source]\nenabled=0\n' >'{{file}}'; }
+            ntl_packages_table() { printf 'editeur-release\t\t1\t\t\t\t\n'; {{(isNeeded ? "printf 'appli\\t\\t1\\t\\tediteur-release\\t\\t\\n';" : string.Empty)}} }
+            ntl_apply_effect() { cat "$1/effect"; }
+            """;
+
+        var text = LinuxStepTrial.Functions(tools, "ntl_repository_package /x/depot.rpm; cat '" + file + "'; ntl_repository_packages_forget");
+
+        Assert.StartsWith("[editeur]\npriority=7\nenabled=0\nbaseurl=https://editeur.example\n\n[editeur-source]\npriority=7\nenabled=0\n", text);
+        var isTaken = isBuildOnly && !wasThere;
+        Assert.Equal(isTaken && !isNeeded, text.Contains("asked\tediteur-release", StringComparison.Ordinal));
+        Assert.Equal(isTaken && isNeeded, text.Contains("Paquet gardé, d'autres en dépendent : editeur-release", StringComparison.Ordinal));
+        Assert.Equal(!isTaken, File.Exists(file));
+        Assert.Equal("[ancien]\nbaseurl=https://ancien.example\n", trial.Read("/depots/ancien.repo"));
+    }
+
+    /// <summary>rpm 4 nomme une clé par ses huit derniers chiffres, rpm 6 par son empreinte.</summary>
+    [Fact]
+    public void Keys_of_build_repositories_leave_the_key_ring()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/keys", "gpg-pubkey-11111111-0\n")
+            .WithFile("/prints", string.Concat(new[] { "11111111", "22222222", "33333333", "44444444" }.Select(k => new string('A', 32) + k + "\n")))
+            .WithFile("/garde.repo", $"[garde]\ngpgkey=file://{trial.In("/cle-$releasever")}\n").WithFile("/cle-10", "x");
+        var tools = $$"""
+            NTL_FAMILY=redhat NTL_VERSION=10.1 NTL_REPOSITORIES='{{trial.Root}}'
+            ntl_repository_files() { ntl_lines '{{trial.Root}}'/*.repo; }
+            ntl_key_fingerprints() { echo {{new string('A', 32)}}33333333; }
+            rpm() { if [ "$1" = -e ]; then echo "retrait $2"; else printf 'gpg-pubkey-%s-0\n' 11111111 22222222 33333333 {{new string('a', 32)}}44444444 55555555; fi; }
+            """;
+
+        Assert.Equal($"retrait gpg-pubkey-22222222-0\nretrait gpg-pubkey-{new string('a', 32)}44444444-0\n", LinuxStepTrial.Functions(tools, "ntl_repository_keys_forget"));
+    }
+
+    [Fact]
+    public void Priority_of_a_deb_repository_package_is_given_to_each_server()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/a.sources", "Types: deb\nURIs: https://a.example/deb http://b.example:8080/x\nSuites: stable\n").WithFile("/b.list", "# deb http://non.example x\ndeb [arch=amd64] https://a.example/autre stable main\ndeb file:///srv/depot ./\n");
+
+        Assert.Equal("a.example\nb.example\n\n", LinuxStepTrial.Functions(string.Empty, $"ntl_sources_hosts '{trial.In("/a.sources")}' '{trial.In("/b.list")}'"));
+    }
 }
