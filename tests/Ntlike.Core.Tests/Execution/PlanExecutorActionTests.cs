@@ -581,6 +581,36 @@ public sealed class PlanExecutorActionTests
         Assert.Contains("0x800F0825", Assert.Single(strict.Steps).Error);
     }
 
+    /// <summary>Retirer une version d'un paquet peut retirer l'autre : dism.exe ne la trouve plus.</summary>
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData(InstallState.UninstallPending, true, true)]
+    [InlineData(InstallState.Installed, true, false)]
+    [InlineData(null, false, false)]
+    public async Task Package_removed_with_another_one_is_not_a_failure(InstallState? after, bool firstIsRemoved, bool expected)
+    {
+        const string old = "Wallpaper~31bf3856ad364e35~amd64~~10.0.26100.1742";
+        const string current = "Wallpaper~31bf3856ad364e35~amd64~~10.0.26100.6584";
+        _dism.Packages.AddRange([new PackageInfo { Identity = old, State = InstallState.Staged }, new PackageInfo { Identity = current, State = InstallState.Installed }]);
+        _runner.OnAsync(r => r.Arguments.Contains(old, StringComparison.Ordinal), (_, _, _) =>
+        {
+            _dism.Packages.Clear();
+            if (after is { } state)
+            {
+                _dism.Packages.Add(new PackageInfo { Identity = current, State = state });
+            }
+
+            return Task.FromResult(firstIsRemoved ? FakeProcessRunner.Ok() : FakeProcessRunner.Exit(5));
+        });
+        _runner.On(current, FakeProcessRunner.Exit(unchecked((int)0x800F0805), "Error: 0x800f0805\nThe specified package is not valid Windows package."));
+
+        var step = Assert.Single((await Execute(new RemovePackagesAction(Mount, ["Wallpaper~*"]))).Steps);
+
+        Assert.Equal(expected ? StepOutcome.Succeeded : StepOutcome.SucceededWithWarnings, step.Outcome);
+        Assert.Equal(expected, _observer.Outputs.Contains($"Déjà retiré avec un autre paquet : {current}."));
+        Assert.Equal(expected, _observer.Outputs.Contains("2 éléments retirés."));
+    }
+
     [Fact]
     public async Task Listing_failure_fails_the_step_with_the_dism_explanation()
     {

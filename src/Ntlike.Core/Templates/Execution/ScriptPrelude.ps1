@@ -1689,6 +1689,31 @@ function Find-NtlPattern {
 
 # ----- Fin des motifs ------------------------------------------------------
 
+# Vrai si la commande qui vient d'échouer n'a pas trouvé son paquet
+# (0x800F0805) et que l'image ne l'a plus.
+function Test-NtlPackageGone {
+    param([string]$Identity, [string]$ListArguments)
+    if ($script:NtlLastExitCode -ne 0x800F0805 -and -not ($script:NtlLastOutput -match '\b0x800f0805\b')) {
+        return $false
+    }
+    try {
+        Invoke-NtlProcess -FileName $script:NtlDism -Arguments $ListArguments -Description 'Lister les paquets' -Quiet
+    }
+    catch [System.OperationCanceledException] {
+        throw
+    }
+    catch {
+        return $false
+    }
+    foreach ($item in (ConvertFrom-NtlDismList -Lines $script:NtlLastOutput)) {
+        $state = (Get-NtlItemValue -Item $item -Key 'State').Replace(' ', '')
+        if ((Get-NtlItemValue -Item $item -Key 'Package Identity') -eq $Identity -and @('NotPresent', 'Removed', 'UninstallPending') -notcontains $state) {
+            return $false
+        }
+    }
+    return $true
+}
+
 # Liste les éléments de l'image, retient ceux qui correspondent aux motifs
 # (* et ?, insensibles à la casse) et lance une commande DISM par élément.
 function Invoke-NtlDismPatternRemoval {
@@ -1788,15 +1813,22 @@ function Invoke-NtlDismPatternRemoval {
     }
     Write-NtlLog -Message ((Format-NtlCount -Count $selected.Count -Singular 'élément retenu' -Plural 'éléments retenus') + ' : ' + (($selected | ForEach-Object { $_['Display'] }) -join ', ') + '.')
     $failures = 0
+    $removed = 0
     foreach ($entry in $selected) {
         $arguments = $RemoveTemplate.Replace('"__NTLIKE_ITEM__"', (ConvertTo-NtlArgument -Value $entry['Name']))
         try {
             Invoke-NtlProcess -FileName $script:NtlDism -Arguments $arguments -Description ($RemoveVerb + ' ' + $entry['Name']) -SuccessExitCodes @(0, 3010) -OutputKind Dism
+            $removed++
         }
         catch [System.OperationCanceledException] {
             throw
         }
         catch {
+            if ($Kind -eq 'Package' -and $removed -gt 0 -and (Test-NtlPackageGone -Identity $entry['Name'] -ListArguments $ListArguments)) {
+                $removed++
+                Write-NtlLog -Message ('Déjà retiré avec un autre paquet : ' + $entry['Name'] + '.')
+                continue
+            }
             if (-not $ContinueOnItemError) {
                 throw
             }
@@ -1805,7 +1837,7 @@ function Invoke-NtlDismPatternRemoval {
         }
     }
     $verb = $(if ($Kind -eq 'Feature') { 'désactivé' } else { 'retiré' })
-    $result = Format-NtlCount -Count ($selected.Count - $failures) -Singular ('élément ' + $verb) -Plural ('éléments ' + $verb + 's')
+    $result = Format-NtlCount -Count $removed -Singular ('élément ' + $verb) -Plural ('éléments ' + $verb + 's')
     if ($failures -gt 0) {
         $result += ', ' + $failures + ' en échec'
     }
