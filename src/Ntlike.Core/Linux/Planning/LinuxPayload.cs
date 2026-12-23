@@ -7,7 +7,8 @@ namespace Ntlike.Core.Linux.Planning;
 
 /// <summary>
 /// Étapes réunies en un dossier autonome, exécuté sans NTLike par <c>run.sh</c> : fin d'une installation, premier démarrage, snapin FOG.
-/// Il contient <c>common.sh</c>, une étape par fichier, <c>inputs/</c> (fichiers de l'ordinateur) et <c>secrets/</c> (0600, effacés après usage).
+/// Il contient <c>common.sh</c>, une étape par fichier, <c>files/ÉTAPE/</c> (fichiers de l'ordinateur, vus par l'étape sous <c>$NTL_DIR/inputs</c>)
+/// et <c>secrets/</c> (0600, effacés après usage).
 /// </summary>
 /// <remarks>
 /// <c>NTL_MOMENT=install|firstboot|snapin bash run.sh [DOSSIER_DES_JOURNAUX]</c> : code 0 si tout a réussi, 1 sinon ; <c>ntlike.log</c>,
@@ -52,7 +53,7 @@ public static class LinuxPayload
         foreach (var (script, _) in list)
         {
             files.Add(new LinuxFile { Path = script.Name + ".sh", Content = script.Text() });
-            files.AddRange(script.Inputs.Select(i => new LinuxFile { Path = "inputs/" + i.Name, Source = i.HostPath }));
+            files.AddRange(script.Inputs.Select(i => new LinuxFile { Path = $"files/{script.Name}/{i.Name}", Source = i.HostPath }));
             if (script.Secrets.Count > 0)
             {
                 files.Add(new LinuxFile { Path = "secrets/" + script.Name, Content = LinuxShell.Secrets(script.Secrets), Mode = "0600", Sensitive = true });

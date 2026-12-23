@@ -12,14 +12,16 @@ using Ntlike.Core.Linux;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
+using Xunit.Abstractions;
 
 namespace Ntlike.Core.Tests.Linux;
 
 /// <summary>Étapes du réseau, de la sécurité et des logiciels, et leur premier démarrage.</summary>
-public sealed class LinuxNetworkPlanTests : IDisposable
+public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposable
 {
     private const string Key = "clé du Wi-Fi";
     private const string License = "licence-secrète";
@@ -171,29 +173,40 @@ public sealed class LinuxNetworkPlanTests : IDisposable
 
         var preset = new Preset { System = PresetSystem.Linux };
         preset.Linux.FirstBoot.NetworkTimeoutSeconds = 1;
+        LinuxInput Input(string name)
+        {
+            File.WriteAllText(Path.Combine(_directory, name), "fichier " + name);
+            return new LinuxInput("logiciel", Path.Combine(_directory, name));
+        }
+
         var files = LinuxPayload.Files(Context(preset),
         [
             new LinuxStep { Name = "un", Title = "Un", Body = "ntl_secrets_seen=1\nprintf 'mot : %s\\n' \"$MOT\"\nntl_warn 'à voir'", Secrets = new Dictionary<string, string> { ["MOT"] = "très secret" } },
             new LinuxStep { Name = "deux", Title = "Deux", Body = "echo non", Conditions = new DeploymentConditions { ComputerNames = ["aucun-poste-ainsi"] } },
             new LinuxStep { Name = "trois", Title = "Trois", Body = "ntl_fail 'raison'", Stage = LinuxStage.Software },
             new LinuxStep { Name = "quatre", Title = "Quatre", Body = "true", Stage = LinuxStage.Software },
-            new LinuxStep { Name = "cinq", Title = "Cinq", Body = "true", Stage = LinuxStage.Deployment },
+            new LinuxStep { Name = "cinq", Title = "Cinq", Body = "cat \"$NTL_DIR/inputs/logiciel\"", Stage = LinuxStage.Deployment, Inputs = [Input("cinq")] },
+            new LinuxStep { Name = "six", Title = "Six", Body = "cat \"$NTL_DIR/inputs/logiciel\"", Stage = LinuxStage.Deployment, Inputs = [Input("six")] },
         ]);
         foreach (var file in files)
         {
             var path = Path.Combine(_directory, "charge", file.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, file.Content);
+            File.WriteAllText(path, file.Content ?? File.ReadAllText(file.Source!));
         }
 
         var (code, text) = await Bash($"NTL_MOMENT=snapin bash '{_directory}/charge/run.sh' '{_directory}/journaux'");
 
         Assert.True(code == 1, text);
         var results = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(_directory, "journaux", "results.json")))!;
-        Assert.Equal(["ok", "skipped", "failed", "skipped", "ok"], results["steps"]!.AsArray().Select(s => (string?)s!["result"]));
+        Assert.Equal(["ok", "skipped", "failed", "skipped", "ok", "ok"], results["steps"]!.AsArray().Select(s => (string?)s!["result"]));
         Assert.Equal("à voir", (string?)results["steps"]![0]!["message"]);
         Assert.Equal("raison", (string?)results["steps"]![2]!["message"]);
         Assert.False(Directory.Exists(Path.Combine(_directory, "charge", "secrets")));
+
+        // Deux étapes nomment leur fichier de la même façon : chacune lit le sien.
+        Assert.Equal("fichier cinq", File.ReadAllText(Path.Combine(_directory, "journaux", "005-cinq.log")));
+        Assert.Equal("fichier six", File.ReadAllText(Path.Combine(_directory, "journaux", "006-six.log")));
         Assert.All(Directory.EnumerateFiles(Path.Combine(_directory, "journaux")), f => Assert.DoesNotContain("très secret", File.ReadAllText(f), StringComparison.Ordinal));
     }
 
@@ -241,6 +254,93 @@ public sealed class LinuxNetworkPlanTests : IDisposable
             }
 
             Assert.True(found, entry.Id);
+        });
+    }
+
+    /// <summary>
+    /// Construction réelle sur le système serveur d'une ISO d'Ubuntu (<c>NTLIKE_LINUX_ISO</c>). <c>NTLIKE_LINUX_KEEP</c> : dossier qui reçoit la
+    /// couche obtenue, pour la démarrer ensuite.
+    /// </summary>
+    [Fact]
+    public async Task Real_image_carries_its_network_security_software_and_first_boot()
+    {
+        if (Environment.GetEnvironmentVariable("NTLIKE_LINUX_ISO") is not { Length: > 0 } iso)
+        {
+            return;
+        }
+
+        var image = LinuxImageProbe.Read(iso)! with
+        {
+            Distribution = "ubuntu", Installer = LinuxInstaller.Subiquity,
+            Variants = [new LinuxVariant { Id = "ubuntu-server", Layers = ["ubuntu-server-minimal", "ubuntu-server-minimal.ubuntu-server"], IsDefault = true }],
+        };
+        var preset = new Preset { System = PresetSystem.Linux };
+        preset.Linux.Image.Variants.Add("ubuntu-server");
+        Trial(preset.Linux);
+        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = iso, WorkspaceRoot = Path.Combine(_directory, "w"), LinuxImage = image });
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
+
+        await using var sessions = new LinuxSessions(new LocalLinuxHost(Path.Combine(_directory, "travail")));
+        var observer = new RecordingObserver();
+        var executor = new PlanExecutor(new ProcessRunner(), LocalPathFileSystem.ForThisComputer(), new FakeDismService(), services: new Services(sessions));
+        var result = await executor.ExecuteAsync(plan, new ExecutionOptions(), observer, CancellationToken.None);
+        output.WriteLine(string.Join('\n', observer.Warnings));
+        Assert.True(result.Success, result.Error + string.Join('\n', observer.Outputs.TakeLast(40)));
+
+        var layer = Path.Combine(_directory, "w", "Output", "ubuntu-server.squashfs");
+        var (_, list) = await Bash($"unsquashfs -ll '{layer}' | awk '{{ print $1, $2, $6 }}'");
+        output.WriteLine(string.Join('\n', list.Split('\n').Where(l => l.Contains("ntlike", StringComparison.Ordinal))));
+        Assert.Contains("-rw------- root/root squashfs-root/etc/netplan/90-ntlike.yaml", list, StringComparison.Ordinal);
+        Assert.Contains("-rwxr-xr-x root/root squashfs-root/var/lib/ntlike/run.sh", list, StringComparison.Ordinal);
+        Assert.Contains("squashfs-root/etc/systemd/system/multi-user.target.wants/ntlike-first-boot.service", list, StringComparison.Ordinal);
+        Assert.Matches("-rw------- root/root squashfs-root/var/lib/ntlike/secrets/[0-9]+-software-agent", list);
+        Assert.DoesNotMatch("etc/ssh/ssh_host_.*_key", list);
+        if (Environment.GetEnvironmentVariable("NTLIKE_LINUX_KEEP") is { Length: > 0 } keep)
+        {
+            File.Copy(layer, Path.Combine(keep, "ubuntu-server.squashfs"), overwrite: true);
+        }
+    }
+
+    /// <summary>Premier démarrage avec conditions, redémarrages, coupure de courant, échec, secret et téléchargement.</summary>
+    private void Trial(LinuxOptions options)
+    {
+        string Script(string name, string text)
+        {
+            var path = Path.Combine(_directory, name);
+            File.WriteAllText(path, text);
+            return path;
+        }
+
+        options.Network.Interfaces.Add(new LinuxInterface { Match = "en*" });
+        options.Network.DnsServers.Add("192.0.2.53");
+        options.Network.SearchDomains.Add("exemple.fr");
+        options.Network.Hosts.Add("192.0.2.5 serveur");
+        options.Security.Firewall.Enabled = true;
+        options.Security.Firewall.Rules.Add(new LinuxFirewallRule { Port = "2222", Protocol = "tcp" });
+        options.Security.Ssh = new LinuxSshOptions { Enabled = true, Port = 2222, RootLogin = false, Allow = ["essai"] };
+        options.FirstBoot.NetworkTimeoutSeconds = 60;
+        void Add(string name, string body, Action<LinuxSoftwareItem>? change = null)
+        {
+            var item = new LinuxSoftwareItem
+            {
+                Name = name, Kind = LinuxSoftwareKind.Installer, Source = Script(name.Replace(' ', '-') + ".sh", "#!/bin/bash\n" + body), Moment = LinuxMoment.FirstBoot, Arguments = "x",
+            };
+            change?.Invoke(item);
+            options.Software.Items.Add(item);
+        }
+
+        Add("dans l'image", "echo fait >/opt/image", i => i.Moment = LinuxMoment.Image);
+        Add("agent", "printf '%s\\n' \"$@\" >/opt/agent; echo \"$2\"", i => { i.Arguments = "--cle {secret}"; i.SecretArguments = SecretValue.FromPlain(License); });
+        Add("redemarre", "cat /proc/sys/kernel/random/boot_id >/opt/redemarre", i => i.RestartAfter = RestartBehavior.Always);
+        Add("coupure", "echo essai >>/opt/coupure; sync; [ \"$(wc -l </opt/coupure)\" -gt 1 ] || { echo 1 >/proc/sys/kernel/sysrq; echo b >/proc/sysrq-trigger; sleep 60; }");
+        Add("portable", "echo non", i => i.Conditions = new DeploymentConditions { ComputerKinds = [ComputerKind.Laptop] });
+        Add("machine virtuelle", "cat /proc/sys/kernel/random/boot_id >/opt/vm", i => i.Conditions = new DeploymentConditions { ComputerKinds = [ComputerKind.VirtualMachine], Editions = ["ubuntu-26*"] });
+        Add("en echec", "echo raison lisible; exit 7");
+        Add("lent", "sleep 600", i => i.TimeoutMinutes = 1);
+        Add("noyau", ": >/run/reboot-required", i => i.RestartAfter = RestartBehavior.AtEnd);
+        options.Software.Items.Add(new LinuxSoftwareItem
+        {
+            Name = "du réseau", Kind = LinuxSoftwareKind.Package, Source = Environment.GetEnvironmentVariable("NTLIKE_LINUX_URL") ?? "http://192.0.2.1/outil.deb", Embed = false, Moment = LinuxMoment.FirstBoot,
         });
     }
 
@@ -298,5 +398,10 @@ public sealed class LinuxNetworkPlanTests : IDisposable
         var text = await process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync();
         return (process.ExitCode, text);
+    }
+
+    private sealed class Services(LinuxSessions sessions) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(LinuxSessions) ? sessions : null;
     }
 }

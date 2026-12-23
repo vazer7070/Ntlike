@@ -3,6 +3,7 @@
 # Usage : run.sh [DOSSIER_DES_JOURNAUX]
 # NTL_MOMENT : install (par défaut), firstboot ou snapin. Au premier démarrage, la suite reprend après un redémarrage ou une coupure ;
 # à la fin, le dossier et l'unité systemd sont retirés.
+# Une étape lit ses fichiers dans files/NOM.
 # Journaux : ntlike.log (déroulement), NNN-nom.log (sortie de chaque étape), results.json.
 # Code 0 : tout a réussi ; 1 : au moins un échec.
 # shellcheck disable=SC2317
@@ -34,6 +35,10 @@ fi
 [ -e "$state/done" ] || : >"$state/done"
 [ -e "$state/started" ] || date '+%Y-%m-%dT%H:%M:%S%z' >"$state/started"
 export NTL_ASKED=$state/asked
+# Dossier vu par une étape : common.sh et ses propres fichiers sous inputs. Celui de la charge peut être en lecture seule.
+view=$state/view
+mkdir -p -- "$view"
+ln -sfn -- "$NTL_DIR/common.sh" "$view/common.sh"
 
 say() { printf '%s\n' "$*" | tee -a -- "$logs/ntlike.log"; }
 
@@ -146,9 +151,10 @@ run_step() {
         fi
         : >"$log"
         chmod 0600 -- "$log"
+        ln -sfn -- "$NTL_DIR/files/$name" "$view/inputs"
         for ((try = 1; ; try++)); do
             code=0
-            ntl_timeout "$timeout" bash "$NTL_DIR/$name.sh" >>"$log" 2>&1 <"$secrets" || code=$?
+            ntl_timeout "$timeout" env NTL_DIR="$view" bash "$NTL_DIR/$name.sh" >>"$log" 2>&1 <"$secrets" || code=$?
             if [ "$code" = 0 ] || [ "$try" -ge "$attempts" ]; then break; fi
             sleep $((try * 10))
         done

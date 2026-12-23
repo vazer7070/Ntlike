@@ -6,7 +6,7 @@ ntl_install() {
     case $NTL_FAMILY in
         debian)
             if [ -z "$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -print -quit 2>/dev/null)" ] || ntl_live; then ntl_retry 3 apt-get -q update || true; fi
-            DEBIAN_FRONTEND=noninteractive apt-get -y -q -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold install "$@" ;;
+            DEBIAN_FRONTEND=noninteractive ntl_retry 3 apt-get -y -q -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold install "$@" ;;
         redhat) dnf -y install "$@" ;;
         suse) zypper --non-interactive --no-gpg-checks install --auto-agree-with-licenses --no-recommends "$@" ;;
         arch)
@@ -62,10 +62,7 @@ ntl_software() {
     id=$(printf '%s' "${name,,}" | tr -cs 'a-z0-9.+-' '-' | sed 's/^[-.]*//; s/-*$//')
     [ -n "$id" ] || id=logiciel
     if [ -n "$detection" ] && bash -c "$detection" >/dev/null 2>&1; then printf 'Déjà présent : %s\n' "$name"; return 0; fi
-    if [ -n "${SECRET:-}" ]; then
-        # Le secret reste hors des lignes de commande de NTLike ; le programme installé, lui, le reçoit comme argument.
-        if [[ $arguments == *'{secret}'* ]]; then arguments=${arguments//'{secret}'/"$SECRET"}; else arguments+="${arguments:+ }$SECRET"; fi
-    fi
+    if [ -n "${SECRET:-}" ] && [[ $arguments != *'{secret}'* ]]; then arguments+="${arguments:+ }$SECRET"; fi
     work=$(mktemp -d /var/tmp/ntlike.XXXXXX)
     # shellcheck disable=SC2064
     trap "rm -rf -- '$work'" EXIT
@@ -90,13 +87,40 @@ ntl_software() {
     if [ -n "$detection" ] && ! bash -c "$detection" >/dev/null 2>&1; then ntl_fail "$name : absent après l'installation"; fi
 }
 
-# ntl_software_run PROGRAMME ARGUMENT… : ajoute les arguments demandés, découpés comme dans un terminal (guillemets, variables, motifs).
-ntl_software_run() {
-    # shellcheck disable=SC2016
-    local text='"$@"'
-    [ -z "$arguments" ] || text+=" $arguments"
-    ntl_timeout "$timeout" bash -c "$text" ntlike "$@" </dev/null
+# ntl_secret_text TEXTE : commande où « {secret} » devient la variable ntl_secret, une seule valeur quels que soient ses caractères et les guillemets
+# autour.
+# shellcheck disable=SC1003,SC2016
+ntl_secret_text() {
+    local rest=$1 text='' quote='' letter
+    while [ -n "$rest" ]; do
+        if [[ $rest == '{secret}'* ]]; then
+            case $quote in "'") text+="'"'"$ntl_secret"'"'" ;; '"') text+='${ntl_secret}' ;; *) text+='"$ntl_secret"' ;; esac
+            rest=${rest#'{secret}'}
+            continue
+        fi
+        letter=${rest:0:1} rest=${rest:1}
+        text+=$letter
+        case $quote$letter in
+            "'" | '"') quote=$letter ;;
+            "''" | '""') quote='' ;;
+            \\ | '"\') text+=${rest:0:1} rest=${rest:1} ;;
+        esac
+    done
+    printf '%s' "$text"
 }
+
+# ntl_software_shell COMMANDE ARGUMENT… : COMMANDE lue comme dans un terminal, dans le délai donné. Le secret passe par l'environnement, pas par
+# la ligne de commande, et le programme n'en hérite pas.
+ntl_software_shell() {
+    local text
+    # shellcheck disable=SC2016
+    text='ntl_secret=$NTL_SECRET; unset NTL_SECRET; '$(ntl_secret_text "$1")
+    shift
+    NTL_SECRET=${SECRET:-} ntl_timeout "$timeout" bash -c "$text" ntlike "$@" </dev/null
+}
+
+# ntl_software_run PROGRAMME ARGUMENT… : ajoute les arguments demandés, découpés comme dans un terminal (guillemets, variables, motifs).
+ntl_software_run() { ntl_software_shell "\"\$@\"${arguments:+ $arguments}" "$@"; }
 
 ntl_software_package() {
     local wanted=''
@@ -168,12 +192,12 @@ ntl_software_archive() {
     if [ ! -d "$folder" ]; then install -d -m 0755 -- "$folder"; fi
     chown -R root:root -- "$from"
     cp -a --remove-destination -- "$from/." "$folder/" || return $?
-    [ -z "$arguments" ] || (cd "$folder" && ntl_timeout "$timeout" bash -c "$arguments" </dev/null)
+    [ -z "$arguments" ] || (cd "$folder" && ntl_software_shell "$arguments")
 }
 
 ntl_software_appImage() {
     local folder=${destination:-/opt/$id} program icon='' entry
-    program=$folder/$id.AppImage
+    program=$folder/$id.AppImage arguments=${arguments//'{secret}'/"${SECRET:-}"}
     install -D -m 0755 -- "$source" "$program"
     (cd "$work" && "$program" --appimage-extract >/dev/null 2>&1) || ntl_warn "$name : contenu de l'AppImage illisible, entrée de menu simplifiée."
     entry=$(find "$work/squashfs-root" -maxdepth 1 -name '*.desktop' -print -quit 2>/dev/null)

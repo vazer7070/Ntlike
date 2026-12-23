@@ -661,7 +661,7 @@ ntl_network_import() {
             if grep -Eq '^[[:space:]]*auth-user-pass[[:space:]]*$' "$from"; then
                 ntl_warn "« $file » : identifiants demandés, la connexion ne démarre pas seule."
             else
-                systemctl enable "openvpn-client@$name.service"
+                systemctl enable "openvpn-client@$name.service" || ntl_warn "« $file » ne démarre pas seule : service absent."
                 if ntl_live; then systemctl --no-block restart "openvpn-client@$name.service" || true; fi
             fi
             if grep -Eq '^[[:space:]]*(ca|cert|key|tls-auth|tls-crypt|pkcs12)[[:space:]]+[^/[[:space:]]' "$from"; then ntl_warn "« $file » désigne des fichiers voisins, à copier dans /etc/openvpn/client."; fi ;;
@@ -674,7 +674,7 @@ ntl_network_import() {
             chown root:root "/etc/wireguard/$name.conf"
             chmod 0600 "/etc/wireguard/$name.conf"
             chmod 0700 /etc/wireguard
-            systemctl enable "wg-quick@$name.service"
+            systemctl enable "wg-quick@$name.service" || ntl_warn "« $file » ne démarre pas seule : service absent."
             if ntl_live; then systemctl --no-block restart "wg-quick@$name.service" || true; fi ;;
         *) ntl_fail "« $file » : format inconnu." ;;
     esac
