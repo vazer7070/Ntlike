@@ -17,6 +17,9 @@ public enum WindowsImageFileKind
 
     /// <summary>Fichier ESD chiffré par Microsoft.</summary>
     EncryptedEsd,
+
+    /// <summary>Disque virtuel VHD ou VHDX.</summary>
+    VirtualDisk,
 }
 
 /// <summary>Reconnaissance des fichiers d'image Windows.</summary>
@@ -26,6 +29,13 @@ public static class WindowsImageFile
     private const int XmlResourceOffset = 72;
     private const int MaxXmlSize = 16 * 1024 * 1024;
     private const int FirstVolumeDescriptor = 0x8000;
+
+    private const int WimFlagsOffset = 16;
+    private const uint WimSpanned = 0x8;
+    private const uint WimLzms = 0x80000;
+    private const int VhdFooterSize = 512;
+
+    private static readonly string[] WimExtensions = [".wim", ".esd", ".swm"];
 
     private static readonly string[] VolumeIdentifiers = ["CD001", "BEA01", "NSR02", "NSR03"];
 
@@ -40,6 +50,11 @@ public static class WindowsImageFile
             return IsEncrypted(stream, header) ? WindowsImageFileKind.EncryptedEsd : WindowsImageFileKind.Wim;
         }
 
+        if (header.StartsWith("vhdxfile"u8) || HasVhdFooter(stream))
+        {
+            return WindowsImageFileKind.VirtualDisk;
+        }
+
         Span<byte> descriptor = stackalloc byte[6];
         for (var sector = 0; sector < 4; sector++)
         {
@@ -52,6 +67,48 @@ public static class WindowsImageFile
         }
 
         return WindowsImageFileKind.Unknown;
+    }
+
+    /// <summary>Extension qui convient au contenu d'un fichier ; celle déclarée reste si elle convient, ou si le contenu n'est pas reconnu.</summary>
+    /// <param name="path">Fichier.</param>
+    /// <param name="declared">Extension déclarée.</param>
+    /// <param name="serverName">Nom donné par le serveur, s'il est connu.</param>
+    /// <exception cref="IOException">Lecture impossible.</exception>
+    public static string ExtensionOf(string path, string declared, string? serverName = null)
+    {
+        ArgumentNullException.ThrowIfNull(declared);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Span<byte> header = stackalloc byte[WimHeaderSize];
+        stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        switch (Identify(path))
+        {
+            case WindowsImageFileKind.Iso:
+                return Fits(declared, ".iso") ? declared : ".iso";
+            case WindowsImageFileKind.VirtualDisk:
+                var disk = header.StartsWith("vhdxfile"u8) ? ".vhdx" : ".vhd";
+                return Fits(declared, disk) ? declared : disk;
+            case WindowsImageFileKind.Wim when !WimExtensions.Contains(declared, StringComparer.OrdinalIgnoreCase):
+                var flags = BinaryPrimitives.ReadUInt32LittleEndian(header[WimFlagsOffset..]);
+                var named = Path.GetExtension(serverName ?? string.Empty).ToLowerInvariant();
+                return (flags & WimLzms) != 0 ? ".esd" : (flags & WimSpanned) != 0 ? ".swm" : WimExtensions.Contains(named) ? named : ".wim";
+            default:
+                return declared;
+        }
+
+        static bool Fits(string declared, string expected) => declared.Equals(expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasVhdFooter(Stream stream)
+    {
+        if (stream.Length < VhdFooterSize)
+        {
+            return false;
+        }
+
+        Span<byte> cookie = stackalloc byte[8];
+        stream.Position = stream.Length - VhdFooterSize;
+        stream.ReadExactly(cookie);
+        return cookie.SequenceEqual("conectix"u8);
     }
 
     /// <summary>Le XML d'un ESD chiffré décrit son chiffrement dans un élément <c>ENCRYPTED</c>.</summary>

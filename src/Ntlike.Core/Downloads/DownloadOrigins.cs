@@ -9,7 +9,7 @@ namespace Ntlike.Core.Downloads;
 /// <param name="Offset">Position réelle du premier octet : 0 si la reprise a été refusée.</param>
 /// <param name="Total">Taille complète, si connue.</param>
 /// <param name="Validator">Marque de version du fichier (ETag ou date), si connue.</param>
-/// <param name="FileName">Nom réel après redirection.</param>
+/// <param name="FileName">Nom donné par le serveur, sinon celui de l'adresse après redirection.</param>
 /// <param name="Owner">Ressource à libérer avec le flux.</param>
 internal sealed record OriginContent(Stream Stream, long Offset, long? Total, string? Validator, string FileName, IDisposable? Owner) : IAsyncDisposable
 {
@@ -75,7 +75,7 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
     private async Task<OriginContent> ReadAsync(HttpResponseMessage response, long offset, CancellationToken cancellationToken)
     {
         var validator = ValidatorOf(response);
-        var name = Uri.UnescapeDataString((response.RequestMessage?.RequestUri ?? address).Segments[^1]);
+        var name = NameOf(response.Content.Headers.ContentDisposition) ?? Uri.UnescapeDataString((response.RequestMessage?.RequestUri ?? address).Segments[^1]);
         if (response.IsSuccessStatusCode && response.Content.Headers.ContentType?.MediaType is "text/html")
         {
             throw new DownloadException(DownloadErrorKind.InvalidAddress, "L'adresse mène à une page web, pas à un fichier.");
@@ -104,6 +104,9 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
                 throw DownloadHttp.FromStatus(response.StatusCode);
         }
     }
+
+    private static string? NameOf(ContentDispositionHeaderValue? header) =>
+        (header?.FileNameStar ?? header?.FileName)?.Trim().Trim('"') is { Length: > 0 } name ? name[(name.LastIndexOfAny(['\\', '/']) + 1)..] : null;
 
     private static async Task<Stream> BodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
