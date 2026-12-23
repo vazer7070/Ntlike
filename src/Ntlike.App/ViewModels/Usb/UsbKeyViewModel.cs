@@ -441,7 +441,9 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         if (!_isLayoutChosen)
         {
             _updatingLayout = true;
-            Layout = image is not null && source.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) ? UsbKeyLayout.Raw : UsbKeyLayout.MbrFat32;
+            // D'un autre fichier qu'une ISO, comme un disque brut, seule la copie brute est possible.
+            var isIso = source.EndsWith(".iso", StringComparison.OrdinalIgnoreCase);
+            Layout = isIso ? image is not null ? UsbKeyLayout.Raw : UsbKeyLayout.MbrFat32 : _files.FileExists(source) ? UsbKeyLayout.Raw : UsbKeyLayout.MbrFat32;
             _updatingLayout = false;
         }
     }
