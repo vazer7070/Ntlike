@@ -408,7 +408,7 @@ try {
             foreach ($file in 'partout.txt', $(if ($bootIndex -eq 1) { 'commande-winPEMounted.txt' } else { 'commande-setupMounted.txt' })) { Confirm-That "boot.wim, index $bootIndex, contient $file" { Test-Path -LiteralPath (Join-Path $mount "Essai\$file") } }
             if ($bootIndex -eq 2) {
                 Mount-Hive 'SYSTEM' (Join-Path $mount 'Windows\System32\config\SYSTEM')
-                foreach ($value in 'BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck') { Confirm-That "Contournement : $value" { (Get-RawValue 'ESSAI_SYSTEM\Setup\LabConfig' $value).Value -eq 1 } }
+                foreach ($value in 'BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck', 'BypassStorageCheck', 'BypassCPUCheck') { Confirm-That "Contournement : $value" { (Get-RawValue 'ESSAI_SYSTEM\Setup\LabConfig' $value).Value -eq 1 } }
                 Dismount-Hives
             }
         }
