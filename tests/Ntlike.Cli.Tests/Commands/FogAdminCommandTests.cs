@@ -170,7 +170,7 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.True(preview.ExitCode == ExitCodes.ValidationFailed, preview.All);
         Assert.Contains("à créer", preview.Output);
         Assert.Contains("déjà enregistré", preview.Output);
-        Assert.Contains("adresse MAC invalide", preview.Output);
+        Assert.Contains("Adresse MAC invalide", preview.Output);
         Assert.Contains("Non repris : Étage.", preview.Errors);
         Assert.False(sent);
         Assert.Equal(ExitCodes.ValidationFailed, done.ExitCode);

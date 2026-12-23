@@ -70,7 +70,7 @@ public sealed class LinuxRepository
     /// <summary>Clé publique : fichier de l'ordinateur ou adresse https ; null = dépôt non signé, ou clé d'un PPA demandée à Launchpad.</summary>
     public string? Key { get; set; }
 
-    /// <summary>Empreinte attendue de la clé ; null = la clé reçue est acceptée telle quelle.</summary>
+    /// <summary>Empreinte attendue de la clé, ou plusieurs séparées par une virgule ; les autres clés du fichier sont écartées. Null = la clé reçue est acceptée telle quelle.</summary>
     public string? Fingerprint { get; set; }
 
     public LinuxSignature Signature { get; set; }

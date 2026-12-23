@@ -90,7 +90,7 @@ internal sealed record LinuxSettingsJson
         Ssh = settings.Ssh.IsConfigured ? settings.Ssh.Address : null,
         KeyFile = settings.Ssh.KeyFile,
         HostKey = settings.Ssh.HostKeyFingerprint,
-        WorkDirectory = settings.WorkDirectory,
+        WorkDirectory = LinuxHostSettings.WorkFolder(settings.WorkDirectory),
         CacheLimit = settings.CacheLimit,
         WslDirectory = settings.WslDirectoryOrDefault,
         Mirror = settings.Mirror,

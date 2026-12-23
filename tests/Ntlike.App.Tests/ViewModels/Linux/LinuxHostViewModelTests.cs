@@ -255,6 +255,21 @@ public sealed class LinuxHostViewModelTests
     }
 
     [Fact]
+    public void The_page_shows_the_folder_really_used()
+    {
+        using var bench = Bench();
+        var block = Block(bench);
+        block.WorkDirectory = "/data/";
+        Assert.Equal(("/data/ntlike", "/data/ntlike"), (block.WorkDirectory, bench.Session.Settings.Linux.WorkDirectory));
+
+        // La même valeur, écrite autrement : le champ reprend la sienne.
+        var told = new List<string?>();
+        block.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        block.WorkDirectory = "/data";
+        Assert.Contains(nameof(block.WorkDirectory), told);
+    }
+
+    [Fact]
     public void An_incorrect_entry_is_refused_and_the_field_keeps_its_value()
     {
         using var bench = Bench();

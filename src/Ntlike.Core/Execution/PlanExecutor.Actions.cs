@@ -181,10 +181,12 @@ public sealed partial class PlanExecutor
             };
             var commandLine = "> " + ActionText.CommandLineText(action);
             var failure = string.Empty;
+            uint? errorCode = null;
             for (var attempt = 1; attempt <= attempts; attempt++)
             {
                 token.ThrowIfCancellationRequested();
                 Note(commandLine);
+                errorCode = null;
                 var tracker = new OutputTracker(this, action.OutputKind, action.FileName == _owner._tools.PowerShellPath);
                 ProcessResult? result = null;
                 try
@@ -225,6 +227,7 @@ public sealed partial class PlanExecutor
                     else
                     {
                         failure = FailureText(result, tracker);
+                        errorCode = Dism.Parsing.DismOutput.TryParseErrorCode(tracker.DismErrorCode, out var code) ? code : unchecked((uint)result.ExitCode);
                     }
                 }
 
@@ -243,7 +246,7 @@ public sealed partial class PlanExecutor
                 return false;
             }
 
-            throw new ExecutionActionException(message);
+            throw new ExecutionActionException(message) { ErrorCode = errorCode };
         }
 
         private static string FailureText(ProcessResult result, OutputTracker tracker)
@@ -677,6 +680,9 @@ public sealed partial class PlanExecutor
             }
         }
 
+        /// <summary><c>CBS_E_INVALID_PACKAGE</c> : dism.exe ne trouve pas le paquet demandé.</summary>
+        private const uint InvalidPackageError = 0x800F0805;
+
         private async Task RunDismPatternAsync(StepContext context, DismPatternAction action, CancellationToken token)
         {
             var kind = DismPatternMatcher.KindLabel(action);
@@ -689,7 +695,7 @@ public sealed partial class PlanExecutor
 
             var image = DismImageRef.Offline(action.ImagePath);
             Log(ExecutionLogLevel.Info, $"Lecture des {kind} de l'image {action.ImagePath} (motifs : {string.Join(", ", patterns)}).");
-            IReadOnlyList<DismPatternMatch> matches;
+            DismPatternMatches matches;
             try
             {
                 var dism = _owner._dism;
@@ -722,14 +728,14 @@ public sealed partial class PlanExecutor
                 return;
             }
 
-            var unmatched = DismPatternMatcher.UnmatchedPatterns(action, matches);
-            if (unmatched.Count > 0)
+            if (matches.UnmatchedPatterns.Count > 0)
             {
-                Note($"Motifs sans correspondance : {string.Join(", ", unmatched)}.");
+                Note($"Motifs sans correspondance : {string.Join(", ", matches.UnmatchedPatterns)}.");
             }
 
             Note($"{ActionText.Count(matches.Count, "élément retenu", "éléments retenus")} : {string.Join(", ", matches.Select(m => m.DisplayName))}.");
             var failures = 0;
+            var removed = 0;
             foreach (var match in matches)
             {
                 token.ThrowIfCancellationRequested();
@@ -742,15 +748,43 @@ public sealed partial class PlanExecutor
                 try
                 {
                     await RunProcessAsync(context, command, token).ConfigureAwait(false);
+                    removed++;
                 }
-                catch (ExecutionActionException ex) when (action.ContinueOnItemError)
+                catch (ExecutionActionException ex)
                 {
+                    if (removed > 0 && ex.ErrorCode == InvalidPackageError && action is RemovePackagesAction packages
+                        && await IsPackageAbsentAsync(packages, match.Name, token).ConfigureAwait(false))
+                    {
+                        removed++;
+                        Note($"Déjà retiré avec un autre paquet : {match.Name}.");
+                        continue;
+                    }
+
+                    if (!action.ContinueOnItemError)
+                    {
+                        throw;
+                    }
+
                     failures++;
                     AddWarning(context, ex.Message);
                 }
             }
 
-            Note(ActionText.RemovalResult(action, matches.Count - failures, failures));
+            Note(ActionText.RemovalResult(action, removed, failures));
+        }
+
+        /// <summary>Relit les paquets de l'image ; faux aussi si la liste est illisible.</summary>
+        private async Task<bool> IsPackageAbsentAsync(RemovePackagesAction action, string identity, CancellationToken token)
+        {
+            try
+            {
+                var packages = await _owner._dism.GetPackagesAsync(DismImageRef.Offline(action.ImagePath), token).ConfigureAwait(false);
+                return DismPatternMatcher.Match(action with { Patterns = [identity] }, packages).Count == 0;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+            {
+                return false;
+            }
         }
 
         /// <summary>Dossier parent d'un chemin de l'hôte, sans tenir compte du séparateur (<c>\</c> ou <c>/</c>).</summary>

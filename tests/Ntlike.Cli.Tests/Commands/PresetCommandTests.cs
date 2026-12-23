@@ -166,6 +166,20 @@ public sealed class PresetCommandTests : IDisposable
     }
 
     [Fact]
+    public void Summary_HidesTheDataMarkedSensitive()
+    {
+        var preset = new Preset { Name = "Registre" };
+        preset.Registry.Operations.Add(new RegistryOperation { Key = @"HKLM\SOFTWARE\Acme", Name = "Valeur", Type = RegistryValueType.String, Data = "SECRETXYZ", Sensitive = true });
+        var path = _directory.Save(preset);
+
+        var text = _host.Run("preset", "show", path);
+        var json = _host.Run("preset", "show", path, "--json");
+
+        Assert.Contains(@"HKLM\SOFTWARE\Acme\Valeur = ******** (String)", text.Output);
+        Assert.DoesNotContain("SECRETXYZ", text.All + json.All);
+    }
+
+    [Fact]
     public void Summary_CoversEverySectionOfTheModel()
     {
         var preset = CompletePreset();

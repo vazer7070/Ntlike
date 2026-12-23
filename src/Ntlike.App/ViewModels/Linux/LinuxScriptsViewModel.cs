@@ -3,13 +3,13 @@ using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.ViewModels.Linux.Files;
 using Ntlike.App.ViewModels.Linux.Scripts;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Planning;
-using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -25,16 +25,17 @@ public sealed partial class LinuxScriptsViewModel : PageViewModel, ITextOrFileHo
     private readonly IClipboardService _clipboard;
     private readonly IPlanInputs _inputs;
     private readonly IReadOnlyList<ISecretProtector> _protectors;
-    private readonly LatestTask _check = new();
+    private readonly LinuxSectionCheck _check;
     private bool _isActive;
 
-    public LinuxScriptsViewModel(ProjectSession session, IDialogService dialogs, IClipboardService clipboard, IPlanInputs inputs, IEnumerable<ISecretProtector> protectors)
+    public LinuxScriptsViewModel(ProjectSession session, IDialogService dialogs, IClipboardService clipboard, IPlanInputs inputs, LinuxSectionChecker checker, IEnumerable<ISecretProtector> protectors)
         : base(session)
     {
         _dialogs = dialogs;
         _clipboard = clipboard;
         _inputs = inputs;
         _protectors = [.. protectors];
+        _check = new LinuxSectionCheck(session, checker) { Checked = ShowIssues };
         List = new StagedListViewModel(
             "Aucun script",
             () => Scripts.Where(s => s is not null).Select(Create),
@@ -144,46 +145,25 @@ public sealed partial class LinuxScriptsViewModel : PageViewModel, ITextOrFileHo
         StartCheck(EditDelay);
     }
 
-    private Task StartCheck(TimeSpan delay) => !_isActive
-        ? Task.CompletedTask
-        : _check.Start(async token =>
-        {
-            if (delay > TimeSpan.Zero)
-            {
-                await Task.Delay(delay, token);
-            }
+    private Task StartCheck(TimeSpan delay) => _isActive ? _check.Start(delay) : Task.CompletedTask;
 
-            var scripts = Scripts.ToArray();
-            var request = AnalysisRequest.FromSession(Session, Session.Preset);
-            var context = new PresetValidationContext { LinuxImage = Session.LinuxImage };
-            var issues = await Task.Run(() => Collect(request, context), token).WaitAsync(token);
-            token.ThrowIfCancellationRequested();
-            var texts = List.Items.OfType<LinuxScriptItemViewModel>().Where(i => i.UseText).Select(i => i.Model).ToHashSet(ReferenceEqualityComparer.Instance);
-            List.SetIssues(issues.Where(i => i.Index < scripts.Length)
-                .Select(i => new LocatedIssue(scripts[i.Index], i.Property == "path" && texts.Contains(scripts[i.Index]) ? "content" : i.Property, i.Issue)));
-        });
-
-    private List<(int Index, string Property, ValidationIssue Issue)> Collect(AnalysisRequest request, PresetValidationContext context)
+    private void ShowIssues(IReadOnlyList<ValidationIssue> issues)
     {
-        var issues = new List<(int, string, ValidationIssue)>();
-        foreach (var issue in PresetValidator.Validate(request.Preset, context).Where(i => i.Severity != IssueSeverity.Info))
+        var texts = List.Items.OfType<LinuxScriptItemViewModel>().Where(i => i.UseText).Select(i => i.Model).ToHashSet();
+        List.SetIssues(issues.Select(i => Locate(i, texts)).OfType<LocatedIssue>());
+    }
+
+    private LocatedIssue? Locate(ValidationIssue issue, HashSet<object> texts)
+    {
+        var match = ItemPath().Match(issue.Path!);
+        var index = match.Success ? int.Parse(match.Groups["index"].Value, CultureInfo.InvariantCulture) : int.MaxValue;
+        if (index >= Scripts.Count)
         {
-            if (ItemPath().Match(issue.Path ?? string.Empty) is { Success: true } match)
-            {
-                issues.Add((int.Parse(match.Groups["index"].Value, CultureInfo.InvariantCulture), match.Groups["property"].Value, issue));
-            }
+            return null;
         }
 
-        var scripts = request.Preset.Linux.Scripts.Items;
-        for (var i = 0; i < scripts.Count && _inputs.IsAvailable; i++)
-        {
-            if (string.IsNullOrWhiteSpace(scripts[i].Content) && !string.IsNullOrWhiteSpace(scripts[i].Path) && request.Paths.Resolve(scripts[i].Path) is { } file && !_inputs.FileExists(file))
-            {
-                issues.Add((i, "path", new ValidationIssue(IssueSeverity.Warning, string.Empty, "Fichier introuvable.") { Detail = file }));
-            }
-        }
-
-        return issues;
+        var property = match.Groups["property"].Value;
+        return new LocatedIssue(Scripts[index], property == "path" && texts.Contains(Scripts[index]) ? "content" : property, issue);
     }
 
     [GeneratedRegex(@"^linux\.scripts\.items\[(?<index>\d+)\](\.(?<property>\w+))?")]

@@ -24,8 +24,8 @@ namespace Ntlike.Core.Planning;
 
 /// <summary>
 /// Orchestrateur : transforme un preset et une demande de construction en <see cref="BuildPlan"/> ordonné.
-/// L'ordre reproduit celui d'un outil de type NTLite : suppression → mises à jour → fonctionnalités → pilotes →
-/// registre → paramètres → fichiers → ajouts → domaine → déploiement → post-installation → unattend → nettoyage →
+/// L'ordre reproduit celui d'un outil de type NTLite : suppression par DISM → mises à jour → fonctionnalités → pilotes →
+/// retrait des fichiers, tâches et services, que la maintenance remettrait → registre → paramètres → fichiers → ajouts → domaine → déploiement → post-installation → unattend → nettoyage →
 /// démontage, puis finalisation de install.wim, boot.wim, support (autounattend), ISO et artefacts de déploiement. Les
 /// commandes libres du preset s'intercalent aux moments de <see cref="BuildStage"/>.
 /// </summary>
@@ -99,10 +99,12 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
-            Add(SystemContentPlanner.Remove(context));
             Add(UpdatePlanner.IntegrateUpdates(context));
             Add(ComponentPlanner.EnableFeatures(context));
             Add(DriverPlanner.AddDrivers(context));
+            Add(SystemContentPlanner.Remove(context));
+            Add(DriverPlanner.RemoveInboxDrivers(context));
+            Add(ComponentPlanner.ProvisionApps(context));
 
             // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.
             if (preset.BootImage.ServiceWinRE)
@@ -156,6 +158,7 @@ public sealed class PlanBuilder
                 Add(ImagePlanner.Mount(context));
                 Add(DriverPlanner.AddDrivers(context));
                 Add(UpdatePlanner.IntegrateUpdates(context));
+                Add(DriverPlanner.RemoveInboxDrivers(context));
                 Add(RegistryPlanner.ApplyBootImageRegistry(context));
                 Add(DeploymentPlanner.ApplyToBootImage(context));
                 Add(FilesPlanner.CopyFiles(context));
@@ -224,6 +227,7 @@ public sealed class PlanBuilder
         add(ImagePlanner.Mount(context));
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
+        add(DriverPlanner.RemoveInboxDrivers(context));
         add(FilesPlanner.CopyFiles(context));
         add(BuildCommandPlanner.At(context, BuildStage.WinREMounted));
         add(ImagePlanner.Unmount(context));

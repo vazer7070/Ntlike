@@ -76,6 +76,7 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
     [NotifyPropertyChangedFor(nameof(IsRoleMissing))]
     [NotifyPropertyChangedFor(nameof(IsUninitialized))]
     [NotifyPropertyChangedFor(nameof(CanBlockHandsFree))]
+    [NotifyPropertyChangedFor(nameof(IsDhcpBlocked))]
     private WdsServerStatus? _status;
 
     [ObservableProperty]
@@ -213,6 +214,9 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
 
     public bool CanBlockHandsFree => Status is { Installed: true, HandsFree: not WdsHandsFree.Blocked };
 
+    /// <summary>Le serveur DHCP du même ordinateur ne répond plus : WDS occupe son port.</summary>
+    public bool IsDhcpBlocked => Status is { BlocksDhcpServer: true };
+
     public string? MulticastError =>
         MulticastTime.Trim().Length > 0 && ParseTime() is null ? $"Heure attendue : {DateTime.Today.AddHours(20).ToString(TimeFormat, CultureInfo.InvariantCulture)}."
         : MulticastClients.Trim().Length > 0 && ParseClients() is null ? "Nombre de postes attendu."
@@ -341,12 +345,24 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private Task InitializeAsync() => _dialogs.PromptText("Initialiser WDS", $"Dossier RemoteInstall sur {Where}", @"C:\RemoteInstall") is { } folder && folder.Trim().Length > 0
-        ? UtilAsync("Initialisation de WDS…", WdsCommands.Initialize(folder.Trim()))
+        ? RunAsync("Initialisation de WDS…", async token =>
+        {
+            Output = await _client.RunAsync(ServerName, [WdsCommands.Initialize(folder.Trim())], token);
+            if (Status is { HasDhcpServer: true })
+            {
+                await _client.ShareDhcpPortAsync(ServerName, token);
+            }
+        })
         : Task.CompletedTask;
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private Task BlockHandsFreeAsync() => Confirm("Mode mains libres", $"Bloquer le mode mains libres sur {Where} ? WDS redémarre.")
         ? RunAsync("Blocage du mode mains libres…", token => _client.BlockHandsFreeAsync(ServerName, token))
+        : Task.CompletedTask;
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private Task ShareDhcpPortAsync() => Confirm("Serveur DHCP", $"Rendre son port au serveur DHCP sur {Where} ? WDS et DHCP redémarrent.")
+        ? RunAsync("Port du serveur DHCP…", token => _client.ShareDhcpPortAsync(ServerName, token))
         : Task.CompletedTask;
 
     [RelayCommand(CanExecute = nameof(CanAddGroup))]
@@ -482,7 +498,7 @@ public sealed partial class WdsServerViewModel : WdsFormViewModel
     {
         foreach (var command in new IRelayCommand[]
         {
-            StartServiceCommand, StopServiceCommand, InstallRoleCommand, InitializeCommand, BlockHandsFreeCommand, AddGroupCommand,
+            StartServiceCommand, StopServiceCommand, InstallRoleCommand, InitializeCommand, BlockHandsFreeCommand, ShareDhcpPortCommand, AddGroupCommand,
             EnableInstallCommand, DisableInstallCommand, RemoveInstallCommand, EnableBootCommand, DisableBootCommand, RemoveBootCommand,
             SetDefaultBootCommand, ApplyPxeCommand, CreateTransmissionCommand, StartTransmissionCommand, RemoveTransmissionCommand,
             ListTransmissionsCommand, ShowConfigurationCommand, RunFreeCommand,

@@ -53,6 +53,9 @@ internal sealed record WdsStatusJson
 
     public required WdsHandsFreeMode HandsFree { get; init; }
 
+    /// <summary>WDS occupe le port du serveur DHCP installé sur le même ordinateur.</summary>
+    public required bool DhcpBlocked { get; init; }
+
     /// <summary>Module PowerShell WDS présent : les images sont lues.</summary>
     public required bool ModuleAvailable { get; init; }
 
@@ -157,6 +160,11 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
             console.WriteWarning("fichiers de réponses lisibles par tout le réseau local (CVE-2026-0386) : mettez AllowHandsFreeFunctionality à 0.");
         }
 
+        if (status.DhcpBlocked)
+        {
+            console.WriteWarning("WDS occupe le port 67 du serveur DHCP de cet ordinateur : wdsutil /Set-Server /UseDhcpPorts:No /DhcpOption60:Yes, puis redémarrez les deux services.");
+        }
+
         if (status.Error is not null)
         {
             console.WriteWarning($"images non lues : {status.Error}" + (remote || host.Elevation.IsElevated ? string.Empty : " (relancez en tant qu'administrateur)"));
@@ -230,6 +238,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
                 "1" => WdsHandsFreeMode.Allowed,
                 _ => WdsHandsFreeMode.Unknown,
             },
+            DhcpBlocked = raw is { Installed: true, RootFolder: not null, DhcpServer: true, UseDhcpPorts: not "0" },
             ModuleAvailable = raw.Module,
             ImageGroups = raw.Groups ?? [],
             InstallImages = (raw.InstallImages ?? []).Select(i => new WdsInstallImageJson(i.Group, i.Name, i.FileName, i.Version, ReadBoolean(i.Enabled))).ToList(),
@@ -270,6 +279,9 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
                 if ($tftp) { $status.rootFolder = Read-Value $tftp @('RootFolder') }
                 $unattend = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WdsServer\Providers\WdsImgSrv\Unattend' -ErrorAction SilentlyContinue
                 if ($unattend) { $status.handsFree = Read-Value $unattend @('AllowHandsFreeFunctionality') }
+                $status.dhcpServer = $null -ne (Get-Service -Name 'DHCPServer' -ErrorAction SilentlyContinue)
+                $pxe = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE' -ErrorAction SilentlyContinue
+                if ($pxe) { $status.useDhcpPorts = Read-Value $pxe @('UseDHCPPorts') }
                 if (Get-Command -Name 'Get-WdsInstallImage' -ErrorAction SilentlyContinue) {
                     $status.module = $true
                     try {
@@ -325,6 +337,10 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
         public string? RootFolder { get; set; }
 
         public string? HandsFree { get; set; }
+
+        public bool DhcpServer { get; set; }
+
+        public string? UseDhcpPorts { get; set; }
 
         public bool Module { get; set; }
 

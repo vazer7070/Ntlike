@@ -179,6 +179,25 @@ public class TweakCatalogTests
         Assert.Empty(Catalog.Find("security.disable-smart-app-control")!.GetRevertOperations());
     }
 
+    /// <summary>Valeurs du profil par défaut d'une image Windows 11 25H2 d'origine (26200.6584) : les supprimer ne rétablit pas Windows.</summary>
+    [Theory]
+    [InlineData("privacy.disable-tailored-experiences", "TailoredExperiencesWithDiagnosticDataEnabled=2")]
+    [InlineData("privacy.disable-inking-typing-personalization", "RestrictImplicitInkCollection=0;RestrictImplicitTextCollection=0;HarvestContacts=1;AcceptedPrivacyPolicy=1")]
+    [InlineData("consumer.disable-content-delivery", "FeatureManagementEnabled=0;OEMPreInstalledAppsEnabled=1;PreInstalledAppsEnabled=1;SilentInstalledAppsEnabled=1;SoftLandingEnabled=1;SystemPaneSuggestionsEnabled=1")]
+    [InlineData("consumer.disable-lockscreen-tips", "RotatingLockScreenOverlayEnabled=1")]
+    [InlineData("shell.disable-transparency", "EnableTransparency=1")]
+    public void Revert_restores_the_values_of_the_default_profile(string id, string expected)
+    {
+        var entry = Catalog.Find(id)!;
+        var revert = entry.GetRevertOperations();
+
+        var restored = revert.Where(o => o.Kind == RegistryOperationKind.SetValue).ToList();
+        Assert.Equal(expected.Split(';'), restored.Select(o => $"{o.Name}={o.Data}"));
+        Assert.All(restored, r => Assert.Contains(entry.Operations, o => o.Key == r.Key && o.Name == r.Name && o.Type == r.Type));
+        Assert.Equal(entry.Operations.Count, revert.Count);
+        Assert.All(revert.Except(restored), o => Assert.Equal(RegistryOperationKind.DeleteValue, o.Kind));
+    }
+
     [Fact]
     public void Dangerous_tweaks_are_marked()
     {

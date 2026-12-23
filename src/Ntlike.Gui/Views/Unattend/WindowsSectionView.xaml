@@ -23,7 +23,7 @@
             <CheckBox Content="Compte Microsoft" Margin="0,4" IsChecked="{Binding HideOnlineAccountScreens}" />
             <CheckBox Content="Création d'un compte local" Margin="0,4" IsChecked="{Binding HideLocalAccountScreen}" />
             <post:FieldIssueLine DataContext="{Binding LocalAccountScreenIssue.Issue}" />
-            <CheckBox Content="Connexion Wi-Fi" Margin="0,4" IsChecked="{Binding HideWirelessSetup}" />
+            <CheckBox Content="Connexion à un réseau" Margin="0,4" IsChecked="{Binding HideWirelessSetup}" />
             <CheckBox Content="Enregistrement du fabricant" Margin="0,4" IsChecked="{Binding HideOemRegistration}" />
             <CheckBox Content="Continuer sans Internet" Margin="0,4" IsChecked="{Binding BypassNetworkRequirement}" ToolTip="BypassNRO" />
             <post:FieldIssueLine DataContext="{Binding NetworkIssue.Issue}" />

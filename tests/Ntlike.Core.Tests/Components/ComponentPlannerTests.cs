@@ -131,7 +131,8 @@ public class ComponentPlannerTests
         preset.Components.RemovePackages = ["!*"];
         preset.Components.RemovePaths = [@"!Windows\Web"];
 
-        Assert.Empty(ComponentPlanner.RemoveComponents(TestContexts.Create(preset)));
+        var context = TestContexts.Create(preset);
+        Assert.Empty(ComponentPlanner.RemoveComponents(context).Concat(ComponentPlanner.RemovePaths(context)));
     }
 
     [Fact]
@@ -192,13 +193,13 @@ public class ComponentPlannerTests
         preset.Components.RemovePaths = [@"Windows\System32\OneDriveSetup.exe", @"\Windows\Web\Screen\img10?.jpg", @"!Windows\Web\Screen\img100.jpg"];
         var context = TestContexts.Create(preset);
 
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+        var step = Assert.Single(ComponentPlanner.RemovePaths(context));
 
-        var delete = Assert.IsType<DeletePathAction>(step.Actions[0]);
+        var delete = Assert.IsType<DeletePathAction>(step.Actions[1]);
         Assert.Equal(@"C:\NTLike\Mount\Install\Windows\System32\OneDriveSetup.exe", delete.Path);
         Assert.True(delete.TakeOwnership);
         Assert.True(delete.IgnoreMissing);
-        var script = Assert.IsType<PowerShellAction>(step.Actions[1]).Script;
+        var script = Assert.IsType<PowerShellAction>(step.Actions[0]).Script;
         Assert.Contains(@"$mount = 'C:\NTLike\Mount\Install'", script, StringComparison.Ordinal);
         Assert.Contains(@"$patterns = @('Windows\Web\Screen\img10?.jpg', '!Windows\Web\Screen\img100.jpg')", script, StringComparison.Ordinal);
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
@@ -212,10 +213,11 @@ public class ComponentPlannerTests
         var preset = new Preset();
         preset.Components.RemovePaths = [@"Windows\Web", @"Windows\Help", @"!Windows\Web\Wallpaper\Windows"];
 
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(TestContexts.Create(preset)));
+        var step = Assert.Single(ComponentPlanner.RemovePaths(TestContexts.Create(preset)));
 
-        Assert.Equal(@"C:\NTLike\Mount\Install\Windows\Help", Assert.IsType<DeletePathAction>(step.Actions[0]).Path);
-        Assert.Contains(@"@('Windows\Web', '!Windows\Web\Wallpaper\Windows')", Assert.IsType<PowerShellAction>(step.Actions[1]).Script, StringComparison.Ordinal);
+        // Les motifs d'abord : un chemin complet ne leur retire pas ce qu'ils désignent.
+        Assert.Contains(@"@('Windows\Web', '!Windows\Web\Wallpaper\Windows')", Assert.IsType<PowerShellAction>(step.Actions[0]).Script, StringComparison.Ordinal);
+        Assert.Equal(@"C:\NTLike\Mount\Install\Windows\Help", Assert.IsType<DeletePathAction>(step.Actions[1]).Path);
     }
 
     [Fact]
@@ -238,9 +240,9 @@ public class ComponentPlannerTests
         File.CreateSymbolicLink(ps.PathOf("image", "Docs", "Con-fichier"), outside);
 
         var preset = new Preset();
-        preset.Components.RemovePaths = [@"Do*\Con*", @"Docs\absent*", @"!Docs\Contoso\*\garde.txt"];
+        preset.Components.RemovePaths = [@"Do*\Con*", @"Docs\Contoso\*.txt", @"Docs\absent*", @"!Docs\Contoso\*\garde.txt"];
         var context = TestContexts.Create(preset);
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(context));
+        var step = Assert.Single(ComponentPlanner.RemovePaths(context));
 
         var run = ps.RunScript(Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script
             .Replace(@"$mount = 'C:\NTLike\Mount\Install'", $"$mount = '{ps.PathOf("image")}'", StringComparison.Ordinal));
@@ -264,7 +266,7 @@ public class ComponentPlannerTests
         preset.Components.RemovePaths = [path];
         var context = TestContexts.Create(preset);
 
-        Assert.Empty(ComponentPlanner.RemoveComponents(context));
+        Assert.Empty(ComponentPlanner.RemovePaths(context));
         var issue = Assert.Single(context.Issues);
         Assert.Equal((ComponentIssueCodes.InvalidRemovePath, IssueSeverity.Error, "components.removePaths[0]"), (issue.Code, issue.Severity, issue.Path));
     }
@@ -278,7 +280,7 @@ public class ComponentPlannerTests
         preset.Components.RemovePaths = [path];
         var context = TestContexts.Create(preset);
 
-        Assert.Single(Assert.Single(ComponentPlanner.RemoveComponents(context)).Actions);
+        Assert.Single(Assert.Single(ComponentPlanner.RemovePaths(context)).Actions);
         var issue = Assert.Single(context.Issues);
         Assert.Equal((ComponentIssueCodes.CriticalRemovePath, IssueSeverity.Warning, "components.removePaths[0]"), (issue.Code, issue.Severity, issue.Path));
     }
@@ -291,7 +293,7 @@ public class ComponentPlannerTests
         preset.Components.RemovePaths = [@"Windows\System32\Recovery\Winre.wim", @"Windows\Web"];
         var context = TestContexts.Create(preset);
 
-        Assert.Equal("Windows\\Web", Path(Assert.Single(ComponentPlanner.RemoveComponents(context))));
+        Assert.Equal("Windows\\Web", Path(Assert.Single(ComponentPlanner.RemovePaths(context))));
         var late = Assert.Single(SystemContentPlanner.Finish(context));
         Assert.Equal(PlanPhase.Cleanup, late.Phase);
         Assert.Equal("Windows\\System32\\Recovery\\Winre.wim", Path(late));
@@ -447,7 +449,7 @@ public class ComponentPlannerTests
             .AddText(@"D:\Apps\Other.appx", "x");
         var context = TestContexts.Create(preset, request, inputs: inputs);
 
-        var steps = ComponentPlanner.EnableFeatures(context).ToList();
+        var steps = ComponentPlanner.ProvisionApps(context).ToList();
 
         Assert.Equal(
             [
@@ -471,7 +473,7 @@ public class ComponentPlannerTests
         ];
         var context = TestContexts.Create(preset, inputs: new InMemoryPlanInputs().AddText(@"D:\Apps\Tool.exe", "x"));
 
-        var steps = ComponentPlanner.EnableFeatures(context).ToList();
+        var steps = ComponentPlanner.ProvisionApps(context).ToList();
 
         Assert.Single(steps);
         var missing = Assert.Single(context.Issues, i => i.Code == ComponentIssueCodes.AppxFileMissing);
@@ -488,7 +490,7 @@ public class ComponentPlannerTests
         preset.Features.AddAppx = [new AppxProvisioning { PackagePath = @"{media}\apps\App.msix", DependencyPackagePaths = [@"{media}\apps\Dep.appx"] }];
         var context = TestContexts.Create(preset, inputs: new InMemoryPlanInputs());
 
-        var step = Assert.Single(ComponentPlanner.EnableFeatures(context));
+        var step = Assert.Single(ComponentPlanner.ProvisionApps(context));
 
         Assert.Contains(@"/PackagePath:""C:\NTLike\Media\apps\App.msix""", step.CommandLines().Single(), StringComparison.Ordinal);
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);

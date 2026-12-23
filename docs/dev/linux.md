@@ -116,6 +116,13 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
 
 - Racine ouverte (`ntl_enter_root`) : `/dev` sans aucun disque de la machine, `/run` en mémoire, aucun service démarré (`policy-rc.d`), listes et paquets d'apt
   dans un cache hors de l'image (`NTL_CACHE`).
+- Fichiers prêtés (`ntl_lend_files`) : le temps de chaque étape, `/etc/resolv.conf` est une copie de celui de la machine, jamais un montage. Celui de l'image
+  (fichier, lien ou absence) revient ensuite, sauf si l'étape l'a changé ou retiré : son résultat reste. Les étapes de `LinuxStage.Files` voient toujours les
+  fichiers de l'image (`UsesImageFiles`), donc sans noms de domaine.
+- Entrées (`ntl_input`) : démontées à la fin de l'étape ; un nom peut resservir. Un nom d'étape n'a que des lettres, des chiffres, « - », « . » et « _ »
+  (`LinuxShell.Slug`) ; tout autre texte lu dans une image passe par `LinuxShell.Quote`.
+- Dossier de travail (`LinuxHostSettings.WorkFolder`) : toujours nommé « ntlike », dans celui qui est choisi s'il a un autre nom. Une seule construction à la fois
+  s'en sert, script exporté compris (verrou). Le ménage ne retire que `session-n` et 12 chiffres hexadécimaux, `export.` et un numéro, et `cache`.
 - Couches (`ntl_open_layers`) : lues dans l'ISO à leur position, sans extraction ; un overlay reçoit les changements ; à la fermeture, les traces du travail sont
   effacées **dans la couche** et non dans la racine, où elles deviendraient des retraits.
 - ISO (`ntl_rebuild_iso`) : refaite par xorriso à partir de l'original, avec les seuls fichiers changés ; démarrage repris à l'identique.
@@ -158,6 +165,12 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 `LinuxRootOutputs` ajoute à une cible ouverte les autres sorties : disque (VHDX, qcow2…), archive, distribution WSL, image FOG.
 
 ## 7. Premier démarrage
+
+Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité et `run.sh` ne font rien : l'image y est la même que celle du poste installé. Casper est
+essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
+
+Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
+demande chaque secret (`MOT_etape`), jamais le fichier.
 
 Les étapes `FirstBoot` sont déposées dans `/var/lib/ntlike` avec une unité systemd : exécution dans l'ordre, reprise après un redémarrage demandé, journal et
 résultats dans `/var/log/ntlike`, secrets effacés dès qu'ils ont servi, retrait complet à la fin. Conditions par modèle et redémarrages : mêmes options que

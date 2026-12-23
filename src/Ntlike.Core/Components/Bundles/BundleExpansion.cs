@@ -1,6 +1,7 @@
 using System.Reflection;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Components.Bundles;
 
@@ -12,8 +13,9 @@ public static class BundleExpansion
     /// lui-même s'il n'en demande aucun. Un identifiant inconnu est ignoré ici et signalé par la validation.
     /// </summary>
     /// <remarks>
-    /// Les services à désactiver rejoignent <c>services.changes</c>, sauf ceux que le preset règle déjà ou conserve (<c>!</c> dans
-    /// <c>services.remove</c>). Les opérations de registre passent avant celles du preset, qui gardent le dernier mot.
+    /// Les choix du preset l'emportent : un service dont il règle le démarrage n'est ni supprimé, ni désactivé par un ensemble,
+    /// sauf s'il le supprime lui-même ; un motif <c>!</c> conserve ce qu'il désigne. Les valeurs de registre sont à part
+    /// (<see cref="RegistryOperations"/>).
     /// </remarks>
     public static Preset Apply(Preset preset, BundleCatalog? catalog = null)
     {
@@ -27,12 +29,13 @@ public static class BundleExpansion
         var copy = Copy(preset);
         copy.Components = Copy(preset.Components!);
         copy.Services = Copy(preset.Services ?? new ServiceOptions());
-        copy.Registry = Copy(preset.Registry ?? new RegistryOptions());
         copy.Drivers = Copy(preset.Drivers ?? new DriverOptions());
-        foreach (var list in RemovalLists.All)
+        foreach (var list in RemovalLists.All.Where(l => l != RemovalList.Services))
         {
             AddMissing(RemovalLists.Of(copy, list), bundles.SelectMany(b => RemovalLists.Of(b, list)));
         }
+
+        AddMissing(copy.Services.Remove, ServicesToRemove(preset.Services, bundles));
 
         var configured = new HashSet<string>(copy.Services.Changes.Select(c => c?.Name?.Trim() ?? string.Empty), StringComparer.OrdinalIgnoreCase);
         var services = RemovalPatterns.Parse(copy.Services.Remove);
@@ -45,8 +48,14 @@ public static class BundleExpansion
         }
 
         copy.Components.UnhidePackages |= bundles.Any(b => b.UnhidePackages);
-        copy.Registry.Operations.InsertRange(0, DistinctOperations(bundles));
         return copy;
+    }
+
+    /// <summary>Valeurs de registre des ensembles demandés, à écrire avant tout ce que le preset écrit lui-même.</summary>
+    public static IReadOnlyList<RegistryOperation> RegistryOperations(Preset preset, BundleCatalog? catalog = null)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return DistinctOperations(Resolve(preset.Components?.RemoveBundles, catalog));
     }
 
     /// <summary>
@@ -101,6 +110,26 @@ public static class BundleExpansion
     internal static bool IsFromBundle(Preset preset, RemovalList list, string? pattern) =>
         pattern is not null
         && Resolve(preset.Components?.RemoveBundles).Any(b => RemovalLists.Of(b, list).Contains(pattern.Trim(), StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Services des ensembles, sans ceux que le preset garde en réglant leur démarrage.</summary>
+    private static IEnumerable<string> ServicesToRemove(ServiceOptions? options, IReadOnlyList<RemovalBundle> bundles)
+    {
+        var removed = RemovalPatterns.Parse(options?.Remove);
+        var started = (options?.Changes ?? [])
+            .Where(c => !string.IsNullOrWhiteSpace(c?.Name))
+            .GroupBy(c => c.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Last().StartMode != ServiceStartMode.Disabled && removed.Match(g.Key) is null)
+            .Select(g => g.Key)
+            .ToList();
+        foreach (var pattern in bundles.SelectMany(b => b.RemoveServices).Where(p => !started.Contains(p.Trim(), StringComparer.OrdinalIgnoreCase)))
+        {
+            yield return pattern;
+            foreach (var name in started.Where(n => Wildcard.IsMatch(n, pattern)))
+            {
+                yield return RemovalPatterns.ToKeep(name);
+            }
+        }
+    }
 
     private static List<RegistryOperation> DistinctOperations(IEnumerable<RemovalBundle> bundles) =>
         bundles.SelectMany(b => b.Registry)

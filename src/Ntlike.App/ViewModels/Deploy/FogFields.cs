@@ -21,6 +21,9 @@ public sealed partial class FogIdFieldViewModel : ObservableObject
     private IReadOnlyList<FogNamed> _items = [];
     private bool _refreshing;
 
+    /// <summary>Texte refusé, laissé dans le champ avec son erreur.</summary>
+    private string? _refused;
+
     [ObservableProperty]
     private string? _error;
 
@@ -55,7 +58,7 @@ public sealed partial class FogIdFieldViewModel : ObservableObject
 
     public string Text
     {
-        get => _read() is { } id ? LabelOf(id) ?? id.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        get => _refused ?? (_read() is { } id ? LabelOf(id) ?? id.ToString(CultureInfo.InvariantCulture) : string.Empty);
         set
         {
             if (_refreshing)
@@ -78,11 +81,13 @@ public sealed partial class FogIdFieldViewModel : ObservableObject
                 }
                 else
                 {
+                    _refused = text;
                     Error = "Numéro ou nom de la liste attendu.";
                     return;
                 }
             }
 
+            _refused = null;
             Error = null;
             if (id != _read())
             {
@@ -109,6 +114,7 @@ public sealed partial class FogIdFieldViewModel : ObservableObject
     /// <summary>Relit le preset.</summary>
     public void Reload()
     {
+        _refused = null;
         Error = null;
         Refresh();
     }
@@ -144,6 +150,7 @@ public sealed class FogTextFieldViewModel : ObservableObject
     private readonly Func<string?> _read;
     private readonly Action<string?> _write;
     private readonly Action _changed;
+    private readonly TypedTexts _typed = new();
 
     public FogTextFieldViewModel(string placeholder, Func<string?> read, Action<string?> write, Action changed, IEnumerable<string>? suggestions = null)
     {
@@ -160,15 +167,20 @@ public sealed class FogTextFieldViewModel : ObservableObject
 
     public string Text
     {
-        get => _read() ?? string.Empty;
+        get => _typed.Show(_read() ?? string.Empty);
         set
         {
             var text = value ?? string.Empty;
             if (text != Text)
             {
+                var before = _read();
                 _write(text.Trim().Length == 0 ? null : text);
+                _typed.Keep(text, _read());
                 OnPropertyChanged();
-                _changed();
+                if (_read() != before)
+                {
+                    _changed();
+                }
             }
         }
     }
@@ -303,6 +315,7 @@ public sealed class FogSecretFieldViewModel : ObservableObject
     private readonly Action _changed;
     private FogSecretKind _kind;
     private string _input = string.Empty;
+    private readonly TypedTexts _typed = new();
 
     public FogSecretFieldViewModel(string label, IEnumerable<ISecretProtector> protectors, Func<SecretValue?> read, Action<SecretValue?> write, Action changed)
     {
@@ -327,7 +340,7 @@ public sealed class FogSecretFieldViewModel : ObservableObject
 
     /// <summary>
     /// Façon de garder le secret. « Chiffré », « En clair » et « Variable » n'écrivent qu'une fois la valeur saisie : le secret
-    /// enregistré n'est pas perdu entre-temps.
+    /// enregistré n'est pas perdu entre-temps. « Chiffré » chiffre aussitôt un secret enregistré en clair.
     /// </summary>
     public FogSecretKind Kind
     {
@@ -348,6 +361,10 @@ public sealed class FogSecretFieldViewModel : ObservableObject
             else if (_input.Length > 0 && value != FogSecretKind.Environment)
             {
                 WriteInput();
+            }
+            else if (value == FogSecretKind.Protected && _read() is { Storage: SecretStorage.Plain, Data: { Length: > 0 } plain } && Protect(plain) is { } secret)
+            {
+                Write(secret);
             }
 
             Refresh();
@@ -379,11 +396,11 @@ public sealed class FogSecretFieldViewModel : ObservableObject
 
     public string Variable
     {
-        get => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+        get => _typed.Show(StoredVariable);
         set
         {
-            var name = (value ?? string.Empty).Trim();
-            if (name != Variable)
+            var name = _typed.Keep(value, (value ?? string.Empty).Trim());
+            if (name != StoredVariable)
             {
                 Write(name.Length == 0 ? null : SecretValue.FromEnvironment(name));
                 OnPropertyChanged();
@@ -391,13 +408,15 @@ public sealed class FogSecretFieldViewModel : ObservableObject
         }
     }
 
+    private string StoredVariable => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+
     /// <summary>Champ de saisie. Sans chiffrement possible, il n'apparaît qu'après le choix de « En clair ».</summary>
     public bool IsTyped => _kind is FogSecretKind.Protected or FogSecretKind.Plain || (_kind == FogSecretKind.None && _protector is not null);
 
     public bool IsVariable => _kind == FogSecretKind.Environment;
 
     /// <summary>Un secret est enregistré et rien n'est saisi.</summary>
-    public bool IsStored => _input.Length == 0 && _read() is { IsEmpty: false, Storage: SecretStorage.Plain or SecretStorage.Protected };
+    public bool IsStored => _kind is FogSecretKind.Protected or FogSecretKind.Plain && _input.Length == 0 && KindOf(_read()) == _kind;
 
     /// <summary>Relit le preset et oublie la saisie.</summary>
     public void Reload()

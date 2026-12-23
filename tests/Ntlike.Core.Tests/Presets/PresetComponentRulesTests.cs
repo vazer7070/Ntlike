@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
@@ -96,7 +97,7 @@ public class PresetComponentRulesTests
         var preset = new Preset { Name = "Test" };
         preset.Components.RemovePaths.Add(path);
         var context = TestContexts.Create(preset, build: Build);
-        _ = ComponentPlanner.RemoveComponents(context).ToList();
+        _ = SystemContentPlanner.Remove(context).ToList();
 
         var planned = context.Issues.Where(i => i.Code is "NTL-COMP-004" or "NTL-COMP-005").Select(i => (i.Code == "NTL-COMP-004" ? "NTL-COMP-115" : "NTL-COMP-109", i.Message));
 

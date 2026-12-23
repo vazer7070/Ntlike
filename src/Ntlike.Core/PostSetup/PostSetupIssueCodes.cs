@@ -152,4 +152,7 @@ public static class PostSetupIssueCodes
 
     /// <summary>Avertissement : options winget sans effet pour un paquet récupéré à la construction.</summary>
     public const string EmbeddedWingetArguments = "NTL-POST-048";
+
+    /// <summary>Avertissement : commandes de première session du fichier de réponses qu'un redémarrage de la post-installation peut couper.</summary>
+    public const string FirstLogonCommandsCut = "NTL-POST-049";
 }

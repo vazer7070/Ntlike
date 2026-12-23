@@ -41,7 +41,8 @@ public sealed class LinuxSectionChecker(IPlanInputs inputs)
     {
         var files = options.Network.Connections.Select((p, i) => (p, $"linux.network.connections[{i}]"))
             .Concat(options.Security.Authorities.Select((p, i) => (p, $"linux.security.authorities[{i}]")))
-            .Concat(options.Software.Items.Select((s, i) => (LinuxSoftwareFiles.IsFile(s) ? s.Source : string.Empty, $"linux.software.items[{i}].source")));
+            .Concat(options.Software.Items.Select((s, i) => (LinuxSoftwareFiles.IsFile(s) ? s.Source : string.Empty, $"linux.software.items[{i}].source")))
+            .Concat(options.Scripts.Items.Select((s, i) => (string.IsNullOrWhiteSpace(s.Content) ? s.Path ?? string.Empty : string.Empty, $"linux.scripts.items[{i}].path")));
         foreach (var (path, property) in files)
         {
             cancellationToken.ThrowIfCancellationRequested();

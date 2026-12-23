@@ -11,6 +11,8 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Secrets** (`FogSecretFieldViewModel`) : chiffrés si Windows le permet, sinon demandés à la construction. En clair seulement par choix.
 - **Champs à liste** : les listes du serveur sont des suggestions ; un numéro ou un nom absent de la liste est accepté.
 - **Opérations** (`FogOperation`) : une à la fois par section, annulable, erreur en une ligne et détail à la demande (`FogErrors`).
+- **Modifier un poste** : seul ce qui a changé est envoyé. Les listes sont relues si le poste cite une image, un snapin ou un groupe
+  inconnu ; un snapin qui le reste est montré par son numéro et gardé. « Relire les postes » relit aussi les listes.
 - **Postes en lot** : seuls les champs remplis sont écrits. Le refus d'un poste n'arrête pas les autres.
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section

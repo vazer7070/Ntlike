@@ -5,6 +5,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Remove;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
@@ -22,6 +23,7 @@ public sealed partial class FileCopyListViewModel : ObservableObject
     private readonly FileCopyChecker _checker;
     private readonly Action _changed;
     private readonly LatestTask _checking = new();
+    private readonly TypedTexts _typed = new();
 
     /// <param name="changed">Appelé après chaque modification.</param>
     public FileCopyListViewModel(ProjectSession session, IDialogService dialogs, PresetPathResolver paths, FileCopyChecker checker, Action changed)
@@ -45,10 +47,10 @@ public sealed partial class FileCopyListViewModel : ObservableObject
     /// <summary>Dossier <c>$OEM$</c> fusionné dans l'image.</summary>
     public string? OemFolder
     {
-        get => _session.Preset.Settings.OemFolder;
+        get => _typed.Show(_session.Preset.Settings.OemFolder);
         set
         {
-            var folder = PresetPathResolver.Clean(value);
+            var folder = _typed.Keep(value, PresetPathResolver.Clean(value));
             if (folder != _session.Preset.Settings.OemFolder)
             {
                 _session.Preset.Settings.OemFolder = folder;
@@ -191,7 +193,7 @@ public sealed partial class FileCopyListViewModel : ObservableObject
     [RelayCommand]
     private void BrowseOemFolder()
     {
-        if (_dialogs.OpenFolder("Dossier $OEM$", _paths.TryResolve(OemFolder) ?? _paths.PresetDirectory) is { } folder)
+        if (_dialogs.OpenFolder("Dossier $OEM$", _paths.TryResolve(_session.Preset.Settings.OemFolder) ?? _paths.PresetDirectory) is { } folder)
         {
             OemFolder = _paths.ToPortablePath(folder);
         }

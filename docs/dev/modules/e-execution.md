@@ -175,7 +175,7 @@ reprise impossible) s'appliquent aussi en simulation.
 | `MessageAction` | `Info` → `Output` ; `Warning` → avertissement de l'étape. |
 | `ApplyRegistryAction` | Toutes les opérations sont **validées d'abord** (clé vide, racine inconnue, données DWORD/QWORD/binaires invalides) : une seule invalide fait échouer l'action sans rien écrire (message : numéro de l'opération, description masquée, cause). Puis `IRegistryEditor` (absent ou indisponible → échec explicite), jeton `{ControlSet}` résolu par la valeur `Select\Current` de chaque ruche SYSTEM (`ControlSetResolver`, journalisé), `Apply(operations, Verify)` ; ses avertissements deviennent ceux de l'étape. |
 | `UnhidePackagesAction` | `IRegistryEditor.UnhidePackages(SoftwareMountKey, token)` (absent ou indisponible → échec explicite) : chaque paquet CBS de la ruche SOFTWARE montée reçoit `Visibility = 1` et perd sa sous-clé `Owners`. Une ligne de bilan (nombre de paquets, valeurs modifiées, sous-clés supprimées). Les paquets non modifiés sont détaillés dans le journal et résumés en un avertissement ; l'action n'échoue que si aucun paquet n'est trouvé ou modifiable. Voir `b-registry-files.md`. |
-| `DismPatternAction` (5 types) | Motifs normalisés (vides ignorés, doublons retirés) ; `!` conserve ce qu'il désigne (`RemovalPatterns`) ; aucun motif → avertissement. Liste via `IDismService` (image hors ligne), correspondance via `DismPatternMatcher` ; aucun élément → avertissement ; motifs sans correspondance → information. Une commande dism.exe par élément (`DismPatternMatcher.RemoveArguments` : `/English`, `/LogPath`, `/ScratchDir`, codes 0 et 3010, sortie DISM). `ContinueOnItemError` : l'échec d'un élément devient un avertissement. |
+| `DismPatternAction` (5 types) | Motifs normalisés (vides ignorés, doublons retirés) ; `!` conserve ce qu'il désigne (`RemovalPatterns`) ; aucun motif → avertissement. Liste via `IDismService` (image hors ligne), correspondance via `DismPatternMatcher` ; aucun élément → avertissement ; motifs qui ne désignent aucun élément, même conservé → information « Motifs sans correspondance ». Une commande dism.exe par élément (`DismPatternMatcher.RemoveArguments` : `/English`, `/LogPath`, `/ScratchDir`, codes 0 et 3010, sortie DISM). `ContinueOnItemError` : l'échec d'un élément devient un avertissement. Paquet refusé avec `0x800F0805` après le retrait d'un autre (deux versions du même) : la liste est relue ; absent ou en cours de retrait, il compte comme retiré, avec une ligne d'information. |
 
 ### 1.8 Journal
 
@@ -400,7 +400,8 @@ le « finally » de l'étape et les retours arrière s'exécutent (code 1).
 provisionnées, `/LogPath`), analyse les blocs « Clé : Valeur », applique les mêmes filtres d'état que `DismPatternMatcher`
 (capacités et paquets absents ignorés, fonctionnalités activées — ou désactivées avec charge utile si `RemovePayload`,
 pilotes intégrés ignorés), compare les motifs avec `-like` (crochets échappés : `Nom[1]` est littéral ; `!` : à conserver) puis lance une
-commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments`.
+commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments` (`0x800F0805` : même relecture que l'exécuteur,
+`Test-NtlPackageGone`).
 
 ## 5. Aperçu texte : `PlanTextRenderer`
 
@@ -433,7 +434,7 @@ commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments`
 | `SensitiveContentParameter` | Paramètre `-SensitiveN` attendu par le script (nom, étape, chemin, nom de fichier, retour arrière). |
 | `PlanTextRenderer` | `Render`, `DescribeAction`, `DescribeActionDetails` (avec ou sans masqueur), `PhaseLabel`, `SeverityLabel`. |
 | `PlanScopes` | `OpenScopesBefore` (portées ouvertes avant une étape), `LastStepOf` (étape qui ferme une portée), `IndexOf` (recherche d'étape comme la reprise), `SafeResumeStepId` (point de reprise sûr, pour proposer une reprise dans l'interface). |
-| `DismPatternMatcher`, `DismPatternMatch` | `Match` (aperçu de ce qu'une action dynamique supprimera sur une image réelle), `UnmatchedPatterns`, `NormalizePatterns`, `KindLabel`, `ListArguments`, `RemoveArguments`. |
+| `DismPatternMatcher`, `DismPatternMatches`, `DismPatternMatch` | `Match` (aperçu de ce qu'une action dynamique supprimera sur une image réelle, et ses `UnmatchedPatterns`), `NormalizePatterns`, `KindLabel`, `ListArguments`, `RemoveArguments`. |
 | `SecretMasker` | `Apply`, `Default`, `Mask`, `IsSensitiveName`, constructeur avec valeurs connues. |
 | `RecordingSecretResolver` | Enveloppe d'`ISecretResolver` : `Values` = secrets résolus pendant la planification. |
 

@@ -113,7 +113,7 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 ## 3. Déroulement de PostSetup.ps1
 
 1. Extraits « début » (`PostSetupHookStage.Early`) ;
-2. attente du réseau (`Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
+2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
    d'une étape ultérieure existe ; les hôtes testés sont ceux des logiciels : `cdn.winget.microsoft.com`, l'hôte du script
    Chocolatey, les hôtes des URL) ;
 3. extraits « avant les logiciels » ;
@@ -134,22 +134,36 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 `whenRequested` (redémarrage aussitôt si l'élément le demande) ou `always` (s'il réussit). Un seul mécanisme, pour les phases SetupComplete et
 FirstLogon :
 
-1. avant l'élément, la reprise est armée : l'avancement (étapes terminées et leur résultat, étape en cours, nombre de
-   redémarrages) est écrit dans `<Script>.resume.json` ;
+1. la reprise est armée au début de la phase, même sans `restartAfter` : une coupure de courant ou un redémarrage imprévu
+   n'arrête pas la suite. L'avancement (étapes terminées et leur résultat, étape en cours, nombre de redémarrages) est écrit
+   dans `<Script>.resume.json` avant et après chaque étape ;
 2. après l'élément, les étapes suivantes, le nettoyage et le redémarrage final sont laissés au passage suivant ;
    `shutdown /r /t 30` laisse SetupComplete.cmd se terminer ;
 3. le script est relancé avec `-Resume` par la tâche `\NTLike\PostSetupResume` (SYSTEM, au démarrage), par
-   `\NTLike\FirstLogonResume` (ouverture de session du même utilisateur, élevée), ou par la valeur RunOnce
-   `NTLikeFirstLogonResume` de cet utilisateur s'il n'est pas administrateur. Il continue dans le même journal et le même
-   `result.json`.
+   `\NTLike\FirstLogonResume` (ouverture de session du même utilisateur, élevée), ou par la valeur `Run`
+   `NTLikeFirstLogonResume` de cet utilisateur s'il n'est pas administrateur (`RunOnce` n'est pas toujours lu pour un
+   utilisateur standard, KB 2021405, et ne sert qu'une fois). Il continue dans le même journal et le même `result.json`.
 
-- Un installateur qui redémarre lui-même le poste n'est pas rejoué : son résultat vient de sa détection ; sans détection, il est
-  supposé acquis si un redémarrage était prévu, sinon noté en échec.
+- Une étape coupée recommence une fois si c'est une étape de NTLike (`-Replay`) ou si Windows a constaté un arrêt brutal
+  (événement 41 de `Kernel-Power`). Un installateur qui redémarre lui-même le poste n'est pas rejoué : son résultat vient de sa
+  détection ; sans détection, il est supposé acquis si un redémarrage était prévu, sinon noté en échec.
 - `maximumRestarts` (10) borne chaque phase, redémarrages non prévus compris ; au-delà, la suite continue et le redémarrage a lieu
   à la fin. Si la reprise ne peut pas être armée, la suite continue aussi sans redémarrer.
-- FirstLogon.ps1 attend la fin d'une phase SetupComplete interrompue (240 min au plus). Si la session s'ouvre pendant les 30 s
-  du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même
-  utilisateur ; avec `autoLogon.logonCount` à 1, cette ouverture n'est plus automatique.
+- PostSetup.ps1 tient le verrou `NTLike-PostSetup` : une seconde exécution s'arrête aussitôt, et Deferred.ps1 ne fait rien
+  tant que la phase n'est pas terminée.
+- FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue (240 min au plus, 15 min si elle ne tourne
+  plus). Si la session s'ouvre pendant les 30 s du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et
+  reprend à l'ouverture de session suivante du même utilisateur. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
+  n'ont pas cette protection (`NTL-POST-049`).
+- L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque
+  passage des deux scripts et avant chaque redémarrage) : le nombre à rendre (`logonCount` du preset moins la première
+  ouverture ; à défaut, ce qui reste au premier passage de FirstLogon.ps1) attend dans la valeur `NTLikeAutoLogonCount` de la clé
+  Winlogon, et `AutoLogonCount` garde trois unités d'avance. Avant un redémarrage, `DefaultDomainName` prend le nom que le poste
+  va porter ; après la jonction, les valeurs que Windows aurait changées sont remises (`Restore-NtlikeAutoLogon`). À la fin,
+  `Unprotect-NtlikeAutoLogon` rend le nombre et, s'il est nul, efface le mot de passe du registre. Une ouverture automatique sans
+  nombre, ou choisie entre-temps par un script pour un autre compte, n'est pas touchée. Limites : un utilisateur standard ne peut
+  rien écrire dans cette clé (`NTL-POST-131`), une jonction faite plus tard par le client FOG n'est pas suivie, et une coupure de
+  courant avant le premier passage de FirstLogon.ps1 consomme une ouverture.
 - La phase de chaque utilisateur ne redémarre pas : l'élément est exécuté, le redémarrage seulement journalisé.
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément
@@ -337,7 +351,7 @@ Espace de noms `Ntlike.Core.PostSetup`.
 | `PostSetupPlanner.CreateFirstLogonCommand()`, `FirstLogonCommandLine`, `FirstLogonLaunchCommand` | Commande contribuée au module Unattend (`UnattendCommand`, ordre 1000, ASCII, `cmd.exe /d /s /c "…"`) et commande `powershell.exe … -File FirstLogon.ps1` de la valeur RunOnce (REG_EXPAND_SZ, < 260 caractères). |
 | `PostSetupPlanner.DeferredMaxAttempts`, `AnswerFileCleanupGraceHours` | Constantes affichables (12 exécutions, 2 heures). |
 | `PostSetupPaths` | Noms et chemins (scripts, dossiers, tâche, valeur RunOnce, témoins, journaux). |
-| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-048`. |
+| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-049`. |
 | `Embedding.SoftwareDownloads.Find(context)`, `SoftwareDownload`, `SoftwareDownloader` | Logiciels à récupérer pendant la construction, et leur récupération. |
 | `ActiveSetupRegistration` | `Namespace`, `ComponentId(presetName)`, `VersionFor(timestamp)`, `DisplayName(presetName)`, `StubPath()`, `Operations(softwareMountRoot, presetName, timestamp)`. |
 | `SoftwareCatalog`, `SoftwareCatalogEntry`, `SoftwareInstallMethod` | Catalogue pour « Ajouter un logiciel » : `Entries`, `Find(id)`, `entry.Supports(method)`, `CreateItem(id, method, source)`. |

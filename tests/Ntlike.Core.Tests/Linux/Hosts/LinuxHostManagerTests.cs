@@ -75,6 +75,50 @@ public sealed class LinuxHostManagerTests(ITestOutputHelper output) : IDisposabl
         await manager.RemoveAsync();
     }
 
+    [Theory]
+    [InlineData(null, "/var/tmp/ntlike")]
+    [InlineData("/data", "/data/ntlike")]
+    [InlineData("/data/", "/data/ntlike")]
+    [InlineData("/data//./NTLike", "/data/NTLike/ntlike")]
+    [InlineData(" /srv/ntlike/ ", "/srv/ntlike")]
+    public void Work_happens_in_a_folder_of_its_own(string? chosen, string folder)
+    {
+        Assert.Equal(folder, LinuxHostSettings.WorkFolder(chosen));
+        Assert.Equal(folder, LinuxHostSettings.WorkFolder(folder));
+        Assert.Equal(folder, new LocalLinuxHost(chosen!).WorkDirectory);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removal_leaves_what_is_not_from_ntlike(bool hasOther)
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var settings = new LinuxHostSettings { Host = LinuxHostKind.Local, WorkDirectory = _directory + "/data" };
+        var manager = new LinuxHostManager(new LinuxHostSelector(new FakeWslMachine(_directory + "/state"), SecretResolver.Basic, () => settings), new FileDownloader(DownloadHttp.CreateClient()));
+        foreach (var name in new[] { "thèse/chapitre", "session-1/photos", "cache/navigateur", "ntlike/cache/apt", "ntlike/session-n0123456789ab/x", "ntlike/export.42/x" })
+        {
+            Directory.CreateDirectory($"{_directory}/data/{name}");
+        }
+
+        if (hasOther)
+        {
+            Directory.CreateDirectory(_directory + "/data/ntlike/session-photos");
+        }
+
+        await manager.RemoveAsync();
+
+        Assert.Equal(hasOther, Directory.Exists(_directory + "/data/ntlike"));
+        Assert.Equal(
+            hasOther ? ["cache", "cache/navigateur", "ntlike", "ntlike/session-photos", "session-1", "session-1/photos", "thèse", "thèse/chapitre"] : ["cache", "cache/navigateur", "session-1", "session-1/photos", "thèse", "thèse/chapitre"],
+            Directory.GetFileSystemEntries(_directory + "/data", "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(_directory + "/data", p)).Order(StringComparer.Ordinal));
+        await manager.RemoveAsync();
+    }
+
     [Fact]
     public async Task Restart_is_asked_after_the_platform()
     {

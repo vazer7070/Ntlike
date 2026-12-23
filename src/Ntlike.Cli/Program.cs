@@ -386,7 +386,7 @@ public static class Program
                 .WithExample("download", "list", "server", "--json");
             download.AddCommand<DownloadGetCommand>("get")
                 .WithDescription("Télécharge, vérifie et prépare une image.")
-                .WithExample("download", "get", "windows11-25h2-enterprise", "--language", "fr-FR", "-o", @"D:\ISO");
+                .WithExample("download", "get", "windows11-consumer", "--language", "fr-FR", "-o", @"D:\ISO");
             download.AddCommand<DownloadUrlCommand>("url")
                 .WithDescription("Télécharge une image à partir de son adresse.")
                 .WithExample("download", "url", "https://serveur.exemple.local/Win11.iso", "-o", @"D:\ISO\Win11.iso");

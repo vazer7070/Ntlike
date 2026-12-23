@@ -93,8 +93,8 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
 
     public string Slug
     {
-        get => Options.Slug;
-        set => Change(Options.Slug, (value ?? string.Empty).Trim(), v => Options.Slug = v, nameof(Slug));
+        get => Typed.Show(Options.Slug);
+        set => Change(Options.Slug, Typed.Keep(value, (value ?? string.Empty).Trim()), v => Options.Slug = v, nameof(Slug));
     }
 
     public string? ProfileName
@@ -113,8 +113,8 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
 
     public string? ProductKey
     {
-        get => Options.ProductKey;
-        set => Change(Options.ProductKey, Optional(value), v => Options.ProductKey = v, nameof(ProductKey));
+        get => Typed.Show(Options.ProductKey);
+        set => Change(Options.ProductKey, Typed.Keep(value, Optional(value)), v => Options.ProductKey = v, nameof(ProductKey));
     }
 
     public override void Reload()

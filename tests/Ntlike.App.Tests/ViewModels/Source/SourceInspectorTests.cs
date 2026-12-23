@@ -360,6 +360,8 @@ public sealed class SourceDiagnosticsTests
     [InlineData(22631, "10.0.22621.1", false)]
     [InlineData(19045, "10.0.19041.3636", false)]
     [InlineData(28000, "10.0.26200.1", true)]
+    [InlineData(26300, "10.0.26100.5074", false)]
+    [InlineData(18363, "10.0.18362.1", false)]
     [InlineData(26100, null, false)]
     public void ImageNewerThanDismIsDetected(int build, string? dism, bool expected) =>
         Assert.Equal(expected, SourceDiagnostics.IsNewerThanDism(build, dism is null ? null : Version.Parse(dism)));

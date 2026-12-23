@@ -34,8 +34,8 @@ public sealed partial class FogCaptureViewModel : FogSectionViewModel
 
     public string HostName
     {
-        get => Options.HostName;
-        set => Change(Options.HostName, (value ?? string.Empty).Trim(), v => Options.HostName = v, nameof(HostName));
+        get => Typed.Show(Options.HostName);
+        set => Change(Options.HostName, Typed.Keep(value, (value ?? string.Empty).Trim()), v => Options.HostName = v, nameof(HostName));
     }
 
     public int MemoryMb

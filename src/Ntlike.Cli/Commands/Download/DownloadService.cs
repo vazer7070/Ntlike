@@ -106,36 +106,46 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
     /// <summary>Ajoute un catalogue <c>products.xml</c> ou <c>.cab</c> aux images proposées.</summary>
     public Task<IReadOnlyList<DownloadableImage>> ImportAsync(string addressOrFile, CancellationToken cancellationToken) => Catalogs.ImportAsync(addressOrFile, cancellationToken);
 
-    /// <summary>Image désignée par un identifiant complet, ou par un identifiant sans langue et <paramref name="language"/>.</summary>
+    /// <summary>
+    /// Image désignée par un identifiant complet, avec ou sans langue, ou par une partie (<c>windows11-consumer</c>) : dans la langue
+    /// demandée, x64 de préférence, la version et le build les plus récents.
+    /// </summary>
     /// <exception cref="CliException">Aucune image, ou plusieurs.</exception>
     public async Task<DownloadableImage> FindAsync(string id, string? language, Action<string> warn, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(warn);
-        var name = id.Trim();
+        var request = new Request(id);
         var wanted = string.IsNullOrWhiteSpace(language) ? null : language.Trim();
-        var found = await SearchAsync(name, known => wanted is null ? known.Count == 1 : known.Any(i => i.Language.Equals(wanted, StringComparison.OrdinalIgnoreCase)), warn, cancellationToken).ConfigureAwait(false);
+        var known = request.Complete(KnownImages());
+        var found = (wanted is null ? known.Count == 1 : known.Exists(IsWanted)) ? known : await SearchAsync(request, warn, cancellationToken).ConfigureAwait(false);
         if (found.Count == 0)
         {
-            throw new CliException(ExitCodes.InvalidArguments, $"Image inconnue : {name}.", "Identifiants : ntlike download list");
+            throw Unknown(request.Name);
         }
 
-        var matching = wanted is null ? found : found.Where(i => i.Language.Equals(wanted, StringComparison.OrdinalIgnoreCase)).ToList();
-        return matching.Count switch
+        var complete = request.Complete(found);
+        var matching = complete.Exists(IsWanted) || complete.Exists(i => i.Id.Equals(request.Name, StringComparison.OrdinalIgnoreCase)) ? complete : found;
+        matching = matching.FindAll(IsWanted);
+        if (matching.Count == 0)
         {
-            1 => matching[0],
-            0 => throw new CliException(ExitCodes.InvalidArguments, $"Langue absente pour {name} : {language}.", "Langues : " + Languages(found)),
-            _ when matching.Select(i => i.Language).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1 =>
-                throw new CliException(ExitCodes.InvalidArguments, "Précisez la langue avec --language.", "Langues : " + Languages(found)),
-            _ => throw new CliException(ExitCodes.InvalidArguments, "Plusieurs images portent cet identifiant.", string.Join(" ; ", matching.Select(i => $"{i.Id} ({i.EditionText})"))),
-        };
+            throw new CliException(ExitCodes.InvalidArguments, $"Langue absente pour {request.Name} : {wanted}.", "Langues : " + Languages(found));
+        }
+
+        matching = Prefer(matching);
+        return matching.Count == 1 ? matching[0]
+            : matching.Select(i => i.Language).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1
+                ? throw new CliException(ExitCodes.InvalidArguments, "Précisez la langue avec --language.", "Langues : " + Languages(matching))
+                : throw Ambiguous(request.Name, matching);
+
+        bool IsWanted(DownloadableImage image) => wanted is null || image.Language.Equals(wanted, StringComparison.OrdinalIgnoreCase);
 
         static string Languages(IEnumerable<DownloadableImage> images) =>
             string.Join(", ", images.Select(i => i.Language).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>Page officielle d'une famille ou d'une image ; null si elle est inconnue.</summary>
-    /// <exception cref="CliException">Aucune image.</exception>
+    /// <exception cref="CliException">Aucune image, ou plusieurs qui n'ont pas la même page.</exception>
     public async Task<string?> PageAsync(string familyOrId, Action<string> warn, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(familyOrId);
@@ -145,9 +155,21 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
             return Catalogs.PageOf(family);
         }
 
-        var image = (await SearchAsync(familyOrId.Trim(), known => known.Count > 0, warn, cancellationToken).ConfigureAwait(false)).FirstOrDefault()
-            ?? throw new CliException(ExitCodes.InvalidArguments, $"Image inconnue : {familyOrId}.", "Identifiants : ntlike download list");
-        return PageOf(image);
+        var request = new Request(familyOrId);
+        var found = request.Complete(KnownImages());
+        if (found.Count == 0)
+        {
+            found = await SearchAsync(request, warn, cancellationToken).ConfigureAwait(false);
+            found = request.Complete(found) is { Count: > 0 } complete ? complete : Prefer(found);
+        }
+
+        var pages = found.DistinctBy(PageOf).ToList();
+        return pages.Count switch
+        {
+            0 => throw Unknown(request.Name),
+            1 => PageOf(pages[0]),
+            _ => throw Ambiguous(request.Name, found.DistinctBy(GroupId)),
+        };
     }
 
     /// <summary>Page officielle d'une image, ou celle de sa famille.</summary>
@@ -171,39 +193,94 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
     public Task RenewAsync(ImageLibrary library, string address, string? sha256, bool allowInsecure, CancellationToken cancellationToken) =>
         Downloader.RenewAsync(library, address, sha256, allowInsecure, cancellationToken: cancellationToken);
 
-    /// <summary>Images d'un identifiant, dans toutes les langues s'il n'en porte pas.</summary>
-    /// <param name="name">Identifiant, avec ou sans langue.</param>
-    /// <param name="isEnough">Vrai si les images à adresse connue répondent à la demande : aucune source en ligne n'est alors lue.</param>
-    /// <param name="warn">Reçoit les sources illisibles.</param>
-    /// <param name="cancellationToken">Annulation.</param>
-    private async Task<IReadOnlyList<DownloadableImage>> SearchAsync(string name, Func<IReadOnlyList<DownloadableImage>, bool> isEnough, Action<string> warn, CancellationToken cancellationToken)
-    {
-        var known = Matching(Families.SelectMany((Sources ?? DownloadSources.Default).IsoImagesOf));
-        if (isEnough(known) || ParseFamily(name.Split('-')[0]) is not { } family)
-        {
-            return known;
-        }
+    private static CliException Unknown(string name) => new(ExitCodes.InvalidArguments, $"Image inconnue : {name}.", "Identifiants : ntlike download list");
 
-        // La recherche par identifiant lit aussi le catalogue de la version ancienne ou la page d'évaluation.
-        if (await Catalogs.FindAsync(name, cancellationToken).ConfigureAwait(false) is { } exact)
+    private static CliException Ambiguous(string name, IEnumerable<DownloadableImage> images) =>
+        new(ExitCodes.InvalidArguments, $"Plusieurs images pour {name} : précisez l'identifiant.", string.Join("\n", images.Select(i => $"{i.Id} ({i.EditionText})")));
+
+    /// <summary>Entre plusieurs images : x64, puis la version et le build les plus récents.</summary>
+    private static List<DownloadableImage> Prefer(List<DownloadableImage> images)
+    {
+        var x64 = images.FindAll(i => i.Architecture == ImageArchitecture.Amd64);
+        return DownloadCatalog.Newest(x64.Count > 0 ? x64 : images).ToList();
+    }
+
+    private IEnumerable<DownloadableImage> KnownImages() => Families.SelectMany((Sources ?? DownloadSources.Default).IsoImagesOf);
+
+    /// <summary>Images dont l'identifiant contient toutes les parties demandées, dans toutes les langues ; lit les sources en ligne.</summary>
+    private async Task<List<DownloadableImage>> SearchAsync(Request request, Action<string> warn, CancellationToken cancellationToken)
+    {
+        if (request.Family is not null && await Catalogs.FindAsync(request.Name, cancellationToken).ConfigureAwait(false) is { } exact)
         {
             return [exact];
         }
 
-        var catalog = await Catalogs.LoadAsync(family, refresh: false, cancellationToken).ConfigureAwait(false);
-        var found = Matching(catalog.Images);
+        var found = new List<DownloadableImage>();
+        var problems = new List<string>();
+        foreach (var family in request.Families)
+        {
+            // La lecture par version ou par édition trouve aussi les versions anciennes et les pages d'évaluation.
+            var catalog = await Catalogs.LoadAsync(family, request.Query, refresh: false, cancellationToken).ConfigureAwait(false);
+            found.AddRange(catalog.Images.Where(request.Matches));
+            problems.AddRange(Problems(catalog, request.Query.Version));
+        }
+
         if (found.Count == 0)
         {
-            Problems(catalog, null).ForEach(warn);
+            problems.ForEach(warn);
         }
 
         return found;
+    }
 
-        List<DownloadableImage> Matching(IEnumerable<DownloadableImage> images)
+    /// <summary>Identifiant demandé, complet ou non.</summary>
+    private sealed class Request
+    {
+        private readonly List<string> _parts;
+
+        public Request(string id)
+        {
+            Name = id.Trim();
+            _parts = [.. Name.ToLowerInvariant().Split('-', StringSplitOptions.RemoveEmptyEntries)];
+            Family = ParseFamily(_parts.FirstOrDefault());
+            if (Family is not null)
+            {
+                _parts.RemoveAt(0);
+            }
+
+            var release = WindowsReleases.All.FirstOrDefault(r => (Family is null || r.Family == Family) && _parts.Contains(r.Label.Replace(" ", string.Empty, StringComparison.Ordinal).ToLowerInvariant()));
+            Families = Family is { } family ? [family] : release is null ? [] : FamiliesOf(release.Label).ToList();
+            Query = new DownloadQuery
+            {
+                Version = release?.Label,
+                EditionFamily = _parts.Contains("enterprise") ? DownloadEditionFamily.Enterprise : _parts.Contains("ltsc") ? DownloadEditionFamily.Ltsc : null,
+            };
+        }
+
+        public string Name { get; }
+
+        /// <summary>Famille nommée au début de l'identifiant.</summary>
+        public WindowsFamily? Family { get; }
+
+        /// <summary>Familles où chercher.</summary>
+        public IReadOnlyList<WindowsFamily> Families { get; }
+
+        /// <summary>Version et édition nommées : elles disent quelles sources lire.</summary>
+        public DownloadQuery Query { get; }
+
+        /// <summary>Images que l'identifiant désigne en entier, langue comprise ou non.</summary>
+        public List<DownloadableImage> Complete(IEnumerable<DownloadableImage> images)
         {
             var all = images.ToList();
-            var exact = all.Where(i => i.Id.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
-            return exact.Count > 0 ? exact : all.Where(i => GroupId(i).Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var exact = all.FindAll(i => i.Id.Equals(Name, StringComparison.OrdinalIgnoreCase));
+            return exact.Count > 0 ? exact : all.FindAll(i => GroupId(i).Equals(Name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Chaque partie de la demande est une partie de l'identifiant.</summary>
+        public bool Matches(DownloadableImage image)
+        {
+            var parts = image.Id.ToLowerInvariant().Split('-');
+            return (Family is null || image.Family == Family) && _parts.TrueForAll(p => parts.Contains(p));
         }
     }
 

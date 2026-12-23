@@ -21,9 +21,13 @@ public sealed partial class FogHostFormViewModel : ObservableObject
     private readonly List<string> _removedGroups = [];
     private readonly List<string> _snapins = [];
     private IReadOnlyList<string> _initialGroups = [];
-    private IReadOnlyList<FogSnapinLink> _initialSnapins = [];
+
+    /// <summary>Snapins du poste lus à l'ouverture, avec le texte qui les montre dans le champ.</summary>
+    private IReadOnlyList<(FogSnapinLink Link, string Text)> _initialSnapins = [];
     private int? _imageId;
-    private int? _initialImageId;
+
+    /// <summary>Valeurs lues à l'ouverture : seules celles qui ont changé sont envoyées. Vides en lot et pour un nouveau poste.</summary>
+    private Values _initial = new();
 
     [ObservableProperty]
     private string _name = string.Empty;
@@ -145,6 +149,15 @@ public sealed partial class FogHostFormViewModel : ObservableObject
             links = (await client.ListAllAsync<FogSnapinLink>(FogClasses.SnapinAssociation, new FogQuery().Where("hostID", row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), token))
                 .Where(l => l.HostId == row.Id)
                 .ToList();
+
+            // Image, groupe ou snapin créé dans l'interface web depuis la connexion.
+            var lists = _context.Connection.Lists;
+            if ((host.ImageId is { } image and > 0 && lists.Images.All(i => i.Id != image))
+                || links.Any(l => l.SnapinId is { } snapin && lists.Snapins.All(s => s.Id != snapin))
+                || GroupNames(row).Except(lists.Groups.Select(g => g.Name), StringComparer.OrdinalIgnoreCase).Any())
+            {
+                await _context.Connection.ReloadListsAsync(token);
+            }
         });
         if (host is null)
         {
@@ -154,17 +167,22 @@ public sealed partial class FogHostFormViewModel : ObservableObject
         Name = host.Name ?? string.Empty;
         Macs = string.Join(Environment.NewLine, host.Macs is { Count: > 0 } macs ? macs : row.Macs);
         Description = host.Description ?? string.Empty;
-        _imageId = _initialImageId = host.ImageId is > 0 ? host.ImageId : null;
+        _imageId = host.ImageId is > 0 ? host.ImageId : null;
         JoinsDomain = host.UseAd is "1" or "true" or "True";
         Domain = host.AdDomain ?? string.Empty;
         OrganizationalUnit = host.AdOu ?? string.Empty;
         DomainUser = host.AdUser ?? string.Empty;
         Enforce = host.Enforce;
-        _initialGroups = row.Groups.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _initial = Current();
+        _initialGroups = GroupNames(row);
         _groups.AddRange(_initialGroups);
-        _initialSnapins = links;
+
+        // Un snapin qui reste inconnu est montré par son numéro : il n'est retiré que si l'utilisateur l'efface.
         var names = _context.Connection.Lists.Snapins.ToDictionary(s => s.Id, s => s.Name);
-        _snapins.AddRange(links.Where(l => l.SnapinId is { } id && names.ContainsKey(id)).Select(l => names[l.SnapinId!.Value]).Distinct(StringComparer.OrdinalIgnoreCase));
+        _initialSnapins = links.Where(l => l is { Id: not null, SnapinId: not null })
+            .Select(l => (l, names.GetValueOrDefault(l.SnapinId!.Value) ?? l.SnapinId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .ToList();
+        _snapins.AddRange(_initialSnapins.Select(s => s.Text).Distinct(StringComparer.OrdinalIgnoreCase));
         Image.Reload();
         Groups.Reload();
         Snapins.Reload();
@@ -226,31 +244,38 @@ public sealed partial class FogHostFormViewModel : ObservableObject
                 AdPassword = Typed(DomainPassword),
                 ProductKey = Typed(ProductKey),
                 Groups = await GroupIdsAsync(client, Groups.Names, token),
-                Snapins = SnapinIds(),
+                Snapins = SnapinIds(Snapins.Names),
             },
             token);
     }
 
     private async Task UpdateAsync(FogApiClient client, FogHostRow host, CancellationToken token)
     {
+        var values = Current();
         var wantsDomain = JoinsDomain == true;
-        await client.UpdateHostAsync(
-            host.Id,
-            new FogHostUpdate
-            {
-                Name = IsBulk ? null : Name.Trim(),
-                Description = IsBulk ? OptionalText(Description) : Description.Trim(),
-                Macs = IsBulk ? null : MacList(),
-                ImageId = _imageId ?? (!IsBulk && _initialImageId is not null ? 0 : null),
-                Enforce = Enforce,
-                UseAd = JoinsDomain,
-                AdDomain = wantsDomain ? Domain.Trim() : null,
-                AdOu = wantsDomain ? OrganizationalUnit.Trim() : null,
-                AdUser = wantsDomain ? DomainUser.Trim() : null,
-                AdPassword = wantsDomain ? Typed(DomainPassword) : null,
-                ProductKey = Typed(ProductKey),
-            },
-            token);
+        var joins = wantsDomain && _initial.JoinsDomain != true;
+        var password = wantsDomain ? Typed(DomainPassword) : null;
+        var key = Typed(ProductKey);
+        if (values != _initial || password is not null || key is not null)
+        {
+            await client.UpdateHostAsync(
+                host.Id,
+                new FogHostUpdate
+                {
+                    Name = IfChanged(values.Name, _initial.Name),
+                    Description = IfChanged(values.Description, _initial.Description),
+                    Macs = values.Macs == _initial.Macs ? null : MacList(),
+                    ImageId = values.ImageId == _initial.ImageId ? null : values.ImageId ?? 0,
+                    Enforce = Enforce == _initial.Enforce ? null : Enforce,
+                    UseAd = JoinsDomain == _initial.JoinsDomain ? null : JoinsDomain,
+                    AdDomain = joins ? values.Domain : wantsDomain ? IfChanged(values.Domain, _initial.Domain) : null,
+                    AdOu = joins ? values.OrganizationalUnit : wantsDomain ? IfChanged(values.OrganizationalUnit, _initial.OrganizationalUnit) : null,
+                    AdUser = joins ? values.DomainUser : wantsDomain ? IfChanged(values.DomainUser, _initial.DomainUser) : null,
+                    AdPassword = password,
+                    ProductKey = key,
+                },
+                token);
+        }
 
         foreach (var group in await GroupIdsAsync(client, Groups.Names.Except(_initialGroups, StringComparer.OrdinalIgnoreCase), token))
         {
@@ -266,13 +291,12 @@ public sealed partial class FogHostFormViewModel : ObservableObject
             }
         }
 
-        var wanted = SnapinIds();
-        if (wanted.Except(_initialSnapins.Select(l => l.SnapinId ?? 0)).ToList() is { Count: > 0 } added)
+        if (SnapinIds(Snapins.Names.Except(_initialSnapins.Select(s => s.Text), StringComparer.OrdinalIgnoreCase)) is { Count: > 0 } added)
         {
             await client.AddSnapinsToHostsAsync([host.Id], added, token);
         }
 
-        foreach (var link in _initialSnapins.Where(l => l is { Id: not null, SnapinId: { } snapin } && !wanted.Contains(snapin)))
+        foreach (var (link, _) in _initialSnapins.Where(s => !Snapins.Names.Contains(s.Text, StringComparer.OrdinalIgnoreCase)))
         {
             await client.DeleteAsync(FogClasses.SnapinAssociation, link.Id!.Value, token);
         }
@@ -294,10 +318,10 @@ public sealed partial class FogHostFormViewModel : ObservableObject
         return ids;
     }
 
-    private IReadOnlyList<int> SnapinIds()
+    private IReadOnlyList<int> SnapinIds(IEnumerable<string> names)
     {
         var known = _context.Connection.Lists.Snapins;
-        return Snapins.Names
+        return names
             .Select(n => known.FirstOrDefault(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase))?.Id
                 ?? throw new ArgumentException($"Le snapin « {n} » n'existe pas dans FOG."))
             .Distinct()
@@ -318,7 +342,23 @@ public sealed partial class FogHostFormViewModel : ObservableObject
         return macs.Length == 0 ? throw new ArgumentException("Indiquez au moins une adresse MAC.") : macs;
     }
 
-    private static string? OptionalText(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    private static IReadOnlyList<string> GroupNames(FogHostRow row) =>
+        row.Groups.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string? IfChanged(string value, string initial) => value == initial ? null : value;
+
+    private Values Current() => new()
+    {
+        Name = Name.Trim(),
+        Macs = Macs.Trim(),
+        Description = Description.Trim(),
+        ImageId = _imageId,
+        JoinsDomain = JoinsDomain,
+        Domain = Domain.Trim(),
+        OrganizationalUnit = OrganizationalUnit.Trim(),
+        DomainUser = DomainUser.Trim(),
+        Enforce = Enforce,
+    };
 
     private static SecretValue? Typed(string text) => string.IsNullOrWhiteSpace(text) ? null : SecretValue.FromPlain(text);
 
@@ -330,6 +370,28 @@ public sealed partial class FogHostFormViewModel : ObservableObject
             || string.Equals(realm, domain.Domain?.Trim(), StringComparison.OrdinalIgnoreCase)
             ? user
             : realm + "\\" + user;
+    }
+
+    /// <summary>Valeurs du poste montrées dans le formulaire.</summary>
+    private sealed record Values
+    {
+        public string Name { get; init; } = string.Empty;
+
+        public string Macs { get; init; } = string.Empty;
+
+        public string Description { get; init; } = string.Empty;
+
+        public int? ImageId { get; init; }
+
+        public bool? JoinsDomain { get; init; }
+
+        public string Domain { get; init; } = string.Empty;
+
+        public string OrganizationalUnit { get; init; } = string.Empty;
+
+        public string DomainUser { get; init; } = string.Empty;
+
+        public bool? Enforce { get; init; }
     }
 
     /// <summary>Snapin associé à un poste.</summary>

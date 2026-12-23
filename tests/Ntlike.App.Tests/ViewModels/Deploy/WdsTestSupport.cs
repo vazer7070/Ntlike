@@ -141,6 +141,12 @@ internal sealed class FakeWdsServer : IWdsServerClient
         Commands.Add("bloquer");
     }
 
+    public async Task ShareDhcpPortAsync(string? server, CancellationToken cancellationToken = default)
+    {
+        await WaitAsync(cancellationToken);
+        Commands.Add("port DHCP");
+    }
+
     private async Task WaitAsync(CancellationToken cancellationToken)
     {
         if (Gate is not null)

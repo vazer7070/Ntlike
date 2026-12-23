@@ -28,7 +28,8 @@ public sealed record LinuxRemovalEffect
 
 /// <summary>
 /// Dépendances des paquets d'une image : calcule sans l'image ni son gestionnaire ce qu'un retrait emporte, comme <c>apt-get purge</c> et
-/// <c>--autoremove</c>. Seule différence : un métapaquet retiré par son nom emporte tout ce qu'il était seul à demander.
+/// <c>--autoremove</c>. Deux différences : un métapaquet retiré par son nom emporte tout ce qu'il était seul à demander ; un paquet de base
+/// n'est jamais inutile.
 /// </summary>
 /// <remarks>Même calcul que <c>Templates/Linux/common/packages-effect.sh</c>, qui l'applique dans l'image.</remarks>
 public sealed partial class LinuxPackageGraph
@@ -37,6 +38,8 @@ public sealed partial class LinuxPackageGraph
 
     /// <summary>Paquets dont une dépendance peut être satisfaite par la clé.</summary>
     private readonly Dictionary<string, List<LinuxPackage>> _users = new(StringComparer.Ordinal);
+
+    private static readonly HashSet<string> Base = new(LinuxRemovalRequest.BasePackages, StringComparer.Ordinal);
 
     private readonly HashSet<string> _kernels;
     private readonly HashSet<string> _unusedBefore;
@@ -174,7 +177,7 @@ public sealed partial class LinuxPackageGraph
     private HashSet<string> Unused(HashSet<string> gone, HashSet<string> asked, IEnumerable<string> wanted)
     {
         var seen = _packages.Values
-            .Where(p => !gone.Contains(p.Name) && (!p.IsAutomatic || p.IsEssential || p.IsRequired || p.IsHeld || _kernels.Contains(p.Name) || NeverUnused().IsMatch(p.Name)))
+            .Where(p => !gone.Contains(p.Name) && (!p.IsAutomatic || p.IsEssential || p.IsRequired || p.IsHeld || Base.Contains(p.Name) || _kernels.Contains(p.Name) || NeverUnused().IsMatch(p.Name)))
             .Select(p => p.Name).Concat(wanted).ToHashSet(StringComparer.Ordinal);
 
         // Un métapaquet qui part par conséquence laisse ce qu'il demandait ; retiré par son nom, il l'emporte.

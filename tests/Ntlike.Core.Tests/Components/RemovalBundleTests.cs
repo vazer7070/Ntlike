@@ -122,7 +122,8 @@ public class RemovalBundleTests
         Assert.True(result.Components.UnhidePackages);
         Assert.Equal(["!SvcGarde", "SvcA"], result.Services.Remove);
         Assert.Equal([("svcregle", ServiceStartMode.Manual), ("SvcA2", ServiceStartMode.Disabled)], result.Services.Changes.Select(c => (c.Name, c.StartMode)));
-        Assert.Equal(["1", "0"], result.Registry.Operations.Select(o => o.Data));
+        Assert.Equal(["0"], result.Registry.Operations.Select(o => o.Data));
+        Assert.Equal(["1"], BundleExpansion.RegistryOperations(preset, catalog).Select(o => o.Data));
 
         Assert.Equal(["Utilisateur*"], preset.Components.RemoveAppx);
         Assert.Single(preset.Services.Changes);
@@ -130,6 +131,98 @@ public class RemovalBundleTests
         Assert.False(preset.Components.UnhidePackages);
         Assert.Equal(["Contoso.A*", "Contoso.Commun*"], BundleExpansion.Contents(catalog.Find("a")!, catalog).RemoveAppx);
         Assert.Same(preset.Components.RemoveAppx, BundleExpansion.Apply(new Preset { Components = { RemoveAppx = preset.Components.RemoveAppx } }, catalog).Components.RemoveAppx);
+    }
+
+    [Fact]
+    public void Apply_KeepsTheServicesThatThePresetStarts()
+    {
+        var catalog = new BundleCatalog([new RemovalBundle { Id = "a", Name = "A", RemoveServices = ["SvcA", "SvcB", "SvcC", "SvcD", "Pilote*"] }]);
+        var preset = new Preset();
+        preset.Components.RemoveBundles = ["a"];
+        preset.Services.Changes =
+        [
+            new ServiceChange { Name = " svca ", StartMode = ServiceStartMode.Manual },
+            new ServiceChange { Name = "SvcB", StartMode = ServiceStartMode.Disabled },
+            new ServiceChange { Name = "SvcC", StartMode = ServiceStartMode.Automatic },
+            new ServiceChange { Name = "SvcD", StartMode = ServiceStartMode.Manual },
+            new ServiceChange { Name = "SvcD", StartMode = ServiceStartMode.Disabled },
+            new ServiceChange { Name = "Pilote2", StartMode = ServiceStartMode.Manual },
+            new ServiceChange { Name = "Pilote3", StartMode = ServiceStartMode.Manual },
+        ];
+        preset.Services.Remove = ["SvcC", "*3"];
+
+        // Seul un service listé dans services.remove est supprimé malgré le mode de démarrage choisi.
+        Assert.Equal(["SvcC", "*3", "SvcB", "SvcD", "Pilote*", "!Pilote2"], BundleExpansion.Apply(preset, catalog).Services.Remove);
+        Assert.Equal(["SvcC", "*3"], preset.Services.Remove);
+    }
+
+    [Fact]
+    public void Plan_GivesTheLastWordToThePreset()
+    {
+        const string windowsUpdate = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
+        var preset = new Preset { Name = "Priorité" };
+        preset.Components.RemoveBundles = ["telemetry", "smartscreen", "windows-update", "remote-desktop"];
+        preset.Registry.Tweaks = ["edge.enforce-smartscreen", "remote.enable-rdp"];
+        preset.Registry.RegFiles = [@"D:\essai.reg"];
+        preset.Registry.Operations = [new RegistryOperation { Kind = RegistryOperationKind.DeleteValue, Key = windowsUpdate, Name = "NoAutoUpdate" }];
+        preset.Services.Changes = [new ServiceChange { Name = "DiagTrack", StartMode = ServiceStartMode.Manual }];
+        var inputs = new InMemoryPlanInputs().AddText(
+            @"D:\essai.reg",
+            "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\System]\r\n\"EnableSmartScreen\"=dword:00000001\r\n");
+
+        var plan = new PlanBuilder(inputs: inputs).Build(preset, TestContexts.IsoRequest(6));
+
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        var step = plan.Steps.Single(s => s.Id.Contains(":registry:", StringComparison.Ordinal));
+        Assert.StartsWith("Registre hors ligne : ensembles, réglages, fichiers .reg", step.Title, StringComparison.Ordinal);
+        var operations = step.Actions.OfType<ApplyRegistryAction>().Single().Operations;
+        Assert.Equal(["0", "1"], Written("SmartScreenEnabled", @"\Edge"));
+        Assert.Equal(["0", "1"], Written("EnableSmartScreen", @"\System"));
+        Assert.Equal(["1", null], Written("NoAutoUpdate", @"\AU"));
+        Assert.Equal(["1", "0"], Written("fDenyTSConnections", @"\Terminal Server"));
+
+        var services = plan.Steps.Single(s => s.Id.Contains(":services-remove:", StringComparison.Ordinal)).Actions.OfType<PowerShellAction>().Single().Script;
+        Assert.DoesNotContain("DiagTrack", services, StringComparison.Ordinal);
+        Assert.Contains("wuauserv", services, StringComparison.Ordinal);
+        Assert.Equal(["3"], Written("Start", @"\DiagTrack"));
+
+        IEnumerable<string?> Written(string name, string key) =>
+            operations.Where(o => o.Name == name && o.Key.EndsWith(key, StringComparison.OrdinalIgnoreCase)).Select(o => o.Data);
+    }
+
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void TweaksAndTheirUndoWinOverTheBundles(string id)
+    {
+        foreach (var tweak in TweakCatalog.Default.Entries)
+        {
+            var bundle = BundleExpansion.Contents(BundleCatalog.Default.Find(id)!);
+            var values = tweak.AllOperations().Where(o => bundle.Registry.Any(b => Same(b, o))).ToList();
+            if (values.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var undo in new[] { false, true })
+            {
+                var preset = new Preset { Components = { RemoveBundles = [id] } };
+                preset.Registry.Tweaks = undo ? [] : [tweak.Id];
+                preset.Registry.Operations = undo ? [.. tweak.GetRevertOperations()] : [];
+                var context = TestContexts.Create(preset);
+                var written = RegistryPlanner.ApplyRegistry(context).Single().Actions.OfType<ApplyRegistryAction>().Single().Operations;
+                var expected = undo ? tweak.GetRevertOperations() : tweak.Resolve(context.Target!.Build, context.Target.Info).Operations;
+                foreach (var operation in expected.Where(o => values.Any(v => Same(v, o))))
+                {
+                    var last = written.Last(w => string.Equals(w.Name, operation.Name, StringComparison.OrdinalIgnoreCase) && Tail(w.Key) == Tail(operation.Key));
+                    Assert.True((last.Kind, last.Data) == (operation.Kind, operation.Data), $"{id} / {tweak.Id} : {operation}");
+                }
+            }
+        }
+
+        static bool Same(RegistryOperation a, RegistryOperation b) =>
+            string.Equals(a.Key, b.Key, StringComparison.OrdinalIgnoreCase) && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+
+        static string Tail(string key) => string.Join('\\', key.Split('\\').TakeLast(2)).ToUpperInvariant();
     }
 
     [Fact]

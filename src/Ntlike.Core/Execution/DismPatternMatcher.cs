@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -11,6 +12,19 @@ namespace Ntlike.Core.Execution;
 /// <param name="DisplayName">Nom lisible (DisplayName d'une application, nom d'origine d'un pilote…).</param>
 /// <param name="Pattern">Premier motif ayant retenu l'élément.</param>
 public sealed record DismPatternMatch(string Name, string DisplayName, string Pattern);
+
+/// <summary>Éléments retenus par une action DISM dynamique.</summary>
+public sealed class DismPatternMatches : ReadOnlyCollection<DismPatternMatch>
+{
+    internal DismPatternMatches(IList<DismPatternMatch> matches, IReadOnlyList<string> unmatchedPatterns)
+        : base(matches)
+    {
+        UnmatchedPatterns = unmatchedPatterns;
+    }
+
+    /// <summary>Motifs de retrait qui ne désignent aucun élément, même conservé (les motifs <c>!</c> n'en font pas partie).</summary>
+    public IReadOnlyList<string> UnmatchedPatterns { get; }
+}
 
 /// <summary>
 /// Résolution des actions DISM dynamiques (<see cref="DismPatternAction"/>) contre le contenu réel de l'image : motifs à
@@ -34,7 +48,7 @@ public static class DismPatternMatcher
     /// <summary>Motifs utilisables (non vides, sans espaces de bord ni doublon), <c>!</c> compris.</summary>
     public static IReadOnlyList<string> NormalizePatterns(IEnumerable<string>? patterns) => RemovalPatterns.Normalize(patterns);
 
-    public static IReadOnlyList<DismPatternMatch> Match(RemoveProvisionedAppxAction action, IEnumerable<AppxPackageInfo> packages)
+    public static DismPatternMatches Match(RemoveProvisionedAppxAction action, IEnumerable<AppxPackageInfo> packages)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(packages);
@@ -46,7 +60,7 @@ public static class DismPatternMatcher
             p => [p.DisplayName, p.PackageName]);
     }
 
-    public static IReadOnlyList<DismPatternMatch> Match(RemoveCapabilitiesAction action, IEnumerable<CapabilityInfo> capabilities)
+    public static DismPatternMatches Match(RemoveCapabilitiesAction action, IEnumerable<CapabilityInfo> capabilities)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -58,7 +72,7 @@ public static class DismPatternMatcher
             c => [c.Name, NameBeforeTilde(c.Name)]);
     }
 
-    public static IReadOnlyList<DismPatternMatch> Match(DisableFeaturesAction action, IEnumerable<FeatureInfo> features)
+    public static DismPatternMatches Match(DisableFeaturesAction action, IEnumerable<FeatureInfo> features)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(features);
@@ -70,7 +84,7 @@ public static class DismPatternMatcher
             f => [f.Name]);
     }
 
-    public static IReadOnlyList<DismPatternMatch> Match(RemovePackagesAction action, IEnumerable<PackageInfo> packages)
+    public static DismPatternMatches Match(RemovePackagesAction action, IEnumerable<PackageInfo> packages)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(packages);
@@ -82,7 +96,7 @@ public static class DismPatternMatcher
             p => [p.Identity]);
     }
 
-    public static IReadOnlyList<DismPatternMatch> Match(RemoveDriversAction action, IEnumerable<DriverInfo> drivers)
+    public static DismPatternMatches Match(RemoveDriversAction action, IEnumerable<DriverInfo> drivers)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(drivers);
@@ -92,15 +106,6 @@ public static class DismPatternMatcher
             d => d.PublishedName,
             d => string.IsNullOrWhiteSpace(d.OriginalFileName) ? d.PublishedName : $"{d.PublishedName} ({WinPath.GetFileName(d.OriginalFileName)})",
             d => [d.PublishedName, d.OriginalFileName, d.OriginalFileName is null ? null : WinPath.GetFileName(d.OriginalFileName)]);
-    }
-
-    /// <summary>Motifs de retrait de l'action qui ne retiennent aucun élément (les motifs <c>!</c> n'en font pas partie).</summary>
-    public static IReadOnlyList<string> UnmatchedPatterns(DismPatternAction action, IReadOnlyList<DismPatternMatch> matches)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        ArgumentNullException.ThrowIfNull(matches);
-        var used = new HashSet<string>(matches.Select(m => m.Pattern), StringComparer.OrdinalIgnoreCase);
-        return RemovalPatterns.Parse(action.Patterns).Remove.Where(p => !used.Contains(p)).ToList();
     }
 
     /// <summary>Libellé français du type d'élément (pluriel), ex. « applications provisionnées ».</summary>
@@ -154,7 +159,7 @@ public static class DismPatternMatcher
                + " " + CommandLine.Option("ScratchDir", layout.ScratchDirectory);
     }
 
-    private static IReadOnlyList<DismPatternMatch> Collect<T>(
+    private static DismPatternMatches Collect<T>(
         IReadOnlyList<string> rawPatterns,
         IEnumerable<T> items,
         Func<T, string> name,
@@ -164,13 +169,10 @@ public static class DismPatternMatcher
         var patterns = RemovalPatterns.Parse(rawPatterns);
         var result = new List<DismPatternMatch>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (patterns.IsEmpty)
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in patterns.IsEmpty ? [] : items)
         {
-            return result;
-        }
-
-        foreach (var item in items)
-        {
+            used.UnionWith(patterns.Matching(keys(item)));
             if (patterns.Match(keys(item)) is not { } pattern)
             {
                 continue;
@@ -183,7 +185,7 @@ public static class DismPatternMatcher
             }
         }
 
-        return result;
+        return new DismPatternMatches(result, patterns.Remove.Where(p => !used.Contains(p)).ToList());
     }
 
     private static string NameBeforeTilde(string identity)

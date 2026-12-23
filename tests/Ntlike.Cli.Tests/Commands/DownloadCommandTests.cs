@@ -222,6 +222,44 @@ public sealed class DownloadCommandTests : IDisposable
         Assert.Empty(_files.Requests);
     }
 
+    [Theory]
+    [InlineData("windows11-enterprise", "fr-FR", "windows11-26h2-enterprise-fr-fr")]
+    [InlineData("windows11-enterprise", "de-DE", "windows11-25h2-enterprise-de-de")]
+    [InlineData("w11-enterprise-fr", null, "windows11-26h2-enterprise-fr-fr")]
+    [InlineData("26h2-enterprise", "fr-fr", "windows11-26h2-enterprise-fr-fr")]
+    [InlineData("windows11-25h2-enterprise", "de-DE", "windows11-25h2-enterprise-de-de")]
+    [InlineData("windows11-26h2-arm64", "fr-FR", "windows11-26h2-enterprise-arm64-fr-fr")]
+    public void Get_AcceptsAPartOfAnIdentifier(string request, string? language, string expected)
+    {
+        _sources.IsoImages =
+        [
+            .. _sources.IsoImages, Image("windows11-26h2-enterprise", "26H2", "fr-FR", "en-US"), Image("windows11-25h2-enterprise", "25H2", "de-DE"),
+            Image("windows11-26h2-enterprise-arm64", "26H2", "fr-FR"),
+        ];
+
+        // Les adresses n'existent pas sur le serveur simulé : la première demande dit quelle image a été choisie.
+        string[] options = language is null ? [] : ["--language", language];
+        var result = _host.Run(["download", "get", request, .. options, "-o", _directory.File("images")]);
+
+        Assert.True(_files.Requests.Count > 0, result.All);
+        Assert.Equal(Server + expected + ".iso", _files.Requests[0].RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void Get_NamesTheImagesBetweenWhichItCannotChoose()
+    {
+        _sources.IsoImages = [.. _sources.IsoImages, Image("windows11-25h2-ltsc", "25H2", "fr-FR"), Image("windows11-24h2-ltsc", "24H2", "fr-FR")];
+
+        var several = _host.Run("download", "get", "windows11", "--language", "fr-FR");
+        var unknown = _host.Run("download", "get", "windows11-consumer", "--language", "fr-FR");
+
+        Assert.All([several, unknown], r => Assert.Equal(ExitCodes.InvalidArguments, r.ExitCode));
+        Assert.Contains("windows11-25h2-enterprise-fr-fr", several.Errors);
+        Assert.Contains("windows11-25h2-ltsc-fr-fr", several.Errors);
+        Assert.DoesNotContain("24h2", several.Errors);
+        Assert.Contains("Image inconnue", unknown.Errors);
+    }
+
     [Fact]
     public void Url_ChecksTheFingerprint()
     {
@@ -233,7 +271,7 @@ public sealed class DownloadCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, good.ExitCode);
         Assert.Equal(_directory.File(Path.Combine("a", "perso.iso")), good.Output.Trim().Split('\n')[^1].Trim());
-        Assert.Equal(ExitCodes.ExecutionFailed, bad.ExitCode);
+        Assert.Equal(ExitCodes.RemoteServiceFailed, bad.ExitCode);
         Assert.False(File.Exists(_directory.File(Path.Combine("b", "perso.iso"))));
         Assert.Equal(ExitCodes.RemoteServiceFailed, absent.ExitCode);
     }
@@ -243,6 +281,7 @@ public sealed class DownloadCommandTests : IDisposable
     {
         Assert.Equal("https://pages.exemple.local/10", _host.Run("download", "page", "windows10").Output.Trim());
         Assert.Equal("https://pages.exemple.local/2012", _host.Run("download", "page", "server-2012-en-us").Output.Trim());
+        Assert.Equal("https://pages.exemple.local/2012", _host.Run("download", "page", "server-en").Output.Trim());
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("download", "page", "inconnue").ExitCode);
     }
 
@@ -266,6 +305,13 @@ public sealed class DownloadCommandTests : IDisposable
         Assert.StartsWith("Téléchargement 100 %", written[20]);
         Assert.Equal(["Reprise", "Préparation   0 %", "Préparation  50 %"], written[21..].Select(l => l.Trim()));
     }
+
+    private static IsoImageSource Image(string id, string version, params string[] languages) => new()
+    {
+        Id = id, Family = WindowsFamily.Windows11, Version = version, Edition = "Entreprise", EditionFamily = DownloadEditionFamily.Enterprise,
+        Architecture = id.EndsWith("arm64", StringComparison.Ordinal) ? "arm64" : "x64", Build = version == "25H2" ? "26200.1" : null,
+        Images = [.. languages.Select(l => new IsoFileSource { Language = l, Address = Server + id + "-" + l.ToLowerInvariant() + ".iso" })],
+    };
 
     /// <summary>Index des versions anciennes, qui mène à un catalogue de Windows 10 1809.</summary>
     private void ServeOlder()

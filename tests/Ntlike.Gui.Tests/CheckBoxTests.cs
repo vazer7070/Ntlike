@@ -22,6 +22,44 @@ public class CheckBoxTests
         Assert.InRange(two, -1.5, 1.5);
     }
 
+    /// <summary>Texte coupé par la largeur, écrit en texte simple ou dans un <see cref="TextBlock"/>.</summary>
+    [Theory]
+    [InlineData("Box", true)]
+    [InlineData("Box", false)]
+    [InlineData("Circle", true)]
+    [InlineData("Circle", false)]
+    public void GlyphStaysOnTheFirstLineOfAWrappedText(string glyph, bool isPlain)
+    {
+        const string text = "Supprimer les autres copies de cette image";
+        var (lines, offset) = WpfHost.Run(() =>
+        {
+            ToggleButton button = glyph == "Box" ? new CheckBox() : new RadioButton();
+            button.Content = isPlain ? text : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
+            button.Width = 140;
+            button.FontSize = 13;
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            var window = new Window { Content = button, Width = 300, Height = 200, ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var label = (FrameworkElement)button.Template.FindName("Label", button);
+                var first = (FrameworkElement)button.Template.FindName("FirstLine", button);
+                var mark = (FrameworkElement)button.Template.FindName(glyph, button);
+                var centre = mark.TranslatePoint(new Point(0, mark.ActualHeight / 2), button).Y;
+                var line = first.DesiredSize.Height;
+                return (label.ActualHeight / line, centre - label.TranslatePoint(new Point(0, line / 2), button).Y);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        Assert.InRange(lines, 1.8, 4.2);
+        Assert.InRange(offset, -1.5, 1.5);
+    }
+
     /// <summary>Écart vertical entre le centre du glyphe et celui de la première ligne.</summary>
     private static double Offset(string glyph, double fontSize, int lines)
     {

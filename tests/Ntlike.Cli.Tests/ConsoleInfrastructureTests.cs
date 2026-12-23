@@ -177,7 +177,7 @@ public class ConsoleInfrastructureTests
         Assert.Contains("Relancez en administrateur.", text);
         Assert.Equal(ExitCodes.RemoteServiceFailed, Handle(new FogCertificateException("Empreinte différente"), out _));
         Assert.Equal(ExitCodes.RemoteServiceFailed, Handle(new HttpRequestException("Hôte introuvable"), out _));
-        Assert.Equal(ExitCodes.Error, Handle(new SecretResolutionException("Variable absente"), out _));
+        Assert.Equal(ExitCodes.ValidationFailed, Handle(new SecretResolutionException("Variable absente"), out _));
         Assert.Equal(ExitCodes.Error, Handle(new IOException("Disque plein"), out _));
     }
 

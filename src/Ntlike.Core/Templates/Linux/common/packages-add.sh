@@ -48,12 +48,13 @@ ntl_apt_update() {
     rm -f -- "${log:?}"
 }
 
+# Un dépôt illisible n'arrête rien : l'ajout échoue de lui-même si un paquet manque.
 ntl_packages_refresh() {
     case $NTL_FAMILY in
         debian) ntl_apt_update ;;
         redhat) ;;
-        suse) ntl_zypper refresh ;;
-        arch) ntl_pacman -Sy ;;
+        suse) ntl_zypper refresh || ntl_warn "Un dépôt n'a pas pu être lu." ;;
+        arch) ntl_pacman -Sy || ntl_warn "Un dépôt n'a pas pu être lu." ;;
         *) ntl_fail "Gestionnaire de paquets inconnu." ;;
     esac
 }
@@ -63,7 +64,7 @@ ntl_packages_check() {
     local text=''
     case $NTL_FAMILY in
         debian) text=$(dpkg --audit | grep -E '^ [a-z0-9]' | awk '{ printf "%s ", $1 }') || text='' ;;
-        redhat) text=$(rpm -Va --nofiles --nodigest --nosignature 2>/dev/null | sed 's/^Unsatisfied dependencies for //' | head -n 5 | tr '\n' ' ') || text='' ;;
+        redhat) text=$(rpm -Va --nofiles --nodigest --nosignature 2>/dev/null | sed -n '1,5s/^Unsatisfied dependencies for //p' | tr '\n' ' ') || text='' ;;
     esac
     [ -z "$text" ] || ntl_warn "Paquets à vérifier : $text"
 }

@@ -41,6 +41,10 @@ public class PagesTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>De deux scénarios du même nom, un seul serait essayé.</summary>
+    [Fact]
+    public void ScenarioNamesAreUnique() => Assert.Empty(GuiScenario.All.GroupBy(s => s.Name).Where(g => g.Count() > 1).Select(g => g.Key));
+
     [Fact]
     public void EveryPageHasAViewCreatedByTheLocator()
     {
@@ -129,7 +133,7 @@ public class PagesTests
         var problems = new List<string>();
         var scenario = GuiScenario.Get(scenarioName);
         using var session = new GuiSession(scenario, size);
-        foreach (var report in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList().SelectMany(session.Show))
+        foreach (var report in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList().SelectMany(p => session.Show(p)))
         {
             problems.AddRange(select(report).Select(p => $"{report.Name} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
             if (SnapshotFolder is { } folder)

@@ -50,7 +50,9 @@ public sealed class LinuxFileModuleTests
         trial.Run(LinuxStepTrial.Plan(l => l.Files.Edit.Add(new() { Path = trial.In("/etc/*.conf"), Find = find, Replace = replace, Regex = regex })));
 
         Assert.Equal(after, trial.Read("/etc/fichier.conf"));
-        Assert.Equal("4640", trial.Mode("/etc/fichier.conf"));
+
+        // Sans root, le noyau retire le bit « setuid » d'un fichier modifié.
+        Assert.Equal(Environment.IsPrivilegedProcess ? "4640" : "640", trial.Mode("/etc/fichier.conf"));
     }
 
     [Fact]

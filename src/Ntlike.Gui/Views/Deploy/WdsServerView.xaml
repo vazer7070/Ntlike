@@ -37,6 +37,12 @@
                 <Button Content="Bloquer" Command="{Binding BlockHandsFreeCommand}" Margin="16,0,0,0" Visibility="{Binding CanBlockHandsFree, Converter={StaticResource BoolToVisibility}}" />
               </StackPanel>
             </deploy:WdsField>
+            <deploy:WdsField Header="Serveur DHCP" Visibility="{Binding IsDhcpBlocked, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Bloqué par WDS (port 67)" VerticalAlignment="Center" />
+                <Button Content="Débloquer" Command="{Binding ShareDhcpPortCommand}" Margin="16,0,0,0" />
+              </StackPanel>
+            </deploy:WdsField>
           </StackPanel>
         </StackPanel>
       </Border>

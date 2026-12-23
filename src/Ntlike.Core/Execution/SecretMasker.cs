@@ -66,9 +66,9 @@ public sealed partial class SecretMasker
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OptionValue();
 
-    /// <summary><c>password=valeur</c>, <c>"token": "valeur"</c>…</summary>
+    /// <summary><c>password=valeur</c>, <c>"token": "valeur"</c>… ; un code de problème (<c>NTL-SECRET-001 : …</c>) n'est pas un nom.</summary>
     [GeneratedRegex(
-        @"(?<prefix>(?<![\w/-])[""']?[\w.-]*(?:" + SensitiveWords + @")[\w.-]*[""']?\s*[=:]\s*)(?<value>""[^""]*""|'[^']*'|[^\s;&,""']+)",
+        @"(?<prefix>(?<![\w/-])(?!NTL-[A-Z0-9]+-\d+\s*:)[""']?[\w.-]*(?:" + SensitiveWords + @")[\w.-]*[""']?\s*[=:]\s*)(?<value>""[^""]*""|'[^']*'|[^\s;&,""']+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeyValue();
 

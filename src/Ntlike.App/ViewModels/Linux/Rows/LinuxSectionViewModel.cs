@@ -1,8 +1,6 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels.Desktop;
-using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
@@ -11,38 +9,27 @@ namespace Ntlike.App.ViewModels.Linux.Rows;
 
 /// <summary>Page d'une section Linux : listes d'éléments, propriétés seules, et valeurs proposées par l'image ouverte.</summary>
 /// <typeparam name="TInventory">Ce que la page lit dans l'image.</typeparam>
-public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageViewModel
+public abstract class LinuxSectionViewModel<TInventory> : AdditionPageViewModel
     where TInventory : class
 {
     private readonly string _root;
-    private readonly LatestTask _reading = new();
-
-    /// <summary>Erreur de lecture de l'image.</summary>
-    [ObservableProperty]
-    private string? _error;
 
     /// <param name="root">Chemin de la section dans le preset (<c>linux.kernel</c>).</param>
-    private protected LinuxSectionViewModel(AdditionServices services, LinuxContents contents, IPlanInputs inputs, string root)
+    private protected LinuxSectionViewModel(AdditionServices services, LinuxContents contents, IPlanInputs inputs, ActivityLog log, string root)
         : base(services.Session)
     {
         Services = services;
         Contents = contents;
         _root = root;
         Fields = new LinuxFieldSet(services, inputs, root, OnChanged);
-        contents.Invalidated += (_, _) => Refresh();
-        contents.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(LinuxContents.Target))
-            {
-                Refresh();
-            }
-        };
+        Reading = new LinuxImageReadingViewModel(contents, log, ReadAsync, () => Show(null));
+        contents.Invalidated += (_, _) => Check();
     }
 
-    internal override Task Inspection => Task.WhenAll(base.Inspection, Fields.Checking, Reading);
+    internal override Task Inspection => Task.WhenAll(base.Inspection, Fields.Checking, Reading.Completion);
 
-    /// <summary>Fin de la lecture de l'image.</summary>
-    internal Task Reading => _reading.Completion;
+    /// <summary>Système de l'image dont la page propose le contenu.</summary>
+    public LinuxImageReadingViewModel Reading { get; }
 
     protected AdditionServices Services { get; }
 
@@ -52,7 +39,7 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
 
     public override async Task OnActivatedAsync()
     {
-        Read();
+        _ = Reading.ActivateAsync();
         await base.OnActivatedAsync();
         await Inspection;
     }
@@ -61,7 +48,7 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
     {
         base.OnDeactivated();
         Fields.Cancel();
-        _reading.Cancel();
+        Reading.Deactivate();
     }
 
     /// <summary>Lit l'image, hors du fil de l'interface.</summary>
@@ -84,10 +71,7 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
     {
         base.Load();
         Fields.Load();
-        if (IsActive)
-        {
-            _ = Fields.CheckAsync(TimeSpan.Zero);
-        }
+        Check();
     }
 
     protected override void OnChanged()
@@ -99,32 +83,21 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
     protected override void OnSessionChanged()
     {
         base.OnSessionChanged();
-        Refresh();
+        Check();
     }
 
-    private void Refresh()
+    private void Check()
     {
         if (IsActive)
         {
-            Read();
             _ = Fields.CheckAsync(TimeSpan.Zero);
         }
     }
 
-    private void Read() => _reading.Start(async token =>
+    private async Task ReadAsync(CancellationToken cancellationToken)
     {
-        Error = null;
-        TInventory? inventory = null;
-        try
-        {
-            inventory = await Contents.ReadAsync(_root, Read, token);
-        }
-        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-        {
-            Error = RemoveText.Of(ex);
-        }
-
-        token.ThrowIfCancellationRequested();
+        var inventory = await Contents.ReadAsync(_root, Read, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         Show(inventory);
-    });
+    }
 }

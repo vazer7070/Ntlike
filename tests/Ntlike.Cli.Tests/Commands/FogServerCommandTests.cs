@@ -160,7 +160,7 @@ public sealed class FogServerCommandTests : IDisposable
         var found = _host.Run("fog", "images", "--server", FakeFogServer.Url, "--token-env", "FOG_JETON");
         var none = _host.Run("fog", "images", "--server", FakeFogServer.Url);
 
-        Assert.Equal(ExitCodes.Error, missing.ExitCode);
+        Assert.Equal(ExitCodes.ValidationFailed, missing.ExitCode);
         Assert.Contains("FOG_JETON", missing.Errors);
         Assert.Equal(ExitCodes.Success, found.ExitCode);
         Assert.Equal("Bearer " + Token, Assert.Single(_server.Requests).Authorization);

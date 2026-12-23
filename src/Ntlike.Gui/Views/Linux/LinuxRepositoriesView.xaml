@@ -69,20 +69,20 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
-              <RowDefinition Height="12" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Border Grid.ColumnSpan="3" Style="{StaticResource CardBorder}">
-              <StackPanel>
+              <!-- L'étiquette du premier champ a déjà sa marge. -->
+              <StackPanel Margin="0,-8,0,0">
                 <post:TextFieldView DataContext="{Binding Mirror}" />
                 <post:TextFieldView DataContext="{Binding SecurityMirror}" />
                 <CheckBox Content="Pendant la construction seulement" Style="{StaticResource DetailCheck}" IsChecked="{Binding MirrorBuildOnly}" />
               </StackPanel>
             </Border>
-            <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+            <Border Grid.Row="1" Style="{StaticResource CardBorder}">
               <ContentControl Content="{Binding Suites.Editor}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             </Border>
-            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource CardBorder}">
+            <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource CardBorder}">
               <ContentControl Content="{Binding Components.Editor}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             </Border>
           </Grid>

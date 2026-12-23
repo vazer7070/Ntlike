@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force -Path $root, 'C:\Essai' | Out-Null
 # Contenu : entrée attendue dans le paquet. Trace : texte attendu dans le journal. Verification : état de la machine ensuite.
 $cases = @(
     @{ Name = '7-Zip (MSI)'; Codes = 0, 3010; Contenu = 'Files/7z-x64.msi'; Verification = { Test-Path "$env:ProgramFiles\7-Zip\7z.exe" } }
-    @{ Name = '7-Zip (déjà présent)'; Codes = 0; Trace = 'déjà présent' }
+    @{ Name = '7-Zip (déjà présent)'; Codes = 0; Trace = 'Ignoré : le logiciel est déjà présent' }
     @{ Name = 'Condition refusée'; Codes = 0; Trace = 'condition non remplie'; Verification = { -not (Test-Path 'C:\Essai\condition-refusee.txt') } }
     @{ Name = 'Redémarrage demandé'; Codes = 3010; Verification = { Test-Path 'C:\Essai\avant-redemarrage.txt' } }
     @{ Name = 'Démarrage 2'; Codes = 3010; Verification = { Test-Path 'C:\Essai\demarrage-2.txt' } }
@@ -64,7 +64,8 @@ try {
         if (-not $definition) { Add-Check "Snapin « $($case.Name) »" 'ECHEC' 'absent de snapins.json'; continue }
         $start = Get-Date
         $code = Invoke-Snapin $definition
-        $log = Get-ChildItem -LiteralPath $logs -Filter 'Snapin-*.log' -ErrorAction SilentlyContinue | Where-Object LastWriteTime -ge $start | Sort-Object LastWriteTime | Select-Object -Last 1
+        # La transcription, à côté du journal, n'a pas ses messages.
+        $log = Get-ChildItem -LiteralPath $logs -Filter 'Snapin-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $start -and $_.Name -notlike '*.transcript-*' } | Sort-Object LastWriteTime | Select-Object -Last 1
         $text = if ($log) { [IO.File]::ReadAllText($log.FullName) } else { '' }
         $ok = $code -in $case.Codes
         Add-Check "Code du snapin « $($case.Name) »" $(if ($ok) { 'OK' } else { 'ECHEC' }) $code

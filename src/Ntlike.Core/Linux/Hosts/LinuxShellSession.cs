@@ -36,7 +36,7 @@ internal sealed class LinuxShellSession : ILinuxSession
         _output = new StreamReader(transport.Output, Utf8, detectEncodingFromByteOrderMarks: false, 64 * 1024);
         _mark = $"##ntlike:{token} ";
         Id = id;
-        Directory = $"{host.WorkDirectory.TrimEnd('/')}/session-{id}";
+        Directory = $"{host.WorkDirectory}/session-{id}";
         _prologue = "set -euo pipefail\n. \"$NTLIKE_FILES/common.sh\"\n. \"$NTLIKE_FILES/host.sh\"\n"
             + host.Proxy.Export()
             + $"ntl_dirs \"$NTLIKE_WORK/session-{id}\" \"$NTLIKE_FILES\"\n";
@@ -92,16 +92,15 @@ internal sealed class LinuxShellSession : ILinuxSession
                 call.Append(CultureInfo.InvariantCulture, $"ntl_input {LinuxShell.Quote(input.Name)} {LinuxShell.Quote(input.HostPath)}\n");
             }
 
-            var place = script.Place == LinuxPlace.Host ? "host" : "root";
             if (script.Secrets.Count > 0)
             {
                 // Lus par l'étape sur son entrée standard : jamais dans un fichier que voit l'image.
                 await SendFileAsync("secret", script.Name, LinuxShell.Secrets(script.Secrets)).ConfigureAwait(false);
-                call.Append(CultureInfo.InvariantCulture, $"exec 5<\"$NTLIKE_SECRETS/{script.Name}\"\nrm -f -- \"$NTLIKE_SECRETS/{script.Name}\"\nntl_run {place} {script.Name} <&5 5<&-\n");
+                call.Append(CultureInfo.InvariantCulture, $"exec 5<\"$NTLIKE_SECRETS/{script.Name}\"\nrm -f -- \"$NTLIKE_SECRETS/{script.Name}\"\n{script.Call} <&5 5<&-\n");
             }
             else
             {
-                call.Append(CultureInfo.InvariantCulture, $"ntl_run {place} {script.Name}\n");
+                call.Append(script.Call).Append('\n');
             }
 
             // Résultats rendus à l'utilisateur qui a lancé NTLike par sudo.
@@ -138,8 +137,8 @@ internal sealed class LinuxShellSession : ILinuxSession
         {
             if (!_transport.Exit.IsCompleted)
             {
+                // L'entrée reste ouverte : par SSH, une fermeture reçue après la fin de la session ferait couper la liaison par le serveur.
                 await SendAsync("end\n").WaitAsync(StopTimeout).ConfigureAwait(false);
-                _transport.Input.Close();
                 await DrainAsync().WaitAsync(StopTimeout).ConfigureAwait(false);
             }
         }

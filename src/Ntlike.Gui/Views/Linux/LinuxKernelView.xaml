@@ -5,8 +5,7 @@
     <ResourceDictionary Source="Rows/RowFields.xaml" />
   </UserControl.Resources>
   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" TextWrapping="Wrap"
-               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <ContentControl DockPanel.Dock="Top" Content="{Binding Reading}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     <TabControl>
       <TabItem Header="Noyaux">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">

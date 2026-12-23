@@ -143,7 +143,7 @@ public static class PlanTextRenderer
         foreach (var issue in plan.Issues.OrderByDescending(i => i.Severity))
         {
             var path = string.IsNullOrWhiteSpace(issue.Path) ? string.Empty : $" ({issue.Path})";
-            sb.AppendLine(masker.Apply($"  [{SeverityLabel(issue.Severity)}] {issue.Code} : {ActionText.OneLine(issue.Message)}{path}"));
+            sb.AppendLine($"  [{SeverityLabel(issue.Severity)}] {issue.Code} : {masker.Apply(ActionText.OneLine(issue.Message) + path)}");
             if (!string.IsNullOrWhiteSpace(issue.Detail))
             {
                 sb.AppendLine(masker.Apply("      " + ActionText.OneLine(issue.Detail)));

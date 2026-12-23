@@ -2,39 +2,17 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <!-- Styles communs aux pages « Réglages », « Services », « Registre » et « Paramètres système ». -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="../Shared/GridStyles.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
   <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
   <infra:WidthToVisibilityConverter x:Key="WidthToVisibility" />
   <infra:CheckResultToGlyphConverter x:Key="SeverityToGlyph" />
   <infra:FractionConverter x:Key="Fraction" />
 
-  <!-- L'en-tête de remplissage, qui ne rétrécit jamais, est inutile : les colonnes occupent toute la largeur. -->
-  <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-    <Style.Triggers>
-      <Trigger Property="Name" Value="PART_FillerColumnHeader">
-        <Setter Property="Visibility" Value="Hidden" />
-      </Trigger>
-    </Style.Triggers>
-  </Style>
-
-  <Style x:Key="TrimmedCell" TargetType="TextBlock">
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-
   <Style x:Key="QuietCell" TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
     <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-  </Style>
-
-  <Style x:Key="MonoCell" TargetType="TextBlock" BasedOn="{StaticResource QuietCell}">
-    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-    <Setter Property="FontSize" Value="11.5" />
-  </Style>
-
-  <!-- Case d'une ligne, modifiable sans passer la cellule en édition. -->
-  <Style x:Key="RowCheckBox" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-    <Setter Property="Margin" Value="0" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
   <Style x:Key="WarningGlyph" TargetType="TextBlock" BasedOn="{StaticResource IconText}">
@@ -42,19 +20,6 @@
     <Setter Property="FontSize" Value="14" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-  </Style>
-
-  <!-- Lecture en cours : filet animé qui garde sa place. -->
-  <Style x:Key="BusyLine" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
-    <Setter Property="Height" Value="2" />
-    <Setter Property="MinHeight" Value="2" />
-    <Setter Property="Margin" Value="0" />
-    <Setter Property="IsIndeterminate" Value="{Binding IsBusy, Mode=OneWay}" />
-    <Style.Triggers>
-      <DataTrigger Binding="{Binding IsBusy}" Value="False">
-        <Setter Property="Visibility" Value="Hidden" />
-      </DataTrigger>
-    </Style.Triggers>
   </Style>
 
   <!-- Arbre des clés (RegistryTreeNode). -->

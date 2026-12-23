@@ -2,7 +2,7 @@
   "$schema": "../docs/presets.schema.json",
   "schemaVersion": 1,
   "name": "Kit de déploiement réseau WinPE",
-  "description": "WinPE démarré depuis le menu iPXE de FOG qui applique l'image depuis un partage, injecte les pilotes du modèle détecté et redémarre. Les postes reçoivent un nom tiré du numéro de série et sont joints au domaine après l'installation (identifiants lus dans des variables d'environnement). Le disque 0 est effacé.",
+  "description": "WinPE démarré depuis le menu iPXE de FOG qui applique l'image depuis un partage, injecte les pilotes du modèle détecté et redémarre. Les postes reçoivent un nom tiré du numéro de série et sont joints au domaine après l'installation (identifiants lus dans des variables d'environnement). Le disque 0 est effacé. À adapter : serveurs, partage et domaine.",
   "author": "NTLike",
   "registry": {
     "tweaks": [

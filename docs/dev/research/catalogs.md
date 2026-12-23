@@ -285,7 +285,7 @@ Notes:
 | C18 | `Language.TextToSpeech` | TTS voices | W10, W11 | caution | Accessibility risk: Narrator needs voices (general knowledge) | [UG]:879; [T11]:46-48 | H (id), M (impact) |
 | C19 | `Language.OCR` | OCR | W10, W11 | caution | Text recognition | [T11]CleanupCatalog.cs:46-48 | M |
 | C20 | `OneCoreUAP.OneSync` | Sync engine for Mail / Calendar / People | W10, W11 | safe | Safe once A20 / A07 are removed | [UG]:892 | H |
-| C21 | `WMIC` | WMI command-line tool | W11 24H2 (FoD), removed in 25H2 per KB; Server 2025 FoD | safe | Breaks scripts that still call wmic. Server 2025 adds it with `DISM /Add-Capability`; removed in Server 2028. | [MS-SRVDEP]:53, :121; [WMIC] | M |
+| C21 | `WMIC` | WMI command-line tool | W11 22H2 and later (FoD), still installed in an untouched 25H2 image (26200.6584, read on a real image; the KB announced its removal); Server 2025 FoD | safe | Breaks scripts that still call wmic. Server 2025 adds it with `DISM /Add-Capability`; removed in Server 2028. | [MS-SRVDEP]:53, :121; [WMIC] | M |
 | C22 | `VBSCRIPT` | VBScript | W11 24H2, Server 2025 (preinstalled FoD) | caution | Breaks .vbs logon scripts and legacy MSI custom actions. Server 2028 removes it. | [MS-SRVDEP]:54, :120; [VBS] | M |
 | C23 | `Print.Fax.Scan` | Windows Fax and Scan | W10, W11 | safe | FoD page: `Print.Fax.Scan~~~~0.0.1.0` | [FOD] | M |
 | C24 | `ServerCore.AppCompatibility` | Server Core App Compatibility | Server Core | add-only | `ServerCore.AppCompatibility~~~~0.0.1.0` | [MS-SCFOD]:78, :124 | H |
@@ -303,9 +303,9 @@ Remove with `/Disable-Feature /FeatureName:<n> /Remove`. Default states vary by 
 | F03 | `Microsoft-SnippingTool` | W10 only | Legacy Snipping Tool | [UG]:184 | M |
 | F04 | `Recall` | W11 24H2+; state depends on hardware (verify) | Prefer policy R42 | [UG]:777; [WH]OptionalFeatureDefinitions.cs:71-78 | M |
 | F05 | `Microsoft-RemoteDesktopConnection` | W10, W11 (UG) | Removes the mstsc client; caution for admins | [UG]:790 | M |
-| F06 | `MicrosoftWindowsPowerShellV2Root` (child `MicrosoftWindowsPowerShellV2`) | Enabled before the Aug 2025 (W11 24H2) / Sep 2025 (Server 2025) updates; absent afterwards | safe (security gain); skip when absent | [UG]:843; [MS-SRVDEP]:137; [PS2] | H (root), M (child) |
+| F06 | `MicrosoftWindowsPowerShellV2Root` (child `MicrosoftWindowsPowerShellV2`) | Enabled before the Aug 2025 (W11 24H2) / Sep 2025 (Server 2025) updates; absent afterwards, and from 25H2 (26200.6584, real image) | safe (security gain); skip when absent | [UG]:843; [MS-SRVDEP]:137; [PS2] | H (root), M (child) |
 | F07 | `SMB1Protocol` (children `SMB1Protocol-Client`, `SMB1Protocol-Server`, `SMB1Protocol-Deprecation`) | Not installed by default since 1709. Exceptions: W10 Home/Pro 1709 kept the client with 15-day auto-removal; Pro 1809+ has no client. | safe | [MS-SMB1-a]:19, :36; [MS-SMB1-b]:59-79; [MS-SRVDEP]:119 | H (`SMB1Protocol`), L (children) |
-| F08 | `Internet-Explorer-Optional-amd64` / `-arm64` | W10: Enabled (M); W11: verify | caution: Edge IE mode is believed to need the IE engine (unverified) | [T11]CleanupCatalog.cs:52-56 | M |
+| F08 | `Internet-Explorer-Optional-amd64` / `-arm64` | W10: Enabled (M); W11: verify; absent from 25H2 (26200.6584, real image), where IE is the capability C01 | caution: Edge IE mode is believed to need the IE engine (unverified) | [T11]CleanupCatalog.cs:52-56 | M |
 | F09 | `Printing-XPSServices-Features` | verify | XPS Document Writer | [T11]:52-56 | M |
 | F10 | `WorkFolders-Client` | verify (Pro/Ent) | Work Folders client | [T11]:52-56 | M |
 | F11 | `NetFx3` | Disabled; payload not in the image | Enable offline with `/All /LimitAccess /Source:<iso>\sources\sxs`. Server doc: .NET 3.5 files are not on the computer by default. | [WH]:53-60; [WU]config/feature.json; [MS-FODSRV]:61 | H |
