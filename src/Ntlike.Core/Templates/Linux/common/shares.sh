@@ -58,7 +58,7 @@ ntl_share_account() {
 # du nom de l'ordinateur.
 ntl_share_computer() {
     local name=''
-    if [ -e /etc/krb5.keytab ] && command -v klist >/dev/null; then name=$(klist -k /etc/krb5.keytab 2>/dev/null | awk '$2 ~ /^[^\/@]+\$@/ { sub(/@.*/, "", $2); print $2; exit }') || name=''; fi
+    if [ -e /etc/krb5.keytab ] && command -v klist >/dev/null; then name=$(klist -k /etc/krb5.keytab 2>/dev/null | awk '$2 ~ /^[^\/@]+\$@/ && name == "" { sub(/@.*/, "", $2); name = $2 } END { print name }') || name=''; fi
     if [ -z "$name" ]; then name=$(cat /proc/sys/kernel/hostname); name=${name%%.*}; name=${name:0:15}; name=${name^^}\$; fi
     install -d -m 0755 -- "$(dirname -- "$1")"
     ntl_write "$1" 0600 "username=$name"$'\n'

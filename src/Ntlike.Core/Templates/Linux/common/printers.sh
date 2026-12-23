@@ -60,7 +60,7 @@ ntl_printers_begin() {
     trap 'ntl_printers_stop' EXIT
     export CUPS_SERVER=$NTL_CUPS/socket
     for ((unit = 0; unit < 100; unit++)); do
-        if LC_ALL=C lpstat -r 2>/dev/null | grep -qx 'scheduler is running'; then return 0; fi
+        if grep -qx 'scheduler is running' <<<"$(LC_ALL=C lpstat -r 2>/dev/null)"; then return 0; fi
         kill -0 "$NTL_CUPS_PROCESS" 2>/dev/null || break
         sleep 0.1
     done
