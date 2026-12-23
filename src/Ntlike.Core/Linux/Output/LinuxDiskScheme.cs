@@ -42,8 +42,9 @@ internal sealed record LinuxDiskScheme(IReadOnlyList<string> Lines, string? Grou
             lines.Add(Line("esp", efi?.Megabytes ?? LinuxStorage.DefaultEfi, "vfat", efi?.Mount is { Length: > 0 } mount ? mount : "/boot/efi", efi?.Partition, "ESP", null));
         }
 
-        // GRUB ne lit pas une racine chiffrée, ni toujours un volume LVM : /boot reste à part.
-        var others = storage.Volumes.Where(v => v.Kind is not (LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)).ToList();
+        // GRUB ne lit pas une racine chiffrée, ni toujours un volume LVM : /boot reste à part. Seul le groupe LVM est chiffré : tout le reste y va.
+        var others = storage.Volumes.Where(v => v.Kind is not (LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi))
+            .Select(v => storage.IsEncrypted && v.Kind != LinuxVolumeKind.Boot ? v with { IsLogical = true } : v).ToList();
         if ((storage.IsEncrypted || others.Any(v => v is { IsLogical: true, Mount: "/" })) && others.All(v => v.Mount != "/boot"))
         {
             lines.Add(Line("part", LinuxStorage.DefaultBoot, "ext4", "/boot", null, "boot", null));

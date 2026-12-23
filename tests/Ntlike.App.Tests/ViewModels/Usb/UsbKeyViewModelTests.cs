@@ -4,6 +4,7 @@ using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Finish;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Downloads;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Usb;
@@ -21,7 +22,7 @@ public class UsbKeyViewModelTests
     private const string Iso = @"D:\ISO\Win11.iso";
 
     [Fact]
-    public async Task Opening_ShowsTheKeysAndSelectsTheOnlyOne()
+    public void Opening_ShowsTheKeysAndSelectsTheOnlyOne() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Windows, UsbDisks.Key, UsbDisks.Internal);
 
@@ -35,10 +36,10 @@ public class UsbKeyViewModelTests
         Assert.Empty(box.Issues);
         Assert.True(box.CreateCommand.CanExecute(null));
         Assert.False(box.CancelCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task OtherDisks_AppearOnRequest_AndTheOnesInUseCannotBeChosen()
+    public void OtherDisks_AppearOnRequest_AndTheOnesInUseCannotBeChosen() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Windows, UsbDisks.Key, UsbDisks.Internal);
         var box = await bench.OpenAsync();
@@ -59,10 +60,10 @@ public class UsbKeyViewModelTests
         // L'image revient dessus : il n'est plus choisi.
         box.Source = Iso;
         Assert.Equal("SanDisk Ultra", box.SelectedDisk?.Name);
-    }
+    });
 
     [Fact]
-    public async Task LinuxImage_IsCopiedAsItIs_UnlessAskedOtherwise()
+    public void LinuxImage_IsCopiedAsItIs_UnlessAskedOtherwise() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key) { Linux = LinuxSamples.UbuntuServer() };
         var box = await bench.OpenAsync();
@@ -74,10 +75,10 @@ public class UsbKeyViewModelTests
         box.Source = @"D:\ISO\Autre.iso";
         await box.Checking;
         Assert.Equal((UsbKeyLayout.MbrFat32, true), (box.Layout, box.HasLabel));
-    }
+    });
 
     [Fact]
-    public async Task WindowsImage_KeepsItsPartitions()
+    public void WindowsImage_KeepsItsPartitions() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key) { Linux = LinuxSamples.UbuntuServer() };
         var box = await bench.OpenAsync();
@@ -86,10 +87,10 @@ public class UsbKeyViewModelTests
         box.Source = @"D:\ISO\Win10.iso";
         await box.Checking;
         Assert.Equal((UsbKeyLayout.MbrFat32, false), (box.Layout, box.CanPersist));
-    }
+    });
 
     [Fact]
-    public async Task SeveralKeys_NoneIsChosen()
+    public void SeveralKeys_NoneIsChosen() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key, UsbDisks.Card);
         var box = await bench.OpenAsync();
@@ -97,10 +98,10 @@ public class UsbKeyViewModelTests
         Assert.Equal(2, box.Disks.Count);
         Assert.Null(box.SelectedDisk);
         Assert.False(box.CreateCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task EmptyList_AndReadingErrors_AreShown()
+    public void EmptyList_AndReadingErrors_AreShown() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Windows);
         var box = await bench.OpenAsync();
@@ -115,10 +116,10 @@ public class UsbKeyViewModelTests
         await box.RefreshCommand.ExecuteAsync(null);
         Assert.Null(box.DiskError);
         Assert.NotNull(box.SelectedDisk);
-    }
+    });
 
     [Fact]
-    public async Task Refresh_KeepsTheChosenKey_WhenItsNumberChanges()
+    public void Refresh_KeepsTheChosenKey_WhenItsNumberChanges() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key, UsbDisks.Card);
         var box = await bench.OpenAsync();
@@ -128,10 +129,10 @@ public class UsbKeyViewModelTests
         await box.RefreshCommand.ExecuteAsync(null);
 
         Assert.Equal(("Lecteur SD", 2), (box.SelectedDisk!.Name, box.SelectedDisk.Disk.Number));
-    }
+    });
 
     [Fact]
-    public async Task Sources_AreTheMediaOfTheWorkspace()
+    public void Sources_AreTheMediaOfTheWorkspace() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var layout = new WorkspaceLayout(bench.Host.Workspace);
@@ -147,10 +148,10 @@ public class UsbKeyViewModelTests
         // Image d'une autre page : la première, avec son nom.
         box = await bench.OpenAsync(Iso, "Windows 11");
         Assert.Equal((3, Iso, UsbVolumeLabel.Suggest("Windows 11")), (box.Sources.Count, box.Source, box.Label));
-    }
+    });
 
     [Fact]
-    public async Task Browse_FillsTheSource()
+    public void Browse_FillsTheSource() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var box = await bench.OpenAsync(source: null, name: null);
@@ -165,10 +166,10 @@ public class UsbKeyViewModelTests
         Assert.Equal(@"D:\Support", box.Source);
         box.BrowseFolderCommand.Execute(null);
         Assert.Equal(@"D:\Support", box.Source);
-    }
+    });
 
     [Fact]
-    public async Task Creation_IsConfirmedOnce_AndNamesTheDisk()
+    public void Creation_IsConfirmedOnce_AndNamesTheDisk() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var box = await bench.OpenAsync();
@@ -193,10 +194,10 @@ public class UsbKeyViewModelTests
         Assert.Equal((PlanRunState.Succeeded, "Clé prête", false), (box.Run!.State, box.ResultText, box.HasFailed));
         Assert.False(box.IsRunning);
         Assert.Equal(2, bench.Reader.Reads);
-    }
+    });
 
     [Fact]
-    public async Task Errors_StopTheCreation()
+    public void Errors_StopTheCreation() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var box = await bench.OpenAsync();
@@ -215,10 +216,10 @@ public class UsbKeyViewModelTests
         await box.CreateCommand.ExecuteAsync(null);
         Assert.Equal("warning", Assert.Single(bench.Host.Dialogs.Messages).Kind);
         Assert.Null(bench.Runs.Current);
-    }
+    });
 
     [Fact]
-    public async Task Progress_ThenCancel()
+    public void Progress_ThenCancel() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var box = await bench.OpenAsync();
@@ -244,10 +245,10 @@ public class UsbKeyViewModelTests
 
         Assert.Equal(("Annulé : la clé est inachevée", true, true), (box.ResultText, box.HasFailed, box.CanEdit));
         Assert.True(box.CreateCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task CancelBeforeErasing_LeavesTheKeyAsItWas()
+    public void CancelBeforeErasing_LeavesTheKeyAsItWas() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var box = await bench.OpenAsync();
@@ -259,10 +260,10 @@ public class UsbKeyViewModelTests
         await creation;
 
         Assert.Equal("Annulé", box.ResultText);
-    }
+    });
 
     [Fact]
-    public async Task AnotherRun_BlocksTheCreation()
+    public void AnotherRun_BlocksTheCreation() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key);
         var box = await bench.OpenAsync();
@@ -272,7 +273,7 @@ public class UsbKeyViewModelTests
         bench.Runs.IsRunning = false;
         Assert.Null(box.BusyText);
         Assert.True(box.CreateCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
     public void OutputPage_OpensTheBox()
@@ -300,7 +301,7 @@ public class UsbKeyViewModelTests
     }
 
     [Fact]
-    public async Task ApplyPage_OffersTheResultOfASuccessfulBuild()
+    public void ApplyPage_OffersTheResultOfASuccessfulBuild() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench();
         var page = bench.Host.Get<ApplyViewModel>();
@@ -322,7 +323,7 @@ public class UsbKeyViewModelTests
 
         Task RunAsync(PlanRunOptions options) =>
             bench.Runs.RunAsync(new BuildPlan { Title = "Essai", PresetName = "Essai", Layout = new WorkspaceLayout(bench.Host.Workspace) }, options);
-    }
+    });
 }
 
 internal static class UsbDisks
