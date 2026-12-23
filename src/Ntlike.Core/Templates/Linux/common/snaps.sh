@@ -3,14 +3,15 @@
 # Dans une racine, « systemctl is-active » répond toujours oui.
 ntl_snap_live() { [ "$NTL_MOMENT" != image ] && ntl_has snap && [ -d /run/systemd/system ] && [ -S /run/snapd.socket ]; }
 
-# ntl_snaps_change GENRE VALEUR… : « remove MOTIF » ; « install NOM » puis, pour ce snap, « channel CANAL », « classic yes », « file ENTRÉE »
+# ntl_snaps_change GENRE VALEUR… : « remove MOTIF », « group MOTIF » (sans rien dire d'un absent) ; « install NOM » puis, pour ce snap, « channel CANAL », « classic yes », « file ENTRÉE »
 # et « assertion ENTRÉE ».
 ntl_snaps_change() {
-    local removed=() names=() channels=() classics=() files=() assertions=() last
+    local removed=() silent=' ' names=() channels=() classics=() files=() assertions=() last
     while [ $# -gt 1 ]; do
         last=$((${#names[@]} - 1))
         case $1 in
             remove) removed+=("$2") ;;
+            group) removed+=("$2") silent+="$2 " ;;
             install) names+=("$2") channels+=(stable) classics+=(no) files+=('') assertions+=('') ;;
             channel) channels[last]=$2 ;;
             classic) classics[last]=$2 ;;
@@ -45,7 +46,7 @@ ntl_snaps_seed() {
     work=$(mktemp -d)
     if [ ! -d /var/lib/snapd ] || ! ntl_has snap; then
         [ "${#names[@]}" -eq 0 ] || ntl_fail "snapd n'est pas dans l'image."
-        ntl_warn "Aucun snap dans l'image."
+        [[ $silent == " ${removed[*]} " ]] || ntl_warn "Aucun snap dans l'image."
         rm -rf -- "${work:?}"
         return 0
     fi
@@ -56,7 +57,7 @@ ntl_snaps_seed() {
         while IFS=$'\t' read -r name file; do
             if ntl_named "$name" "$pattern"; then ntl_seed_remove "$name" "$file"; found=1; fi
         done < <(ntl_seed_list)
-        [ -n "$found" ] || ntl_warn "Snap absent de l'image : $pattern"
+        [ -n "$found" ] || [[ $silent == *" $pattern "* ]] || ntl_warn "Snap absent de l'image : $pattern"
     done
     mkdir -p "$seed/snaps" "$seed/assertions"
     [ -s "$seed/seed.yaml" ] || printf 'snaps:\n' >"$seed/seed.yaml"

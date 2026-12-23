@@ -51,7 +51,7 @@ public sealed class LinuxRepository
 
     /// <summary>
     /// Adresse du dépôt, <c>ppa:equipe/nom</c>, fichier <c>.repo</c>, ou paquet <c>.deb</c> ou <c>.rpm</c> qui ajoute le dépôt. <c>{id}</c>,
-    /// <c>{version}</c> et <c>{codename}</c> sont remplacés par ceux de l'image.
+    /// <c>{version}</c> et <c>{codename}</c> sont remplacés par ceux de l'image. Un dossier de l'ordinateur ne sert qu'à la construction.
     /// </summary>
     public string Url { get; set; } = string.Empty;
 
@@ -72,7 +72,10 @@ public sealed class LinuxRepository
 
     public LinuxSignature Signature { get; set; }
 
-    /// <summary>Priorité des paquets de ce dépôt ; null = celle de la distribution.</summary>
+    /// <summary>
+    /// Priorité ; null = celle de la distribution. Le plus grand nombre l'emporte pour apt (500 d'ordinaire), le plus petit pour dnf et zypper
+    /// (99 d'ordinaire) ; pour pacman, tout nombre place le dépôt avant les autres.
+    /// </summary>
     public int? Priority { get; set; }
 
     /// <summary>Le dépôt ne sert qu'à la construction et ne reste pas dans l'image.</summary>

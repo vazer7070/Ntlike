@@ -1,22 +1,27 @@
 # Dépôts et applications Flatpak, pour toute la machine.
 
-# ntl_flatpaks_change GENRE VALEUR… : « remote NOM » puis « url ADRESSE », « file ENTRÉE » ; « remove MOTIF » ; « install [DÉPÔT/]NOM » ;
+# ntl_flatpaks_change GENRE VALEUR… : « remote NOM » puis « url ADRESSE », « file ENTRÉE » ; « remove MOTIF »,
+# « group MOTIF » (sans rien dire d'un absent) ; « install [DÉPÔT/]NOM » ;
 # « bundle ENTRÉE » (.flatpak ou .flatpakref).
 ntl_flatpaks_change() {
-    local work name url line removed=() installed=() bundles=() remotes=() urls=()
+    local work name url line silent=' ' removed=() installed=() bundles=() remotes=() urls=()
     while [ $# -gt 1 ]; do
         case $1 in
             remote) remotes+=("$2") urls+=('') ;;
             url) urls[${#urls[@]} - 1]=$2 ;;
             file) urls[${#urls[@]} - 1]=$NTL_DIR/inputs/$2 ;;
             remove) removed+=("$2") ;;
+            group) removed+=("$2") silent+="$2 " ;;
             install) installed+=("$2") ;;
             bundle) bundles+=("$NTL_DIR/inputs/$2") ;;
         esac
         shift 2
     done
     if ! ntl_has flatpak; then
-        if [ $((${#installed[@]} + ${#bundles[@]} + ${#remotes[@]})) -eq 0 ]; then ntl_warn "Aucun Flatpak dans l'image."; return 0; fi
+        if [ $((${#installed[@]} + ${#bundles[@]} + ${#remotes[@]})) -eq 0 ]; then
+            [[ $silent == " ${removed[*]} " ]] || ntl_warn "Aucun Flatpak dans l'image."
+            return 0
+        fi
         ntl_packages_install package flatpak
     fi
     for name in "${!remotes[@]}"; do
@@ -35,7 +40,7 @@ ntl_flatpaks_change() {
         for name in "${removed[@]}"; do
             line=''
             while IFS=$'\t' read -r url _; do if ntl_named "$url" "$name"; then line=1; fi; done <"$work"
-            [ -n "$line" ] || ntl_warn "Application Flatpak absente : $name"
+            [ -n "$line" ] || [[ $silent == *" $name "* ]] || ntl_warn "Application Flatpak absente : $name"
         done
         rm -f -- "${work:?}"
     fi
