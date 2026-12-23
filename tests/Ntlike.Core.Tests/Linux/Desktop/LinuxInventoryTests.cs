@@ -43,6 +43,8 @@ public sealed class LinuxInventoryTests
         _root.File("/usr/share/glib-2.0/schemas/broken.gschema.xml", "<schemalist>");
         var keys = LinuxDconfCatalog.Read(_root);
 
+        Assert.Equal(["/org/gnome/desktop/background/picture-uri", "/org/gnome/shell/favorite-apps"], keys.Where(k => !k.Key.Contains("interface")).Select(k => k.Key));
+        keys = keys.Where(k => k.Key.Contains("interface")).ToList();
         Assert.Equal(
             ["/org/gnome/desktop/interface/clock-format", "/org/gnome/desktop/interface/clock-show-seconds", "/org/gnome/desktop/interface/gtk-theme"],
             keys.Select(k => k.Key));

@@ -87,7 +87,7 @@ public sealed class LinuxRowViewModel : AdditionRowViewModel
     private readonly Func<object> _clone;
     private readonly Action<LinuxOptions> _put;
     private readonly List<object> _fields = [];
-    private readonly List<Func<string?>> _hostFiles = [];
+    private readonly List<(TextFieldViewModel Field, Func<string?> Path)> _hostFiles = [];
 
     private LinuxRowViewModel(object model, AdditionServices services, string path, Func<string?> name, Func<string> kind, Func<string>? extra, Func<object> clone, Action<LinuxOptions> put)
         : base(services)
@@ -183,7 +183,7 @@ public sealed class LinuxRowViewModel : AdditionRowViewModel
             })));
         }
 
-        _hostFiles.Add(() => read() is { Length: > 0 } path && inImage?.Invoke(path) != true ? path : null);
+        _hostFiles.Add((field, () => read() is { Length: > 0 } path && inImage?.Invoke(path) != true ? path : null));
         return field;
     }
 
@@ -195,15 +195,21 @@ public sealed class LinuxRowViewModel : AdditionRowViewModel
     {
         var preset = new Preset { System = PresetSystem.Linux };
         _put(preset.Linux);
-        var files = _hostFiles.Select(f => f()).OfType<string>().Where(f => !PresetPathResolver.IsKnownAtRunTimeOnly(f)).ToList();
+        var files = _hostFiles.Select(f => (f.Field, Path: f.Path())).Where(f => f.Path is not null && !PresetPathResolver.IsKnownAtRunTimeOnly(f.Path)).ToList();
         return new AdditionQuery(preset, $"linux.{_path}[0]")
         {
-            ReadFacts = (context, _) => files.Select(f => FilesPlanner.ResolveInputPath(context, f)).FirstOrDefault(f => context.Inputs.IsAvailable && !context.Inputs.FileExists(f) && !context.Inputs.DirectoryExists(f)),
+            ReadFacts = (context, _) => files.Select(f => (f.Field, Path: FilesPlanner.ResolveInputPath(context, f.Path!)))
+                .Where(f => context.Inputs.IsAvailable && !context.Inputs.FileExists(f.Path) && !context.Inputs.DirectoryExists(f.Path)).ToList(),
         };
     }
 
-    protected override void ShowFacts(object? facts) =>
-        FactIssue = facts is string missing ? new FieldIssue(IssueSeverity.Error, "Fichier introuvable.", missing) : null;
+    protected override void ShowFacts(object? facts)
+    {
+        foreach (var (field, path) in facts as List<(TextFieldViewModel Field, string Path)> ?? [])
+        {
+            field.SetChecked(new FieldIssue(IssueSeverity.Error, "Fichier introuvable.", path));
+        }
+    }
 
     private T Add<T>(T field)
         where T : notnull

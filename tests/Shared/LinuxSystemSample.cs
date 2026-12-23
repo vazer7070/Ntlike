@@ -35,7 +35,7 @@ internal static class LinuxSystemSample
             .File("/usr/share/doc/bash/copyright", "Bash\n")
             .Directory("/home")
             .Directory("/tmp")
-            .File("/usr/share/backgrounds/warty-final-ubuntu.png", new byte[2_400_000])
+            .File("/usr/share/backgrounds/warty-final-ubuntu.png", [.. Convert.FromBase64String(Picture), .. new byte[2_400_000]])
             .File("/usr/share/backgrounds/ubuntu-wallpaper-d.png", new byte[1_900_000])
             .File("/usr/share/wayland-sessions/ubuntu.desktop", "[Desktop Entry]\nName=Ubuntu\nExec=gnome-session\nDesktopNames=ubuntu;GNOME\n")
             .File("/usr/share/xsessions/ubuntu-xorg.desktop", "[Desktop Entry]\nName=Ubuntu on Xorg\nExec=gnome-session\n")
@@ -67,6 +67,12 @@ internal static class LinuxSystemSample
                 <key name="clock-show-seconds" type="b"><default>false</default><summary>Whether the clock shows seconds</summary></key>
                 <key name="gtk-theme" type="s"><default>'Adwaita'</default><summary>Gtk+ Theme</summary></key>
               </schema>
+              <schema path="/org/gnome/desktop/background/" id="org.gnome.desktop.background">
+                <key name="picture-uri" type="s"><default>'file:///usr/share/backgrounds/warty-final-ubuntu.png'</default><summary>Picture URI</summary></key>
+              </schema>
+              <schema path="/org/gnome/shell/" id="org.gnome.shell">
+                <key name="favorite-apps" type="as"><default>['org.gnome.Nautilus.desktop', 'firefox_firefox.desktop']</default><summary>List of desktop file IDs for favorite applications</summary></key>
+              </schema>
               <schema id="org.gnome.desktop.relocatable"><key name="x" type="b"><default>true</default></key></schema>
             </schemalist>
             """.ReplaceLineEndings("\n"));
@@ -74,6 +80,9 @@ internal static class LinuxSystemSample
         root.File("/usr/share/applications/gcr-prompter.desktop", "[Desktop Entry]\nType=Application\nName=Prompter\nNoDisplay=true\n");
         return root;
     }
+
+    /// <summary>Petite image PNG.</summary>
+    private const string Picture = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAMAAAANt/xAAAAAYFBMVEV3IW91InBzI3FxJHJvJXNtJnRrJ3VpKHZnKXdlKnhjK3lhLHpfLXtdLnxbL31ZMH5XMX9VMoBTM4FRNIJPNYNNNoRLN4VJOIZHOYdFOohDO4lBPIo/PYs9Pow7P405QI4obzrDAAAAT0lEQVR42r3LyQGAIBTE0I/iArjbf6+khTkw75xEIGHCjIwFKzbsKKhoiPGDEh8wDEp8wjAo8QXDoMQ3DIMSPzAMSvzCMCjxB8OgxD/GDx3+qDAZb+NV2QAAAABJRU5ErkJggg==";
 
     /// <summary>Preset Linux vierge.</summary>
     public static Preset Preset() => new() { Name = "Ubuntu", System = PresetSystem.Linux };

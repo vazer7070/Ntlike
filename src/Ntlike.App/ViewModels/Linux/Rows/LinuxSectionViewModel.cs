@@ -14,7 +14,6 @@ namespace Ntlike.App.ViewModels.Linux.Rows;
 public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageViewModel
     where TInventory : class
 {
-    private readonly LinuxContents _contents;
     private readonly string _root;
     private readonly LatestTask _reading = new();
 
@@ -27,7 +26,7 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
         : base(services.Session)
     {
         Services = services;
-        _contents = contents;
+        Contents = contents;
         _root = root;
         Fields = new LinuxFieldSet(services, inputs, root, OnChanged);
         contents.Invalidated += (_, _) => Refresh();
@@ -46,6 +45,8 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
     internal Task Reading => _reading.Completion;
 
     protected AdditionServices Services { get; }
+
+    protected LinuxContents Contents { get; }
 
     private protected LinuxFieldSet Fields { get; }
 
@@ -116,7 +117,7 @@ public abstract partial class LinuxSectionViewModel<TInventory> : AdditionPageVi
         TInventory? inventory = null;
         try
         {
-            inventory = await _contents.ReadAsync(_root, Read, token);
+            inventory = await Contents.ReadAsync(_root, Read, token);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {

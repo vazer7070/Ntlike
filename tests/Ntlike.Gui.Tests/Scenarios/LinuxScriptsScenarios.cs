@@ -18,7 +18,7 @@ internal sealed class LinuxScriptsScenarios : IGuiScenarioSource
         {
             LinuxFilesScenarios.Open(host, CreatePreset());
             var page = host.Get<LinuxScriptsViewModel>();
-            page.List.Selected = page.List.Items[2];
+            page.List.Selected = page.List.Items[3];
         }),
         new("linux-scripts-fichier", static (host, _) =>
         {

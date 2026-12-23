@@ -64,7 +64,7 @@
                 <TextBlock Text="&#xE70D;" Style="{StaticResource IconText}" FontSize="12" />
               </Button>
             </StackPanel>
-            <TextBlock DockPanel.Dock="Right" Text="{Binding Caption}" Style="{StaticResource CaptionText}" Margin="8,0" VerticalAlignment="Center"
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Caption}" Style="{StaticResource CaptionText}" Margin="8,8,8,0"
                        Visibility="{Binding Caption, Converter={StaticResource NullToVisibility}}" />
             <StackPanel>
               <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"

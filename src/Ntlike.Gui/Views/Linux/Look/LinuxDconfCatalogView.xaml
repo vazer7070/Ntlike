@@ -1,0 +1,35 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Look.LinuxDconfCatalogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <!-- Clés dconf de l'image (DataContext : LinuxDconfCatalogViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary Source="../../Remove/RemoveStyles.xaml" />
+  </UserControl.Resources>
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Button DockPanel.Dock="Right" Content="Ajouter au preset" Margin="8,0,0,0" Command="{Binding AddCommand}" />
+      <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+    </DockPanel>
+    <Grid>
+      <DataGrid x:Name="Keys" ItemsSource="{Binding Rows}" IsReadOnly="True" SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick"
+                AutomationProperties.Name="Clés de l'image">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Clé" Width="3*" MinWidth="160" Binding="{Binding Key}" ElementStyle="{StaticResource MonoCell}" />
+          <DataGridTextColumn Header="Valeur" Width="*" MinWidth="80" Binding="{Binding Default}" ElementStyle="{StaticResource MonoCell}" />
+          <DataGridTextColumn Header="Description" Width="2*" MinWidth="80" Binding="{Binding Summary}" ElementStyle="{StaticResource TrimmedCell}" />
+          <DataGridTemplateColumn Header="Preset" Width="70" MinWidth="70" SortMemberPath="IsInPreset">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding IsInPreset, Converter={StaticResource BoolToVisibility}}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="Aucune clé" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    </Grid>
+  </DockPanel>
+</UserControl>
