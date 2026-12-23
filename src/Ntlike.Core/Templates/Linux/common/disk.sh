@@ -312,7 +312,7 @@ root=$(findmnt -nro SOURCE / | sed "s/\[.*//")
 type=$(findmnt -nro FSTYPE /)
 stack=$(lsblk -srnpo NAME,TYPE "$root")
 size() { cat "/sys/class/block/$(basename "$(readlink -f "$1")")/size"; }
-part=$(echo "$stack" | awk "\$2 == \"part\" { print \$1; exit }")
+part=$(echo "$stack" | awk "\$2 == \"part\" { print \$1 }" | sed -n 1p)
 [ -n "$part" ] || exit 0
 number=$(cat "/sys/class/block/$(basename "$part")/partition")
 disk=$(lsblk -nrpo PKNAME "$part" | sed -n 1p)
@@ -332,7 +332,7 @@ for name in $(echo "$stack" | awk "\$2 == \"crypt\" { print \$1 }"); do
     # Sans la phrase, LUKS2 ne prend sa nouvelle taille qu a la prochaine ouverture.
     cryptsetup resize "$(basename "$name")" </dev/null 2>/dev/null || true
 done
-name=$(echo "$stack" | awk "\$2 == \"lvm\" { print \$1; exit }")
+name=$(echo "$stack" | awk "\$2 == \"lvm\" { print \$1 }" | sed -n 1p)
 if [ -n "$name" ]; then
     group=$(lvs --noheadings -o vg_name "$name" | tr -d " ")
     pvs --noheadings -o pv_name -S "vg_name=$group" | while read -r volume; do pvresize "$volume"; done
