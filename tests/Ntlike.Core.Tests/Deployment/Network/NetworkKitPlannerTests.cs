@@ -497,13 +497,36 @@ public class NetworkKitPlannerTests
         Assert.Equal(lines.Count, lines.Distinct().Count());
     }
 
+    /// <summary>net.exe lit <c>\"</c> comme un guillemet du mot de passe : l'argument ne serait pas fermé.</summary>
+    [Theory]
+    [InlineData(@"fin\", @"set ""NTL_PASS=fin\\""", "%")]
+    [InlineData(@"a\b%", @"set ""NTL_PASS=a\b%%""", "%")]
+    [InlineData("pass\"&w%o^rd", @"set NTL_PASS=pass\^""^&w%%o^^rd", "!")]
+    [InlineData("a\\\"\\", @"set NTL_PASS=a\\\^""\\", "!")]
+    public void EmbeddedPassword_ReachesNetUseUnchanged(string password, string assignment, string mark)
+    {
+        var context = Deploy.Global(
+            KitPreset(n =>
+            {
+                n.EmbedSharePassword = true;
+                n.SharePassword = SecretValue.FromPlain(password);
+            }),
+            tools: FakeAdkTools.Full);
+
+        var startnet = Plan(context).OutputFile(@"NetworkKit\WinPE\startnet.cmd").Content;
+
+        Assert.Contains("\r\n" + assignment + "\r\n", startnet, StringComparison.Ordinal);
+        Assert.Contains($"\r\nnet use {mark}NTL_DRIVE{mark} \"{mark}NTL_SHARE{mark}\" \"{mark}NTL_PASS{mark}\" /user:\"{mark}NTL_USER{mark}\" /persistent:no >nul\r\n", startnet, StringComparison.Ordinal);
+        Assert.DoesNotContain("NTL-NET-006", context.Codes());
+    }
+
     [Fact]
-    public void EmbeddedPassword_WithADoubleQuote_IsRejected()
+    public void EmbeddedPassword_WithAnAccent_IsRejected()
     {
         var context = Deploy.Global(KitPreset(n =>
         {
             n.EmbedSharePassword = true;
-            n.SharePassword = SecretValue.FromPlain("pass\"word");
+            n.SharePassword = SecretValue.FromPlain("été");
         }));
 
         Assert.Empty(Plan(context));

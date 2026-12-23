@@ -136,16 +136,27 @@ internal static class NetworkKitScripts
         s.Line(":ntl_network_ready");
         s.Line("echo Reseau disponible.");
         s.Line("net use %NTL_DRIVE% /delete /y >nul 2>&1");
+        var quotedPassword = settings.EmbeddedPassword?.Contains('"', StringComparison.Ordinal) == true;
         if (settings.EmbeddedPassword is not null)
         {
-            s.Line("set \"NTL_PASS=" + ScriptText.BatchSetValue(settings.EmbeddedPassword) + "\"");
+            var argument = ScriptText.QuotedArgument(settings.EmbeddedPassword);
+            s.Line(quotedPassword
+                ? "set NTL_PASS=" + ScriptText.BatchUnquotedValue(argument)
+                : "set \"NTL_PASS=" + ScriptText.BatchSetValue(argument) + "\"");
         }
 
         s.Line("set /a NTL_TRY=0");
         s.Line(":ntl_connect");
         s.Line("set /a NTL_TRY+=1");
         s.Line("echo Connexion au partage %NTL_SHARE%, tentative %NTL_TRY% sur 3...");
-        if (settings.EmbeddedPassword is not null)
+        if (quotedPassword)
+        {
+            // Avec %NTL_PASS%, un guillemet du mot de passe ouvrirait la ligne aux caractères spéciaux de cmd.
+            s.Line("setlocal EnableDelayedExpansion");
+            s.Line("net use !NTL_DRIVE! \"!NTL_SHARE!\" \"!NTL_PASS!\" /user:\"!NTL_USER!\" /persistent:no >nul");
+            s.Line("endlocal");
+        }
+        else if (settings.EmbeddedPassword is not null)
         {
             s.Line("net use %NTL_DRIVE% \"%NTL_SHARE%\" \"%NTL_PASS%\" /user:\"%NTL_USER%\" /persistent:no >nul");
         }

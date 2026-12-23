@@ -60,6 +60,45 @@ internal static partial class ScriptText
     public static string BatchSetValue(string value) => value.Replace("%", "%%", StringComparison.Ordinal);
 
     /// <summary>
+    /// Argument entre guillemets d'un programme Windows : ses guillemets, et les barres obliques inverses qui précèdent un guillemet
+    /// ou la fin, sont protégés selon les règles du C (sinon <c>\"</c> ne ferme pas l'argument).
+    /// </summary>
+    public static string QuotedArgument(string value)
+    {
+        var builder = new StringBuilder(value.Length + 2);
+        var backslashes = 0;
+        foreach (var c in value)
+        {
+            if (c == '"')
+            {
+                builder.Append('\\', backslashes + 1);
+            }
+
+            backslashes = c == '\\' ? backslashes + 1 : 0;
+            builder.Append(c);
+        }
+
+        return builder.Append('\\', backslashes).ToString();
+    }
+
+    /// <summary>Valeur pour <c>set VARIABLE=valeur</c>, sans guillemets autour : elle peut en contenir.</summary>
+    public static string BatchUnquotedValue(string value)
+    {
+        var builder = new StringBuilder(value.Length * 2);
+        foreach (var c in value)
+        {
+            if (c is '"' or '^' or '&' or '<' or '>' or '|' or '(' or ')')
+            {
+                builder.Append('^');
+            }
+
+            builder.Append(c);
+        }
+
+        return BatchSetValue(builder.ToString());
+    }
+
+    /// <summary>
     /// Translittération ASCII (accents retirés, autres caractères remplacés par <c>?</c>) pour les messages des fichiers
     /// .cmd et des scripts iPXE.
     /// </summary>
