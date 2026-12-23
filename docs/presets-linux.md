@@ -695,8 +695,8 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-117` | Avertissement | Système de fichiers inconnu de NTLike. |
 | `NTL-LINS-118` | Avertissement | Partition gardée d'un disque chiffré : elle reste en clair. |
 | `NTL-LINS-120` | Avertissement | L'installeur demandera où s'installer. |
-| `NTL-LINS-121` | Avertissement | L'installeur Debian ne partitionne que le premier disque. |
-| `NTL-LINS-122` | Erreur | L'installeur Debian ne sait pas créer de volume ZFS. |
+| `NTL-LINS-121` | Avertissement | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne partitionne que le premier disque. |
+| `NTL-LINS-122` | Erreur | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne sait pas créer de volume ZFS. |
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |

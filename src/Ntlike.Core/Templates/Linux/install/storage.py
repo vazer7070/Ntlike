@@ -112,7 +112,10 @@ def flag_of(part, table):
 def main(path):
     with open(path, encoding="utf-8") as file:
         document = yaml.safe_load(file)
-    storage = document.get("autoinstall", document)["storage"]
+    storage = document.get("autoinstall", document).get("storage", {})
+    if "config" not in storage:
+        # Section donnée par l'utilisateur : rien à compléter.
+        return
     storage.pop("ntlike", None)
     config, found = storage["config"], disks()
     for disk in [a for a in config if a["type"] == "disk" and "match" in a]:

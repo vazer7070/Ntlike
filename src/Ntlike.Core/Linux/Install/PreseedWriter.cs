@@ -26,7 +26,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(answers);
         var isUbuntu = answers.Image.Distribution == "ubuntu";
         var version = Major(answers.Image);
-        var text = new PreseedText(answers.Questions);
+        var text = new PreseedText(answers.Questions, answers.Install.Extra);
 
         // « high » : les questions gardées sont posées ; celles qui ont une réponse ne le sont jamais.
         text.Line("debconf/priority", "select", answers is { Questions.Count: 0, Install.Unattended: true } ? "critical" : "high");
@@ -38,7 +38,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         Packages(text, answers, isUbuntu, version);
         Bootloader(text, answers);
         End(text, answers);
-        text.Raw(answers.Install.Extra);
+        text.Extra();
         return text.ToString();
     }
 
@@ -65,35 +65,42 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         });
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var install = context.Options.Install;
-        var storage = LinuxStorage.Of(install, context.Image!.Installer);
-        if (PreseedStorage.MustAsk(storage))
-        {
-            context.Warn("NTL-LINS-120", "linux.install.keepExisting", "L'installeur Debian demandera où s'installer.", "Il ne garde des partitions sans question que pour une installation simple : sans LVM, RAID, chiffrement ni partition choisie.");
-        }
-
-        if (storage.Raid == LinuxRaid.None && storage.Volumes.Any(v => v.Disk > 1))
-        {
-            context.Warn("NTL-LINS-121", "linux.install.partitions", "L'installeur Debian ne partitionne que le premier disque.", "Les partitions des autres disques sont ignorées ; un RAID ou LVM emploie tous les disques.");
-        }
-
+        ArgumentNullException.ThrowIfNull(install);
+        var storage = CheckStorage(context, install);
         if (storage is { IsEncrypted: true } && storage.Raid != LinuxRaid.None)
         {
             context.Error("NTL-LINS-134", "linux.install.raid", "L'installeur Debian ne sait pas chiffrer un RAID.", "Sans RAID, tous les disques sont chiffrés et réunis par LVM.");
-        }
-
-        if (install.FileSystem?.Trim() == "zfs" || install.Partitions.Any(p => p.FileSystem?.Trim() == "zfs"))
-        {
-            context.Error("NTL-LINS-122", "linux.install.fileSystem", "L'installeur Debian ne sait pas créer de volume ZFS.");
         }
 
         if (install.Oem)
         {
             context.Warn("NTL-LINS-131", "linux.install.oem", "Compte au premier démarrage : images de bureau seulement.", "L'installeur Debian n'a pas d'assistant : créez un compte dans le preset.");
         }
+    }
+
+    /// <summary>Contrôles de partman, que l'installeur Debian et ubiquity emploient tous deux.</summary>
+    internal static LinuxStorage CheckStorage(LinuxCheckContext context, LinuxInstallOptions install)
+    {
+        var storage = LinuxStorage.Of(install, context.Image!.Installer);
+        if (PreseedStorage.MustAsk(storage))
+        {
+            context.Warn("NTL-LINS-120", "linux.install.keepExisting", "L'installeur demandera où s'installer.", "Il ne garde des partitions sans question que pour une installation simple : sans LVM, RAID, chiffrement ni partition choisie.");
+        }
+
+        if (storage.Raid == LinuxRaid.None && storage.Volumes.Any(v => v is { IsLogical: false, Disk: > 1 }))
+        {
+            context.Warn("NTL-LINS-121", "linux.install.partitions", "Cet installeur ne partitionne que le premier disque.", "Les partitions des autres disques sont ignorées ; un RAID ou LVM emploie tous les disques.");
+        }
+
+        if (FileSystems(install).Contains("zfs"))
+        {
+            context.Error("NTL-LINS-122", "linux.install.fileSystem", "Cet installeur ne sait pas créer de volume ZFS.");
+        }
+
+        return storage;
     }
 
     public override bool Recognizes(string text)
@@ -197,6 +204,12 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             text.Line(key is null ? "netcfg/wireless_wep" : "netcfg/wireless_wpa", "string", key);
         }
 
+        if (options.Interfaces.Count > 0 || options.Wifi.Count > 0)
+        {
+            // Sinon l'installeur recopie son propre réseau par-dessus celui du preset, après les étapes de fin d'installation.
+            text.Line("netcfg/target_network_config", "select", "ifupdown");
+        }
+
         // Demandés aussi quand le serveur DHCP n'en donne pas : même vides, la question n'est plus posée.
         var dns = link is { DnsServers.Count: > 0 } ? link.DnsServers : options.DnsServers;
         text.Line("netcfg/get_nameservers", "string", string.Join(' ', dns.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d.Trim())));
@@ -242,12 +255,8 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         List<string> services = [];
         if (usesMirror)
         {
-            var url = Uri.TryCreate(answers.Mirror ?? (isUbuntu ? "http://archive.ubuntu.com/ubuntu" : "http://deb.debian.org/debian"), UriKind.Absolute, out var parsed) ? parsed : new Uri("http://deb.debian.org/debian");
-            text.Line("mirror/country", "string", "manual");
-            text.Line("mirror/protocol", isUbuntu ? "select" : "string", url.Scheme);
-            text.Line($"mirror/{url.Scheme}/hostname", "string", url.Authority);
-            text.Line($"mirror/{url.Scheme}/directory", "string", url.AbsolutePath);
-            text.Line($"mirror/{url.Scheme}/proxy", "string", answers.Proxy);
+            var scheme = MirrorAddress(text, answers.Mirror ?? (isUbuntu ? "http://archive.ubuntu.com/ubuntu" : "http://deb.debian.org/debian"), isUbuntu);
+            text.Line($"mirror/{scheme}/proxy", "string", answers.Proxy);
             var hasBackports = options.Suites.Any(s => s.Trim().EndsWith("backports", StringComparison.Ordinal));
             var components = options.Components.Select(c => c.Trim()).ToList();
             foreach (var component in isUbuntu ? new[] { "universe", "restricted", "multiverse" } : ["contrib", "non-free"])
@@ -286,6 +295,17 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         text.Line(isUbuntu ? "apt-setup/services-select-ubuntu" : "apt-setup/services-select", "multiselect", string.Join(", ", isUbuntu ? services.Where(s => s == "security") : services));
         text.Line("apt-setup/enable-source-repositories", false);
         text.Line("apt-setup/cdrom/set-first", false);
+    }
+
+    /// <summary>Adresse d'un miroir ; ubiquity la lit aussi. Rend le protocole.</summary>
+    internal static string MirrorAddress(PreseedText text, string mirror, bool isUbuntu)
+    {
+        var url = Uri.TryCreate(mirror, UriKind.Absolute, out var parsed) ? parsed : new Uri("http://deb.debian.org/debian");
+        text.Line("mirror/country", "string", "manual");
+        text.Line("mirror/protocol", isUbuntu ? "select" : "string", url.Scheme);
+        text.Line($"mirror/{url.Scheme}/hostname", "string", url.Authority);
+        text.Line($"mirror/{url.Scheme}/directory", "string", url.AbsolutePath);
+        return url.Scheme;
     }
 
     private static void Accounts(PreseedText text, LinuxAnswers answers, bool isUbuntu)
@@ -327,7 +347,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         text.Title("Disques");
         var asks = storage.IsAsked || PreseedStorage.MustAsk(storage);
         var raid = !asks && storage.Raid != LinuxRaid.None ? PreseedStorage.Raid(storage) : default;
-        List<string> before = [.. install.CommandsBefore.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim())];
+        List<string> before = [.. install.CommandsBefore.Where(c => !string.IsNullOrWhiteSpace(c)).Select(PreseedText.Command)];
         if (!asks && PreseedStorage.Command(storage, string.IsNullOrWhiteSpace(install.Bootloader), raid.Arrays) is { Length: > 0 } choose)
         {
             before.Add(choose);
@@ -338,11 +358,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             before.Add(PreseedStorage.EncryptEveryDisk);
         }
 
-        if (before.Count > 0)
-        {
-            text.Line("partman/early_command", "string", string.Join("; ", before) + "; true");
-        }
-
+        text.Commands("partman/early_command", before);
         if (asks)
         {
             return;
@@ -495,14 +511,14 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         text.Line("grub-installer/force-efi-extra-removable", false);
     }
 
+    /// <summary>Fin de l'installation : options de montage, puis commandes de l'utilisateur.</summary>
+    internal static List<string> After(LinuxAnswers answers) =>
+        [.. PreseedStorage.MountOptions(answers.Storage), .. answers.Install.CommandsAfter.Where(c => !string.IsNullOrWhiteSpace(c)).Select(PreseedText.Command)];
+
     private static void End(PreseedText text, LinuxAnswers answers)
     {
         text.Title("Fin");
-        if (answers.Install.CommandsAfter.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList() is { Count: > 0 } after)
-        {
-            text.Line("preseed/late_command", "string", string.Join("; ", after) + "; true");
-        }
-
+        text.Commands("preseed/late_command", After(answers));
         if (answers.Install.End != LinuxInstallEnd.Wait)
         {
             text.Line("finish-install/reboot_in_progress", "note", null);

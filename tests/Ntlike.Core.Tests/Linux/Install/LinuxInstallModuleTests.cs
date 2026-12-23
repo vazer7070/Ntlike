@@ -118,6 +118,47 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal(atFirstBoot, first is not null);
     }
 
+    /// <summary>
+    /// Chaque installation peut avoir les réponses de NTLike ou celles de l'utilisateur, qui ne lancent pas les étapes : le compte reste hors
+    /// de l'image dès qu'un installeur le crée, et ce que le fichier de l'utilisateur ne fait pas se fait au premier démarrage.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Each_installation_may_have_the_answers_of_the_user(bool main, bool profile)
+    {
+        void Change(LinuxOptions o)
+        {
+            Account(o);
+            Script(o);
+            o.Identity.HostName = "poste";
+            o.Install.Enabled = true;
+            o.Install.KeepManual = false;
+            o.Install.AnswerFile = main ? "/preset/a.yaml" : null;
+            o.Install.Profiles.Add(new() { Name = "Salle", AnswerFile = profile ? "/preset/b.yaml" : null });
+        }
+
+        const string Useradd = "ntl_identity_account 'paul'";
+        var work = Collect(LinuxSamples.UbuntuServer(), Change);
+        var image = work.Targets[0].Steps;
+        var first = image.SingleOrDefault(s => s.Name == "first-boot")?.Body ?? string.Empty;
+        Assert.Equal(main && profile, image.Any(s => s.Name == "accounts" && s.Body.Contains(Useradd, StringComparison.Ordinal)));
+        Assert.Equal(!main || !profile, work.Install.Any(s => s.Body.Contains(Useradd, StringComparison.Ordinal)));
+        Assert.Equal(main || profile, first.Contains("script-01.sh", StringComparison.Ordinal));
+        Assert.Equal(main != profile, first.Contains(Useradd, StringComparison.Ordinal));
+
+        // Compte, nom et script : une installation automatique a pu les faire.
+        Assert.Equal(main != profile ? 3 : 0, first.Split("if [ -e /var/lib/ntlike/installed ]; then exit 0; fi").Length - 1);
+
+        // Sans système racine, l'installeur lance toujours les étapes du support.
+        work = Collect(LinuxSamples.UbuntuLegacy(), Change);
+        Assert.Contains(work.Install, s => s.Body.Contains(Useradd, StringComparison.Ordinal));
+        Assert.Contains(work.Install, s => s.Name == "script-01");
+        Assert.DoesNotContain(work.Targets[0].Steps, s => s.Name == "first-boot");
+    }
+
     [Fact]
     public void Installers_without_root_always_run_the_steps()
     {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Hosts;
 
 namespace Ntlike.Core.Linux.Install;
@@ -165,6 +166,36 @@ internal static class PreseedStorage
         }
 
         return string.Join("; ", text);
+    }
+
+    /// <summary>
+    /// Commande qui met dans le fstab du système installé les options de montage du preset : partman n'écrit que celles de ses listes, sans
+    /// « nofail » ni « compress= ». Le sous-volume Btrfs qu'il a créé reste.
+    /// </summary>
+    /// <returns>Une commande, ou rien.</returns>
+    public static IEnumerable<string> MountOptions(LinuxStorage storage)
+    {
+        var script = new List<string>();
+        foreach (var volume in storage.Volumes)
+        {
+            var options = string.Join(',', (volume.Partition?.Options ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            if (options.Length == 0)
+            {
+                continue;
+            }
+
+            var mount = Regex.Replace(volume.Kind == LinuxVolumeKind.Swap ? "none" : volume.Mount, @"[][\\.*^$+?(){}|#]", @"\$0", RegexOptions.CultureInvariant);
+            var text = Regex.Replace(options, @"[\\&#]", @"\$0", RegexOptions.CultureInvariant);
+            var line = $"s#^([^[:space:]#][^[:space:]]*[[:space:]]+{mount}[[:space:]]+[^[:space:]]+[[:space:]]+)[^[:space:]]*";
+            if (!options.Contains("subvol", StringComparison.Ordinal))
+            {
+                script.AddRange([$"{line}(subvol=[^,[:space:]]*)[^[:space:]]*#\\1{text},\\2#", "t"]);
+            }
+
+            script.Add($"{line}#\\1{text}#");
+        }
+
+        return script.Count == 0 ? [] : [$"sed -r -i {string.Join(' ', script.Select(s => "-e " + (s == "t" ? s : LinuxShell.Quote(s))))} /target/etc/fstab"];
     }
 
     /// <summary>Motif de <c>case</c> : seul <c>*</c> et <c>?</c> agissent, le reste est pris tel quel.</summary>

@@ -85,7 +85,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             });
         }
 
-        AnswerJson.Merge(root, install.Extra);
+        AnswerJson.Merge(root, install.Extra, "packages");
         return AnswerJson.Text(root);
     }
 
@@ -105,11 +105,11 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
         });
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var install = context.Options.Install;
-        if (install.Partitions.Select(p => p.FileSystem).Prepend(install.FileSystem).Any(n => n?.Trim() == "zfs"))
+        ArgumentNullException.ThrowIfNull(install);
+        if (FileSystems(install).Contains("zfs"))
         {
             context.Error("NTL-LINS-160", "linux.install.fileSystem", "Arch n'a pas ZFS dans ses dépôts : volume impossible à créer.");
         }

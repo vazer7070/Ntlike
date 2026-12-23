@@ -73,7 +73,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             root["questions"] = new JsonObject { ["policy"] = "auto" };
         }
 
-        AnswerJson.Merge(root, install.Extra);
+        AnswerJson.Merge(root, install.Extra, "scripts/*", "software/packages");
         return AnswerJson.Text(root);
     }
 
@@ -119,11 +119,12 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         return parameters;
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
-        CheckCommon(context, ["zfs"]);
-        if (!string.IsNullOrWhiteSpace(context.Options.Install.Extra) && AnswerJson.Parse(context.Options.Install.Extra) is null)
+        ArgumentNullException.ThrowIfNull(install);
+        CheckCommon(context, install, ["zfs"]);
+        if (!string.IsNullOrWhiteSpace(install.Extra) && AnswerJson.Parse(install.Extra) is null)
         {
             context.Error("NTL-LINS-152", "linux.install.extra", "Ajout illisible : Agama attend un objet JSON.");
         }
@@ -131,11 +132,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
     /// <summary>Contrôles des deux installeurs de SUSE.</summary>
     /// <param name="context">Contexte du contrôle.</param>
+    /// <param name="install">Installation.</param>
     /// <param name="unknown">Systèmes de fichiers que l'installeur ne sait pas créer.</param>
-    internal static void CheckCommon(LinuxCheckContext context, IReadOnlyList<string> unknown)
+    internal static void CheckCommon(LinuxCheckContext context, LinuxInstallOptions install, IReadOnlyList<string> unknown)
     {
-        var install = context.Options.Install;
-        if (install.Partitions.Select(p => p.FileSystem).Prepend(install.FileSystem).Select(n => n?.Trim()).FirstOrDefault(n => n is not null && unknown.Contains(n)) is { } name)
+        if (FileSystems(install).FirstOrDefault(unknown.Contains) is { } name)
         {
             context.Error("NTL-LINS-150", "linux.install.fileSystem", $"L'installeur d'openSUSE et de SUSE ne sait pas créer de volume {name}.");
         }
@@ -150,6 +151,9 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-153", "linux.install.thirdParty", "L'installeur d'openSUSE et de SUSE n'a ni pilotes propriétaires ni codecs.", "Ajoutez le dépôt Packman ou celui du constructeur et les paquets voulus dans le preset.");
         }
     }
+
+    /// <summary>Agama lit aussi des profils Jsonnet et AutoYaST.</summary>
+    public override bool Reads(string path) => Path.GetExtension(path) is not (".jsonnet" or ".xml" or ".erb");
 
     public override bool Recognizes(string text) => AnswerJson.Parse(text) is { } root && (root["product"] is JsonObject || root["legacyAutoyastStorage"] is not null || root["storage"]?["drives"] is not null || root["l10n"] is JsonObject);
 

@@ -53,6 +53,13 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         root.Add(Scripts(answers));
         foreach (var element in Extra(answers.Install.Extra) ?? [])
         {
+            if (element.Name == Y + "scripts" && root.Element(element.Name) is { } scripts)
+            {
+                // Remplacée, cette section emporterait les étapes de NTLike.
+                AddScripts(scripts, element);
+                continue;
+            }
+
             // Une section donnée à la main remplace celle de NTLike.
             root.Elements(element.Name).Remove();
             root.Add(element);
@@ -96,11 +103,12 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         });
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
-        AgamaWriter.CheckCommon(context, ["zfs", "f2fs", "jfs"]);
-        if (!string.IsNullOrWhiteSpace(context.Options.Install.Extra) && Extra(context.Options.Install.Extra) is null)
+        ArgumentNullException.ThrowIfNull(install);
+        AgamaWriter.CheckCommon(context, install, ["zfs", "f2fs", "jfs"]);
+        if (!string.IsNullOrWhiteSpace(install.Extra) && Extra(install.Extra) is null)
         {
             context.Error("NTL-LINS-152", "linux.install.extra", "Ajout illisible : AutoYaST attend des sections XML.");
         }
@@ -446,6 +454,22 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
 
         static XElement Script(string name, string text, bool? isInside) => Map(
             "script", isInside is { } inside ? Flag("chrooted", inside) : null, E("filename", name), E("interpreter", "shell"), E("source", new XCData("#!/bin/bash\n" + text)));
+    }
+
+    /// <summary>Ajoute à chaque liste de scripts ceux de l'utilisateur, après ceux de NTLike.</summary>
+    private static void AddScripts(XElement scripts, XElement added)
+    {
+        foreach (var list in added.Elements())
+        {
+            if (scripts.Element(list.Name) is { } present)
+            {
+                present.Add(list.Elements());
+            }
+            else
+            {
+                scripts.Add(list);
+            }
+        }
     }
 
     /// <summary>Sections ajoutées : un profil complet, ou ses seules sections ; null si le texte est illisible.</summary>

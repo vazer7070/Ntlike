@@ -6,6 +6,9 @@ using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
+using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
+using YamlDotNet.RepresentationModel;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -31,9 +34,63 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
     public override string Write(LinuxAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        var text = YamlText.Write(Build(answers));
-        var extra = answers.Install.Extra?.ReplaceLineEndings("\n").Trim('\n');
-        return string.IsNullOrWhiteSpace(extra) ? text : text + extra + "\n";
+        var root = Build(answers);
+        var extra = Merge(root, answers.Install.Extra);
+        return YamlText.Write(root) + extra;
+    }
+
+    /// <summary>
+    /// Prépare les lignes de l'utilisateur : ses commandes rejoignent celles de NTLike, après elles ; ses autres clés prennent la place de
+    /// celles de NTLike. Une clé écrite deux fois ne vaudrait que par la seconde.
+    /// </summary>
+    /// <returns>Lignes à écrire après <paramref name="root"/>.</returns>
+    private static string Merge(JsonObject root, string? extra)
+    {
+        var lines = (extra ?? string.Empty).ReplaceLineEndings("\n").Trim('\n').Split('\n').ToList();
+        if (lines.All(string.IsNullOrWhiteSpace))
+        {
+            return string.Empty;
+        }
+
+        var keys = Keys(string.Join('\n', lines));
+        foreach (var ((key, value), index) in keys.Select((k, i) => (k, i)).Reverse())
+        {
+            var name = (key as YamlScalarNode)?.Value ?? string.Empty;
+            if (name is "early-commands" or "late-commands" && value is YamlSequenceNode commands && root[name] is JsonArray list)
+            {
+                foreach (var command in commands.Children)
+                {
+                    list.Add(Node(command));
+                }
+
+                var (first, end) = ((int)key.Start.Line - 1, index + 1 < keys.Count ? (int)keys[index + 1].Key.Start.Line - 1 : lines.Count);
+                lines.RemoveRange(first, end - first);
+            }
+            else
+            {
+                root.Remove(name);
+            }
+        }
+
+        return lines.All(string.IsNullOrWhiteSpace) ? string.Empty : string.Join('\n', lines) + "\n";
+
+        static JsonNode? Node(YamlNode node) => node is YamlSequenceNode words ? new JsonArray([.. words.Children.Select(Node)]) : JsonValue.Create((node as YamlScalarNode)?.Value ?? node.ToString());
+    }
+
+    /// <summary>Clés d'un texte YAML, une par ligne, dans son ordre ; vide s'il est illisible : <see cref="Validate"/> le dira.</summary>
+    private static List<KeyValuePair<YamlNode, YamlNode>> Keys(string text)
+    {
+        var stream = new YamlStream();
+        try
+        {
+            stream.Load(new StringReader(text));
+        }
+        catch (YamlException)
+        {
+            return [];
+        }
+
+        return stream.Documents is [{ RootNode: YamlMappingNode { Style: not MappingStyle.Flow } map }] ? map.Children.OrderBy(c => c.Key.Start.Line).ToList() : [];
     }
 
     /// <summary>Le même fichier pour cloud-init (<c>user-data</c>) : toutes les clés sous <c>autoinstall</c>.</summary>
@@ -81,11 +138,11 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         content.Entries.Add(new LinuxBootEntry(answers.Id, answers.Title) { Parameters = parameters, IsDefault = answers is { IsMain: true, Install.Unattended: true } });
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(install);
         var options = context.Options;
-        var install = options.Install;
         if (install.EraseDisk)
         {
             context.Warn("NTL-LINS-130", "linux.install.eraseDisk", "L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires.");

@@ -10,7 +10,8 @@ public static class LinuxAccounts
 {
     /// <summary>
     /// Compte que l'installeur crée d'après les réponses de NTLike : le premier compte ordinaire. Il ne doit pas exister dans l'image
-    /// (Subiquity échoue alors) ; une étape de fin d'installation le complète. Null si l'installeur n'a pas de réponses de NTLike.
+    /// (Subiquity échoue alors) ; une étape de fin d'installation, ou du premier démarrage, le crée ou le complète. Null si aucune installation
+    /// n'a de réponses de NTLike.
     /// </summary>
     public static LinuxAccount? OfInstaller(LinuxImageInfo image, LinuxOptions options)
     {

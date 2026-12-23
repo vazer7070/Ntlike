@@ -101,8 +101,8 @@ public static class LinuxPlanBuilder
     /// <summary>
     /// Étapes des modules, par système et par moment. Les étapes du premier démarrage deviennent une étape de l'image qui les y dépose ;
     /// celles de la fin de l'installation sont prises une fois, dans le premier système. Sans réponses de NTLike, personne ne les lancerait
-    /// à la fin d'une installation : elles rejoignent alors le premier démarrage. Si le menu garde l'installation manuelle, elles y sont
-    /// aussi, et ne font rien quand <see cref="Install.LinuxInstallPayload"/> les a déjà faites.
+    /// à la fin d'une installation : elles rejoignent alors le premier démarrage. Si le menu garde l'installation manuelle, ou en a une dont
+    /// l'utilisateur donne les réponses, elles y sont aussi, et ne font rien quand <see cref="Install.LinuxInstallPayload"/> les a déjà faites.
     /// </summary>
     internal static LinuxWork Collect(LinuxPlanContext context, IReadOnlyList<LinuxModule> modules)
     {
@@ -118,7 +118,7 @@ public static class LinuxPlanBuilder
         // Le support d'un installeur sans système racine lance toujours les étapes lui-même.
         var isWritten = LinuxAnswers.AreWritten(context.Image, context.Options);
         var isRunByInstaller = isWritten || !context.Image.HasRoot;
-        var isDeferred = context.Image.HasRoot && (!isWritten || context.Options.Install.KeepManual);
+        var isDeferred = context.Image.HasRoot && (!LinuxAnswers.AreAllWritten(context.Image, context.Options) || context.Options.Install.KeepManual);
         foreach (var target in context.Targets)
         {
             var steps = context.PlanFor(target, modules);
@@ -127,7 +127,9 @@ public static class LinuxPlanBuilder
             var later = steps.Where(s => s.Moment == LinuxMoment.FirstBoot).ToList();
             if (isDeferred)
             {
-                later = end.Where(s => later.All(l => l.Name != s.Name)).Select(s => Defer(s, isWritten)).Concat(later).OrderBy(s => s.Stage).ToList();
+                // Une étape prévue aux deux moments n'est refaite que si l'installation ne l'a pas faite.
+                later = end.Where(s => !later.Any(l => IsSame(l, s))).Select(s => Defer(s, isWritten))
+                    .Concat(later.Select(l => isWritten && end.Any(s => IsSame(l, s)) ? Defer(l, isGuarded: true) : l)).OrderBy(s => s.Stage).ToList();
             }
 
             if (later.Count > 0 && target.Kind == LinuxTargetKind.Installed)
@@ -144,9 +146,13 @@ public static class LinuxPlanBuilder
             }
         }
 
+        LinuxInstallPayload.WarnSecrets(context, install);
         context.InstallSteps = install;
         return new LinuxWork(targets, install, content);
     }
+
+    /// <summary>Même étape à deux moments ; deux logiciels peuvent porter le même nom.</summary>
+    private static bool IsSame(LinuxStep first, LinuxStep second) => first.Name == second.Name && first.Arguments.SequenceEqual(second.Arguments);
 
     /// <summary>Étape de fin d'installation, faite au premier démarrage.</summary>
     /// <param name="step">Étape.</param>

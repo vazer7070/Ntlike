@@ -107,10 +107,46 @@ public sealed partial class LinuxInstallModule : LinuxModule
             {
                 context.Warn("NTL-LINS-114", Root + ".enabled", "L'installeur de cette image n'accepte pas de réponses de NTLike.");
             }
-            else if (string.IsNullOrEmpty(install.AnswerFile))
+            else
             {
-                writer.Check(context);
+                CheckInstaller(context, writer, image);
             }
+        }
+    }
+
+    /// <summary>
+    /// Ce que l'installeur ne sait pas faire, pour chaque installation dont NTLike écrit les réponses. Un profil n'a que les problèmes que la
+    /// principale n'a pas.
+    /// </summary>
+    private static void CheckInstaller(LinuxCheckContext context, LinuxAnswerWriter writer, LinuxImageInfo image)
+    {
+        var install = context.Options.Install;
+        var known = new HashSet<(string, string)>();
+        if (string.IsNullOrEmpty(install.AnswerFile))
+        {
+            foreach (var issue in Of(install))
+            {
+                known.Add((issue.Code, issue.Message));
+                context.Report(issue);
+            }
+        }
+
+        for (var i = 0; i < install.Profiles.Count; i++)
+        {
+            if (string.IsNullOrEmpty(install.Profiles[i].AnswerFile))
+            {
+                foreach (var issue in Of(LinuxAnswers.Merge(install, install.Profiles[i])).Where(p => !known.Contains((p.Code, p.Message))))
+                {
+                    context.Report(issue with { Path = PresetPath.Index(Root + ".profiles", i) });
+                }
+            }
+        }
+
+        List<ValidationIssue> Of(LinuxInstallOptions options)
+        {
+            var issues = new List<ValidationIssue>();
+            writer.Check(new LinuxCheckContext(context.Preset, image, issues.Add), options);
+            return issues;
         }
     }
 
@@ -313,17 +349,49 @@ public sealed partial class LinuxInstallModule : LinuxModule
             return;
         }
 
+        var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var answers in LinuxAnswers.All(context, content))
         {
             var file = answers.Install.AnswerFile is { Length: > 0 } own
                 ? new LinuxFile { Path = answers.Id, Source = context.HostPath(own), Sensitive = true }
                 : new LinuxFile { Path = answers.Id, Content = writer.Write(answers), Sensitive = true };
+            Validate(context, writer, answers, file, known);
             writer.AddTo(content, answers, file);
         }
 
         if (!install.KeepManual)
         {
             content.RemovedEntries.Add("*");
+        }
+    }
+
+    /// <summary>
+    /// Relit un fichier de réponses comme le ferait l'installeur. Le sien est l'affaire de l'utilisateur : rien n'empêche de le joindre.
+    /// </summary>
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="writer">Format.</param>
+    /// <param name="answers">Installation.</param>
+    /// <param name="file">Fichier joint.</param>
+    /// <param name="known">Écarts déjà signalés pour une autre installation.</param>
+    private static void Validate(LinuxPlanContext context, LinuxAnswerWriter writer, LinuxAnswers answers, LinuxFile file, HashSet<string> known)
+    {
+        var isOwn = file.Source is not null;
+        if ((isOwn ? writer.Reads(file.Source!) ? context.Common.Inputs.TryReadText(file.Source!) : null : file.Content) is not { } text)
+        {
+            return;
+        }
+
+        var hasExtra = !string.IsNullOrWhiteSpace(answers.Install.Extra);
+        foreach (var problem in writer.Validate(text, context.Image).Where(p => isOwn || p.IsError || (hasExtra && p.Line > 0)))
+        {
+            if (known.Add((isOwn ? file.Source : string.Empty) + problem.Message))
+            {
+                var message = "Fichier de réponses" + (problem.Line > 0 ? string.Create(CultureInfo.InvariantCulture, $", ligne {problem.Line}") : string.Empty) + " : " + problem.Message;
+                var path = isOwn ? answers.Path + ".answerFile" : !hasExtra ? answers.Path : (string.IsNullOrWhiteSpace(answers.OwnExtra) ? Root : answers.Path) + ".extra";
+                context.Common.AddIssue(
+                    problem.IsError && !isOwn ? IssueSeverity.Error : IssueSeverity.Warning, "NTL-LINS-002", ShortText.Cut(message, ShortText.MaxMessageLength), path,
+                    message.Length > ShortText.MaxMessageLength ? problem.Message : null);
+            }
         }
     }
 

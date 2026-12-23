@@ -19,11 +19,16 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
     {
         ArgumentNullException.ThrowIfNull(answers);
         var install = answers.Install;
-        var text = new PreseedText(answers.Questions);
+        var text = new PreseedText(answers.Questions, install.Extra);
         PreseedWriter.Region(text, answers, isUbuntu: true);
 
         text.Title("Réseau et nom de l'ordinateur");
         text.Line("netcfg/get_hostname", "string", answers.HostName ?? "ubuntu");
+        if (answers.Mirror is { } mirror)
+        {
+            PreseedWriter.MirrorAddress(text, mirror, isUbuntu: true);
+        }
+
         if (answers.Proxy is { } proxy)
         {
             text.Line("mirror/http/proxy", "string", proxy);
@@ -65,14 +70,13 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
         }
 
         text.Title("Fin");
-        List<string> after = [LinuxInstallPayload.Command(Cdrom, answers), .. install.CommandsAfter.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim())];
-        text.Line("ubiquity/success_command", "string", string.Join("; ", after) + "; true", "ubiquity");
+        text.Commands("ubiquity/success_command", [LinuxInstallPayload.Command(Cdrom, answers), .. PreseedWriter.After(answers)], "ubiquity");
         if (install.End != LinuxInstallEnd.Wait)
         {
             text.Line(install.End == LinuxInstallEnd.ShutDown ? "ubiquity/poweroff" : "ubiquity/reboot", "boolean", "true", "ubiquity");
         }
 
-        text.Raw(install.Extra);
+        text.Extra();
         return text.ToString();
     }
 
@@ -91,19 +95,13 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
         });
     }
 
-    public override void Check(LinuxCheckContext context)
+    public override void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var install = context.Options.Install;
-        var storage = LinuxStorage.Of(install, context.Image!.Installer);
-        if (storage.Raid != LinuxRaid.None)
+        ArgumentNullException.ThrowIfNull(install);
+        if (PreseedWriter.CheckStorage(context, install).Raid != LinuxRaid.None)
         {
             context.Error("NTL-LINS-123", "linux.install.raid", "L'installeur de cette image ne sait pas créer de RAID.");
-        }
-
-        if (PreseedStorage.MustAsk(storage))
-        {
-            context.Warn("NTL-LINS-120", "linux.install.keepExisting", "L'installeur demandera où s'installer.", "Il ne garde des partitions sans question que pour une installation simple : sans LVM, chiffrement ni partition choisie.");
         }
     }
 
