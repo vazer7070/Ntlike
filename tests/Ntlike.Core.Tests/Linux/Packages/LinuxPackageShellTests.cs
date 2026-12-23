@@ -197,4 +197,36 @@ public class LinuxPackageShellTests
 
         Assert.Equal("a.example\nb.example\n\n", LinuxStepTrial.Functions(string.Empty, $"ntl_sources_hosts '{trial.In("/a.sources")}' '{trial.In("/b.list")}'"));
     }
+
+    /// <summary>Le nom avec le pays passe avant celui de la langue seule ; une langue sans aucune traduction est dite, une fois.</summary>
+    [Theory]
+    [InlineData("debian", "pt_BR", "language-pack-pt task-portuguese task-brazilian-portuguese hunspell-pt-br hunspell-pt-pt manpages-pt-br", "language-pack-pt task-brazilian-portuguese manpages-pt-br hunspell-pt-br")]
+    [InlineData("debian", "zh_CN", "language-pack-zh-hans language-pack-zh-hant task-chinese-s task-chinese-t manpages-zh", "language-pack-zh-hans task-chinese-s manpages-zh")]
+    [InlineData("debian", "zh-TW", "language-pack-zh-hans language-pack-zh-hant task-chinese-s task-chinese-t manpages-zh", "language-pack-zh-hant task-chinese-t manpages-zh")]
+    [InlineData("debian", "de", "language-pack-de task-german hunspell-de-de hunspell-de-at", "language-pack-de task-german hunspell-de-de")]
+    [InlineData("debian", "de_AT.UTF-8", "language-pack-de hunspell-de-de hunspell-de-at", "language-pack-de hunspell-de-at")]
+    [InlineData("debian", "pt_BR", "hunspell-pt-pt", null)]
+    [InlineData("debian", "en", "hunspell-en-gb hunspell-en-us", "hunspell-en-us")]
+    [InlineData("redhat", "pt_BR", "langpacks-pt langpacks-pt_BR glibc-langpack-pt", "langpacks-pt_BR glibc-langpack-pt")]
+    [InlineData("redhat", "de_AT", "langpacks-de glibc-langpack-de", "langpacks-de glibc-langpack-de")]
+    [InlineData("arch", "pt_BR", "man-pages-pt_br firefox-i18n-pt-br firefox-i18n-pt-pt libreoffice-fresh-pt libreoffice-fresh-pt-br", "man-pages-pt_br firefox-i18n-pt-br libreoffice-fresh-pt-br")]
+    [InlineData("arch", "es", "man-pages-es hunspell-es_es firefox-i18n-es-es firefox-i18n-es-mx libreoffice-fresh-es", "man-pages-es hunspell-es_es firefox-i18n-es-es libreoffice-fresh-es")]
+    public void Languages_take_the_names_of_their_country_first(string family, string code, string known, string? expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var tools = $$"""
+            NTL_FAMILY={{family}}
+            ntl_packages_refresh() { :; }
+            ntl_has() { false; }
+            ntl_installed() { [ "$NTL_FAMILY" = arch ] && case $1 in firefox | libreoffice-fresh) ;; *) false ;; esac; }
+            ntl_packages_known() { grep -xF -f <(ntl_lines {{known}}) || true; }
+            ntl_languages_install() { echo "$*"; }
+            """;
+
+        Assert.Equal(expected is null ? "##ntlike warning Aucune traduction trouvée : pt_BR\n" : expected + "\n", LinuxStepTrial.Functions(tools, $"ntl_languages_add {code}"));
+    }
 }
