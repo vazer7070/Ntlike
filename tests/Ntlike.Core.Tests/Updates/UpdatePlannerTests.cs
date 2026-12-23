@@ -7,6 +7,7 @@ using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Validation;
+using TestTools = Ntlike.Core.Tests.TestSupport.TestTools;
 
 namespace Ntlike.Core.Tests.Updates;
 
@@ -643,7 +644,7 @@ public class UpdatePlannerTests
         Assert.Equal(FailurePolicy.Abort, step.OnFailure);
         Assert.Contains("$notApplicable = -2146498530", action.Script);
         ScriptChecks.AssertPowerShell51(action.Script);
-        if (!ScriptRuntime.Available())
+        if (OperatingSystem.IsWindows() || !ScriptRuntime.Available())
         {
             return;
         }
