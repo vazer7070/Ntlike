@@ -9,6 +9,8 @@ internal sealed class FakeFogShells : IFogShells, IFogServerShell
 {
     public const string HostKey = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
 
+    private readonly Dictionary<string, long> _lengths = [];
+
     public List<string> Files { get; } = [];
 
     /// <summary>Paramètres reçus à la connexion ; null = aucune connexion.</summary>
@@ -28,7 +30,8 @@ internal sealed class FakeFogShells : IFogShells, IFogServerShell
         return Task.FromResult<IFogServerShell>(this);
     }
 
-    public Task<IReadOnlyList<FogServerFile>> ListAsync(string directory, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<FogServerFile>>([]);
+    public Task<IReadOnlyList<FogServerFile>> ListAsync(string directory, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FogServerFile>>([.. _lengths.Where(f => f.Key.StartsWith(directory + "/", StringComparison.Ordinal)).Select(f => new FogServerFile(f.Key[(directory.Length + 1)..], f.Value, DateTime.MinValue))]);
 
     public Task CreateDirectoryAsync(string directory, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -37,6 +40,7 @@ internal sealed class FakeFogShells : IFogShells, IFogServerShell
         lock (Files)
         {
             Files.Add(path);
+            _lengths[path] = content.Length;
         }
 
         return Task.CompletedTask;

@@ -393,7 +393,7 @@ public static partial class PresetValidator
             }
             else if (address!.Scheme == Uri.UriSchemeHttp && !Has(f.ClientMsiSha256))
             {
-                Error("NTL-FOG-126", url, "Client FOG téléchargé en http : utilisez https ou indiquez l'empreinte du MSI.");
+                Error("NTL-FOG-126", url, "Client FOG téléchargé en http : utilisez https ou indiquez l'empreinte du fichier.");
             }
 
             if (Has(f.ClientMsiSha256) && FogClientPlanner.NormalizeSha256(f.ClientMsiSha256) is null)

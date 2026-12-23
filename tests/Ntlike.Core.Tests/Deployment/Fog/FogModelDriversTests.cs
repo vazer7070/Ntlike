@@ -475,7 +475,7 @@ public sealed class FogModelDriversTests : IDisposable
         return (process.ExitCode, output.Result + error.Result);
     }
 
-    private sealed class FakeShell : IFogServerShell
+    internal sealed class FakeShell : IFogServerShell
     {
         public Dictionary<string, (string Content, DateTime Date)> Files { get; } = new(StringComparer.Ordinal);
 

@@ -13,6 +13,11 @@ public static partial class PresetValidator
         /// <summary>Capture automatique (<c>deployment.fog.capture</c>).</summary>
         private void CheckFogCapture()
         {
+            if (FogHostName.IsRequested(P) && !string.IsNullOrWhiteSpace(P.Linux?.Identity?.HostName))
+            {
+                Report(IssueSeverity.Info, "NTL-FOG-150", "linux.identity.hostName", "Le nom demandé par le preset remplacera celui de FOG au premier démarrage.");
+            }
+
             if (Fog is not { Enabled: true, Capture: { Enabled: true } capture })
             {
                 return;

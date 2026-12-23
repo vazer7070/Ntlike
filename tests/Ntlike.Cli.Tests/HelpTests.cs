@@ -25,6 +25,7 @@ public class HelpTests
         "fog capture",
         "fog drivers",
         "fog groups",
+        "fog hostname",
         "fog hosts create",
         "fog hosts delete",
         "fog hosts edit",

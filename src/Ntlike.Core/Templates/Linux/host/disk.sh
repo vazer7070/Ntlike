@@ -139,7 +139,7 @@ ntl_disk_close() {
     module=${type/ext4/ext2}
     ntl_disk_do "$1" <<<"ntl_disk_boot $root_uuid $module"
     if [ -f "$made/core.img" ]; then ntl_disk_bios "$file" "$made/boot.img" "$made/core.img" "$bios_start" "$bios_sectors"; fi
-    if [ -n "$(find "$made/efi" -type f -print -quit)" ]; then mcopy -s -m -i "$file@@$((esp_start * 512))" "$made/efi"/* ::/; fi
+    if [ -n "$(find "$made/efi" -type f -print -quit)" ]; then mcopy -s -m -i "$file@"'@'"$((esp_start * 512))" "$made/efi"/* ::/; fi
     rm -rf -- "$made"
     ntl_disk_leave "$1"
     # Le journal que ntl_enter_root et les paquets ont touché, sans celui des étapes de NTLike.

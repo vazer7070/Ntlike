@@ -121,10 +121,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
             : await FogApiClient.CreateAsync(options, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<IFogServerShell> ConnectShellAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
-        context.GetService<IFogServerShellFactory>() is { } factory
-            ? await factory.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false)
-            : await FogServerShell.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false);
+    private Task<IFogServerShell> ConnectShellAsync(IHostedActionContext context, CancellationToken cancellationToken) => FogServerShell.OpenAsync(context, Ssh, Secrets, cancellationToken);
 
     private string? SudoPassword() => Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, "Mot de passe SSH du serveur FOG") : null;
 }

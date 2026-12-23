@@ -505,6 +505,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Machine : délai maximal ; suppression de la machine et de l'hôte à la fin. |
 | `fog.capture.variant` | — | Linux : variante mise dans l'image, par son nom ou son identifiant (absent : la première). |
 | `fog.capture.fileSystem`, `fog.capture.swapMb` | `ext4`, `0` | Linux : système de fichiers de la racine (`ext4`, `xfs`, `btrfs`) ; partition d'échange, en Mo. La racine prend toute la place du disque déployé. |
+| `fog.linuxHostName` | `true` | Linux : le nom du poste dans FOG est écrit dans le système à chaque déploiement, par un script de FOS installé sur le serveur avec l'accès SSH (sinon à lancer : `{output}\FOG\HostName\install.sh`). Sans effet si FOG_CHANGE_HOSTNAME_EARLY est coupé. |
 | `fog.modelDrivers.enabled`, `fog.modelDrivers.serverDirectory` | `false`, `/images/drivers` | Pilotes copiés par FOG au déploiement d'après le modèle du poste ; dossier sur le serveur. |
 | `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `pack` (pack du constructeur, utilisé quand `path` est vide : `manufacturer`, `model`, `identifiers`, `osVersion`, `address`, `sha256`, `latest`, `enabled`, comme dans [`drivers.packs`](#driverspacks--packs-des-constructeurs) ; `targets` y est sans effet), `enabled`. |
 | `fog.ssh.enabled`, `fog.ssh.host`, `fog.ssh.port` | `false`, —, `22` | Accès SSH au serveur FOG, pour les fichiers que son API n'accepte pas. |
@@ -1430,6 +1431,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-147` | Erreur | Image FOG Linux : partition d'échange hors limites (0 à 1 048 576 Mo). |
 | `NTL-FOG-148` | Avertissement | `imageTypeId` autre que 1 : l'image faite sans FOS est toujours à un disque redimensionnable. |
 | `NTL-FOG-149` | Avertissement | Image FOG Linux sans compte : aucune ouverture de session possible sur les postes. |
+| `NTL-FOG-150` | Information | Nom d'ordinateur du preset Linux, qui remplacera celui de FOG au premier démarrage. |
 | `NTL-FOG-201` | Erreur | Compression de l'image FOG hors de 0 à 22. |
 | `NTL-FOG-202` | Avertissement | Inscription des postes ou menu PXE sans `fog.publish.enabled` : ils ne sont appliqués qu'à la publication. |
 | `NTL-FOG-203` | Avertissement | Publication FOG sans jeton d'API ni client OAuth. |

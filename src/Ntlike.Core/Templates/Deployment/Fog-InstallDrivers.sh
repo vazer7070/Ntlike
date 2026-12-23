@@ -5,7 +5,8 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=${NTLIKE_ROOT:-}
-target="$root"@@DIRECTORY@@
+data=@@DIRECTORY@@
+target="$root$data"
 include='. ${postdownpath}@@SCRIPT@@'
 
 if [ -z "$root" ] && [ "$(id -u)" -ne 0 ]; then
@@ -63,6 +64,7 @@ for folder in $folders; do
     echo "Script : $script"
 done
 
+if [ -z "$data" ]; then exit 0; fi
 if [ "${1:-}" = --remove ]; then
     for name in @@FOLDERS@@; do
         rm -rf "${target:?}/$name"

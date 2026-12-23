@@ -50,7 +50,7 @@ public static class FogCapturePlanner
     }
 
     /// <summary>Capture d'un disque virtuel déjà fait (<see cref="DiskPath"/>) : celui d'une image Linux.</summary>
-    internal static IEnumerable<PlanStep> CaptureDisk(PlanContext context) =>
+    public static IEnumerable<PlanStep> CaptureDisk(PlanContext context) =>
         FogServerAddress.TryParse(context.Preset.Deployment.Fog.ServerUrl, out _) ? Machine(context, null) : [];
 
     private static List<PlanStep> Machine(PlanContext context, PlanStep? disk)

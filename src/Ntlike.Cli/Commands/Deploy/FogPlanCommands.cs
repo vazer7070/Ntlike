@@ -8,6 +8,7 @@ using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -24,10 +25,7 @@ internal sealed class FogDriversCommand(IAnsiConsole console, ErrorConsole error
         [Description("Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset.")]
         public string? HostKey { get; set; }
 
-        public override ValidationResult Validate() =>
-            HostKey is not null && FogServerShell.NormalizeFingerprint(HostKey) is null
-                ? ValidationResult.Error("--host-key attend une empreinte SHA256:… (43 caractères).")
-                : base.Validate();
+        public override ValidationResult Validate() => FogSsh.ValidateHostKey(HostKey) ?? base.Validate();
     }
 
     protected override string NothingToDo => "Ce preset n'a ni modèle de pilotes actif, ni accès SSH au serveur FOG (deployment.fog.modelDrivers, deployment.fog.ssh).";
@@ -66,8 +64,39 @@ internal sealed class FogDriversCommand(IAnsiConsole console, ErrorConsole error
     private static PublishFogDriversAction Action(IReadOnlyList<PlanStep> steps) => (PublishFogDriversAction)steps[0].Actions[0];
 }
 
-/// <summary>Capture par FOG l'image déjà produite, dans une machine Hyper-V jetable.</summary>
-internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, IHostEnvironment host)
+/// <summary>Installe sur le serveur FOG le script qui écrit le nom des postes Linux au déploiement.</summary>
+internal sealed class FogHostNameCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, FogSsh ssh)
+    : PresetOperationCommand<FogHostNameCommand.Settings>(console, errors, preparer, runner)
+{
+    internal sealed class Settings : PresetOperationSettings
+    {
+        [CommandOption("--host-key <EMPREINTE>")]
+        [Description("Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset.")]
+        public string? HostKey { get; set; }
+
+        public override ValidationResult Validate() => FogSsh.ValidateHostKey(HostKey) ?? base.Validate();
+    }
+
+    protected override string NothingToDo => "Ce preset n'a pas d'accès SSH au serveur FOG (deployment.fog.ssh).";
+
+    protected override string Question(IReadOnlyList<PlanStep> steps) => $"{Action(steps).Summary} ?";
+
+    protected override void Configure(PreparedContext prepared, Settings settings) => prepared.Preset.Deployment.Fog.Ssh.Enabled = true;
+
+    protected override List<PlanStep> CreateSteps(PlanContext context, Settings settings) =>
+        FogHostName.CreateAction(context) is { } action ? [Step("fog-hostname-publish", action)] : [];
+
+    protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken)
+    {
+        var action = Action(steps);
+        return [Step("fog-hostname-publish", action with { Ssh = await ssh.TrustAsync(action.Ssh, settings.HostKey, Prompts, cancellationToken).ConfigureAwait(false) })];
+    }
+
+    private static PublishFogHostNameAction Action(IReadOnlyList<PlanStep> steps) => (PublishFogHostNameAction)steps[0].Actions[0];
+}
+
+/// <summary>Image FOG de l'image déjà produite : capture dans une machine Hyper-V jetable, ou envoi des fichiers faits par la construction.</summary>
+internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, FogSsh ssh, IHostEnvironment host)
     : PresetOperationCommand<FogCaptureCommand.Settings>(console, errors, preparer, runner)
 {
     internal sealed class Settings : PresetOperationSettings
@@ -75,19 +104,34 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
         [CommandOption("--recreate")]
         [Description("Refait le disque et la machine virtuelle, même s'ils sont prêts.")]
         public bool Recreate { get; set; }
+
+        [CommandOption("--host-key <EMPREINTE>")]
+        [Description("Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset.")]
+        public string? HostKey { get; set; }
+
+        public override ValidationResult Validate() => FogSsh.ValidateHostKey(HostKey) ?? base.Validate();
     }
 
-    protected override string NothingToDo => "Ce preset n'indique pas de serveur FOG (deployment.fog.serverUrl).";
+    protected override string NothingToDo => "Ce preset n'indique pas de serveur FOG (deployment.fog.serverUrl), ou d'accès SSH pour une image faite sans machine (deployment.fog.ssh).";
 
-    protected override string Question(IReadOnlyList<PlanStep> steps) => $"{Action(steps[^1]).Summary} ?";
-
-    protected override void RequireHost() => host.RequireElevatedWindows("La capture (Hyper-V)", "Ailleurs : --what-if.");
+    protected override string Question(IReadOnlyList<PlanStep> steps) => $"{steps[^1].Actions.OfType<HostedAction>().First().Summary} ?";
 
     protected override void Configure(PreparedContext prepared, Settings settings)
     {
         var fog = prepared.Preset.Deployment.Fog;
         fog.Enabled = true;
         fog.Capture.Enabled = true;
+        if (FogDirectImagePlanner.Method(prepared.Preset) == FogCaptureMethod.Direct)
+        {
+            fog.Ssh.Enabled = true;
+            return;
+        }
+
+        if (!settings.WhatIf)
+        {
+            host.RequireElevatedWindows("La capture (Hyper-V)", "Ailleurs : --what-if.");
+        }
+
         if (prepared.Request.KnownImages.Count == 0 && host.ToLocalPath(new WorkspaceLayout(prepared.Request.WorkspaceRoot).OutputDirectory) is { } output)
         {
             // Sans source, la version de Windows est celle que la construction a inscrite dans son kit de capture.
@@ -97,7 +141,12 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
 
     protected override List<PlanStep> CreateSteps(PlanContext context, Settings settings)
     {
-        var steps = FogCapturePlanner.Capture(context).ToList();
+        if (FogDirectImagePlanner.Method(context.Preset) == FogCaptureMethod.Direct)
+        {
+            return FogDirectImagePlanner.CreateAction(context) is { } direct ? [Step("fog-image-publish", direct)] : [];
+        }
+
+        var steps = (context.Preset.System == PresetSystem.Linux ? FogCapturePlanner.CaptureDisk(context) : FogCapturePlanner.Capture(context)).ToList();
         if (steps.Count == 0)
         {
             return steps;
@@ -107,6 +156,15 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
         return !settings.Recreate && IsReady(context, action) ? [Step("fog-capture", action)] : steps;
     }
 
+    protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken) =>
+        steps is [{ Actions: [PublishFogImageAction direct] }]
+            ? [Step("fog-image-publish", direct with
+            {
+                Ssh = await ssh.TrustAsync(direct.Ssh, settings.HostKey, Prompts, cancellationToken).ConfigureAwait(false),
+                Folder = host.ToLocalPath(direct.Folder) ?? direct.Folder,
+            })]
+            : steps;
+
     /// <summary>
     /// La machine existe et son disque vient de l'image actuelle : la capture reprend là. C'est aussi l'état dans lequel un script
     /// exporté, qui crée la machine lui-même, lance cette commande.
@@ -115,7 +173,7 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
     {
         var disk = Written(WinPath.Combine(WinPath.GetDirectoryName(action.ScriptPath)!, action.HostName + ".vhdx"));
         return disk is not null && Written(action.ScriptPath) is not null
-            && !(Written(ImagePlanner.DescribeFinalInstallImage(context).Path) > disk);
+            && (context.Preset.System == PresetSystem.Linux || !(Written(ImagePlanner.DescribeFinalInstallImage(context).Path) > disk));
     }
 
     private DateTime? Written(string path) => host.ToLocalPath(path) is { } local && File.Exists(local) ? File.GetLastWriteTimeUtc(local) : null;

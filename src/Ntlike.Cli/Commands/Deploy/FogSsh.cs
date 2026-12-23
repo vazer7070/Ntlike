@@ -28,6 +28,10 @@ internal sealed class FogShells : IFogShells
 /// <summary>Premier contact en SSH : la clé du serveur est montrée, et rien n'est envoyé tant qu'elle n'est pas acceptée.</summary>
 internal sealed class FogSsh(IFogShells shells)
 {
+    /// <summary>Erreur d'une option <c>--host-key</c> ; null si elle convient ou manque.</summary>
+    public static ValidationResult? ValidateHostKey(string? hostKey) =>
+        hostKey is not null && FogServerShell.NormalizeFingerprint(hostKey) is null ? ValidationResult.Error("--host-key attend une empreinte SHA256:… (43 caractères).") : null;
+
     /// <summary>Paramètres avec une clé de serveur connue : option de la commande, preset, sinon question.</summary>
     /// <param name="settings">Paramètres du preset.</param>
     /// <param name="hostKey">Option <c>--host-key</c>.</param>

@@ -70,11 +70,17 @@ public sealed record FogDriverKit(IReadOnlyList<FogDriverModel> Models, string S
     }
 
     /// <summary>Script sh à lancer sur le serveur FOG (<c>sudo sh install.sh</c>, <c>--remove</c> pour tout retirer).</summary>
-    public string InstallScript() => Render("Fog-InstallDrivers.sh", new()
+    public string InstallScript() => InstallScript(ScriptFileName, "/" + ServerDirectory.Replace('\\', '/').Trim('/'), Models.Select(m => m.Folder));
+
+    /// <summary>Installe un script de FOS sur le serveur FOG.</summary>
+    /// <param name="script">Nom du script, à côté de celui-ci.</param>
+    /// <param name="directory">Dossier de données du serveur ; vide sans données.</param>
+    /// <param name="folders">Dossiers de données retirés par <c>--remove</c>.</param>
+    internal static string InstallScript(string script, string directory, IEnumerable<string> folders) => Render("Fog-InstallDrivers.sh", new()
     {
-        ["DIRECTORY"] = ShellQuote("/" + ServerDirectory.Replace('\\', '/').Trim('/')),
-        ["SCRIPT"] = ScriptFileName,
-        ["FOLDERS"] = string.Join(' ', Models.Select(m => ShellQuote(m.Folder))),
+        ["DIRECTORY"] = ShellQuote(directory),
+        ["SCRIPT"] = script,
+        ["FOLDERS"] = string.Join(' ', folders.Select(ShellQuote)),
     });
 
     /// <summary>Littéral entre apostrophes d'un shell POSIX.</summary>
@@ -108,7 +114,7 @@ public sealed record FogDriverKit(IReadOnlyList<FogDriverModel> Models, string S
         return new FogDriverKit(models, directory);
     }
 
-    private static string Render(string template, Dictionary<string, string> values)
+    internal static string Render(string template, Dictionary<string, string> values)
     {
         values["HEADER"] = ScriptText.ToAscii(ScriptText.GeneratedHeader());
         return ScriptText.Lf(ScriptText.Render(template, values));

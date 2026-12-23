@@ -44,6 +44,7 @@ internal sealed class FogDeployRuleCases : IRuleCaseSource
         ["FOG-147 échange"] = LinuxCapture("NTL-FOG-147", Error, "deployment.fog.capture.swapMb", p => p.Deployment.Fog.Capture.SwapMb = -1),
         ["FOG-148 type d'image"] = LinuxCapture("NTL-FOG-148", Warning, "deployment.fog.imageTypeId", p => p.Deployment.Fog.ImageTypeId = 4),
         ["FOG-149 aucun compte"] = LinuxCapture("NTL-FOG-149", Warning, "linux.identity.accounts", p => p.Linux.Identity.Accounts.Clear()),
+        ["FOG-150 nom du preset"] = LinuxCapture("NTL-FOG-150", IssueSeverity.Info, "linux.identity.hostName", p => p.Linux.Identity.HostName = "PC-{SERIAL:8}"),
 
         ["FOG-137 modèle sans nom"] = Drivers("NTL-FOG-137", Error, "models[0].model", o => o.Models[0].Model = " "),
         ["FOG-138 modèle sans dossier"] = Drivers("NTL-FOG-138", Error, "models[0].path", o => o.Models[0].Path = ""),

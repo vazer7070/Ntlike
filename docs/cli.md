@@ -87,7 +87,8 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 | [`fog test`](#ntlike-fog-test) | Teste la connexion au serveur FOG et le jeton. | tous |
 | [`fog status`](#ntlike-fog-status) | Affiche la version, les services et le stockage du serveur FOG. | tous |
 | [`fog publish`](#ntlike-fog-publish) | Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu. | tous |
-| [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur). | Windows, administrateur |
+| [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur), ou envoie l'image faite sans machine (SSH). | Windows, administrateur ; tous sans machine |
+| [`fog hostname`](#ntlike-fog-hostname) | Installe sur le serveur FOG le script qui nomme les postes Linux au déploiement (SSH). | tous |
 | [`fog drivers`](#ntlike-fog-drivers) | Envoie les pilotes par modèle au serveur FOG (SSH). | tous |
 | [`fog ssh-key`](#ntlike-fog-ssh-key) | Affiche l'empreinte de la clé SSH du serveur. | tous |
 | [`fog images`](#ntlike-fog-images) | Liste les images du serveur FOG. | tous |
@@ -1069,18 +1070,36 @@ ntlike fog publish poste.ntlike.json --server https://fog.contoso.local/fog --to
 ### `ntlike fog capture`
 
 Capture par FOG l'image déjà construite : disque virtuel, machine Hyper-V, tâche de capture et attente. Windows,
-administrateur, Hyper-V. Relancée, la commande reprend avec la machine déjà prête. Avec les
+administrateur, Hyper-V. Relancée, la commande reprend avec la machine déjà prête. Une image faite sans machine
+(`fog.capture.method` : `direct`, par défaut pour Linux) est envoyée par SSH puis déclarée au serveur, depuis tout système. Avec les
 [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
 | `--recreate` | Refait le disque et la machine virtuelle, même s'ils sont prêts. |
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset. |
 | `--what-if` | Simule : aucune action n'est exécutée. |
 | `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike fog capture poste.ntlike.json --what-if
 ntlike fog capture poste.ntlike.json --yes
+```
+
+### `ntlike fog hostname`
+
+Installe par SSH, dans les scripts de FOS du serveur, celui qui écrit le nom du poste dans FOG dans chaque système Linux déployé
+(FOS ne le fait que pour Windows). Une fois suffit pour toutes les images. Avec les
+[options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog hostname postes-linux.ntlike.json --yes
 ```
 
 ### `ntlike fog drivers`

@@ -2840,6 +2840,10 @@
                 "null"
               ]
             },
+            "linuxHostName": {
+              "type": "boolean",
+              "default": true
+            },
             "installClient": {
               "type": "boolean",
               "default": true

@@ -57,6 +57,7 @@ public static class LinuxPlanBuilder
                 plan.Steps.AddRange(FogSnapinPlanner.CreateArtifacts(common));
             }
 
+            plan.Steps.AddRange(FogHostName.CreateArtifacts(common));
             plan.Steps.AddRange(FogDirectImagePlanner.Publish(context));
             plan.Steps.AddRange(FogPublishPlanner.Publish(common));
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));
