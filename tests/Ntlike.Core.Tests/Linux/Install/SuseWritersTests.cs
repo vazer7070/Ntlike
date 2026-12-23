@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
@@ -174,5 +176,45 @@ public sealed class SuseWritersTests
         Assert.Equal(2, Assert.Single(writer.Validate(Start + "<users config:type=\"liste\"></user></profile>")).Line);
         Assert.Contains(writer.Validate(Start + "<users><user/><user/></users></profile>"), p => p is { Line: 2, IsError: true });
         Assert.Contains(writer.Validate(Start + "<users/>\n<general><mode><confirm config:type=\"boolean\">non</confirm></mode></general></profile>"), p => p is { Line: 3, IsError: true });
+    }
+
+    /// <summary>YaST et Agama cherchent une partition existante dans le disque où le profil la range : le script la met sous le sien.</summary>
+    [Fact]
+    public async Task Partitions_of_other_disks_go_under_their_own_disk()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var text = Of(LinuxSamples.Leap15(), o =>
+        {
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Device = "5" });
+            o.Install.Partitions.Add(new() { Mount = "/x", Device = "DONNEES", Keep = true });
+            o.Install.Partitions.Add(new() { Mount = "/y", Device = "/dev/sdb1" });
+        });
+        var folder = Directory.CreateTempSubdirectory("ntlike-suse-").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "auto.xml");
+            await File.WriteAllTextAsync(file, text);
+            var functions = LinuxShell.Template("install/suse.sh").ReplaceLineEndings("\n").Replace("mkdir -p /run/ntlike\n", string.Empty, StringComparison.Ordinal);
+            var script = $"{functions}\nntl_profile=\"$1\"\nntl_profile_move \"$1\" PARTx /dev/sda\nntl_profile_move \"$1\" PARTy /dev/sdb\n";
+            using var process = Process.Start(new ProcessStartInfo("bash", ["-c", script, "bash", file]) { RedirectStandardError = true })!;
+            var errors = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.Equal((0, string.Empty), (process.ExitCode, errors));
+
+            var drives = XDocument.Load(file).Root!.Element(Y + "partitioning")!.Elements().ToList();
+            Assert.Equal(
+                ["@DISK1@ /", "/dev/sda /x", "/dev/sdb /y"],
+                drives.Select(d => d.Element(Y + "device")!.Value + " " + string.Join(' ', d.Descendants(Y + "mount").Select(m => m.Value))));
+            Assert.All(drives, d => Assert.Equal("false", d.Element(Y + "initialize")!.Value));
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
     }
 }
