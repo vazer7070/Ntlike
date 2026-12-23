@@ -562,7 +562,6 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LKRN-113` | Avertissement | Programme d'installation ou pilote Windows donné comme pilote. |
 | `NTL-LKRN-114` | Avertissement | Clé de signature et image sans système racine : les pilotes ne sont pas signés. |
 | `NTL-LKRN-115` | Information | Clé de signature sans pilote à signer. |
-| `NTL-LMED-006` | Erreur | Fichier ou dossier du support introuvable. |
 | `NTL-LMED-101` | Erreur | Attente du menu impossible. |
 | `NTL-LMED-102` | Erreur | Fichier à copier non indiqué. |
 | `NTL-LMED-103` | Erreur | Chemin de destination impossible. |

@@ -175,8 +175,8 @@ modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge e
 - `linux.output.compact` : les fichiers qu'une couche ajoutée cache à tous les systèmes gardés sortent des couches du dessous, refaites.
 
 **Page « Support ».** `LinuxMediaContents` lit la table de l'ISO ; `LinuxMediaRules` applique `linux.media.remove` comme `ntl_iso_plan` : une ligne vise un
-chemin et ce qu'il contient, « * » traverse les dossiers, « ! » l'emporte toujours. Changer l'un change l'autre. `LinuxMediaModule.Destinations` donne à l'arbre et au plan la place des copies : un
-fichier au nom d'un dossier du support va dans ce dossier.
+chemin et ce qu'il contient, « * » traverse les dossiers, « ! » l'emporte toujours. Changer l'un change l'autre. `LinuxMediaModule.Destinations` donne à l'arbre et au plan la place des copies : un fichier
+au nom d'un dossier du support va dans ce dossier. Un fichier absent de l'ordinateur est une erreur du plan, `NTL-LMED-006`.
 
 **Menus de démarrage.** `LinuxBootMenus` lit et change les menus d'après `LinuxImageInfo.Texts` : GRUB (`grub.cfg`, `loopback.cfg`) et isolinux ou syslinux avec
 leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes changements, et le texte qui ne change pas reste au caractère près.
