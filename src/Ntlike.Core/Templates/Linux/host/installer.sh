@@ -233,9 +233,14 @@ root = os.path.join(dists, suite)
 index, removed = {}, []
 for folder, _, files in os.walk(root):
     for name in ("Packages", "Packages.gz", "Packages.xz"):
-        if name in files and (folder.endswith("binary-" + arch) or folder.endswith("binary-all")):
+        if name in files and os.path.basename(folder).startswith("binary-"):
             index[os.path.relpath(folder, root)] = read_index(os.path.join(folder, name))
             break
+
+
+def is_main(key):
+    """Paquets de cette architecture ; les index des autres citent les mêmes paquets « all »."""
+    return "debian-installer" not in key and key.endswith(("binary-" + arch, "binary-all"))
 
 
 def path_of(fields):
@@ -251,7 +256,7 @@ def broken():
     """Paquets du support dont une dépendance n'est plus offerte."""
     present, needs = set(), []
     for key, items in index.items():
-        if "debian-installer" not in key:
+        if is_main(key):
             for fields, _ in items:
                 present.add(fields["package"])
                 present.update(n for group in names(fields.get("provides", "")) for n in group)
@@ -345,6 +350,6 @@ removed += [f"/dists/{suite}/{n}" for n in ("Release.gpg", "InRelease") if os.pa
 kept = {path_of(f) for items in index.values() for f, _ in items}
 with open(os.path.join(media, ".remove"), "a", encoding="utf-8") as file:
     file.writelines(p + "\n" for p in sorted(set(removed) - kept))
-print(f"{suite} : {sum(len(v) for k, v in index.items() if 'debian-installer' not in k)} paquets, {len(set(removed) - kept)} fichiers retirés.")
+print(f"{suite} : {sum(len(v) for k, v in index.items() if is_main(k))} paquets, {len(set(removed) - kept)} fichiers retirés.")
 PY
 }
