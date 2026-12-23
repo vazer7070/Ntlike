@@ -177,7 +177,7 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
         File.WriteAllText(_temp.Combine("cmdline"), line + "\n");
         File.WriteAllText(_temp.Combine("f.sh"), LinuxShell.Common());
         var output = Run($$"""
-            export NTL_TARGET='{{_temp.Combine("r")}}' NTL_MOMENT=install NTL_NET='{{_temp.Combine("net")}}' NTL_CMDLINE='{{_temp.Combine("cmdline")}}'
+            export NTL_TARGET='{{_temp.Combine("r")}}' NTL_MOMENT=install NTL_CARDS='{{_temp.Combine("net")}}' NTL_CMDLINE='{{_temp.Combine("cmdline")}}'
             set -eu
             . '{{_temp.Combine("f.sh")}}'
             ntl_net_ask() { case $1 in 'http://f/fog/service/man.hostexists.php?host=ntlike&mac=52:54:00:77:00:01') echo '{{answer}}' ;; *) exit 9 ;; esac; }

@@ -11,7 +11,7 @@ ntl_net_name() {
         esac
     done
     if [ -z "$name" ] && [ -n "$fog" ]; then
-        for path in "${NTL_NET:-/sys/class/net}"/*; do
+        for path in "${NTL_CARDS:-/sys/class/net}"/*; do
             if [ ! -e "$path/device" ] || [ ! -r "$path/address" ]; then continue; fi
             mac=$(cat "$path/address")
             name=$(ntl_net_ask "$fog/service/man.hostexists.php?host=ntlike&mac=$mac") || ntl_warn "FOG n'a pas répondu : $fog"

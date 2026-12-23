@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Install;
 using Ntlike.App.ViewModels.Linux.Rows;
@@ -13,7 +14,7 @@ namespace Ntlike.App.Tests.ViewModels.Linux;
 public sealed class LinuxInstallViewModelTests
 {
     [Fact]
-    public async Task Opening_changes_nothing_and_every_property_is_written_at_once()
+    public void Opening_changes_nothing_and_every_property_is_written_at_once() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxInstallViewModel>();
@@ -67,10 +68,10 @@ public sealed class LinuxInstallViewModelTests
         page.Disk.Field.Text = string.Empty;
         Assert.Null(install.Mirror);
         Assert.Equal("largest", install.Disk);
-    }
+    });
 
     [Fact]
-    public async Task Secrets_are_protected_and_never_shown()
+    public void Secrets_are_protected_and_never_shown() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxInstallViewModel>();
@@ -84,10 +85,10 @@ public sealed class LinuxInstallViewModelTests
         await page.Inspection;
         Assert.DoesNotContain("phrase secrete", page.Preview.Text);
         Assert.DoesNotContain("secours", page.Preview.Text);
-    }
+    });
 
     [Fact]
-    public async Task Partitions_are_edited_moved_and_checked()
+    public void Partitions_are_edited_moved_and_checked() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxInstallViewModel>();
@@ -132,7 +133,7 @@ public sealed class LinuxInstallViewModelTests
         await page.Inspection;
         Assert.Equal(2, list.Count);
         Assert.NotNull(page.Partitions.Issue);
-    }
+    });
 
     [Fact]
     public void The_bar_shows_the_disks_as_they_will_be()
@@ -155,7 +156,7 @@ public sealed class LinuxInstallViewModelTests
     }
 
     [Fact]
-    public async Task Other_installations_have_their_own_fields()
+    public void Other_installations_have_their_own_fields() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxInstallViewModel>();
@@ -184,10 +185,10 @@ public sealed class LinuxInstallViewModelTests
         Assert.Equal("Le plus grand SSD", row.Kind);
         Assert.Equal("minimal", row.Extra);
         await page.Inspection;
-    }
+    });
 
     [Fact]
-    public async Task The_preview_follows_the_preset_and_the_format()
+    public void The_preview_follows_the_preset_and_the_format() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench(withImage: false);
         var page = await bench.OpenAsync<LinuxInstallViewModel>();
@@ -212,10 +213,10 @@ public sealed class LinuxInstallViewModelTests
         Assert.Contains("/dev/sdz", page.Preview.Text, StringComparison.Ordinal);
         page.Preview.CopyCommand.Execute(null);
         Assert.False(bench.Linux.Install.Enabled);
-    }
+    });
 
     [Fact]
-    public async Task An_image_offers_its_variants_and_one_without_answers_says_so()
+    public void An_image_offers_its_variants_and_one_without_answers_says_so() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench(withImage: false);
         bench.Session.SourcePath = @"D:\ISO\serveur.iso";
@@ -229,10 +230,10 @@ public sealed class LinuxInstallViewModelTests
         Assert.NotNull(page.Preview.Error);
         Assert.Null(page.Preview.Text);
         Assert.False(page.Preview.SaveCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Another_preset_is_shown_at_once()
+    public void Another_preset_is_shown_at_once() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxInstallViewModel>();
@@ -247,7 +248,7 @@ public sealed class LinuxInstallViewModelTests
         Assert.Equal("http://autre", page.Mirror.Text);
         Assert.Equal(LinuxDiskLayout.Custom, page.Layout.Selected?.Value);
         Assert.True(Assert.Single(page.Partitions.Rows).IsExpanded);
-    }
+    });
 
     private static void Pick(InstallChoice choice, object? value) => choice.Selected = choice.Choices.Single(c => Equals(c.Value, value));
 }

@@ -73,7 +73,7 @@ public abstract class LiveMedia : LayeredMedia
 
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context) =>
     [
-        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", OutputPath(context, context.Options.Output.Iso.Path, ".iso")) } : [],
+        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
         .. LinuxRootOutputs.Describe(context),
     ];
 
