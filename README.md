@@ -1,0 +1,59 @@
+# NTLike
+
+NTLike modifie une image de Windows 10, 11 ou Windows Server avant son installation, puis la déploie : ISO, clé USB, FOG, WDS ou PXE.
+
+| | |
+|---|---|
+| **Image** | ISO, dossier, WIM, ESD ou SWM ; ou téléchargement d'une image officielle depuis le logiciel. |
+| **Retirer** | Applications, composants, paquets, fonctionnalités, pilotes, services, tâches planifiées, fichiers, éditions. |
+| **Ajouter** | Mises à jour, pilotes (dossiers ou packs Dell, HP et Lenovo), logiciels (MSI, EXE, MSIX, winget, Chocolatey), scripts, fichiers, certificats, polices, imprimantes, Wi-Fi. |
+| **Configurer** | Registre, services, réglages, bureau, réseau, fichier de réponses, comptes, disques. |
+| **Domaine** | Jonction à l'installation ou hors ligne, unité d'organisation, nom du poste. |
+| **FOG** | Publication de l'image, postes, tâches, snapins, pilotes par modèle, menu PXE. |
+| **WDS et réseau** | Import dans WDS, kit WinPE, serveurs DHCP pour BIOS et UEFI. |
+| **Obtenir** | ISO, clé USB, WIM, ESD, SWM, disque virtuel VHDX, script PowerShell équivalent. |
+
+## Installation
+
+Il faut Windows 10, 11 ou Server en 64 bits, un compte administrateur et environ 40 Go libres. L'ADK de Microsoft est facultatif ; il
+devient utile pour modifier une image plus récente que votre Windows.
+
+1. Ouvrir la dernière exécution réussie de [CI](../../actions/workflows/ci.yml).
+2. Télécharger l'archive `ntlike-win-x64`, en bas de la page, et l'extraire.
+3. Lancer `NTLikeGui.exe`. La ligne de commande est `ntlike.exe`.
+
+## Première image
+
+1. **Accueil** : ouvrir une image, ou **Télécharger**.
+2. **Source** : cocher les éditions à traiter.
+3. Faire ses choix dans les pages ; un modèle (**Accueil**, **Modèles…**) donne un point de départ.
+4. **Sortie** et **Support** : choisir le résultat.
+5. **Appliquer** : relire le plan, puis **Appliquer**.
+
+En ligne de commande :
+
+```powershell
+ntlike preset new --template windows11-pro-allege -o poste.ntlike.json
+ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --index 6
+ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso
+```
+
+## Documentation
+
+- [Ligne de commande](docs/cli.md)
+- [Format des presets](docs/presets.md) et [schéma JSON](docs/presets.schema.json)
+- [Exemples](samples)
+
+## Développement
+
+SDK .NET 10. L'interface se compile aussi sous Linux.
+
+```powershell
+dotnet build Ntlike.sln
+dotnet test Ntlike.sln
+dotnet publish src/Ntlike.Gui -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
+[Architecture](docs/dev/architecture.md) · [Interface](docs/dev/gui-conventions.md) · [Composants tiers](THIRD-PARTY-NOTICES.md)
+
+Licence : à définir.
