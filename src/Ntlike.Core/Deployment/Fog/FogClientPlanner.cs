@@ -130,6 +130,12 @@ internal static class FogClientPlanner
             }
         }
 
+        // Paquet pris sur le serveur FOG lui-même : son autorité, inconnue de Windows, est contrôlée comme pour l'API.
+        var downloadServer = downloadUrl is not null && Uri.TryCreate(downloadUrl, UriKind.Absolute, out var download) && download.Scheme == Uri.UriSchemeHttps
+            && FogServerAddress.TryParse(fog.ServerUrl, out var web) && download.Host.Equals(web.WebRootUri.Host, StringComparison.OrdinalIgnoreCase)
+            ? "https://" + download.Authority + web.WebRootPath
+            : null;
+
         // Propriétés propres au client.
         var agent = fog.ClientKind == FogClientKind.Agent;
         string? caSource = null;
@@ -188,7 +194,7 @@ internal static class FogClientPlanner
                     break;
             }
         }
-        else if (!string.IsNullOrWhiteSpace(fog.CaFingerprint) || !string.IsNullOrWhiteSpace(fog.CaCertificatePath) || DeploymentSupport.HasSecret(fog.AgentEnrollmentToken))
+        else if ((!string.IsNullOrWhiteSpace(fog.CaFingerprint) && downloadServer is null) || !string.IsNullOrWhiteSpace(fog.CaCertificatePath) || DeploymentSupport.HasSecret(fog.AgentEnrollmentToken))
         {
             Info("NTL-FOG-013", "Autorité et jeton d'inscription ne concernent que l'agent FOG : ignorés pour le client historique.", "Deployment.Fog.ClientKind");
         }
@@ -240,7 +246,11 @@ internal static class FogClientPlanner
             fingerprint,
             token,
             fog.ClientTray,
-            Math.Clamp(context.Preset.PostSetup.NetworkTimeoutSeconds, 30, 3600)));
+            Math.Clamp(context.Preset.PostSetup.NetworkTimeoutSeconds, 30, 3600))
+        {
+            DownloadServer = downloadServer,
+            DownloadFingerprint = FogCertificatePinning.TryNormalizeFingerprint(fog.CaFingerprint, out var pin) ? pin : null,
+        });
 
         var hook = new PostSetupHook
         {
@@ -267,7 +277,14 @@ internal static class FogClientPlanner
         string? CaFingerprint,
         string? Token,
         bool Tray,
-        int NetworkTimeoutSeconds);
+        int NetworkTimeoutSeconds)
+    {
+        /// <summary>Racine web du serveur FOG qui fournit le paquet ; null s'il vient d'ailleurs.</summary>
+        public string? DownloadServer { get; init; }
+
+        /// <summary>Empreinte de l'autorité de ce serveur.</summary>
+        public string? DownloadFingerprint { get; init; }
+    }
 
     /// <summary>Extrait PowerShell 5.1 (contrat <see cref="PayloadConventions"/>) qui installe le client FOG.</summary>
     internal static string BuildHookScript(HookSettings settings)
@@ -281,6 +298,13 @@ internal static class FogClientPlanner
         Line(settings.Agent
             ? "# NTLike : installation de l'agent FOG (service fog-agent), propriétés MSI SERVER, CA, CAFINGERPRINT et TOKEN."
             : "# NTLike : installation du client historique FOG (service FOGService), propriétés MSI WEBADDRESS, WEBROOT, HTTPS et USETRAY.");
+        var pinnedDownload = settings.PayloadMsiName is null && settings.DownloadServer is not null && (settings.DownloadFingerprint is not null || settings.PayloadCaName is not null);
+        if (pinnedDownload)
+        {
+            Line(FogArtifactsPlanner.ServerCertificateFunctions());
+            Line();
+        }
+
         Line("$fogDownloaded = $false");
         Line("$fogMsi = " + (settings.PayloadMsiName is not null
             ? "Join-Path $NtlikeRoot " + q(payload + settings.PayloadMsiName)
@@ -292,7 +316,22 @@ internal static class FogClientPlanner
             Line("    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12");
             Line("    Write-NtlikeLog -Message ('Téléchargement du client FOG : ' + " + q(settings.DownloadUrl) + ")");
             Line("    $fogDownloaded = $true");
-            Line("    Invoke-WebRequest -Uri " + q(settings.DownloadUrl) + " -OutFile $fogMsi -UseBasicParsing");
+            if (pinnedDownload)
+            {
+                Line("    $fogCheck = New-NtlikeFogCertificateCheck -Server " + q(settings.DownloadServer)
+                    + (settings.DownloadFingerprint is null ? string.Empty : " -Fingerprint " + q(settings.DownloadFingerprint))
+                    + (settings.PayloadCaName is null ? string.Empty : " -CertificateFile (Join-Path $NtlikeRoot " + q(payload + settings.PayloadCaName) + ")"));
+                Line("    $fogResponse = (New-NtlikeFogRequest -Uri " + q(settings.DownloadUrl) + " -Check $fogCheck).GetResponse()");
+                Line("    try {");
+                Line("        $fogFile = [System.IO.File]::Create($fogMsi)");
+                Line("        try { $fogResponse.GetResponseStream().CopyTo($fogFile) } finally { $fogFile.Dispose() }");
+                Line("    }");
+                Line("    finally { $fogResponse.Close() }");
+            }
+            else
+            {
+                Line("    Invoke-WebRequest -Uri " + q(settings.DownloadUrl) + " -OutFile $fogMsi -UseBasicParsing");
+            }
         }
 
         Line("    if (-not (Test-Path -LiteralPath $fogMsi)) { throw ('MSI du client FOG introuvable : ' + $fogMsi) }");

@@ -47,6 +47,15 @@ public sealed class FogHostRegistration
     /// <summary>Snapins (identifiants) à associer.</summary>
     public IReadOnlyList<int>? Snapins { get; init; }
 
+    /// <summary>Imprimantes (identifiants) à associer.</summary>
+    public IReadOnlyList<int>? Printers { get; init; }
+
+    /// <summary>Modules du client FOG (identifiants) à activer.</summary>
+    public IReadOnlyList<int>? Modules { get; init; }
+
+    /// <summary>Autres champs de l'hôte, sous leur nom dans FOG (<c>kernelArgs</c>, <c>efiexit</c>…).</summary>
+    public IReadOnlyDictionary<string, string>? OtherFields { get; init; }
+
     /// <summary>Vérifie les règles du serveur avant l'envoi ; renvoie les messages d'erreur (vide si valide).</summary>
     public IReadOnlyList<string> Validate()
     {
@@ -93,6 +102,9 @@ public sealed class FogHostRegistration
         FogRequestJson.AddSecret(json, "productKey", ProductKey, "Clé de produit de l'hôte FOG", secrets, encode: false);
         FogRequestJson.AddIds(json, "groups", Groups);
         FogRequestJson.AddIds(json, "snapins", Snapins);
+        FogRequestJson.AddIds(json, "printers", Printers);
+        FogRequestJson.AddIds(json, "modules", Modules);
+        FogRequestJson.AddFields(json, OtherFields);
         return json;
     }
 }
@@ -139,6 +151,9 @@ public sealed class FogHostUpdate
     /// <summary>Remplace tous les groupes de l'hôte.</summary>
     public IReadOnlyList<int>? Groups { get; init; }
 
+    /// <summary>Autres champs de l'hôte, sous leur nom dans FOG (<c>kernelArgs</c>, <c>efiexit</c>…).</summary>
+    public IReadOnlyDictionary<string, string>? OtherFields { get; init; }
+
     internal JsonObject ToJson(ISecretResolver secrets)
     {
         if (Name is not null && FogHostNames.Validate(Name) is { } error)
@@ -159,6 +174,7 @@ public sealed class FogHostUpdate
         }
 
         FogRequestJson.AddIds(json, "groups", Groups);
+        FogRequestJson.AddFields(json, OtherFields);
         return json;
     }
 }
@@ -804,6 +820,14 @@ internal static class FogRequestJson
         if (ids is not null)
         {
             json[name] = new JsonArray(ids.Distinct().Select(i => (JsonNode?)JsonValue.Create(i)).ToArray());
+        }
+    }
+
+    public static void AddFields(JsonObject json, IReadOnlyDictionary<string, string>? fields)
+    {
+        foreach (var (name, value) in fields ?? new Dictionary<string, string>())
+        {
+            json.TryAdd(name, JsonValue.Create(value));
         }
     }
 

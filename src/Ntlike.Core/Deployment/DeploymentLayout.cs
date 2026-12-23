@@ -39,6 +39,9 @@ public static class DeploymentLayout
     /// <summary>Définition JSON de l'image FOG (<c>POST /fog/api/v1/image</c>).</summary>
     public const string FogImageDefinitionFileName = "fog-image.json";
 
+    /// <summary>Certificat de l'autorité de FOG, dans le kit de capture.</summary>
+    public const string FogAuthorityFileName = "fog-ca.crt";
+
     /// <summary>Script iPXE (<c>params</c>) de l'entrée de menu FOG démarrant le kit par wimboot.</summary>
     public const string IpxeScriptFileName = "ntlike-winpe.ipxe";
 

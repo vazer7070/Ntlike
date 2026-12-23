@@ -52,10 +52,17 @@ public sealed class FogPublisherTests : IDisposable
         _server.Writes.Clear();
         _server.Bodies.Clear();
         var again = await PublishAsync();
-        Assert.False(again.HasChanges, string.Join('\n', again.Items));
+        AssertOnlyThePassword(again);
         Assert.Equal("PUT setting/", Assert.Single(_server.Writes)[..12]);
         Assert.Contains(Convert.ToBase64String("secret-domaine"u8), Assert.Single(_server.Bodies), StringComparison.Ordinal);
-        Assert.False((await PreviewAsync()).HasChanges);
+        AssertOnlyThePassword(await PreviewAsync());
+
+        void AssertOnlyThePassword(FogPublishReport report)
+        {
+            var sent = Assert.Single(report.Items, i => i.Outcome != Unchanged);
+            Assert.Equal(FogPublishKind.ActiveDirectory, sent.Kind);
+            Assert.Equal("mot de passe envoyé", Assert.Single(sent.Changes).ToString());
+        }
     }
 
     [Fact]
@@ -294,7 +301,37 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal("secret-domaine", System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(host["ADPass"]!.ToString())));
         Assert.Equal(0, (int)_server.Named("host", "AUTRE")["imageID"]!);
         Assert.Single(_server.GroupSnapins[group]);
+        _preset.Domain.Password = null;
         Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task GroupHosts_ReceiveAChangedPassword()
+    {
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.GroupSnapins[group] = [];
+        _server.AddHost("PC-1", group);
+        _server.AddHost("PC-2", group);
+        _server.AddHost("AUTRE");
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.GroupActiveDirectory = true;
+        Domain();
+        await PublishAsync();
+
+        _preset.Domain.Password = SecretValue.FromPlain("nouveau-secret");
+        Assert.True((await PreviewAsync()).HasChanges);
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Group);
+
+        Assert.Equal("Groupe « Salle 1 » : mis à jour (mot de passe envoyé)", item.ToString());
+        foreach (var name in new[] { "PC-1", "PC-2" })
+        {
+            Assert.Equal(Convert.ToBase64String("nouveau-secret"u8), _server.Named("host", name)["ADPass"]!.ToString());
+        }
+
+        Assert.Null(_server.Named("host", "AUTRE")["ADPass"]);
+        _server.Probes.Clear();
+        Assert.Empty((await CheckAsync()).Problems);
+        Assert.Equal(["PUT host/join"], _server.Probes);
     }
 
     [Fact]
