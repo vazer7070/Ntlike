@@ -159,7 +159,7 @@ public sealed class LinuxInstallOptions
     /// <summary>Commandes exécutées par l'installeur avant le partitionnement.</summary>
     public List<string> CommandsBefore { get; set; } = new();
 
-    /// <summary>Commandes exécutées par l'installeur à la fin ; le système installé est dans <c>/target</c> (<c>/mnt/sysimage</c> pour Fedora).</summary>
+    /// <summary>Commandes exécutées par l'installeur à la fin ; le système installé est dans <c>/target</c> (Fedora, Red Hat : <c>/mnt/sysimage</c> ; openSUSE, SUSE, Arch : <c>/mnt</c>).</summary>
     public List<string> CommandsAfter { get; set; } = new();
 
     /// <summary>Paquets retirés du support de l'installeur Debian ; <c>*</c> accepté.</summary>
@@ -170,7 +170,7 @@ public sealed class LinuxInstallOptions
     /// <summary>Fichier de réponses complet, à la place de celui de NTLike.</summary>
     public string? AnswerFile { get; set; }
 
-    /// <summary>Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image).</summary>
+    /// <summary>Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST.</summary>
     public string? Extra { get; set; }
 
     /// <summary>Autres installations proposées dans le menu, chacune avec ses différences.</summary>

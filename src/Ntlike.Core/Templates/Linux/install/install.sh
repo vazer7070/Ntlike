@@ -1,13 +1,15 @@
 #!/bin/sh
 # Lance les étapes de NTLike dans le système qui vient d'être installé. Appelé par les réponses de l'installeur (late-commands,
-# success_command) ou, chez Debian, par son propre crochet de fin. Lu par le sh réduit de l'installeur Debian : ni bash, ni option longue.
-# NTL_ROOT : système installé (/target) ; NTL_HOST : nom d'ordinateur posé après les étapes.
+# success_command) ou par son propre crochet de fin (Debian, Anaconda, Agama). Lu par le sh réduit de l'installeur Debian : ni bash, ni
+# option longue.
+# NTL_ROOT : système installé (/target) ; NTL_HOST : nom d'ordinateur posé après les étapes ; NTL_MEDIA : adresse du support, lu par le réseau.
 # Rend toujours 0 : un échec est noté dans /var/log/ntlike/install et montré à l'ouverture de session, l'installation se termine.
 root=${NTL_ROOT:-/target}
 here=$(cd "$(dirname "$0")" && pwd)
 place=/var/lib/ntlike-install
 logs=/var/log/ntlike/install
 list=/etc/apt/sources.list.d/ntlike-media.list
+for repos in /etc/zypp/repos.d /etc/yum.repos.d; do if [ -d "$root$repos" ]; then break; fi; done
 media=/var/lib/ntlike-media
 [ -d "$root/usr" ] && [ -f "$here/run.sh" ] || exit 0
 
@@ -55,6 +57,18 @@ if [ -d "$here/../dists" ] && [ -d "$root${list%/*}" ]; then
     fi
 fi
 
+# Dépôts rpm du support, dont .repos donne les dossiers : l'image et les paquets joints.
+found=''
+if [ -s "$here/.repos" ] && [ -d "$root$repos" ] && { [ -n "$NTL_MEDIA" ] || mkdir -p "$root$media" && mount -o bind "$here/.." "$root$media"; }; then
+    found=$repos/ntlike-media.repo
+    number=0
+    while IFS= read -r folder; do
+        number=$((number + 1))
+        printf '[ntlike-media-%s]\nname=ntlike-media-%s\nbaseurl=%s\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=0\n' "$number" "$number" "${NTL_MEDIA:-file://$media}$folder"
+        if [ "$repos" = /etc/zypp/repos.d ]; then echo pkg_gpgcheck=0; fi
+    done <"$here/.repos" >"$root$found"
+fi
+
 code=0
 inside env NTL_MOMENT=install bash "$place/run.sh" "$logs" || code=$?
 if [ -n "$NTL_HOST" ]; then
@@ -62,8 +76,15 @@ if [ -n "$NTL_HOST" ]; then
     inside env NTL_DIR="$place" NTL_TARGET= NTL_MOMENT=install bash -c '. "$NTL_DIR/common.sh"; ntl_identity_host "$1"' ntlike "$NTL_HOST" || code=$?
 fi
 if [ -f "$root$list" ]; then rm -f "$root$list" "$root"/var/lib/apt/lists/*ntlike-media*; fi
+if [ -n "$found" ]; then rm -rf "$root$found" "$root"/var/cache/dnf/ntlike-media-* "$root"/var/cache/libdnf5/ntlike-media-* "$root"/var/cache/zypp/*/ntlike-media-*; fi
 if mounted "$root$media"; then umount "$root$media" 2>/dev/null || umount -l "$root$media"; fi
 rmdir "$root$media" 2>/dev/null
+
+# Les fichiers écrits ici n'ont pas les étiquettes de SELinux.
+if [ -f "$root/etc/selinux/config" ]; then
+    # shellcheck disable=SC2016
+    inside env NTL_DIR="$place" NTL_TARGET= NTL_MOMENT=install bash -c '. "$NTL_DIR/common.sh"; ntl_labels "$NTL_DIR"' || :
+fi
 
 # Le premier démarrage n'a pas à refaire ces étapes.
 if [ -d "$root/var/lib/ntlike" ]; then : >"$root/var/lib/ntlike/installed"; fi
