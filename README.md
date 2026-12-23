@@ -30,12 +30,14 @@ devient utile pour modifier une image plus récente que votre Windows.
 4. **Sortie** et **Support** : choisir le résultat.
 5. **Appliquer** : relire le plan, puis **Appliquer**.
 
-En ligne de commande :
+En ligne de commande, dans PowerShell ouvert en administrateur :
 
 ```powershell
+$source = (ntlike download get windows11-consumer --language fr-FR --json | ConvertFrom-Json).path
+$index = ((ntlike info $source --json | ConvertFrom-Json).editions | Where-Object editionId -eq 'Professional').index
 ntlike preset new --template windows11-pro-allege -o poste.ntlike.json
-ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --index 6
-ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso
+ntlike plan poste.ntlike.json --source $source --index $index
+ntlike build poste.ntlike.json --source $source --index $index --iso C:\NTLike\Output\Win11-perso.iso
 ```
 
 ## Documentation

@@ -96,7 +96,7 @@ var item = await downloader.RunAsync(library, library.Add(images[0]), options: n
 | Type | Rôle |
 |---|---|
 | `DownloadCatalogService` | `LoadAsync(famille, refresh, jeton)` (versions courantes), `LoadAsync(famille, DownloadQuery, refresh, jeton)`, `LoadOlderAsync`, `LoadVersionAsync(famille, version)`, `LoadEvaluationsAsync(famille, version)`, `FindAsync(id)`, `ImportAsync(fichier ou adresse, jeton)`, `PageOf(famille)`, `LooksLikeCatalog(texte)` |
-| `DownloadCatalog` | `Images` (la plus récente d'abord), `Versions`, `Catalogs` et `Evaluations` (état et erreur de chacun), `HasOlderVersions`, `UnreadEvaluations`, `Find(DownloadQuery)` |
+| `DownloadCatalog` | `Newest(images)` (version et build les plus récents de chaque famille), `Images` (la plus récente d'abord), `Versions`, `Catalogs` et `Evaluations` (état et erreur de chacun), `HasOlderVersions`, `UnreadEvaluations`, `Find(DownloadQuery)` |
 | `DownloadVersion` | `IsAvailable` ; `IsAnnounced` : connue de l'index, catalogue pas encore lu |
 | `DownloadableImage` | `Id` stable, `Name`, `Version`, `Build`, `Language`, `Architecture`, `EditionFamily`, `EditionText`, `Size`, `IsDownloadable`, `IsEncrypted`, `PageAddress` |
 | `ImageLibrary` | `Add(image)`, `Add(adresse, sha256, allowInsecure)`, `List()`, `Find(nom)`, `Describe(entrée)`, `Delete(image)` |
@@ -107,6 +107,8 @@ var item = await downloader.RunAsync(library, library.Add(images[0]), options: n
 | `FileDownloader` | Transfert seul : `DownloadAsync(DownloadRequest)`, `Check(DownloadRequest)` (raison d'un refus) |
 | `DownloadException` | `Kind`, `CanRetry`, message d'une phrase prêt à afficher |
 
+- `ntlike download get` et `download page` acceptent une partie d'identifiant : chaque partie entre tirets doit être une partie de
+  l'identifiant, puis langue demandée, x64, version et build les plus récents. Un identifiant complet passe avant.
 - `OperationCanceledException` = pause ; la même commande reprend. `DownloadException` = échec.
 - `LoadOlderAsync` échoue si l'index est illisible et n'a jamais été lu. Les autres lectures ne lèvent pas : la raison est dans `Catalogs` ou `Evaluations`.
 - Une image sans `Address` s'obtient sur `PageAddress`, puis par `Add(adresse)`.

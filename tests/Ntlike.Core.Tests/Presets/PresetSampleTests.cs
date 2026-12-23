@@ -134,6 +134,21 @@ public class PresetSampleTests
 
     [Theory]
     [MemberData(nameof(TemplateIds))]
+    public void Template_NamesInItsDescriptionTheFilesToProvide(string id)
+    {
+        const string marker = "\"{preset}\\\\";
+        var description = PresetTemplates.Load(id).Preset.Description!;
+        var files = PresetTemplates.ReadText(id).Split('\n')
+            .Where(l => l.Contains(marker, StringComparison.Ordinal))
+            .Select(l => l[(l.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..].Split('"')[0].Replace("\\\\", "\\", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.All(files, f => Assert.Contains(f, description, StringComparison.Ordinal));
+        Assert.Equal(id is "reference-fog-sysprep" or "windows11-entreprise-domaine-hors-ligne", files.Count > 0);
+    }
+
+    [Theory]
+    [MemberData(nameof(TemplateIds))]
     public void Template_ConformsToThePublishedSchema(string id)
     {
         var schema = JsonNode.Parse(File.ReadAllText(PresetTestFiles.InRepo("docs", "presets.schema.json")))!.AsObject();

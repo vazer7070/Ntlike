@@ -843,9 +843,9 @@ dépôt. Ils ne contiennent aucun secret en clair (saisie à la construction ou 
 
 | Fichier | Nom | Scénario |
 |---|---|---|
-| `windows11-pro-allege.ntlike.json` | Windows 11 Pro allégé (poste autonome) | Applications grand public retirées, télémétrie et suggestions réduites, compte local dont le mot de passe est demandé à la construction, ISO. |
-| `windows11-entreprise-domaine-hors-ligne.ntlike.json` | Windows 11 Entreprise + domaine (jonction hors ligne) | Jonction hors ligne avec un fichier `djoin` par poste, pilotes et mises à jour intégrés, .NET Framework 3.5. |
-| `reference-fog-sysprep.ntlike.json` | Référence FOG (capture sysprep) | Image de référence capturée par FOG : client FOG en https, kit de capture, jetons lus dans des variables d'environnement. |
+| `windows11-pro-allege.ntlike.json` | Windows 11 Pro allégé (poste autonome) | Applications grand public retirées, télémétrie et suggestions réduites, compte local dont le mot de passe est demandé à la construction, 7-Zip, VLC et Firefox par winget, ISO. |
+| `windows11-entreprise-domaine-hors-ligne.ntlike.json` | Windows 11 Entreprise + domaine (jonction hors ligne) | Jonction hors ligne avec un fichier `djoin` par poste, pilotes et mises à jour intégrés, .NET Framework 3.5. À fournir à côté du preset : `Domaine\PC-0042.txt`, dossiers `Pilotes` et `MisesAJour`. |
+| `reference-fog-sysprep.ntlike.json` | Référence FOG (capture sysprep) | Image de référence capturée par FOG : client FOG en https, kit de capture, jetons lus dans des variables d'environnement. À fournir à côté du preset : `FOG\fog-agent-x64.msi`. |
 | `deploiement-wds.ntlike.json` | Déploiement WDS | Image importée dans WDS avec un fichier de réponses sans secret, démarrage sur le WinPE du kit réseau. |
 | `kit-deploiement-reseau-winpe.ntlike.json` | Kit de déploiement réseau WinPE | WinPE démarré depuis le menu iPXE de FOG, nom tiré du numéro de série, jonction au domaine après l'installation. |
 

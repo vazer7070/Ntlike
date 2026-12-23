@@ -92,16 +92,15 @@
     "software": [
       {
         "name": "7-Zip",
-        "kind": "msi",
-        "source": "{preset}\\Logiciels\\7-Zip-x64.msi",
+        "kind": "winget",
+        "packageId": "7zip.7zip",
         "phase": "setupComplete",
         "order": 10
       },
       {
         "name": "VLC media player",
-        "kind": "exe",
-        "source": "{preset}\\Logiciels\\vlc-win64.exe",
-        "arguments": "/L=1036 /S",
+        "kind": "winget",
+        "packageId": "VideoLAN.VLC",
         "phase": "setupComplete",
         "order": 20
       },
