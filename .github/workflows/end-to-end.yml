@@ -144,10 +144,8 @@ jobs:
           INSTALLER: ${{ inputs.installer }}
           DOMAINE: ${{ inputs.domaine }}
         run: |
-          $source = if ($env:TELECHARGEMENT -eq 'true') { @{ DownloadId = 'windows11-25h2-enterprise'; DownloadLanguage = $env:LANGUE } }
-          elseif ($env:IMAGE) { @{ Image = $env:IMAGE } }
-          else { @{ Image = "${env:EVALUATION}_$($env:LANGUE).iso" } }
-          ./tests/EndToEnd/Invoke-FullTest.ps1 @source -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          ./tests/EndToEnd/Invoke-FullTest.ps1 -Image $image -DownloadWithProgram:($env:TELECHARGEMENT -eq 'true') -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
