@@ -57,9 +57,12 @@ internal sealed class FakeLinuxRootReader(Func<LinuxTarget, ILinuxRoot?> root) :
     /// <summary>Cibles ouvertes, dans l'ordre.</summary>
     public List<string> Opened { get; } = [];
 
+    /// <summary>Remplace les systèmes donnés à la création.</summary>
+    public Func<LinuxTarget, ILinuxRoot?> Root { get; set; } = root;
+
     public Task<ILinuxRoot?> OpenAsync(string imagePath, LinuxImageInfo image, LinuxTarget target, CancellationToken cancellationToken = default)
     {
         Opened.Add(target.Id);
-        return Task.FromResult(root(target));
+        return Task.FromResult(Root(target));
     }
 }
