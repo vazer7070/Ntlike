@@ -85,6 +85,29 @@ public sealed class FogOperationCommandTests : IDisposable
         Assert.DoesNotContain("POST image", _server.Calls);
     }
 
+    [Fact]
+    public void Publish_APasswordAloneIsStillSent()
+    {
+        _server.On("GET setting", """
+            {"data":[{"id":1,"name":"FOG_AD_DEFAULT_DOMAINNAME","value":"corp.test"},{"id":2,"name":"FOG_AD_DEFAULT_OU","value":""},
+            {"id":3,"name":"FOG_AD_DEFAULT_USER","value":"jonction"},{"id":4,"name":"FOG_AD_DEFAULT_PASSWORD","value":"********"}]}
+            """).On("PUT setting/4", "{}");
+        var preset = FogPreset();
+        preset.Domain = new DomainJoinOptions { Domain = "corp.test", Username = "jonction", Password = SecretValue.FromPlain("mdp-jonction") };
+        preset.Deployment.Fog.Publish.CreateImage = false;
+        preset.Deployment.Fog.Publish.UploadSnapins = false;
+        preset.Deployment.Fog.Publish.ActiveDirectoryDefaults = true;
+        _host.Interactive = true;
+        _host.Input.Add("o");
+
+        var result = _host.Run("fog", "publish", _directory.Save(preset));
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains("Réglages Active Directory : mis à jour (mot de passe envoyé)", result.Output);
+        Assert.Single(_server.Calls, c => c == "PUT setting/4");
+        Assert.DoesNotContain("mdp-jonction", result.All);
+    }
+
     // ----- fog drivers, fog ssh-key -----
 
     [Fact]

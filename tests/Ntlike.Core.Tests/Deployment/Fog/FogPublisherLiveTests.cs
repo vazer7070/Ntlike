@@ -87,12 +87,14 @@ public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposabl
             var group = await client.FindGroupByNameAsync(name + "-salle");
             host = await client.RegisterHostAsync(new FogHostRegistration { Name = hostName, Macs = [RandomMac()], Groups = [group!.Id!.Value] });
             var second = await RunAsync(client, preset, apply: true);
-            Assert.Equal([name + "-salle"], second.Items.Where(i => i.Outcome == FogPublishOutcome.Updated).Select(i => i.Name));
+            Assert.Equal([name + "-salle", string.Empty], second.Items.Where(i => i.Outcome == FogPublishOutcome.Updated).Select(i => i.Name));
             host = (await client.GetHostAsync(host.Id!.Value))!;
             Assert.Equal(image.Id, host.ImageId);
             Assert.Equal("1", host.UseAd);
             Assert.Equal("np.example.test", host.AdDomain);
 
+            // FOG ne restitue pas le mot de passe de jonction : il repart à chaque fois.
+            preset.Domain.Password = null;
             var third = await RunAsync(client, preset, apply: true);
             Assert.False(third.HasChanges);
             Assert.False((await RunAsync(client, preset, apply: false)).HasChanges);

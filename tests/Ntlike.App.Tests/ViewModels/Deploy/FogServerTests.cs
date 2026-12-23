@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Integrate;
@@ -176,8 +177,20 @@ public class FogServerTests
         await publish.PreviewCommand.ExecuteAsync(null);
         Assert.All(publish.Lines.Where(l => l.Title.StartsWith("Image", StringComparison.Ordinal)), l => Assert.Equal("Identique", l.State));
 
+        Assert.False(publish.SendCommand.CanExecute(null));
+
         publish.CloseCommand.Execute(null);
         Assert.False(publish.HasReport);
+
+        // FOG ne restitue pas le mot de passe de jonction : il reste à envoyer, même seul.
+        host.Site.Add("setting", new JsonObject { ["name"] = "FOG_AD_DEFAULT_DOMAINNAME", ["value"] = "corp.test" });
+        host.Site.Add("setting", new JsonObject { ["name"] = "FOG_AD_DEFAULT_OU", ["value"] = "" });
+        host.Site.Add("setting", new JsonObject { ["name"] = "FOG_AD_DEFAULT_USER", ["value"] = "jonction" });
+        host.Site.Add("setting", new JsonObject { ["name"] = "FOG_AD_DEFAULT_PASSWORD", ["value"] = "" });
+        host.Host.Session.Preset.Domain = new DomainJoinOptions { Domain = "corp.test", Username = "jonction", Password = SecretValue.FromPlain("mdp") };
+        publish.ActiveDirectoryDefaults = true;
+        await publish.PreviewCommand.ExecuteAsync(null);
+        Assert.True(publish.SendCommand.CanExecute(null));
     }
 
     [Fact]

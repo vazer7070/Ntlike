@@ -311,15 +311,15 @@ var report = await publisher.PublishAsync(progress, cancellationToken);       //
 ```
 
 Chaque objet est retrouvé par son nom. Seules les différences sont écrites, rien n'est supprimé, et une seconde publication ne
-change rien : relancer suffit après une coupure. L'échec d'un élément n'arrête pas les suivants ; une connexion perdue ou une
+change rien, sauf le mot de passe de jonction : relancer suffit après une coupure. L'échec d'un élément n'arrête pas les suivants ; une connexion perdue ou une
 annulation arrête tout.
 
 | Élément | Comportement |
 |---|---|
 | Image | Créée complète. Une image existante ne reçoit que les valeurs données par le preset (et le système, s'il est connu). |
 | Snapins | Le nom du fichier sur le serveur porte l'empreinte du contenu : il n'est renvoyé que s'il change, sous un nouveau nom, puis désigné. Un installateur absent de l'ordinateur est repris du paquet de la construction. |
-| Groupes | Créés s'ils manquent. Leurs hôtes reçoivent l'image, les snapins, les arguments du noyau et, avec `GroupActiveDirectory`, la jonction au domaine. |
-| Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. |
+| Groupes | Créés s'ils manquent. Leurs hôtes reçoivent l'image, les snapins, les arguments du noyau et, avec `GroupActiveDirectory`, la jonction au domaine. Le mot de passe est renvoyé à tous les hôtes à chaque fois. |
+| Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. Il compte comme une différence (« mot de passe envoyé »). |
 | WinPE | Envoyé par l'interface web, fichier par fichier selon son SHA-256, puis désigné par l'entrée de menu. |
 | Inscription | Nom avec `*` : profil d'inscription. Sinon (`{SYSSERIAL}`, `MAC`) : réglages `FOG_QUICKREG_*` et entrée `ntlike.reg.<identifiant>`. |
 | Entrée par défaut | FOG retient celle du plus grand numéro parmi les entrées marquées : les suivantes sont démarquées, et l'entrée passe au menu principal. |
