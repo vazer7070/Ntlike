@@ -9,6 +9,7 @@
 #   --work DOSSIER              dossier temporaire et cache ; par défaut /var/tmp/ntlike
 #   --preset FICHIER            preset donné aux commandes de ntlike
 #   --ntlike PROGRAMME          programme ntlike, s'il n'est pas dans le PATH
+# shellcheck disable=SC2317 # fonctions qu'une construction n'emploie pas
 set -uo pipefail
 umask 022
 
