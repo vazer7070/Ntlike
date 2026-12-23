@@ -44,6 +44,18 @@ public sealed class RpmMediaTests
     }
 
     [Fact]
+    public void Packages_of_the_computer_only_need_their_dependencies_on_the_media()
+    {
+        var plan = Plan(LinuxSamples.AlmaLinux(), l => l.Packages.Files.Add("/paquets/maison-1-1.noarch.rpm"));
+        Assert.Contains("'local' 'rpm-1.rpm'", Script(plan, "linux-pool"));
+        Assert.DoesNotContain(Plan(LinuxSamples.AlmaLinux(), l =>
+        {
+            l.Packages.Files.Add("/paquets/maison-1-1.noarch.rpm");
+            l.Media.EmbedPackages = false;
+        }).Steps, s => Name(s) == "linux-pool");
+    }
+
+    [Fact]
     public void A_live_system_is_packed_in_its_own_form()
     {
         var plan = Plan(LinuxSamples.FedoraLive(), l =>

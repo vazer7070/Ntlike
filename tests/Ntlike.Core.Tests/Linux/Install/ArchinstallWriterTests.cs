@@ -63,6 +63,25 @@ public sealed class ArchinstallWriterTests
     }
 
     [Fact]
+    public void Volumes_without_a_size_share_what_the_others_leave()
+    {
+        var text = Script(o =>
+        {
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.VolumeGroup = "vg0";
+            o.Install.MoreDisks.Add("hdd");
+            o.Install.Partitions.Add(new() { Mount = "/" });
+            o.Install.Partitions.Add(new() { Mount = "/var" });
+            o.Install.Partitions.Add(new() { Mount = "/srv", Megabytes = 3000, Disk = 2 });
+            o.Install.Partitions.Add(new() { Mount = "/x", Lvm = false });
+            o.Install.Partitions.Add(new() { Mount = "/y", Lvm = false });
+        });
+        Assert.Contains("ntl_storage_volume 'data' '/x' '/3' ", text);
+        Assert.Contains("ntl_storage_volume 'data' '/y' '/2' ", text);
+        Assert.Equal(["'/srv' '3000'", "'/' '/2'", "'/var' ''"], text.Split('\n').Where(l => l.StartsWith("ntl_storage_logical '", StringComparison.Ordinal)).Select(l => string.Join(' ', l.Split(' ')[1..3])));
+    }
+
+    [Fact]
     public void Own_answers_keep_their_disks()
     {
         var text = Script(o => o.Install.AnswerFile = "/reponses/auto.json");

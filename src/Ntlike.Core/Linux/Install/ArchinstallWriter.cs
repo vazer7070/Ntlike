@@ -271,12 +271,13 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
         }
 
         var logical = storage.Volumes.Where(v => v.IsLogical).ToList();
-        foreach (var volume in storage.Volumes.Where(v => !v.IsLogical))
+        var partitions = storage.Volumes.Where(v => !v.IsLogical).ToList();
+        foreach (var (volume, index) in partitions.Select((v, i) => (v, i)))
         {
             var kind = volume.Kind switch { LinuxVolumeKind.BiosBoot => "bios", LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.Boot => "boot", LinuxVolumeKind.Swap => "swap", _ => "data" };
             var isLocked = storage.IsEncrypted && volume.Kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap;
-            // Une partition sans taille et un groupe LVM sur le même disque se partagent le reste.
-            var size = volume.Megabytes is { } megabytes ? megabytes.ToString(CultureInfo.InvariantCulture) : logical.Count > 0 ? "half" : string.Empty;
+            // Les partitions sans taille et le groupe LVM d'un même disque se partagent le reste.
+            var size = Size(volume, partitions.Skip(index + 1).Count(v => v.Disk == volume.Disk && IsRest(v)) + (logical.Count > 0 ? 1 : 0));
             Call("volume", kind, volume.Mount.Length == 0 ? "-" : volume.Mount, size, volume.FileSystem, level, isLocked && storage.IsEncrypted ? "1" : string.Empty, volume.Disk.ToString(CultureInfo.InvariantCulture),
                 volume.Partition?.Device?.Trim(), volume.Partition?.Keep == true ? "1" : string.Empty, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Kind switch { LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.BiosBoot => "bios", _ => volume.Name });
         }
@@ -289,13 +290,17 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             }
 
             Call("group", storage.Group ?? "arch");
-            foreach (var volume in logical)
+            foreach (var (volume, index) in logical.Select((v, i) => (v, i)))
             {
-                Call("logical", volume.Mount.Length == 0 ? "-" : volume.Mount, volume.Megabytes?.ToString(CultureInfo.InvariantCulture), volume.FileSystem, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Name);
+                Call("logical", volume.Mount.Length == 0 ? "-" : volume.Mount, Size(volume, logical.Skip(index + 1).Count(IsRest)), volume.FileSystem, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Name);
             }
         }
 
         return text.Append(CultureInfo.InvariantCulture, $"ntl_storage_mount {Root}\n").ToString();
+
+        static bool IsRest(LinuxVolume volume) => volume.Megabytes is null && string.IsNullOrWhiteSpace(volume.Partition?.Device);
+
+        static string Size(LinuxVolume volume, int others) => volume.Megabytes?.ToString(CultureInfo.InvariantCulture) ?? (others > 0 ? "/" + (others + 1).ToString(CultureInfo.InvariantCulture) : string.Empty);
 
         void Call(string name, params string?[] values) => text.Append("ntl_storage_").Append(name).Append(' ').AppendJoin(' ', values.Select(v => LinuxShell.Quote(v ?? string.Empty))).Append('\n');
     }

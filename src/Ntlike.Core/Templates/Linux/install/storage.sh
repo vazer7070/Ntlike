@@ -22,13 +22,13 @@ ntl_storage_clear() {
     udevadm settle
 }
 
-# ntl_storage_new DISQUE MO TYPE NOM : nouvelle partition ; MO vide : tout le reste, « half » : la moitié. Son chemin est dans $NTL_PART.
+# ntl_storage_new DISQUE MO TYPE NOM : nouvelle partition ; MO vide : tout le reste, « /N » : sa N-ième partie. Son chemin est dans $NTL_PART.
 ntl_storage_new() {
     local number size=0 free
     number=$(sgdisk -p "$1" | awk '$1 ~ /^[0-9]+$/ { n = $1 } END { print n + 1 }')
     case $2 in
         '') ;;
-        half) free=$(($(sgdisk -E "$1") - $(sgdisk -F "$1"))); size=+$((free * $(blockdev --getss "$1") / 2097152))M ;;
+        /*) free=$(($(sgdisk -E "$1") - $(sgdisk -F "$1"))); size=+$((free * $(blockdev --getss "$1") / 1048576 / ${2#/}))M ;;
         *) size=+$2M ;;
     esac
     sgdisk -n "$number:0:$size" -t "$number:$3" -c "$number:$4" "$1" >/dev/null || ntl_storage_fail "Partition « $4 » refusée par $1 : place insuffisante."
@@ -118,10 +118,10 @@ ntl_storage_group() {
     vgcreate "$1" $NTL_PVS >/dev/null || ntl_storage_fail "Groupe LVM « $1 » refusé."
 }
 
-# ntl_storage_logical MONTAGE MO SYSTÈME ÉTIQUETTE OPTIONS NOM : volume du groupe ; MO vide : tout le reste.
+# ntl_storage_logical MONTAGE MO SYSTÈME ÉTIQUETTE OPTIONS NOM : volume du groupe ; MO vide : tout le reste, « /N » : sa N-ième partie.
 ntl_storage_logical() {
     local size=(-l '100%FREE')
-    if [ -n "$2" ]; then size=(-L "$2M"); fi
+    case $2 in '') ;; /*) size=(-l "$((100 / ${2#/}))%FREE") ;; *) size=(-L "$2M") ;; esac
     lvcreate -y -W y -n "$6" "${size[@]}" "$NTL_GROUP" >/dev/null || ntl_storage_fail "Volume « $6 » refusé : place insuffisante."
     udevadm settle
     NTL_PART=/dev/$NTL_GROUP/$6
