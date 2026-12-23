@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Images.FileSystems;
 
 namespace Ntlike.Core.Linux.Images.Probing;
@@ -139,8 +140,13 @@ internal sealed class IsoMedia(ImageSource source) : ImageMedia
     }
 }
 
-internal sealed class FolderMedia(string root) : ImageMedia
+internal sealed partial class FolderMedia(string root) : ImageMedia
 {
+    private string? _label;
+
+    /// <summary>L'extraction perd le nom du volume ; les menus de Fedora, de Red Hat et d'Arch le citent.</summary>
+    public override string? Label => (_label ??= ReadLabel()) is { Length: > 0 } label ? label : null;
+
     public override ImageSource Open(MediaItem item) => new FileSource(Path.Combine(root, item.Path));
 
     protected override IEnumerable<MediaItem> ReadFolder(string directory)
@@ -151,4 +157,17 @@ internal sealed class FolderMedia(string root) : ImageMedia
             yield return new MediaItem(path, info is DirectoryInfo, info is FileInfo file ? file.Length : 0, 0) { IsLink = info.LinkTarget is not null };
         }
     }
+
+    private string ReadLabel() => List("loader/entries").Select(i => i.Path)
+        .Concat(["EFI/BOOT/grub.cfg", "boot/grub2/grub.cfg", "isolinux/isolinux.cfg", "boot/grub/grub.cfg"])
+        .Select(path => VolumeName().Match(ReadText(path) ?? string.Empty))
+        .FirstOrDefault(m => m.Success)?.Groups[1].Value is { } text
+            ? EscapedByte().Replace(text, m => ((char)Convert.ToByte(m.Groups[1].Value, 16)).ToString())
+            : string.Empty;
+
+    [GeneratedRegex(@"(?:LABEL=|archisolabel=)([^\s:'""]+)")]
+    private static partial Regex VolumeName();
+
+    [GeneratedRegex(@"\\x([0-9a-fA-F]{2})")]
+    private static partial Regex EscapedByte();
 }

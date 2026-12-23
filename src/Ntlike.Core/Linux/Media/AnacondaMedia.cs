@@ -84,7 +84,7 @@ public sealed class AnacondaMedia : InstallerMedia
             context, null, "boot", "Démarrage du support", PlanPhase.Media,
             context.HostScript("boot", $"{before}ntl_media_list \"$SOURCE\"\nntl_media_label \"$SOURCE\" {names}\nntl_efi_menus \"$SOURCE\" {names}\n{after}", source),
             label == old ? [] : ["Nom du volume : " + label]);
-        var iso = BuildIso(context, label == old ? null : label).ToList();
+        var iso = BuildIso(context, label.Length > 0 ? label : null).ToList();
         yield return iso[0];
         yield return Host(
             context, null, "sum", "Somme de l'ISO", PlanPhase.Iso,

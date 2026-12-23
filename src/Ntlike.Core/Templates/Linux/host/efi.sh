@@ -83,6 +83,58 @@ ntl_efi_menus() {
     rm -rf -- "${work:?}"
 }
 
+# ntl_iso_boot_other DOSSIER AJOUTS TRAVAIL : options de mkisofs qui refont le démarrage d'une image extraite de Fedora, de Red Hat,
+# d'openSUSE ou d'Arch ; échoue sans rien écrire s'il n'est pas de ceux-là.
+ntl_iso_boot_other() {
+    local folder=$1 changes=$2 work=$3 file bios='' efi='' date
+    for file in images/eltorito.img boot/eltorito.img boot/grub2/i386-pc/eltorito.img boot/x86_64/loader/eltorito.img \
+        boot/syslinux/isolinux.bin syslinux/isolinux.bin boot/x86_64/loader/isolinux.bin; do
+        if [ -f "$folder/$file" ]; then bios=$file; break; fi
+    done
+    for file in images/efiboot.img "$NTL_EFI_X86" boot/x86_64/loader/efiboot.img; do
+        if [ -f "$folder/$file" ]; then efi=$folder/$file; fi
+        if [ -f "$changes/$file" ]; then efi=$changes/$file; fi
+        if [ -n "$efi" ]; then break; fi
+    done
+    if [ -z "$efi" ]; then efi=$work/efi.img; ntl_efi_make "$folder" "$changes" "$efi"; fi
+    if [ -z "$bios" ] && [ ! -f "$efi" ]; then return 1; fi
+    # Arch cherche son support par cette date.
+    date=$(cd -- "$folder" && for file in boot/*.uuid; do if [ -f "$file" ]; then file=${file##*/}; printf '%s' "${file%.uuid}" | tr -cd 0-9; break; fi; done)
+    if [ ${#date} = 16 ]; then printf '%s\n' "--modification-date=$date"; fi
+    case $bios in
+        *eltorito.img) printf '%s\n' --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img ;;
+        *isolinux.bin) printf '%s\n' -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin --mbr-force-bootable ;;
+    esac
+    printf '%s\n' -partition_offset 16
+    if [ -f "$efi" ]; then printf '%s\n' -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B "$efi" -appended_part_as_gpt; fi
+    printf '%s\n' -c /boot.cat --boot-catalog-hide
+    if [ -n "$bios" ]; then
+        printf '%s\n' -b "/$bios" -no-emul-boot -boot-load-size 4 -boot-info-table
+        case $bios in *eltorito.img) echo --grub2-boot-info ;; esac
+    fi
+    if [ -f "$efi" ]; then printf '%s\n' -eltorito-alt-boot -e '--interval:appended_partition_2:all::' -no-emul-boot; fi
+}
+
+# ntl_efi_make DOSSIER AJOUTS IMAGE : partition EFI d'une image extraite, qui n'en garde que le contenu ; rien sans dossier EFI.
+ntl_efi_make() {
+    local folder=$1 changes=$2 image=$3 root file from blocks
+    [ -n "$(find "$folder" -maxdepth 2 -ipath '*/efi/boot' -print -quit)" ] || return 0
+    root=$(mktemp -d -p "$NTL_SESSION/tmp")
+    for from in "$folder" "$changes"; do
+        while IFS= read -r file; do cp -r -- "$file" "$root/"; done < <(find "$from" -mindepth 1 -maxdepth 1 \( -iname efi -o -iname loader -o -iname 'shell*.efi' \))
+    done
+    # systemd-boot ne lit que cette partition : elle porte ce que démarrent ses entrées.
+    if [ -d "$root/loader/entries" ]; then
+        while IFS= read -r file; do
+            for from in "$folder" "$changes"; do if [ -f "$from$file" ]; then install -D -m 0644 -- "$from$file" "$root$file"; fi; done
+        done < <(cat -- "$root/loader/entries"/*.conf | awk '$1 == "linux" || $1 == "initrd" || $1 == "efi" { print $2 }' | sort -u)
+    fi
+    blocks=$(($(du -s -B1024 --apparent-size -- "$root" | cut -f1) * 11 / 10 + 1024))
+    mkfs.vfat -C -n EFI "$image" "$blocks" >/dev/null
+    find "$root" -mindepth 1 -maxdepth 1 -exec mcopy -s -m -i "$image" {} :: \;
+    rm -rf -- "${root:?}"
+}
+
 # ntl_efi_put IMAGE FICHIER CHEMIN : copie dans l'image FAT, agrandie si elle est pleine.
 ntl_efi_put() {
     local folder label blocks
